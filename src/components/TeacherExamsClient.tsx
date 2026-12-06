@@ -1,14 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BarChart3, Clock, Download, Edit, FilterX } from "lucide-react";
+import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import { PageFadeIn, StaggerRow } from "./MotionPrimitives";
 
 export interface TeacherExamRowItem {
   id: string;
   title: string;
   subject: string;
+  language?: string;
   shareCode: string;
   revealMode: string;
   status: "DRAFT" | "PUBLISHED" | "CLOSED";
@@ -26,6 +29,10 @@ export function TeacherExamsClient(props: {
   closing72hCount: number;
 }) {
   const router = useRouter();
+  const [langFilter, setLangFilter] = useState("");
+  const visibleExams = langFilter
+    ? props.exams.filter((e) => (e.language || e.subject) === langFilter)
+    : props.exams;
 
   return (
     <PageFadeIn className="space-y-4">
@@ -35,7 +42,7 @@ export function TeacherExamsClient(props: {
             <>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-900">
                 <Clock className="h-3.5 w-3.5" />
-                Đang lọc: Bài sắp đóng trong 72 giờ tới ({props.exams.length})
+                Đang lọc: Bài sắp đóng trong 72 giờ tới ({visibleExams.length})
               </span>
               <span className="text-slate-500">
                 Bấm vào tên bài để mở trang cài đặt / chỉnh sửa hạn đóng bài.
@@ -43,12 +50,25 @@ export function TeacherExamsClient(props: {
             </>
           ) : (
             <span className="text-slate-600 font-medium">
-              Hiển thị tất cả <strong>{props.exams.length}</strong> bài kiểm tra
+              Hiển thị <strong>{visibleExams.length}</strong> bài kiểm tra
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={langFilter}
+            onChange={(e) => setLangFilter(e.target.value)}
+            className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none"
+          >
+            <option value="">Tất cả ngôn ngữ</option>
+            {SUPPORTED_LANGUAGES.map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+          </select>
+
           {props.closing72hFilter ? (
             <Link
               href="/teacher/exams"
@@ -83,7 +103,7 @@ export function TeacherExamsClient(props: {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {props.exams.length === 0 ? (
+            {visibleExams.length === 0 ? (
               <tr>
                 <td colSpan={7} className="py-8 text-center text-slate-500">
                   {props.closing72hFilter
@@ -92,7 +112,7 @@ export function TeacherExamsClient(props: {
                 </td>
               </tr>
             ) : (
-              props.exams.map((e, idx) => (
+              visibleExams.map((e, idx) => (
                 <StaggerRow
                   key={e.id}
                   index={idx}

@@ -2,31 +2,57 @@ import Link from "next/link";
 import {
   BookOpenCheck,
   Clock,
+  Crown,
+  Flame,
   KeyRound,
   PlayCircle,
   CheckCircle2,
   Lock,
+  RotateCcw,
+  Sprout,
 } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { finalizeAttempt } from "@/lib/attempt-service";
+import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
+import { getTodayVietnamDateKey } from "@/lib/dashboard-analytics";
 import { Navbar } from "@/components/Navbar";
 import { PageFadeIn, StaggerCard } from "@/components/MotionPrimitives";
 
 export const dynamic = "force-dynamic";
 
-export default async function StudentHomePage() {
-  const user = await requireRole(["STUDENT"]);
+export default async function StudentHomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ lang?: string }>;
+}) {
+  const [user, resolvedSearch] = await Promise.all([
+    requireRole(["STUDENT"]),
+    searchParams,
+  ]);
+  const selectedLang = resolvedSearch.lang?.trim() || "";
+  const todayKey = getTodayVietnamDateKey();
 
-  const enrollments = await prisma.classEnrollment.findMany({
-    where: { studentId: user.id },
-    select: { classId: true, class: { select: { code: true, name: true } } },
-  });
+  const [enrollments, todayPtsAgg, dueReviewCount] = await Promise.all([
+    prisma.classEnrollment.findMany({
+      where: { studentId: user.id },
+      select: { classId: true, class: { select: { code: true, name: true } } },
+    }),
+    prisma.diligenceLog.aggregate({
+      where: { userId: user.id, dateKey: todayKey },
+      _sum: { points: true },
+    }),
+    prisma.reviewCard.count({
+      where: { userId: user.id, nextReviewAt: { lte: new Date() } },
+    }),
+  ]);
   const classIds = enrollments.map((e) => e.classId);
+  const todayDiligencePoints = todayPtsAgg._sum.points ?? 0;
 
   const exams = await prisma.exam.findMany({
     where: {
       status: { in: ["PUBLISHED", "CLOSED"] },
+      ...(selectedLang ? { language: selectedLang } : {}),
       OR: [
         ...(classIds.length > 0
           ? [{ allowedClasses: { some: { classId: { in: classIds } } } }]
@@ -149,12 +175,75 @@ export default async function StudentHomePage() {
               </strong>
             </p>
           </div>
-          <Link
-            href="/student/history"
-            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
-          >
-            Xem lịch sử làm bài
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/student/progress"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-bold text-orange-800 hover:bg-orange-100"
+            >
+              <Flame className="h-3.5 w-3.5 text-orange-600" />
+              <span>Chuỗi {user.currentStreak} ngày · {todayDiligencePoints}/100đ Chăm</span>
+            </Link>
+            <Link
+              href="/student/history"
+              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              Xem lịch sử làm bài
+            </Link>
+          </div>
+        </div>
+
+        {/* Lối tắt tính năng học tập + Lọc theo ngôn ngữ */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/student/progress"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+            >
+              <Sprout className="h-3.5 w-3.5" />
+              Cây Tri Thức
+            </Link>
+            <Link
+              href="/student/review"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Ôn tập hôm nay ({dueReviewCount})
+            </Link>
+            <Link
+              href="/leaderboard"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-800 hover:bg-blue-100"
+            >
+              <Crown className="h-3.5 w-3.5" />
+              Bảng Phong Thần
+            </Link>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="font-semibold text-slate-500 mr-1">Ngôn ngữ:</span>
+            <Link
+              href="/student"
+              className={`rounded-lg px-2.5 py-1 font-semibold transition ${
+                !selectedLang
+                  ? "bg-blue-700 text-white"
+                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+              }`}
+            >
+              Tất cả
+            </Link>
+            {SUPPORTED_LANGUAGES.map((lang) => (
+              <Link
+                key={lang}
+                href={`/student?lang=${encodeURIComponent(lang)}`}
+                className={`rounded-lg px-2.5 py-1 font-semibold transition ${
+                  selectedLang === lang
+                    ? "bg-blue-700 text-white"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                {lang}
+              </Link>
+            ))}
+          </div>
         </div>
 
         {enrollments.length === 0 && (
@@ -213,9 +302,16 @@ export default async function StudentHomePage() {
                     >
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
-                            {exam.subject}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
+                              {exam.language}
+                            </span>
+                            {exam.subject !== exam.language && (
+                              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                                {exam.subject}
+                              </span>
+                            )}
+                          </div>
                           <span
                             className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                               exam.revealMode === "PRACTICE_IMMEDIATE"

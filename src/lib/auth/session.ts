@@ -53,6 +53,10 @@ export const getCurrentUser = cache(async () => {
       status: true,
       isDefaultPassword: true,
       tokenVersion: true,
+      avatarUrl: true,
+      isPremium: true,
+      currentStreak: true,
+      longestStreak: true,
       createdAt: true,
     },
   });

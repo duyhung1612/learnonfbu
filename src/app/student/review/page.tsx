@@ -1,0 +1,79 @@
+import { prisma } from "@/lib/db/prisma";
+import { requireRole } from "@/lib/auth/session";
+import { Navbar } from "@/components/Navbar";
+import {
+  ReviewCardItem,
+  StudentReviewClient,
+} from "@/components/StudentReviewClient";
+
+export const dynamic = "force-dynamic";
+
+export default async function StudentReviewPage() {
+  const user = await requireRole(["STUDENT"]);
+  const now = new Date();
+
+  const [dueCards, totalCount] = await Promise.all([
+    prisma.reviewCard.findMany({
+      where: { userId: user.id, nextReviewAt: { lte: now } },
+      orderBy: { nextReviewAt: "asc" },
+      take: 40,
+      include: {
+        exam: { select: { title: true, language: true } },
+        question: {
+          include: { choices: { orderBy: { orderIndex: "asc" } } },
+        },
+      },
+    }),
+    prisma.reviewCard.count({ where: { userId: user.id } }),
+  ]);
+
+  const initialCards: ReviewCardItem[] = dueCards.map((c) => ({
+    id: c.id,
+    language: c.language,
+    repetition: c.repetition,
+    intervalDays: c.intervalDays,
+    reviewCount: c.reviewCount,
+    examTitle: c.exam.title,
+    question: {
+      id: c.question.id,
+      questionType: c.question.questionType,
+      content: c.question.content,
+      explanation: c.question.explanation,
+      correctOptionLabel: c.question.correctOptionLabel,
+      essaySampleAnswer: c.question.essaySampleAnswer,
+      matchingPairs: Array.isArray(c.question.matchingPairs)
+        ? (c.question.matchingPairs as Array<{
+            id: string;
+            left: string;
+            right: string;
+          }>)
+        : [],
+      choices: c.question.choices.map((ch) => ({
+        label: ch.label,
+        content: ch.content,
+        isCorrect: ch.isCorrect,
+      })),
+    },
+  }));
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-50">
+      <Navbar user={user} />
+      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6 space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">
+            Ôn tập hôm nay (Hàng đợi chống quên)
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Ôn lại những câu hỏi và thẻ kiến thức đến hạn theo chu kỳ lặp lại ngắt quãng để nhớ lâu trước mỗi kỳ kiểm tra.
+          </p>
+        </div>
+
+        <StudentReviewClient
+          initialCards={initialCards}
+          totalCardsCount={totalCount}
+        />
+      </main>
+    </div>
+  );
+}

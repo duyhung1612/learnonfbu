@@ -1,0 +1,216 @@
+"use client";
+
+import { useState } from "react";
+import { Loader2, Save, Shield, Sparkles } from "lucide-react";
+import type { AppSettingValues } from "@/lib/app-settings";
+import { useToast } from "./ToastProvider";
+
+export function AppSettingsClient({
+  initialSettings,
+}: {
+  initialSettings: AppSettingValues;
+}) {
+  const { showToast } = useToast();
+  const [settings, setSettings] = useState(initialSettings);
+  const [saving, setSaving] = useState(false);
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    try {
+      const res = await fetch("/api/settings/app", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(settings),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Không thể lưu cấu hình.", "err");
+        return;
+      }
+      showToast("Đã lưu cấu hình hệ thống!", "ok");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSave} className="space-y-6">
+      {/* Công tắc Premium (MẶC ĐỊNH TẮT — Không thu tiền) */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-amber-600" />
+              <h2 className="text-lg font-bold text-slate-900">
+                Chế độ giới hạn Premium (Tùy chọn — Không thanh toán)
+              </h2>
+            </div>
+            <p className="mt-1 text-xs text-slate-600">
+              Mặc định <strong>TẮT</strong> để toàn bộ học sinh &amp; giáo viên sử dụng đầy đủ miễn phí. Khi bật, hệ thống áp dụng các giới hạn cấu hình dưới đây (không tích hợp thu/chi tiền trên web).
+            </p>
+          </div>
+
+          <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold">
+            <input
+              type="checkbox"
+              checked={settings.premiumEnabled}
+              onChange={(e) =>
+                setSettings((s) => ({ ...s, premiumEnabled: e.target.checked }))
+              }
+              className="h-4 w-4 accent-blue-700"
+            />
+            <span
+              className={
+                settings.premiumEnabled ? "text-amber-700" : "text-slate-700"
+              }
+            >
+              {settings.premiumEnabled ? "ĐANG BẬT" : "ĐANG TẮT (Free toàn bộ)"}
+            </span>
+          </label>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Điểm tối đa của Học sinh Free / bài (khi bật Premium)
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={10}
+              step="0.5"
+              value={settings.freeStudentMaxScore}
+              onChange={(e) =>
+                setSettings((s) => ({
+                  ...s,
+                  freeStudentMaxScore: Number(e.target.value) || 8,
+                }))
+              }
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Số bài Giáo viên Free tạo tối đa / ngày (khi bật Premium)
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={100}
+              value={settings.freeTeacherMaxUploadsPerDay}
+              onChange={(e) =>
+                setSettings((s) => ({
+                  ...s,
+                  freeTeacherMaxUploadsPerDay: Number(e.target.value) || 5,
+                }))
+              }
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* Cấu hình Bảng Phong Thần & Lời cô */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+        <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+          <Shield className="h-5 w-5 text-blue-700" />
+          <h2 className="text-lg font-bold text-slate-900">
+            Điểm cộng Top 3 Bảng Phong Thần &amp; Lời cô gửi các em
+          </h2>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Điểm cộng Top 1
+            </label>
+            <input
+              type="number"
+              step="0.5"
+              min={0}
+              max={20}
+              value={settings.top1BonusPoints}
+              onChange={(e) =>
+                setSettings((s) => ({
+                  ...s,
+                  top1BonusPoints: Number(e.target.value) || 0,
+                }))
+              }
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Điểm cộng Top 2
+            </label>
+            <input
+              type="number"
+              step="0.5"
+              min={0}
+              max={20}
+              value={settings.top2BonusPoints}
+              onChange={(e) =>
+                setSettings((s) => ({
+                  ...s,
+                  top2BonusPoints: Number(e.target.value) || 0,
+                }))
+              }
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Điểm cộng Top 3
+            </label>
+            <input
+              type="number"
+              step="0.5"
+              min={0}
+              max={20}
+              value={settings.top3BonusPoints}
+              onChange={(e) =>
+                setSettings((s) => ({
+                  ...s,
+                  top3BonusPoints: Number(e.target.value) || 0,
+                }))
+              }
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-semibold text-slate-700">
+            Lời cô gửi các em (hiển thị tại trang Cách học tiếng Anh)
+          </label>
+          <textarea
+            rows={4}
+            value={settings.teacherNote}
+            onChange={(e) =>
+              setSettings((s) => ({ ...s, teacherNote: e.target.value }))
+            }
+            className="w-full rounded-xl border border-slate-300 p-3 text-sm outline-none focus:border-blue-600"
+          />
+        </div>
+      </section>
+
+      <div className="flex justify-end">
+        <button
+          type="submit"
+          disabled={saving}
+          className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-blue-800 disabled:opacity-50"
+        >
+          {saving ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Save className="h-4 w-4" />
+          )}
+          <span>Lưu cấu hình hệ thống</span>
+        </button>
+      </div>
+    </form>
+  );
+}

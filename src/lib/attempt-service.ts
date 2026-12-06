@@ -16,6 +16,12 @@ import {
   SECTION_LABELS,
   SECTION_ORDER,
 } from "@/lib/exam-sections";
+import { getAppSettings } from "@/lib/app-settings";
+import {
+  awardDiligencePoints,
+  computeAttemptAntiCheatFlags,
+  syncAttemptReviewCards,
+} from "@/lib/gamification";
 import type { RunnerAttemptData, RunnerQuestion } from "@/components/StudentExamRunner";
 
 /**
@@ -26,29 +32,33 @@ export async function finalizeAttempt(
   attemptId: string,
   targetStatus: "SUBMITTED" | "AUTO_SUBMITTED" = "SUBMITTED"
 ) {
-  return prisma.$transaction(async (tx) => {
-    const attempt = await tx.attempt.findUnique({
-      where: { id: attemptId },
-      include: {
-        exam: {
-          include: {
-            sections: { orderBy: { orderIndex: "asc" } },
-            questions: {
-              include: { choices: true },
+  const settings = await getAppSettings();
+
+  const txOutcome = await prisma.$transaction(
+    async (tx) => {
+      const attempt = await tx.attempt.findUnique({
+        where: { id: attemptId },
+        include: {
+          student: { select: { id: true, isPremium: true } },
+          exam: {
+            include: {
+              sections: { orderBy: { orderIndex: "asc" } },
+              questions: {
+                include: { choices: true },
+              },
             },
           },
+          answers: true,
         },
-        answers: true,
-      },
-    });
+      });
 
-    if (!attempt) {
-      return null;
-    }
+      if (!attempt) {
+        return null;
+      }
 
-    if (attempt.status !== "IN_PROGRESS") {
-      return attempt;
-    }
+      if (attempt.status !== "IN_PROGRESS") {
+        return { finalAttempt: attempt, postCommit: null };
+      }
 
     const now = new Date();
     const clampedSubmitTime =
@@ -179,6 +189,17 @@ export async function finalizeAttempt(
       answers: evaluatedAnswers,
     });
 
+    const effectiveScore =
+      settings.premiumEnabled && !attempt.student.isPremium
+        ? Math.min(breakdown.totalScore, settings.freeStudentMaxScore)
+        : breakdown.totalScore;
+
+    const flags = computeAttemptAntiCheatFlags({
+      durationSeconds,
+      totalQuestions: breakdown.totalQuestions,
+      tabSwitchCount: attempt.tabSwitchCount,
+    });
+
     const updated = await tx.attempt.updateMany({
       where: {
         id: attemptId,
@@ -190,10 +211,11 @@ export async function finalizeAttempt(
         durationSeconds,
         correctCount: breakdown.correctCount,
         totalQuestions: breakdown.totalQuestions,
-        score: breakdown.totalScore,
+        score: effectiveScore,
         sectionScores:
           breakdown.sectionBreakdown as unknown as Prisma.InputJsonValue,
         essayGradingStatus: breakdown.essayGradingStatus,
+        antiCheatFlags: flags as unknown as Prisma.InputJsonValue,
       },
     });
 
@@ -201,8 +223,74 @@ export async function finalizeAttempt(
       where: { id: attemptId },
     });
 
-    return finalAttempt ?? (updated.count > 0 ? attempt : null);
-  });
+    const reviewItems = evaluatedAnswers
+      .filter((ea) => {
+        const qObj = attempt.exam.questions.find((q) => q.id === ea.questionId);
+        return qObj && qObj.questionType !== "ESSAY";
+      })
+      .map((ea) => ({
+        questionId: ea.questionId,
+        isCorrect: Boolean(ea.isCorrect),
+      }));
+
+    return {
+      finalAttempt: finalAttempt ?? (updated.count > 0 ? attempt : null),
+      postCommit:
+        updated.count > 0
+          ? {
+              attemptId: attempt.id,
+              studentId: attempt.studentId,
+              examId: attempt.examId,
+              examTitle: attempt.exam.title,
+              language:
+                attempt.exam.language || attempt.exam.subject || "Tiếng Anh",
+              isPractice: attempt.exam.revealMode === "PRACTICE_IMMEDIATE",
+              isOnTime:
+                (!attempt.exam.closeAt ||
+                  clampedSubmitTime <= attempt.exam.closeAt) &&
+                targetStatus === "SUBMITTED",
+              reviewItems,
+            }
+          : null,
+    };
+    },
+    { maxWait: 10000, timeout: 15000 }
+  );
+
+  if (!txOutcome) return null;
+
+  if (txOutcome.postCommit) {
+    const pc = txOutcome.postCommit;
+    await awardDiligencePoints(prisma, {
+      userId: pc.studentId,
+      source: pc.isPractice ? "PRACTICE" : "EXAM",
+      points: pc.isPractice ? 15 : 20,
+      refId: pc.attemptId,
+      note: `Hoàn thành "${pc.examTitle}"`,
+      updateStreak: true,
+    });
+
+    if (pc.isOnTime) {
+      await awardDiligencePoints(prisma, {
+        userId: pc.studentId,
+        source: "ON_TIME",
+        points: 10,
+        refId: pc.attemptId,
+        note: `Nộp bài đúng hạn "${pc.examTitle}"`,
+      });
+    }
+
+    if (pc.reviewItems.length > 0) {
+      await syncAttemptReviewCards(prisma, {
+        userId: pc.studentId,
+        examId: pc.examId,
+        language: pc.language,
+        results: pc.reviewItems,
+      });
+    }
+  }
+
+  return txOutcome.finalAttempt;
 }
 
 export async function buildActiveAttemptRunnerData(
@@ -348,15 +436,19 @@ export async function buildActiveAttemptRunnerData(
     startedAt: attempt.startedAt.toISOString(),
     expiresAt: attempt.expiresAt.toISOString(),
     serverNow: new Date().toISOString(),
+    tabSwitchCount: attempt.tabSwitchCount,
     audioPlayMap,
     sections,
     exam: {
       id: attempt.exam.id,
       title: attempt.exam.title,
       subject: attempt.exam.subject,
+      language: attempt.exam.language,
       durationMinutes: attempt.exam.durationMinutes,
       displayMode: attempt.exam.displayMode,
       revealMode: attempt.exam.revealMode,
+      antiCheatMode: attempt.exam.antiCheatMode,
+      blockCopyPaste: attempt.exam.blockCopyPaste,
     },
     questions: runnerQuestions,
   };

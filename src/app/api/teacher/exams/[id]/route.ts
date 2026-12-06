@@ -14,6 +14,7 @@ import {
 const updateExamSchema = z.object({
   title: z.string().trim().min(2).optional(),
   subject: z.string().trim().min(1).optional(),
+  language: z.string().trim().min(1).optional(),
   description: z.string().nullable().optional(),
   durationMinutes: z.number().int().min(1).max(300).optional(),
   maxAttempts: z.number().int().min(1).max(50).optional(),
@@ -21,6 +22,8 @@ const updateExamSchema = z.object({
   revealMode: z.nativeEnum(RevealMode).optional(),
   shuffleQuestions: z.boolean().optional(),
   shuffleChoices: z.boolean().optional(),
+  antiCheatMode: z.enum(["WARN_ONLY", "AUTO_SUBMIT_3", "OFF"]).optional(),
+  blockCopyPaste: z.boolean().optional(),
   openAt: z.string().nullable().optional(),
   closeAt: z.string().nullable().optional(),
   status: z.nativeEnum(ExamStatus).optional(),
@@ -307,6 +310,7 @@ export async function PATCH(
       data: {
         ...(d.title !== undefined ? { title: d.title } : {}),
         ...(d.subject !== undefined ? { subject: d.subject } : {}),
+        ...(d.language !== undefined ? { language: d.language } : {}),
         ...(d.description !== undefined ? { description: d.description } : {}),
         ...(d.durationMinutes !== undefined
           ? { durationMinutes: d.durationMinutes }
@@ -319,6 +323,12 @@ export async function PATCH(
           : {}),
         ...(d.shuffleChoices !== undefined
           ? { shuffleChoices: d.shuffleChoices }
+          : {}),
+        ...(d.antiCheatMode !== undefined
+          ? { antiCheatMode: d.antiCheatMode }
+          : {}),
+        ...(d.blockCopyPaste !== undefined
+          ? { blockCopyPaste: d.blockCopyPaste }
           : {}),
         ...(d.openAt !== undefined
           ? { openAt: d.openAt ? new Date(d.openAt) : null }

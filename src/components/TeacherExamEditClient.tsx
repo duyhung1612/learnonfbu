@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, CheckCircle2, Save } from "lucide-react";
 import { ParsedQuestion } from "@/lib/parsers/types";
+import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import { ExamSectionConfig, sumSectionPoints } from "@/lib/exam-sections";
 import { QuestionListEditor } from "./QuestionListEditor";
 import {
@@ -22,6 +23,7 @@ interface EditExamProps {
     id: string;
     title: string;
     subject: string;
+    language: string;
     description: string;
     durationMinutes: number;
     maxAttempts: number;
@@ -29,6 +31,8 @@ interface EditExamProps {
     revealMode: "PRACTICE_IMMEDIATE" | "EXAM_AFTER_SUBMIT" | "EXAM_AFTER_CLOSE";
     shuffleQuestions: boolean;
     shuffleChoices: boolean;
+    antiCheatMode: "WARN_ONLY" | "AUTO_SUBMIT_3" | "OFF";
+    blockCopyPaste: boolean;
     openAt: string;
     closeAt: string;
     status: "DRAFT" | "PUBLISHED" | "CLOSED";
@@ -64,6 +68,7 @@ export function TeacherExamEditClient({
   const router = useRouter();
   const [title, setTitle] = useState(exam.title);
   const [subject, setSubject] = useState(exam.subject);
+  const [language, setLanguage] = useState(exam.language || "Tiếng Anh");
   const [description, setDescription] = useState(exam.description);
   const [durationMinutes, setDurationMinutes] = useState(exam.durationMinutes);
   const [maxAttempts, setMaxAttempts] = useState(exam.maxAttempts);
@@ -71,6 +76,8 @@ export function TeacherExamEditClient({
   const [revealMode, setRevealMode] = useState(exam.revealMode);
   const [shuffleQuestions, setShuffleQuestions] = useState(exam.shuffleQuestions);
   const [shuffleChoices, setShuffleChoices] = useState(exam.shuffleChoices);
+  const [antiCheatMode, setAntiCheatMode] = useState(exam.antiCheatMode || "WARN_ONLY");
+  const [blockCopyPaste, setBlockCopyPaste] = useState(exam.blockCopyPaste ?? true);
   const [openAt, setOpenAt] = useState(() => isoToLocalInput(exam.openAt));
   const [closeAt, setCloseAt] = useState(() => isoToLocalInput(exam.closeAt));
   const [status, setStatus] = useState(exam.status);
@@ -119,6 +126,7 @@ export function TeacherExamEditClient({
       const payload: Record<string, unknown> = {
         title,
         subject,
+        language,
         description,
         durationMinutes,
         maxAttempts,
@@ -126,6 +134,8 @@ export function TeacherExamEditClient({
         revealMode,
         shuffleQuestions,
         shuffleChoices,
+        antiCheatMode,
+        blockCopyPaste,
         openAt: openAt ? new Date(openAt).toISOString() : null,
         closeAt: closeAt ? new Date(closeAt).toISOString() : null,
         status,
@@ -218,6 +228,23 @@ export function TeacherExamEditClient({
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Ngôn ngữ đề thi
+            </label>
+            <select
+              disabled={!canEdit}
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+            >
+              {SUPPORTED_LANGUAGES.map((lang) => (
+                <option key={lang} value={lang}>
+                  {lang}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
               Môn / Chủ đề
             </label>
             <input
@@ -227,6 +254,25 @@ export function TeacherExamEditClient({
               onChange={(e) => setSubject(e.target.value)}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
             />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Chống chuyển tab khi làm bài
+            </label>
+            <select
+              disabled={!canEdit}
+              value={antiCheatMode}
+              onChange={(e) =>
+                setAntiCheatMode(e.target.value as typeof antiCheatMode)
+              }
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+            >
+              <option value="WARN_ONLY">Chỉ cảnh báo & ghi nhận số lần</option>
+              <option value="AUTO_SUBMIT_3">
+                Tự động nộp sau 3 lần chuyển tab
+              </option>
+              <option value="OFF">Tắt phát hiện chuyển tab</option>
+            </select>
           </div>
           <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -346,6 +392,16 @@ export function TeacherExamEditClient({
               className="h-4 w-4 accent-blue-700"
             />
             <span>Xáo trộn đáp án</span>
+          </label>
+          <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              disabled={!canEdit}
+              checked={blockCopyPaste}
+              onChange={(e) => setBlockCopyPaste(e.target.checked)}
+              className="h-4 w-4 accent-blue-700"
+            />
+            <span>Tắt Copy/Paste & chuột phải lúc thi</span>
           </label>
           <select
             disabled={!canEdit}

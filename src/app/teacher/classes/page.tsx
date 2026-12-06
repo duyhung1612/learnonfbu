@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { BarChart3 } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { Navbar } from "@/components/Navbar";
@@ -59,7 +61,16 @@ export default async function TeacherClassesPage() {
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 space-y-6">
-        <TeacherClassesHeader />
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <TeacherClassesHeader />
+          <Link
+            href="/teacher/classes/summary"
+            className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-amber-700"
+          >
+            <BarChart3 className="h-4 w-4" />
+            <span>Tổng hợp Điểm Chăm &amp; Tiến độ lớp</span>
+          </Link>
+        </div>
 
         <TeacherClassesClient
           initialClasses={formattedClasses}

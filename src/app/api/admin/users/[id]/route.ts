@@ -16,6 +16,7 @@ const patchUserSchema = z.object({
   customPassword: z.string().min(4).optional(),
   fullName: z.string().trim().min(2).optional(),
   role: z.nativeEnum(Role).optional(),
+  isPremium: z.boolean().optional(),
   classIds: z.array(z.string()).optional(),
 });
 
@@ -83,6 +84,9 @@ export async function PATCH(
         ...(normalizedFullName ? { fullName: normalizedFullName } : {}),
         ...(parsed.data.role ? { role: parsed.data.role } : {}),
         ...(parsed.data.status ? { status: parsed.data.status } : {}),
+        ...(parsed.data.isPremium !== undefined
+          ? { isPremium: parsed.data.isPremium }
+          : {}),
         ...(passwordHashUpdate ? { passwordHash: passwordHashUpdate } : {}),
         ...(isDefaultPasswordUpdate !== undefined
           ? { isDefaultPassword: isDefaultPasswordUpdate }
@@ -96,6 +100,7 @@ export async function PATCH(
         role: true,
         status: true,
         isDefaultPassword: true,
+        isPremium: true,
       },
     });
 

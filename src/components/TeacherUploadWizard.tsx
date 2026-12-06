@@ -30,6 +30,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { ParsedQuestion } from "@/lib/parsers/types";
+import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import {
   ExamSectionConfig,
   rebalanceSectionsTo10,
@@ -216,6 +217,7 @@ export function TeacherUploadWizard({
 
   const [title, setTitle] = useState("");
   const [subject, setSubject] = useState("Tiếng Anh");
+  const [language, setLanguage] = useState("Tiếng Anh");
   const [description, setDescription] = useState("");
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>(
     classes[0] ? [classes[0].id] : []
@@ -231,6 +233,10 @@ export function TeacherUploadWizard({
   >("EXAM_AFTER_SUBMIT");
   const [shuffleQuestions, setShuffleQuestions] = useState(false);
   const [shuffleChoices, setShuffleChoices] = useState(false);
+  const [antiCheatMode, setAntiCheatMode] = useState<
+    "WARN_ONLY" | "AUTO_SUBMIT_3" | "OFF"
+  >("WARN_ONLY");
+  const [blockCopyPaste, setBlockCopyPaste] = useState(true);
   const [openAt, setOpenAt] = useState("");
   const [closeAt, setCloseAt] = useState("");
 
@@ -416,6 +422,7 @@ export function TeacherUploadWizard({
       const payload = {
         title,
         subject,
+        language,
         description,
         durationMinutes,
         maxAttempts,
@@ -423,6 +430,8 @@ export function TeacherUploadWizard({
         revealMode,
         shuffleQuestions,
         shuffleChoices,
+        antiCheatMode,
+        blockCopyPaste,
         openAt: openAt ? new Date(openAt).toISOString() : null,
         closeAt: closeAt ? new Date(closeAt).toISOString() : null,
         status,
@@ -1170,6 +1179,32 @@ export function TeacherUploadWizard({
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Ngôn ngữ đề thi (Đa ngôn ngữ)
+                </label>
+                <select
+                  value={language}
+                  onChange={(e) => {
+                    setLanguage(e.target.value);
+                    if (
+                      SUPPORTED_LANGUAGES.includes(
+                        subject as (typeof SUPPORTED_LANGUAGES)[number]
+                      )
+                    ) {
+                      setSubject(e.target.value);
+                    }
+                  }}
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                >
+                  {SUPPORTED_LANGUAGES.map((lang) => (
+                    <option key={lang} value={lang}>
+                      {lang}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Môn học / Chủ đề
                 </label>
                 <input
@@ -1178,6 +1213,27 @@ export function TeacherUploadWizard({
                   onChange={(e) => setSubject(e.target.value)}
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
                 />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Chống chuyển tab khi làm bài
+                </label>
+                <select
+                  value={antiCheatMode}
+                  onChange={(e) =>
+                    setAntiCheatMode(e.target.value as typeof antiCheatMode)
+                  }
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                >
+                  <option value="WARN_ONLY">
+                    Chỉ cảnh báo & ghi nhận số lần chuyển tab
+                  </option>
+                  <option value="AUTO_SUBMIT_3">
+                    Tự động nộp bài sau 3 lần chuyển tab
+                  </option>
+                  <option value="OFF">Tắt phát hiện chuyển tab</option>
+                </select>
               </div>
 
               <div className="sm:col-span-2">
@@ -1304,6 +1360,15 @@ export function TeacherUploadWizard({
                   className="h-4 w-4 accent-blue-700"
                 />
                 <span>Xáo trộn thứ tự đáp án A/B/C/D</span>
+              </label>
+              <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={blockCopyPaste}
+                  onChange={(e) => setBlockCopyPaste(e.target.checked)}
+                  className="h-4 w-4 accent-blue-700"
+                />
+                <span>Tắt Copy / Paste & chuột phải lúc làm bài</span>
               </label>
             </div>
 

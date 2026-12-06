@@ -1,0 +1,65 @@
+import { prisma } from "@/lib/db/prisma";
+import { getTodayVietnamDateKey } from "./dashboard-analytics";
+
+export const SUPPORTED_LANGUAGES = [
+  "Tiếng Anh",
+  "Tiếng Hàn",
+  "Tiếng Trung",
+  "Khác",
+] as const;
+
+export const DEFAULT_TEACHER_NOTE =
+  "Các em thân mến! Học ngoại ngữ không phải là cuộc chạy đua xem ai thông minh hơn mà là hành trình kiên trì mỗi ngày một chút. Chỉ cần các em nghe một đoạn ngắn, ôn vài câu trắc nghiệm hay viết lại một câu hoàn chỉnh mỗi ngày — Cây Tri Thức của các em sẽ lớn lên từng ngày và Bảng Phong Thần luôn chào đón những bạn chăm chỉ nhất!";
+
+export interface AppSettingValues {
+  top1BonusPoints: number;
+  top2BonusPoints: number;
+  top3BonusPoints: number;
+  teacherNote: string;
+  premiumEnabled: boolean;
+  freeStudentMaxScore: number;
+  freeTeacherMaxUploadsPerDay: number;
+}
+
+export async function getAppSettings(): Promise<AppSettingValues> {
+  try {
+    const row = await prisma.appSetting.findUnique({
+      where: { id: "default" },
+    });
+    if (!row) {
+      return {
+        top1BonusPoints: 5,
+        top2BonusPoints: 3,
+        top3BonusPoints: 2,
+        teacherNote: DEFAULT_TEACHER_NOTE,
+        premiumEnabled: false,
+        freeStudentMaxScore: 8,
+        freeTeacherMaxUploadsPerDay: 5,
+      };
+    }
+    return {
+      top1BonusPoints: row.top1BonusPoints,
+      top2BonusPoints: row.top2BonusPoints,
+      top3BonusPoints: row.top3BonusPoints,
+      teacherNote: row.teacherNote || DEFAULT_TEACHER_NOTE,
+      premiumEnabled: row.premiumEnabled,
+      freeStudentMaxScore: row.freeStudentMaxScore,
+      freeTeacherMaxUploadsPerDay: row.freeTeacherMaxUploadsPerDay,
+    };
+  } catch {
+    return {
+      top1BonusPoints: 5,
+      top2BonusPoints: 3,
+      top3BonusPoints: 2,
+      teacherNote: DEFAULT_TEACHER_NOTE,
+      premiumEnabled: false,
+      freeStudentMaxScore: 8,
+      freeTeacherMaxUploadsPerDay: 5,
+    };
+  }
+}
+
+export function getStartOfTodayVietnamUtc(): Date {
+  const todayKey = getTodayVietnamDateKey();
+  return new Date(`${todayKey}T00:00:00+07:00`);
+}

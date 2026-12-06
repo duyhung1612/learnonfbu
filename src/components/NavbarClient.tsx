@@ -8,10 +8,14 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { Role } from "@prisma/client";
 import {
+  BookOpen,
   BookOpenCheck,
   ChevronDown,
+  Crown,
   FileText,
   FileUp,
+  Film,
+  Flame,
   GraduationCap,
   History,
   KeyRound,
@@ -19,15 +23,24 @@ import {
   LayoutDashboard,
   Loader2,
   LogOut,
+  MessageSquare,
+  RotateCcw,
   ScrollText,
+  Settings,
+  Sprout,
+  UserCircle2,
   Users,
 } from "lucide-react";
+import { FeedbackNavButton } from "./FeedbackModal";
 
 export interface NavbarUser {
+  id?: string;
   fullName: string;
   username: string;
   role: Role;
   isDefaultPassword?: boolean;
+  avatarUrl?: string | null;
+  currentStreak?: number;
 }
 
 const ROLE_LABELS: Record<Role, string> = {
@@ -46,7 +59,14 @@ type NavIconName =
   | "layers"
   | "guide"
   | "studentExams"
-  | "history";
+  | "history"
+  | "progress"
+  | "review"
+  | "media"
+  | "study"
+  | "leaderboard"
+  | "feedback"
+  | "settings";
 
 function renderNavIcon(name: NavIconName, className: string) {
   switch (name) {
@@ -70,6 +90,20 @@ function renderNavIcon(name: NavIconName, className: string) {
       return <BookOpenCheck className={className} />;
     case "history":
       return <History className={className} />;
+    case "progress":
+      return <Sprout className={className} />;
+    case "review":
+      return <RotateCcw className={className} />;
+    case "media":
+      return <Film className={className} />;
+    case "study":
+      return <BookOpen className={className} />;
+    case "leaderboard":
+      return <Crown className={className} />;
+    case "feedback":
+      return <MessageSquare className={className} />;
+    case "settings":
+      return <Settings className={className} />;
   }
 }
 
@@ -80,7 +114,13 @@ function getInitials(fullName: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-export function NavbarClient({ user }: { user: NavbarUser | null }) {
+export function NavbarClient({
+  user,
+  dueReviewCount = 0,
+}: {
+  user: NavbarUser | null;
+  dueReviewCount?: number;
+}) {
   const prefersReduced = useReducedMotion();
   const pathname = usePathname();
   const router = useRouter();
@@ -113,28 +153,45 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
     };
   }, []);
 
-  const navLinks: Array<{ href: string; label: string; icon: NavIconName }> = user
+  const navLinks: Array<{
+    href: string;
+    label: string;
+    icon: NavIconName;
+    badge?: number;
+  }> = user
     ? user.role === "ADMIN"
       ? [
           { href: "/admin", label: "Tổng quan", icon: "dashboard" },
           { href: "/admin/users", label: "Tài khoản", icon: "users" },
           { href: "/admin/classes", label: "Lớp học", icon: "classes" },
           { href: "/admin/exams", label: "Bài kiểm tra", icon: "exams" },
+          { href: "/admin/feedback", label: "Góp ý", icon: "feedback" },
+          { href: "/admin/settings", label: "Cài đặt", icon: "settings" },
           { href: "/admin/logs", label: "Nhật ký", icon: "logs" },
         ]
       : user.role === "TEACHER"
       ? [
-          { href: "/teacher", label: "Bảng điều khiển", icon: "dashboard" },
-          { href: "/teacher/classes", label: "Lớp học phần", icon: "classes" },
-          { href: "/teacher/upload", label: "Upload đề mới", icon: "upload" },
-          { href: "/teacher/exams", label: "Bài của tôi", icon: "layers" },
-          { href: "/teacher/students", label: "Học sinh", icon: "users" },
+          { href: "/teacher", label: "Tổng quan", icon: "dashboard" },
+          { href: "/teacher/classes", label: "Lớp học", icon: "classes" },
+          { href: "/teacher/classes/summary", label: "Tổng hợp lớp", icon: "layers" },
+          { href: "/teacher/upload", label: "Upload đề", icon: "upload" },
+          { href: "/teacher/exams", label: "Bài của tôi", icon: "exams" },
+          { href: "/leaderboard", label: "Phong Thần", icon: "leaderboard" },
         ]
       : [
           { href: "/student", label: "Bài kiểm tra", icon: "studentExams" },
-          { href: "/student/history", label: "Lịch sử làm bài", icon: "history" },
+          {
+            href: "/student/review",
+            label: "Ôn tập",
+            icon: "review",
+            badge: dueReviewCount > 0 ? dueReviewCount : undefined,
+          },
+          { href: "/student/progress", label: "Tiến độ", icon: "progress" },
+          { href: "/media", label: "Nhạc & Phim", icon: "media" },
+          { href: "/study-method", label: "Cách học", icon: "study" },
+          { href: "/leaderboard", label: "Phong Thần", icon: "leaderboard" },
         ]
-    : [];
+    : [{ href: "/study-method", label: "Cách học tiếng Anh", icon: "study" }];
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -213,6 +270,11 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
                     )}
                     {renderNavIcon(item.icon, "h-4 w-4")}
                     <span>{item.label}</span>
+                    {item.badge !== undefined && (
+                      <span className="ml-0.5 rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
+                        {item.badge}
+                      </span>
+                    )}
                   </Link>
                 );
               })}
@@ -220,8 +282,19 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
           )}
         </div>
 
-        {/* Góc phải trên: Avatar dropdown khi đã đăng nhập, hoặc nút Đăng ký / Đăng nhập */}
+        {/* Góc phải trên: Nút Góp ý mọi trang + Avatar dropdown khi đã đăng nhập, hoặc nút Đăng ký / Đăng nhập */}
         <div className="flex items-center gap-2 shrink-0">
+          {user && <FeedbackNavButton />}
+          {user && user.role === "STUDENT" && (user.currentStreak ?? 0) > 0 && (
+            <Link
+              href="/student/progress"
+              title="Chuỗi ngày học liên tiếp"
+              className="hidden sm:inline-flex items-center gap-1 rounded-full bg-orange-50 px-2.5 py-1 text-xs font-bold text-orange-700 ring-1 ring-orange-200 hover:bg-orange-100"
+            >
+              <Flame className="h-3.5 w-3.5 text-orange-600" />
+              <span>{user.currentStreak}</span>
+            </Link>
+          )}
           {user ? (
             <div className="relative" ref={dropdownRef}>
               <button
@@ -233,9 +306,18 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
                 aria-haspopup="menu"
                 className="flex items-center gap-2.5 rounded-full border border-slate-200 bg-white py-1 pl-1.5 pr-3 shadow-xs transition-all duration-150 hover:border-blue-300 hover:bg-slate-50 active:scale-[0.97]"
               >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-700 text-xs font-bold text-white">
-                  {getInitials(user.fullName)}
-                </span>
+                {user.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.fullName}
+                    className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-blue-200"
+                  />
+                ) : (
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-700 text-xs font-bold text-white">
+                    {getInitials(user.fullName)}
+                  </span>
+                )}
                 <div className="hidden min-w-0 max-w-[130px] text-left leading-tight sm:block xl:max-w-[200px]">
                   <div className="truncate text-xs font-semibold text-slate-900">
                     {user.fullName}
@@ -273,6 +355,89 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
                         {user.username} · {ROLE_LABELS[user.role]}
                       </div>
                     </div>
+
+                    {user.role === "STUDENT" && (
+                      <>
+                        <Link
+                          href="/student/profile"
+                          role="menuitem"
+                          onClick={() => setOpenForPath(null)}
+                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                        >
+                          <UserCircle2 className="h-4 w-4" />
+                          <span>Trang cá nhân</span>
+                        </Link>
+                        <Link
+                          href="/student/history"
+                          role="menuitem"
+                          onClick={() => setOpenForPath(null)}
+                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                        >
+                          <History className="h-4 w-4" />
+                          <span>Lịch sử làm bài</span>
+                        </Link>
+                      </>
+                    )}
+
+                    {user.role === "TEACHER" && (
+                      <>
+                        <Link
+                          href="/teacher/students"
+                          role="menuitem"
+                          onClick={() => setOpenForPath(null)}
+                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                        >
+                          <Users className="h-4 w-4" />
+                          <span>Học sinh</span>
+                        </Link>
+                        <Link
+                          href="/teacher/feedback"
+                          role="menuitem"
+                          onClick={() => setOpenForPath(null)}
+                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                        >
+                          <MessageSquare className="h-4 w-4" />
+                          <span>Duyệt góp ý &amp; báo lỗi</span>
+                        </Link>
+                        <Link
+                          href="/media"
+                          role="menuitem"
+                          onClick={() => setOpenForPath(null)}
+                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                        >
+                          <Film className="h-4 w-4" />
+                          <span>Kho nhạc &amp; phim</span>
+                        </Link>
+                        <Link
+                          href="/study-method"
+                          role="menuitem"
+                          onClick={() => setOpenForPath(null)}
+                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                        >
+                          <BookOpen className="h-4 w-4" />
+                          <span>Cách học &amp; Lời cô</span>
+                        </Link>
+                        <Link
+                          href="/teacher/settings"
+                          role="menuitem"
+                          onClick={() => setOpenForPath(null)}
+                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                        >
+                          <Settings className="h-4 w-4" />
+                          <span>Cài đặt &amp; Premium</span>
+                        </Link>
+                      </>
+                    )}
+
+                    <Link
+                      href="/feedback"
+                      role="menuitem"
+                      onClick={() => setOpenForPath(null)}
+                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                    >
+                      <MessageSquare className="h-4 w-4" />
+                      <span>Góp ý của tôi</span>
+                    </Link>
 
                     <motion.div
                       initial={prefersReduced ? false : { opacity: 0, x: -4 }}
@@ -355,6 +520,11 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
               >
                 {renderNavIcon(item.icon, "h-3.5 w-3.5")}
                 <span>{item.label}</span>
+                {item.badge !== undefined && (
+                  <span className="rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                    {item.badge}
+                  </span>
+                )}
               </Link>
             );
           })}

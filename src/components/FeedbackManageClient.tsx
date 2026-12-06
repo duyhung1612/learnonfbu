@@ -1,0 +1,354 @@
+"use client";
+
+import { useState } from "react";
+import { Award, Bug, CheckCircle2, Loader2, MessageSquare } from "lucide-react";
+import { useToast } from "./ToastProvider";
+
+export interface FeedbackItemRow {
+  id: string;
+  category: "GENERAL" | "QUESTION_BUG";
+  status: "NEW" | "IN_PROGRESS" | "RESOLVED" | "EXPLAINED" | "REJECTED";
+  pageUrl: string | null;
+  title: string;
+  description: string;
+  questionSnapshot: {
+    questionOrder?: number;
+    questionType?: string;
+    content?: string;
+    expectedAnswer?: string;
+    studentAnswer?: string;
+    systemGraded?: string | null;
+  } | null;
+  teacherReply: string | null;
+  repliedAt: string | null;
+  bonusAwarded: boolean;
+  createdAt: string;
+  user: {
+    id: string;
+    fullName: string;
+    username: string;
+    role: string;
+  };
+  replier: {
+    fullName: string;
+    username: string;
+  } | null;
+  exam: {
+    id: string;
+    title: string;
+    shareCode: string;
+  } | null;
+}
+
+const STATUS_META: Record<
+  FeedbackItemRow["status"],
+  { label: string; cls: string }
+> = {
+  NEW: { label: "Mới", cls: "bg-blue-100 text-blue-800" },
+  IN_PROGRESS: { label: "Đang xử lý", cls: "bg-amber-100 text-amber-800" },
+  RESOLVED: { label: "Đã sửa", cls: "bg-emerald-100 text-emerald-800" },
+  EXPLAINED: { label: "Đã giải thích", cls: "bg-purple-100 text-purple-800" },
+  REJECTED: { label: "Không phải lỗi", cls: "bg-slate-200 text-slate-700" },
+};
+
+export function FeedbackManageClient(props: {
+  initialReports: FeedbackItemRow[];
+  canModerate: boolean;
+}) {
+  const { showToast } = useToast();
+  const [reports, setReports] = useState(props.initialReports);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [catFilter, setCatFilter] = useState("");
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<
+    Record<
+      string,
+      {
+        status: FeedbackItemRow["status"];
+        reply: string;
+        awardBugBonus: boolean;
+      }
+    >
+  >({});
+
+  const filtered = reports.filter((r) => {
+    if (statusFilter && r.status !== statusFilter) return false;
+    if (catFilter && r.category !== catFilter) return false;
+    return true;
+  });
+
+  function getDraft(r: FeedbackItemRow) {
+    return (
+      drafts[r.id] || {
+        status: r.status,
+        reply: r.teacherReply || "",
+        awardBugBonus: !r.bonusAwarded && r.category === "QUESTION_BUG",
+      }
+    );
+  }
+
+  async function handleSaveModeration(r: FeedbackItemRow) {
+    if (savingId) return;
+    const d = getDraft(r);
+    setSavingId(r.id);
+    try {
+      const res = await fetch(`/api/feedback/${r.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status: d.status,
+          teacherReply: d.reply,
+          awardBugBonus: d.awardBugBonus,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Không thể cập nhật phản hồi.", "err");
+        return;
+      }
+      setReports((prev) =>
+        prev.map((item) =>
+          item.id === r.id
+            ? {
+                ...item,
+                status: d.status,
+                teacherReply: d.reply,
+                repliedAt: new Date().toISOString(),
+                bonusAwarded: data.report.bonusAwarded,
+              }
+            : item
+        )
+      );
+      showToast(data.message || "Đã phản hồi thành công!", "ok");
+    } catch {
+      showToast("Lỗi kết nối khi lưu phản hồi.", "err");
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+        <select
+          value={catFilter}
+          onChange={(e) => setCatFilter(e.target.value)}
+          className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold outline-none"
+        >
+          <option value="">Tất cả loại</option>
+          <option value="QUESTION_BUG">Báo lỗi câu hỏi</option>
+          <option value="GENERAL">Góp ý chung</option>
+        </select>
+
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold outline-none"
+        >
+          <option value="">Tất cả trạng thái</option>
+          <option value="NEW">Mới</option>
+          <option value="IN_PROGRESS">Đang xử lý</option>
+          <option value="RESOLVED">Đã sửa</option>
+          <option value="EXPLAINED">Đã giải thích</option>
+          <option value="REJECTED">Không phải lỗi</option>
+        </select>
+
+        <span className="text-xs text-slate-500">
+          Hiển thị <strong>{filtered.length}</strong> mục
+        </span>
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+          Chưa có góp ý hay báo lỗi nào.
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {filtered.map((r) => {
+            const meta = STATUS_META[r.status];
+            const draft = getDraft(r);
+
+            return (
+              <div
+                key={r.id}
+                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                        r.category === "QUESTION_BUG"
+                          ? "bg-amber-100 text-amber-900"
+                          : "bg-slate-100 text-slate-700"
+                      }`}
+                    >
+                      {r.category === "QUESTION_BUG" ? (
+                        <Bug className="h-3.5 w-3.5" />
+                      ) : (
+                        <MessageSquare className="h-3.5 w-3.5" />
+                      )}
+                      {r.category === "QUESTION_BUG"
+                        ? "Báo lỗi câu hỏi"
+                        : "Góp ý"}
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${meta.cls}`}
+                    >
+                      {meta.label}
+                    </span>
+                    {r.bonusAwarded && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                        <Award className="h-3.5 w-3.5" />
+                        +10 Điểm Chăm
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-xs text-slate-500">
+                    {new Date(r.createdAt).toLocaleString("vi-VN")}
+                  </span>
+                </div>
+
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">{r.title}</h3>
+                  <div className="text-xs text-slate-500">
+                    Người gửi: <strong>{r.user.fullName}</strong> ({r.user.username})
+                    {r.exam && ` · Bài: ${r.exam.title} (#${r.exam.shareCode})`}
+                    {r.pageUrl && ` · Trang: ${r.pageUrl}`}
+                  </div>
+                  <p className="mt-2 whitespace-pre-line text-sm text-slate-800">
+                    {r.description}
+                  </p>
+                </div>
+
+                {r.questionSnapshot && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-1.5">
+                    <div className="font-bold text-slate-700">
+                      Thông tin câu hỏi tự động đính kèm (Câu{" "}
+                      {r.questionSnapshot.questionOrder || "?"}):
+                    </div>
+                    {r.questionSnapshot.content && (
+                      <div className="text-slate-800">
+                        <strong>Nội dung:</strong> {r.questionSnapshot.content}
+                      </div>
+                    )}
+                    {r.questionSnapshot.studentAnswer && (
+                      <div className="text-slate-700">
+                        <strong>HS trả lời:</strong>{" "}
+                        {r.questionSnapshot.studentAnswer}
+                      </div>
+                    )}
+                    {r.questionSnapshot.systemGraded && (
+                      <div className="text-slate-700">
+                        <strong>{r.questionSnapshot.systemGraded}</strong>
+                      </div>
+                    )}
+                    {props.canModerate && r.questionSnapshot.expectedAnswer && (
+                      <div className="text-emerald-800">
+                        <strong>Đáp án chuẩn trên hệ thống:</strong>{" "}
+                        {r.questionSnapshot.expectedAnswer}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {r.teacherReply && !props.canModerate && (
+                  <div className="rounded-xl border border-blue-200 bg-blue-50 p-3.5 text-xs text-blue-950">
+                    <div className="flex items-center gap-1.5 font-bold">
+                      <CheckCircle2 className="h-4 w-4 text-blue-700" />
+                      Phản hồi từ {r.replier?.fullName || "Giáo viên"}:
+                    </div>
+                    <p className="mt-1 whitespace-pre-line">{r.teacherReply}</p>
+                  </div>
+                )}
+
+                {props.canModerate && (
+                  <div className="rounded-xl border border-blue-100 bg-blue-50/40 p-4 space-y-3">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          Cập nhật trạng thái
+                        </label>
+                        <select
+                          value={draft.status}
+                          onChange={(e) =>
+                            setDrafts((prev) => ({
+                              ...prev,
+                              [r.id]: {
+                                ...draft,
+                                status: e.target.value as FeedbackItemRow["status"],
+                              },
+                            }))
+                          }
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
+                        >
+                          <option value="NEW">Mới</option>
+                          <option value="IN_PROGRESS">Đang xử lý</option>
+                          <option value="RESOLVED">Đã sửa</option>
+                          <option value="EXPLAINED">Đã giải thích</option>
+                          <option value="REJECTED">Không phải lỗi</option>
+                        </select>
+                      </div>
+
+                      {r.category === "QUESTION_BUG" &&
+                        r.user.role === "STUDENT" &&
+                        !r.bonusAwarded && (
+                          <div className="flex items-end pb-1">
+                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-800">
+                              <input
+                                type="checkbox"
+                                checked={draft.awardBugBonus}
+                                onChange={(e) =>
+                                  setDrafts((prev) => ({
+                                    ...prev,
+                                    [r.id]: {
+                                      ...draft,
+                                      awardBugBonus: e.target.checked,
+                                    },
+                                  }))
+                                }
+                                className="h-4 w-4 accent-emerald-600"
+                              />
+                              <span>
+                                Xác nhận lỗi &amp; Thưởng +10 Điểm Chăm (tối đa 5/tháng)
+                              </span>
+                            </label>
+                          </div>
+                        )}
+                    </div>
+
+                    <textarea
+                      rows={2}
+                      value={draft.reply}
+                      onChange={(e) =>
+                        setDrafts((prev) => ({
+                          ...prev,
+                          [r.id]: { ...draft, reply: e.target.value },
+                        }))
+                      }
+                      placeholder="Nhập câu trả lời hoặc giải thích gửi sinh viên..."
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                    />
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        disabled={savingId === r.id}
+                        onClick={() => void handleSaveModeration(r)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                      >
+                        {savingId === r.id && (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        )}
+                        <span>Lưu xử lý &amp; Phản hồi</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

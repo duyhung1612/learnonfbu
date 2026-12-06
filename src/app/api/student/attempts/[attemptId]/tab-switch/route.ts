@@ -1,0 +1,122 @@
+import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
+import { z } from "zod";
+import { prisma } from "@/lib/db/prisma";
+import { guardApi } from "@/lib/auth/api-guard";
+import { finalizeAttempt } from "@/lib/attempt-service";
+import { computeAttemptAntiCheatFlags } from "@/lib/gamification";
+import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+
+const tabSwitchSchema = z
+  .object({
+    reason: z.string().max(100).optional(),
+  })
+  .optional();
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ attemptId: string }> }
+) {
+  const guard = await guardApi(["STUDENT"]);
+  if (!guard.ok) return guard.response;
+
+  const { attemptId } = await context.params;
+  const rawBody = await request.json().catch(() => ({}));
+  const parsed = tabSwitchSchema.safeParse(rawBody);
+  const reason =
+    parsed.success && parsed.data?.reason ? parsed.data.reason : "Rời tab / cửa sổ";
+
+  const attempt = await prisma.attempt.findUnique({
+    where: { id: attemptId },
+    select: {
+      id: true,
+      studentId: true,
+      examId: true,
+      status: true,
+      totalQuestions: true,
+      startedAt: true,
+      tabSwitchCount: true,
+      tabSwitchLogs: true,
+      exam: {
+        select: { title: true, antiCheatMode: true },
+      },
+    },
+  });
+
+  if (!attempt) {
+    return NextResponse.json(
+      { error: "Không tìm thấy lượt làm bài." },
+      { status: 404 }
+    );
+  }
+
+  if (attempt.studentId !== guard.user.id) {
+    return NextResponse.json(
+      { error: "Không có quyền truy cập." },
+      { status: 403 }
+    );
+  }
+
+  if (attempt.status !== "IN_PROGRESS") {
+    return NextResponse.json({
+      tabSwitchCount: attempt.tabSwitchCount,
+      forceAutoSubmit: false,
+      alreadyFinished: true,
+    });
+  }
+
+  if (attempt.exam.antiCheatMode === "OFF") {
+    return NextResponse.json({
+      tabSwitchCount: attempt.tabSwitchCount,
+      forceAutoSubmit: false,
+    });
+  }
+
+  const nextCount = attempt.tabSwitchCount + 1;
+  const prevLogs = Array.isArray(attempt.tabSwitchLogs)
+    ? (attempt.tabSwitchLogs as Array<{ at: string; reason: string }>)
+    : [];
+  const nextLogs = [
+    ...prevLogs.slice(-49),
+    { at: new Date().toISOString(), reason },
+  ];
+  const elapsedSeconds = Math.max(
+    1,
+    Math.round((Date.now() - attempt.startedAt.getTime()) / 1000)
+  );
+  const flags = computeAttemptAntiCheatFlags({
+    durationSeconds: elapsedSeconds,
+    totalQuestions: attempt.totalQuestions,
+    tabSwitchCount: nextCount,
+  });
+
+  await prisma.attempt.update({
+    where: { id: attempt.id },
+    data: {
+      tabSwitchCount: nextCount,
+      tabSwitchLogs: nextLogs as unknown as Prisma.InputJsonValue,
+      antiCheatFlags: flags as unknown as Prisma.InputJsonValue,
+    },
+  });
+
+  const shouldAutoSubmit =
+    attempt.exam.antiCheatMode === "AUTO_SUBMIT_3" && nextCount >= 3;
+
+  if (shouldAutoSubmit) {
+    await finalizeAttempt(attempt.id, "AUTO_SUBMITTED");
+    recordAccessLogAsync({
+      userId: guard.user.id,
+      username: guard.user.username,
+      action: "ANTI_CHEAT_AUTO_SUBMIT",
+      examId: attempt.examId,
+      detail: `Tự động nộp bài "${attempt.exam.title}" do chuyển tab ${nextCount} lần`,
+      ipAddress: extractClientIp(request),
+    });
+  }
+
+  return NextResponse.json({
+    tabSwitchCount: nextCount,
+    antiCheatMode: attempt.exam.antiCheatMode,
+    forceAutoSubmit: shouldAutoSubmit,
+  });
+}

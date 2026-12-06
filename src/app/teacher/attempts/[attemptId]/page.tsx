@@ -233,6 +233,38 @@ export default async function TeacherAttemptDetailPage({
           </div>
         </div>
 
+        {/* Cảnh báo chống gian lận (chuyển tab / làm quá nhanh) */}
+        {(full.tabSwitchCount > 0 ||
+          (Array.isArray(full.antiCheatFlags) && full.antiCheatFlags.length > 0)) && (
+          <div className="rounded-2xl border border-red-200 bg-red-50/70 p-4 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-bold text-red-900">
+                Cảnh báo giám sát làm bài (Chống gian lận)
+              </div>
+              <span className="rounded-full bg-red-100 px-3 py-0.5 text-xs font-bold text-red-800">
+                {`Chuyển tab: ${full.tabSwitchCount} lần`}
+              </span>
+            </div>
+            {Array.isArray(full.antiCheatFlags) &&
+              full.antiCheatFlags.length > 0 && (
+                <ul className="space-y-1 text-xs text-red-900">
+                  {(
+                    full.antiCheatFlags as Array<{
+                      code: string;
+                      severity: string;
+                      message: string;
+                    }>
+                  ).map((fl, fIdx) => (
+                    <li key={`${fl.code}-${fIdx}`} className="font-semibold">
+                      {fl.severity === "RED" ? "🚨 " : "⚠️ "}
+                      {fl.message}
+                    </li>
+                  ))}
+                </ul>
+              )}
+          </div>
+        )}
+
         {/* Thống kê điểm tách riêng từng phần */}
         {breakdown.sectionBreakdown.length > 0 && (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

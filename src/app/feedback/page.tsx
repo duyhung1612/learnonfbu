@@ -1,0 +1,61 @@
+import { prisma } from "@/lib/db/prisma";
+import { requireUser } from "@/lib/auth/session";
+import { Navbar } from "@/components/Navbar";
+import {
+  FeedbackItemRow,
+  FeedbackManageClient,
+} from "@/components/FeedbackManageClient";
+
+export const dynamic = "force-dynamic";
+
+export default async function MyFeedbackPage() {
+  const user = await requireUser();
+
+  const rows = await prisma.feedbackReport.findMany({
+    where: { userId: user.id },
+    orderBy: { createdAt: "desc" },
+    include: {
+      user: { select: { id: true, fullName: true, username: true, role: true } },
+      replier: { select: { fullName: true, username: true } },
+      exam: { select: { id: true, title: true, shareCode: true } },
+    },
+  });
+
+  const initialReports: FeedbackItemRow[] = rows.map((r) => ({
+    id: r.id,
+    category: r.category,
+    status: r.status,
+    pageUrl: r.pageUrl,
+    title: r.title,
+    description: r.description,
+    questionSnapshot: r.questionSnapshot as FeedbackItemRow["questionSnapshot"],
+    teacherReply: r.teacherReply,
+    repliedAt: r.repliedAt?.toISOString() ?? null,
+    bonusAwarded: r.bonusAwarded,
+    createdAt: r.createdAt.toISOString(),
+    user: r.user,
+    replier: r.replier,
+    exam: r.exam,
+  }));
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-50">
+      <Navbar user={user} />
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">
+            Góp ý &amp; Báo lỗi của tôi
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Theo dõi trạng thái xử lý (Mới → Đang xử lý → Đã sửa / Đã giải thích) và phản hồi từ giảng viên. Báo lỗi câu hỏi được xác nhận nhận ngay +10 Điểm Chăm (tối đa 5 lần/tháng).
+          </p>
+        </div>
+
+        <FeedbackManageClient
+          initialReports={initialReports}
+          canModerate={false}
+        />
+      </main>
+    </div>
+  );
+}

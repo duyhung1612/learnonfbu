@@ -1,0 +1,161 @@
+import { NextResponse } from "next/server";
+import { FeedbackCategory, FeedbackStatus, Prisma } from "@prisma/client";
+import { z } from "zod";
+import { prisma } from "@/lib/db/prisma";
+import { guardApi } from "@/lib/auth/api-guard";
+import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+
+const createFeedbackSchema = z.object({
+  category: z.nativeEnum(FeedbackCategory).default("GENERAL"),
+  title: z.string().trim().min(3, "Tiêu đề cần ít nhất 3 ký tự.").max(180),
+  description: z
+    .string()
+    .trim()
+    .min(5, "Nội dung góp ý/mô tả lỗi cần ít nhất 5 ký tự.")
+    .max(3000),
+  pageUrl: z.string().max(300).optional(),
+  examId: z.string().optional(),
+  questionId: z.string().optional(),
+  attemptId: z.string().optional(),
+  studentAnswerSummary: z.string().max(1500).optional(),
+});
+
+export async function GET(request: Request) {
+  const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
+  if (!guard.ok) return guard.response;
+
+  const { searchParams } = new URL(request.url);
+  const scope = searchParams.get("scope") || "";
+  const status = searchParams.get("status") || "";
+  const category = searchParams.get("category") || "";
+
+  const isStaffManage =
+    scope === "manage" &&
+    (guard.user.role === "ADMIN" || guard.user.role === "TEACHER");
+
+  const reports = await prisma.feedbackReport.findMany({
+    where: {
+      ...(isStaffManage ? {} : { userId: guard.user.id }),
+      ...(status && Object.values(FeedbackStatus).includes(status as FeedbackStatus)
+        ? { status: status as FeedbackStatus }
+        : {}),
+      ...(category &&
+      Object.values(FeedbackCategory).includes(category as FeedbackCategory)
+        ? { category: category as FeedbackCategory }
+        : {}),
+    },
+    orderBy: { createdAt: "desc" },
+    take: 150,
+    include: {
+      user: {
+        select: { id: true, fullName: true, username: true, role: true },
+      },
+      replier: {
+        select: { id: true, fullName: true, username: true, role: true },
+      },
+      exam: { select: { id: true, title: true, shareCode: true } },
+    },
+  });
+
+  return NextResponse.json({ reports });
+}
+
+export async function POST(request: Request) {
+  const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
+  if (!guard.ok) return guard.response;
+
+  const body = await request.json().catch(() => null);
+  const parsed = createFeedbackSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Dữ liệu góp ý không hợp lệ." },
+      { status: 400 }
+    );
+  }
+
+  const d = parsed.data;
+  let snapshot: Prisma.InputJsonValue | undefined;
+
+  if (d.questionId) {
+    const q = await prisma.question.findUnique({
+      where: { id: d.questionId },
+      include: { choices: { orderBy: { orderIndex: "asc" } } },
+    });
+
+    let studentAnswerText = d.studentAnswerSummary || "";
+    let systemGraded: string | null = null;
+
+    if (d.attemptId) {
+      const attAns = await prisma.attemptAnswer.findFirst({
+        where: {
+          attemptId: d.attemptId,
+          questionId: d.questionId,
+          attempt: { studentId: guard.user.id },
+        },
+        include: { selectedChoice: true },
+      });
+      if (attAns) {
+        if (attAns.selectedChoice) {
+          studentAnswerText = `${attAns.selectedChoice.label}. ${attAns.selectedChoice.content}`;
+        } else if (attAns.textAnswer) {
+          studentAnswerText = attAns.textAnswer;
+        } else if (attAns.matchingAnswers) {
+          studentAnswerText = JSON.stringify(attAns.matchingAnswers);
+        }
+        if (attAns.isCorrect !== null) {
+          systemGraded = attAns.isCorrect ? "Máy chấm: Đúng" : "Máy chấm: Sai";
+        }
+      }
+    }
+
+    if (q) {
+      snapshot = {
+        questionOrder: q.orderIndex,
+        questionType: q.questionType,
+        content: q.content,
+        expectedAnswer:
+          q.questionType === "ESSAY"
+            ? q.essaySampleAnswer || ""
+            : q.questionType === "MATCHING"
+            ? JSON.stringify(q.matchingPairs || [])
+            : q.correctOptionLabel || "",
+        choices: q.choices.map((c) => `${c.label}. ${c.content}`),
+        studentAnswer: studentAnswerText || "(Chưa trả lời)",
+        systemGraded,
+      } as Prisma.InputJsonValue;
+    }
+  }
+
+  const created = await prisma.feedbackReport.create({
+    data: {
+      userId: guard.user.id,
+      category: d.category,
+      status: "NEW",
+      pageUrl: d.pageUrl || null,
+      title: d.title,
+      description: d.description,
+      examId: d.examId || null,
+      questionId: d.questionId || null,
+      attemptId: d.attemptId || null,
+      questionSnapshot: snapshot ?? Prisma.JsonNull,
+    },
+    select: {
+      id: true,
+      category: true,
+      status: true,
+      title: true,
+      createdAt: true,
+    },
+  });
+
+  recordAccessLogAsync({
+    userId: guard.user.id,
+    username: guard.user.username,
+    action: d.category === "QUESTION_BUG" ? "REPORT_QUESTION_BUG" : "SUBMIT_FEEDBACK",
+    examId: d.examId || undefined,
+    detail: `${d.title}`,
+    ipAddress: extractClientIp(request),
+  });
+
+  return NextResponse.json({ report: created }, { status: 201 });
+}

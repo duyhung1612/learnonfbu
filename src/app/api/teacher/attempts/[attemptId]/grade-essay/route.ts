@@ -5,6 +5,8 @@ import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageExam } from "@/lib/exam-access";
 import { computeAttemptBreakdown } from "@/lib/grading";
+import { getAppSettings } from "@/lib/app-settings";
+import { syncAttemptReviewCards } from "@/lib/gamification";
 import { extractClientIp, recordAccessLog } from "@/lib/access-log";
 
 const gradeEssaySchema = z.object({
@@ -42,7 +44,7 @@ export async function POST(
   const attempt = await prisma.attempt.findUnique({
     where: { id: attemptId },
     include: {
-      student: { select: { username: true, fullName: true } },
+      student: { select: { id: true, username: true, fullName: true, isPremium: true } },
       exam: {
         include: {
           sections: { orderBy: { orderIndex: "asc" } },
@@ -106,6 +108,7 @@ export async function POST(
     parsed.data.grades.map((g) => [g.questionId, g])
   );
 
+  const settings = await getAppSettings();
   const result = await prisma.$transaction(async (tx) => {
     const answerByQ = new Map(
       attempt.answers.map((a) => [a.questionId, a])
@@ -163,10 +166,15 @@ export async function POST(
       answers: updatedAnswers,
     });
 
+    const effectiveScore =
+      settings.premiumEnabled && !attempt.student.isPremium
+        ? Math.min(breakdown.totalScore, settings.freeStudentMaxScore)
+        : breakdown.totalScore;
+
     await tx.attempt.update({
       where: { id: attempt.id },
       data: {
-        score: breakdown.totalScore,
+        score: effectiveScore,
         correctCount: breakdown.correctCount,
         sectionScores:
           breakdown.sectionBreakdown as unknown as Prisma.InputJsonValue,
@@ -174,8 +182,27 @@ export async function POST(
       },
     });
 
-    return breakdown;
+    return {
+      ...breakdown,
+      totalScore: effectiveScore,
+      updatedAnswers,
+    };
   });
+
+  if (parsed.data.finalize) {
+    await syncAttemptReviewCards(prisma, {
+      userId: attempt.student.id,
+      examId: attempt.examId,
+      language: attempt.exam.language || attempt.exam.subject || "Tiếng Anh",
+      results: essayQuestions.map((eq) => {
+        const ua = result.updatedAnswers.find((a) => a.questionId === eq.id);
+        return {
+          questionId: eq.id,
+          isCorrect: Boolean(ua?.isCorrect),
+        };
+      }),
+    });
+  }
 
   await recordAccessLog({
     userId: guard.user.id,

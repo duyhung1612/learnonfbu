@@ -1,0 +1,226 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { Download, Flame, Sparkles, Users } from "lucide-react";
+import type { ClassSummaryStudentRow } from "@/lib/class-summary";
+
+interface Props {
+  classes: Array<{ id: string; code: string; name: string }>;
+  selectedClassId: string;
+  selectedPeriod: "week" | "month" | "all";
+  totalAssignedExams: number;
+  totalClassPoints: number;
+  avgPoints: number;
+  activeWithPoints: number;
+  totalStudents: number;
+  hardestWorking7d: ClassSummaryStudentRow[];
+  students: ClassSummaryStudentRow[];
+}
+
+export function TeacherClassSummaryClient(props: Props) {
+  const router = useRouter();
+
+  function applyFilter(nextClass: string, nextPeriod: string) {
+    const sp = new URLSearchParams();
+    if (nextClass) sp.set("classId", nextClass);
+    if (nextPeriod) sp.set("period", nextPeriod);
+    router.push(`/teacher/classes/summary?${sp.toString()}`);
+  }
+
+  const exportHref = `/api/teacher/classes/summary/export?classId=${encodeURIComponent(
+    props.selectedClassId
+  )}&period=${encodeURIComponent(props.selectedPeriod)}`;
+
+  return (
+    <div className="space-y-6">
+      {/* Bộ lọc & nút xuất Excel */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+        <div className="flex flex-wrap items-center gap-3">
+          <select
+            value={props.selectedClassId}
+            onChange={(e) => applyFilter(e.target.value, props.selectedPeriod)}
+            className="rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold outline-none"
+          >
+            <option value="">Tất cả lớp</option>
+            {props.classes.map((c) => (
+              <option key={c.id} value={c.id}>
+                Lớp {c.code} — {c.name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={props.selectedPeriod}
+            onChange={(e) => applyFilter(props.selectedClassId, e.target.value)}
+            className="rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold outline-none"
+          >
+            <option value="month">Tháng này</option>
+            <option value="week">7 ngày qua</option>
+            <option value="all">Toàn bộ thời gian</option>
+          </select>
+        </div>
+
+        <a
+          href={exportHref}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800"
+        >
+          <Download className="h-4 w-4" />
+          <span>Xuất Excel (.xlsx)</span>
+        </a>
+      </div>
+
+      {/* 4 thẻ thống kê tổng hợp lớp */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="text-xs font-semibold text-slate-500 uppercase">
+            Bài tập của lớp
+          </div>
+          <div className="mt-1 text-2xl font-extrabold text-slate-900">
+            {props.totalAssignedExams} bài
+          </div>
+          <div className="text-[11px] text-slate-500">Đang mở / Đã giao</div>
+        </div>
+
+        <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4 shadow-sm">
+          <div className="text-xs font-semibold text-blue-700 uppercase">
+            Tổng Điểm Chăm lớp
+          </div>
+          <div className="mt-1 text-2xl font-extrabold text-blue-900">
+            {props.totalClassPoints}đ
+          </div>
+          <div className="text-[11px] text-blue-700">Tổng điểm các sinh viên</div>
+        </div>
+
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-sm">
+          <div className="text-xs font-semibold text-emerald-700 uppercase">
+            Trung bình mỗi bạn
+          </div>
+          <div className="mt-1 text-2xl font-extrabold text-emerald-900">
+            {props.avgPoints}đ
+          </div>
+          <div className="text-[11px] text-emerald-700">Điểm Chăm TB / sinh viên</div>
+        </div>
+
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 shadow-sm">
+          <div className="text-xs font-semibold text-amber-800 uppercase">
+            Số bạn có điểm
+          </div>
+          <div className="mt-1 text-2xl font-extrabold text-amber-950">
+            {props.activeWithPoints} / {props.totalStudents}
+          </div>
+          <div className="text-[11px] text-amber-800">Sinh viên tích cực</div>
+        </div>
+      </div>
+
+      {/* Chăm chỉ nhất 7 ngày qua */}
+      {props.hardestWorking7d.length > 0 && (
+        <section className="rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50 p-5 shadow-sm">
+          <div className="flex items-center gap-2 mb-3">
+            <Sparkles className="h-5 w-5 text-amber-600" />
+            <h2 className="text-base font-bold text-slate-900">
+              Chăm chỉ nhất 7 ngày qua
+            </h2>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {props.hardestWorking7d.map((s, idx) => (
+              <div
+                key={s.userId}
+                className="rounded-xl border border-amber-200 bg-white p-3.5 flex items-center justify-between gap-2"
+              >
+                <div>
+                  <div className="text-xs font-bold text-amber-700">
+                    Top {idx + 1} Tuần
+                  </div>
+                  <div className="text-sm font-bold text-slate-900">
+                    {s.fullName}
+                  </div>
+                  <div className="text-[11px] font-mono text-slate-500">
+                    {s.username}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-base font-extrabold text-blue-700">
+                    +{s.points7d}đ
+                  </div>
+                  <div className="text-[11px] font-bold text-orange-600">
+                    🔥 {s.currentStreak}d
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Bảng chi tiết từng sinh viên */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex items-center gap-2 mb-4">
+          <Users className="h-5 w-5 text-blue-700" />
+          <h2 className="text-base font-bold text-slate-900">
+            Bảng chi tiết tiến độ &amp; Điểm Chăm ({props.students.length} sinh viên)
+          </h2>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs sm:text-sm">
+            <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Hạng</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">MSSV</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Họ và tên</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Lớp</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Bài đã làm</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Chuỗi</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Ôn tập</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Kiểm tra</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Ôn thẻ</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Đúng hạn</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Báo lỗi</th>
+                <th className="py-2.5 text-right whitespace-nowrap">Tổng Điểm Chăm</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {props.students.length === 0 ? (
+                <tr>
+                  <td colSpan={12} className="py-6 text-center text-slate-500">
+                    Chưa có sinh viên nào trong lớp đã chọn.
+                  </td>
+                </tr>
+              ) : (
+                props.students.map((s) => (
+                  <tr key={s.userId} className="hover:bg-slate-50">
+                    <td className="py-3 pr-3 font-bold">#{s.rank}</td>
+                    <td className="py-3 pr-3 font-mono text-xs">{s.username}</td>
+                    <td className="py-3 pr-4 font-semibold text-slate-900">
+                      {s.fullName}
+                    </td>
+                    <td className="py-3 pr-3 text-xs text-slate-600">
+                      {s.classes.join(", ") || "—"}
+                    </td>
+                    <td className="py-3 pr-3 font-semibold text-slate-800 whitespace-nowrap">
+                      {s.completedExamsCount}/{s.assignedExamsCount} bài
+                    </td>
+                    <td className="py-3 pr-3 text-xs font-bold text-orange-600 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-0.5">
+                        <Flame className="h-3.5 w-3.5" />
+                        {s.currentStreak}d
+                      </span>
+                    </td>
+                    <td className="py-3 pr-3">{s.breakdown.practice}</td>
+                    <td className="py-3 pr-3">{s.breakdown.exam}</td>
+                    <td className="py-3 pr-3">{s.breakdown.review}</td>
+                    <td className="py-3 pr-3">{s.breakdown.onTime}</td>
+                    <td className="py-3 pr-3">{s.breakdown.bug}</td>
+                    <td className="py-3 text-right font-extrabold text-blue-700">
+                      {s.breakdown.total}đ
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}

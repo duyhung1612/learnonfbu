@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { generateShareCode } from "@/lib/auth/password";
+import { getAppSettings, getStartOfTodayVietnamUtc } from "@/lib/app-settings";
 import { extractClientIp, recordAccessLog } from "@/lib/access-log";
 import {
   buildQuestionCreateData,
@@ -16,6 +17,7 @@ const createExamSchema = z
   .object({
     title: z.string().trim().min(2, "Vui lòng nhập tên bài kiểm tra."),
     subject: z.string().trim().min(1).default("Tiếng Anh"),
+    language: z.string().trim().min(1).optional(),
     description: z.string().optional().default(""),
     durationMinutes: z.number().int().min(1).max(300).default(30),
     maxAttempts: z.number().int().min(1).max(50).default(1),
@@ -23,6 +25,8 @@ const createExamSchema = z
     revealMode: z.nativeEnum(RevealMode).default(RevealMode.EXAM_AFTER_SUBMIT),
     shuffleQuestions: z.boolean().default(false),
     shuffleChoices: z.boolean().default(false),
+    antiCheatMode: z.enum(["WARN_ONLY", "AUTO_SUBMIT_3", "OFF"]).default("WARN_ONLY"),
+    blockCopyPaste: z.boolean().default(true),
     openAt: z.string().nullable().optional(),
     closeAt: z.string().nullable().optional(),
     status: z.enum(["DRAFT", "PUBLISHED"]).default("PUBLISHED"),
@@ -98,6 +102,29 @@ export async function POST(request: Request) {
     }
 
     const d = parsed.data;
+    const settings = await getAppSettings();
+    if (
+      settings.premiumEnabled &&
+      guard.user.role === "TEACHER" &&
+      !guard.user.isPremium
+    ) {
+      const startToday = getStartOfTodayVietnamUtc();
+      const todayCount = await prisma.exam.count({
+        where: {
+          creatorId: guard.user.id,
+          createdAt: { gte: startToday },
+        },
+      });
+      if (todayCount >= settings.freeTeacherMaxUploadsPerDay) {
+        return NextResponse.json(
+          {
+            error: `Chế độ Premium đang bật: tài khoản giáo viên miễn phí chỉ được tạo tối đa ${settings.freeTeacherMaxUploadsPerDay} bài kiểm tra mỗi ngày.`,
+          },
+          { status: 403 }
+        );
+      }
+    }
+
     const openAt = d.openAt ? new Date(d.openAt) : null;
     const closeAt = d.closeAt ? new Date(d.closeAt) : null;
     if (openAt && closeAt && closeAt <= openAt) {
@@ -130,6 +157,7 @@ export async function POST(request: Request) {
         data: {
           title: d.title,
           subject: d.subject,
+          language: d.language || d.subject || "Tiếng Anh",
           description: d.description || null,
           creatorId: guard.user.id,
           durationMinutes: d.durationMinutes,
@@ -138,6 +166,8 @@ export async function POST(request: Request) {
           revealMode: d.revealMode,
           shuffleQuestions: d.shuffleQuestions,
           shuffleChoices: d.shuffleChoices,
+          antiCheatMode: d.antiCheatMode,
+          blockCopyPaste: d.blockCopyPaste,
           openAt,
           closeAt,
           status: d.status as ExamStatus,

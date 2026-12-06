@@ -30,6 +30,7 @@ export interface AdminUserRow {
   role: Role;
   status: UserStatus;
   isDefaultPassword: boolean;
+  isPremium?: boolean;
   createdAt: string;
   enrollments: Array<{
     studentOrder?: number | null;
@@ -307,6 +308,30 @@ export function AdminUsersClient(props: {
         text: okMsg,
       });
       showToast(okMsg, "ok");
+      await refreshUsers();
+    });
+  }
+
+  async function handleTogglePremium(user: AdminUserRow) {
+    await runUserAction(user.id, async () => {
+      const nextVal = !user.isPremium;
+      const res = await fetch(`/api/admin/users/${user.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isPremium: nextVal }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg = data.error || "Không thể đổi trạng thái Premium.";
+        showToast(msg, "err");
+        return;
+      }
+      showToast(
+        nextVal
+          ? `Đã bật nhãn Premium cho ${user.username}.`
+          : `Đã chuyển ${user.username} về tài khoản thường.`,
+        "ok"
+      );
       await refreshUsers();
     });
   }
@@ -949,6 +974,20 @@ export function AdminUsersClient(props: {
                         </>
                       ) : (
                         <>
+                          <button
+                            type="button"
+                            disabled={busyUserId === u.id}
+                            onClick={() => void handleTogglePremium(u)}
+                            title="Gắn / gỡ quyền Premium (khi hệ thống bật giới hạn)"
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition active:scale-[0.97] disabled:opacity-50 ${
+                              u.isPremium
+                                ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                : "border-slate-200 text-slate-600 hover:bg-slate-100"
+                            }`}
+                          >
+                            <span>{u.isPremium ? "★ Premium" : "☆ Free"}</span>
+                          </button>
+
                           <button
                             type="button"
                             disabled={busyUserId === u.id}

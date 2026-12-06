@@ -321,6 +321,66 @@ async function main() {
     });
   }
 
+  await prisma.appSetting.upsert({
+    where: { id: "default" },
+    update: {},
+    create: {
+      id: "default",
+      top1BonusPoints: 5,
+      top2BonusPoints: 3,
+      top3BonusPoints: 2,
+      teacherNote:
+        "Các em thân mến! Học ngoại ngữ là hành trình tích lũy mỗi ngày một chút. Chỉ cần các em kiên trì làm 1 bài ngắn hoặc ôn tập thẻ mỗi ngày để giữ chuỗi lửa học tập, Cây Tri Thức sẽ nở hoa và Bảng Phong Thần luôn ghi nhận nỗ lực của các em!",
+      premiumEnabled: false,
+      freeStudentMaxScore: 8,
+      freeTeacherMaxUploadsPerDay: 5,
+    },
+  });
+
+  const existingMediaCount = await prisma.mediaResource.count();
+  if (existingMediaCount === 0) {
+    await prisma.mediaResource.createMany({
+      data: [
+        {
+          title: "Lemon Tree — Fools Garden (Nghe & chép từ vựng cơ bản)",
+          kind: "SONG",
+          level: "BEGINNER",
+          language: "Tiếng Anh",
+          externalUrl: "https://www.youtube.com/watch?v=wCQfkEkePx8",
+          description: "Bài hát nhịp vừa phải, thì hiện tại tiếp diễn dễ nghe cho sinh viên Sơ cấp.",
+          lyricsOrNotes: "I'm sitting here in the boring room / It's just another rainy Sunday afternoon",
+          createdById: teacher.id,
+          approvalStatus: "APPROVED",
+          approvedById: teacher.id,
+        },
+        {
+          title: "BBC Learning English — 6 Minute English (Giao tiếp & Từ vựng)",
+          kind: "SHADOWING",
+          level: "INTERMEDIATE",
+          language: "Tiếng Anh",
+          externalUrl: "https://www.youtube.com/watch?v=9ZfN87gSjvI",
+          description: "Luyện shadowing theo ngữ điệu chuẩn Anh-Anh, có phụ đề và giải thích từ khóa.",
+          lyricsOrNotes: "Tập trung nhắc lại từng cụm câu 4-6 từ sau khi nghe xong lượt 1.",
+          createdById: teacher.id,
+          approvalStatus: "APPROVED",
+          approvedById: teacher.id,
+        },
+        {
+          title: "TED-Ed: How to learn any language effectively",
+          kind: "MOVIE",
+          level: "ADVANCED",
+          language: "Tiếng Anh",
+          externalUrl: "https://www.youtube.com/watch?v=o_XVt5rdpFY",
+          description: "Video học thuật rèn kỹ năng nghe chủ đề giáo dục và thuyết trình tiếng Anh.",
+          lyricsOrNotes: "Ghi lại 5 cấu trúc chuyển ý (Signposting phrases) dùng trong bài nói.",
+          createdById: teacher.id,
+          approvalStatus: "APPROVED",
+          approvedById: teacher.id,
+        },
+      ],
+    });
+  }
+
   console.log("Seed dữ liệu mẫu Learn on FBU hoàn tất:", {
     admin: admin.username,
     teacher: teacher.username,

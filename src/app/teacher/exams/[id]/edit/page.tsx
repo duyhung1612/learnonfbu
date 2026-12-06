@@ -116,6 +116,7 @@ export default async function TeacherExamEditPage({
             id: exam.id,
             title: exam.title,
             subject: exam.subject,
+            language: exam.language,
             description: exam.description || "",
             durationMinutes: exam.durationMinutes,
             maxAttempts: exam.maxAttempts,
@@ -123,6 +124,10 @@ export default async function TeacherExamEditPage({
             revealMode: exam.revealMode,
             shuffleQuestions: exam.shuffleQuestions,
             shuffleChoices: exam.shuffleChoices,
+            antiCheatMode:
+              (exam.antiCheatMode as "WARN_ONLY" | "AUTO_SUBMIT_3" | "OFF") ||
+              "WARN_ONLY",
+            blockCopyPaste: exam.blockCopyPaste,
             openAt: exam.openAt ? exam.openAt.toISOString() : "",
             closeAt: exam.closeAt ? exam.closeAt.toISOString() : "",
             status: exam.status,

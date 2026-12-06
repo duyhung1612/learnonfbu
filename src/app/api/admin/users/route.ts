@@ -59,6 +59,7 @@ export async function GET(request: Request) {
       role: true,
       status: true,
       isDefaultPassword: true,
+      isPremium: true,
       createdAt: true,
       enrollments: {
         select: {

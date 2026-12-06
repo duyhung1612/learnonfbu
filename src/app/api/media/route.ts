@@ -1,0 +1,120 @@
+import { NextResponse } from "next/server";
+import { MediaKind, MediaLevel } from "@prisma/client";
+import { z } from "zod";
+import { prisma } from "@/lib/db/prisma";
+import { guardApi } from "@/lib/auth/api-guard";
+import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+
+const createMediaSchema = z.object({
+  title: z.string().trim().min(2, "Vui lòng nhập tiêu đề.").max(180),
+  kind: z.nativeEnum(MediaKind).default("SONG"),
+  level: z.nativeEnum(MediaLevel).default("BEGINNER"),
+  language: z.string().trim().min(1).default("Tiếng Anh"),
+  externalUrl: z
+    .string()
+    .trim()
+    .url("Vui lòng nhập đường dẫn hợp lệ (https://...).")
+    .refine(
+      (u) => u.startsWith("https://") || u.startsWith("http://"),
+      "Chỉ chấp nhận đường dẫn web http(s)://."
+    ),
+  description: z.string().trim().max(1000).optional(),
+  lyricsOrNotes: z.string().trim().max(4000).optional(),
+});
+
+export async function GET(request: Request) {
+  const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
+  if (!guard.ok) return guard.response;
+
+  const { searchParams } = new URL(request.url);
+  const level = searchParams.get("level") || "";
+  const kind = searchParams.get("kind") || "";
+  const language = searchParams.get("language") || "";
+
+  const isStaff =
+    guard.user.role === "ADMIN" || guard.user.role === "TEACHER";
+
+  const items = await prisma.mediaResource.findMany({
+    where: {
+      ...(isStaff
+        ? {}
+        : {
+            OR: [
+              { approvalStatus: "APPROVED" },
+              { createdById: guard.user.id },
+            ],
+          }),
+      ...(level && Object.values(MediaLevel).includes(level as MediaLevel)
+        ? { level: level as MediaLevel }
+        : {}),
+      ...(kind && Object.values(MediaKind).includes(kind as MediaKind)
+        ? { kind: kind as MediaKind }
+        : {}),
+      ...(language ? { language } : {}),
+    },
+    orderBy: [{ approvalStatus: "asc" }, { createdAt: "desc" }],
+    include: {
+      creator: { select: { id: true, fullName: true, username: true, role: true } },
+      practices: {
+        where: { userId: guard.user.id },
+        select: { completedSteps: true, ownSentence: true },
+      },
+    },
+  });
+
+  return NextResponse.json({ items });
+}
+
+export async function POST(request: Request) {
+  const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
+  if (!guard.ok) return guard.response;
+
+  const body = await request.json().catch(() => null);
+  const parsed = createMediaSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Thông tin tài liệu không hợp lệ." },
+      { status: 400 }
+    );
+  }
+
+  const d = parsed.data;
+  const isStaff =
+    guard.user.role === "ADMIN" || guard.user.role === "TEACHER";
+
+  const created = await prisma.mediaResource.create({
+    data: {
+      title: d.title,
+      kind: d.kind,
+      level: d.level,
+      language: d.language,
+      externalUrl: d.externalUrl,
+      description: d.description || null,
+      lyricsOrNotes: d.lyricsOrNotes || null,
+      createdById: guard.user.id,
+      approvalStatus: isStaff ? "APPROVED" : "PENDING",
+      approvedById: isStaff ? guard.user.id : null,
+    },
+    include: {
+      creator: { select: { id: true, fullName: true, username: true, role: true } },
+    },
+  });
+
+  recordAccessLogAsync({
+    userId: guard.user.id,
+    username: guard.user.username,
+    action: isStaff ? "ADD_MEDIA_RESOURCE" : "SHARE_MEDIA_RESOURCE",
+    detail: `${d.title} (${d.externalUrl})`,
+    ipAddress: extractClientIp(request),
+  });
+
+  return NextResponse.json(
+    {
+      item: created,
+      message: isStaff
+        ? "Đã thêm bài học mới vào Kho nhạc & phim!"
+        : "Đã gửi link chia sẻ! Giáo viên sẽ duyệt trước khi hiển thị cho cả lớp.",
+    },
+    { status: 201 }
+  );
+}

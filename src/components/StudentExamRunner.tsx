@@ -24,6 +24,7 @@ import {
 } from "@/lib/exam-sections";
 import { EssaySubtypeKind, QuestionKind } from "@/lib/parsers/types";
 import { AudioListeningPlayer } from "./AudioListeningPlayer";
+import { QuestionBugButton } from "./FeedbackModal";
 
 export interface RunnerChoice {
   id: string;
@@ -72,15 +73,19 @@ export interface RunnerAttemptData {
   startedAt: string;
   expiresAt: string;
   serverNow: string;
+  tabSwitchCount?: number;
   audioPlayMap: Record<string, number>;
   sections: RunnerSectionInfo[];
   exam: {
     id: string;
     title: string;
     subject: string;
+    language?: string;
     durationMinutes: number;
     displayMode: "ONE_BY_ONE" | "ALL_IN_ONE";
     revealMode: "PRACTICE_IMMEDIATE" | "EXAM_AFTER_SUBMIT" | "EXAM_AFTER_CLOSE";
+    antiCheatMode?: string;
+    blockCopyPaste?: boolean;
   };
   questions: RunnerQuestion[];
 }
@@ -145,6 +150,11 @@ export function StudentExamRunner({
     getServerOnlineSnapshot
   );
   const [saveError, setSaveError] = useState("");
+  const [antiCheatWarning, setAntiCheatWarning] = useState("");
+  const [tabSwitchCount, setTabSwitchCount] = useState(
+    initialAttempt.tabSwitchCount ?? 0
+  );
+  const lastTabReportMsRef = useRef(0);
   const [matchingDupError, setMatchingDupError] = useState<
     Record<string, string>
   >({});
@@ -356,17 +366,69 @@ export function StudentExamRunner({
   }, [currentVisibleQId, flushQuestionTiming, initialAttempt.exam.displayMode]);
 
   useEffect(() => {
+    const antiCheatMode = initialAttempt.exam.antiCheatMode || "WARN_ONLY";
+
+    const reportTabLeave = (reason: string) => {
+      if (autoSubmittedRef.current || submitting || antiCheatMode === "OFF") {
+        return;
+      }
+      const nowMs = Date.now();
+      if (nowMs - lastTabReportMsRef.current < 1500) {
+        return;
+      }
+      lastTabReportMsRef.current = nowMs;
+
+      fetch(`/api/student/attempts/${initialAttempt.id}/tab-switch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason }),
+      })
+        .then((r) => r.json())
+        .then((data) => {
+          if (typeof data.tabSwitchCount === "number") {
+            setTabSwitchCount(data.tabSwitchCount);
+            if (data.forceAutoSubmit) {
+              autoSubmittedRef.current = true;
+              router.replace(`/student/attempts/${initialAttempt.id}/result`);
+              return;
+            }
+            setAntiCheatWarning(
+              antiCheatMode === "AUTO_SUBMIT_3"
+                ? `Cảnh báo chống gian lận (lần ${data.tabSwitchCount}/3): Đừng rời tab làm bài — tới lần thứ 3 hệ thống sẽ tự động nộp bài!`
+                : `Cảnh báo chuyển tab (lần ${data.tabSwitchCount}): Hệ thống đã ghi nhận hành vi rời khỏi màn hình làm bài gửi giáo viên.`
+            );
+          }
+        })
+        .catch(() => {});
+    };
+
     const handleVisibility = () => {
       if (document.hidden) {
         flushQuestionTiming();
+        reportTabLeave("Chuyển sang tab khác / thu nhỏ trình duyệt");
       } else if (activeFocusRef.current) {
         activeFocusRef.current.sinceMs = Date.now();
       }
     };
+    const handleBlur = () => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        reportTabLeave("Rời khỏi cửa sổ trình duyệt");
+      }
+    };
+
     document.addEventListener("visibilitychange", handleVisibility);
-    return () =>
+    window.addEventListener("blur", handleBlur);
+    return () => {
       document.removeEventListener("visibilitychange", handleVisibility);
-  }, [flushQuestionTiming]);
+      window.removeEventListener("blur", handleBlur);
+    };
+  }, [
+    flushQuestionTiming,
+    initialAttempt.exam.antiCheatMode,
+    initialAttempt.id,
+    router,
+    submitting,
+  ]);
 
   useEffect(() => {
     const onOnline = () => {
@@ -883,12 +945,41 @@ export function StudentExamRunner({
             </motion.div>
           )}
         </AnimatePresence>
+
+        <QuestionBugButton
+          examId={initialAttempt.exam.id}
+          questionId={q.id}
+          attemptId={initialAttempt.id}
+          questionNumber={q.displayNumber}
+          studentAnswerSummary={
+            q.questionType === "ESSAY"
+              ? q.textAnswer || ""
+              : q.questionType === "MATCHING"
+              ? JSON.stringify(q.matchingAnswers || {})
+              : q.choices.find((c) => c.id === q.selectedChoiceId)?.content || ""
+          }
+        />
       </div>
     );
   }
 
+  const blockClipboard = initialAttempt.exam.blockCopyPaste !== false;
+  function handleBlockedAction(e: React.SyntheticEvent, label: string) {
+    if (!blockClipboard) return;
+    e.preventDefault();
+    setAntiCheatWarning(
+      `Chế độ làm bài bảo mật đang bật: không được phép ${label} hoặc mở menu chuột phải.`
+    );
+  }
+
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div
+      onCopy={(e) => handleBlockedAction(e, "sao chép")}
+      onCut={(e) => handleBlockedAction(e, "cắt nội dung")}
+      onPaste={(e) => handleBlockedAction(e, "dán nội dung")}
+      onContextMenu={(e) => handleBlockedAction(e, "mở chuột phải")}
+      className="min-h-screen flex flex-col bg-slate-50 select-none"
+    >
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white shadow-sm">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
@@ -951,6 +1042,20 @@ export function StudentExamRunner({
               Đang mất kết nối mạng. Các đáp án bạn chọn được lưu tạm trên trình
               duyệt và sẽ tự động gửi lên khi có mạng trở lại.
             </span>
+          </div>
+        )}
+
+        {antiCheatWarning && (
+          <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-red-300 bg-red-50 p-3.5 text-xs font-semibold text-red-900">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-red-700" />
+              <span>{antiCheatWarning}</span>
+            </div>
+            {tabSwitchCount > 0 && (
+              <span className="shrink-0 rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-bold text-red-800">
+                Chuyển tab: {tabSwitchCount} lần
+              </span>
+            )}
           </div>
         )}
 

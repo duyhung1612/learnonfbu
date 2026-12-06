@@ -15,6 +15,7 @@ import { ESSAY_SUBTYPE_LABELS, SECTION_LABELS } from "@/lib/exam-sections";
 import { Navbar } from "@/components/Navbar";
 import { PageFadeIn, StaggerCard } from "@/components/MotionPrimitives";
 import { StudentResultStatsGrid } from "@/components/StudentResultAnimatedStats";
+import { QuestionBugButton } from "@/components/FeedbackModal";
 
 export const dynamic = "force-dynamic";
 
@@ -290,6 +291,14 @@ export default async function StudentResultPage({
                           <strong>Giải thích:</strong> {q.explanation}
                         </div>
                       )}
+
+                      <QuestionBugButton
+                        examId={full.exam.id}
+                        questionId={q.id}
+                        attemptId={full.id}
+                        questionNumber={idx + 1}
+                        studentAnswerSummary={ans?.textAnswer || ""}
+                      />
                     </StaggerCard>
                   );
                 }
@@ -385,6 +394,14 @@ export default async function StudentResultPage({
                           <strong>Giải thích:</strong> {q.explanation}
                         </div>
                       )}
+
+                      <QuestionBugButton
+                        examId={full.exam.id}
+                        questionId={q.id}
+                        attemptId={full.id}
+                        questionNumber={idx + 1}
+                        studentAnswerSummary={JSON.stringify(studentMap)}
+                      />
                     </StaggerCard>
                   );
                 }
@@ -488,6 +505,17 @@ export default async function StudentResultPage({
                         <strong>Giải thích:</strong> {q.explanation}
                       </div>
                     )}
+
+                    <QuestionBugButton
+                      examId={full.exam.id}
+                      questionId={q.id}
+                      attemptId={full.id}
+                      questionNumber={idx + 1}
+                      studentAnswerSummary={
+                        orderedChoices.find((c) => c.id === ans?.selectedChoiceId)
+                          ?.content || ""
+                      }
+                    />
                   </StaggerCard>
                 );
               })}

@@ -31,6 +31,7 @@ export default async function AdminUsersPage({
           role: true,
           status: true,
           isDefaultPassword: true,
+          isPremium: true,
           createdAt: true,
           enrollments: {
             select: {

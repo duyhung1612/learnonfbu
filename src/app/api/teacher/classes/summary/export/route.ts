@@ -1,0 +1,64 @@
+import { NextResponse } from "next/server";
+import ExcelJS from "exceljs";
+import { guardApi } from "@/lib/auth/api-guard";
+import { buildTeacherClassSummary } from "@/lib/class-summary";
+
+export async function GET(request: Request) {
+  const guard = await guardApi(["TEACHER", "ADMIN"]);
+  if (!guard.ok) return guard.response;
+
+  const { searchParams } = new URL(request.url);
+  const classId = searchParams.get("classId")?.trim() || undefined;
+  const periodRaw = searchParams.get("period");
+  const period =
+    periodRaw === "week" ? "week" : periodRaw === "all" ? "all" : "month";
+
+  const summary = await buildTeacherClassSummary({ classId, period });
+
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Tổng hợp lớp");
+
+  ws.columns = [
+    { header: "Hạng", key: "rank", width: 8 },
+    { header: "MSSV", key: "username", width: 14 },
+    { header: "Họ và tên", key: "fullName", width: 26 },
+    { header: "Lớp", key: "classes", width: 18 },
+    { header: "Bài đã làm", key: "done", width: 14 },
+    { header: "Chuỗi (ngày)", key: "streak", width: 14 },
+    { header: "Ôn tập", key: "practice", width: 10 },
+    { header: "Kiểm tra", key: "exam", width: 10 },
+    { header: "Ôn thẻ", key: "review", width: 10 },
+    { header: "Đúng hạn", key: "onTime", width: 10 },
+    { header: "Báo lỗi", key: "bug", width: 10 },
+    { header: "Tổng Điểm Chăm", key: "total", width: 16 },
+  ];
+
+  ws.getRow(1).font = { bold: true };
+
+  for (const s of summary.students) {
+    ws.addRow({
+      rank: s.rank,
+      username: s.username,
+      fullName: s.fullName,
+      classes: s.classes.join(", ") || "—",
+      done: `${s.completedExamsCount}/${s.assignedExamsCount}`,
+      streak: s.currentStreak,
+      practice: s.breakdown.practice,
+      exam: s.breakdown.exam,
+      review: s.breakdown.review,
+      onTime: s.breakdown.onTime,
+      bug: s.breakdown.bug,
+      total: s.breakdown.total,
+    });
+  }
+
+  const buffer = await wb.xlsx.writeBuffer();
+  return new NextResponse(buffer, {
+    status: 200,
+    headers: {
+      "Content-Type":
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Disposition": `attachment; filename="tong-hop-lop-${period}.xlsx"`,
+    },
+  });
+}

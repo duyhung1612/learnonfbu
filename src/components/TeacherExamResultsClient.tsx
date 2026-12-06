@@ -30,6 +30,8 @@ interface AttemptRow {
   correctCount: number | null;
   totalQuestions: number;
   status: string;
+  tabSwitchCount?: number;
+  antiCheatFlags?: Array<{ code: string; severity: string; message: string }>;
 }
 
 interface AssignedStudentRow {
@@ -464,6 +466,21 @@ export function TeacherExamResultsClient(props: {
                       <div className="text-[11px] text-slate-500">
                         {a.classNames.join(", ") || "—"}
                       </div>
+                      {((a.tabSwitchCount ?? 0) > 0 ||
+                        (a.antiCheatFlags && a.antiCheatFlags.length > 0)) && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {(a.tabSwitchCount ?? 0) > 0 && (
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                              Chuyển tab: {a.tabSwitchCount}
+                            </span>
+                          )}
+                          {a.antiCheatFlags?.some((f) => f.code === "SPEED_TOO_FAST") && (
+                            <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-800">
+                              🚨 Làm quá nhanh
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 pr-4 text-xs">Lần {a.attemptNumber}</td>
                     <td className="py-3 pr-4 text-xs text-slate-600">

@@ -56,6 +56,7 @@ export default async function TeacherExamsPage({
     id: e.id,
     title: e.title,
     subject: e.subject,
+    language: e.language,
     shareCode: e.shareCode,
     revealMode: e.revealMode,
     status: e.status,

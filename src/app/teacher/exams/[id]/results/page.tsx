@@ -265,6 +265,14 @@ export default async function TeacherExamResultsPage({
             correctCount: a.correctCount,
             totalQuestions: a.totalQuestions,
             status: a.status,
+            tabSwitchCount: a.tabSwitchCount,
+            antiCheatFlags: Array.isArray(a.antiCheatFlags)
+              ? (a.antiCheatFlags as Array<{
+                  code: string;
+                  severity: string;
+                  message: string;
+                }>)
+              : [],
           }))}
           questionStats={questionStats}
         />
