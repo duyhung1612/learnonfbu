@@ -6,21 +6,38 @@ import { guardApi } from "@/lib/auth/api-guard";
 import {
   canUserManageClass,
   mapAndSortClassStudents,
+  normalizeClassCode,
 } from "@/lib/class-service";
 import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 
 const patchTeacherClassSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(2, "Mã lớp phải có ít nhất 2 ký tự.")
+    .max(30, "Mã lớp tối đa 30 ký tự.")
+    .regex(
+      /^[A-Za-z0-9_-]+$/,
+      "Mã lớp chỉ được chứa chữ cái không dấu, chữ số, dấu gạch ngang (-) hoặc gạch dưới (_)."
+    )
+    .optional(),
   name: z
     .string()
     .trim()
     .min(2, "Tên lớp phải có ít nhất 2 ký tự.")
     .max(120, "Tên lớp tối đa 120 ký tự.")
     .optional(),
-  maxCapacity: z.coerce
-    .number()
-    .int("Sĩ số tối đa phải là số nguyên.")
-    .min(1, "Sĩ số tối đa phải lớn hơn hoặc bằng 1.")
-    .max(1000, "Sĩ số tối đa tối đa là 1000.")
+  maxCapacity: z
+    .preprocess(
+      (val) => (val === undefined ? undefined : Number(val)),
+      z
+        .number({ message: "Sĩ số tối đa phải là số nguyên lớn hơn 0" })
+        .refine(
+          (n) => Number.isInteger(n) && n >= 1,
+          "Sĩ số tối đa phải là số nguyên lớn hơn 0"
+        )
+        .refine((n) => n <= 1000, "Sĩ số tối đa tối đa là 1000.")
+    )
     .optional(),
   isOpen: z.boolean().optional(),
 });
@@ -36,8 +53,12 @@ export async function PATCH(
   const body = await request.json().catch(() => null);
   const parsed = patchTeacherClassSchema.safeParse(body);
   if (!parsed.success) {
+    const issue = parsed.error.issues[0];
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Dữ liệu cập nhật lớp không hợp lệ." },
+      {
+        error: issue?.message || "Dữ liệu cập nhật lớp không hợp lệ.",
+        field: issue?.path?.[0] ? String(issue.path[0]) : undefined,
+      },
       { status: 400 }
     );
   }
@@ -63,13 +84,32 @@ export async function PATCH(
     );
   }
 
+  const nextCode =
+    parsed.data.code !== undefined
+      ? normalizeClassCode(parsed.data.code)
+      : undefined;
+
+  if (nextCode !== undefined && nextCode !== existing.code) {
+    const duplicate = await prisma.class.findUnique({
+      where: { code: nextCode },
+      select: { id: true },
+    });
+    if (duplicate && duplicate.id !== id) {
+      return NextResponse.json(
+        { error: "Mã lớp này đã tồn tại", field: "code" },
+        { status: 409 }
+      );
+    }
+  }
+
   if (
     parsed.data.maxCapacity !== undefined &&
     parsed.data.maxCapacity < existing._count.enrollments
   ) {
     return NextResponse.json(
       {
-        error: `Sĩ số tối đa (${parsed.data.maxCapacity}) không thể nhỏ hơn số học sinh hiện có trong lớp (${existing._count.enrollments}).`,
+        error: `Sĩ số tối đa không được nhỏ hơn số học sinh hiện tại (${existing._count.enrollments})`,
+        field: "maxCapacity",
       },
       { status: 400 }
     );
@@ -78,6 +118,7 @@ export async function PATCH(
   const updated = await prisma.class.update({
     where: { id },
     data: {
+      ...(nextCode !== undefined ? { code: nextCode } : {}),
       ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
       ...(parsed.data.maxCapacity !== undefined
         ? { maxCapacity: parsed.data.maxCapacity }

@@ -24,12 +24,19 @@ const createCourseClassSchema = z.object({
     .trim()
     .min(2, "Tên lớp phải có ít nhất 2 ký tự.")
     .max(120, "Tên lớp tối đa 120 ký tự."),
-  maxCapacity: z.coerce
-    .number()
-    .int("Sĩ số tối đa phải là số nguyên.")
-    .min(1, "Sĩ số tối đa phải lớn hơn hoặc bằng 1.")
-    .max(1000, "Sĩ số tối đa tối đa là 1000.")
-    .default(60),
+  maxCapacity: z.preprocess(
+    (val) => {
+      if (val === undefined || val === null || val === "") return 60;
+      return Number(val);
+    },
+    z
+      .number({ message: "Sĩ số tối đa phải là số nguyên lớn hơn 0" })
+      .refine(
+        (n) => Number.isInteger(n) && n >= 1,
+        "Sĩ số tối đa phải là số nguyên lớn hơn 0"
+      )
+      .refine((n) => n <= 1000, "Sĩ số tối đa tối đa là 1000.")
+  ),
   isOpen: z.boolean().optional().default(true),
   teacherId: z.string().optional().nullable(),
 });
@@ -90,8 +97,12 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const parsed = createCourseClassSchema.safeParse(body);
   if (!parsed.success) {
+    const issue = parsed.error.issues[0];
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Dữ liệu lớp học phần không hợp lệ." },
+      {
+        error: issue?.message || "Dữ liệu lớp học phần không hợp lệ.",
+        field: issue?.path?.[0] ? String(issue.path[0]) : undefined,
+      },
       { status: 400 }
     );
   }
@@ -100,7 +111,7 @@ export async function POST(request: Request) {
   const existing = await prisma.class.findUnique({ where: { code } });
   if (existing) {
     return NextResponse.json(
-      { error: `Mã lớp học phần "${code}" đã tồn tại.` },
+      { error: "Mã lớp này đã tồn tại", field: "code" },
       { status: 409 }
     );
   }

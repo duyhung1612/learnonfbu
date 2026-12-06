@@ -1,13 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { UserStatus } from "@prisma/client";
+import {
+  AnimatePresence,
+  motion,
+  useAnimationControls,
+  useReducedMotion,
+} from "framer-motion";
 import {
   AlertCircle,
   ArrowRightLeft,
   CheckCircle2,
   GraduationCap,
+  Loader2,
   Pencil,
   Plus,
   Search,
@@ -18,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { InlineStudentOrderCell } from "./InlineStudentOrderCell";
+import { useToast } from "./ToastProvider";
 import { withDisplayOrders } from "@/lib/student-order";
 
 export interface AvailableStudentOption {
@@ -43,11 +51,99 @@ export interface CourseClassItem {
   students: ClassStudentSummary[];
 }
 
+type ClassFieldKey = "code" | "name" | "maxCapacity";
+type ClassFormErrors = Partial<Record<ClassFieldKey, string>>;
+
 const STUDENT_STATUS_BADGE: Record<UserStatus, { label: string; cls: string }> = {
   ACTIVE: { label: "Hoạt động", cls: "bg-emerald-100 text-emerald-800" },
   PENDING: { label: "Chờ duyệt", cls: "bg-amber-100 text-amber-800" },
   LOCKED: { label: "Đã khóa", cls: "bg-red-100 text-red-800" },
 };
+
+function normalizeCodeForCompare(raw: string): string {
+  return raw.trim().replace(/\s+/g, "").toUpperCase();
+}
+
+/**
+ * Shared client-side validation for both Create and Edit class forms.
+ * Keeps field-level messages and rules identical across both flows.
+ */
+function validateClassFormFields(
+  input: { code: string; name: string; maxCapacityRaw: string },
+  existingClasses: CourseClassItem[],
+  options?: { excludeClassId?: string; minCapacity?: number }
+): ClassFormErrors {
+  const errors: ClassFormErrors = {};
+  const trimmedCode = input.code.trim();
+  const normalizedCode = normalizeCodeForCompare(input.code);
+
+  if (!trimmedCode) {
+    errors.code = "Vui lòng nhập mã lớp";
+  } else if (
+    existingClasses.some(
+      (c) =>
+        c.id !== options?.excludeClassId &&
+        normalizeCodeForCompare(c.code) === normalizedCode
+    )
+  ) {
+    errors.code = "Mã lớp này đã tồn tại";
+  } else if (
+    normalizedCode.length < 2 ||
+    normalizedCode.length > 30 ||
+    !/^[A-Za-z0-9_-]+$/.test(normalizedCode)
+  ) {
+    errors.code =
+      "Mã lớp gồm 2–30 ký tự (chữ không dấu, số, - hoặc _)";
+  }
+
+  const trimmedName = input.name.trim();
+  if (!trimmedName) {
+    errors.name = "Vui lòng nhập tên lớp học phần";
+  } else if (trimmedName.length < 2 || trimmedName.length > 120) {
+    errors.name = "Tên lớp học phần phải từ 2 đến 120 ký tự";
+  }
+
+  const trimmedCap = input.maxCapacityRaw.trim();
+  if (!trimmedCap) {
+    errors.maxCapacity = "Vui lòng nhập sĩ số tối đa";
+  } else if (!/^\d+$/.test(trimmedCap)) {
+    errors.maxCapacity = "Sĩ số tối đa phải là số nguyên lớn hơn 0";
+  } else {
+    const parsedCap = Number(trimmedCap);
+    if (!Number.isInteger(parsedCap) || parsedCap < 1) {
+      errors.maxCapacity = "Sĩ số tối đa phải là số nguyên lớn hơn 0";
+    } else if (parsedCap > 1000) {
+      errors.maxCapacity = "Sĩ số tối đa tối đa là 1000";
+    } else if (
+      options?.minCapacity !== undefined &&
+      parsedCap < options.minCapacity
+    ) {
+      errors.maxCapacity = `Sĩ số tối đa không được nhỏ hơn số học sinh hiện tại (${options.minCapacity})`;
+    }
+  }
+
+  return errors;
+}
+
+function SlideErrorText({ message }: { message?: string }) {
+  const prefersReduced = useReducedMotion();
+  return (
+    <AnimatePresence initial={false}>
+      {message && (
+        <motion.p
+          role="alert"
+          initial={prefersReduced ? false : { opacity: 0, y: -4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={prefersReduced ? undefined : { opacity: 0, y: -4 }}
+          transition={{ duration: 0.16, ease: "easeOut" }}
+          className="mt-1 text-xs font-medium text-red-600"
+        >
+          {message}
+        </motion.p>
+      )}
+    </AnimatePresence>
+  );
+}
 
 export function TeacherClassesClient(props: {
   initialClasses: CourseClassItem[];
@@ -55,27 +151,57 @@ export function TeacherClassesClient(props: {
   currentUserId: string;
   isAdmin: boolean;
 }) {
+  const prefersReduced = useReducedMotion();
+  const { showToast } = useToast();
+
   const [classes, setClasses] = useState<CourseClassItem[]>(props.initialClasses);
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
 
+  // Hiệu ứng highlight hàng vừa tạo mới trong 1 giây
+  const [recentlyCreatedId, setRecentlyCreatedId] = useState<string | null>(null);
+  const [hasMountedRows, setHasMountedRows] = useState(false);
+  const highlightTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => setHasMountedRows(true));
+    return () => {
+      window.cancelAnimationFrame(id);
+      if (highlightTimerRef.current) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
   // Form tạo lớp mới
   const [newCode, setNewCode] = useState("");
   const [newName, setNewName] = useState("");
-  const [newMaxCapacity, setNewMaxCapacity] = useState(60);
+  const [newMaxCapacity, setNewMaxCapacity] = useState("60");
   const [newIsOpen, setNewIsOpen] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [createErrors, setCreateErrors] = useState<ClassFormErrors>({});
 
-  // Chỉnh sửa lớp
+  const createCodeCtrl = useAnimationControls();
+  const createNameCtrl = useAnimationControls();
+  const createCapCtrl = useAnimationControls();
+
+  // Chỉnh sửa toàn bộ thông tin lớp (modal)
   const [editingClass, setEditingClass] = useState<CourseClassItem | null>(null);
+  const [editCode, setEditCode] = useState("");
   const [editName, setEditName] = useState("");
-  const [editMaxCapacity, setEditMaxCapacity] = useState(60);
+  const [editMaxCapacity, setEditMaxCapacity] = useState("60");
   const [editIsOpen, setEditIsOpen] = useState(true);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [editErrors, setEditErrors] = useState<ClassFormErrors>({});
 
-  // Xóa lớp (xác nhận trực tiếp khi lớp trống)
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const editCodeCtrl = useAnimationControls();
+  const editNameCtrl = useAnimationControls();
+  const editCapCtrl = useAnimationControls();
+
+  // Xóa lớp (hộp thoại xác nhận)
+  const [confirmDeleteClass, setConfirmDeleteClass] =
+    useState<CourseClassItem | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Quản lý học sinh trong lớp (mở bằng modal theo classId)
@@ -90,6 +216,24 @@ export function TeacherClassesClient(props: {
   const managingClass =
     classes.find((c) => c.id === managingClassId) || null;
 
+  function triggerFieldShake(
+    errors: ClassFormErrors,
+    controls: {
+      code: ReturnType<typeof useAnimationControls>;
+      name: ReturnType<typeof useAnimationControls>;
+      maxCapacity: ReturnType<typeof useAnimationControls>;
+    }
+  ) {
+    if (prefersReduced) return;
+    const shakeAnim = {
+      x: [0, -6, 6, -4, 4, 0],
+      transition: { duration: 0.25 },
+    };
+    if (errors.code) void controls.code.start(shakeAnim);
+    if (errors.name) void controls.name.start(shakeAnim);
+    if (errors.maxCapacity) void controls.maxCapacity.start(shakeAnim);
+  }
+
   function canManage(cls: CourseClassItem) {
     return (
       props.isAdmin ||
@@ -102,6 +246,23 @@ export function TeacherClassesClient(props: {
     e.preventDefault();
     if (creating) return;
     setBanner(null);
+
+    const validationErrors = validateClassFormFields(
+      { code: newCode, name: newName, maxCapacityRaw: newMaxCapacity },
+      classes
+    );
+
+    if (Object.keys(validationErrors).length > 0) {
+      setCreateErrors(validationErrors);
+      triggerFieldShake(validationErrors, {
+        code: createCodeCtrl,
+        name: createNameCtrl,
+        maxCapacity: createCapCtrl,
+      });
+      return;
+    }
+
+    setCreateErrors({});
     setCreating(true);
     try {
       const res = await fetch("/api/teacher/classes", {
@@ -110,16 +271,26 @@ export function TeacherClassesClient(props: {
         body: JSON.stringify({
           code: newCode,
           name: newName,
-          maxCapacity: newMaxCapacity,
+          maxCapacity: Number(newMaxCapacity.trim()),
           isOpen: newIsOpen,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setBanner({
-          type: "err",
-          text: data.error || "Không thể tạo lớp học phần.",
-        });
+        const field = data.field as ClassFieldKey | undefined;
+        if (field && ["code", "name", "maxCapacity"].includes(field)) {
+          const nextErr: ClassFormErrors = { [field]: data.error };
+          setCreateErrors(nextErr);
+          triggerFieldShake(nextErr, {
+            code: createCodeCtrl,
+            name: createNameCtrl,
+            maxCapacity: createCapCtrl,
+          });
+        } else {
+          const errText = data.error || "Không thể tạo lớp học phần.";
+          setBanner({ type: "err", text: errText });
+          showToast(errText, "err");
+        }
         return;
       }
 
@@ -137,16 +308,28 @@ export function TeacherClassesClient(props: {
       setClasses((prev) =>
         [...prev, created].sort((a, b) => a.code.localeCompare(b.code))
       );
+
+      if (highlightTimerRef.current) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+      setRecentlyCreatedId(created.id);
+      highlightTimerRef.current = window.setTimeout(() => {
+        setRecentlyCreatedId(null);
+      }, 1000);
+
       setNewCode("");
       setNewName("");
-      setNewMaxCapacity(60);
+      setNewMaxCapacity("60");
       setNewIsOpen(true);
-      setBanner({
-        type: "ok",
-        text: data.message || `Đã tạo lớp học phần ${created.code}.`,
-      });
+      setCreateErrors({});
+      const okMsg =
+        data.message || `Đã tạo lớp học phần ${created.code} thành công!`;
+      setBanner({ type: "ok", text: okMsg });
+      showToast(okMsg, "ok");
     } catch {
-      setBanner({ type: "err", text: "Lỗi kết nối máy chủ." });
+      const errText = "Lỗi kết nối máy chủ.";
+      setBanner({ type: "err", text: errText });
+      showToast(errText, "err");
     } finally {
       setCreating(false);
     }
@@ -154,9 +337,11 @@ export function TeacherClassesClient(props: {
 
   function openEditModal(cls: CourseClassItem) {
     setEditingClass(cls);
+    setEditCode(cls.code);
     setEditName(cls.name);
-    setEditMaxCapacity(cls.maxCapacity);
+    setEditMaxCapacity(String(cls.maxCapacity));
     setEditIsOpen(cls.isOpen);
+    setEditErrors({});
     setBanner(null);
   }
 
@@ -164,23 +349,55 @@ export function TeacherClassesClient(props: {
     e.preventDefault();
     if (!editingClass || savingEdit) return;
     setBanner(null);
+
+    const validationErrors = validateClassFormFields(
+      { code: editCode, name: editName, maxCapacityRaw: editMaxCapacity },
+      classes,
+      {
+        excludeClassId: editingClass.id,
+        minCapacity: editingClass.students.length,
+      }
+    );
+
+    if (Object.keys(validationErrors).length > 0) {
+      setEditErrors(validationErrors);
+      triggerFieldShake(validationErrors, {
+        code: editCodeCtrl,
+        name: editNameCtrl,
+        maxCapacity: editCapCtrl,
+      });
+      return;
+    }
+
+    setEditErrors({});
     setSavingEdit(true);
     try {
       const res = await fetch(`/api/teacher/classes/${editingClass.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: editName,
-          maxCapacity: editMaxCapacity,
+          code: normalizeCodeForCompare(editCode),
+          name: editName.trim(),
+          maxCapacity: Number(editMaxCapacity.trim()),
           isOpen: editIsOpen,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setBanner({
-          type: "err",
-          text: data.error || "Không thể cập nhật lớp học phần.",
-        });
+        const field = data.field as ClassFieldKey | undefined;
+        if (field && ["code", "name", "maxCapacity"].includes(field)) {
+          const nextErr: ClassFormErrors = { [field]: data.error };
+          setEditErrors(nextErr);
+          triggerFieldShake(nextErr, {
+            code: editCodeCtrl,
+            name: editNameCtrl,
+            maxCapacity: editCapCtrl,
+          });
+        } else {
+          const errText = data.error || "Không thể cập nhật lớp học phần.";
+          setBanner({ type: "err", text: errText });
+          showToast(errText, "err");
+        }
         return;
       }
 
@@ -196,15 +413,20 @@ export function TeacherClassesClient(props: {
         students: data.class.students ?? editingClass.students,
       };
       setClasses((prev) =>
-        prev.map((item) => (item.id === updated.id ? updated : item))
+        prev
+          .map((item) => (item.id === updated.id ? updated : item))
+          .sort((a, b) => a.code.localeCompare(b.code))
       );
       setEditingClass(null);
       setBanner({
         type: "ok",
-        text: data.message || `Đã cập nhật lớp học phần ${updated.code}.`,
+        text: `Đã cập nhật lớp học phần ${updated.code}.`,
       });
+      showToast("Đã cập nhật lớp học phần", "ok");
     } catch {
-      setBanner({ type: "err", text: "Lỗi kết nối máy chủ." });
+      const errText = "Lỗi kết nối máy chủ.";
+      setBanner({ type: "err", text: errText });
+      showToast(errText, "err");
     } finally {
       setSavingEdit(false);
     }
@@ -213,13 +435,12 @@ export function TeacherClassesClient(props: {
   function handleRequestDelete(cls: CourseClassItem) {
     setBanner(null);
     if (cls.students.length > 0) {
-      setBanner({
-        type: "err",
-        text: `Lớp ${cls.code} hiện còn ${cls.students.length} học sinh. Vui lòng chuyển hết học sinh sang lớp khác trước khi xóa lớp.`,
-      });
+      const errText = `Lớp ${cls.code} hiện còn ${cls.students.length} học sinh. Vui lòng chuyển hết học sinh sang lớp khác trước khi xóa lớp.`;
+      setBanner({ type: "err", text: errText });
+      showToast(errText, "err");
       return;
     }
-    setConfirmDeleteId(cls.id);
+    setConfirmDeleteClass(cls);
   }
 
   async function handleConfirmDelete(cls: CourseClassItem) {
@@ -232,20 +453,20 @@ export function TeacherClassesClient(props: {
       });
       const data = await res.json();
       if (!res.ok) {
-        setBanner({
-          type: "err",
-          text: data.error || "Không thể xóa lớp học phần.",
-        });
+        const errText = data.error || "Không thể xóa lớp học phần.";
+        setBanner({ type: "err", text: errText });
+        showToast(errText, "err");
         return;
       }
       setClasses((prev) => prev.filter((item) => item.id !== cls.id));
-      setConfirmDeleteId(null);
-      setBanner({
-        type: "ok",
-        text: data.message || `Đã xóa lớp học phần ${cls.code}.`,
-      });
+      setConfirmDeleteClass(null);
+      const okMsg = data.message || `Đã xóa lớp học phần ${cls.code}.`;
+      setBanner({ type: "ok", text: okMsg });
+      showToast(okMsg, "ok");
     } catch {
-      setBanner({ type: "err", text: "Lỗi kết nối máy chủ." });
+      const errText = "Lỗi kết nối máy chủ.";
+      setBanner({ type: "err", text: errText });
+      showToast(errText, "err");
     } finally {
       setDeletingId(null);
     }
@@ -299,6 +520,7 @@ export function TeacherClassesClient(props: {
       setSelectedStudentIdToAdd("");
       setAddStudentOrder("");
       setBanner({ type: "ok", text: data.message });
+      showToast(data.message, "ok");
     } catch {
       setModalErr("Lỗi kết nối máy chủ.");
     } finally {
@@ -336,6 +558,7 @@ export function TeacherClassesClient(props: {
         )
       );
       setBanner({ type: "ok", text: data.message });
+      showToast(data.message, "ok");
     } catch {
       setModalErr("Lỗi kết nối máy chủ.");
     } finally {
@@ -398,6 +621,7 @@ export function TeacherClassesClient(props: {
         return next;
       });
       setBanner({ type: "ok", text: data.message });
+      showToast(data.message, "ok");
     } catch {
       setModalErr("Lỗi kết nối máy chủ.");
     } finally {
@@ -443,54 +667,111 @@ export function TeacherClassesClient(props: {
       )}
 
       {/* Tạo lớp học phần mới */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <motion.section
+        initial={prefersReduced ? false : { opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{
+          duration: 0.22,
+          delay: prefersReduced ? 0 : 0.06,
+          ease: "easeOut",
+        }}
+        className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+      >
         <div className="flex items-center gap-2 text-slate-900">
           <Plus className="h-5 w-5 text-blue-700" />
           <h2 className="text-base font-bold">Tạo lớp học phần mới</h2>
         </div>
 
-        <form onSubmit={handleCreateClass} className="mt-4 grid gap-3 sm:grid-cols-12">
+        <form
+          onSubmit={handleCreateClass}
+          noValidate
+          className="mt-4 grid gap-3 sm:grid-cols-12"
+        >
           <div className="sm:col-span-3">
             <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Mã lớp *
+              Mã lớp
+              {createErrors.code && (
+                <span className="ml-0.5 text-red-600">*</span>
+              )}
             </label>
-            <input
-              type="text"
-              required
-              value={newCode}
-              onChange={(e) => setNewCode(e.target.value)}
-              placeholder="Ví dụ: DTA204902"
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-500 outline-none focus:border-blue-600"
-            />
+            <motion.div animate={createCodeCtrl}>
+              <input
+                type="text"
+                value={newCode}
+                onChange={(e) => {
+                  setNewCode(e.target.value);
+                  if (createErrors.code) {
+                    setCreateErrors((prev) => ({ ...prev, code: undefined }));
+                  }
+                }}
+                placeholder="Ví dụ: DTA204902"
+                className={`w-full rounded-xl border px-3 py-2 text-sm font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-500 outline-none transition-colors ${
+                  createErrors.code
+                    ? "border-red-500 bg-red-50/30 focus:border-red-600"
+                    : "border-slate-300 focus:border-blue-600"
+                }`}
+              />
+            </motion.div>
+            <SlideErrorText message={createErrors.code} />
           </div>
 
           <div className="sm:col-span-5">
             <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Tên lớp học phần *
+              Tên lớp học phần
+              {createErrors.name && (
+                <span className="ml-0.5 text-red-600">*</span>
+              )}
             </label>
-            <input
-              type="text"
-              required
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="Ví dụ: Tiếng Anh Tổng Quát K12 – Nhóm 2"
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600"
-            />
+            <motion.div animate={createNameCtrl}>
+              <input
+                type="text"
+                value={newName}
+                onChange={(e) => {
+                  setNewName(e.target.value);
+                  if (createErrors.name) {
+                    setCreateErrors((prev) => ({ ...prev, name: undefined }));
+                  }
+                }}
+                placeholder="Ví dụ: Tiếng Anh Tổng Quát K12 – Nhóm 2"
+                className={`w-full rounded-xl border px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 outline-none transition-colors ${
+                  createErrors.name
+                    ? "border-red-500 bg-red-50/30 focus:border-red-600"
+                    : "border-slate-300 focus:border-blue-600"
+                }`}
+              />
+            </motion.div>
+            <SlideErrorText message={createErrors.name} />
           </div>
 
           <div className="sm:col-span-2">
             <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Sĩ số tối đa *
+              Sĩ số tối đa
+              {createErrors.maxCapacity && (
+                <span className="ml-0.5 text-red-600">*</span>
+              )}
             </label>
-            <input
-              type="number"
-              min={1}
-              max={1000}
-              required
-              value={newMaxCapacity}
-              onChange={(e) => setNewMaxCapacity(Number(e.target.value) || 1)}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
-            />
+            <motion.div animate={createCapCtrl}>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={newMaxCapacity}
+                onChange={(e) => {
+                  setNewMaxCapacity(e.target.value);
+                  if (createErrors.maxCapacity) {
+                    setCreateErrors((prev) => ({
+                      ...prev,
+                      maxCapacity: undefined,
+                    }));
+                  }
+                }}
+                className={`w-full rounded-xl border px-3 py-2 text-sm outline-none transition-colors ${
+                  createErrors.maxCapacity
+                    ? "border-red-500 bg-red-50/30 focus:border-red-600"
+                    : "border-slate-300 focus:border-blue-600"
+                }`}
+              />
+            </motion.div>
+            <SlideErrorText message={createErrors.maxCapacity} />
           </div>
 
           <div className="sm:col-span-2">
@@ -511,29 +792,48 @@ export function TeacherClassesClient(props: {
             <button
               type="submit"
               disabled={creating}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2 text-sm font-semibold text-white transition-all duration-150 hover:bg-blue-600 hover:brightness-105 active:scale-[0.97] disabled:opacity-60"
             >
-              <Plus className="h-4 w-4" />
+              {creating ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Plus className="h-4 w-4" />
+              )}
               <span>{creating ? "Đang tạo..." : "Tạo lớp học phần"}</span>
             </button>
           </div>
         </form>
-      </section>
+      </motion.section>
 
       {/* Danh sách lớp học phần */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <motion.section
+        initial={prefersReduced ? false : { opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{
+          duration: 0.22,
+          delay: prefersReduced ? 0 : 0.12,
+          ease: "easeOut",
+        }}
+        className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+      >
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-slate-900">
             <GraduationCap className="h-5 w-5 text-blue-700" />
             <h2 className="text-base font-bold">
-              Danh sách lớp học phần ({classes.length})
+              Danh sách lớp học phần (Tổng số lớp: {classes.length})
             </h2>
           </div>
           <Link
             href="/teacher/students"
-            className="text-xs font-semibold text-blue-700 hover:underline"
+            className="group inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline"
           >
-            Xem danh sách học sinh theo lớp →
+            <span>Xem danh sách học sinh theo lớp</span>
+            <span
+              aria-hidden="true"
+              className="inline-block transition-transform duration-150 group-hover:translate-x-1"
+            >
+              →
+            </span>
           </Link>
         </div>
 
@@ -552,457 +852,649 @@ export function TeacherClassesClient(props: {
                   <th className="py-2.5 pr-4">Sĩ số</th>
                   <th className="py-2.5 pr-4">Trạng thái</th>
                   <th className="py-2.5 pr-4">Bài giao</th>
-                  <th className="py-2.5 text-right">Thao tác</th>
+                  <th className="py-2.5 text-center">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {classes.map((cls, idx) => {
-                  const isFull = cls.students.length >= cls.maxCapacity;
-                  const editable = canManage(cls);
-                  return (
-                    <tr key={cls.id}>
-                      <td className="py-3 pr-4 text-xs font-semibold text-slate-500">
-                        {idx + 1}
-                      </td>
-                      <td className="py-3 pr-4 font-mono text-xs font-bold text-blue-700">
-                        {cls.code}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <div className="font-medium text-slate-900">{cls.name}</div>
-                        <div className="text-[11px] text-slate-500">
-                          Phụ trách:{" "}
-                          {cls.teacher
-                            ? `${cls.teacher.fullName} (${cls.teacher.username})`
-                            : "Chưa gán"}
-                        </div>
-                      </td>
-                      <td className="py-3 pr-4 text-xs font-semibold">
-                        <span
-                          className={
-                            isFull ? "text-red-700" : "text-slate-800"
-                          }
-                        >
-                          {cls.students.length} / {cls.maxCapacity}
-                        </span>
-                        {isFull && (
-                          <span className="ml-1.5 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">
-                            Đủ sĩ số
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 pr-4 text-xs font-semibold">
-                        {cls.isOpen ? (
-                          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-emerald-800">
-                            Đang mở
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-slate-700">
-                            Đã đóng
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 pr-4 text-xs text-slate-600">
-                        {cls.examCount} bài
-                      </td>
-                      <td className="py-3 text-right">
-                        {!editable ? (
-                          <span className="text-xs text-slate-400">
-                            Chỉ GV phụ trách
-                          </span>
-                        ) : confirmDeleteId === cls.id ? (
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              disabled={deletingId === cls.id}
-                              onClick={() => handleConfirmDelete(cls)}
-                              className="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-                            >
-                              {deletingId === cls.id
-                                ? "Đang xóa..."
-                                : "Xác nhận xóa"}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={deletingId === cls.id}
-                              onClick={() => setConfirmDeleteId(null)}
-                              className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
-                            >
-                              Hủy
-                            </button>
+                <AnimatePresence initial={false}>
+                  {classes.map((cls, idx) => {
+                    const isFull = cls.students.length >= cls.maxCapacity;
+                    const editable = canManage(cls);
+                    const isJustCreated = cls.id === recentlyCreatedId;
+                    const rowDelay =
+                      hasMountedRows || prefersReduced
+                        ? 0
+                        : Math.min(idx * 0.04, 0.36);
+
+                    return (
+                      <motion.tr
+                        key={cls.id}
+                        layout={!prefersReduced}
+                        initial={
+                          prefersReduced
+                            ? false
+                            : hasMountedRows
+                            ? { opacity: 0, y: -12 }
+                            : { opacity: 0, y: 8 }
+                        }
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={
+                          prefersReduced
+                            ? undefined
+                            : {
+                                opacity: 0,
+                                transition: { duration: 0.2, ease: "easeOut" },
+                              }
+                        }
+                        transition={{
+                          duration: 0.22,
+                          delay: rowDelay,
+                          ease: "easeOut",
+                        }}
+                        className={`transition-colors duration-300 ${
+                          isJustCreated ? "bg-blue-50" : "hover:bg-slate-50/70"
+                        }`}
+                      >
+                        <td className="py-3 pr-4 text-xs font-semibold text-slate-500">
+                          {idx + 1}
+                        </td>
+                        <td className="py-3 pr-4 font-mono text-xs font-bold text-blue-700">
+                          {cls.code}
+                        </td>
+                        <td className="py-3 pr-4">
+                          <div className="font-medium text-slate-900">
+                            {cls.name}
                           </div>
-                        ) : (
-                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => openStudentManager(cls)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
-                            >
-                              <Users className="h-3.5 w-3.5" />
-                              <span>Học sinh</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(cls)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                              <span>Sửa</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRequestDelete(cls)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              <span>Xóa</span>
-                            </button>
+                          <div className="text-[11px] text-slate-500">
+                            Phụ trách:{" "}
+                            {cls.teacher
+                              ? `${cls.teacher.fullName} (${cls.teacher.username})`
+                              : "Chưa gán"}
                           </div>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
+                        </td>
+                        <td className="py-3 pr-4 text-xs font-semibold">
+                          <span
+                            className={
+                              isFull ? "text-red-700" : "text-slate-800"
+                            }
+                          >
+                            {cls.students.length} / {cls.maxCapacity}
+                          </span>
+                          {isFull && (
+                            <span className="ml-1.5 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">
+                              Đủ sĩ số
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 pr-4 text-xs font-semibold">
+                          <span
+                            className={`inline-block rounded-full px-2.5 py-0.5 transition-colors duration-200 ${
+                              cls.isOpen
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-slate-200 text-slate-700"
+                            }`}
+                          >
+                            {cls.isOpen ? "Đang mở" : "Đã đóng"}
+                          </span>
+                        </td>
+                        <td className="py-3 pr-4 text-xs text-slate-600">
+                          {cls.examCount} bài
+                        </td>
+                        <td className="py-3 text-center">
+                          {!editable ? (
+                            <span className="text-xs text-slate-400">
+                              Chỉ GV phụ trách
+                            </span>
+                          ) : (
+                            <div className="inline-flex flex-nowrap items-center justify-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openStudentManager(cls)}
+                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 transition-all duration-150 hover:bg-blue-100 hover:brightness-105 active:scale-[0.97]"
+                              >
+                                <Users className="h-3.5 w-3.5" />
+                                <span>Học sinh</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(cls)}
+                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-all duration-150 hover:bg-slate-100 hover:brightness-105 active:scale-[0.97]"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                                <span>Sửa</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRequestDelete(cls)}
+                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition-all duration-150 hover:bg-red-50 hover:brightness-105 active:scale-[0.97]"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                <span>Xóa</span>
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </motion.tr>
+                    );
+                  })}
+                </AnimatePresence>
               </tbody>
             </table>
           </div>
         )}
-      </section>
+      </motion.section>
 
-      {/* Modal sửa thông tin lớp */}
-      {editingClass && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <form
-            onSubmit={handleSaveEdit}
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4"
+      {/* Modal sửa toàn bộ thông tin lớp */}
+      <AnimatePresence>
+        {editingClass && (
+          <motion.div
+            key="edit-class-modal-backdrop"
+            initial={prefersReduced ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={prefersReduced ? undefined : { opacity: 0 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
           >
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-slate-900">
-                Chỉnh sửa lớp {editingClass.code}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEditingClass(null)}
-                className="text-slate-400 hover:text-slate-700"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Tên lớp học phần *
-              </label>
-              <input
-                type="text"
-                required
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Sĩ số tối đa *
-                </label>
-                <input
-                  type="number"
-                  min={Math.max(1, editingClass.students.length)}
-                  max={1000}
-                  required
-                  value={editMaxCapacity}
-                  onChange={(e) =>
-                    setEditMaxCapacity(Number(e.target.value) || 1)
-                  }
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
-                />
-                <p className="mt-1 text-[11px] text-slate-500">
-                  Hiện có: {editingClass.students.length} HS
-                </p>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Trạng thái lớp
-                </label>
-                <select
-                  value={editIsOpen ? "OPEN" : "CLOSED"}
-                  onChange={(e) => setEditIsOpen(e.target.value === "OPEN")}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
+            <motion.form
+              onSubmit={handleSaveEdit}
+              noValidate
+              initial={prefersReduced ? false : { opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={prefersReduced ? undefined : { opacity: 0, scale: 0.95 }}
+              transition={{ duration: 0.18, ease: "easeOut" }}
+              className="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-xl"
+            >
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2 text-slate-900">
+                  <Pencil className="h-4 w-4 text-blue-700" />
+                  <h3 className="text-base font-bold">
+                    Chỉnh sửa lớp học phần ({editingClass.code})
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingClass(null)}
+                  className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
                 >
-                  <option value="OPEN">Đang mở</option>
-                  <option value="CLOSED">Đã đóng</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setEditingClass(null)}
-                className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                disabled={savingEdit}
-                className="rounded-xl bg-blue-700 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
-              >
-                {savingEdit ? "Đang lưu..." : "Lưu thay đổi"}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Modal quản lý học sinh trong lớp */}
-      {managingClass && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-2xl bg-white p-6 shadow-xl">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-4">
-              <div>
-                <h3 className="text-lg font-bold text-slate-900">
-                  Học sinh lớp {managingClass.code} — {managingClass.name}
-                </h3>
-                <p className="text-xs text-slate-600">
-                  Sĩ số:{" "}
-                  <strong
-                    className={
-                      managingClass.students.length >= managingClass.maxCapacity
-                        ? "text-red-700"
-                        : "text-slate-900"
-                    }
-                  >
-                    {managingClass.students.length} / {managingClass.maxCapacity}
-                  </strong>{" "}
-                  · Trạng thái:{" "}
-                  <strong>
-                    {managingClass.isOpen ? "Đang mở" : "Đã đóng"}
-                  </strong>
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setManagingClassId(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {modalErr && (
-              <div
-                role="alert"
-                className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900"
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-                <span>{modalErr}</span>
-              </div>
-            )}
-
-            {/* Thêm học sinh vào lớp */}
-            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                  <UserPlus className="h-4 w-4 text-blue-700" />
-                  Thêm học sinh vào lớp {managingClass.code}
-                </span>
-                {managingClass.students.length >= managingClass.maxCapacity && (
-                  <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-semibold text-red-700">
-                    Lớp đã đủ sĩ số
-                  </span>
-                )}
+                  <X className="h-5 w-5" />
+                </button>
               </div>
 
-              <div className="grid gap-2 sm:grid-cols-12">
-                <div className="relative sm:col-span-4">
-                  <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    value={studentSearch}
-                    onChange={(e) => setStudentSearch(e.target.value)}
-                    placeholder="Lọc theo MSSV hoặc họ tên..."
-                    className="w-full rounded-xl border border-slate-300 bg-white pl-8 pr-3 py-2 text-xs outline-none focus:border-blue-600"
-                  />
+              <div className="mt-4 grid gap-3 sm:grid-cols-12">
+                <div className="sm:col-span-4">
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Mã lớp
+                    {editErrors.code && (
+                      <span className="ml-0.5 text-red-600">*</span>
+                    )}
+                  </label>
+                  <motion.div animate={editCodeCtrl}>
+                    <input
+                      type="text"
+                      value={editCode}
+                      onChange={(e) => {
+                        setEditCode(e.target.value);
+                        if (editErrors.code) {
+                          setEditErrors((prev) => ({
+                            ...prev,
+                            code: undefined,
+                          }));
+                        }
+                      }}
+                      className={`w-full rounded-xl border px-3 py-2 text-sm font-mono text-slate-900 outline-none transition-colors ${
+                        editErrors.code
+                          ? "border-red-500 bg-red-50/30 focus:border-red-600"
+                          : "border-slate-300 focus:border-blue-600"
+                      }`}
+                    />
+                  </motion.div>
+                  <SlideErrorText message={editErrors.code} />
                 </div>
 
-                <div className="sm:col-span-4">
+                <div className="sm:col-span-8">
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Tên lớp học phần
+                    {editErrors.name && (
+                      <span className="ml-0.5 text-red-600">*</span>
+                    )}
+                  </label>
+                  <motion.div animate={editNameCtrl}>
+                    <input
+                      type="text"
+                      value={editName}
+                      onChange={(e) => {
+                        setEditName(e.target.value);
+                        if (editErrors.name) {
+                          setEditErrors((prev) => ({
+                            ...prev,
+                            name: undefined,
+                          }));
+                        }
+                      }}
+                      className={`w-full rounded-xl border px-3 py-2 text-sm text-slate-900 outline-none transition-colors ${
+                        editErrors.name
+                          ? "border-red-500 bg-red-50/30 focus:border-red-600"
+                          : "border-slate-300 focus:border-blue-600"
+                      }`}
+                    />
+                  </motion.div>
+                  <SlideErrorText message={editErrors.name} />
+                </div>
+
+                <div className="sm:col-span-6">
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Sĩ số tối đa
+                    {editErrors.maxCapacity && (
+                      <span className="ml-0.5 text-red-600">*</span>
+                    )}
+                  </label>
+                  <motion.div animate={editCapCtrl}>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={editMaxCapacity}
+                      onChange={(e) => {
+                        setEditMaxCapacity(e.target.value);
+                        if (editErrors.maxCapacity) {
+                          setEditErrors((prev) => ({
+                            ...prev,
+                            maxCapacity: undefined,
+                          }));
+                        }
+                      }}
+                      className={`w-full rounded-xl border px-3 py-2 text-sm outline-none transition-colors ${
+                        editErrors.maxCapacity
+                          ? "border-red-500 bg-red-50/30 focus:border-red-600"
+                          : "border-slate-300 focus:border-blue-600"
+                      }`}
+                    />
+                  </motion.div>
+                  <SlideErrorText message={editErrors.maxCapacity} />
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Hiện có: {editingClass.students.length} học sinh
+                  </p>
+                </div>
+
+                <div className="sm:col-span-6">
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Trạng thái
+                  </label>
                   <select
-                    value={selectedStudentIdToAdd}
-                    onChange={(e) => setSelectedStudentIdToAdd(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                    value={editIsOpen ? "OPEN" : "CLOSED"}
+                    onChange={(e) => setEditIsOpen(e.target.value === "OPEN")}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
                   >
-                    <option value="">
-                      -- Chọn học sinh cần thêm ({candidateStudents.length} phù hợp) --
-                    </option>
-                    {candidateStudents.map((st) => (
-                      <option key={st.id} value={st.id}>
-                        {st.username} — {st.fullName}
-                      </option>
-                    ))}
+                    <option value="OPEN">Đang mở</option>
+                    <option value="CLOSED">Đã đóng</option>
                   </select>
                 </div>
+              </div>
 
-                <div className="sm:col-span-2">
-                  <input
-                    type="number"
-                    min={1}
-                    max={managingClass.maxCapacity}
-                    value={addStudentOrder}
-                    onChange={(e) => setAddStudentOrder(e.target.value)}
-                    placeholder="STT (tùy chọn)"
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
-                  />
+              <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  disabled={savingEdit}
+                  onClick={() => setEditingClass(null)}
+                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-50 active:scale-[0.97] disabled:opacity-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-600 hover:brightness-105 active:scale-[0.97] disabled:opacity-60"
+                >
+                  {savingEdit && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>{savingEdit ? "Đang lưu..." : "Lưu"}</span>
+                </button>
+              </div>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Modal xác nhận xóa lớp học phần */}
+      <AnimatePresence>
+        {confirmDeleteClass && (
+          <motion.div
+            key="delete-class-modal-backdrop"
+            initial={prefersReduced ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={prefersReduced ? undefined : { opacity: 0 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              initial={prefersReduced ? false : { opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={prefersReduced ? undefined : { opacity: 0, scale: 0.95 }}
+              transition={{ duration: 0.18, ease: "easeOut" }}
+              className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2 text-red-700">
+                  <Trash2 className="h-5 w-5" />
+                  <h3 className="text-base font-bold text-slate-900">
+                    Xác nhận xóa lớp học phần
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  disabled={deletingId === confirmDeleteClass.id}
+                  onClick={() => setConfirmDeleteClass(null)}
+                  className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <p className="mt-3 text-sm text-slate-600">
+                Bạn có chắc muốn xóa lớp{" "}
+                <strong className="font-mono text-slate-900">
+                  {confirmDeleteClass.code}
+                </strong>{" "}
+                ({confirmDeleteClass.name})? Thao tác này không thể hoàn tác.
+              </p>
+
+              <div className="mt-5 flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={deletingId === confirmDeleteClass.id}
+                  onClick={() => setConfirmDeleteClass(null)}
+                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-50 active:scale-[0.97] disabled:opacity-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingId === confirmDeleteClass.id}
+                  onClick={() => handleConfirmDelete(confirmDeleteClass)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-red-500 active:scale-[0.97] disabled:opacity-60"
+                >
+                  {deletingId === confirmDeleteClass.id && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  <span>
+                    {deletingId === confirmDeleteClass.id
+                      ? "Đang xóa..."
+                      : "Xác nhận xóa"}
+                  </span>
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Modal quản lý học sinh trong lớp */}
+      <AnimatePresence>
+        {managingClass && (
+          <motion.div
+            key="manage-students-modal-backdrop"
+            initial={prefersReduced ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={prefersReduced ? undefined : { opacity: 0 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          >
+            <motion.div
+              initial={prefersReduced ? false : { opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={prefersReduced ? undefined : { opacity: 0, scale: 0.95 }}
+              transition={{ duration: 0.18, ease: "easeOut" }}
+              className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-2xl bg-white p-6 shadow-xl"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-4">
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900">
+                    Học sinh lớp {managingClass.code} — {managingClass.name}
+                  </h3>
+                  <p className="text-xs text-slate-600">
+                    Sĩ số:{" "}
+                    <strong
+                      className={
+                        managingClass.students.length >= managingClass.maxCapacity
+                          ? "text-red-700"
+                          : "text-slate-900"
+                      }
+                    >
+                      {managingClass.students.length} /{" "}
+                      {managingClass.maxCapacity}
+                    </strong>{" "}
+                    · Trạng thái:{" "}
+                    <strong>
+                      {managingClass.isOpen ? "Đang mở" : "Đã đóng"}
+                    </strong>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setManagingClassId(null)}
+                  className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              {modalErr && (
+                <div
+                  role="alert"
+                  className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                  <span>{modalErr}</span>
+                </div>
+              )}
+
+              {/* Thêm học sinh vào lớp */}
+              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                    <UserPlus className="h-4 w-4 text-blue-700" />
+                    Thêm học sinh vào lớp {managingClass.code}
+                  </span>
+                  {managingClass.students.length >= managingClass.maxCapacity && (
+                    <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-semibold text-red-700">
+                      Lớp đã đủ sĩ số
+                    </span>
+                  )}
                 </div>
 
-                <div className="sm:col-span-2">
-                  <button
-                    type="button"
-                    disabled={
-                      !selectedStudentIdToAdd || busyStudentAction === "add"
-                    }
-                    onClick={handleAddStudent}
-                    className="w-full rounded-xl bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
-                  >
-                    {busyStudentAction === "add" ? "Đang thêm..." : "+ Thêm"}
-                  </button>
+                <div className="grid gap-2 sm:grid-cols-12">
+                  <div className="relative sm:col-span-4">
+                    <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={studentSearch}
+                      onChange={(e) => setStudentSearch(e.target.value)}
+                      placeholder="Lọc theo MSSV hoặc họ tên..."
+                      className="w-full rounded-xl border border-slate-300 bg-white pl-8 pr-3 py-2 text-xs outline-none focus:border-blue-600"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-4">
+                    <select
+                      value={selectedStudentIdToAdd}
+                      onChange={(e) => setSelectedStudentIdToAdd(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                    >
+                      <option value="">
+                        -- Chọn học sinh cần thêm ({candidateStudents.length} phù
+                        hợp) --
+                      </option>
+                      {candidateStudents.map((st) => (
+                        <option key={st.id} value={st.id}>
+                          {st.username} — {st.fullName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={managingClass.maxCapacity}
+                      value={addStudentOrder}
+                      onChange={(e) => setAddStudentOrder(e.target.value)}
+                      placeholder="STT (tùy chọn)"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <button
+                      type="button"
+                      disabled={
+                        !selectedStudentIdToAdd || busyStudentAction === "add"
+                      }
+                      onClick={handleAddStudent}
+                      className="w-full rounded-xl bg-blue-700 px-3 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-600 active:scale-[0.97] disabled:opacity-50"
+                    >
+                      {busyStudentAction === "add" ? "Đang thêm..." : "+ Thêm"}
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Danh sách học sinh hiện có trong lớp */}
-            <div className="mt-4 flex-1 overflow-y-auto rounded-xl border border-slate-200">
-              <table className="w-full text-left text-sm">
-                <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="px-3 py-2.5">STT</th>
-                    <th className="px-3 py-2.5">MSSV</th>
-                    <th className="px-3 py-2.5">Họ và tên</th>
-                    <th className="px-3 py-2.5">Trạng thái</th>
-                    <th className="px-3 py-2.5">Chuyển sang lớp khác</th>
-                    <th className="px-3 py-2.5 text-right">Xóa</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {managingClass.students.length === 0 ? (
+              {/* Danh sách học sinh hiện có trong lớp */}
+              <div className="mt-4 flex-1 overflow-y-auto rounded-xl border border-slate-200">
+                <table className="w-full text-left text-sm">
+                  <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
                     <tr>
-                      <td
-                        colSpan={6}
-                        className="px-4 py-6 text-center text-xs text-slate-500"
-                      >
-                        Lớp học phần này chưa có học sinh nào.
-                      </td>
+                      <th className="px-3 py-2.5">STT</th>
+                      <th className="px-3 py-2.5">MSSV</th>
+                      <th className="px-3 py-2.5">Họ và tên</th>
+                      <th className="px-3 py-2.5">Trạng thái</th>
+                      <th className="px-3 py-2.5">Chuyển sang lớp khác</th>
+                      <th className="px-3 py-2.5 text-right">Xóa</th>
                     </tr>
-                  ) : (
-                    withDisplayOrders(managingClass.students).map((st) => {
-                      const stBadge = STUDENT_STATUS_BADGE[st.status];
-                      const busyTransfer =
-                        busyStudentAction === `transfer:${st.id}`;
-                      const busyRemove =
-                        busyStudentAction === `remove:${st.id}`;
-                      return (
-                        <tr key={st.id}>
-                          <td className="px-3 py-2.5 text-xs">
-                            <InlineStudentOrderCell
-                              classId={managingClass.id}
-                              studentId={st.id}
-                              studentOrder={st.studentOrder}
-                              displayOrder={st.displayOrder}
-                              maxCapacity={managingClass.maxCapacity}
-                              canEdit={canManage(managingClass)}
-                              onSaved={(newOrder, message) => {
-                                setClasses((prev) =>
-                                  prev.map((cls) =>
-                                    cls.id === managingClass.id
-                                      ? {
-                                          ...cls,
-                                          students: cls.students.map((item) =>
-                                            item.id === st.id
-                                              ? { ...item, studentOrder: newOrder }
-                                              : item
-                                          ),
-                                        }
-                                      : cls
-                                  )
-                                );
-                                setModalErr("");
-                                setBanner({ type: "ok", text: message });
-                              }}
-                              onError={(errText) => setModalErr(errText)}
-                            />
-                          </td>
-                          <td className="px-3 py-2.5 font-mono text-xs font-semibold text-slate-900">
-                            {st.username}
-                          </td>
-                          <td className="px-3 py-2.5 text-xs font-medium text-slate-800">
-                            {st.fullName}
-                          </td>
-                          <td className="px-3 py-2.5 text-xs font-semibold">
-                            <span
-                              className={`inline-flex rounded-full px-2 py-0.5 text-[11px] ${stBadge.cls}`}
-                            >
-                              {stBadge.label}
-                            </span>
-                          </td>
-                          <td className="px-3 py-2.5">
-                            <div className="flex items-center gap-1.5">
-                              <select
-                                value={transferTargets[st.id] || ""}
-                                onChange={(e) =>
-                                  setTransferTargets((prev) => ({
-                                    ...prev,
-                                    [st.id]: e.target.value,
-                                  }))
-                                }
-                                className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-blue-600"
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {managingClass.students.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="px-4 py-6 text-center text-xs text-slate-500"
+                        >
+                          Lớp học phần này chưa có học sinh nào.
+                        </td>
+                      </tr>
+                    ) : (
+                      withDisplayOrders(managingClass.students).map((st) => {
+                        const stBadge = STUDENT_STATUS_BADGE[st.status];
+                        const busyTransfer =
+                          busyStudentAction === `transfer:${st.id}`;
+                        const busyRemove =
+                          busyStudentAction === `remove:${st.id}`;
+                        return (
+                          <tr key={st.id}>
+                            <td className="px-3 py-2.5 text-xs">
+                              <InlineStudentOrderCell
+                                classId={managingClass.id}
+                                studentId={st.id}
+                                studentOrder={st.studentOrder}
+                                displayOrder={st.displayOrder}
+                                maxCapacity={managingClass.maxCapacity}
+                                canEdit={canManage(managingClass)}
+                                onSaved={(newOrder, message) => {
+                                  setClasses((prev) =>
+                                    prev.map((cls) =>
+                                      cls.id === managingClass.id
+                                        ? {
+                                            ...cls,
+                                            students: cls.students.map((item) =>
+                                              item.id === st.id
+                                                ? {
+                                                    ...item,
+                                                    studentOrder: newOrder,
+                                                  }
+                                                : item
+                                            ),
+                                          }
+                                        : cls
+                                    )
+                                  );
+                                  setModalErr("");
+                                  setBanner({ type: "ok", text: message });
+                                  showToast(message, "ok");
+                                }}
+                                onError={(errText) => setModalErr(errText)}
+                              />
+                            </td>
+                            <td className="px-3 py-2.5 font-mono text-xs font-semibold text-slate-900">
+                              {st.username}
+                            </td>
+                            <td className="px-3 py-2.5 text-xs font-medium text-slate-800">
+                              {st.fullName}
+                            </td>
+                            <td className="px-3 py-2.5 text-xs font-semibold">
+                              <span
+                                className={`inline-flex rounded-full px-2 py-0.5 text-[11px] ${stBadge.cls}`}
                               >
-                                <option value="">-- Chọn lớp --</option>
-                                {targetClassesForModal.map((tc) => (
-                                  <option key={tc.id} value={tc.id}>
-                                    {tc.code} ({tc.students.length}/
-                                    {tc.maxCapacity}
-                                    {!tc.isOpen ? " · Đóng" : ""})
-                                  </option>
-                                ))}
-                              </select>
+                                {stBadge.label}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <div className="flex items-center gap-1.5">
+                                <select
+                                  value={transferTargets[st.id] || ""}
+                                  onChange={(e) =>
+                                    setTransferTargets((prev) => ({
+                                      ...prev,
+                                      [st.id]: e.target.value,
+                                    }))
+                                  }
+                                  className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-blue-600"
+                                >
+                                  <option value="">-- Chọn lớp --</option>
+                                  {targetClassesForModal.map((tc) => (
+                                    <option key={tc.id} value={tc.id}>
+                                      {tc.code} ({tc.students.length}/
+                                      {tc.maxCapacity}
+                                      {!tc.isOpen ? " · Đóng" : ""})
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  disabled={!transferTargets[st.id] || busyTransfer}
+                                  onClick={() => handleTransferStudent(st)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 transition-all duration-150 hover:bg-blue-100 active:scale-[0.97] disabled:opacity-50"
+                                >
+                                  <ArrowRightLeft className="h-3 w-3" />
+                                  <span>
+                                    {busyTransfer ? "Đang chuyển..." : "Chuyển"}
+                                  </span>
+                                </button>
+                              </div>
+                            </td>
+                            <td className="px-3 py-2.5 text-right">
                               <button
                                 type="button"
-                                disabled={!transferTargets[st.id] || busyTransfer}
-                                onClick={() => handleTransferStudent(st)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+                                disabled={busyRemove}
+                                onClick={() => handleRemoveStudent(st)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 transition-all duration-150 hover:bg-red-50 active:scale-[0.97] disabled:opacity-50"
                               >
-                                <ArrowRightLeft className="h-3 w-3" />
+                                <UserMinus className="h-3.5 w-3.5" />
                                 <span>
-                                  {busyTransfer ? "Đang chuyển..." : "Chuyển"}
+                                  {busyRemove ? "Đang xóa..." : "Xóa khỏi lớp"}
                                 </span>
                               </button>
-                            </div>
-                          </td>
-                          <td className="px-3 py-2.5 text-right">
-                            <button
-                              type="button"
-                              disabled={busyRemove}
-                              onClick={() => handleRemoveStudent(st)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-                            >
-                              <UserMinus className="h-3.5 w-3.5" />
-                              <span>
-                                {busyRemove ? "Đang xóa..." : "Xóa khỏi lớp"}
-                              </span>
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
