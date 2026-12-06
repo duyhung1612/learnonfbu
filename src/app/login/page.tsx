@@ -14,6 +14,7 @@ import {
   LogIn,
   UserPlus,
 } from "lucide-react";
+import { AuthFlipCard, useCardFlipNav } from "@/components/AuthFlipCard";
 
 function AuthRequiredNotice() {
   const searchParams = useSearchParams();
@@ -34,6 +35,7 @@ function AuthRequiredNotice() {
 
 function LoginForm() {
   const router = useRouter();
+  const { isFlippingOut, exitRotateY, flipNavigate } = useCardFlipNav();
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -74,15 +76,14 @@ function LoginForm() {
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: leaving ? 0 : 1, y: 0 }}
-      transition={{ duration: 0.22, ease: "easeOut" }}
-      className="min-h-screen flex flex-col justify-center bg-slate-50 px-4 py-10"
-    >
+    <div className="min-h-screen flex flex-col justify-center bg-slate-50 px-4 py-10">
       <div className="mx-auto w-full max-w-md">
         <div className="mb-6 text-center">
-          <Link href="/" className="inline-flex items-center gap-3">
+          <Link
+            href="/"
+            onClick={(e) => flipNavigate(e, "/", "left")}
+            className="inline-flex items-center gap-3 transition-transform duration-150 active:scale-[0.97]"
+          >
             <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-700 text-base font-bold text-white shadow-sm">
               FBU
             </span>
@@ -92,14 +93,11 @@ function LoginForm() {
           </Link>
         </div>
 
-        <motion.div
-          key={shakeTick}
-          animate={
-            shakeTick > 0
-              ? { x: [0, -6, 6, -4, 4, 0] }
-              : { x: 0 }
-          }
-          transition={{ duration: 0.3 }}
+        <AuthFlipCard
+          entryFromDeg={85}
+          exitRotateY={exitRotateY}
+          leavingFade={leaving}
+          shakeTick={shakeTick}
           className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"
         >
           <div className="flex items-center gap-2 text-slate-800 mb-5">
@@ -179,7 +177,7 @@ function LoginForm() {
 
             <button
               type="submit"
-              disabled={loading || leaving}
+              disabled={loading || leaving || isFlippingOut}
               className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
             >
               {loading || leaving ? (
@@ -190,26 +188,34 @@ function LoginForm() {
               <span>{loading || leaving ? "Đang xử lý..." : "Đăng nhập"}</span>
             </button>
           </form>
-        </motion.div>
+        </AuthFlipCard>
 
-        <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <motion.div
+          animate={{ opacity: isFlippingOut || leaving ? 0 : 1 }}
+          transition={{ duration: 0.16 }}
+          className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2"
+        >
           <Link
             href="/"
-            className="group inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-slate-700 shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 hover:shadow-sm active:scale-[0.98]"
+            prefetch
+            onClick={(e) => flipNavigate(e, "/", "left")}
+            className="group inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-slate-700 shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 hover:shadow-sm active:scale-[0.96]"
           >
             <ArrowLeft className="h-4 w-4 shrink-0 text-slate-500 transition-transform duration-150 group-hover:-translate-x-0.5" />
             <span>Quay lại trang chủ</span>
           </Link>
           <Link
             href="/register"
-            className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-blue-200 bg-blue-50/90 px-3 py-3 text-sm font-semibold text-blue-700 shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-blue-300 hover:bg-blue-100 hover:text-blue-800 hover:shadow-sm active:scale-[0.98]"
+            prefetch
+            onClick={(e) => flipNavigate(e, "/register", "right")}
+            className="group inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-blue-200 bg-blue-50/90 px-3 py-3 text-sm font-semibold text-blue-700 shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-blue-300 hover:bg-blue-100 hover:text-blue-800 hover:shadow-sm active:scale-[0.96]"
           >
-            <UserPlus className="h-4 w-4 shrink-0" />
+            <UserPlus className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:rotate-12" />
             <span>Đăng ký tài khoản mới</span>
           </Link>
-        </div>
+        </motion.div>
       </div>
-    </motion.div>
+    </div>
   );
 }
 
