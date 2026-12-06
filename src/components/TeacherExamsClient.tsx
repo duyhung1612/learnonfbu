@@ -70,16 +70,16 @@ export function TeacherExamsClient(props: {
       </div>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <table className="w-full min-w-max text-left text-sm">
           <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
             <tr>
-              <th className="py-2.5 pr-4">Tên bài</th>
-              <th className="py-2.5 pr-4">Chế độ</th>
-              <th className="py-2.5 pr-4">Lớp giao</th>
-              <th className="py-2.5 pr-4">Câu / Phút</th>
-              <th className="py-2.5 pr-4">Lượt làm</th>
-              <th className="py-2.5 pr-4">Trạng thái</th>
-              <th className="py-2.5 text-right">Thao tác</th>
+              <th className="py-2.5 pr-4 whitespace-nowrap">Tên bài</th>
+              <th className="py-2.5 pr-4 whitespace-nowrap">Chế độ</th>
+              <th className="py-2.5 pr-4 whitespace-nowrap">Lớp giao</th>
+              <th className="py-2.5 pr-4 whitespace-nowrap">Câu / Phút</th>
+              <th className="py-2.5 pr-4 whitespace-nowrap">Lượt làm</th>
+              <th className="py-2.5 pr-4 whitespace-nowrap">Trạng thái</th>
+              <th className="py-2.5 pl-4 text-center whitespace-nowrap">Thao tác</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -100,16 +100,16 @@ export function TeacherExamsClient(props: {
                 >
                   <td
                     onClick={() => router.push(`/teacher/exams/${e.id}/edit`)}
-                    className="py-3 pr-4 cursor-pointer"
+                    className="py-3 pr-4 cursor-pointer whitespace-nowrap"
                   >
                     <Link
                       href={`/teacher/exams/${e.id}/edit`}
                       onClick={(ev) => ev.stopPropagation()}
-                      className="font-semibold text-slate-900 transition-colors hover:text-blue-700 hover:underline"
+                      className="inline-block whitespace-nowrap font-semibold text-slate-900 transition-colors hover:text-blue-700 hover:underline"
                     >
                       {e.title}
                     </Link>
-                    <div className="text-xs text-slate-500">
+                    <div className="mt-0.5 whitespace-nowrap text-xs text-slate-500">
                       {e.subject} · Mã:{" "}
                       <code className="font-mono">{e.shareCode}</code>
                       {e.closeAt && (
@@ -123,43 +123,43 @@ export function TeacherExamsClient(props: {
                       )}
                     </div>
                   </td>
-                  <td className="py-3 pr-4 text-xs">
+                  <td className="py-3 pr-4 text-xs whitespace-nowrap">
                     {e.revealMode === "PRACTICE_IMMEDIATE"
                       ? "Ôn tập"
                       : "Kiểm tra"}
                   </td>
-                  <td className="py-3 pr-4 text-xs text-slate-600">
+                  <td className="py-3 pr-4 text-xs text-slate-600 whitespace-nowrap">
                     {e.allowedClassCodes.length > 0
                       ? e.allowedClassCodes.join(", ")
                       : "Chưa chọn"}
                   </td>
-                  <td className="py-3 pr-4 text-xs">
+                  <td className="py-3 pr-4 text-xs whitespace-nowrap">
                     {e.questionCount} câu / {e.durationMinutes}p
                   </td>
-                  <td className="py-3 pr-4 text-xs font-semibold">
+                  <td className="py-3 pr-4 text-xs font-semibold whitespace-nowrap">
                     {e.attemptCount}
                   </td>
-                  <td className="py-3 pr-4 text-xs font-semibold">
+                  <td className="py-3 pr-4 text-xs font-semibold whitespace-nowrap">
                     {e.status === "PUBLISHED" ? (
-                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-emerald-800">
+                      <span className="inline-flex items-center whitespace-nowrap rounded-full bg-emerald-100 px-3 py-0.5 text-emerald-800">
                         Đã xuất bản
                       </span>
                     ) : e.status === "DRAFT" ? (
-                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-800">
+                      <span className="inline-flex items-center whitespace-nowrap rounded-full bg-amber-100 px-3 py-0.5 text-amber-800">
                         Nháp
                       </span>
                     ) : (
-                      <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-slate-700">
+                      <span className="inline-flex items-center whitespace-nowrap rounded-full bg-slate-200 px-3 py-0.5 text-slate-700">
                         Đã đóng
                       </span>
                     )}
                   </td>
-                  <td className="py-3 text-right">
-                    <div className="inline-flex flex-wrap justify-end gap-1.5">
+                  <td className="py-3 pl-4 text-center whitespace-nowrap">
+                    <div className="inline-flex flex-nowrap items-center justify-center gap-1.5">
                       {e.sourceFileKey && (
                         <a
                           href={`/api/files/${e.id}`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97]"
+                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97]"
                           title="Tải lại file tài liệu gốc"
                         >
                           <Download className="h-3.5 w-3.5" />
@@ -168,14 +168,14 @@ export function TeacherExamsClient(props: {
                       )}
                       <Link
                         href={`/teacher/exams/${e.id}/edit`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97]"
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97]"
                       >
                         <Edit className="h-3.5 w-3.5" />
                         Sửa
                       </Link>
                       <Link
                         href={`/teacher/exams/${e.id}/results`}
-                        className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 transition-all duration-150 hover:bg-blue-100 active:scale-[0.97]"
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 transition-all duration-150 hover:bg-blue-100 active:scale-[0.97]"
                       >
                         <BarChart3 className="h-3.5 w-3.5" />
                         Kết quả
