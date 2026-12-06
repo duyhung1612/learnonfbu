@@ -5,38 +5,35 @@ import Link from "next/link";
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   Copy,
   FileUp,
-  Plus,
-  Send,
-  Trash2,
-  ArrowLeft,
-  ArrowRight,
   Save,
+  Send,
 } from "lucide-react";
+import { ParsedQuestion } from "@/lib/parsers/types";
+import { QuestionListEditor } from "./QuestionListEditor";
 import {
-  CHOICE_LABELS,
-  ChoiceLabel,
-  ParsedQuestion,
-  validateParsedQuestion,
-} from "@/lib/parsers/types";
+  AudienceClassOption,
+  AudienceStudentOption,
+  ExamAudiencePicker,
+} from "./ExamAudiencePicker";
 
-interface ClassOption {
-  id: string;
-  code: string;
-  name: string;
-  students: Array<{ id: string; fullName: string; username: string }>;
-}
-
-export function TeacherUploadWizard({ classes }: { classes: ClassOption[] }) {
+export function TeacherUploadWizard({
+  classes,
+  allStudents,
+}: {
+  classes: AudienceClassOption[];
+  allStudents: AudienceStudentOption[];
+}) {
   const [step, setStep] = useState<1 | 3 | 4 | 5>(1);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorBanner, setErrorBanner] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
 
-  // File metadata from step 1/2
   const [fileMeta, setFileMeta] = useState<{
     fileName: string;
     fileType: string;
@@ -44,16 +41,15 @@ export function TeacherUploadWizard({ classes }: { classes: ClassOption[] }) {
     sourceFileKey: string;
   } | null>(null);
 
-  // Step 3 questions
   const [questions, setQuestions] = useState<ParsedQuestion[]>([]);
 
-  // Step 4 settings
   const [title, setTitle] = useState("");
   const [subject, setSubject] = useState("Tiếng Anh");
   const [description, setDescription] = useState("");
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>(
     classes[0] ? [classes[0].id] : []
   );
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [durationMinutes, setDurationMinutes] = useState(30);
   const [maxAttempts, setMaxAttempts] = useState(1);
   const [displayMode, setDisplayMode] = useState<"ALL_IN_ONE" | "ONE_BY_ONE">(
@@ -67,7 +63,6 @@ export function TeacherUploadWizard({ classes }: { classes: ClassOption[] }) {
   const [openAt, setOpenAt] = useState("");
   const [closeAt, setCloseAt] = useState("");
 
-  // Step 5 published result
   const [publishedExam, setPublishedExam] = useState<{
     id: string;
     title: string;
@@ -82,7 +77,9 @@ export function TeacherUploadWizard({ classes }: { classes: ClassOption[] }) {
     const input = form.elements.namedItem("examFile") as HTMLInputElement;
     const file = input?.files?.[0];
     if (!file) {
-      setErrorBanner("Vui lòng chọn một file đề thi (.docx, .xlsx hoặc .csv).");
+      setErrorBanner(
+        "Vui lòng chọn một file đề thi (.docx, .pdf, .pptx, .xlsx hoặc .csv)."
+      );
       return;
     }
 
@@ -119,77 +116,6 @@ export function TeacherUploadWizard({ classes }: { classes: ClassOption[] }) {
     }
   }
 
-  function revalidateQuestion(idx: number, next: ParsedQuestion): ParsedQuestion {
-    const validated = validateParsedQuestion({
-      index: idx + 1,
-      sourceLabel: next.sourceLabel || `Câu ${idx + 1}`,
-      content: next.content,
-      choices: next.choices,
-      correctOption: next.correctOption,
-      explanation: next.explanation,
-    });
-    return validated;
-  }
-
-  function updateQuestion(idx: number, updater: (q: ParsedQuestion) => ParsedQuestion) {
-    setQuestions((prev) =>
-      prev.map((q, i) => (i === idx ? revalidateQuestion(idx, updater(q)) : q))
-    );
-  }
-
-  function updateChoice(qIdx: number, label: ChoiceLabel, content: string) {
-    updateQuestion(qIdx, (q) => {
-      const exists = q.choices.some((c) => c.label === label);
-      const nextChoices = exists
-        ? q.choices.map((c) => (c.label === label ? { ...c, content } : c))
-        : [...q.choices, { label, content }].sort(
-            (a, b) =>
-              CHOICE_LABELS.indexOf(a.label) - CHOICE_LABELS.indexOf(b.label)
-          );
-      return {
-        ...q,
-        choices: nextChoices,
-      };
-    });
-  }
-
-  function removeChoice(qIdx: number, label: ChoiceLabel) {
-    updateQuestion(qIdx, (q) => ({
-      ...q,
-      choices: q.choices.filter((c) => c.label !== label),
-      correctOption: q.correctOption === label ? null : q.correctOption,
-    }));
-  }
-
-  function deleteQuestion(idx: number) {
-    setQuestions((prev) =>
-      prev
-        .filter((_, i) => i !== idx)
-        .map((q, newIdx) => revalidateQuestion(newIdx, q))
-    );
-  }
-
-  function addBlankQuestion() {
-    setQuestions((prev) => {
-      const nextIdx = prev.length;
-      const blank = revalidateQuestion(nextIdx, {
-        index: nextIdx + 1,
-        sourceLabel: `Câu ${nextIdx + 1} (thêm mới)`,
-        content: "",
-        choices: [
-          { label: "A", content: "" },
-          { label: "B", content: "" },
-          { label: "C", content: "" },
-          { label: "D", content: "" },
-        ],
-        correctOption: null,
-        explanation: "",
-        errors: [],
-      });
-      return [...prev, blank];
-    });
-  }
-
   const errorQuestions = questions.filter((q) => q.errors.length > 0);
   const validQuestionsCount = questions.length - errorQuestions.length;
 
@@ -210,8 +136,14 @@ export function TeacherUploadWizard({ classes }: { classes: ClassOption[] }) {
 
   async function handleSaveExam(status: "DRAFT" | "PUBLISHED") {
     setErrorBanner("");
-    if (status === "PUBLISHED" && selectedClassIds.length === 0) {
-      setErrorBanner("Vui lòng chọn ít nhất 1 lớp được phép làm bài trước khi xuất bản.");
+    if (
+      status === "PUBLISHED" &&
+      selectedClassIds.length === 0 &&
+      selectedStudentIds.length === 0
+    ) {
+      setErrorBanner(
+        "Vui lòng chọn ít nhất 1 lớp hoặc 1 học sinh được phép làm bài trước khi xuất bản."
+      );
       return;
     }
 
@@ -231,7 +163,7 @@ export function TeacherUploadWizard({ classes }: { classes: ClassOption[] }) {
         closeAt: closeAt ? new Date(closeAt).toISOString() : null,
         status,
         allowedClassIds: selectedClassIds,
-        allowedStudentIds: [],
+        allowedStudentIds: selectedStudentIds,
         sourceFileName: fileMeta?.fileName || null,
         sourceFileType: fileMeta?.fileType || null,
         sourceFileKey: fileMeta?.sourceFileKey || null,
@@ -275,7 +207,6 @@ export function TeacherUploadWizard({ classes }: { classes: ClassOption[] }) {
 
   return (
     <div className="space-y-6">
-      {/* Thanh tiến trình 5 bước */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 text-xs font-semibold">
           {[
@@ -314,7 +245,6 @@ export function TeacherUploadWizard({ classes }: { classes: ClassOption[] }) {
         </div>
       )}
 
-      {/* Bước 1 & 2 */}
       {step === 1 && (
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <div className="flex items-center gap-2.5 text-slate-900">
@@ -324,11 +254,11 @@ export function TeacherUploadWizard({ classes }: { classes: ClassOption[] }) {
             </h2>
           </div>
           <p className="mt-2 text-sm text-slate-600">
-            Hỗ trợ: <strong>Word (.docx)</strong>, <strong>Excel (.xlsx)</strong>{" "}
-            và <strong>CSV (.csv)</strong>{" "}
-            <span className="text-slate-500">(PDF & PowerPoint sẽ bổ sung ở Phase 2)</span>.
-            Giới hạn: <strong>tối đa 4 MB</strong> và{" "}
-            <strong>200 câu hỏi/file</strong>.
+            Hỗ trợ đầy đủ 4 định dạng chuẩn: <strong>Word (.docx)</strong>,{" "}
+            <strong>PDF (.pdf có chữ thật)</strong>,{" "}
+            <strong>PowerPoint (.pptx)</strong>,{" "}
+            <strong>Excel (.xlsx / .csv)</strong>. Giới hạn:{" "}
+            <strong>tối đa 4 MB</strong> và <strong>200 câu hỏi/file</strong>.
           </p>
 
           <form onSubmit={handleFileUpload} className="mt-6 space-y-4">
@@ -336,7 +266,7 @@ export function TeacherUploadWizard({ classes }: { classes: ClassOption[] }) {
               <input
                 name="examFile"
                 type="file"
-                accept=".docx,.xlsx,.csv"
+                accept=".docx,.pdf,.pptx,.xlsx,.csv"
                 required
                 className="mx-auto block w-full max-w-md text-sm text-slate-700 file:mr-4 file:rounded-xl file:border-0 file:bg-blue-700 file:px-4 file:py-2.5 file:text-sm file:font-semibold file:text-white hover:file:bg-blue-800"
               />
@@ -346,7 +276,7 @@ export function TeacherUploadWizard({ classes }: { classes: ClassOption[] }) {
                   href="/guide"
                   className="font-semibold text-blue-700 hover:underline"
                 >
-                  Xem hướng dẫn & tải file mẫu Word / Excel tại đây
+                  Xem hướng dẫn & tải 4 file mẫu (.docx, .pdf, .pptx, .xlsx) tại đây
                 </Link>
               </p>
             </div>
@@ -365,7 +295,6 @@ export function TeacherUploadWizard({ classes }: { classes: ClassOption[] }) {
         </section>
       )}
 
-      {/* Bước 3: Xem trước & sửa lỗi */}
       {step === 3 && (
         <section className="space-y-4">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -390,14 +319,6 @@ export function TeacherUploadWizard({ classes }: { classes: ClassOption[] }) {
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   Chọn file khác
-                </button>
-                <button
-                  type="button"
-                  onClick={addBlankQuestion}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Thêm câu thủ công
                 </button>
                 <button
                   type="button"
@@ -444,155 +365,10 @@ export function TeacherUploadWizard({ classes }: { classes: ClassOption[] }) {
             )}
           </div>
 
-          <div className="space-y-4">
-            {questions.map((q, qIdx) => {
-              const hasErr = q.errors.length > 0;
-              return (
-                <div
-                  key={qIdx}
-                  id={`preview-q-${qIdx + 1}`}
-                  className={`rounded-2xl border bg-white p-5 shadow-sm ${
-                    hasErr ? "border-red-300 ring-2 ring-red-100" : "border-slate-200"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white">
-                        Câu {qIdx + 1}
-                      </span>
-                      {q.sourceLabel && (
-                        <span className="text-xs text-slate-500">
-                          ({q.sourceLabel})
-                        </span>
-                      )}
-                      {hasErr ? (
-                        <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">
-                          Lỗi cần sửa
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                          Hợp lệ
-                        </span>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => deleteQuestion(qIdx)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Xóa câu
-                    </button>
-                  </div>
-
-                  {hasErr && (
-                    <div className="mb-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
-                      {q.errors.map((err, i) => (
-                        <div key={i}>• {err}</div>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="space-y-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Nội dung câu hỏi *
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={q.content}
-                        onChange={(e) =>
-                          updateQuestion(qIdx, (cur) => ({
-                            ...cur,
-                            content: e.target.value,
-                          }))
-                        }
-                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
-                      />
-                    </div>
-
-                    <div className="grid gap-2.5 sm:grid-cols-2">
-                      {CHOICE_LABELS.map((label) => {
-                        const choiceObj = q.choices.find((c) => c.label === label);
-                        const isSelectedCorrect = q.correctOption === label;
-                        return (
-                          <div
-                            key={label}
-                            className={`flex items-center gap-2 rounded-xl border p-2.5 ${
-                              isSelectedCorrect
-                                ? "border-emerald-400 bg-emerald-50/70"
-                                : "border-slate-200 bg-slate-50/60"
-                            }`}
-                          >
-                            <input
-                              type="radio"
-                              name={`correct-${qIdx}`}
-                              checked={isSelectedCorrect}
-                              onChange={() =>
-                                updateQuestion(qIdx, (cur) => ({
-                                  ...cur,
-                                  correctOption: label,
-                                }))
-                              }
-                              title={`Chọn ${label} làm đáp án đúng`}
-                              className="h-4 w-4 accent-emerald-600"
-                            />
-                            <span className="text-xs font-bold text-slate-700 w-4">
-                              {label}.
-                            </span>
-                            <input
-                              type="text"
-                              value={choiceObj?.content ?? ""}
-                              placeholder={`Lựa chọn ${label}${
-                                label === "C" || label === "D" ? " (tùy chọn)" : ""
-                              }`}
-                              onChange={(e) =>
-                                updateChoice(qIdx, label, e.target.value)
-                              }
-                              className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-600"
-                            />
-                            {choiceObj && (label === "C" || label === "D") && (
-                              <button
-                                type="button"
-                                onClick={() => removeChoice(qIdx, label)}
-                                className="text-xs text-slate-400 hover:text-red-600"
-                                title={`Bỏ lựa chọn ${label}`}
-                              >
-                                ×
-                              </button>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Giải thích đáp án (khuyên có)
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={q.explanation}
-                        onChange={(e) =>
-                          updateQuestion(qIdx, (cur) => ({
-                            ...cur,
-                            explanation: e.target.value,
-                          }))
-                        }
-                        placeholder="Giải thích ngắn gọn vì sao đáp án đúng..."
-                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600"
-                      />
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <QuestionListEditor questions={questions} onChange={setQuestions} />
         </section>
       )}
 
-      {/* Bước 4: Cài đặt bài */}
       {step === 4 && (
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 space-y-5">
           <div className="flex items-center justify-between">
@@ -760,51 +536,14 @@ export function TeacherUploadWizard({ classes }: { classes: ClassOption[] }) {
             </label>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-2">
-              Chọn lớp được phép làm bài *
-            </label>
-            {classes.length === 0 ? (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                Chưa có lớp học nào trong hệ thống. Vui lòng nhờ Admin tạo lớp trước.
-              </div>
-            ) : (
-              <div className="grid gap-2 sm:grid-cols-3">
-                {classes.map((cls) => {
-                  const checked = selectedClassIds.includes(cls.id);
-                  return (
-                    <label
-                      key={cls.id}
-                      className={`flex items-center gap-2.5 rounded-xl border p-3 text-xs cursor-pointer ${
-                        checked
-                          ? "border-blue-600 bg-blue-50 text-blue-900"
-                          : "border-slate-200 bg-slate-50 text-slate-700"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={(e) => {
-                          setSelectedClassIds((prev) =>
-                            e.target.checked
-                              ? [...prev, cls.id]
-                              : prev.filter((id) => id !== cls.id)
-                          );
-                        }}
-                        className="h-4 w-4 accent-blue-700"
-                      />
-                      <div>
-                        <div className="font-bold">{cls.code}</div>
-                        <div className="text-[11px] text-slate-500">
-                          {cls.name} ({cls.students.length} HS)
-                        </div>
-                      </div>
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          <ExamAudiencePicker
+            classes={classes}
+            allStudents={allStudents}
+            selectedClassIds={selectedClassIds}
+            selectedStudentIds={selectedStudentIds}
+            onClassesChange={setSelectedClassIds}
+            onStudentsChange={setSelectedStudentIds}
+          />
 
           <div className="flex flex-wrap justify-end gap-3 pt-4 border-t border-slate-200">
             <button
@@ -829,7 +568,6 @@ export function TeacherUploadWizard({ classes }: { classes: ClassOption[] }) {
         </section>
       )}
 
-      {/* Bước 5: Thành công */}
       {step === 5 && publishedExam && (
         <section className="rounded-2xl border border-emerald-200 bg-white p-8 text-center shadow-sm">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
@@ -850,7 +588,7 @@ export function TeacherUploadWizard({ classes }: { classes: ClassOption[] }) {
           {publishedExam.status === "PUBLISHED" && (
             <div className="mx-auto mt-5 max-w-lg rounded-xl border border-slate-200 bg-slate-50 p-4">
               <div className="text-xs font-semibold text-slate-500 mb-1.5">
-                Link bài kiểm tra gửi học sinh (chỉ học sinh thuộc lớp được chọn mới vào được):
+                Link bài kiểm tra gửi học sinh:
               </div>
               <div className="flex items-center gap-2">
                 <input

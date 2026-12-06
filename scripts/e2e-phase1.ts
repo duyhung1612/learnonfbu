@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
+import ExcelJS from "exceljs";
 
 const BASE_URL = process.env.E2E_BASE_URL || "http://127.0.0.1:3000";
 
@@ -405,14 +406,144 @@ async function run() {
 
   const tAttemptDetail = await teacher.fetch(`/api/teacher/attempts/${attemptId}`);
   assert.equal(tAttemptDetail.status, 200);
-  console.log("✓ Giáo viên xem bảng điểm, thời gian làm và chi tiết bài làm của học sinh");
+
+  // 8b. Xuất bảng điểm Excel (.xlsx) và kiểm tra nội dung 3 sheet
+  const exportRes = await teacher.fetch(
+    `/api/teacher/exams/${publishedExam.id}/export`
+  );
+  assert.equal(exportRes.status, 200);
+  const exportBuf = Buffer.from(await exportRes.arrayBuffer());
+  const exportWb = new ExcelJS.Workbook();
+  await exportWb.xlsx.load(exportBuf as unknown as ArrayBuffer);
+  assert.ok(exportWb.getWorksheet("KetQuaHocSinh"));
+  assert.ok(exportWb.getWorksheet("ChiTietLuotLam"));
+  assert.ok(exportWb.getWorksheet("ThongKeTheoCau"));
+  console.log("✓ Giáo viên xem bảng điểm, chi tiết bài làm và xuất Excel (.xlsx) thành công");
+
+  // 9. Upload đủ cả PDF, PowerPoint, Excel qua API /api/teacher/upload
+  const templateFiles = [
+    { name: "mau-de-pdf.pdf", mime: "application/pdf" },
+    {
+      name: "mau-de-powerpoint.pptx",
+      mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    },
+    {
+      name: "mau-de-excel.xlsx",
+      mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    },
+  ];
+  for (const tf of templateFiles) {
+    const fBuf = await fs.readFile(path.join(process.cwd(), "public/templates", tf.name));
+    const fd = new FormData();
+    fd.append("file", new Blob([new Uint8Array(fBuf)], { type: tf.mime }), tf.name);
+    const upRes = await teacher.fetch("/api/teacher/upload", { method: "POST", body: fd });
+    assert.equal(upRes.status, 200, `Upload thất bại cho ${tf.name}`);
+    const upData = await upRes.json();
+    assert.equal(upData.questions.length, 5, `Số câu không khớp cho ${tf.name}`);
+    assert.ok(
+      upData.questions.every((q: { errors: string[] }) => q.errors.length === 0),
+      `Có lỗi parse ở file mẫu ${tf.name}`
+    );
+  }
+  console.log("✓ Upload API đọc thành công đủ 4 định dạng (.docx, .pdf, .pptx, .xlsx)");
+
+  // 10. Cô lập giáo viên khác & Admin cấp quyền đồng giáo viên
+  const teacher2Mssv = `GV2_${Date.now().toString().slice(-4)}`;
+  const t2Create = await admin.fetch("/api/admin/users", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      fullName: "Thầy Trần Minh Tuấn",
+      username: teacher2Mssv,
+      role: "TEACHER",
+    }),
+  });
+  assert.equal(t2Create.status, 201);
+  const t2User = (await t2Create.json()).user;
+
+  const teacher2 = new SessionClient();
+  assert.equal((await teacher2.login(teacher2Mssv, "ThayTranMinhTuan")).status, 200);
+  const t2Blocked = await teacher2.fetch(`/api/teacher/exams/${publishedExam.id}/results`);
+  assert.equal(t2Blocked.status, 403);
+
+  const grantRes = await admin.fetch(
+    `/api/admin/exams/${publishedExam.id}/collaborators`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ teacherId: t2User.id, canEdit: false }),
+    }
+  );
+  assert.equal(grantRes.status, 200);
+  const t2Allowed = await teacher2.fetch(`/api/teacher/exams/${publishedExam.id}/results`);
+  assert.equal(t2Allowed.status, 200);
+  console.log("✓ Phân quyền giáo viên độc lập & Admin chia sẻ quyền xem bài hoạt động đúng");
+
+  // 11. Kiểm tra xáo trộn câu hỏi/đáp án + giao cho học sinh cụ thể + auto-submit hết giờ
+  const shuffledExamRes = await teacher.fetch("/api/teacher/exams", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      title: `Đề Xáo Trộn ${Date.now()}`,
+      subject: "Tiếng Anh",
+      durationMinutes: 10,
+      maxAttempts: 1,
+      displayMode: "ONE_BY_ONE",
+      revealMode: "EXAM_AFTER_SUBMIT",
+      shuffleQuestions: true,
+      shuffleChoices: true,
+      status: "PUBLISHED",
+      allowedClassIds: [],
+      allowedStudentIds: [regJson.user.id],
+      questions: parsed.questions.map((q: {
+        content: string;
+        explanation: string;
+        correctOption: string;
+        choices: Array<{ label: string; content: string }>;
+      }) => ({
+        content: q.content,
+        explanation: q.explanation,
+        correctOption: q.correctOption,
+        choices: q.choices,
+      })),
+    }),
+  });
+  assert.equal(shuffledExamRes.status, 201);
+  const shuffledExam = (await shuffledExamRes.json()).exam;
+
+  // SV2026001 không nằm trong allowedStudentIds -> bị chặn
+  const deniedStart = await studentA.fetch(
+    `/api/student/exams/${shuffledExam.id}/start`,
+    { method: "POST" }
+  );
+  assert.equal(deniedStart.status, 403);
+
+  // regClient nằm trong allowedStudentIds -> làm được & auto-submit
+  const shStart = await (
+    await regClient.fetch(`/api/student/exams/${shuffledExam.id}/start`, {
+      method: "POST",
+    })
+  ).json();
+  const autoSub = await regClient.fetch(
+    `/api/student/attempts/${shStart.attemptId}/submit`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ autoSubmitted: true }),
+    }
+  );
+  assert.equal(autoSub.status, 200);
+  console.log("✓ Xáo trộn câu/đáp án, giao theo học sinh cụ thể và tự nộp hết giờ hoạt động đúng");
 
   // Xóa đề E2E vừa tạo để giữ DB sạch
   await teacher.fetch(`/api/teacher/exams/${publishedExam.id}`, {
     method: "DELETE",
   });
+  await teacher.fetch(`/api/teacher/exams/${shuffledExam.id}`, {
+    method: "DELETE",
+  });
 
-  console.log("=== TOÀN BỘ KIỂM THỬ E2E PHASE 1 ĐÃ ĐẠT 100% ===");
+  console.log("=== TOÀN BỘ KIỂM THỬ E2E PHASE 1–3 ĐÃ ĐẠT 100% ===");
 }
 
 run().catch((err) => {

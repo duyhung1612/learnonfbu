@@ -1,0 +1,322 @@
+import { NextResponse } from "next/server";
+import ExcelJS from "exceljs";
+import { prisma } from "@/lib/db/prisma";
+import { guardApi } from "@/lib/auth/api-guard";
+import { canTeacherManageExam } from "@/lib/exam-access";
+import { formatDuration } from "@/lib/grading";
+
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const guard = await guardApi(["TEACHER", "ADMIN"]);
+  if (!guard.ok) return guard.response;
+
+  const { id } = await context.params;
+  const access = await canTeacherManageExam({
+    userId: guard.user.id,
+    role: guard.user.role,
+    examId: id,
+  });
+  if (!access.allowed) {
+    return NextResponse.json(
+      { error: "Bạn không có quyền xuất bảng điểm bài kiểm tra này." },
+      { status: 403 }
+    );
+  }
+
+  const { searchParams } = new URL(request.url);
+  const q = searchParams.get("q")?.trim().toLowerCase() || "";
+  const statusFilter = searchParams.get("status")?.trim() || "";
+  const classFilter = searchParams.get("classCode")?.trim() || "";
+  const minScoreParam = searchParams.get("minScore");
+  const maxScoreParam = searchParams.get("maxScore");
+  const minScore =
+    minScoreParam !== null && minScoreParam !== "" ? Number(minScoreParam) : null;
+  const maxScore =
+    maxScoreParam !== null && maxScoreParam !== "" ? Number(maxScoreParam) : null;
+
+  const exam = await prisma.exam.findUnique({
+    where: { id },
+    include: {
+      allowedClasses: {
+        include: {
+          class: {
+            include: {
+              enrollments: {
+                include: {
+                  student: { select: { id: true, fullName: true, username: true } },
+                },
+              },
+            },
+          },
+        },
+      },
+      allowedStudents: {
+        include: {
+          student: { select: { id: true, fullName: true, username: true } },
+        },
+      },
+      questions: {
+        orderBy: { orderIndex: "asc" },
+        select: {
+          id: true,
+          orderIndex: true,
+          content: true,
+          correctOptionLabel: true,
+        },
+      },
+      attempts: {
+        orderBy: [{ startedAt: "desc" }],
+        include: {
+          student: {
+            select: {
+              id: true,
+              fullName: true,
+              username: true,
+              enrollments: {
+                include: { class: { select: { code: true } } },
+              },
+            },
+          },
+          answers: { select: { questionId: true, isCorrect: true } },
+        },
+      },
+    },
+  });
+
+  if (!exam) {
+    return NextResponse.json(
+      { error: "Không tìm thấy bài kiểm tra." },
+      { status: 404 }
+    );
+  }
+
+  const studentMap = new Map<
+    string,
+    { id: string; fullName: string; username: string; classNames: string[] }
+  >();
+
+  for (const ec of exam.allowedClasses) {
+    for (const enr of ec.class.enrollments) {
+      const existing = studentMap.get(enr.student.id);
+      if (existing) {
+        if (!existing.classNames.includes(ec.class.code)) {
+          existing.classNames.push(ec.class.code);
+        }
+      } else {
+        studentMap.set(enr.student.id, {
+          id: enr.student.id,
+          fullName: enr.student.fullName,
+          username: enr.student.username,
+          classNames: [ec.class.code],
+        });
+      }
+    }
+  }
+  for (const es of exam.allowedStudents) {
+    if (!studentMap.has(es.student.id)) {
+      studentMap.set(es.student.id, {
+        id: es.student.id,
+        fullName: es.student.fullName,
+        username: es.student.username,
+        classNames: ["Chỉ định riêng"],
+      });
+    }
+  }
+
+  const assignedRows = Array.from(studentMap.values())
+    .map((s) => {
+      const sAttempts = exam.attempts.filter((a) => a.studentId === s.id);
+      const latestSubmitted = sAttempts.find((a) => a.status !== "IN_PROGRESS");
+      const hasInProgress = sAttempts.some((a) => a.status === "IN_PROGRESS");
+      const bestScore = sAttempts
+        .map((a) => a.score)
+        .filter((x): x is number => x !== null)
+        .reduce<number | null>(
+          (max, cur) => (max === null || cur > max ? cur : max),
+          null
+        );
+      const statusLabel = latestSubmitted
+        ? "Đã làm"
+        : hasInProgress
+        ? "Đang làm"
+        : "Chưa làm";
+
+      return {
+        ...s,
+        attemptCount: sAttempts.length,
+        bestScore,
+        latestDurationSeconds: latestSubmitted?.durationSeconds ?? null,
+        latestSubmittedAt: latestSubmitted?.submittedAt ?? null,
+        statusLabel,
+      };
+    })
+    .filter((s) => {
+      const matchQ =
+        !q ||
+        s.fullName.toLowerCase().includes(q) ||
+        s.username.toLowerCase().includes(q) ||
+        s.classNames.some((c) => c.toLowerCase().includes(q));
+      const matchStatus = !statusFilter || s.statusLabel === statusFilter;
+      const matchClass = !classFilter || s.classNames.includes(classFilter);
+      const matchMin =
+        minScore === null ||
+        Number.isNaN(minScore) ||
+        (s.bestScore !== null && s.bestScore >= minScore);
+      const matchMax =
+        maxScore === null ||
+        Number.isNaN(maxScore) ||
+        (s.bestScore !== null && s.bestScore <= maxScore);
+      return matchQ && matchStatus && matchClass && matchMin && matchMax;
+    });
+
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Learn on FBU";
+  wb.created = new Date();
+
+  const sheet1 = wb.addWorksheet("KetQuaHocSinh");
+  sheet1.addRow([`BẢNG KẾT QUẢ: ${exam.title}`]);
+  sheet1.addRow([`Môn: ${exam.subject} | Mã bài: ${exam.shareCode} | Tổng câu: ${exam.questions.length}`]);
+  sheet1.addRow([]);
+  const header1 = sheet1.addRow([
+    "STT",
+    "MSSV",
+    "Họ và tên",
+    "Lớp",
+    "Trạng thái",
+    "Số lần làm",
+    "Điểm cao nhất (/10)",
+    "Thời gian làm gần nhất",
+    "Thời điểm nộp gần nhất",
+  ]);
+  header1.font = { bold: true };
+
+  assignedRows.forEach((row, idx) => {
+    sheet1.addRow([
+      idx + 1,
+      row.username,
+      row.fullName,
+      row.classNames.join(", "),
+      row.statusLabel,
+      row.attemptCount,
+      row.bestScore ?? "",
+      row.latestDurationSeconds !== null
+        ? formatDuration(row.latestDurationSeconds)
+        : "",
+      row.latestSubmittedAt
+        ? new Date(row.latestSubmittedAt).toLocaleString("vi-VN")
+        : "",
+    ]);
+  });
+
+  sheet1.columns = [
+    { width: 6 },
+    { width: 16 },
+    { width: 24 },
+    { width: 16 },
+    { width: 14 },
+    { width: 12 },
+    { width: 18 },
+    { width: 22 },
+    { width: 24 },
+  ];
+
+  const sheet2 = wb.addWorksheet("ChiTietLuotLam");
+  const header2 = sheet2.addRow([
+    "MSSV",
+    "Họ và tên",
+    "Lớp",
+    "Lần thứ",
+    "Bắt đầu lúc",
+    "Nộp bài lúc",
+    "Thời gian làm",
+    "Số câu đúng",
+    "Tổng câu",
+    "Điểm (/10)",
+    "Trạng thái",
+  ]);
+  header2.font = { bold: true };
+
+  exam.attempts.forEach((a) => {
+    sheet2.addRow([
+      a.student.username,
+      a.student.fullName,
+      a.student.enrollments.map((e) => e.class.code).join(", "),
+      a.attemptNumber,
+      new Date(a.startedAt).toLocaleString("vi-VN"),
+      a.submittedAt ? new Date(a.submittedAt).toLocaleString("vi-VN") : "",
+      a.durationSeconds !== null ? formatDuration(a.durationSeconds) : "",
+      a.correctCount ?? "",
+      a.totalQuestions,
+      a.score ?? "",
+      a.status === "AUTO_SUBMITTED"
+        ? "Tự nộp hết giờ"
+        : a.status === "SUBMITTED"
+        ? "Đã nộp"
+        : "Đang làm",
+    ]);
+  });
+  sheet2.columns = [
+    { width: 16 },
+    { width: 24 },
+    { width: 16 },
+    { width: 10 },
+    { width: 22 },
+    { width: 22 },
+    { width: 16 },
+    { width: 14 },
+    { width: 12 },
+    { width: 14 },
+    { width: 18 },
+  ];
+
+  const submittedAttempts = exam.attempts.filter((a) => a.status !== "IN_PROGRESS");
+  const sheet3 = wb.addWorksheet("ThongKeTheoCau");
+  const header3 = sheet3.addRow([
+    "Câu số",
+    "Nội dung câu hỏi",
+    "Đáp án đúng",
+    "Số lượt làm đúng",
+    "Tổng lượt nộp",
+    "Tỉ lệ đúng (%)",
+  ]);
+  header3.font = { bold: true };
+
+  exam.questions.forEach((ques) => {
+    const correct = submittedAttempts.filter((att) =>
+      att.answers.some((ans) => ans.questionId === ques.id && ans.isCorrect)
+    ).length;
+    const rate =
+      submittedAttempts.length > 0
+        ? Math.round((correct / submittedAttempts.length) * 100)
+        : 0;
+    sheet3.addRow([
+      ques.orderIndex,
+      ques.content,
+      ques.correctOptionLabel,
+      correct,
+      submittedAttempts.length,
+      rate,
+    ]);
+  });
+  sheet3.columns = [
+    { width: 10 },
+    { width: 52 },
+    { width: 14 },
+    { width: 18 },
+    { width: 16 },
+    { width: 16 },
+  ];
+
+  const outBuffer = Buffer.from(await wb.xlsx.writeBuffer());
+  const safeFile = `ket-qua-${exam.shareCode.toLowerCase()}.xlsx`;
+
+  return new NextResponse(new Uint8Array(outBuffer), {
+    headers: {
+      "Content-Type":
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Disposition": `attachment; filename="${safeFile}"`,
+    },
+  });
+}

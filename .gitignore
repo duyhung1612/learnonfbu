@@ -38,6 +38,8 @@ yarn-error.log*
 .env.*.local
 .env.production
 !.env.example
+DATABASE_URL*.txt
+vercel-recovery-codes*.txt
 
 # vercel
 .vercel

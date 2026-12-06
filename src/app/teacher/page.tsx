@@ -31,7 +31,16 @@ export default async function TeacherDashboardPage() {
     prisma.attempt.findMany({
       where: {
         status: { not: "IN_PROGRESS" },
-        ...(isAdmin ? {} : { exam: { creatorId: user.id } }),
+        ...(isAdmin
+          ? {}
+          : {
+              exam: {
+                OR: [
+                  { creatorId: user.id },
+                  { collaborators: { some: { teacherId: user.id } } },
+                ],
+              },
+            }),
       },
       orderBy: { submittedAt: "desc" },
       take: 10,

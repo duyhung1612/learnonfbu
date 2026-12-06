@@ -1,4 +1,6 @@
 import { parseDocxBuffer } from "./docx";
+import { parsePdfBuffer } from "./pdf";
+import { parsePptxBuffer } from "./pptx";
 import { parseSpreadsheetBuffer } from "./xlsx";
 import { MAX_FILE_SIZE_BYTES, ParseResult } from "./types";
 
@@ -41,19 +43,14 @@ export async function parseUploadedExamFile(params: {
   switch (ext) {
     case "docx":
       return parseDocxBuffer(params.buffer);
+    case "pdf":
+      return parsePdfBuffer(params.buffer);
+    case "pptx":
+      return parsePptxBuffer(params.buffer);
     case "xlsx":
       return parseSpreadsheetBuffer(params.buffer, "xlsx");
     case "csv":
       return parseSpreadsheetBuffer(params.buffer, "csv");
-    case "pdf":
-    case "pptx":
-      return {
-        success: false,
-        fileType: ext,
-        questions: [],
-        warnings: [],
-        fatalError: `Định dạng .${ext} sẽ được kích hoạt ở Phase 2. Ở Phase 1 MVP hiện tại, vui lòng sử dụng file .docx, .xlsx hoặc .csv.`,
-      };
     case "doc":
       return {
         success: false,
@@ -63,13 +60,22 @@ export async function parseUploadedExamFile(params: {
         fatalError:
           'Định dạng .doc cũ chưa được hỗ trợ. Vui lòng mở file bằng Word và chọn "Save As" sang .docx.',
       };
+    case "ppt":
+      return {
+        success: false,
+        fileType: "pptx",
+        questions: [],
+        warnings: [],
+        fatalError:
+          'Định dạng .ppt cũ chưa được hỗ trợ. Vui lòng mở file bằng PowerPoint và chọn "Save As" sang .pptx.',
+      };
     default:
       return {
         success: false,
         fileType: "docx",
         questions: [],
         warnings: [],
-        fatalError: `Định dạng ".${ext || "không rõ"}" không được hỗ trợ. Hệ thống hỗ trợ .docx, .xlsx, .csv (và .pdf, .pptx ở Phase 2).`,
+        fatalError: `Định dạng ".${ext || "không rõ"}" không được hỗ trợ. Hệ thống hỗ trợ Word (.docx), PDF (.pdf), PowerPoint (.pptx), Excel (.xlsx) và CSV (.csv).`,
       };
   }
 }

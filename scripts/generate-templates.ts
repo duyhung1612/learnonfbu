@@ -2,6 +2,9 @@ import fs from "fs/promises";
 import path from "path";
 import ExcelJS from "exceljs";
 import { Document, Packer, Paragraph, TextRun } from "docx";
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import fontkit from "@pdf-lib/fontkit";
+import PptxGenJS from "pptxgenjs";
 
 const TEMPLATE_DIR = path.join(process.cwd(), "public", "templates");
 
@@ -65,7 +68,6 @@ async function generateDocxTemplate() {
       })
     );
     if (idx === 1) {
-      // Minh họa đáp án cùng dòng đúng như mẫu Mục 5.2
       children.push(
         new Paragraph(
           `A. ${item.A}   B. ${item.B}   C. ${item.C}   D. ${item.D}`
@@ -88,6 +90,115 @@ async function generateDocxTemplate() {
 
   const buffer = await Packer.toBuffer(doc);
   await fs.writeFile(path.join(TEMPLATE_DIR, "mau-de-word.docx"), buffer);
+}
+
+async function generatePdfTemplate() {
+  const pdfDoc = await PDFDocument.create();
+  pdfDoc.registerFontkit(fontkit);
+
+  let font;
+  const arialPath = "C:\\Windows\\Fonts\\arial.ttf";
+  try {
+    const fontBytes = await fs.readFile(arialPath);
+    font = await pdfDoc.embedFont(fontBytes);
+  } catch {
+    font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  }
+
+  let page = pdfDoc.addPage([595, 842]);
+  let y = 795;
+
+  const drawLine = (text: string, size = 11) => {
+    if (y < 60) {
+      page = pdfDoc.addPage([595, 842]);
+      y = 795;
+    }
+    page.drawText(text, {
+      x: 50,
+      y,
+      size,
+      font,
+      color: rgb(0.1, 0.12, 0.16),
+      maxWidth: 495,
+    });
+    y -= size + 7;
+  };
+
+  drawLine("MẪU ĐỀ KIỂM TRA LEARN ON FBU (PDF)", 14);
+  y -= 8;
+
+  SAMPLE_QUESTIONS.forEach((item, idx) => {
+    drawLine(`Câu ${idx + 1}: ${item.q}`, 11);
+    if (idx === 1) {
+      drawLine(`A. ${item.A}   B. ${item.B}   C. ${item.C}   D. ${item.D}`, 11);
+    } else {
+      drawLine(`A. ${item.A}`, 11);
+      drawLine(`B. ${item.B}`, 11);
+      drawLine(`C. ${item.C}`, 11);
+      drawLine(`D. ${item.D}`, 11);
+    }
+    drawLine(`Đáp án đúng: ${item.ans}`, 11);
+    drawLine(`Giải thích: ${item.exp}`, 11);
+    y -= 10;
+  });
+
+  const pdfBytes = await pdfDoc.save();
+  await fs.writeFile(
+    path.join(TEMPLATE_DIR, "mau-de-pdf.pdf"),
+    Buffer.from(pdfBytes)
+  );
+}
+
+async function generatePptxTemplate() {
+  const pptx = new PptxGenJS();
+  pptx.layout = "LAYOUT_WIDE";
+
+  SAMPLE_QUESTIONS.forEach((item, idx) => {
+    const slide = pptx.addSlide();
+    slide.addText(`Câu ${idx + 1}: ${item.q}`, {
+      x: 0.6,
+      y: 0.5,
+      w: 11.5,
+      h: 0.9,
+      fontSize: 22,
+      bold: true,
+      color: "1E293B",
+    });
+
+    const choicesText =
+      idx === 1
+        ? `A. ${item.A}   B. ${item.B}   C. ${item.C}   D. ${item.D}`
+        : `A. ${item.A}\nB. ${item.B}\nC. ${item.C}\nD. ${item.D}`;
+
+    slide.addText(choicesText, {
+      x: 0.6,
+      y: 1.6,
+      w: 11.5,
+      h: 2.5,
+      fontSize: 18,
+      color: "334155",
+    });
+
+    if (idx === 4) {
+      // Minh họa đặt Đáp án & Giải thích trong Speaker Notes (slide vẫn hợp lệ)
+      slide.addNotes(`Đáp án đúng: ${item.ans}\nGiải thích: ${item.exp}`);
+    } else {
+      slide.addText(`Đáp án đúng: ${item.ans}\nGiải thích: ${item.exp}`, {
+        x: 0.6,
+        y: 4.5,
+        w: 11.5,
+        h: 1.5,
+        fontSize: 15,
+        color: "0F766E",
+      });
+    }
+  });
+
+  const out = await pptx.write({ outputType: "nodebuffer" });
+  await fs.writeFile(
+    path.join(TEMPLATE_DIR, "mau-de-powerpoint.pptx"),
+    out as Buffer
+  );
 }
 
 async function generateXlsxExamTemplate() {
@@ -153,9 +264,11 @@ async function generateUsersImportTemplates() {
 async function main() {
   await fs.mkdir(TEMPLATE_DIR, { recursive: true });
   await generateDocxTemplate();
+  await generatePdfTemplate();
+  await generatePptxTemplate();
   await generateXlsxExamTemplate();
   await generateUsersImportTemplates();
-  console.log("Đã tạo file mẫu tại:", TEMPLATE_DIR);
+  console.log("Đã tạo đủ 4 mẫu đề + mẫu import tài khoản tại:", TEMPLATE_DIR);
 }
 
 main().catch((err) => {

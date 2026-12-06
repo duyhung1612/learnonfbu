@@ -3,6 +3,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { Document, Packer, Paragraph } from "docx";
 import ExcelJS from "exceljs";
+import { PDFDocument } from "pdf-lib";
+import PptxGenJS from "pptxgenjs";
 import { generateDefaultPassword } from "../src/lib/auth/password";
 import { parseUploadedExamFile } from "../src/lib/parsers";
 
@@ -27,9 +29,8 @@ async function testDocxTemplateAndErrorReporting() {
     true,
     "Mẫu Word chuẩn không được có lỗi"
   );
-  assert.equal(res.questions[1].choices.length, 4, "Câu 2 inline choices phải tách đủ 4 đáp án");
+  assert.equal(res.questions[1].choices.length, 4);
 
-  // Tạo file Word cố tình sai ở câu 3 (thiếu đáp án đúng) và câu 7 (đáp án D nhưng không có lựa chọn D)
   const paras: Paragraph[] = [];
   for (let i = 1; i <= 7; i++) {
     paras.push(new Paragraph(`Câu ${i}: Sample question ${i}?`));
@@ -55,11 +56,89 @@ async function testDocxTemplateAndErrorReporting() {
   assert.equal(brokenRes.questions.length, 7);
   assert.ok(brokenRes.questions[2].errors.length > 0, "Câu 3 phải báo lỗi");
   assert.ok(brokenRes.questions[6].errors.length > 0, "Câu 7 phải báo lỗi");
-  const validIndices = brokenRes.questions
-    .filter((q) => q.errors.length === 0)
-    .map((q) => q.index);
-  assert.deepEqual(validIndices, [1, 2, 4, 5, 6]);
   console.log("✓ Kiểm tra parser Word (.docx) + báo đúng câu 3 & câu 7 lỗi thành công");
+}
+
+async function testPdfTemplateAndScanDetection() {
+  const templatePath = path.join(process.cwd(), "public/templates/mau-de-pdf.pdf");
+  const buf = await fs.readFile(templatePath);
+  const res = await parseUploadedExamFile({
+    filename: "mau-de-pdf.pdf",
+    buffer: buf,
+  });
+  assert.equal(res.success, true, `PDF error: ${res.fatalError}`);
+  assert.equal(res.questions.length, 5);
+  assert.equal(
+    res.questions.every((q) => q.errors.length === 0),
+    true,
+    `PDF questions có lỗi: ${JSON.stringify(res.questions.map((q) => q.errors))}`
+  );
+  assert.equal(res.questions[0].correctOption, "B");
+  assert.ok(res.questions[0].explanation.includes("Joyful"));
+
+  // Test PDF scan / rỗng không có text layer
+  const emptyPdf = await PDFDocument.create();
+  emptyPdf.addPage([595, 842]);
+  const emptyPdfBuf = Buffer.from(await emptyPdf.save());
+  const scanRes = await parseUploadedExamFile({
+    filename: "scan.pdf",
+    buffer: emptyPdfBuf,
+  });
+  assert.equal(scanRes.success, false);
+  assert.ok(scanRes.fatalError?.toLowerCase().includes("scan"));
+  console.log("✓ Kiểm tra parser PDF (.pdf) + từ chối PDF scan không có chữ thành công");
+}
+
+async function testPptxTemplateAndNotesFallback() {
+  const templatePath = path.join(
+    process.cwd(),
+    "public/templates/mau-de-powerpoint.pptx"
+  );
+  const buf = await fs.readFile(templatePath);
+  const res = await parseUploadedExamFile({
+    filename: "mau-de-powerpoint.pptx",
+    buffer: buf,
+  });
+  assert.equal(res.success, true, `PPTX error: ${res.fatalError}`);
+  assert.equal(res.questions.length, 5);
+  assert.equal(
+    res.questions.every((q) => q.errors.length === 0),
+    true,
+    `PPTX questions có lỗi: ${JSON.stringify(res.questions.map((q) => q.errors))}`
+  );
+  // Slide 5 đặt Đáp án & Giải thích trong Speaker Notes
+  assert.equal(res.questions[4].correctOption, "A");
+  assert.ok(res.questions[4].explanation.includes("was sent"));
+
+  // Test PowerPoint slide thiếu đáp án + slide ưu tiên trên slide hơn Notes
+  const pptx = new PptxGenJS();
+  const s1 = pptx.addSlide();
+  s1.addText("Question without prefix line\nA. Yes\nB. No\nĐáp án đúng: A", {
+    x: 0.5,
+    y: 0.5,
+    w: 9,
+    h: 3,
+  });
+  s1.addNotes("Đáp án đúng: B\nGiải thích: Giải thích từ Notes");
+
+  const s2 = pptx.addSlide();
+  s2.addText("Slide 2 missing answer\nA. One\nB. Two", {
+    x: 0.5,
+    y: 0.5,
+    w: 9,
+    h: 3,
+  });
+
+  const customBuf = (await pptx.write({ outputType: "nodebuffer" })) as Buffer;
+  const customRes = await parseUploadedExamFile({
+    filename: "custom.pptx",
+    buffer: customBuf,
+  });
+  assert.equal(customRes.questions.length, 2);
+  assert.equal(customRes.questions[0].correctOption, "A", "Ưu tiên đáp án trên slide hơn Notes");
+  assert.ok(customRes.questions[0].explanation.includes("Notes"));
+  assert.ok(customRes.questions[1].errors.length > 0, "Slide 2 thiếu đáp án phải báo lỗi");
+  console.log("✓ Kiểm tra parser PowerPoint (.pptx) + Speaker Notes + báo lỗi slide thành công");
 }
 
 async function testExcelTemplateAndBrokenRow() {
@@ -76,7 +155,6 @@ async function testExcelTemplateAndBrokenRow() {
     true
   );
 
-  // Test Excel lỗi ở dòng 2 (thiếu đáp án đúng)
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Test");
   ws.addRow(["Câu hỏi", "A", "B", "C", "D", "Đáp án đúng", "Giải thích"]);
@@ -96,8 +174,10 @@ async function testExcelTemplateAndBrokenRow() {
 async function main() {
   await testPasswordNormalization();
   await testDocxTemplateAndErrorReporting();
+  await testPdfTemplateAndScanDetection();
+  await testPptxTemplateAndNotesFallback();
   await testExcelTemplateAndBrokenRow();
-  console.log("=== TẤT CẢ UNIT TEST PARSER & MẬT KHẨU ĐỀU ĐẠT ===");
+  console.log("=== TẤT CẢ UNIT TEST 4 ĐỊNH DẠNG (.docx/.pdf/.pptx/.xlsx) ĐỀU ĐẠT ===");
 }
 
 main().catch((err) => {

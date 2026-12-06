@@ -8,24 +8,25 @@ export const dynamic = "force-dynamic";
 export default async function TeacherUploadPage() {
   const user = await requireRole(["TEACHER", "ADMIN"]);
 
-  const classes = await prisma.class.findMany({
-    orderBy: { code: "asc" },
-    include: {
-      enrollments: {
-        include: {
-          student: { select: { id: true, fullName: true, username: true, role: true } },
-        },
+  const [classes, students] = await Promise.all([
+    prisma.class.findMany({
+      orderBy: { code: "asc" },
+      include: {
+        _count: { select: { enrollments: true } },
       },
-    },
-  });
+    }),
+    prisma.user.findMany({
+      where: { role: "STUDENT", status: "ACTIVE" },
+      orderBy: { username: "asc" },
+      select: { id: true, fullName: true, username: true },
+    }),
+  ]);
 
   const formattedClasses = classes.map((c) => ({
     id: c.id,
     code: c.code,
     name: c.name,
-    students: c.enrollments
-      .map((e) => e.student)
-      .filter((s) => s.role === "STUDENT"),
+    studentCount: c._count.enrollments,
   }));
 
   return (
@@ -37,11 +38,11 @@ export default async function TeacherUploadPage() {
             Upload tài liệu thành bài kiểm tra
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Tải lên file có sẵn câu hỏi → Xem trước & sửa lỗi (nếu có) → Cài đặt → Xuất bản ngay.
+            Hỗ trợ Word (.docx), PDF (.pdf), PowerPoint (.pptx), Excel (.xlsx / .csv) → Xem trước & sửa lỗi → Cài đặt → Xuất bản.
           </p>
         </div>
 
-        <TeacherUploadWizard classes={formattedClasses} />
+        <TeacherUploadWizard classes={formattedClasses} allStudents={students} />
       </main>
     </div>
   );

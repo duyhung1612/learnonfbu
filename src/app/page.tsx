@@ -33,9 +33,9 @@ export default async function HomePage() {
               </h1>
               <p className="mt-4 text-lg leading-relaxed text-slate-600">
                 Website ôn tập và kiểm tra tiếng Anh dành riêng cho giảng viên và
-                sinh viên FBU. Giáo viên chỉ cần tải lên file đề có sẵn — hệ
-                thống tự động tạo bài kiểm tra, chấm điểm và hiển thị giải thích
-                chi tiết cho từng câu.
+                sinh viên FBU. Giáo viên chỉ cần tải lên file đề có sẵn (Word,
+                PDF, PowerPoint hoặc Excel) — hệ thống tự động tạo bài kiểm tra,
+                chấm điểm và hiển thị giải thích chi tiết cho từng câu.
               </p>
 
               <div className="mt-8 flex flex-wrap gap-3">
@@ -88,8 +88,8 @@ export default async function HomePage() {
                 1. Giáo viên upload tài liệu
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                Tải file Word (.docx), Excel (.xlsx/.csv) — hỗ trợ thêm PDF &
-                PowerPoint — hệ thống tự tách câu hỏi, đáp án và giải thích mà
+                Tải file Word (.docx), PDF (.pdf), PowerPoint (.pptx) hoặc Excel
+                (.xlsx/.csv) — hệ thống tự tách câu hỏi, đáp án và giải thích mà
                 không cần gõ lại từng câu.
               </p>
             </div>

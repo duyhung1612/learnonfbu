@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { Download, Search } from "lucide-react";
 import { formatDuration } from "@/lib/grading";
 
 interface AttemptRow {
@@ -67,6 +67,21 @@ export function TeacherExamResultsClient(props: {
 }) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [classFilter, setClassFilter] = useState("");
+  const [scoreBand, setScoreBand] = useState("");
+
+  const allClasses = Array.from(
+    new Set(props.assignedStudents.flatMap((s) => s.classNames))
+  ).sort();
+
+  const bandBounds =
+    scoreBand === "high"
+      ? { min: 8, max: 10 }
+      : scoreBand === "mid"
+      ? { min: 5, max: 7.99 }
+      : scoreBand === "low"
+      ? { min: 0, max: 4.99 }
+      : { min: null, max: null };
 
   const filteredStudents = props.assignedStudents.filter((s) => {
     const q = search.trim().toLowerCase();
@@ -76,18 +91,38 @@ export function TeacherExamResultsClient(props: {
       s.username.toLowerCase().includes(q) ||
       s.classNames.some((c) => c.toLowerCase().includes(q));
     const matchStatus = !statusFilter || s.statusLabel === statusFilter;
-    return matchQ && matchStatus;
+    const matchClass = !classFilter || s.classNames.includes(classFilter);
+    const matchScore =
+      bandBounds.min === null ||
+      (s.bestScore !== null &&
+        s.bestScore >= bandBounds.min &&
+        s.bestScore <= (bandBounds.max ?? 10));
+    return matchQ && matchStatus && matchClass && matchScore;
   });
 
   const filteredAttempts = props.attempts.filter((a) => {
     const q = search.trim().toLowerCase();
-    return (
+    const matchQ =
       !q ||
       a.studentName.toLowerCase().includes(q) ||
       a.studentUsername.toLowerCase().includes(q) ||
-      a.classNames.some((c) => c.toLowerCase().includes(q))
-    );
+      a.classNames.some((c) => c.toLowerCase().includes(q));
+    const matchClass = !classFilter || a.classNames.includes(classFilter);
+    const matchScore =
+      bandBounds.min === null ||
+      (a.score !== null &&
+        a.score >= bandBounds.min &&
+        a.score <= (bandBounds.max ?? 10));
+    return matchQ && matchClass && matchScore;
   });
+
+  const exportParams = new URLSearchParams();
+  if (search.trim()) exportParams.set("q", search.trim());
+  if (statusFilter) exportParams.set("status", statusFilter);
+  if (classFilter) exportParams.set("classCode", classFilter);
+  if (bandBounds.min !== null) exportParams.set("minScore", String(bandBounds.min));
+  if (bandBounds.max !== null) exportParams.set("maxScore", String(bandBounds.max));
+  const exportUrl = `/api/teacher/exams/${props.exam.id}/export?${exportParams.toString()}`;
 
   return (
     <div className="space-y-6">
@@ -147,7 +182,7 @@ export function TeacherExamResultsClient(props: {
           <h2 className="text-base font-bold text-slate-900">
             Kết quả theo học sinh ({filteredStudents.length})
           </h2>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -158,6 +193,22 @@ export function TeacherExamResultsClient(props: {
                 className="rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-xs outline-none focus:border-blue-600"
               />
             </div>
+
+            {allClasses.length > 1 && (
+              <select
+                value={classFilter}
+                onChange={(e) => setClassFilter(e.target.value)}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600"
+              >
+                <option value="">Tất cả lớp</option>
+                {allClasses.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            )}
+
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
@@ -168,6 +219,25 @@ export function TeacherExamResultsClient(props: {
               <option value="Đang làm">Đang làm</option>
               <option value="Chưa làm">Chưa làm</option>
             </select>
+
+            <select
+              value={scoreBand}
+              onChange={(e) => setScoreBand(e.target.value)}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600"
+            >
+              <option value="">Mọi khoảng điểm</option>
+              <option value="high">Giỏi (8 – 10)</option>
+              <option value="mid">Trung bình – Khá (5 – 7.9)</option>
+              <option value="low">Dưới trung bình (&lt; 5)</option>
+            </select>
+
+            <a
+              href={exportUrl}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Xuất Excel (.xlsx)
+            </a>
           </div>
         </div>
 
@@ -240,7 +310,7 @@ export function TeacherExamResultsClient(props: {
         </div>
       </section>
 
-      {/* Chi tiết tất cả lượt làm (nếu học sinh làm nhiều lần) */}
+      {/* Chi tiết tất cả lượt làm */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="text-base font-bold text-slate-900 mb-4">
           Lịch sử từng lượt làm bài ({filteredAttempts.length} lượt)
@@ -263,7 +333,7 @@ export function TeacherExamResultsClient(props: {
               {filteredAttempts.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-6 text-center text-slate-500">
-                    Chưa có lượt làm bài nào.
+                    Chưa có lượt làm bài nào khớp bộ lọc.
                   </td>
                 </tr>
               ) : (
@@ -318,7 +388,7 @@ export function TeacherExamResultsClient(props: {
       {/* Thống kê tỉ lệ đúng theo câu */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="text-base font-bold text-slate-900 mb-4">
-          Tỉ lệ làm đúng theo từng câu hỏi
+          Tỉ lệ làm đúng theo từng câu hỏi (phát hiện câu sai nhiều nhất)
         </h2>
         <div className="space-y-3">
           {props.questionStats.map((qs) => (
@@ -341,6 +411,18 @@ export function TeacherExamResultsClient(props: {
                 >
                   Đúng {qs.correctRate}% ({qs.correctCount} lượt)
                 </span>
+              </div>
+              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                <div
+                  className={`h-full rounded-full ${
+                    qs.correctRate >= 70
+                      ? "bg-emerald-500"
+                      : qs.correctRate >= 40
+                      ? "bg-amber-500"
+                      : "bg-red-500"
+                  }`}
+                  style={{ width: `${qs.correctRate}%` }}
+                />
               </div>
             </div>
           ))}

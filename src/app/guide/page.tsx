@@ -1,4 +1,4 @@
-import { Download, FileSpreadsheet, FileText } from "lucide-react";
+import { Download, FileSpreadsheet, FileText, Presentation } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/session";
 import { Navbar } from "@/components/Navbar";
 
@@ -45,6 +45,44 @@ export default async function GuidePage() {
             </a>
 
             <a
+              href="/templates/mau-de-pdf.pdf"
+              download
+              className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50/70 p-4 hover:bg-red-100/70"
+            >
+              <div className="flex items-center gap-3">
+                <FileText className="h-6 w-6 text-red-700" />
+                <div>
+                  <div className="text-sm font-bold text-slate-900">
+                    Tải file đề mẫu PDF (.pdf)
+                  </div>
+                  <div className="text-xs text-slate-600">
+                    PDF có lớp chữ thật (không dùng bản scan ảnh)
+                  </div>
+                </div>
+              </div>
+              <Download className="h-4 w-4 text-red-700" />
+            </a>
+
+            <a
+              href="/templates/mau-de-powerpoint.pptx"
+              download
+              className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/70 p-4 hover:bg-amber-100/70"
+            >
+              <div className="flex items-center gap-3">
+                <Presentation className="h-6 w-6 text-amber-700" />
+                <div>
+                  <div className="text-sm font-bold text-slate-900">
+                    Tải file đề mẫu PowerPoint (.pptx)
+                  </div>
+                  <div className="text-xs text-slate-600">
+                    Mỗi slide = 1 câu (đáp án trên slide hoặc Notes)
+                  </div>
+                </div>
+              </div>
+              <Download className="h-4 w-4 text-amber-700" />
+            </a>
+
+            <a
               href="/templates/mau-de-excel.xlsx"
               download
               className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 hover:bg-emerald-100/70"
@@ -67,13 +105,15 @@ export default async function GuidePage() {
           <div className="mt-8 space-y-6">
             <section className="rounded-xl border border-slate-200 bg-slate-50 p-5">
               <h2 className="text-base font-bold text-slate-900">
-                1. Mẫu dành cho Word (.docx) — và PDF / PowerPoint
+                1. Mẫu dành cho Word (.docx) và PDF (.pdf)
               </h2>
               <p className="mt-1 text-xs text-slate-600">
                 Mỗi câu bắt đầu bằng <code>Câu + số:</code> hoặc{" "}
-                <code>Question + số:</code>. Các lựa chọn có thể xuống dòng hoặc
-                nằm trên cùng 1 dòng. Bắt buộc có dòng{" "}
-                <code>Đáp án đúng: X</code>.
+                <code>Question + số:</code>. Các lựa chọn bắt đầu bằng{" "}
+                <code>A.</code> <code>B.</code> <code>C.</code> <code>D.</code>{" "}
+                (hỗ trợ cả <code>A)</code> <code>B)</code> hoặc nằm trên cùng 1
+                dòng). Bắt buộc có dòng <code>Đáp án đúng: X</code>. File PDF phải
+                là PDF có chữ thật xuất từ Word/Docs, không phải ảnh scan.
               </p>
               <pre className="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-white p-4 font-mono text-xs leading-relaxed text-slate-800">
 {`Câu 1: What is the synonym of "happy"?
@@ -93,7 +133,20 @@ Giải thích: Chủ ngữ "She" (ngôi thứ 3 số ít) dùng "goes".`}
 
             <section className="rounded-xl border border-slate-200 bg-slate-50 p-5">
               <h2 className="text-base font-bold text-slate-900">
-                2. Mẫu dành cho Excel (.xlsx / .csv)
+                2. Mẫu dành cho PowerPoint (.pptx)
+              </h2>
+              <p className="mt-1 text-xs text-slate-600">
+                Mỗi slide tương ứng đúng <strong>1 câu hỏi</strong>: dòng đầu của
+                slide là câu hỏi, tiếp theo là các lựa chọn A/B/C/D. Dòng{" "}
+                <code>Đáp án đúng: X</code> và <code>Giải thích: ...</code> có
+                thể đặt trực tiếp trên slide hoặc trong phần <strong>Speaker Notes</strong>{" "}
+                (nếu có ở cả 2 nơi thì ưu tiên trên slide).
+              </p>
+            </section>
+
+            <section className="rounded-xl border border-slate-200 bg-slate-50 p-5">
+              <h2 className="text-base font-bold text-slate-900">
+                3. Mẫu dành cho Excel (.xlsx / .csv)
               </h2>
               <p className="mt-1 text-xs text-slate-600">
                 Mỗi dòng là 1 câu hỏi, giữ đúng tên các cột ở dòng đầu tiên (C và

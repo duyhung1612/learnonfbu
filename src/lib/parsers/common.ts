@@ -6,13 +6,13 @@ import {
   validateParsedQuestion,
 } from "./types";
 
-const QUESTION_HEADER_RE =
+export const QUESTION_HEADER_RE =
   /^(?:câu(?:\s+hỏi)?|question|q)\s*(\d+)\s*[:.)\-–]?\s*(.*)$/i;
 
-const ANSWER_LINE_RE =
+export const ANSWER_LINE_RE =
   /^(?:đáp\s*án(?:\s*đúng)?|dap\s*an(?:\s*dung)?|correct\s*answer|answer|key)\s*[:.\-–]?\s*(.*)$/i;
 
-const EXPLANATION_LINE_RE =
+export const EXPLANATION_LINE_RE =
   /^(?:giải\s*thích|giai\s*thich|explanation|explain|lời\s*giải)\s*[:.\-–]?\s*(.*)$/i;
 
 const CHOICE_START_RE = /^([A-D])\s*[.)]\s+(.*)$/i;
