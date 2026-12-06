@@ -5,6 +5,8 @@ import { UserStatus } from "@prisma/client";
 import { AlertCircle, CheckCircle2, Lock, Unlock } from "lucide-react";
 import { ClassCheckboxGroup } from "./ClassCheckboxGroup";
 import { InlineStudentOrderCell } from "./InlineStudentOrderCell";
+import { PageFadeIn, StaggerRow } from "./MotionPrimitives";
+import { useToast } from "./ToastProvider";
 import { withDisplayOrders } from "@/lib/student-order";
 
 export interface TeacherStudentRow {
@@ -47,6 +49,7 @@ export function TeacherStudentsClient(props: {
   currentUserId: string;
   isAdmin: boolean;
 }) {
+  const { showToast } = useToast();
   const [classes, setClasses] = useState<TeacherClassStudents[]>(props.initialClasses);
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>(
     props.initialSelectedClassIds
@@ -76,10 +79,12 @@ export function TeacherStudentsClient(props: {
       const data = await res.json();
 
       if (!res.ok) {
+        const errText = data.error || "Không thể cập nhật trạng thái tài khoản.";
         setBanner({
           type: "err",
-          text: data.error || "Không thể cập nhật trạng thái tài khoản.",
+          text: errText,
         });
+        showToast(errText, "err");
         return;
       }
 
@@ -93,19 +98,23 @@ export function TeacherStudentsClient(props: {
         }))
       );
 
+      const okText =
+        data.message ||
+        (updatedStatus === "LOCKED"
+          ? `Đã khóa tài khoản ${student.username}.`
+          : `Đã mở khóa tài khoản ${student.username}.`);
       setBanner({
         type: "ok",
-        text:
-          data.message ||
-          (updatedStatus === "LOCKED"
-            ? `Đã khóa tài khoản ${student.username}.`
-            : `Đã mở khóa tài khoản ${student.username}.`),
+        text: okText,
       });
+      showToast(okText, "ok");
     } catch {
+      const errText = "Lỗi kết nối máy chủ. Vui lòng thử lại.";
       setBanner({
         type: "err",
-        text: "Lỗi kết nối máy chủ. Vui lòng thử lại.",
+        text: errText,
       });
+      showToast(errText, "err");
     } finally {
       setBusyAction(null);
     }
@@ -116,7 +125,7 @@ export function TeacherStudentsClient(props: {
   );
 
   return (
-    <div className="space-y-6">
+    <PageFadeIn className="space-y-6">
       {classes.length > 0 && (
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <ClassCheckboxGroup
@@ -213,12 +222,16 @@ export function TeacherStudentsClient(props: {
                         </td>
                       </tr>
                     ) : (
-                      withDisplayOrders(cls.students).map((st) => {
+                      withDisplayOrders(cls.students).map((st, idx) => {
                         const statusInfo = STATUS_META[st.status];
                         const isBusy = busyAction?.studentId === st.id;
 
                         return (
-                          <tr key={st.id}>
+                          <StaggerRow
+                            key={st.id}
+                            index={idx}
+                            className="transition-colors duration-150 hover:bg-blue-50/40"
+                          >
                             <td className="py-2.5 pr-4 text-xs">
                               <InlineStudentOrderCell
                                 classId={cls.id}
@@ -243,10 +256,12 @@ export function TeacherStudentsClient(props: {
                                     )
                                   );
                                   setBanner({ type: "ok", text: message });
+                                  showToast(message, "ok");
                                 }}
-                                onError={(errText) =>
-                                  setBanner({ type: "err", text: errText })
-                                }
+                                onError={(errText) => {
+                                  setBanner({ type: "err", text: errText });
+                                  showToast(errText, "err");
+                                }}
                               />
                             </td>
                             <td className="py-2.5 pr-4 font-mono text-xs font-semibold text-slate-900">
@@ -279,7 +294,7 @@ export function TeacherStudentsClient(props: {
                                       onClick={() =>
                                         handleStatusChange(st, "ACTIVE")
                                       }
-                                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+                                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-50 active:scale-[0.97] disabled:opacity-50"
                                     >
                                       <Unlock className="h-3.5 w-3.5" />
                                       <span>
@@ -297,7 +312,7 @@ export function TeacherStudentsClient(props: {
                                       onClick={() =>
                                         handleStatusChange(st, "LOCKED")
                                       }
-                                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition hover:bg-red-50 active:scale-[0.97] disabled:opacity-50"
                                     >
                                       <Lock className="h-3.5 w-3.5" />
                                       <span>
@@ -310,7 +325,7 @@ export function TeacherStudentsClient(props: {
                                 </div>
                               )}
                             </td>
-                          </tr>
+                          </StaggerRow>
                         );
                       })
                     )}
@@ -321,6 +336,6 @@ export function TeacherStudentsClient(props: {
           );
         })
       )}
-    </div>
+    </PageFadeIn>
   );
 }

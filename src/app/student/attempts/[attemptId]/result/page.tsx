@@ -6,6 +6,8 @@ import { requireRole } from "@/lib/auth/session";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { canRevealFullResult, formatDuration } from "@/lib/grading";
 import { Navbar } from "@/components/Navbar";
+import { PageFadeIn, StaggerCard } from "@/components/MotionPrimitives";
+import { StudentResultStatsGrid } from "@/components/StudentResultAnimatedStats";
 
 export const dynamic = "force-dynamic";
 
@@ -82,78 +84,49 @@ export default async function StudentResultPage({
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 space-y-6">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
-                {full.exam.subject}
-              </span>
-              <h1 className="mt-3 text-2xl font-bold text-slate-900">
-                Kết quả: {full.exam.title}
-              </h1>
-              <p className="mt-1 text-sm text-slate-600">
-                Lần làm thứ {full.attemptNumber} ·{" "}
-                {full.status === "AUTO_SUBMITTED"
-                  ? "Tự động nộp khi hết thời gian"
-                  : "Đã nộp bài"}
-              </p>
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
+        <PageFadeIn className="space-y-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+                  {full.exam.subject}
+                </span>
+                <h1 className="mt-3 text-2xl font-bold text-slate-900">
+                  Kết quả: {full.exam.title}
+                </h1>
+                <p className="mt-1 text-sm text-slate-600">
+                  Lần làm thứ {full.attemptNumber} ·{" "}
+                  {full.status === "AUTO_SUBMITTED"
+                    ? "Tự động nộp khi hết thời gian"
+                    : "Đã nộp bài"}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  href={`/student/exams/${full.exam.id}`}
+                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97]"
+                >
+                  Trang thông tin bài
+                </Link>
+                <Link
+                  href="/student"
+                  className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
+                >
+                  Danh sách bài
+                </Link>
+              </div>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              <Link
-                href={`/student/exams/${full.exam.id}`}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
-              >
-                Trang thông tin bài
-              </Link>
-              <Link
-                href="/student"
-                className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
-              >
-                Danh sách bài
-              </Link>
-            </div>
+            <StudentResultStatsGrid
+              score={full.score ?? 0}
+              correctCount={full.correctCount ?? 0}
+              totalQuestions={full.totalQuestions}
+              percent={percent}
+              durationFormatted={formatDuration(full.durationSeconds)}
+            />
           </div>
-
-          <div className="mt-6 grid gap-4 sm:grid-cols-4">
-            <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4">
-              <div className="text-xs font-semibold text-blue-800 uppercase">
-                Tổng điểm
-              </div>
-              <div className="mt-1 text-3xl font-bold text-blue-700">
-                {full.score ?? 0} / 10
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <div className="text-xs font-semibold text-slate-500 uppercase">
-                Số câu đúng
-              </div>
-              <div className="mt-1 text-2xl font-bold text-slate-900">
-                {full.correctCount ?? 0} / {full.totalQuestions}
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <div className="text-xs font-semibold text-slate-500 uppercase">
-                Tỉ lệ đúng
-              </div>
-              <div className="mt-1 text-2xl font-bold text-slate-900">
-                {percent}%
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <div className="text-xs font-semibold text-slate-500 uppercase">
-                Thời gian làm
-              </div>
-              <div className="mt-1 font-mono text-2xl font-bold text-slate-900">
-                {formatDuration(full.durationSeconds)}
-              </div>
-            </div>
-          </div>
-        </div>
 
         {!canReveal ? (
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center text-sm text-amber-950">
@@ -194,8 +167,10 @@ export default async function StudentResultPage({
                   : q.correctOptionLabel;
 
               return (
-                <div
+                <StaggerCard
                   key={q.id}
+                  index={idx}
+                  delayStepMs={45}
                   className={`rounded-2xl border bg-white p-5 shadow-sm ${
                     isCorrect ? "border-emerald-300" : "border-red-300"
                   }`}
@@ -272,11 +247,12 @@ export default async function StudentResultPage({
                       <strong>Giải thích:</strong> {q.explanation}
                     </div>
                   )}
-                </div>
+                </StaggerCard>
               );
             })}
           </section>
         )}
+        </PageFadeIn>
       </main>
     </div>
   );

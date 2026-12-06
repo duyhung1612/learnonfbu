@@ -2,8 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Download, Search } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import { Download, Loader2, Search } from "lucide-react";
 import { formatDuration } from "@/lib/grading";
+import { CountUpNumber, StaggerRow } from "./MotionPrimitives";
+import { useToast } from "./ToastProvider";
 
 interface AttemptRow {
   id: string;
@@ -65,10 +68,13 @@ export function TeacherExamResultsClient(props: {
   attempts: AttemptRow[];
   questionStats: QuestionStatRow[];
 }) {
+  const { showToast } = useToast();
+  const prefersReduced = useReducedMotion();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [classFilter, setClassFilter] = useState("");
   const [scoreBand, setScoreBand] = useState("");
+  const [exporting, setExporting] = useState(false);
 
   const allClasses = Array.from(
     new Set(props.assignedStudents.flatMap((s) => s.classNames))
@@ -124,6 +130,31 @@ export function TeacherExamResultsClient(props: {
   if (bandBounds.max !== null) exportParams.set("maxScore", String(bandBounds.max));
   const exportUrl = `/api/teacher/exams/${props.exam.id}/export?${exportParams.toString()}`;
 
+  async function handleExportExcel() {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const res = await fetch(exportUrl);
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        showToast(data.error || "Không thể xuất file Excel.", "err");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `bang-diem-${props.exam.shareCode}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Xuất bảng điểm Excel (.xlsx) thành công!", "ok");
+    } catch {
+      showToast("Lỗi kết nối khi tải file Excel.", "err");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* Thống kê tổng quan */}
@@ -133,7 +164,11 @@ export function TeacherExamResultsClient(props: {
             Đã làm / Tổng HS
           </div>
           <div className="mt-1.5 text-2xl font-bold text-slate-900">
-            {props.summary.completedStudentsCount} / {props.summary.assignedCount}
+            <CountUpNumber
+              value={props.summary.completedStudentsCount}
+              durationMs={600}
+            />{" "}
+            / {props.summary.assignedCount}
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -141,7 +176,10 @@ export function TeacherExamResultsClient(props: {
             Chưa làm
           </div>
           <div className="mt-1.5 text-2xl font-bold text-amber-700">
-            {props.summary.notStartedCount}
+            <CountUpNumber
+              value={props.summary.notStartedCount}
+              durationMs={600}
+            />
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -149,9 +187,16 @@ export function TeacherExamResultsClient(props: {
             Điểm trung bình
           </div>
           <div className="mt-1.5 text-2xl font-bold text-blue-700">
-            {props.summary.averageScore !== null
-              ? `${props.summary.averageScore}/10`
-              : "—"}
+            {props.summary.averageScore !== null ? (
+              <CountUpNumber
+                value={props.summary.averageScore}
+                decimals={2}
+                durationMs={650}
+                suffix="/10"
+              />
+            ) : (
+              "—"
+            )}
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -159,9 +204,16 @@ export function TeacherExamResultsClient(props: {
             Điểm cao nhất
           </div>
           <div className="mt-1.5 text-2xl font-bold text-emerald-700">
-            {props.summary.highestScore !== null
-              ? `${props.summary.highestScore}/10`
-              : "—"}
+            {props.summary.highestScore !== null ? (
+              <CountUpNumber
+                value={props.summary.highestScore}
+                decimals={2}
+                durationMs={650}
+                suffix="/10"
+              />
+            ) : (
+              "—"
+            )}
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -169,9 +221,16 @@ export function TeacherExamResultsClient(props: {
             Điểm thấp nhất
           </div>
           <div className="mt-1.5 text-2xl font-bold text-red-700">
-            {props.summary.lowestScore !== null
-              ? `${props.summary.lowestScore}/10`
-              : "—"}
+            {props.summary.lowestScore !== null ? (
+              <CountUpNumber
+                value={props.summary.lowestScore}
+                decimals={2}
+                durationMs={650}
+                suffix="/10"
+              />
+            ) : (
+              "—"
+            )}
           </div>
         </div>
       </div>
@@ -231,13 +290,19 @@ export function TeacherExamResultsClient(props: {
               <option value="low">Dưới trung bình (&lt; 5)</option>
             </select>
 
-            <a
-              href={exportUrl}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={handleExportExcel}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.97] disabled:opacity-60"
             >
-              <Download className="h-3.5 w-3.5" />
-              Xuất Excel (.xlsx)
-            </a>
+              {exporting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Download className="h-3.5 w-3.5" />
+              )}
+              <span>{exporting ? "Đang xuất Excel..." : "Xuất Excel (.xlsx)"}</span>
+            </button>
           </div>
         </div>
 
@@ -256,8 +321,12 @@ export function TeacherExamResultsClient(props: {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredStudents.map((s) => (
-                <tr key={s.id}>
+              {filteredStudents.map((s, idx) => (
+                <StaggerRow
+                  key={s.id}
+                  index={idx}
+                  className="transition-colors duration-150 hover:bg-slate-50/90"
+                >
                   <td className="py-3 pr-4 font-mono text-xs font-semibold">
                     {s.username}
                   </td>
@@ -303,7 +372,7 @@ export function TeacherExamResultsClient(props: {
                       <span className="text-xs text-slate-400">—</span>
                     )}
                   </td>
-                </tr>
+                </StaggerRow>
               ))}
             </tbody>
           </table>
@@ -337,8 +406,12 @@ export function TeacherExamResultsClient(props: {
                   </td>
                 </tr>
               ) : (
-                filteredAttempts.map((a) => (
-                  <tr key={a.id}>
+                filteredAttempts.map((a, idx) => (
+                  <StaggerRow
+                    key={a.id}
+                    index={idx}
+                    className="transition-colors duration-150 hover:bg-slate-50/90"
+                  >
                     <td className="py-3 pr-4">
                       <div className="font-semibold text-slate-900">
                         {a.studentName}
@@ -377,7 +450,7 @@ export function TeacherExamResultsClient(props: {
                         Chi tiết
                       </Link>
                     </td>
-                  </tr>
+                  </StaggerRow>
                 ))
               )}
             </tbody>
@@ -413,8 +486,12 @@ export function TeacherExamResultsClient(props: {
                 </span>
               </div>
               <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
-                <div
-                  className={`h-full rounded-full ${
+                <motion.div
+                  initial={prefersReduced ? false : { scaleX: 0 }}
+                  whileInView={{ scaleX: 1 }}
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{ duration: 0.6, ease: "easeOut" }}
+                  className={`origin-left h-full rounded-full ${
                     qs.correctRate >= 70
                       ? "bg-emerald-500"
                       : qs.correctRate >= 40

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, PlayCircle } from "lucide-react";
+import { AlertCircle, Loader2, PlayCircle } from "lucide-react";
 
 export function StudentExamStartButton(props: {
   examId: string;
@@ -15,6 +16,7 @@ export function StudentExamStartButton(props: {
   const [error, setError] = useState("");
 
   async function handleStart() {
+    if (loading) return;
     setError("");
     setLoading(true);
     try {
@@ -44,21 +46,33 @@ export function StudentExamStartButton(props: {
       )}
 
       {props.canStart ? (
-        <button
-          type="button"
-          onClick={handleStart}
-          disabled={loading}
-          className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 disabled:opacity-60"
-        >
-          <PlayCircle className="h-5 w-5" />
-          <span>
-            {loading
-              ? "Đang chuẩn bị đề..."
-              : props.hasActiveAttempt
-              ? "Tiếp tục làm bài đang dở"
-              : "Bắt đầu làm bài ngay"}
-          </span>
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={handleStart}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
+          >
+            {loading ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : (
+              <PlayCircle className="h-5 w-5" />
+            )}
+            <span>
+              {loading
+                ? "Đang chuẩn bị đề..."
+                : props.hasActiveAttempt
+                ? "Tiếp tục làm bài đang dở"
+                : "Bắt đầu làm bài ngay"}
+            </span>
+          </button>
+          <Link
+            href="/student"
+            className="text-xs font-semibold text-slate-500 hover:text-slate-800 hover:underline"
+          >
+            ← Quay lại danh sách
+          </Link>
+        </div>
       ) : (
         <div className="rounded-xl border border-slate-200 bg-slate-100 px-4 py-3 text-sm font-medium text-slate-600">
           {props.disabledReason || "Hiện chưa thể bắt đầu làm bài này."}

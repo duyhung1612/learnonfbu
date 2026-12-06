@@ -11,6 +11,7 @@ import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { Navbar } from "@/components/Navbar";
+import { PageFadeIn, StaggerCard } from "@/components/MotionPrimitives";
 
 export const dynamic = "force-dynamic";
 
@@ -121,8 +122,9 @@ export default async function StudentHomePage() {
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
+        <PageFadeIn className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">
               Xin chào, {user.fullName}
@@ -178,10 +180,11 @@ export default async function StudentHomePage() {
                 </div>
               ) : (
                 <div className="grid gap-4 md:grid-cols-2">
-                  {items.map((exam) => (
-                    <div
+                  {items.map((exam, idx) => (
+                    <StaggerCard
                       key={exam.id}
-                      className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+                      index={idx}
+                      className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
                     >
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -234,7 +237,7 @@ export default async function StudentHomePage() {
                         {grp.key === "OPEN" && (
                           <Link
                             href={`/student/exams/${exam.id}`}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
                           >
                             <PlayCircle className="h-4 w-4" />
                             {exam.activeAttemptId
@@ -262,20 +265,21 @@ export default async function StudentHomePage() {
                         {exam.latestSubmittedId && (
                           <Link
                             href={`/student/attempts/${exam.latestSubmittedId}/result`}
-                            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97]"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                             Xem kết quả gần nhất
                           </Link>
                         )}
                       </div>
-                    </div>
+                    </StaggerCard>
                   ))}
                 </div>
               )}
             </section>
           );
         })}
+        </PageFadeIn>
       </main>
     </div>
   );

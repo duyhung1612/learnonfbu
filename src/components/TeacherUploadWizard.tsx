@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
   AlertTriangle,
@@ -10,10 +11,13 @@ import {
   CheckCircle2,
   Copy,
   FileUp,
+  Loader2,
   Save,
   Send,
 } from "lucide-react";
 import { ParsedQuestion } from "@/lib/parsers/types";
+import { CountUpNumber } from "./MotionPrimitives";
+import { useToast } from "./ToastProvider";
 import { QuestionListEditor } from "./QuestionListEditor";
 import {
   AudienceClassOption,
@@ -28,7 +32,11 @@ export function TeacherUploadWizard({
   classes: AudienceClassOption[];
   allStudents: AudienceStudentOption[];
 }) {
+  const { showToast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<1 | 3 | 4 | 5>(1);
+  const [dragging, setDragging] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorBanner, setErrorBanner] = useState("");
@@ -73,9 +81,9 @@ export function TeacherUploadWizard({
 
   async function handleFileUpload(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = e.currentTarget;
-    const input = form.elements.namedItem("examFile") as HTMLInputElement;
-    const file = input?.files?.[0];
+    if (uploading) return;
+    const input = fileInputRef.current;
+    const file = selectedFile || input?.files?.[0];
     if (!file) {
       setErrorBanner(
         "Vui lòng chọn một file đề thi (.docx, .pdf, .pptx, .xlsx hoặc .csv)."
@@ -109,6 +117,7 @@ export function TeacherUploadWizard({
       setQuestions(data.questions || []);
       setWarnings(data.warnings || []);
       setStep(3);
+      showToast(`Đã đọc xong ${(data.questions || []).length} câu hỏi từ file.`, "ok");
     } catch {
       setErrorBanner("Lỗi kết nối máy chủ khi tải file lên.");
     } finally {
@@ -220,15 +229,18 @@ export function TeacherUploadWizard({
             return (
               <div
                 key={s.num}
-                className={`rounded-xl px-3 py-2 text-center border ${
+                className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-center border transition-all duration-200 ${
                   active
-                    ? "border-blue-600 bg-blue-50 text-blue-800"
+                    ? "border-blue-600 bg-blue-50 text-blue-800 ring-2 ring-blue-100"
                     : passed
                     ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                     : "border-slate-200 bg-slate-50 text-slate-500"
                 }`}
               >
-                {s.label}
+                {passed && (
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                )}
+                <span>{s.label}</span>
               </div>
             );
           })}
@@ -245,8 +257,16 @@ export function TeacherUploadWizard({
         </div>
       )}
 
+      <AnimatePresence mode="wait">
       {step === 1 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <motion.section
+          key="upload-step-1"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
+          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"
+        >
           <div className="flex items-center gap-2.5 text-slate-900">
             <FileUp className="h-5 w-5 text-blue-700" />
             <h2 className="text-lg font-bold">
@@ -262,16 +282,47 @@ export function TeacherUploadWizard({
           </p>
 
           <form onSubmit={handleFileUpload} className="mt-6 space-y-4">
-            <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-6 text-center">
+            <div
+              onDragOver={(ev) => {
+                ev.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(ev) => {
+                ev.preventDefault();
+                setDragging(false);
+                const f = ev.dataTransfer.files?.[0];
+                if (f) {
+                  setSelectedFile(f);
+                  if (fileInputRef.current && typeof DataTransfer !== "undefined") {
+                    const dt = new DataTransfer();
+                    dt.items.add(f);
+                    fileInputRef.current.files = dt.files;
+                  }
+                }
+              }}
+              className={`rounded-2xl border-2 border-dashed p-6 text-center transition-all duration-200 ${
+                dragging
+                  ? "border-blue-600 bg-blue-50/80 ring-2 ring-blue-100"
+                  : "border-slate-300 bg-slate-50 hover:border-blue-400"
+              }`}
+            >
               <input
+                ref={fileInputRef}
                 name="examFile"
                 type="file"
                 accept=".docx,.pdf,.pptx,.xlsx,.csv"
-                required
+                required={!selectedFile}
+                onChange={(ev) => setSelectedFile(ev.target.files?.[0] || null)}
                 className="mx-auto block w-full max-w-md text-sm text-slate-700 file:mr-4 file:rounded-xl file:border-0 file:bg-blue-700 file:px-4 file:py-2.5 file:text-sm file:font-semibold file:text-white hover:file:bg-blue-800"
               />
+              {selectedFile && (
+                <p className="mt-2 text-xs font-semibold text-blue-700">
+                  Đã chọn file: {selectedFile.name}
+                </p>
+              )}
               <p className="mt-3 text-xs text-slate-500">
-                Chưa rõ cấu trúc file?{" "}
+                Kéo thả file vào đây hoặc chọn từ máy ·{" "}
                 <Link
                   href="/guide"
                   className="font-semibold text-blue-700 hover:underline"
@@ -281,32 +332,68 @@ export function TeacherUploadWizard({
               </p>
             </div>
 
+            {uploading && (
+              <div className="space-y-1.5">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-blue-100">
+                  <div className="h-full w-2/3 fbu-shimmer rounded-full bg-blue-600" />
+                </div>
+                <p className="text-xs font-medium text-blue-700">
+                  Đang đọc file và phân tích câu hỏi...
+                </p>
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={uploading}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
             >
-              <FileUp className="h-4 w-4" />
+              {uploading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <FileUp className="h-4 w-4" />
+              )}
               <span>
-                {uploading ? "Đang đọc và phân tích câu hỏi..." : "Tải lên & Đọc câu hỏi"}
+                {uploading ? "Đang đọc file..." : "Tải lên & Đọc câu hỏi"}
               </span>
             </button>
           </form>
-        </section>
+        </motion.section>
       )}
 
       {step === 3 && (
-        <section className="space-y-4">
+        <motion.section
+          key="upload-step-3"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
+          className="space-y-4"
+        >
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 mb-1.5">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <span>
+                    Đã đọc xong{" "}
+                    <CountUpNumber value={questions.length} durationMs={550} />{" "}
+                    câu hỏi
+                  </span>
+                </div>
                 <h2 className="text-lg font-bold text-slate-900">
                   Bước 3: Xem trước câu hỏi đã đọc từ file
                 </h2>
                 <p className="text-xs text-slate-600 mt-0.5">
                   File: <strong>{fileMeta?.fileName}</strong> · Tổng đọc được:{" "}
-                  <strong>{questions.length} câu</strong> · Hợp lệ:{" "}
-                  <strong className="text-emerald-700">{validQuestionsCount}</strong>{" "}
+                  <strong>
+                    <CountUpNumber value={questions.length} durationMs={550} />{" "}
+                    câu
+                  </strong>{" "}
+                  · Hợp lệ:{" "}
+                  <strong className="text-emerald-700">
+                    {validQuestionsCount}
+                  </strong>{" "}
                   · Cần sửa:{" "}
                   <strong className="text-red-700">{errorQuestions.length}</strong>
                 </p>
@@ -315,7 +402,7 @@ export function TeacherUploadWizard({
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97]"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   Chọn file khác
@@ -323,7 +410,7 @@ export function TeacherUploadWizard({
                 <button
                   type="button"
                   onClick={goToSettings}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
                 >
                   <span>Tiếp tục cài đặt bài</span>
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -366,11 +453,18 @@ export function TeacherUploadWizard({
           </div>
 
           <QuestionListEditor questions={questions} onChange={setQuestions} />
-        </section>
+        </motion.section>
       )}
 
       {step === 4 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 space-y-5">
+        <motion.section
+          key="upload-step-4"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
+          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 space-y-5"
+        >
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold text-slate-900">
               Bước 4: Cài đặt bài kiểm tra ({questions.length} câu hỏi hợp lệ)
@@ -550,7 +644,7 @@ export function TeacherUploadWizard({
               type="button"
               disabled={saving}
               onClick={() => handleSaveExam("DRAFT")}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97] disabled:opacity-60"
             >
               <Save className="h-4 w-4" />
               Lưu bản nháp
@@ -559,17 +653,29 @@ export function TeacherUploadWizard({
               type="button"
               disabled={saving}
               onClick={() => handleSaveExam("PUBLISHED")}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
             >
-              <Send className="h-4 w-4" />
-              {saving ? "Đang xuất bản..." : "Bước 5: Xuất bản bài kiểm tra"}
+              {saving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4" />
+              )}
+              <span>
+                {saving ? "Đang xuất bản..." : "Bước 5: Xuất bản bài kiểm tra"}
+              </span>
             </button>
           </div>
-        </section>
+        </motion.section>
       )}
 
       {step === 5 && publishedExam && (
-        <section className="rounded-2xl border border-emerald-200 bg-white p-8 text-center shadow-sm">
+        <motion.section
+          key="upload-step-5"
+          initial={{ opacity: 0, scale: 0.98 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.24, ease: "easeOut" }}
+          className="rounded-2xl border border-emerald-200 bg-white p-8 text-center shadow-sm"
+        >
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
             <CheckCircle2 className="h-7 w-7" />
           </div>
@@ -627,8 +733,9 @@ export function TeacherUploadWizard({
               Danh sách bài của tôi
             </Link>
           </div>
-        </section>
+        </motion.section>
       )}
+      </AnimatePresence>
     </div>
   );
 }

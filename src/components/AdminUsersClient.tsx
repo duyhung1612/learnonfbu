@@ -17,6 +17,8 @@ import {
   Unlock,
   Upload,
 } from "lucide-react";
+import { PageFadeIn, StaggerRow } from "./MotionPrimitives";
+import { useToast } from "./ToastProvider";
 
 export interface AdminUserRow {
   id: string;
@@ -57,11 +59,18 @@ function formatEnrollmentLabel(e: {
 export function AdminUsersClient(props: {
   initialUsers: AdminUserRow[];
   classes: AdminClassOption[];
+  initialRoleFilter?: string;
+  initialStatusFilter?: string;
 }) {
+  const { showToast } = useToast();
   const [users, setUsers] = useState<AdminUserRow[]>(props.initialUsers);
   const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState<string>("");
-  const [statusFilter, setStatusFilter] = useState<string>("");
+  const [roleFilter, setRoleFilter] = useState<string>(
+    props.initialRoleFilter || ""
+  );
+  const [statusFilter, setStatusFilter] = useState<string>(
+    props.initialStatusFilter || ""
+  );
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
@@ -120,7 +129,9 @@ export function AdminUsersClient(props: {
       });
       const data = await res.json();
       if (!res.ok) {
-        setBanner({ type: "err", text: data.error || "Không thể tạo tài khoản." });
+        const msg = data.error || "Không thể tạo tài khoản.";
+        setBanner({ type: "err", text: msg });
+        showToast(msg, "err");
         return;
       }
 
@@ -131,13 +142,17 @@ export function AdminUsersClient(props: {
       });
       setFullName("");
       setUsername("");
+      const okMsg = `Đã tạo tài khoản ${data.user.username} thành công!`;
       setBanner({
         type: "ok",
-        text: `Đã tạo tài khoản ${data.user.username} thành công!`,
+        text: okMsg,
       });
+      showToast(okMsg, "ok");
       await refreshUsers();
     } catch {
-      setBanner({ type: "err", text: "Lỗi kết nối máy chủ." });
+      const msg = "Lỗi kết nối máy chủ.";
+      setBanner({ type: "err", text: msg });
+      showToast(msg, "err");
     } finally {
       setCreating(false);
     }
@@ -165,14 +180,19 @@ export function AdminUsersClient(props: {
       });
       const data = await res.json();
       if (!res.ok) {
-        setBanner({ type: "err", text: data.error || "Import thất bại." });
+        const msg = data.error || "Import thất bại.";
+        setBanner({ type: "err", text: msg });
+        showToast(msg, "err");
         return;
       }
       setImportResult(data);
       form.reset();
+      showToast("Đã nhập danh sách tài khoản thành công!", "ok");
       await refreshUsers();
     } catch {
-      setBanner({ type: "err", text: "Không thể tải file lên máy chủ." });
+      const msg = "Không thể tải file lên máy chủ.";
+      setBanner({ type: "err", text: msg });
+      showToast(msg, "err");
     } finally {
       setImporting(false);
     }
@@ -188,7 +208,9 @@ export function AdminUsersClient(props: {
     try {
       await fn();
     } catch {
-      setBanner({ type: "err", text: "Lỗi kết nối máy chủ." });
+      const msg = "Lỗi kết nối máy chủ.";
+      setBanner({ type: "err", text: msg });
+      showToast(msg, "err");
     } finally {
       setBusyUserId(null);
     }
@@ -203,13 +225,17 @@ export function AdminUsersClient(props: {
       });
       const data = await res.json();
       if (!res.ok) {
-        setBanner({ type: "err", text: data.error || "Không thể duyệt tài khoản." });
+        const msg = data.error || "Không thể duyệt tài khoản.";
+        setBanner({ type: "err", text: msg });
+        showToast(msg, "err");
         return;
       }
+      const okMsg = `Đã duyệt tài khoản ${user.username} (${user.fullName}). Học sinh có thể đăng nhập ngay bây giờ.`;
       setBanner({
         type: "ok",
-        text: `Đã duyệt tài khoản ${user.username} (${user.fullName}). Học sinh có thể đăng nhập ngay bây giờ.`,
+        text: okMsg,
       });
+      showToast(`Đã duyệt tài khoản ${user.username}.`, "ok");
       await refreshUsers();
     });
   }
@@ -221,13 +247,17 @@ export function AdminUsersClient(props: {
       });
       const data = await res.json();
       if (!res.ok) {
-        setBanner({ type: "err", text: data.error || "Không thể từ chối tài khoản." });
+        const msg = data.error || "Không thể từ chối tài khoản.";
+        setBanner({ type: "err", text: msg });
+        showToast(msg, "err");
         return;
       }
+      const okMsg = data.message || `Đã từ chối và xóa yêu cầu đăng ký ${user.username}.`;
       setBanner({
         type: "ok",
-        text: data.message || `Đã từ chối và xóa yêu cầu đăng ký ${user.username}.`,
+        text: okMsg,
       });
+      showToast(okMsg, "ok");
       await refreshUsers();
     });
   }
@@ -242,16 +272,20 @@ export function AdminUsersClient(props: {
       });
       const data = await res.json();
       if (!res.ok) {
-        setBanner({ type: "err", text: data.error || "Không thể cập nhật trạng thái." });
+        const msg = data.error || "Không thể cập nhật trạng thái.";
+        setBanner({ type: "err", text: msg });
+        showToast(msg, "err");
         return;
       }
+      const okMsg =
+        nextStatus === "LOCKED"
+          ? `Đã khóa tài khoản ${user.username}.`
+          : `Đã mở khóa tài khoản ${user.username}.`;
       setBanner({
         type: "ok",
-        text:
-          nextStatus === "LOCKED"
-            ? `Đã khóa tài khoản ${user.username}.`
-            : `Đã mở khóa tài khoản ${user.username}.`,
+        text: okMsg,
       });
+      showToast(okMsg, "ok");
       await refreshUsers();
     });
   }
@@ -265,13 +299,16 @@ export function AdminUsersClient(props: {
       });
       const data = await res.json();
       if (!res.ok) {
-        setBanner({ type: "err", text: data.error || "Không thể đặt lại mật khẩu." });
+        const msg = data.error || "Không thể đặt lại mật khẩu.";
+        setBanner({ type: "err", text: msg });
+        showToast(msg, "err");
         return;
       }
       setBanner({
         type: "ok",
         text: `Đã đặt lại mật khẩu cho ${user.username} (${user.fullName}) về mặc định: ${data.resetPassword}`,
       });
+      showToast(`Đã đặt lại mật khẩu cho ${user.username}.`, "ok");
       await refreshUsers();
     });
   }
@@ -309,7 +346,7 @@ export function AdminUsersClient(props: {
   });
 
   return (
-    <div className="space-y-6">
+    <PageFadeIn className="space-y-6">
       {pendingUsers.length > 0 && (
         <section className="rounded-2xl border border-amber-300 bg-amber-50 p-6 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -338,7 +375,11 @@ export function AdminUsersClient(props: {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {pendingUsers.map((pu, idx) => (
-                  <tr key={pu.id}>
+                  <StaggerRow
+                    key={pu.id}
+                    index={idx}
+                    className="transition-colors duration-150 hover:bg-amber-50/50"
+                  >
                     <td className="px-4 py-2.5 text-xs font-semibold text-slate-500">
                       {idx + 1}
                     </td>
@@ -362,7 +403,7 @@ export function AdminUsersClient(props: {
                           type="button"
                           disabled={busyUserId === pu.id}
                           onClick={() => handleApproveUser(pu)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700 active:scale-[0.97] disabled:opacity-50"
                         >
                           <Check className="h-3.5 w-3.5" />
                           {busyUserId === pu.id ? "Đang xử lý..." : "Duyệt"}
@@ -371,14 +412,14 @@ export function AdminUsersClient(props: {
                           type="button"
                           disabled={busyUserId === pu.id}
                           onClick={() => handleRejectPendingUser(pu)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 active:scale-[0.97] disabled:opacity-50"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           Từ chối
                         </button>
                       </div>
                     </td>
-                  </tr>
+                  </StaggerRow>
                 ))}
               </tbody>
             </table>
@@ -673,7 +714,11 @@ export function AdminUsersClient(props: {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredUsers.map((u, idx) => (
-                <tr key={u.id}>
+                <StaggerRow
+                  key={u.id}
+                  index={idx}
+                  className="transition-colors duration-150 hover:bg-blue-50/40"
+                >
                   <td className="py-3 pr-4 text-xs font-semibold text-slate-500">
                     {idx + 1}
                   </td>
@@ -719,7 +764,7 @@ export function AdminUsersClient(props: {
                             type="button"
                             disabled={busyUserId === u.id}
                             onClick={() => handleApproveUser(u)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-emerald-700 active:scale-[0.97] disabled:opacity-50"
                           >
                             <Check className="h-3.5 w-3.5" />
                             <span>{busyUserId === u.id ? "Đang xử lý..." : "Duyệt"}</span>
@@ -728,7 +773,7 @@ export function AdminUsersClient(props: {
                             type="button"
                             disabled={busyUserId === u.id}
                             onClick={() => handleRejectPendingUser(u)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 transition hover:bg-red-50 active:scale-[0.97] disabled:opacity-50"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                             <span>Từ chối</span>
@@ -741,7 +786,7 @@ export function AdminUsersClient(props: {
                             disabled={busyUserId === u.id}
                             onClick={() => handleResetPassword(u)}
                             title="Đặt lại mật khẩu về mặc định"
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100 active:scale-[0.97] disabled:opacity-50"
                           >
                             <RotateCcw className="h-3.5 w-3.5" />
                             <span>{busyUserId === u.id ? "Đang xử lý..." : "Đặt lại MK"}</span>
@@ -751,7 +796,7 @@ export function AdminUsersClient(props: {
                             type="button"
                             disabled={busyUserId === u.id}
                             onClick={() => handleToggleLock(u)}
-                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium disabled:opacity-50 ${
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition active:scale-[0.97] disabled:opacity-50 ${
                               u.status === "ACTIVE"
                                 ? "border-red-200 text-red-700 hover:bg-red-50"
                                 : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
@@ -773,12 +818,12 @@ export function AdminUsersClient(props: {
                       )}
                     </div>
                   </td>
-                </tr>
+                </StaggerRow>
               ))}
             </tbody>
           </table>
         </div>
       </section>
-    </div>
+    </PageFadeIn>
   );
 }

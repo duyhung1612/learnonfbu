@@ -3,7 +3,8 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, Eye, EyeOff, LockKeyhole, LogIn } from "lucide-react";
+import { motion } from "framer-motion";
+import { AlertCircle, Eye, EyeOff, Loader2, LockKeyhole, LogIn } from "lucide-react";
 
 function AuthRequiredNotice() {
   const searchParams = useSearchParams();
@@ -29,11 +30,13 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [shakeTick, setShakeTick] = useState(0);
   const [error, setError] = useState("");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (loading) return;
+    if (loading || leaving) return;
     setError("");
     setLoading(true);
 
@@ -47,19 +50,27 @@ function LoginForm() {
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Đăng nhập không thành công.");
+        setShakeTick((k) => k + 1);
         setLoading(false);
         return;
       }
 
+      setLeaving(true);
       router.push(data.redirectTo || "/");
     } catch {
       setError("Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.");
+      setShakeTick((k) => k + 1);
       setLoading(false);
     }
   }
 
   return (
-    <div className="min-h-screen flex flex-col justify-center bg-slate-50 px-4 py-10">
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: leaving ? 0 : 1, y: 0 }}
+      transition={{ duration: 0.22, ease: "easeOut" }}
+      className="min-h-screen flex flex-col justify-center bg-slate-50 px-4 py-10"
+    >
       <div className="mx-auto w-full max-w-md">
         <div className="mb-6 text-center">
           <Link href="/" className="inline-flex items-center gap-3">
@@ -72,7 +83,16 @@ function LoginForm() {
           </Link>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <motion.div
+          key={shakeTick}
+          animate={
+            shakeTick > 0
+              ? { x: [0, -6, 6, -4, 4, 0] }
+              : { x: 0 }
+          }
+          transition={{ duration: 0.3 }}
+          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"
+        >
           <div className="flex items-center gap-2 text-slate-800 mb-5">
             <LockKeyhole className="h-5 w-5 text-blue-700" />
             <h1 className="text-lg font-bold">Đăng nhập hệ thống</h1>
@@ -108,7 +128,7 @@ function LoginForm() {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Nhập mã sinh viên được cấp"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none transition-colors duration-200 focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
               />
               <p className="mt-1.5 text-xs text-slate-600">
                 Nhập mã sinh viên hoặc tên tài khoản được cấp để đăng nhập.
@@ -131,7 +151,7 @@ function LoginForm() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Nhập mật khẩu của bạn"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-11 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-11 text-sm text-slate-900 placeholder:text-slate-500 outline-none transition-colors duration-200 focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
                 <button
                   type="button"
@@ -150,26 +170,30 @@ function LoginForm() {
 
             <button
               type="submit"
-              disabled={loading}
-              className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 disabled:opacity-60"
+              disabled={loading || leaving}
+              className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
             >
-              <LogIn className="h-4 w-4" />
-              <span>{loading ? "Đang xử lý..." : "Đăng nhập"}</span>
+              {loading || leaving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <LogIn className="h-4 w-4" />
+              )}
+              <span>{loading || leaving ? "Đang xử lý..." : "Đăng nhập"}</span>
             </button>
           </form>
-        </div>
+        </motion.div>
 
         <div className="mt-4 flex items-center justify-center gap-4 text-xs text-slate-600">
-          <Link href="/" className="hover:underline">
+          <Link href="/" className="transition-colors duration-150 hover:text-slate-900 hover:underline">
             ← Quay lại trang chủ
           </Link>
           <span>·</span>
-          <Link href="/register" className="font-semibold text-blue-700 hover:underline">
+          <Link href="/register" className="font-semibold text-blue-700 transition-colors duration-150 hover:underline">
             Đăng ký tài khoản mới
           </Link>
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
 

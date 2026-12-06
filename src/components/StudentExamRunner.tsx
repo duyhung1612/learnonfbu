@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   AlertTriangle,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Loader2,
   Send,
   WifiOff,
   XCircle,
@@ -72,6 +74,7 @@ function getServerOnlineSnapshot() {
 
 export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAttemptData }) {
   const router = useRouter();
+  const prefersReduced = useReducedMotion();
   const [questions, setQuestions] = useState<RunnerQuestion[]>(
     initialAttempt.questions
   );
@@ -317,9 +320,9 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
               {answeredCount}/{questions.length} câu
             </span>
             <div
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-mono text-sm font-bold ${
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-mono text-sm font-bold transition-colors duration-200 ${
                 timerUrgent
-                  ? "border-red-300 bg-red-50 text-red-700"
+                  ? "border-red-400 bg-red-50 text-red-700 fbu-timer-urgent"
                   : timerWarning
                   ? "border-amber-300 bg-amber-50 text-amber-800"
                   : "border-slate-200 bg-slate-100 text-slate-900"
@@ -333,9 +336,13 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
               type="button"
               onClick={() => setConfirmOpen(true)}
               disabled={submitting}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
             >
-              <Send className="h-4 w-4" />
+              {submitting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4" />
+              )}
               <span>{submitting ? "Đang nộp..." : "Nộp bài"}</span>
             </button>
           </div>
@@ -422,16 +429,16 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
                           type="button"
                           disabled={lockedInPractice}
                           onClick={() => handleSelectChoice(q.id, c.id)}
-                          className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-left text-sm transition-all ${styleClass} disabled:cursor-default`}
+                          className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-left text-sm transition-all duration-200 active:scale-[0.99] ${styleClass} disabled:cursor-default`}
                         >
                           <span
-                            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${
+                            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold transition-all duration-150 ${
                               q.feedback && isCorrectChoice
                                 ? "border-emerald-600 bg-emerald-600 text-white"
                                 : q.feedback && isWrongSelected
                                 ? "border-red-600 bg-red-600 text-white"
                                 : isSelected
-                                ? "border-blue-700 bg-blue-700 text-white"
+                                ? "border-blue-700 bg-blue-700 text-white scale-105"
                                 : "border-slate-300 bg-slate-100 text-slate-700"
                             }`}
                           >
@@ -444,36 +451,45 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
                   </div>
 
                   {/* Phản hồi ngay lập tức ở chế độ Ôn tập */}
-                  {q.feedback && (
-                    <div
-                      className={`mt-4 rounded-xl border p-4 text-sm ${
-                        q.feedback.isCorrect
-                          ? "border-emerald-300 bg-emerald-50 text-emerald-950"
-                          : "border-red-300 bg-red-50 text-red-950"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 font-bold">
-                        {q.feedback.isCorrect ? (
-                          <>
-                            <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                            <span>Đúng</span>
-                          </>
-                        ) : (
-                          <>
-                            <XCircle className="h-5 w-5 text-red-600" />
-                            <span>
-                              Sai — Đáp án đúng là {q.feedback.correctDisplayLabel}
-                            </span>
-                          </>
+                  <AnimatePresence initial={false}>
+                    {q.feedback && (
+                      <motion.div
+                        key={`feedback-${q.id}`}
+                        initial={
+                          prefersReduced ? false : { opacity: 0, y: -6 }
+                        }
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.22, ease: "easeOut" }}
+                        className={`mt-4 rounded-xl border p-4 text-sm ${
+                          q.feedback.isCorrect
+                            ? "border-emerald-300 bg-emerald-50 text-emerald-950"
+                            : "border-red-300 bg-red-50 text-red-950"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 font-bold">
+                          {q.feedback.isCorrect ? (
+                            <>
+                              <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                              <span>Đúng</span>
+                            </>
+                          ) : (
+                            <>
+                              <XCircle className="h-5 w-5 text-red-600" />
+                              <span>
+                                Sai — Đáp án đúng là{" "}
+                                {q.feedback.correctDisplayLabel}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        {q.feedback.explanation && (
+                          <p className="mt-2 text-xs leading-relaxed">
+                            <strong>Giải thích:</strong> {q.feedback.explanation}
+                          </p>
                         )}
-                      </div>
-                      {q.feedback.explanation && (
-                        <p className="mt-2 text-xs leading-relaxed">
-                          <strong>Giải thích:</strong> {q.feedback.explanation}
-                        </p>
-                      )}
-                    </div>
-                  )}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               );
             })}
@@ -565,9 +581,10 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
                 type="button"
                 onClick={() => setConfirmOpen(true)}
                 disabled={submitting}
-                className="mt-5 w-full rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
               >
-                {submitting ? "Đang nộp..." : "Nộp bài ngay"}
+                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>{submitting ? "Đang nộp..." : "Nộp bài ngay"}</span>
               </button>
             </div>
           </aside>
@@ -575,44 +592,61 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
       </main>
 
       {/* Xác nhận nộp bài chỉ hiện khi học sinh bấm Nộp bài */}
-      {confirmOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <h2 className="text-lg font-bold text-slate-900">
-              Xác nhận nộp bài?
-            </h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Bạn đã làm <strong>{answeredCount}/{questions.length}</strong> câu.
-              {unansweredCount > 0 && (
-                <span className="block mt-1 font-semibold text-amber-700">
-                  Còn {unansweredCount} câu chưa chọn đáp án.
-                </span>
-              )}
-            </p>
-            <div className="mt-5 flex justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => setConfirmOpen(false)}
-                className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
-              >
-                Làm tiếp
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => {
-                  setConfirmOpen(false);
-                  autoSubmittedRef.current = true;
-                  submitExam(false);
-                }}
-                className="rounded-xl bg-blue-700 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
-              >
-                {submitting ? "Đang chấm bài..." : "Xác nhận nộp"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <AnimatePresence>
+        {confirmOpen && (
+          <motion.div
+            key="submit-modal-backdrop"
+            initial={prefersReduced ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={prefersReduced ? undefined : { opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          >
+            <motion.div
+              key="submit-modal-card"
+              initial={prefersReduced ? false : { opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={prefersReduced ? undefined : { opacity: 0, scale: 0.95 }}
+              transition={{ duration: 0.18, ease: "easeOut" }}
+              className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            >
+              <h2 className="text-lg font-bold text-slate-900">
+                Xác nhận nộp bài?
+              </h2>
+              <p className="mt-2 text-sm text-slate-600">
+                Bạn đã làm <strong>{answeredCount}/{questions.length}</strong> câu.
+                {unansweredCount > 0 && (
+                  <span className="block mt-1 font-semibold text-amber-700">
+                    Còn {unansweredCount} câu chưa chọn đáp án.
+                  </span>
+                )}
+              </p>
+              <div className="mt-5 flex justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setConfirmOpen(false)}
+                  className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100"
+                >
+                  Làm tiếp
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setConfirmOpen(false);
+                    autoSubmittedRef.current = true;
+                    submitExam(false);
+                  }}
+                  className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-2 text-sm font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
+                >
+                  {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                  <span>{submitting ? "Đang chấm bài..." : "Xác nhận nộp"}</span>
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Plus, Trash2 } from "lucide-react";
 import {
   CHOICE_LABELS,
@@ -13,6 +14,7 @@ export function QuestionListEditor(props: {
   onChange: (next: ParsedQuestion[]) => void;
   disabled?: boolean;
 }) {
+  const prefersReduced = useReducedMotion();
   function revalidateAt(idx: number, next: ParsedQuestion): ParsedQuestion {
     return validateParsedQuestion({
       index: idx + 1,
@@ -80,16 +82,32 @@ export function QuestionListEditor(props: {
 
   return (
     <div className="space-y-4">
-      {props.questions.map((q, qIdx) => {
-        const hasErr = q.errors.length > 0;
-        return (
-          <div
-            key={qIdx}
-            id={`preview-q-${qIdx + 1}`}
-            className={`rounded-2xl border bg-white p-5 shadow-sm ${
-              hasErr ? "border-red-300 ring-2 ring-red-100" : "border-slate-200"
-            }`}
-          >
+      <AnimatePresence initial={false}>
+        {props.questions.map((q, qIdx) => {
+          const hasErr = q.errors.length > 0;
+          const cardKey = `${q.sourceLabel || "question"}-${qIdx}`;
+          const isManualNew = (q.sourceLabel || "").includes("thêm mới");
+          return (
+            <motion.div
+              key={cardKey}
+              layout={!prefersReduced}
+              initial={
+                prefersReduced
+                  ? false
+                  : { opacity: 0, y: isManualNew ? -12 : 10 }
+              }
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReduced ? undefined : { opacity: 0, scale: 0.98 }}
+              transition={{
+                duration: 0.22,
+                delay: isManualNew ? 0 : Math.min(qIdx * 0.03, 0.28),
+                ease: "easeOut",
+              }}
+              id={`preview-q-${qIdx + 1}`}
+              className={`rounded-2xl border bg-white p-5 shadow-sm transition-shadow ${
+                hasErr ? "border-red-300 ring-2 ring-red-100" : "border-slate-200"
+              }`}
+            >
             <div className="flex items-center justify-between gap-2 mb-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white">
@@ -224,15 +242,16 @@ export function QuestionListEditor(props: {
                 />
               </div>
             </div>
-          </div>
+          </motion.div>
         );
       })}
+      </AnimatePresence>
 
       {!props.disabled && (
         <button
           type="button"
           onClick={addBlankQuestion}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-800 transition-all duration-150 hover:bg-blue-100 active:scale-[0.97]"
         >
           <Plus className="h-3.5 w-3.5" />
           Thêm câu hỏi thủ công

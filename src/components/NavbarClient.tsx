@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import { Role } from "@prisma/client";
 import {
   BookOpenCheck,
@@ -14,6 +15,7 @@ import {
   KeyRound,
   Layers,
   LayoutDashboard,
+  Loader2,
   LogOut,
   ScrollText,
   Users,
@@ -191,7 +193,7 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
                         setPendingNav({ href: item.href, fromPath: pathname });
                       }
                     }}
-                    className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
+                    className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-all duration-150 active:scale-[0.97] ${
                       isActive
                         ? "bg-blue-50 text-blue-700 font-semibold"
                         : isPending
@@ -219,7 +221,7 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
                 }
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
-                className="flex items-center gap-2.5 rounded-full border border-slate-200 bg-white py-1 pl-1.5 pr-3 shadow-xs transition hover:border-blue-300 hover:bg-slate-50"
+                className="flex items-center gap-2.5 rounded-full border border-slate-200 bg-white py-1 pl-1.5 pr-3 shadow-xs transition-all duration-150 hover:border-blue-300 hover:bg-slate-50 active:scale-[0.97]"
               >
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-700 text-xs font-bold text-white">
                   {getInitials(user.fullName)}
@@ -242,54 +244,65 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
                 />
               </button>
 
-              {menuOpen && (
-                <div
-                  role="menu"
-                  className="absolute right-0 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg z-50"
-                >
-                  <div className="border-b border-slate-100 px-3 py-2 sm:hidden">
-                    <div className="text-xs font-semibold text-slate-900">
-                      {user.fullName}
-                    </div>
-                    <div className="text-[11px] text-slate-500">
-                      {user.username} · {ROLE_LABELS[user.role]}
-                    </div>
-                  </div>
-
-                  <Link
-                    href="/account/password"
-                    role="menuitem"
-                    onClick={() => setOpenForPath(null)}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+              <AnimatePresence>
+                {menuOpen && (
+                  <motion.div
+                    key="avatar-menu"
+                    role="menu"
+                    initial={{ opacity: 0, scale: 0.95, y: -4 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.95, y: -4 }}
+                    transition={{ duration: 0.15, ease: "easeOut" }}
+                    className="origin-top-right absolute right-0 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg z-50"
                   >
-                    <KeyRound className="h-4 w-4" />
-                    <span>Đổi mật khẩu</span>
-                  </Link>
+                    <div className="border-b border-slate-100 px-3 py-2 sm:hidden">
+                      <div className="text-xs font-semibold text-slate-900">
+                        {user.fullName}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {user.username} · {ROLE_LABELS[user.role]}
+                      </div>
+                    </div>
 
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={loggingOut}
-                    onClick={handleLogout}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
-                  >
-                    <LogOut className="h-4 w-4" />
-                    <span>{loggingOut ? "Đang xử lý..." : "Đăng xuất"}</span>
-                  </button>
-                </div>
-              )}
+                    <Link
+                      href="/account/password"
+                      role="menuitem"
+                      onClick={() => setOpenForPath(null)}
+                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors duration-150 hover:bg-blue-50 hover:text-blue-700"
+                    >
+                      <KeyRound className="h-4 w-4" />
+                      <span>Đổi mật khẩu</span>
+                    </Link>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={loggingOut}
+                      onClick={handleLogout}
+                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-red-600 transition-colors duration-150 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      {loggingOut ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <LogOut className="h-4 w-4" />
+                      )}
+                      <span>{loggingOut ? "Đang xử lý..." : "Đăng xuất"}</span>
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           ) : (
             <div className="flex items-center gap-2">
               <Link
                 href="/register"
-                className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97]"
               >
                 Đăng ký
               </Link>
               <Link
                 href="/login"
-                className="inline-flex items-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-800"
+                className="inline-flex items-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
               >
                 Đăng nhập
               </Link>

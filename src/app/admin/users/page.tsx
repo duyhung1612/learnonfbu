@@ -6,34 +6,53 @@ import { DefaultPasswordBanner } from "@/components/DefaultPasswordBanner";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminUsersPage() {
-  const user = await requireRole(["ADMIN"]);
-
-  const [users, classes] = await Promise.all([
-    prisma.user.findMany({
-      orderBy: [{ role: "asc" }, { createdAt: "desc" }],
-      select: {
-        id: true,
-        fullName: true,
-        username: true,
-        role: true,
-        status: true,
-        isDefaultPassword: true,
-        createdAt: true,
-        enrollments: {
-          select: {
-            studentOrder: true,
-            class: { select: { id: true, code: true, name: true } },
+export default async function AdminUsersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ role?: string; status?: string }>;
+}) {
+  const [user, resolvedParams, [users, classes]] = await Promise.all([
+    requireRole(["ADMIN"]),
+    searchParams,
+    Promise.all([
+      prisma.user.findMany({
+        orderBy: [{ role: "asc" }, { createdAt: "desc" }],
+        select: {
+          id: true,
+          fullName: true,
+          username: true,
+          role: true,
+          status: true,
+          isDefaultPassword: true,
+          createdAt: true,
+          enrollments: {
+            select: {
+              studentOrder: true,
+              class: { select: { id: true, code: true, name: true } },
+            },
           },
+          _count: { select: { attempts: true, createdExams: true } },
         },
-        _count: { select: { attempts: true, createdExams: true } },
-      },
-    }),
-    prisma.class.findMany({
-      orderBy: { code: "asc" },
-      select: { id: true, code: true, name: true },
-    }),
+      }),
+      prisma.class.findMany({
+        orderBy: { code: "asc" },
+        select: { id: true, code: true, name: true },
+      }),
+    ]),
   ]);
+
+  const initialRoleFilter =
+    resolvedParams.role === "STUDENT" ||
+    resolvedParams.role === "TEACHER" ||
+    resolvedParams.role === "ADMIN"
+      ? resolvedParams.role
+      : "";
+  const initialStatusFilter =
+    resolvedParams.status === "PENDING" ||
+    resolvedParams.status === "ACTIVE" ||
+    resolvedParams.status === "LOCKED"
+      ? resolvedParams.status
+      : "";
 
   const serializedUsers = users.map((u) => ({
     ...u,
@@ -56,7 +75,12 @@ export default async function AdminUsersPage() {
 
         {user.isDefaultPassword && <DefaultPasswordBanner className="mb-6" />}
 
-        <AdminUsersClient initialUsers={serializedUsers} classes={classes} />
+        <AdminUsersClient
+          initialUsers={serializedUsers}
+          classes={classes}
+          initialRoleFilter={initialRoleFilter}
+          initialStatusFilter={initialStatusFilter}
+        />
       </main>
     </div>
   );

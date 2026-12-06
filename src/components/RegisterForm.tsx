@@ -2,7 +2,15 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { AlertCircle, CheckCircle2, Eye, EyeOff, UserPlus } from "lucide-react";
+import { motion } from "framer-motion";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Loader2,
+  UserPlus,
+} from "lucide-react";
 
 interface ClassOption {
   id: string;
@@ -26,6 +34,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [shakeTick, setShakeTick] = useState(0);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
@@ -53,18 +62,21 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
         setError(
           `Vui lòng nhập số thứ tự (STT) hợp lệ từ 1 đến ${selectedClass.maxCapacity}.`
         );
+        setShakeTick((k) => k + 1);
         return;
       }
       if (isTakenConflict) {
         setError(
           `Số thứ tự (STT) ${parsedOrder} trong lớp ${selectedClass.code} đã có sinh viên khác đăng ký.`
         );
+        setShakeTick((k) => k + 1);
         return;
       }
     }
 
     if (password !== confirmPassword) {
       setError("Mật khẩu xác nhận không khớp.");
+      setShakeTick((k) => k + 1);
       return;
     }
 
@@ -85,6 +97,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Đăng ký không thành công.");
+        setShakeTick((k) => k + 1);
         setLoading(false);
         return;
       }
@@ -97,13 +110,19 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
       setConfirmPassword("");
     } catch {
       setError("Không thể kết nối máy chủ. Vui lòng thử lại.");
+      setShakeTick((k) => k + 1);
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="min-h-screen flex flex-col justify-center bg-slate-50 px-4 py-10">
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22, ease: "easeOut" }}
+      className="min-h-screen flex flex-col justify-center bg-slate-50 px-4 py-10"
+    >
       <div className="mx-auto w-full max-w-md">
         <div className="mb-6 text-center">
           <Link href="/" className="inline-flex items-center gap-3">
@@ -116,7 +135,14 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
           </Link>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <motion.div
+          key={shakeTick}
+          animate={
+            shakeTick > 0 ? { x: [0, -6, 6, -4, 4, 0] } : { x: 0 }
+          }
+          transition={{ duration: 0.3 }}
+          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"
+        >
           <div className="flex items-center gap-2 text-slate-800 mb-5">
             <UserPlus className="h-5 w-5 text-blue-700" />
             <h1 className="text-lg font-bold">Đăng ký tài khoản học sinh</h1>
@@ -320,9 +346,10 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 disabled:opacity-60"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
               >
-                {loading ? "Đang xử lý..." : "Đăng ký tài khoản"}
+                {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>{loading ? "Đang xử lý..." : "Đăng ký tài khoản"}</span>
               </button>
             </form>
           )}
@@ -335,12 +362,12 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
 
           <div className="mt-4 text-center text-sm text-slate-600">
             Đã có tài khoản được duyệt?{" "}
-            <Link href="/login" className="font-semibold text-blue-700 hover:underline">
+            <Link href="/login" className="font-semibold text-blue-700 transition-colors duration-150 hover:underline">
               Đăng nhập ngay
             </Link>
           </div>
-        </div>
+        </motion.div>
       </div>
-    </div>
+    </motion.div>
   );
 }

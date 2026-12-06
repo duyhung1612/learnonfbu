@@ -17,3 +17,55 @@ body {
   color: var(--foreground);
   font-family: var(--font-be-vietnam), system-ui, -apple-system, sans-serif;
 }
+
+@keyframes fbu-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.fbu-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: #e2e8f0;
+}
+
+.fbu-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.65) 50%,
+    transparent 100%
+  );
+  animation: fbu-shimmer 1.2s ease-in-out infinite;
+}
+
+@keyframes fbu-timer-urgent {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.02);
+  }
+}
+
+.fbu-timer-urgent {
+  animation: fbu-timer-urgent 1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fbu-shimmer::after,
+  .fbu-timer-urgent {
+    animation: none !important;
+  }
+}

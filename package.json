@@ -20,6 +20,7 @@
     "bcryptjs": "^3.0.3",
     "exceljs": "^4.4.0",
     "fast-xml-parser": "^5.12.1",
+    "framer-motion": "^15.0.1",
     "jose": "^6.3.0",
     "jszip": "^3.10.2",
     "lucide-react": "^1.88.0",
@@ -27,6 +28,7 @@
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "recharts": "^3.11.3",
     "unpdf": "^2.2.3",
     "zod": "^4.6.7"
   },
