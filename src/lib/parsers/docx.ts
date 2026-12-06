@@ -1,5 +1,5 @@
 import mammoth from "mammoth";
-import { parseQuestionTextLines } from "./common";
+import { detectSectionDirective, parseQuestionTextLines } from "./common";
 import { ParseResult } from "./types";
 
 function decodeHtmlEntities(input: string): string {
@@ -33,14 +33,17 @@ function htmlToStructuredLines(html: string): string[] {
   const lines: string[] = [];
   // Tách theo các thẻ block chính (<p>, <h1>..<h6>, <ol>, <ul>, <tr>)
   const blockRe =
-    /<(p|h[1-6]|ol|ul|tr)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+    /<(p|h[1-6]|ol|ul|tr)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
 
   let lastWasQuestionStem = false;
+  let inMatchingSection = false;
+  let matchingOlIndex = 0;
   let match: RegExpExecArray | null;
 
   while ((match = blockRe.exec(html)) !== null) {
     const tag = match[1].toLowerCase();
-    const inner = match[2];
+    const attrs = match[2] || "";
+    const inner = match[3];
 
     if (tag === "ol" || tag === "ul") {
       const liItems: string[] = [];
@@ -54,10 +57,26 @@ function htmlToStructuredLines(html: string): string[] {
       if (liItems.length === 0) continue;
 
       const looksAlreadyLabeled = liItems.every((t) =>
-        /^(?:câu|question|[A-D]\s*[.)])/i.test(t)
+        /^(?:câu|question|[A-Z]\s*[.)]|\d+\s*[.)])/i.test(t)
       );
 
-      if (
+      if (!looksAlreadyLabeled && tag === "ol" && inMatchingSection && liItems.length >= 2) {
+        const isLetterList =
+          /\btype=["']?[aA]["']?/.test(attrs) ||
+          /upper-alpha|lower-alpha/i.test(attrs) ||
+          matchingOlIndex >= 1;
+        matchingOlIndex++;
+        if (isLetterList && liItems.length <= 26) {
+          liItems.forEach((item, idx) => {
+            lines.push(`${String.fromCharCode(65 + idx)}. ${item}`);
+          });
+        } else {
+          liItems.forEach((item, idx) => {
+            lines.push(`${idx + 1}. ${item}`);
+          });
+        }
+        lastWasQuestionStem = false;
+      } else if (
         !looksAlreadyLabeled &&
         tag === "ol" &&
         lastWasQuestionStem &&
@@ -103,6 +122,11 @@ function htmlToStructuredLines(html: string): string[] {
       const clean = sub.trim();
       if (!clean) continue;
       lines.push(clean);
+      const secDir = detectSectionDirective(clean);
+      if (secDir?.questionType) {
+        inMatchingSection = secDir.questionType === "MATCHING";
+        matchingOlIndex = 0;
+      }
       if (/^(?:câu|question)\s*\d+/i.test(clean)) {
         lastWasQuestionStem = true;
       } else if (

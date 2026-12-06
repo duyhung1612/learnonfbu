@@ -1,15 +1,19 @@
 import JSZip from "jszip";
 import { XMLParser } from "fast-xml-parser";
 import {
+  ACCEPTABLE_ANSWERS_LINE_RE,
   ANSWER_LINE_RE,
+  detectSectionDirective,
   EXPLANATION_LINE_RE,
   normalizeCorrectOption,
   parseQuestionTextLines,
 } from "./common";
 import {
+  EssaySubtypeKind,
   MAX_QUESTIONS_PER_FILE,
   ParsedQuestion,
   ParseResult,
+  QuestionKind,
   validateParsedQuestion,
 } from "./types";
 
@@ -243,6 +247,8 @@ export async function parsePptxBuffer(buffer: Buffer): Promise<ParseResult> {
 
     const questions: ParsedQuestion[] = [];
     const warnings: string[] = [];
+    let activeType: QuestionKind = "MULTIPLE_CHOICE";
+    let activeEssaySubtype: EssaySubtypeKind | undefined;
 
     for (let i = 0; i < slideEntries.length; i++) {
       const entry = slideEntries[i];
@@ -266,8 +272,9 @@ export async function parsePptxBuffer(buffer: Buffer): Promise<ParseResult> {
       if (slideLines.length === 0 && notesLines.length === 0) {
         questions.push(
           validateParsedQuestion({
-            index: i + 1,
+            index: questions.length + 1,
             sourceLabel: slideLabel,
+            questionType: activeType,
             content: "",
             choices: [],
             correctOption: null,
@@ -277,30 +284,75 @@ export async function parsePptxBuffer(buffer: Buffer): Promise<ParseResult> {
         continue;
       }
 
-      // Ưu tiên nội dung trên slide trước; nếu thiếu Đáp án đúng hoặc Giải thích mới đọc thêm từ Notes
+      // Nếu slide chỉ là trang phân chia phần (vd: "PART 5. MATCHING") thì cập nhật trạng thái phần rồi bỏ qua slide tiêu đề
       const primaryLines = slideLines.length > 0 ? slideLines : notesLines;
+      const isPureBannerSlide =
+        primaryLines.length > 0 &&
+        primaryLines.every((l) => Boolean(detectSectionDirective(l)));
+      if (isPureBannerSlide && (slideLines.length === 0 || notesLines.length === 0)) {
+        for (const l of primaryLines) {
+          const dir = detectSectionDirective(l);
+          if (dir?.questionType) activeType = dir.questionType;
+          if (dir?.essaySubtype) activeEssaySubtype = dir.essaySubtype;
+          else if (dir?.questionType && dir.questionType !== "ESSAY") {
+            activeEssaySubtype = undefined;
+          }
+        }
+        continue;
+      }
+
       const slideParsed = parseQuestionTextLines(primaryLines, {
         allowImplicitSingleQuestion: true,
         sourceLabelOverride: slideLabel,
+        defaultQuestionType: activeType,
+        defaultEssaySubtype: activeEssaySubtype,
       });
 
-      const baseQ = slideParsed.questions[0];
-      if (!baseQ) {
-        questions.push(
-          validateParsedQuestion({
-            index: i + 1,
-            sourceLabel: slideLabel,
-            content: primaryLines.join("\n"),
-            choices: [],
-            correctOption: null,
-            explanation: "",
-          })
-        );
+      activeType = slideParsed.lastQuestionType;
+      activeEssaySubtype = slideParsed.lastEssaySubtype;
+
+      // Nếu một slide chứa nhiều câu hỏi (hoặc nhiều phần)
+      if (slideParsed.questions.length > 1) {
+        for (const sq of slideParsed.questions) {
+          questions.push({
+            ...sq,
+            index: questions.length + 1,
+          });
+        }
         continue;
+      }
+
+      let baseQ = slideParsed.questions[0];
+      if (!baseQ) {
+        continue;
+      }
+
+      // Hỗ trợ Matching hoặc Tự luận đặt đáp án trong Speaker Notes khi trên slide chưa có
+      if (
+        slideLines.length > 0 &&
+        notesLines.length > 0 &&
+        (baseQ.questionType === "MATCHING" || baseQ.questionType === "ESSAY")
+      ) {
+        const combinedParsed = parseQuestionTextLines([...slideLines, ...notesLines], {
+          allowImplicitSingleQuestion: true,
+          sourceLabelOverride: slideLabel,
+          defaultQuestionType: baseQ.questionType,
+          defaultEssaySubtype: baseQ.essaySubtype || undefined,
+        });
+        if (combinedParsed.questions[0]) {
+          baseQ = {
+            ...combinedParsed.questions[0],
+            index: questions.length + 1,
+          };
+          questions.push(baseQ);
+          continue;
+        }
       }
 
       let correctOption = baseQ.correctOption;
       let explanation = baseQ.explanation;
+      let essaySampleAnswer = baseQ.essaySampleAnswer;
+      let essayAcceptableAnswers = baseQ.essayAcceptableAnswers;
       const extraErrors: string[] = [];
 
       if (slideLines.length > 0 && notesLines.length > 0) {
@@ -308,10 +360,28 @@ export async function parsePptxBuffer(buffer: Buffer): Promise<ParseResult> {
         const notesExpLines: string[] = [];
 
         for (const nLine of notesLines) {
+          if (baseQ.questionType === "ESSAY") {
+            const accM = nLine.match(ACCEPTABLE_ANSWERS_LINE_RE);
+            if (accM) {
+              readingExp = false;
+              if (!essayAcceptableAnswers?.length && accM[1]?.trim()) {
+                essayAcceptableAnswers = accM[1]
+                  .split(/\s*[|;]\s*/)
+                  .map((x) => x.trim())
+                  .filter(Boolean);
+              }
+              continue;
+            }
+          }
+
           const ansM = nLine.match(ANSWER_LINE_RE);
           if (ansM) {
             readingExp = false;
-            if (!correctOption) {
+            if (baseQ.questionType === "ESSAY") {
+              if (!essaySampleAnswer && ansM[1]?.trim()) {
+                essaySampleAnswer = ansM[1].trim();
+              }
+            } else if (!correctOption) {
               const parsedAns = normalizeCorrectOption(ansM[1] || "");
               if (parsedAns.label) {
                 correctOption = parsedAns.label;
@@ -340,8 +410,14 @@ export async function parsePptxBuffer(buffer: Buffer): Promise<ParseResult> {
       }
 
       const validated = validateParsedQuestion({
-        index: i + 1,
+        index: questions.length + 1,
         sourceLabel: slideLabel,
+        questionType: baseQ.questionType,
+        essaySubtype: baseQ.essaySubtype,
+        essayPromptHint: baseQ.essayPromptHint,
+        essaySampleAnswer,
+        essayAcceptableAnswers,
+        matchingPairs: baseQ.matchingPairs,
         content: baseQ.content,
         choices: baseQ.choices,
         correctOption,
@@ -350,6 +426,8 @@ export async function parsePptxBuffer(buffer: Buffer): Promise<ParseResult> {
 
       if (extraErrors.length > 0) {
         validated.errors = [...extraErrors, ...validated.errors];
+      } else if (baseQ.questionType === "MATCHING" && baseQ.errors.length > 0) {
+        validated.errors = baseQ.errors;
       }
       questions.push(validated);
     }

@@ -287,6 +287,18 @@ export default async function TeacherAttemptDetailPage({
                 ans?.matchingAnswers,
                 pairs
               );
+              const matchSec = breakdown.sectionBreakdown.find(
+                (s) => s.type === "MATCHING"
+              );
+              const matchQsCount = full.exam.questions.filter(
+                (x) => x.questionType === "MATCHING"
+              ).length;
+              const matchMaxPts =
+                matchSec && matchQsCount > 0
+                  ? Math.round((matchSec.maxPoints / matchQsCount) * 100) / 100
+                  : 0;
+              const matchEarnedPts =
+                Math.round(matchRes.ratio * matchMaxPts * 100) / 100;
               const isAllCorrect =
                 matchRes.totalPairs > 0 &&
                 matchRes.matchedPairs === matchRes.totalPairs;
@@ -302,9 +314,16 @@ export default async function TeacherAttemptDetailPage({
                     <span className="text-sm font-bold text-slate-900">
                       Câu {q.orderIndex} (Matching): {q.content}
                     </span>
-                    <span className="rounded-full bg-amber-100 px-3 py-0.5 text-xs font-bold text-amber-900">
-                      Đúng {matchRes.matchedPairs}/{matchRes.totalPairs} cặp
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-amber-100 px-3 py-0.5 text-xs font-bold text-amber-900">
+                        {`Đúng ${matchRes.matchedPairs}/${matchRes.totalPairs} cặp`}
+                      </span>
+                      {matchMaxPts > 0 && (
+                        <span className="rounded-full bg-blue-100 px-3 py-0.5 text-xs font-bold text-blue-900">
+                          {`Điểm: ${matchEarnedPts}/${matchMaxPts}đ`}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="space-y-2 text-xs">

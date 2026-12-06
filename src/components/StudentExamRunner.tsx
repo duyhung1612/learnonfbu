@@ -145,6 +145,9 @@ export function StudentExamRunner({
     getServerOnlineSnapshot
   );
   const [saveError, setSaveError] = useState("");
+  const [matchingDupError, setMatchingDupError] = useState<
+    Record<string, string>
+  >({});
   const [savingQuestionId, setSavingQuestionId] = useState<string | null>(null);
 
   const [remainingSeconds, setRemainingSeconds] = useState<number>(() =>
@@ -247,6 +250,15 @@ export function StudentExamRunner({
   const submitExam = useCallback(
     async (isAuto: boolean) => {
       if (submitting) return;
+      const missingMatching = questions.some((q) => {
+        if (q.questionType !== "MATCHING") return false;
+        const mMap = q.matchingAnswers || {};
+        return (q.matchingLeftItems || []).some((item) => !mMap[item.id]?.trim());
+      });
+      if (!isAuto && missingMatching) {
+        setConfirmOpen(true);
+        return;
+      }
       flushQuestionTiming();
       setSubmitting(true);
       setSaveError("");
@@ -462,6 +474,16 @@ export function StudentExamRunner({
     }, 650);
   }
 
+  function handleEssayBlur(questionId: string, nextValue: string) {
+    if (essayTimersRef.current[questionId]) {
+      window.clearTimeout(essayTimersRef.current[questionId]);
+      delete essayTimersRef.current[questionId];
+    }
+    void persistAnswerPayload(questionId, {
+      textAnswer: nextValue,
+    });
+  }
+
   async function handleMatchingChange(
     questionId: string,
     leftId: string,
@@ -469,10 +491,43 @@ export function StudentExamRunner({
   ) {
     const targetQ = questions.find((q) => q.id === questionId);
     if (!targetQ) return;
-    const nextMap = {
-      ...(targetQ.matchingAnswers || {}),
-      [leftId]: pickedRight,
-    };
+    const currentMap = targetQ.matchingAnswers || {};
+
+    if (pickedRight.trim()) {
+      const rightOpts = targetQ.matchingRightOptions || [];
+      const pickedIdx = rightOpts.findIndex((o) => o === pickedRight);
+      const pickedLetter =
+        pickedIdx >= 0 ? String.fromCharCode(65 + pickedIdx) : pickedRight;
+      const leftItems = targetQ.matchingLeftItems || [];
+      const conflictingIdx = leftItems.findIndex(
+        (item) =>
+          item.id !== leftId &&
+          (currentMap[item.id] || "").trim().toLowerCase() ===
+            pickedRight.trim().toLowerCase()
+      );
+      if (conflictingIdx >= 0) {
+        const msg = `Chữ ${pickedLetter} đã được chọn cho từ số ${conflictingIdx + 1}. Mỗi chữ cái chỉ được dùng một lần — không thể lưu đáp án trùng.`;
+        setMatchingDupError((prev) => ({ ...prev, [questionId]: msg }));
+        setSaveError(msg);
+        return;
+      }
+    }
+
+    setMatchingDupError((prev) => {
+      if (!prev[questionId]) return prev;
+      const copy = { ...prev };
+      delete copy[questionId];
+      return copy;
+    });
+    setSaveError("");
+
+    const nextMap = { ...currentMap };
+    if (pickedRight.trim()) {
+      nextMap[leftId] = pickedRight;
+    } else {
+      delete nextMap[leftId];
+    }
+
     setQuestions((prev) =>
       prev.map((q) =>
         q.id === questionId ? { ...q, matchingAnswers: nextMap } : q
@@ -483,6 +538,18 @@ export function StudentExamRunner({
 
   const answeredCount = questions.filter(isQuestionAnswered).length;
   const unansweredCount = questions.length - answeredCount;
+  const incompleteMatchingDetails = questions
+    .map((q, idx) => ({ q, idx }))
+    .filter(({ q }) => q.questionType === "MATCHING")
+    .map(({ q, idx }) => {
+      const mMap = q.matchingAnswers || {};
+      const missingNums = (q.matchingLeftItems || [])
+        .map((item, lIdx) => (!mMap[item.id]?.trim() ? lIdx + 1 : null))
+        .filter((n): n is number => n !== null);
+      return { q, idx, missingNums };
+    })
+    .filter((item) => item.missingNums.length > 0);
+  const hasIncompleteMatching = incompleteMatchingDetails.length > 0;
   const isPractice = initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE";
   const isOneByOne = initialAttempt.exam.displayMode === "ONE_BY_ONE";
   const visibleQuestions = isOneByOne
@@ -495,6 +562,136 @@ export function StudentExamRunner({
   const sectionMetaMap = new Map(
     (initialAttempt.sections || []).map((s) => [s.type, s])
   );
+
+  function renderMatchingBlock(q: RunnerQuestion) {
+    const leftItems = q.matchingLeftItems || [];
+    const rightOpts = q.matchingRightOptions || [];
+    const ansMap = q.matchingAnswers || {};
+    const lastLetter =
+      rightOpts.length > 0 ? String.fromCharCode(64 + rightOpts.length) : "A";
+    const dupMsg = matchingDupError[q.id];
+
+    const usedByRightNorm = new Map<string, number>();
+    leftItems.forEach((li, lIdx) => {
+      const val = (ansMap[li.id] || "").trim().toLowerCase();
+      if (val) usedByRightNorm.set(val, lIdx + 1);
+    });
+
+    return (
+      <div className="mt-4 space-y-3">
+        {dupMsg && (
+          <div className="flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 p-3 text-xs font-semibold text-red-800">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
+            <span>{dupMsg}</span>
+          </div>
+        )}
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          {/* Cột trái: danh sách từ 1..N + dropdown chọn chữ A..Z */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2 text-xs font-bold text-slate-700">
+              <span>Cột trái — Từ (1–{leftItems.length})</span>
+              <span className="text-[11px] font-medium text-slate-500">
+                Chọn chữ A–{lastLetter} (không trùng)
+              </span>
+            </div>
+
+            {leftItems.map((leftItem, idx) => {
+              const selectedRight = ansMap[leftItem.id] || "";
+              const selectedLetterIdx = selectedRight
+                ? rightOpts.findIndex((o) => o === selectedRight)
+                : -1;
+              const selectedLetter =
+                selectedLetterIdx >= 0
+                  ? String.fromCharCode(65 + selectedLetterIdx)
+                  : "";
+
+              return (
+                <div
+                  key={leftItem.id}
+                  className="flex items-center justify-between gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2"
+                >
+                  <div className="flex items-start gap-2 min-w-0 text-sm font-medium text-slate-900">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xs font-bold text-amber-900">
+                      {idx + 1}
+                    </span>
+                    <span className="pt-0.5 break-words">{leftItem.left}</span>
+                  </div>
+
+                  <select
+                    aria-label={`Chọn định nghĩa cho từ ${idx + 1}: ${leftItem.left}`}
+                    value={selectedRight}
+                    onChange={(e) =>
+                      void handleMatchingChange(q.id, leftItem.id, e.target.value)
+                    }
+                    className={`w-28 shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-bold outline-none focus:border-blue-600 ${
+                      selectedLetter
+                        ? "border-amber-400 bg-amber-50 text-amber-950"
+                        : "border-slate-300 bg-white text-slate-700"
+                    }`}
+                  >
+                    <option value="">-- Chọn --</option>
+                    {rightOpts.map((optText, oIdx) => {
+                      const letter = String.fromCharCode(65 + oIdx);
+                      const ownerNum = usedByRightNorm.get(
+                        optText.trim().toLowerCase()
+                      );
+                      const usedByOther =
+                        ownerNum !== undefined && ownerNum !== idx + 1;
+                      return (
+                        <option key={`${optText}-${oIdx}`} value={optText}>
+                          {usedByOther ? `${letter} (từ #${ownerNum})` : letter}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Cột phải: danh sách định nghĩa A..Z đã xáo trộn ngẫu nhiên */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2 text-xs font-bold text-slate-700">
+              <span>Cột phải — Định nghĩa (A–{lastLetter})</span>
+              <span className="text-[11px] font-medium text-slate-500">
+                Thứ tự đã xáo trộn
+              </span>
+            </div>
+
+            {rightOpts.map((optText, oIdx) => {
+              const letter = String.fromCharCode(65 + oIdx);
+              const matchedNum = usedByRightNorm.get(
+                optText.trim().toLowerCase()
+              );
+              return (
+                <div
+                  key={`def-${letter}-${oIdx}`}
+                  className={`flex items-start justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition-colors ${
+                    matchedNum
+                      ? "border-amber-300 bg-amber-50/70 text-slate-900"
+                      : "border-slate-200 bg-white text-slate-800"
+                  }`}
+                >
+                  <div className="flex items-start gap-2 leading-relaxed">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-bold text-white">
+                      {letter}
+                    </span>
+                    <span className="pt-0.5">{optText}</span>
+                  </div>
+                  {matchedNum && (
+                    <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                      Từ #{matchedNum}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   function renderQuestionCard(q: RunnerQuestion) {
     const lockedInPractice =
@@ -574,15 +771,7 @@ export function StudentExamRunner({
                 rows={3}
                 value={q.textAnswer || ""}
                 onChange={(e) => handleEssayChange(q.id, e.target.value)}
-                onBlur={(e) => {
-                  if (essayTimersRef.current[q.id]) {
-                    window.clearTimeout(essayTimersRef.current[q.id]);
-                    delete essayTimersRef.current[q.id];
-                  }
-                  void persistAnswerPayload(q.id, {
-                    textAnswer: e.target.value,
-                  });
-                }}
+                onBlur={(e) => handleEssayBlur(q.id, e.target.value)}
                 placeholder={
                   q.essaySubtype === "VI_TO_EN"
                     ? "Nhập câu tiếng Anh hoàn chỉnh..."
@@ -599,53 +788,8 @@ export function StudentExamRunner({
           </div>
         )}
 
-        {/* Phần Matching */}
-        {q.questionType === "MATCHING" && (
-          <div className="mt-4 space-y-2.5">
-            {(q.matchingLeftItems || []).map((leftItem, idx) => {
-              const selectedRight =
-                (q.matchingAnswers || {})[leftItem.id] || "";
-              return (
-                <div
-                  key={leftItem.id}
-                  className="grid gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-[1fr_auto_1fr] sm:items-center"
-                >
-                  <div className="flex items-start gap-2 text-sm font-medium text-slate-900">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xs font-bold text-amber-900">
-                      {idx + 1}
-                    </span>
-                    <span className="pt-0.5">{leftItem.left}</span>
-                  </div>
-                  <span className="hidden text-xs font-bold text-slate-400 sm:inline">
-                    ↔
-                  </span>
-                  <select
-                    value={selectedRight}
-                    onChange={(e) =>
-                      void handleMatchingChange(
-                        q.id,
-                        leftItem.id,
-                        e.target.value
-                      )
-                    }
-                    className={`w-full rounded-lg border px-3 py-2 text-xs font-semibold outline-none focus:border-blue-600 ${
-                      selectedRight
-                        ? "border-amber-400 bg-amber-50 text-amber-950"
-                        : "border-slate-300 bg-white text-slate-700"
-                    }`}
-                  >
-                    <option value="">-- Chọn đáp án nối phù hợp --</option>
-                    {(q.matchingRightOptions || []).map((optText, oIdx) => (
-                      <option key={`${optText}-${oIdx}`} value={optText}>
-                        {String.fromCharCode(65 + oIdx)}. {optText}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        {/* Phần Matching: 2 cột tách biệt — cột trái từ đánh số + dropdown chọn A..Z, cột phải định nghĩa A..Z đã xáo trộn */}
+        {q.questionType === "MATCHING" && renderMatchingBlock(q)}
 
         {/* Phần Trắc nghiệm & Phần Nghe (chọn A/B/C/D) */}
         {(q.questionType === "MULTIPLE_CHOICE" ||
@@ -996,43 +1140,89 @@ export function StudentExamRunner({
               className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
             >
               <h2 className="text-lg font-bold text-slate-900">
-                Xác nhận nộp bài?
+                {hasIncompleteMatching
+                  ? "Chưa thể nộp bài — Phần Matching chưa hoàn thành"
+                  : "Xác nhận nộp bài?"}
               </h2>
-              <p className="mt-2 text-sm text-slate-600">
-                Bạn đã làm{" "}
-                <strong>
-                  {answeredCount}/{questions.length}
-                </strong>{" "}
-                câu.
-                {unansweredCount > 0 && (
-                  <span className="block mt-1 font-semibold text-amber-700">
-                    Còn {unansweredCount} câu chưa hoàn thành.
-                  </span>
-                )}
-              </p>
+              {hasIncompleteMatching ? (
+                <div className="mt-3 space-y-2 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-900">
+                  <div className="font-bold">
+                    Bạn bắt buộc phải chọn đủ tất cả các từ ở phần Matching trước khi nộp bài:
+                  </div>
+                  {incompleteMatchingDetails.map((d) => (
+                    <div key={d.q.id}>
+                      • Câu {d.q.displayNumber} (Matching): còn thiếu{" "}
+                      <strong>{d.missingNums.length}</strong> từ (số{" "}
+                      <strong>{d.missingNums.join(", ")}</strong>) chưa chọn.
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-2 text-sm text-slate-600">
+                  Bạn đã làm{" "}
+                  <strong>
+                    {answeredCount}/{questions.length}
+                  </strong>{" "}
+                  câu.
+                  {unansweredCount > 0 && (
+                    <span className="block mt-1 font-semibold text-amber-700">
+                      Còn {unansweredCount} câu chưa hoàn thành.
+                    </span>
+                  )}
+                </p>
+              )}
               <div className="mt-5 flex justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setConfirmOpen(false)}
-                  className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100"
-                >
-                  Làm tiếp
-                </button>
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => {
-                    setConfirmOpen(false);
-                    autoSubmittedRef.current = true;
-                    void submitExam(false);
-                  }}
-                  className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-2 text-sm font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
-                >
-                  {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                  <span>
-                    {submitting ? "Đang chấm bài..." : "Xác nhận nộp"}
-                  </span>
-                </button>
+                {hasIncompleteMatching ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmOpen(false);
+                      const firstMissing = incompleteMatchingDetails[0];
+                      if (firstMissing) {
+                        if (isOneByOne) {
+                          setCurrentIdx(firstMissing.idx);
+                        } else {
+                          document
+                            .getElementById(
+                              `exam-q-${firstMissing.q.displayNumber}`
+                            )
+                            ?.scrollIntoView({
+                              behavior: "smooth",
+                              block: "center",
+                            });
+                        }
+                      }
+                    }}
+                    className="rounded-xl bg-amber-600 px-5 py-2 text-sm font-semibold text-white transition-all hover:bg-amber-700"
+                  >
+                    Quay lại chọn đủ Matching
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmOpen(false)}
+                      className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100"
+                    >
+                      Làm tiếp
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => {
+                        setConfirmOpen(false);
+                        autoSubmittedRef.current = true;
+                        void submitExam(false);
+                      }}
+                      className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-2 text-sm font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
+                    >
+                      {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                      <span>
+                        {submitting ? "Đang chấm bài..." : "Xác nhận nộp"}
+                      </span>
+                    </button>
+                  </>
+                )}
               </div>
             </motion.div>
           </motion.div>

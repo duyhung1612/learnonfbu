@@ -159,7 +159,10 @@ export default async function StudentResultPage({
                   durationFormatted={formatDuration(full.durationSeconds)}
                 />
 
-                {breakdown.sectionBreakdown.length > 1 && (
+                {(breakdown.sectionBreakdown.length > 1 ||
+                  breakdown.sectionBreakdown.some(
+                    (s) => s.type !== "MULTIPLE_CHOICE"
+                  )) && (
                   <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     {breakdown.sectionBreakdown.map((sec) => (
                       <div
@@ -304,6 +307,18 @@ export default async function StudentResultPage({
                     ans?.matchingAnswers,
                     pairs
                   );
+                  const matchSec = breakdown.sectionBreakdown.find(
+                    (s) => s.type === "MATCHING"
+                  );
+                  const matchQsCount = orderedQuestions.filter(
+                    (x) => x.questionType === "MATCHING"
+                  ).length;
+                  const matchMaxPts =
+                    matchSec && matchQsCount > 0
+                      ? Math.round((matchSec.maxPoints / matchQsCount) * 100) / 100
+                      : 0;
+                  const matchEarnedPts =
+                    Math.round(matchRes.ratio * matchMaxPts * 100) / 100;
                   const isOk =
                     matchRes.totalPairs > 0 &&
                     matchRes.matchedPairs === matchRes.totalPairs;
@@ -321,9 +336,16 @@ export default async function StudentResultPage({
                         <span className="text-sm font-bold text-slate-900">
                           Câu {idx + 1} (Matching): {q.content}
                         </span>
-                        <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
-                          Đúng {matchRes.matchedPairs}/{matchRes.totalPairs} cặp
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
+                            {`Đúng ${matchRes.matchedPairs}/${matchRes.totalPairs} cặp`}
+                          </span>
+                          {matchMaxPts > 0 && (
+                            <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-900">
+                              {`Điểm: ${matchEarnedPts}/${matchMaxPts}đ`}
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       <div className="space-y-2 text-xs">
@@ -335,7 +357,7 @@ export default async function StudentResultPage({
                           return (
                             <div
                               key={p.id}
-                              className={`grid gap-2 rounded-xl border p-2.5 sm:grid-cols-3 ${
+                              className={`grid gap-2 rounded-xl border p-2.5 sm:grid-cols-[1.2fr_1.4fr_1.4fr_auto] sm:items-center ${
                                 ok
                                   ? "border-emerald-300 bg-emerald-50 text-emerald-950"
                                   : "border-red-200 bg-red-50 text-red-950"
@@ -345,10 +367,13 @@ export default async function StudentResultPage({
                                 {pIdx + 1}. {p.left}
                               </div>
                               <div>
-                                Bạn chọn: <strong>{picked || "—"}</strong>
+                                Bạn chọn: <strong>{picked || "(Chưa chọn)"}</strong>
                               </div>
                               <div>
                                 Đáp án đúng: <strong>{p.right}</strong>
+                              </div>
+                              <div className="text-right font-bold">
+                                {ok ? "✓ Đúng" : "✗ Sai"}
                               </div>
                             </div>
                           );

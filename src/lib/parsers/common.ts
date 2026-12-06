@@ -25,44 +25,56 @@ export const EXPLANATION_LINE_RE =
   /^(?:giải\s*thích|giai\s*thich|explanation|explain|lời\s*giải)\s*[:.\-–]?\s*(.*)$/i;
 
 const CHOICE_START_RE = /^([A-D])\s*[.)]\s+(.*)$/i;
+const MATCH_TERM_LINE_RE = /^(\d+)\s*[.)]\s+(.+)$/;
+const MATCH_DEF_LINE_RE = /^([A-Z])\s*[.)]\s+(.+)$/;
+const MATCH_INLINE_WITH_LETTER_RE =
+  /^(\d+)\s*[.)]\s+(.+?)\s+(?:<->|<=>|=>|->|→|↔|\||::|\t|—|–|-|\s{2,})\s*([A-Z])\s*[.)]\s+(.+)$/;
+const MATCH_INLINE_COL_RE =
+  /^(\d+)\s*[.)]\s+(.+?)(?:\t|\s{3,})([A-Z])\s*[.)]\s+(.+)$/;
 
 const MATCH_PAIR_PREFIX_RE =
-  /^(?:\d+|[A-Ha-h])\s*[.)]\s*(.+?)\s*(?:<->|<=>|=>|->|→|↔|\||::|\t|–|—|\s-\s|\s{2,})\s*(.+)$/;
+  /^(?:\d+|[A-Ha-h])\s*[.)]\s*(.+?)\s*(?:<->|<=>|=>|->|→|↔|\||::|\t|\s—\s|\s–\s|\s-\s|\s{2,})\s*(.+)$/;
 const MATCH_PAIR_PLAIN_RE =
-  /^(.+?)\s*(?:<->|<=>|=>|->|→|↔|\||::|\t|\s-\s|\s{2,})\s*(.+)$/;
+  /^(.+?)\s*(?:<->|<=>|=>|->|→|↔|\||::|\t|\s—\s|\s–\s|\s-\s|\s{2,})\s*(.+)$/;
 
 function detectSectionDirective(line: string): {
   questionType?: QuestionKind;
   essaySubtype?: EssaySubtypeKind;
+  isTopBanner?: boolean;
 } | null {
   const clean = line.trim();
   const isSectionBanner =
-    /^\[?(?:phần|phan|part|mục|muc|section)\b/i.test(clean) ||
-    /^\[(?:trắc\s*nghiệm|tự\s*luận|nghe|listening|matching|nối\s*cặp|english|vietnamese).*\]$/i.test(
+    /^\[?(?:phần|phan|part|mục|muc|section)(?:\s+(?:[IVX\d]+|\w+))?\b/i.test(
+      clean
+    ) ||
+    /^(?:[IVX]+|\d+)\s*[.)\-–:]\s*(?:trắc\s*nghiệm|trac\s*nghiem|multiple\s*choice|tự\s*luận|tu\s*luan|essay|writing|nghe|listening|matching|nối\s*(?:từ|cặp)|noi\s*(?:tu|cap)|ghép\s*nối)/i.test(
+      clean
+    ) ||
+    /^\[(?:trắc\s*nghiệm|tự\s*luận|nghe|listening|matching|nối\s*(?:từ|cặp)|english|vietnamese).*\]$/i.test(
       clean
     );
 
   if (isSectionBanner) {
     if (/(?:nghe|listening)/i.test(clean)) {
-      return { questionType: "LISTENING" };
+      return { questionType: "LISTENING", isTopBanner: true };
     }
-    if (/(?:matching|nối\s*cặp|noi\s*cap|ghép\s*nối)/i.test(clean)) {
-      return { questionType: "MATCHING" };
+    if (/(?:matching|nối\s*(?:từ|cặp)|noi\s*(?:tu|cap)|ghép\s*nối)/i.test(clean)) {
+      return { questionType: "MATCHING", isTopBanner: true };
     }
     if (/(?:tự\s*luận|tu\s*luan|essay|writing|dịch|viết\s*lại)/i.test(clean)) {
       if (/(?:english|anh)\s*(?:->|→|-|sang)\s*(?:vietnamese|việt|viet)/i.test(clean)) {
-        return { questionType: "ESSAY", essaySubtype: "EN_TO_VI" };
+        return { questionType: "ESSAY", essaySubtype: "EN_TO_VI", isTopBanner: true };
       }
       if (/(?:vietnamese|việt|viet)\s*(?:->|→|-|sang)\s*(?:english|anh)/i.test(clean)) {
-        return { questionType: "ESSAY", essaySubtype: "VI_TO_EN" };
+        return { questionType: "ESSAY", essaySubtype: "VI_TO_EN", isTopBanner: true };
       }
       if (/(?:viết\s*lại\s*câu|sentence\s*rewrite)/i.test(clean)) {
-        return { questionType: "ESSAY", essaySubtype: "SENTENCE_REWRITE" };
+        return { questionType: "ESSAY", essaySubtype: "SENTENCE_REWRITE", isTopBanner: true };
       }
-      return { questionType: "ESSAY" };
+      return { questionType: "ESSAY", isTopBanner: true };
     }
     if (/(?:trắc\s*nghiệm|trac\s*nghiem|multiple\s*choice)/i.test(clean)) {
-      return { questionType: "MULTIPLE_CHOICE" };
+      return { questionType: "MULTIPLE_CHOICE", isTopBanner: true };
     }
   }
 
@@ -79,6 +91,8 @@ function detectSectionDirective(line: string): {
 
   return null;
 }
+
+export { detectSectionDirective };
 
 function stripInlineQuestionTags(rawText: string): {
   cleaned: string;
@@ -184,6 +198,14 @@ export function normalizeCorrectOption(raw: string): {
 
 function tryParseMatchingLine(line: string, idx: number): MatchingPairItem | null {
   const cleaned = line.replace(/^[-•*]\s*/, "").trim();
+  const mWithLetter = cleaned.match(MATCH_INLINE_WITH_LETTER_RE);
+  if (mWithLetter) {
+    return {
+      id: `p${idx + 1}`,
+      left: mWithLetter[2].trim(),
+      right: mWithLetter[4].trim(),
+    };
+  }
   const m1 = cleaned.match(MATCH_PAIR_PREFIX_RE);
   if (m1) {
     return {
@@ -203,14 +225,244 @@ function tryParseMatchingLine(line: string, idx: number): MatchingPairItem | nul
   return null;
 }
 
+function extractMatchingKeyPairs(rawText: string): Map<number, string> {
+  const map = new Map<number, string>();
+  const re = /(\d+)\s*(?:–|—|-|:|=>|->|→|\.)\s*([A-Za-z])\b/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(rawText)) !== null) {
+    map.set(Number(m[1]), m[2].toUpperCase());
+  }
+  return map;
+}
+
+function parseMatchingBodyLines(
+  bodyLines: string[],
+  sourceLabel: string,
+  initialStemLines: string[]
+): {
+  stem: string;
+  pairs: MatchingPairItem[];
+  explanation: string;
+  errors: string[];
+} {
+  const stemLines = [...initialStemLines];
+  const explanationLines: string[] = [];
+  const answerRawChunks: string[] = [];
+
+  const numberedTerms: Array<{ num: number; text: string }> = [];
+  const letteredDefs = new Map<string, string>();
+  const letteredDefOrder: string[] = [];
+  const inlineLetterPairs: Array<{ num: number; left: string; letter: string; right: string }> = [];
+  const inlinePlainPairs: MatchingPairItem[] = [];
+
+  let mode: "STEM" | "LEFT" | "RIGHT" | "ANSWER" | "EXPLANATION" = "STEM";
+  let lastDefLetter: string | null = null;
+
+  for (const rawLine of bodyLines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    const expM = line.match(EXPLANATION_LINE_RE);
+    if (expM) {
+      mode = "EXPLANATION";
+      if (expM[1]?.trim()) explanationLines.push(expM[1].trim());
+      continue;
+    }
+
+    const ansM = line.match(ANSWER_LINE_RE);
+    if (ansM) {
+      mode = "ANSWER";
+      if (ansM[1]?.trim()) answerRawChunks.push(ansM[1].trim());
+      continue;
+    }
+
+    if (mode === "ANSWER") {
+      if (/\d+\s*(?:–|—|-|:|=>|->|→)\s*[A-Za-z]/.test(line)) {
+        answerRawChunks.push(line);
+        continue;
+      }
+    }
+
+    if (mode === "EXPLANATION") {
+      explanationLines.push(line);
+      continue;
+    }
+
+    // Dạng bảng 2 cột từ Word/PowerPoint: "1. term   A. definition" hoặc inline "1. term — G. definition"
+    const colM = line.match(MATCH_INLINE_COL_RE) || line.match(MATCH_INLINE_WITH_LETTER_RE);
+    if (colM) {
+      mode = "LEFT";
+      const num = Number(colM[1]);
+      const left = colM[2].trim();
+      const letter = colM[3].toUpperCase();
+      const right = colM[4].trim();
+      numberedTerms.push({ num, text: left });
+      if (!letteredDefs.has(letter)) {
+        letteredDefs.set(letter, right);
+        letteredDefOrder.push(letter);
+      }
+      inlineLetterPairs.push({ num, left, letter, right });
+      lastDefLetter = null;
+      continue;
+    }
+
+    // Dạng tách cột/danh sách: "1. milestone" ... rồi "A. officially say..."
+    const defM = line.match(MATCH_DEF_LINE_RE);
+    if (defM) {
+      const letter = defM[1].toUpperCase();
+      const text = defM[2].trim();
+      // Tránh nhận nhầm dòng tiếng Anh thường nếu chưa có term và chữ đứng sau không giống list định nghĩa
+      if (numberedTerms.length > 0 || letter === "A" || letteredDefs.size > 0) {
+        mode = "RIGHT";
+        letteredDefs.set(letter, text);
+        if (!letteredDefOrder.includes(letter)) letteredDefOrder.push(letter);
+        lastDefLetter = letter;
+        continue;
+      }
+    }
+
+    const plainInline = tryParseMatchingLine(line, inlinePlainPairs.length);
+    if (plainInline && MATCH_TERM_LINE_RE.test(line.replace(/^[-•*]\s*/, ""))) {
+      mode = "LEFT";
+      inlinePlainPairs.push(plainInline);
+      lastDefLetter = null;
+      continue;
+    }
+
+    const termM = line.match(MATCH_TERM_LINE_RE);
+    if (termM) {
+      mode = "LEFT";
+      numberedTerms.push({ num: Number(termM[1]), text: termM[2].trim() });
+      lastDefLetter = null;
+      continue;
+    }
+
+    if (plainInline && numberedTerms.length === 0 && letteredDefs.size === 0) {
+      mode = "LEFT";
+      inlinePlainPairs.push(plainInline);
+      lastDefLetter = null;
+      continue;
+    }
+
+    // Dòng xuống hàng thuộc nội dung term / definition đang mở (hay gặp khi extract PDF)
+    if (mode === "RIGHT" && lastDefLetter && letteredDefs.has(lastDefLetter)) {
+      letteredDefs.set(
+        lastDefLetter,
+        `${letteredDefs.get(lastDefLetter)} ${line}`.trim()
+      );
+    } else if (mode === "LEFT" && numberedTerms.length > 0) {
+      const lastTerm = numberedTerms[numberedTerms.length - 1];
+      lastTerm.text = `${lastTerm.text} ${line}`.trim();
+    } else {
+      stemLines.push(line);
+    }
+  }
+
+  const errors: string[] = [];
+  const keyMap = extractMatchingKeyPairs(answerRawChunks.join("; "));
+  let resolvedPairs: MatchingPairItem[] = [];
+
+  if (
+    numberedTerms.length > 0 &&
+    (letteredDefs.size > 0 || keyMap.size > 0)
+  ) {
+    if (letteredDefs.size > 0 && numberedTerms.length !== letteredDefs.size) {
+      errors.push(
+        `${sourceLabel}: Số từ cột trái (${numberedTerms.length}) không khớp số định nghĩa cột phải (${letteredDefs.size}).`
+      );
+    }
+
+    if (keyMap.size === 0) {
+      // Nếu là dạng inline có chữ ("1. milestone — G. ...") mà không có dòng "Đáp án:", nối thẳng từng dòng
+      if (
+        inlineLetterPairs.length === numberedTerms.length &&
+        inlineLetterPairs.length > 0
+      ) {
+        resolvedPairs = inlineLetterPairs.map((p, i) => ({
+          id: `p${i + 1}`,
+          left: p.left,
+          right: p.right,
+        }));
+      } else {
+        errors.push(
+          `${sourceLabel}: Thiếu dòng đáp án Matching (ví dụ: Đáp án: 1–G; 2–C; ...).`
+        );
+      }
+    } else {
+      const usedLetters = new Map<string, number>();
+      resolvedPairs = numberedTerms.map((term, i) => {
+        const mappedLetter = keyMap.get(term.num);
+        if (!mappedLetter) {
+          errors.push(
+            `${sourceLabel}: Thiếu đáp án ghép nối cho từ số ${term.num} ("${term.text}").`
+          );
+          return { id: `p${i + 1}`, left: term.text, right: "" };
+        }
+        const prevTermNum = usedLetters.get(mappedLetter);
+        if (prevTermNum !== undefined) {
+          errors.push(
+            `${sourceLabel}: Chữ cái ${mappedLetter} bị gán trùng cho từ số ${prevTermNum} và số ${term.num}.`
+          );
+        }
+        usedLetters.set(mappedLetter, term.num);
+
+        const defText = letteredDefs.get(mappedLetter);
+        if (!defText) {
+          errors.push(
+            `${sourceLabel}: Đáp án từ số ${term.num} trỏ tới chữ "${mappedLetter}" nhưng không tìm thấy định nghĩa ${mappedLetter}.`
+          );
+          return { id: `p${i + 1}`, left: term.text, right: "" };
+        }
+        return {
+          id: `p${i + 1}`,
+          left: term.text,
+          right: defText,
+        };
+      });
+    }
+  } else if (inlinePlainPairs.length > 0) {
+    resolvedPairs = inlinePlainPairs.map((p, i) => ({
+      id: `p${i + 1}`,
+      left: p.left,
+      right: p.right,
+    }));
+  } else if (numberedTerms.length >= 2) {
+    errors.push(
+      `${sourceLabel}: Phần Matching thiếu danh sách định nghĩa (A, B, C...) hoặc vế phải cho các cặp nối.`
+    );
+  }
+
+  return {
+    stem:
+      stemLines.join("\n").trim() ||
+      (resolvedPairs.length > 0
+        ? "Match each term with the correct definition."
+        : ""),
+    pairs: resolvedPairs,
+    explanation: explanationLines.join("\n").trim(),
+    errors,
+  };
+}
+
 /**
  * Parse mảng dòng văn bản hỗ trợ 4 phần: Trắc nghiệm, Tự luận (EN→VI / VI→EN / Viết lại câu),
- * Nghe (Listening) và Matching (Nối cặp). Hoàn toàn tương thích ngược với đề Trắc nghiệm truyền thống.
+ * Nghe (Listening) và Matching (Nối từ với định nghĩa). Hoàn toàn tương thích ngược với đề Trắc nghiệm truyền thống.
  */
 export function parseQuestionTextLines(
   rawLines: string[],
-  options?: { allowImplicitSingleQuestion?: boolean; sourceLabelOverride?: string }
-): { questions: ParsedQuestion[]; warnings: string[]; fatalError?: string } {
+  options?: {
+    allowImplicitSingleQuestion?: boolean;
+    sourceLabelOverride?: string;
+    defaultQuestionType?: QuestionKind;
+    defaultEssaySubtype?: EssaySubtypeKind;
+  }
+): {
+  questions: ParsedQuestion[];
+  warnings: string[];
+  fatalError?: string;
+  lastQuestionType: QuestionKind;
+  lastEssaySubtype?: EssaySubtypeKind;
+} {
   const lines = rawLines
     .map((l) => l.replace(/\u00a0/g, " ").trim())
     .filter((l) => l.length > 0);
@@ -220,6 +472,8 @@ export function parseQuestionTextLines(
       questions: [],
       warnings: [],
       fatalError: "Tài liệu không có nội dung văn bản để đọc.",
+      lastQuestionType: options?.defaultQuestionType || "MULTIPLE_CHOICE",
+      lastEssaySubtype: options?.defaultEssaySubtype,
     };
   }
 
@@ -229,26 +483,59 @@ export function parseQuestionTextLines(
     questionType: QuestionKind;
     essaySubtype?: EssaySubtypeKind;
     bodyLines: string[];
+    implicitMatching?: boolean;
   };
 
   const blocks: RawBlock[] = [];
   let current: RawBlock | null = null;
-  let activeType: QuestionKind = "MULTIPLE_CHOICE";
-  let activeEssaySubtype: EssaySubtypeKind | undefined;
+  let activeType: QuestionKind =
+    options?.defaultQuestionType || "MULTIPLE_CHOICE";
+  let activeEssaySubtype: EssaySubtypeKind | undefined =
+    options?.defaultEssaySubtype;
   const orphanLinesBeforeFirstQuestion: string[] = [];
 
   for (const line of lines) {
     const dir = detectSectionDirective(line);
     if (dir && !QUESTION_HEADER_RE.test(line)) {
+      if (dir.questionType && dir.questionType !== activeType && current) {
+        blocks.push(current);
+        current = null;
+      } else if (dir.isTopBanner && current) {
+        blocks.push(current);
+        current = null;
+      } else if (
+        dir.essaySubtype &&
+        current &&
+        current.questionType === "ESSAY" &&
+        current.bodyLines.length > 0
+      ) {
+        blocks.push(current);
+        current = null;
+      }
+
       if (dir.questionType) activeType = dir.questionType;
       if (dir.essaySubtype) activeEssaySubtype = dir.essaySubtype;
+      else if (dir.questionType && dir.questionType !== "ESSAY") {
+        activeEssaySubtype = undefined;
+      }
       continue;
     }
 
     const qMatch = line.match(QUESTION_HEADER_RE);
     if (qMatch) {
       if (current) {
-        blocks.push(current);
+        // Nếu đang ở chế độ Matching ngầm định mà chưa có term/cặp nối nào trước "Câu X:", gộp phần hướng dẫn ngắn vào câu mới hoặc bỏ block rỗng
+        const hasMatchingContent =
+          current.implicitMatching &&
+          current.bodyLines.some(
+            (b) =>
+              MATCH_TERM_LINE_RE.test(b) ||
+              MATCH_DEF_LINE_RE.test(b) ||
+              Boolean(tryParseMatchingLine(b, 0))
+          );
+        if (!current.implicitMatching || hasMatchingContent) {
+          blocks.push(current);
+        }
       }
       const num = qMatch[1];
       const { cleaned, tagType, tagSubtype } = stripInlineQuestionTags(
@@ -256,7 +543,8 @@ export function parseQuestionTextLines(
       );
       const qType = tagType || activeType;
       const eSubtype =
-        tagSubtype || (qType === "ESSAY" ? activeEssaySubtype || "EN_TO_VI" : undefined);
+        tagSubtype ||
+        (qType === "ESSAY" ? activeEssaySubtype || "EN_TO_VI" : undefined);
 
       current = {
         sourceLabel: options?.sourceLabelOverride || `Câu ${num}`,
@@ -267,6 +555,15 @@ export function parseQuestionTextLines(
       };
     } else if (current) {
       current.bodyLines.push(line);
+    } else if (activeType === "MATCHING") {
+      // Cho phép phần Matching không bắt buộc có "Câu X:" ở đầu
+      current = {
+        sourceLabel: options?.sourceLabelOverride || "Phần Matching",
+        initialContent: "",
+        questionType: "MATCHING",
+        bodyLines: [line],
+        implicitMatching: true,
+      };
     } else {
       orphanLinesBeforeFirstQuestion.push(line);
     }
@@ -277,13 +574,25 @@ export function parseQuestionTextLines(
   }
 
   if (blocks.length === 0 && options?.allowImplicitSingleQuestion) {
-    blocks.push({
-      sourceLabel: options.sourceLabelOverride || "Câu 1",
-      initialContent: lines[0],
-      questionType: activeType,
-      essaySubtype: activeEssaySubtype,
-      bodyLines: lines.slice(1),
-    });
+    const remainingNonBanner = lines.filter(
+      (l) => !detectSectionDirective(l)
+    );
+    if (remainingNonBanner.length > 0) {
+      blocks.push({
+        sourceLabel: options.sourceLabelOverride || "Câu 1",
+        initialContent: remainingNonBanner[0],
+        questionType: activeType,
+        essaySubtype: activeEssaySubtype,
+        bodyLines: remainingNonBanner.slice(1),
+      });
+    } else {
+      return {
+        questions: [],
+        warnings: [],
+        lastQuestionType: activeType,
+        lastEssaySubtype: activeEssaySubtype,
+      };
+    }
   }
 
   if (blocks.length === 0) {
@@ -291,7 +600,9 @@ export function parseQuestionTextLines(
       questions: [],
       warnings: [],
       fatalError:
-        'Không tìm thấy câu hỏi nào đúng mẫu. Mỗi câu cần bắt đầu bằng "Câu 1:", "Câu 2:" hoặc "Question 1:", theo sau là A., B., C., D., "Đáp án đúng: X" (hoặc cấu trúc Tự luận / Matching tương ứng).',
+        'Không tìm thấy câu hỏi nào đúng mẫu. Mỗi câu cần bắt đầu bằng "Câu 1:", "Câu 2:" hoặc "Question 1:", theo sau là A., B., C., D., "Đáp án đúng: X" (hoặc tiêu đề PART/PHẦN Tự luận, Nghe, Matching tương ứng).',
+      lastQuestionType: activeType,
+      lastEssaySubtype: activeEssaySubtype,
     };
   }
 
@@ -310,6 +621,8 @@ export function parseQuestionTextLines(
       questions: [],
       warnings,
       fatalError: `File chứa ${blocks.length} câu hỏi, vượt quá giới hạn tối đa ${MAX_QUESTIONS_PER_FILE} câu mỗi lần upload. Vui lòng chia nhỏ file.`,
+      lastQuestionType: activeType,
+      lastEssaySubtype: activeEssaySubtype,
     };
   }
 
@@ -319,13 +632,34 @@ export function parseQuestionTextLines(
       stemLines.push(block.initialContent);
     }
 
+    if (block.questionType === "MATCHING") {
+      const mRes = parseMatchingBodyLines(
+        block.bodyLines,
+        block.sourceLabel,
+        stemLines
+      );
+      const validated = validateParsedQuestion({
+        index: idx + 1,
+        sourceLabel: block.sourceLabel,
+        questionType: "MATCHING",
+        matchingPairs: mRes.pairs.length > 0 ? mRes.pairs : undefined,
+        content: mRes.stem,
+        choices: [],
+        correctOption: null,
+        explanation: mRes.explanation,
+      });
+      if (mRes.errors.length > 0) {
+        validated.errors = [...mRes.errors, ...validated.errors];
+      }
+      return validated;
+    }
+
     const choices: ParsedChoice[] = [];
     let correctOption: ChoiceLabel | null = null;
     const explanationLines: string[] = [];
     const hintLines: string[] = [];
     const sampleAnswerLines: string[] = [];
     const acceptableAnswers: string[] = [];
-    const matchingPairs: MatchingPairItem[] = [];
     const extraErrors: string[] = [];
 
     let cursorMode:
@@ -334,8 +668,7 @@ export function parseQuestionTextLines(
       | "ANSWER"
       | "EXPLANATION"
       | "HINT"
-      | "ACCEPTABLE"
-      | "MATCHING" = "STEM";
+      | "ACCEPTABLE" = "STEM";
 
     for (const line of block.bodyLines) {
       const expMatch = line.match(EXPLANATION_LINE_RE);
@@ -393,21 +726,6 @@ export function parseQuestionTextLines(
         continue;
       }
 
-      if (block.questionType === "MATCHING") {
-        const pair = tryParseMatchingLine(line, matchingPairs.length);
-        if (pair) {
-          cursorMode = "MATCHING";
-          matchingPairs.push(pair);
-          continue;
-        }
-        if (cursorMode === "EXPLANATION") {
-          explanationLines.push(line);
-        } else if (cursorMode === "STEM") {
-          stemLines.push(line);
-        }
-        continue;
-      }
-
       // MULTIPLE_CHOICE hoặc LISTENING
       const ansMatch = line.match(ANSWER_LINE_RE);
       if (ansMatch) {
@@ -453,8 +771,6 @@ export function parseQuestionTextLines(
       essaySampleAnswer: sampleAnswerLines.join(" ").trim() || undefined,
       essayAcceptableAnswers:
         acceptableAnswers.length > 0 ? acceptableAnswers : undefined,
-      matchingPairs:
-        matchingPairs.length > 0 ? matchingPairs : undefined,
       content: stemLines.join("\n").trim(),
       choices,
       correctOption,
@@ -468,5 +784,10 @@ export function parseQuestionTextLines(
     return validated;
   });
 
-  return { questions, warnings };
+  return {
+    questions,
+    warnings,
+    lastQuestionType: activeType,
+    lastEssaySubtype: activeEssaySubtype,
+  };
 }

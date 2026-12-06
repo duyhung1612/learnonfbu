@@ -59,6 +59,62 @@ export async function POST(
 
   const wasInProgress = attempt.status === "IN_PROGRESS";
 
+  if (wasInProgress && targetStatus !== "AUTO_SUBMITTED") {
+    const matchingQuestions = await prisma.question.findMany({
+      where: { examId: attempt.examId, questionType: "MATCHING" },
+      select: { id: true, orderIndex: true, matchingPairs: true },
+    });
+    if (matchingQuestions.length > 0) {
+      const savedMatchingAnswers = await prisma.attemptAnswer.findMany({
+        where: {
+          attemptId: attempt.id,
+          questionId: { in: matchingQuestions.map((m) => m.id) },
+        },
+        select: { questionId: true, matchingAnswers: true },
+      });
+      const ansByQ = new Map(
+        savedMatchingAnswers.map((a) => [a.questionId, a.matchingAnswers])
+      );
+      for (const mq of matchingQuestions) {
+        const pairs = Array.isArray(mq.matchingPairs)
+          ? (mq.matchingPairs as unknown as Array<{ id: string; left: string }>)
+          : [];
+        const rawMap = ansByQ.get(mq.id);
+        const mMap =
+          rawMap && typeof rawMap === "object"
+            ? (rawMap as Record<string, string>)
+            : {};
+        const missingNums: number[] = [];
+        const usedNorms = new Set<string>();
+        pairs.forEach((p, idx) => {
+          const val = (mMap[p.id] || "").trim();
+          if (!val) {
+            missingNums.push(idx + 1);
+          } else {
+            usedNorms.add(val.toLowerCase());
+          }
+        });
+        if (missingNums.length > 0) {
+          return NextResponse.json(
+            {
+              error: `Phần Matching vẫn còn ${missingNums.length} từ chưa chọn (từ số ${missingNums.join(", ")}). Vui lòng chọn đủ tất cả các từ trước khi nộp bài.`,
+            },
+            { status: 400 }
+          );
+        }
+        if (usedNorms.size !== pairs.length) {
+          return NextResponse.json(
+            {
+              error:
+                "Phần Matching có chữ cái định nghĩa bị chọn trùng. Mỗi chữ chỉ được dùng một lần.",
+            },
+            { status: 400 }
+          );
+        }
+      }
+    }
+  }
+
   if (wasInProgress && questionTimings && Object.keys(questionTimings).length > 0) {
     const existingAnswers = await prisma.attemptAnswer.findMany({
       where: { attemptId: attempt.id },

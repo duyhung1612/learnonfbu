@@ -105,18 +105,16 @@ export default async function GuidePage() {
           <div className="mt-8 space-y-6">
             <section className="rounded-xl border border-slate-200 bg-slate-50 p-5">
               <h2 className="text-base font-bold text-slate-900">
-                1. Mẫu dành cho Word (.docx) và PDF (.pdf)
+                1. Mẫu MỘT file chung chứa đủ 4 phần (Word .docx / PDF .pdf)
               </h2>
               <p className="mt-1 text-xs text-slate-600">
-                Mỗi câu bắt đầu bằng <code>Câu + số:</code> hoặc{" "}
-                <code>Question + số:</code>. Các lựa chọn bắt đầu bằng{" "}
-                <code>A.</code> <code>B.</code> <code>C.</code> <code>D.</code>{" "}
-                (hỗ trợ cả <code>A)</code> <code>B)</code> hoặc nằm trên cùng 1
-                dòng). Bắt buộc có dòng <code>Đáp án đúng: X</code>. File PDF phải
-                là PDF có chữ thật xuất từ Word/Docs, không phải ảnh scan.
+                Giáo viên chỉ cần upload <strong>1 file duy nhất</strong> chứa các phần{" "}
+                <code>PART 1. MULTIPLE CHOICE</code>, <code>PART 2. ESSAY</code>,{" "}
+                <code>PART 3. LISTENING</code>, <code>PART 5. MATCHING</code> (hoặc tiêu đề{" "}
+                <code>[PHẦN ...]</code> tương đương). Nếu đề chỉ có 1 hoặc 2–3 phần, hệ thống tự tạo đúng các phần có trong file. Với <strong>Matching</strong>, đặt từ đánh số <code>1..N</code> và định nghĩa <code>A..Z</code> kèm dòng <code>Đáp án: 1–G; 2–C; ...</code> (không cần thêm <code>Câu X:</code> trước danh sách).
               </p>
               <pre className="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-white p-4 font-mono text-xs leading-relaxed text-slate-800">
-{`[PHẦN TRẮC NGHIỆM]
+{`PART 1. MULTIPLE CHOICE
 Câu 1: What is the synonym of "happy"?
 A. Sad
 B. Joyful
@@ -125,33 +123,34 @@ D. Tired
 Đáp án đúng: B
 Giải thích: "Joyful" có nghĩa là vui vẻ, đồng nghĩa với "happy".
 
-[PHẦN NGHE]
-Câu 2: What does the speaker plan to do tomorrow?
-A. Go swimming   B. Visit his aunt   C. Study English   D. Stay home
-Đáp án đúng: C
-Giải thích: (Upload file mp3/wav/m4a ở Bước 3 sau khi đọc file)
-
-[PHẦN TỰ LUẬN]
+PART 2. ESSAY
 a. English -> Vietnamese
-Câu 3: Learning English every day helps us communicate better.
+Câu 2: Learning English every day helps us communicate better.
 Đáp án mẫu: Việc học tiếng Anh mỗi ngày giúp chúng ta giao tiếp tốt hơn.
 Đáp án chấp nhận: Học tiếng Anh mỗi ngày giúp chúng ta giao tiếp tốt hơn | Học tiếng Anh hằng ngày giúp giao tiếp tốt hơn
 Giải thích: Cụm "every day" = mỗi ngày; "communicate better" = giao tiếp tốt hơn.
 
 b. Vietnamese -> English
-Câu 4: Cô ấy đã học tiếng Anh được năm năm rồi.
+Câu 3: Cô ấy đã học tiếng Anh được năm năm rồi.
 Gợi ý: Viết lại hoàn chỉnh dùng thì hiện tại hoàn thành (learn / for).
 Đáp án mẫu: She has learned English for five years.
 Đáp án chấp nhận: She has learnt English for 5 years. | She has been learning English for five years.
-Giải thích: Thì hiện tại hoàn thành với "for + khoảng thời gian".
 
-[PHẦN MATCHING]
-Câu 5: Nối từ tiếng Anh ở cột trái với nghĩa tiếng Việt phù hợp:
-1. library - thư viện
-2. dictionary - từ điển
-3. schedule - thời khóa biểu
-4. assignment - bài tập được giao
-Giải thích: Ghi nhớ từ vựng chủ đề học tập.`}
+PART 3. LISTENING
+Câu 4: What does the speaker plan to do tomorrow?
+A. Go swimming   B. Visit his aunt   C. Study English   D. Stay home
+Đáp án đúng: C
+Giải thích: (Upload file mp3/wav/m4a ở Bước 4-5 sau khi đọc file)
+
+PART 5. MATCHING
+Match each term with the correct definition.
+1. milestone
+2. website architecture
+3. versatile
+A. can be used in many different ways.
+B. a very important stage or event in the development of something.
+C. the way you classify, structure, and interlink content on your site.
+Đáp án: 1–B; 2–C; 3–A.`}
               </pre>
             </section>
 
@@ -172,11 +171,11 @@ Giải thích: Ghi nhớ từ vựng chủ đề học tập.`}
                 2. Mẫu dành cho PowerPoint (.pptx)
               </h2>
               <p className="mt-1 text-xs text-slate-600">
-                Mỗi slide tương ứng đúng <strong>1 câu hỏi</strong>: dòng đầu của
-                slide là câu hỏi, tiếp theo là các lựa chọn A/B/C/D. Dòng{" "}
-                <code>Đáp án đúng: X</code> và <code>Giải thích: ...</code> có
-                thể đặt trực tiếp trên slide hoặc trong phần <strong>Speaker Notes</strong>{" "}
-                (nếu có ở cả 2 nơi thì ưu tiên trên slide).
+                Hỗ trợ cả 2 cách: (1) Chia slide tiêu đề phần (vd <code>PART 1. MULTIPLE CHOICE</code>,{" "}
+                <code>PART 2. ESSAY</code>, <code>PART 3. LISTENING</code>,{" "}
+                <code>PART 5. MATCHING</code>) xen kẽ các slide nội dung và đặt{" "}
+                <code>Đáp án: ...</code> trên slide hoặc trong{" "}
+                <strong>Speaker Notes</strong>; (2) Mỗi slide 1 câu hỏi A/B/C/D truyền thống.
               </p>
             </section>
 
@@ -185,8 +184,10 @@ Giải thích: Ghi nhớ từ vựng chủ đề học tập.`}
                 3. Mẫu dành cho Excel (.xlsx / .csv)
               </h2>
               <p className="mt-1 text-xs text-slate-600">
-                Mỗi dòng là 1 câu hỏi, giữ đúng tên các cột ở dòng đầu tiên (C và
-                D có thể để trống nếu câu chỉ có 2–3 lựa chọn):
+                Hỗ trợ đủ 4 phần trong cùng 1 file Excel: dùng cột <code>Phần</code>{" "}
+                (Trắc nghiệm / Tự luận / Nghe / Matching), chia thành các Sheet riêng (vd sheet{" "}
+                <code>Trắc nghiệm</code>, <code>Tự luận</code>, <code>Nghe</code>,{" "}
+                <code>Matching</code> với cột <code>Từ</code> – <code>Định nghĩa</code>), hoặc đặt các dòng bảng 7 cột trắc nghiệm truyền thống:
               </p>
               <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-white">
                 <table className="w-full text-left text-xs">

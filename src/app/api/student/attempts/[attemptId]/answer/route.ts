@@ -119,7 +119,35 @@ export async function PATCH(
   }
 
   if (question.questionType === "MATCHING") {
-    const matchingMap = parsed.data.matchingAnswers || {};
+    const pairs = Array.isArray(question.matchingPairs)
+      ? (question.matchingPairs as unknown as Array<{
+          id: string;
+          left: string;
+          right: string;
+        }>)
+      : [];
+    const validLeftIds = new Set(pairs.map((p) => p.id));
+    const cleanedMap: Record<string, string> = {};
+    const usedRightNorms = new Map<string, string>();
+
+    for (const [k, rawVal] of Object.entries(parsed.data.matchingAnswers || {})) {
+      if (validLeftIds.size > 0 && !validLeftIds.has(k)) continue;
+      const trimmed = (rawVal || "").trim();
+      if (!trimmed) continue;
+      const norm = trimmed.toLowerCase();
+      if (usedRightNorms.has(norm)) {
+        return NextResponse.json(
+          {
+            error:
+              "Mỗi chữ cái định nghĩa chỉ được dùng một lần. Không thể lưu đáp án bị trùng.",
+          },
+          { status: 400 }
+        );
+      }
+      usedRightNorms.set(norm, k);
+      cleanedMap[k] = trimmed;
+    }
+
     await prisma.attemptAnswer.upsert({
       where: {
         attemptId_questionId: {
@@ -128,14 +156,14 @@ export async function PATCH(
         },
       },
       update: {
-        matchingAnswers: matchingMap as Prisma.InputJsonValue,
+        matchingAnswers: cleanedMap as Prisma.InputJsonValue,
         timeSpentSeconds: resolvedTimeSpentSeconds,
         answeredAt: now,
       },
       create: {
         attemptId: attempt.id,
         questionId: question.id,
-        matchingAnswers: matchingMap as Prisma.InputJsonValue,
+        matchingAnswers: cleanedMap as Prisma.InputJsonValue,
         timeSpentSeconds: resolvedTimeSpentSeconds,
         answeredAt: now,
       },

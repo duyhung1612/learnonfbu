@@ -1,10 +1,18 @@
 import ExcelJS from "exceljs";
-import { normalizeCorrectOption } from "./common";
+import {
+  detectSectionDirective,
+  normalizeCorrectOption,
+  parseQuestionTextLines,
+} from "./common";
 import {
   ChoiceLabel,
+  EssaySubtypeKind,
   MAX_QUESTIONS_PER_FILE,
+  MatchingPairItem,
   ParsedChoice,
+  ParsedQuestion,
   ParseResult,
+  QuestionKind,
   validateParsedQuestion,
 } from "./types";
 
@@ -106,12 +114,19 @@ export function parseCsvRows(csvText: string): string[][] {
 }
 
 type ColumnMap = {
+  section?: number;
+  subtype?: number;
   question?: number;
+  hint?: number;
   A?: number;
   B?: number;
   C?: number;
   D?: number;
+  left?: number;
+  right?: number;
   correct?: number;
+  sampleAnswer?: number;
+  acceptable?: number;
   explanation?: number;
 };
 
@@ -123,10 +138,49 @@ function mapHeaderColumns(headers: string[]): ColumnMap {
     if (!norm) return;
 
     if (
+      colMap.section === undefined &&
+      (norm === "phan" ||
+        norm === "loai" ||
+        norm === "loaicauhoi" ||
+        norm === "section" ||
+        norm === "part" ||
+        norm === "type" ||
+        norm === "questiontype")
+    ) {
+      colMap.section = idx;
+    } else if (
+      colMap.subtype === undefined &&
+      (norm === "dang" || norm === "dangbai" || norm === "subtype" || norm === "essaysubtype")
+    ) {
+      colMap.subtype = idx;
+    } else if (
       colMap.question === undefined &&
-      (norm === "cauhoi" || norm === "noidungcauhoi" || norm === "question")
+      (norm === "cauhoi" ||
+        norm === "noidungcauhoi" ||
+        norm === "debai" ||
+        norm === "question" ||
+        norm === "prompt")
     ) {
       colMap.question = idx;
+    } else if (
+      colMap.hint === undefined &&
+      (norm === "caugoc" || norm === "goiy" || norm === "hint" || norm === "source")
+    ) {
+      colMap.hint = idx;
+    } else if (
+      colMap.left === undefined &&
+      (norm === "tu" || norm === "tuvung" || norm === "vetrai" || norm === "term" || norm === "left")
+    ) {
+      colMap.left = idx;
+    } else if (
+      colMap.right === undefined &&
+      (norm === "dinhnghia" ||
+        norm === "ynghia" ||
+        norm === "vephai" ||
+        norm === "definition" ||
+        norm === "right")
+    ) {
+      colMap.right = idx;
     } else if (
       colMap.A === undefined &&
       (norm === "a" || norm === "luachona" || norm === "optiona" || norm === "dapana")
@@ -148,6 +202,19 @@ function mapHeaderColumns(headers: string[]): ColumnMap {
     ) {
       colMap.D = idx;
     } else if (
+      colMap.sampleAnswer === undefined &&
+      (norm === "dapanmau" || norm === "sampleanswer")
+    ) {
+      colMap.sampleAnswer = idx;
+    } else if (
+      colMap.acceptable === undefined &&
+      (norm === "chapnhanthem" ||
+        norm === "dapanchapnhan" ||
+        norm === "acceptable" ||
+        norm === "acceptableanswers")
+    ) {
+      colMap.acceptable = idx;
+    } else if (
       colMap.correct === undefined &&
       (norm === "dapandung" ||
         norm === "dapan" ||
@@ -168,10 +235,114 @@ function mapHeaderColumns(headers: string[]): ColumnMap {
   return colMap;
 }
 
+function detectSheetDefaultType(name: string): QuestionKind | null {
+  const n = normalizeHeader(name);
+  if (/(matching|noitu|noicap|ghepnoi)/.test(n)) return "MATCHING";
+  if (/(listening|nghe)/.test(n)) return "LISTENING";
+  if (/(essay|tuluan|writing)/.test(n)) return "ESSAY";
+  if (/(multiplechoice|tracnghiem|mcq)/.test(n)) return "MULTIPLE_CHOICE";
+  return null;
+}
+
+function resolveSectionKind(
+  rawValue: string,
+  fallback: QuestionKind
+): { kind: QuestionKind; essaySubtype?: EssaySubtypeKind } {
+  const clean = rawValue.trim();
+  if (!clean) return { kind: fallback };
+  if (/nghe|listening/i.test(clean)) return { kind: "LISTENING" };
+  if (/matching|nối|noi|ghép|ghep/i.test(clean)) return { kind: "MATCHING" };
+  if (/en[_\s->→]*vi|anh\s*(?:->|→|-|sang)\s*việt/i.test(clean)) {
+    return { kind: "ESSAY", essaySubtype: "EN_TO_VI" };
+  }
+  if (/vi[_\s->→]*en|việt\s*(?:->|→|-|sang)\s*anh/i.test(clean)) {
+    return { kind: "ESSAY", essaySubtype: "VI_TO_EN" };
+  }
+  if (/rewrite|viết\s*lại|viet\s*lai/i.test(clean)) {
+    return { kind: "ESSAY", essaySubtype: "SENTENCE_REWRITE" };
+  }
+  if (/tự\s*luận|tu\s*luan|essay|writing/i.test(clean)) {
+    return { kind: "ESSAY" };
+  }
+  if (/trắc\s*nghiệm|trac\s*nghiem|multiple|mcq/i.test(clean)) {
+    return { kind: "MULTIPLE_CHOICE" };
+  }
+  return { kind: fallback };
+}
+
+function resolveEssaySubtype(raw: string): EssaySubtypeKind | undefined {
+  const clean = raw.trim();
+  if (!clean) return undefined;
+  if (/vi[_\s->→]*en|việt\s*(?:->|→|-|sang)\s*anh/i.test(clean)) {
+    return "VI_TO_EN";
+  }
+  if (/en[_\s->→]*vi|anh\s*(?:->|→|-|sang)\s*việt/i.test(clean)) {
+    return "EN_TO_VI";
+  }
+  if (/rewrite|viết\s*lại|viet\s*lai/i.test(clean)) {
+    return "SENTENCE_REWRITE";
+  }
+  return undefined;
+}
+
+function rowsLookLikeTextExam(rows: string[][]): boolean {
+  const lines = rows.map((r) => r.filter(Boolean).join("   "));
+  return lines.some(
+    (l) =>
+      Boolean(detectSectionDirective(l)) ||
+      /^(?:câu(?:\s+hỏi)?|question|q)\s*\d+\s*[:.)\-–]/i.test(l)
+  );
+}
+
 function parseTableRows(
   rows: string[][],
-  fileType: "xlsx" | "csv"
+  fileType: "xlsx" | "csv",
+  options?: { sheetName?: string; startIndex?: number }
 ): ParseResult {
+  const sheetHint = options?.sheetName
+    ? detectSheetDefaultType(options.sheetName)
+    : null;
+
+  if (rows.length === 0) {
+    return { success: true, fileType, questions: [], warnings: [] };
+  }
+
+  const headerRow = rows[0];
+  const colMap = mapHeaderColumns(headerRow);
+  const hasMatchingCols =
+    colMap.left !== undefined && colMap.right !== undefined;
+  const hasEssayCols =
+    colMap.question !== undefined &&
+    (colMap.sampleAnswer !== undefined || sheetHint === "ESSAY") &&
+    colMap.A === undefined &&
+    colMap.B === undefined;
+  const hasMixedOrMcqCols =
+    colMap.question !== undefined &&
+    colMap.A !== undefined &&
+    colMap.B !== undefined &&
+    (colMap.correct !== undefined || colMap.sampleAnswer !== undefined);
+
+  // Fallback: file Excel / CSV viết dạng dòng văn bản (PART 1..., Câu 1..., PART 5. MATCHING...)
+  if (!hasMatchingCols && !hasEssayCols && !hasMixedOrMcqCols && rowsLookLikeTextExam(rows)) {
+    const textLines = rows
+      .map((r) => r.filter(Boolean).join("   ").trim())
+      .filter(Boolean);
+    const parsedText = parseQuestionTextLines(textLines, {
+      defaultQuestionType: sheetHint || "MULTIPLE_CHOICE",
+      sourceLabelOverride: options?.sheetName ? `${options.sheetName}` : undefined,
+    });
+    return {
+      success: !parsedText.fatalError,
+      fileType,
+      questions: parsedText.questions.map((q, i) => ({
+        ...q,
+        index: (options?.startIndex ?? 0) + i + 1,
+      })),
+      warnings: parsedText.warnings,
+      fatalError: parsedText.fatalError,
+    };
+  }
+
   if (rows.length < 2) {
     return {
       success: false,
@@ -179,19 +350,100 @@ function parseTableRows(
       questions: [],
       warnings: [],
       fatalError:
-        "File bảng tính không có dữ liệu câu hỏi (cần ít nhất 1 dòng tiêu đề và 1 dòng câu hỏi).",
+        "File bảng tính không có dữ liệu câu hỏi (cần ít nhất 1 dòng tiêu đề và 1 dòng dữ liệu).",
     };
   }
 
-  const headerRow = rows[0];
-  const colMap = mapHeaderColumns(headerRow);
-  const missingCols: string[] = [];
-  if (colMap.question === undefined) missingCols.push("Câu hỏi");
-  if (colMap.A === undefined) missingCols.push("A");
-  if (colMap.B === undefined) missingCols.push("B");
-  if (colMap.correct === undefined) missingCols.push("Đáp án đúng");
+  // Trường hợp Sheet / Bảng chuyên Matching (cột Từ | Định nghĩa)
+  if (hasMatchingCols && colMap.A === undefined) {
+    const dataRows = rows.slice(1);
+    const pairs: MatchingPairItem[] = [];
+    let promptText = "";
+    const explanations: string[] = [];
 
-  if (missingCols.length > 0) {
+    dataRows.forEach((cells, idx) => {
+      const l = (cells[colMap.left!] || "").trim();
+      const r = (cells[colMap.right!] || "").trim();
+      const qPrompt =
+        colMap.question !== undefined ? (cells[colMap.question] || "").trim() : "";
+      const exp =
+        colMap.explanation !== undefined
+          ? (cells[colMap.explanation] || "").trim()
+          : "";
+      if (qPrompt && !promptText) promptText = qPrompt;
+      if (exp) explanations.push(exp);
+      if (l || r) {
+        pairs.push({ id: `p${idx + 1}`, left: l, right: r });
+      }
+    });
+
+    const q = validateParsedQuestion({
+      index: (options?.startIndex ?? 0) + 1,
+      sourceLabel: options?.sheetName || "Phần Matching",
+      questionType: "MATCHING",
+      content: promptText || "Match each term with the correct definition.",
+      choices: [],
+      correctOption: null,
+      matchingPairs: pairs,
+      explanation: explanations.join("\n").trim(),
+    });
+    return { success: true, fileType, questions: [q], warnings: [] };
+  }
+
+  // Trường hợp Sheet chuyên Tự luận
+  if (hasEssayCols) {
+    const dataRows = rows.slice(1);
+    const questions = dataRows.map((cells, idx) => {
+      const rowNum = idx + 2;
+      const prefix = options?.sheetName ? `${options.sheetName} - ` : "";
+      const sourceLabel = `${prefix}Dòng ${rowNum}`;
+      const qText = cells[colMap.question!] || "";
+      const subtype =
+        (colMap.subtype !== undefined
+          ? resolveEssaySubtype(cells[colMap.subtype] || "")
+          : undefined) || "EN_TO_VI";
+      const hint = colMap.hint !== undefined ? cells[colMap.hint] || "" : "";
+      const sampleAns =
+        (colMap.sampleAnswer !== undefined
+          ? cells[colMap.sampleAnswer]
+          : undefined) ||
+        (colMap.correct !== undefined ? cells[colMap.correct] : "") ||
+        "";
+      const acceptableRaw =
+        colMap.acceptable !== undefined ? cells[colMap.acceptable] || "" : "";
+      const acceptable = acceptableRaw
+        .split(/\s*[|;]\s*/)
+        .map((x) => x.trim())
+        .filter(Boolean);
+      const explanation =
+        colMap.explanation !== undefined ? cells[colMap.explanation] || "" : "";
+
+      return validateParsedQuestion({
+        index: (options?.startIndex ?? 0) + idx + 1,
+        sourceLabel,
+        questionType: "ESSAY",
+        essaySubtype: subtype,
+        essayPromptHint: hint.trim() || undefined,
+        essaySampleAnswer: sampleAns.trim() || undefined,
+        essayAcceptableAnswers: acceptable.length > 0 ? acceptable : undefined,
+        content: qText,
+        choices: [],
+        correctOption: null,
+        explanation,
+      });
+    });
+
+    return { success: true, fileType, questions, warnings: [] };
+  }
+
+  // Trường hợp bảng tổng hợp (có thể chứa Trắc nghiệm, Nghe, Tự luận, Matching nhờ cột Phần/Loại)
+  if (!hasMixedOrMcqCols) {
+    const missingCols: string[] = [];
+    if (colMap.question === undefined) missingCols.push("Câu hỏi");
+    if (colMap.A === undefined) missingCols.push("A");
+    if (colMap.B === undefined) missingCols.push("B");
+    if (colMap.correct === undefined) missingCols.push("Đáp án đúng");
+
     return {
       success: false,
       fileType,
@@ -212,17 +464,114 @@ function parseTableRows(
     };
   }
 
-  const questions = dataRows.map((cells, idx) => {
+  const questions: ParsedQuestion[] = [];
+  let pendingMatchPairs: MatchingPairItem[] = [];
+  let pendingMatchStem = "";
+  let pendingMatchExp: string[] = [];
+  let pendingMatchLabel = "";
+
+  const flushMatching = () => {
+    if (pendingMatchPairs.length === 0) return;
+    questions.push(
+      validateParsedQuestion({
+        index: (options?.startIndex ?? 0) + questions.length + 1,
+        sourceLabel: pendingMatchLabel || "Phần Matching",
+        questionType: "MATCHING",
+        content:
+          pendingMatchStem || "Match each term with the correct definition.",
+        choices: [],
+        correctOption: null,
+        matchingPairs: pendingMatchPairs,
+        explanation: pendingMatchExp.join("\n").trim(),
+      })
+    );
+    pendingMatchPairs = [];
+    pendingMatchStem = "";
+    pendingMatchExp = [];
+    pendingMatchLabel = "";
+  };
+
+  dataRows.forEach((cells, idx) => {
     const excelRowNum = idx + 2;
-    const sourceLabel = `Dòng ${excelRowNum} (Câu ${idx + 1})`;
+    const prefix = options?.sheetName ? `${options.sheetName} - ` : "";
+    const sourceLabel = `${prefix}Dòng ${excelRowNum} (Câu ${idx + 1})`;
+    const sectionRes =
+      colMap.section !== undefined
+        ? resolveSectionKind(
+            cells[colMap.section] || "",
+            sheetHint || "MULTIPLE_CHOICE"
+          )
+        : { kind: sheetHint || ("MULTIPLE_CHOICE" as QuestionKind) };
+
     const qText = cells[colMap.question!] || "";
     const optA = cells[colMap.A!] || "";
     const optB = cells[colMap.B!] || "";
     const optC = colMap.C !== undefined ? cells[colMap.C] || "" : "";
     const optD = colMap.D !== undefined ? cells[colMap.D] || "" : "";
-    const rawAns = cells[colMap.correct!] || "";
+    const rawAns =
+      (colMap.correct !== undefined ? cells[colMap.correct] : "") ||
+      (colMap.sampleAnswer !== undefined ? cells[colMap.sampleAnswer] : "") ||
+      "";
     const explanation =
       colMap.explanation !== undefined ? cells[colMap.explanation] || "" : "";
+
+    if (sectionRes.kind === "MATCHING") {
+      const leftVal =
+        (colMap.left !== undefined ? cells[colMap.left] : "") || optA || qText;
+      const rightVal =
+        (colMap.right !== undefined ? cells[colMap.right] : "") || optB || rawAns;
+      if (!pendingMatchLabel) pendingMatchLabel = sourceLabel;
+      if (!pendingMatchStem && qText && colMap.left !== undefined) {
+        pendingMatchStem = qText;
+      } else if (!pendingMatchStem && qText && optA && optB) {
+        pendingMatchStem = qText;
+      }
+      if (explanation) pendingMatchExp.push(explanation);
+      if (leftVal.trim() || rightVal.trim()) {
+        pendingMatchPairs.push({
+          id: `p${pendingMatchPairs.length + 1}`,
+          left: leftVal.trim(),
+          right: rightVal.trim(),
+        });
+      }
+      return;
+    }
+
+    flushMatching();
+
+    if (sectionRes.kind === "ESSAY") {
+      const subtype =
+        (colMap.subtype !== undefined
+          ? resolveEssaySubtype(cells[colMap.subtype] || "")
+          : undefined) ||
+        sectionRes.essaySubtype ||
+        "EN_TO_VI";
+      const hint = colMap.hint !== undefined ? cells[colMap.hint] || "" : "";
+      const acceptableRaw =
+        colMap.acceptable !== undefined ? cells[colMap.acceptable] || "" : "";
+      const acceptable = acceptableRaw
+        .split(/\s*[|;]\s*/)
+        .map((x) => x.trim())
+        .filter(Boolean);
+
+      questions.push(
+        validateParsedQuestion({
+          index: (options?.startIndex ?? 0) + questions.length + 1,
+          sourceLabel,
+          questionType: "ESSAY",
+          essaySubtype: subtype,
+          essayPromptHint: hint.trim() || undefined,
+          essaySampleAnswer: rawAns.trim() || undefined,
+          essayAcceptableAnswers:
+            acceptable.length > 0 ? acceptable : undefined,
+          content: qText,
+          choices: [],
+          correctOption: null,
+          explanation,
+        })
+      );
+      return;
+    }
 
     const choices: ParsedChoice[] = [];
     const pushIfPresent = (label: ChoiceLabel, value: string, required: boolean) => {
@@ -237,8 +586,9 @@ function parseTableRows(
 
     const parsedAns = normalizeCorrectOption(rawAns);
     const validated = validateParsedQuestion({
-      index: idx + 1,
+      index: (options?.startIndex ?? 0) + questions.length + 1,
       sourceLabel,
+      questionType: sectionRes.kind,
       content: qText,
       choices,
       correctOption: parsedAns.label,
@@ -249,8 +599,10 @@ function parseTableRows(
       validated.errors = [`${sourceLabel}: ${parsedAns.error}`, ...validated.errors];
     }
 
-    return validated;
+    questions.push(validated);
   });
+
+  flushMatching();
 
   return {
     success: true,
@@ -273,8 +625,7 @@ export async function parseSpreadsheetBuffer(
 
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
-    const sheet = workbook.worksheets[0];
-    if (!sheet) {
+    if (!workbook.worksheets || workbook.worksheets.length === 0) {
       return {
         success: false,
         fileType: "xlsx",
@@ -284,19 +635,69 @@ export async function parseSpreadsheetBuffer(
       };
     }
 
-    const rows: string[][] = [];
-    sheet.eachRow({ includeEmpty: false }, (row) => {
-      const maxCol = Math.max(row.cellCount, 7);
-      const rowValues: string[] = [];
-      for (let col = 1; col <= maxCol; col++) {
-        rowValues.push(getCellString(row.getCell(col).value));
-      }
-      if (rowValues.some((v) => v.length > 0)) {
-        rows.push(rowValues);
-      }
-    });
+    const allQuestions: ParsedQuestion[] = [];
+    const allWarnings: string[] = [];
 
-    return parseTableRows(rows, "xlsx");
+    for (const sheet of workbook.worksheets) {
+      const rows: string[][] = [];
+      sheet.eachRow({ includeEmpty: false }, (row) => {
+        const maxCol = Math.max(row.cellCount, 12);
+        const rowValues: string[] = [];
+        for (let col = 1; col <= maxCol; col++) {
+          rowValues.push(getCellString(row.getCell(col).value));
+        }
+        if (rowValues.some((v) => v.length > 0)) {
+          rows.push(rowValues);
+        }
+      });
+
+      if (rows.length === 0) continue;
+
+      const sheetRes = parseTableRows(rows, "xlsx", {
+        sheetName: workbook.worksheets.length > 1 ? sheet.name : undefined,
+        startIndex: allQuestions.length,
+      });
+
+      if (!sheetRes.success && workbook.worksheets.length === 1) {
+        return sheetRes;
+      }
+      if (!sheetRes.success && sheetRes.fatalError) {
+        allWarnings.push(`Sheet "${sheet.name}": ${sheetRes.fatalError}`);
+        continue;
+      }
+
+      allQuestions.push(...sheetRes.questions);
+      allWarnings.push(...sheetRes.warnings);
+    }
+
+    if (allQuestions.length === 0) {
+      return {
+        success: false,
+        fileType: "xlsx",
+        questions: [],
+        warnings: allWarnings,
+        fatalError:
+          allWarnings[0] ||
+          "Không đọc được câu hỏi nào từ các trang tính trong file Excel.",
+      };
+    }
+
+    if (allQuestions.length > MAX_QUESTIONS_PER_FILE) {
+      return {
+        success: false,
+        fileType: "xlsx",
+        questions: [],
+        warnings: allWarnings,
+        fatalError: `Tổng số câu hỏi trong workbook (${allQuestions.length}) vượt quá giới hạn tối đa ${MAX_QUESTIONS_PER_FILE} câu.`,
+      };
+    }
+
+    return {
+      success: true,
+      fileType: "xlsx",
+      questions: allQuestions.map((q, i) => ({ ...q, index: i + 1 })),
+      warnings: allWarnings,
+    };
   } catch (err) {
     return {
       success: false,
