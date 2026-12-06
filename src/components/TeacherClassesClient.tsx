@@ -17,12 +17,18 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { InlineStudentOrderCell } from "./InlineStudentOrderCell";
+import { withDisplayOrders } from "@/lib/student-order";
 
-export interface ClassStudentSummary {
+export interface AvailableStudentOption {
   id: string;
   fullName: string;
   username: string;
   status: UserStatus;
+}
+
+export interface ClassStudentSummary extends AvailableStudentOption {
+  studentOrder: number | null;
 }
 
 export interface CourseClassItem {
@@ -45,7 +51,7 @@ const STUDENT_STATUS_BADGE: Record<UserStatus, { label: string; cls: string }> =
 
 export function TeacherClassesClient(props: {
   initialClasses: CourseClassItem[];
-  allStudents: ClassStudentSummary[];
+  allStudents: AvailableStudentOption[];
   currentUserId: string;
   isAdmin: boolean;
 }) {
@@ -76,6 +82,7 @@ export function TeacherClassesClient(props: {
   const [managingClassId, setManagingClassId] = useState<string | null>(null);
   const [studentSearch, setStudentSearch] = useState("");
   const [selectedStudentIdToAdd, setSelectedStudentIdToAdd] = useState("");
+  const [addStudentOrder, setAddStudentOrder] = useState("");
   const [transferTargets, setTransferTargets] = useState<Record<string, string>>({});
   const [busyStudentAction, setBusyStudentAction] = useState<string | null>(null);
   const [modalErr, setModalErr] = useState("");
@@ -248,6 +255,7 @@ export function TeacherClassesClient(props: {
     setManagingClassId(cls.id);
     setStudentSearch("");
     setSelectedStudentIdToAdd("");
+    setAddStudentOrder("");
     setModalErr("");
   }
 
@@ -256,6 +264,9 @@ export function TeacherClassesClient(props: {
     setModalErr("");
     setBusyStudentAction("add");
     try {
+      const orderValue = addStudentOrder.trim()
+        ? Number(addStudentOrder.trim())
+        : null;
       const res = await fetch(
         `/api/teacher/classes/${managingClass.id}/students`,
         {
@@ -264,6 +275,7 @@ export function TeacherClassesClient(props: {
           body: JSON.stringify({
             action: "add",
             studentId: selectedStudentIdToAdd,
+            studentOrder: orderValue,
           }),
         }
       );
@@ -279,14 +291,13 @@ export function TeacherClassesClient(props: {
           cls.id === managingClass.id
             ? {
                 ...cls,
-                students: [...cls.students, addedStudent].sort((a, b) =>
-                  a.username.localeCompare(b.username)
-                ),
+                students: [...cls.students, addedStudent],
               }
             : cls
         )
       );
       setSelectedStudentIdToAdd("");
+      setAddStudentOrder("");
       setBanner({ type: "ok", text: data.message });
     } catch {
       setModalErr("Lỗi kết nối máy chủ.");
@@ -375,9 +386,7 @@ export function TeacherClassesClient(props: {
               ...cls,
               students: exists
                 ? cls.students
-                : [...cls.students, student].sort((a, b) =>
-                    a.username.localeCompare(b.username)
-                  ),
+                : [...cls.students, { ...student, studentOrder: null }],
             };
           }
           return cls;
@@ -819,7 +828,7 @@ export function TeacherClassesClient(props: {
                   />
                 </div>
 
-                <div className="sm:col-span-6">
+                <div className="sm:col-span-4">
                   <select
                     value={selectedStudentIdToAdd}
                     onChange={(e) => setSelectedStudentIdToAdd(e.target.value)}
@@ -834,6 +843,18 @@ export function TeacherClassesClient(props: {
                       </option>
                     ))}
                   </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <input
+                    type="number"
+                    min={1}
+                    max={managingClass.maxCapacity}
+                    value={addStudentOrder}
+                    onChange={(e) => setAddStudentOrder(e.target.value)}
+                    placeholder="STT (tùy chọn)"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                  />
                 </div>
 
                 <div className="sm:col-span-2">
@@ -875,7 +896,7 @@ export function TeacherClassesClient(props: {
                       </td>
                     </tr>
                   ) : (
-                    managingClass.students.map((st, idx) => {
+                    withDisplayOrders(managingClass.students).map((st) => {
                       const stBadge = STUDENT_STATUS_BADGE[st.status];
                       const busyTransfer =
                         busyStudentAction === `transfer:${st.id}`;
@@ -883,8 +904,34 @@ export function TeacherClassesClient(props: {
                         busyStudentAction === `remove:${st.id}`;
                       return (
                         <tr key={st.id}>
-                          <td className="px-3 py-2.5 text-xs font-semibold text-slate-500">
-                            {idx + 1}
+                          <td className="px-3 py-2.5 text-xs">
+                            <InlineStudentOrderCell
+                              classId={managingClass.id}
+                              studentId={st.id}
+                              studentOrder={st.studentOrder}
+                              displayOrder={st.displayOrder}
+                              maxCapacity={managingClass.maxCapacity}
+                              canEdit={canManage(managingClass)}
+                              onSaved={(newOrder, message) => {
+                                setClasses((prev) =>
+                                  prev.map((cls) =>
+                                    cls.id === managingClass.id
+                                      ? {
+                                          ...cls,
+                                          students: cls.students.map((item) =>
+                                            item.id === st.id
+                                              ? { ...item, studentOrder: newOrder }
+                                              : item
+                                          ),
+                                        }
+                                      : cls
+                                  )
+                                );
+                                setModalErr("");
+                                setBanner({ type: "ok", text: message });
+                              }}
+                              onError={(errText) => setModalErr(errText)}
+                            />
                           </td>
                           <td className="px-3 py-2.5 font-mono text-xs font-semibold text-slate-900">
                             {st.username}

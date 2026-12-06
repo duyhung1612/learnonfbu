@@ -22,6 +22,7 @@ export default async function AdminUsersPage() {
         createdAt: true,
         enrollments: {
           select: {
+            studentOrder: true,
             class: { select: { id: true, code: true, name: true } },
           },
         },

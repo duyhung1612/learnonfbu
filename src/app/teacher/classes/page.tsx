@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { Navbar } from "@/components/Navbar";
 import { TeacherClassesClient } from "@/components/TeacherClassesClient";
+import { mapAndSortClassStudents } from "@/lib/class-service";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,8 @@ export default async function TeacherClassesPage() {
       include: {
         teacher: { select: { id: true, fullName: true, username: true } },
         enrollments: {
-          include: {
+          select: {
+            studentOrder: true,
             student: {
               select: {
                 id: true,
@@ -37,16 +39,7 @@ export default async function TeacherClassesPage() {
   ]);
 
   const formattedClasses = classes.map((cls) => {
-    const students = cls.enrollments
-      .map((e) => e.student)
-      .filter((s) => s.role === "STUDENT")
-      .map(({ id, fullName, username, status }) => ({
-        id,
-        fullName,
-        username,
-        status,
-      }))
-      .sort((a, b) => a.username.localeCompare(b.username));
+    const students = mapAndSortClassStudents(cls.enrollments);
 
     return {
       id: cls.id,

@@ -80,15 +80,17 @@ model Class {
 }
 
 model ClassEnrollment {
-  id        String   @id @default(cuid())
-  classId   String
-  studentId String
-  createdAt DateTime @default(now())
+  id           String   @id @default(cuid())
+  classId      String
+  studentId    String
+  studentOrder Int?
+  createdAt    DateTime @default(now())
 
   class   Class @relation(fields: [classId], references: [id], onDelete: Cascade)
   student User  @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@unique([classId, studentId])
+  @@unique([classId, studentOrder])
   @@index([studentId])
 }
 

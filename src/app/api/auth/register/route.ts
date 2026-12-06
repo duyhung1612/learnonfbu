@@ -3,7 +3,10 @@ import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { hashPassword, normalizeUsername } from "@/lib/auth/password";
-import { checkClassJoinError } from "@/lib/class-service";
+import {
+  checkClassJoinError,
+  validateAndCheckStudentOrder,
+} from "@/lib/class-service";
 import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 
 const registerSchema = z
@@ -23,6 +26,9 @@ const registerSchema = z
         "Mã sinh viên chỉ được chứa chữ cái không dấu, chữ số, dấu gạch ngang (-) hoặc gạch dưới (_)."
       ),
     classId: z.string().optional().nullable(),
+    studentOrder: z
+      .union([z.coerce.number().int(), z.literal(""), z.null(), z.undefined()])
+      .optional(),
     password: z
       .string()
       .min(6, "Mật khẩu phải có ít nhất 6 ký tự.")
@@ -112,6 +118,13 @@ export async function POST(request: Request) {
       }
     }
 
+    const normalizedOrder =
+      parsed.data.studentOrder === undefined ||
+      parsed.data.studentOrder === null ||
+      parsed.data.studentOrder === ""
+        ? null
+        : Number(parsed.data.studentOrder);
+
     const created = await prisma.$transaction(async (tx) => {
       if (cls) {
         const freshCls = await tx.class.findUnique({
@@ -135,6 +148,17 @@ export async function POST(request: Request) {
         if (txJoinErr) {
           throw new Error(`JOIN_ERR:${txJoinErr}`);
         }
+
+        const orderErr = await validateAndCheckStudentOrder(tx, {
+          classId: cls.id,
+          classCode: freshCls.code,
+          maxCapacity: freshCls.maxCapacity,
+          studentOrder: normalizedOrder,
+          includeStudentIdentity: false,
+        });
+        if (orderErr) {
+          throw new Error(`ORDER_ERR:${orderErr.status}:${orderErr.error}`);
+        }
       }
 
       return tx.user.create({
@@ -148,7 +172,7 @@ export async function POST(request: Request) {
           ...(cls
             ? {
                 enrollments: {
-                  create: [{ classId: cls.id }],
+                  create: [{ classId: cls.id, studentOrder: normalizedOrder }],
                 },
               }
             : {}),
@@ -195,6 +219,13 @@ export async function POST(request: Request) {
           { error: err.message.slice("JOIN_ERR:".length) },
           { status: 409 }
         );
+      }
+      if (err.message.startsWith("ORDER_ERR:")) {
+        const rest = err.message.slice("ORDER_ERR:".length);
+        const sepIdx = rest.indexOf(":");
+        const code = Number(rest.slice(0, sepIdx)) || 400;
+        const msg = rest.slice(sepIdx + 1);
+        return NextResponse.json({ error: msg }, { status: code });
       }
     }
     console.error("Register error:", err);

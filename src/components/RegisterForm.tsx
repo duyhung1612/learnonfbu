@@ -11,6 +11,7 @@ interface ClassOption {
   maxCapacity: number;
   isOpen: boolean;
   studentCount: number;
+  takenOrders: number[];
 }
 
 export function RegisterForm({ classes }: { classes: ClassOption[] }) {
@@ -20,6 +21,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const [classId, setClassId] = useState(firstAvailableClass?.id || "");
+  const [studentOrder, setStudentOrder] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -27,11 +29,39 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
+  const selectedClass = classes.find((c) => c.id === classId) || null;
+  const parsedOrder = studentOrder.trim() ? Number(studentOrder) : null;
+  const isTakenConflict =
+    Boolean(selectedClass) &&
+    parsedOrder !== null &&
+    Number.isInteger(parsedOrder) &&
+    selectedClass!.takenOrders.includes(parsedOrder);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (loading) return;
     setError("");
     setSuccessMessage("");
+
+    if (selectedClass) {
+      if (
+        parsedOrder === null ||
+        !Number.isInteger(parsedOrder) ||
+        parsedOrder < 1 ||
+        parsedOrder > selectedClass.maxCapacity
+      ) {
+        setError(
+          `Vui lòng nhập số thứ tự (STT) hợp lệ từ 1 đến ${selectedClass.maxCapacity}.`
+        );
+        return;
+      }
+      if (isTakenConflict) {
+        setError(
+          `Số thứ tự (STT) ${parsedOrder} trong lớp ${selectedClass.code} đã có sinh viên khác đăng ký.`
+        );
+        return;
+      }
+    }
 
     if (password !== confirmPassword) {
       setError("Mật khẩu xác nhận không khớp.");
@@ -47,6 +77,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
           fullName,
           username,
           classId: classId || null,
+          studentOrder: selectedClass ? parsedOrder : null,
           password,
           confirmPassword,
         }),
@@ -61,6 +92,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
       setSuccessMessage(data.message);
       setFullName("");
       setUsername("");
+      setStudentOrder("");
       setPassword("");
       setConfirmPassword("");
     } catch {
@@ -189,6 +221,47 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                       );
                     })}
                   </select>
+                </div>
+              )}
+
+              {selectedClass && (
+                <div>
+                  <label
+                    htmlFor="reg-studentOrder"
+                    className="block text-sm font-semibold text-slate-800 mb-1.5"
+                  >
+                    Số thứ tự (STT) trong lớp *
+                  </label>
+                  <input
+                    id="reg-studentOrder"
+                    type="number"
+                    min={1}
+                    max={selectedClass.maxCapacity}
+                    required
+                    value={studentOrder}
+                    onChange={(e) => setStudentOrder(e.target.value)}
+                    placeholder={`Nhập số thứ tự của bạn (1 – ${selectedClass.maxCapacity})`}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                  />
+                  <p className="mt-1.5 text-xs text-slate-600">
+                    Nhập đúng số thứ tự theo danh sách lớp {selectedClass.code} (từ 1 đến{" "}
+                    {selectedClass.maxCapacity}).
+                    {selectedClass.takenOrders.length > 0 && (
+                      <>
+                        {" "}
+                        STT đã có người đăng ký:{" "}
+                        <span className="font-mono font-semibold text-slate-800">
+                          {selectedClass.takenOrders.join(", ")}
+                        </span>
+                        .
+                      </>
+                    )}
+                  </p>
+                  {isTakenConflict && (
+                    <p className="mt-1 text-xs font-semibold text-red-600">
+                      STT {parsedOrder} trong lớp {selectedClass.code} đã có sinh viên khác đăng ký.
+                    </p>
+                  )}
                 </div>
               )}
 

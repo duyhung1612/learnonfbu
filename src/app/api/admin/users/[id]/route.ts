@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { Role, UserStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
@@ -120,6 +121,10 @@ export async function PATCH(
     ipAddress: extractClientIp(request),
   });
 
+  if (parsed.data.classIds || parsed.data.status) {
+    revalidateTag("classes", { expire: 0 });
+  }
+
   return NextResponse.json({
     user: updated,
     resetPassword: newPlainPassword,
@@ -161,6 +166,7 @@ export async function DELETE(
   }
 
   await prisma.user.delete({ where: { id } });
+  revalidateTag("classes", { expire: 0 });
 
   await recordAccessLog({
     userId: guard.user.id,

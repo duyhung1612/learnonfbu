@@ -16,6 +16,11 @@ const getCachedClasses = unstable_cache(
         name: true,
         maxCapacity: true,
         isOpen: true,
+        enrollments: {
+          where: { studentOrder: { not: null } },
+          select: { studentOrder: true },
+          orderBy: { studentOrder: "asc" },
+        },
         _count: { select: { enrollments: true } },
       },
     });
@@ -26,6 +31,9 @@ const getCachedClasses = unstable_cache(
       maxCapacity: c.maxCapacity,
       isOpen: c.isOpen,
       studentCount: c._count.enrollments,
+      takenOrders: c.enrollments
+        .map((e) => e.studentOrder)
+        .filter((n): n is number => typeof n === "number"),
     }));
   },
   ["register-class-options"],

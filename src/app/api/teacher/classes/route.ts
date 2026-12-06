@@ -3,7 +3,10 @@ import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
-import { normalizeClassCode } from "@/lib/class-service";
+import {
+  mapAndSortClassStudents,
+  normalizeClassCode,
+} from "@/lib/class-service";
 import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 
 const createCourseClassSchema = z.object({
@@ -40,7 +43,8 @@ export async function GET() {
     include: {
       teacher: { select: { id: true, fullName: true, username: true } },
       enrollments: {
-        include: {
+        select: {
+          studentOrder: true,
           student: {
             select: {
               id: true,
@@ -57,10 +61,7 @@ export async function GET() {
   });
 
   const formatted = classes.map((c) => {
-    const students = c.enrollments
-      .map((e) => e.student)
-      .filter((s) => s.role === "STUDENT")
-      .sort((a, b) => a.username.localeCompare(b.username));
+    const students = mapAndSortClassStudents(c.enrollments);
 
     return {
       id: c.id,

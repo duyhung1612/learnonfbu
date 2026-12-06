@@ -61,6 +61,7 @@ export async function GET(request: Request) {
       createdAt: true,
       enrollments: {
         select: {
+          studentOrder: true,
           class: { select: { id: true, code: true, name: true } },
         },
       },

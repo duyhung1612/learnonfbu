@@ -3,7 +3,10 @@ import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
-import { canUserManageClass } from "@/lib/class-service";
+import {
+  canUserManageClass,
+  mapAndSortClassStudents,
+} from "@/lib/class-service";
 import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 
 const patchTeacherClassSchema = z.object({
@@ -84,7 +87,8 @@ export async function PATCH(
     include: {
       teacher: { select: { id: true, fullName: true, username: true } },
       enrollments: {
-        include: {
+        select: {
+          studentOrder: true,
           student: {
             select: {
               id: true,
@@ -100,10 +104,7 @@ export async function PATCH(
     },
   });
 
-  const students = updated.enrollments
-    .map((e) => e.student)
-    .filter((s) => s.role === "STUDENT")
-    .sort((a, b) => a.username.localeCompare(b.username));
+  const students = mapAndSortClassStudents(updated.enrollments);
 
   revalidateTag("classes", { expire: 0 });
   recordAccessLogAsync({

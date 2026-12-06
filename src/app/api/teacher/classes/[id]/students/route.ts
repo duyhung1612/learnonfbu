@@ -8,6 +8,7 @@ import {
   canUserManageClass,
   checkClassJoinError,
   getClassWithEnrollmentCount,
+  validateAndCheckStudentOrder,
 } from "@/lib/class-service";
 import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 
@@ -16,6 +17,9 @@ const postStudentSchema = z.discriminatedUnion("action", [
     action: z.literal("add"),
     studentId: z.string().optional(),
     username: z.string().trim().optional(),
+    studentOrder: z
+      .union([z.coerce.number().int(), z.literal(""), z.null(), z.undefined()])
+      .optional(),
   }),
   z.object({
     action: z.literal("transfer"),
@@ -23,6 +27,11 @@ const postStudentSchema = z.discriminatedUnion("action", [
     targetClassId: z.string().min(1, "Vui lòng chọn lớp đích để chuyển."),
   }),
 ]);
+
+const patchStudentOrderSchema = z.object({
+  studentId: z.string().min(1, "Thiếu ID học sinh cần cập nhật STT."),
+  studentOrder: z.union([z.coerce.number().int(), z.literal(""), z.null()]),
+});
 
 class DomainError extends Error {
   constructor(
@@ -52,7 +61,7 @@ export async function POST(
 
   try {
     if (parsed.data.action === "add") {
-      const { studentId, username } = parsed.data;
+      const { studentId, username, studentOrder } = parsed.data;
       if (!studentId && !username) {
         return NextResponse.json(
           { error: "Vui lòng chọn học sinh hoặc nhập MSSV cần thêm vào lớp." },
@@ -99,11 +108,30 @@ export async function POST(
         });
         if (joinError) throw new DomainError(409, joinError);
 
+        const normalizedOrder =
+          studentOrder === undefined ||
+          studentOrder === null ||
+          studentOrder === ""
+            ? null
+            : Number(studentOrder);
+
+        const orderErr = await validateAndCheckStudentOrder(tx, {
+          classId,
+          classCode: cls.code,
+          maxCapacity: cls.maxCapacity,
+          studentOrder: normalizedOrder,
+          includeStudentIdentity: true,
+        });
+        if (orderErr) throw new DomainError(orderErr.status, orderErr.error);
+
         await tx.classEnrollment.create({
-          data: { classId, studentId: student.id },
+          data: { classId, studentId: student.id, studentOrder: normalizedOrder },
         });
 
-        return { cls, student };
+        return {
+          cls,
+          student: { ...student, studentOrder: normalizedOrder },
+        };
       });
 
       revalidateTag("classes", { expire: 0 });
@@ -278,4 +306,106 @@ export async function DELETE(
     ok: true,
     message: `Đã xóa học sinh khỏi lớp ${cls.code}.`,
   });
+}
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const guard = await guardApi(["TEACHER", "ADMIN"]);
+  if (!guard.ok) return guard.response;
+
+  const { id: classId } = await context.params;
+  const body = await request.json().catch(() => null);
+  const parsed = patchStudentOrderSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Dữ liệu cập nhật STT không hợp lệ." },
+      { status: 400 }
+    );
+  }
+
+  const normalizedOrder =
+    parsed.data.studentOrder === null || parsed.data.studentOrder === ""
+      ? null
+      : Number(parsed.data.studentOrder);
+
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      const [cls, enrollment] = await Promise.all([
+        tx.class.findUnique({
+          where: { id: classId },
+          select: { id: true, code: true, teacherId: true, maxCapacity: true },
+        }),
+        tx.classEnrollment.findUnique({
+          where: {
+            classId_studentId: { classId, studentId: parsed.data.studentId },
+          },
+          include: {
+            student: { select: { id: true, username: true, fullName: true } },
+          },
+        }),
+      ]);
+
+      if (!cls) throw new DomainError(404, "Không tìm thấy lớp học phần.");
+      if (!canUserManageClass(guard.user, cls)) {
+        throw new DomainError(
+          403,
+          "Bạn chỉ được sửa STT học sinh thuộc lớp do mình phụ trách."
+        );
+      }
+      if (!enrollment) {
+        throw new DomainError(
+          404,
+          "Học sinh không thuộc lớp học phần này."
+        );
+      }
+
+      const orderErr = await validateAndCheckStudentOrder(tx, {
+        classId,
+        classCode: cls.code,
+        maxCapacity: cls.maxCapacity,
+        studentOrder: normalizedOrder,
+        excludeStudentId: parsed.data.studentId,
+        includeStudentIdentity: true,
+      });
+      if (orderErr) throw new DomainError(orderErr.status, orderErr.error);
+
+      await tx.classEnrollment.update({
+        where: {
+          classId_studentId: { classId, studentId: parsed.data.studentId },
+        },
+        data: { studentOrder: normalizedOrder },
+      });
+
+      return { cls, student: enrollment.student };
+    });
+
+    revalidateTag("classes", { expire: 0 });
+    recordAccessLogAsync({
+      userId: guard.user.id,
+      username: guard.user.username,
+      action: "TEACHER_UPDATE_STUDENT_ORDER",
+      detail: `Cập nhật STT ${normalizedOrder ?? "chưa gán"} cho ${result.student.username} ở lớp ${result.cls.code}`,
+      ipAddress: extractClientIp(request),
+    });
+
+    return NextResponse.json({
+      ok: true,
+      studentOrder: normalizedOrder,
+      message:
+        normalizedOrder !== null
+          ? `Đã cập nhật STT ${normalizedOrder} cho ${result.student.fullName} (${result.student.username}) trong lớp ${result.cls.code}.`
+          : `Đã bỏ gán STT cố định cho ${result.student.fullName} (${result.student.username}).`,
+    });
+  } catch (err) {
+    if (err instanceof DomainError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    console.error("Update studentOrder error:", err);
+    return NextResponse.json(
+      { error: "Không thể cập nhật số thứ tự lúc này." },
+      { status: 500 }
+    );
+  }
 }

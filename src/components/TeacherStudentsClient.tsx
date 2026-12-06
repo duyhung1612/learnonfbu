@@ -4,12 +4,15 @@ import { useState } from "react";
 import { UserStatus } from "@prisma/client";
 import { AlertCircle, CheckCircle2, Lock, Unlock } from "lucide-react";
 import { ClassCheckboxGroup } from "./ClassCheckboxGroup";
+import { InlineStudentOrderCell } from "./InlineStudentOrderCell";
+import { withDisplayOrders } from "@/lib/student-order";
 
 export interface TeacherStudentRow {
   id: string;
   fullName: string;
   username: string;
   status: UserStatus;
+  studentOrder: number | null;
 }
 
 export interface TeacherClassStudents {
@@ -210,14 +213,41 @@ export function TeacherStudentsClient(props: {
                         </td>
                       </tr>
                     ) : (
-                      cls.students.map((st, idx) => {
+                      withDisplayOrders(cls.students).map((st) => {
                         const statusInfo = STATUS_META[st.status];
                         const isBusy = busyAction?.studentId === st.id;
 
                         return (
                           <tr key={st.id}>
-                            <td className="py-2.5 pr-4 text-xs font-semibold text-slate-500">
-                              {idx + 1}
+                            <td className="py-2.5 pr-4 text-xs">
+                              <InlineStudentOrderCell
+                                classId={cls.id}
+                                studentId={st.id}
+                                studentOrder={st.studentOrder}
+                                displayOrder={st.displayOrder}
+                                maxCapacity={cls.maxCapacity}
+                                canEdit={canManageClass}
+                                onSaved={(newOrder, message) => {
+                                  setClasses((prev) =>
+                                    prev.map((item) =>
+                                      item.id === cls.id
+                                        ? {
+                                            ...item,
+                                            students: item.students.map((s) =>
+                                              s.id === st.id
+                                                ? { ...s, studentOrder: newOrder }
+                                                : s
+                                            ),
+                                          }
+                                        : item
+                                    )
+                                  );
+                                  setBanner({ type: "ok", text: message });
+                                }}
+                                onError={(errText) =>
+                                  setBanner({ type: "err", text: errText })
+                                }
+                              />
                             </td>
                             <td className="py-2.5 pr-4 font-mono text-xs font-semibold text-slate-900">
                               {st.username}

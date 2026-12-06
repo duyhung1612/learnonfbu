@@ -27,6 +27,7 @@ export interface AdminUserRow {
   isDefaultPassword: boolean;
   createdAt: string;
   enrollments: Array<{
+    studentOrder?: number | null;
     class: { id: string; code: string; name: string };
   }>;
   _count: { attempts: number; createdExams: number };
@@ -43,6 +44,15 @@ const ROLE_LABEL: Record<Role, string> = {
   TEACHER: "Giáo viên",
   STUDENT: "Học sinh",
 };
+
+function formatEnrollmentLabel(e: {
+  studentOrder?: number | null;
+  class: { code: string };
+}) {
+  return e.studentOrder
+    ? `${e.class.code} (STT ${e.studentOrder})`
+    : e.class.code;
+}
 
 export function AdminUsersClient(props: {
   initialUsers: AdminUserRow[];
@@ -340,7 +350,7 @@ export function AdminUsersClient(props: {
                     </td>
                     <td className="px-4 py-2.5 text-xs text-slate-600">
                       {pu.enrollments.length > 0
-                        ? pu.enrollments.map((e) => e.class.code).join(", ")
+                        ? pu.enrollments.map(formatEnrollmentLabel).join(", ")
                         : "Chưa chọn lớp"}
                     </td>
                     <td className="px-4 py-2.5 text-xs text-slate-500">
@@ -683,7 +693,7 @@ export function AdminUsersClient(props: {
                   </td>
                   <td className="py-3 pr-4 text-xs text-slate-600">
                     {u.enrollments.length > 0
-                      ? u.enrollments.map((e) => e.class.code).join(", ")
+                      ? u.enrollments.map(formatEnrollmentLabel).join(", ")
                       : "—"}
                   </td>
                   <td className="py-3 pr-4">
