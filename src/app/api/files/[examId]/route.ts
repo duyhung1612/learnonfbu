@@ -1,0 +1,61 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/db/prisma";
+import { guardApi } from "@/lib/auth/api-guard";
+import { canTeacherManageExam } from "@/lib/exam-access";
+import { readUploadedSourceFile } from "@/lib/storage";
+
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ examId: string }> }
+) {
+  const guard = await guardApi(["TEACHER", "ADMIN"]);
+  if (!guard.ok) return guard.response;
+
+  const { examId } = await context.params;
+  const access = await canTeacherManageExam({
+    userId: guard.user.id,
+    role: guard.user.role,
+    examId,
+  });
+  if (!access.allowed) {
+    return NextResponse.json(
+      { error: "Bạn không có quyền tải file gốc của bài kiểm tra này." },
+      { status: 403 }
+    );
+  }
+
+  const exam = await prisma.exam.findUnique({
+    where: { id: examId },
+    select: { sourceFileKey: true, sourceFileName: true },
+  });
+
+  if (!exam?.sourceFileKey) {
+    return NextResponse.json(
+      { error: "Bài kiểm tra này không có file tài liệu gốc đính kèm." },
+      { status: 404 }
+    );
+  }
+
+  try {
+    const buffer = await readUploadedSourceFile(exam.sourceFileKey);
+    const filename = exam.sourceFileName || "tai-lieu-goc";
+    return new NextResponse(new Uint8Array(buffer), {
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(
+          filename
+        )}`,
+      },
+    });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "Không thể đọc lại file tài liệu gốc.",
+      },
+      { status: 404 }
+    );
+  }
+}

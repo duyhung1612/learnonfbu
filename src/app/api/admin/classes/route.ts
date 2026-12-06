@@ -1,0 +1,62 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@/lib/db/prisma";
+import { guardApi } from "@/lib/auth/api-guard";
+
+const createClassSchema = z.object({
+  code: z.string().trim().min(2, "Mã lớp phải có ít nhất 2 ký tự."),
+  name: z.string().trim().min(2, "Tên lớp phải có ít nhất 2 ký tự."),
+  teacherId: z.string().optional().nullable(),
+});
+
+export async function GET() {
+  const guard = await guardApi(["ADMIN"]);
+  if (!guard.ok) return guard.response;
+
+  const classes = await prisma.class.findMany({
+    orderBy: { code: "asc" },
+    include: {
+      teacher: { select: { id: true, fullName: true, username: true } },
+      _count: { select: { enrollments: true, examAssignments: true } },
+    },
+  });
+
+  return NextResponse.json({ classes });
+}
+
+export async function POST(request: Request) {
+  const guard = await guardApi(["ADMIN"]);
+  if (!guard.ok) return guard.response;
+
+  const body = await request.json().catch(() => null);
+  const parsed = createClassSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Dữ liệu lớp học không hợp lệ." },
+      { status: 400 }
+    );
+  }
+
+  const code = parsed.data.code.toUpperCase().replace(/\s+/g, "");
+  const existing = await prisma.class.findUnique({ where: { code } });
+  if (existing) {
+    return NextResponse.json(
+      { error: `Mã lớp "${code}" đã tồn tại.` },
+      { status: 409 }
+    );
+  }
+
+  const created = await prisma.class.create({
+    data: {
+      code,
+      name: parsed.data.name,
+      teacherId: parsed.data.teacherId || null,
+    },
+    include: {
+      teacher: { select: { id: true, fullName: true, username: true } },
+      _count: { select: { enrollments: true, examAssignments: true } },
+    },
+  });
+
+  return NextResponse.json({ class: created }, { status: 201 });
+}

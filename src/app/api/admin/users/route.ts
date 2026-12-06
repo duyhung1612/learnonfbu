@@ -1,0 +1,171 @@
+import { NextResponse } from "next/server";
+import { Role } from "@prisma/client";
+import { z } from "zod";
+import { prisma } from "@/lib/db/prisma";
+import { guardApi } from "@/lib/auth/api-guard";
+import {
+  generateDefaultPassword,
+  hashPassword,
+  normalizeUsername,
+} from "@/lib/auth/password";
+import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+
+const createUserSchema = z.object({
+  fullName: z.string().trim().min(2, "Họ tên phải có ít nhất 2 ký tự."),
+  username: z.string().trim().min(2, "MSSV / Tên đăng nhập phải có ít nhất 2 ký tự."),
+  role: z.nativeEnum(Role).default(Role.STUDENT),
+  classCodes: z.array(z.string().trim().min(1)).optional(),
+  customPassword: z.string().optional(),
+});
+
+export async function GET(request: Request) {
+  const guard = await guardApi(["ADMIN"]);
+  if (!guard.ok) return guard.response;
+
+  const { searchParams } = new URL(request.url);
+  const q = searchParams.get("q")?.trim() || "";
+  const role = searchParams.get("role")?.trim() || "";
+  const status = searchParams.get("status")?.trim() || "";
+  const classId = searchParams.get("classId")?.trim() || "";
+
+  const users = await prisma.user.findMany({
+    where: {
+      ...(q
+        ? {
+            OR: [
+              { fullName: { contains: q, mode: "insensitive" } },
+              { username: { contains: q, mode: "insensitive" } },
+            ],
+          }
+        : {}),
+      ...(role && Object.values(Role).includes(role as Role)
+        ? { role: role as Role }
+        : {}),
+      ...(status === "PENDING" || status === "ACTIVE" || status === "LOCKED"
+        ? { status }
+        : {}),
+      ...(classId
+        ? { enrollments: { some: { classId } } }
+        : {}),
+    },
+    orderBy: [{ role: "asc" }, { createdAt: "desc" }],
+    select: {
+      id: true,
+      fullName: true,
+      username: true,
+      role: true,
+      status: true,
+      isDefaultPassword: true,
+      createdAt: true,
+      enrollments: {
+        select: {
+          class: { select: { id: true, code: true, name: true } },
+        },
+      },
+      _count: {
+        select: { attempts: true, createdExams: true },
+      },
+    },
+  });
+
+  return NextResponse.json({ users });
+}
+
+export async function POST(request: Request) {
+  const guard = await guardApi(["ADMIN"]);
+  if (!guard.ok) return guard.response;
+
+  try {
+    const body = await request.json().catch(() => null);
+    const parsed = createUserSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Dữ liệu không hợp lệ." },
+        { status: 400 }
+      );
+    }
+
+    const username = normalizeUsername(parsed.data.username);
+    const existing = await prisma.user.findUnique({ where: { username } });
+    if (existing) {
+      return NextResponse.json(
+        { error: `Tên đăng nhập / MSSV "${username}" đã tồn tại.` },
+        { status: 409 }
+      );
+    }
+
+    const initialPassword =
+      parsed.data.customPassword && parsed.data.customPassword.trim().length >= 4
+        ? parsed.data.customPassword.trim()
+        : generateDefaultPassword(parsed.data.fullName);
+
+    const passwordHash = await hashPassword(initialPassword);
+    const isDefaultPassword = !parsed.data.customPassword?.trim();
+
+    const classCodes = Array.from(
+      new Set(
+        (parsed.data.classCodes || [])
+          .map((c) => c.trim().toUpperCase())
+          .filter(Boolean)
+      )
+    );
+
+    const user = await prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          fullName: parsed.data.fullName.trim(),
+          username,
+          passwordHash,
+          role: parsed.data.role,
+          status: "ACTIVE",
+          isDefaultPassword,
+        },
+        select: {
+          id: true,
+          fullName: true,
+          username: true,
+          role: true,
+          status: true,
+          isDefaultPassword: true,
+          createdAt: true,
+        },
+      });
+
+      for (const code of classCodes) {
+        const cls = await tx.class.upsert({
+          where: { code },
+          update: {},
+          create: { code, name: `Lớp ${code}` },
+        });
+        await tx.classEnrollment.create({
+          data: { classId: cls.id, studentId: created.id },
+        });
+      }
+
+      return created;
+    });
+
+    await recordAccessLog({
+      userId: guard.user.id,
+      username: guard.user.username,
+      action: "ADMIN_CREATE_USER",
+      detail: `Tạo tài khoản ${user.username} (${user.role})`,
+      ipAddress: extractClientIp(request),
+    });
+
+    return NextResponse.json(
+      {
+        user,
+        initialPassword,
+        message: "Tạo tài khoản thành công.",
+      },
+      { status: 201 }
+    );
+  } catch (err) {
+    console.error("Create user error:", err);
+    return NextResponse.json(
+      { error: "Không thể tạo tài khoản. Vui lòng thử lại." },
+      { status: 500 }
+    );
+  }
+}

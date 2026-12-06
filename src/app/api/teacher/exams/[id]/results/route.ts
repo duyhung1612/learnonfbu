@@ -1,0 +1,244 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/db/prisma";
+import { guardApi } from "@/lib/auth/api-guard";
+import { canTeacherManageExam } from "@/lib/exam-access";
+
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const guard = await guardApi(["TEACHER", "ADMIN"]);
+  if (!guard.ok) return guard.response;
+
+  const { id } = await context.params;
+  const access = await canTeacherManageExam({
+    userId: guard.user.id,
+    role: guard.user.role,
+    examId: id,
+  });
+  if (!access.allowed) {
+    return NextResponse.json(
+      { error: "Bạn không có quyền xem kết quả bài kiểm tra này." },
+      { status: 403 }
+    );
+  }
+
+  const exam = await prisma.exam.findUnique({
+    where: { id },
+    include: {
+      allowedClasses: {
+        include: {
+          class: {
+            include: {
+              enrollments: {
+                include: {
+                  student: {
+                    select: {
+                      id: true,
+                      fullName: true,
+                      username: true,
+                      status: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      allowedStudents: {
+        include: {
+          student: {
+            select: { id: true, fullName: true, username: true, status: true },
+          },
+        },
+      },
+      questions: {
+        orderBy: { orderIndex: "asc" },
+        select: {
+          id: true,
+          orderIndex: true,
+          content: true,
+          correctOptionLabel: true,
+        },
+      },
+      attempts: {
+        orderBy: [{ startedAt: "desc" }],
+        include: {
+          student: {
+            select: {
+              id: true,
+              fullName: true,
+              username: true,
+              enrollments: {
+                include: { class: { select: { id: true, code: true, name: true } } },
+              },
+            },
+          },
+          answers: {
+            select: { questionId: true, isCorrect: true },
+          },
+        },
+      },
+    },
+  });
+
+  if (!exam) {
+    return NextResponse.json(
+      { error: "Không tìm thấy bài kiểm tra." },
+      { status: 404 }
+    );
+  }
+
+  // Tổng hợp danh sách tất cả học sinh được giao bài (kể cả chưa làm)
+  const studentMap = new Map<
+    string,
+    {
+      id: string;
+      fullName: string;
+      username: string;
+      classNames: string[];
+    }
+  >();
+
+  for (const ec of exam.allowedClasses) {
+    for (const enr of ec.class.enrollments) {
+      const existing = studentMap.get(enr.student.id);
+      if (existing) {
+        if (!existing.classNames.includes(ec.class.code)) {
+          existing.classNames.push(ec.class.code);
+        }
+      } else {
+        studentMap.set(enr.student.id, {
+          id: enr.student.id,
+          fullName: enr.student.fullName,
+          username: enr.student.username,
+          classNames: [ec.class.code],
+        });
+      }
+    }
+  }
+
+  for (const es of exam.allowedStudents) {
+    if (!studentMap.has(es.student.id)) {
+      studentMap.set(es.student.id, {
+        id: es.student.id,
+        fullName: es.student.fullName,
+        username: es.student.username,
+        classNames: ["Chỉ định riêng"],
+      });
+    }
+  }
+
+  const submittedAttempts = exam.attempts.filter(
+    (a) => a.status !== "IN_PROGRESS"
+  );
+  const scores = submittedAttempts
+    .map((a) => a.score)
+    .filter((s): s is number => s !== null);
+
+  const highestScore = scores.length ? Math.max(...scores) : null;
+  const lowestScore = scores.length ? Math.min(...scores) : null;
+  const averageScore = scores.length
+    ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 100) / 100
+    : null;
+
+  const doneStudentIds = new Set(submittedAttempts.map((a) => a.studentId));
+  const inProgressStudentIds = new Set(
+    exam.attempts.filter((a) => a.status === "IN_PROGRESS").map((a) => a.studentId)
+  );
+
+  // Thống kê tỉ lệ đúng theo từng câu
+  const questionStats = exam.questions.map((q) => {
+    let answered = 0;
+    let correct = 0;
+    for (const att of submittedAttempts) {
+      const ans = att.answers.find((a) => a.questionId === q.id);
+      if (ans) {
+        answered++;
+        if (ans.isCorrect) correct++;
+      }
+    }
+    return {
+      id: q.id,
+      orderIndex: q.orderIndex,
+      content: q.content,
+      correctOptionLabel: q.correctOptionLabel,
+      totalAnswered: answered,
+      correctCount: correct,
+      correctRate:
+        submittedAttempts.length > 0
+          ? Math.round((correct / submittedAttempts.length) * 100)
+          : 0,
+    };
+  });
+
+  return NextResponse.json({
+    exam: {
+      id: exam.id,
+      title: exam.title,
+      subject: exam.subject,
+      status: exam.status,
+      durationMinutes: exam.durationMinutes,
+      maxAttempts: exam.maxAttempts,
+      shareCode: exam.shareCode,
+      totalQuestions: exam.questions.length,
+    },
+    summary: {
+      assignedCount: studentMap.size,
+      completedStudentsCount: doneStudentIds.size,
+      notStartedCount: Array.from(studentMap.keys()).filter(
+        (id) => !doneStudentIds.has(id) && !inProgressStudentIds.has(id)
+      ).length,
+      inProgressCount: Array.from(inProgressStudentIds).filter(
+        (id) => !doneStudentIds.has(id)
+      ).length,
+      totalAttempts: exam.attempts.length,
+      highestScore,
+      lowestScore,
+      averageScore,
+    },
+    questionStats,
+    assignedStudents: Array.from(studentMap.values()).map((s) => {
+      const studentAttempts = exam.attempts.filter((a) => a.studentId === s.id);
+      const latestSubmitted = studentAttempts.find(
+        (a) => a.status !== "IN_PROGRESS"
+      );
+      const hasInProgress = studentAttempts.some(
+        (a) => a.status === "IN_PROGRESS"
+      );
+      return {
+        ...s,
+        attemptCount: studentAttempts.length,
+        latestAttemptId: (latestSubmitted || studentAttempts[0])?.id || null,
+        bestScore: studentAttempts
+          .map((a) => a.score)
+          .filter((x): x is number => x !== null)
+          .reduce<number | null>((max, cur) => (max === null || cur > max ? cur : max), null),
+        latestDurationSeconds: latestSubmitted?.durationSeconds ?? null,
+        latestStartedAt: (latestSubmitted || studentAttempts[0])?.startedAt ?? null,
+        latestSubmittedAt: latestSubmitted?.submittedAt ?? null,
+        statusLabel: latestSubmitted
+          ? "Đã làm"
+          : hasInProgress
+          ? "Đang làm"
+          : "Chưa làm",
+      };
+    }),
+    attempts: exam.attempts.map((a) => ({
+      id: a.id,
+      studentId: a.studentId,
+      studentName: a.student.fullName,
+      studentUsername: a.student.username,
+      classNames: a.student.enrollments.map((e) => e.class.code),
+      attemptNumber: a.attemptNumber,
+      startedAt: a.startedAt,
+      submittedAt: a.submittedAt,
+      durationSeconds: a.durationSeconds,
+      score: a.score,
+      correctCount: a.correctCount,
+      totalQuestions: a.totalQuestions,
+      status: a.status,
+    })),
+  });
+}

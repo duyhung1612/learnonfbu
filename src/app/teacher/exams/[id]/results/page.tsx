@@ -1,0 +1,240 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { prisma } from "@/lib/db/prisma";
+import { requireRole } from "@/lib/auth/session";
+import { canTeacherManageExam } from "@/lib/exam-access";
+import { Navbar } from "@/components/Navbar";
+import { TeacherExamResultsClient } from "@/components/TeacherExamResultsClient";
+
+export const dynamic = "force-dynamic";
+
+export default async function TeacherExamResultsPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const user = await requireRole(["TEACHER", "ADMIN"]);
+  const { id } = await params;
+
+  const access = await canTeacherManageExam({
+    userId: user.id,
+    role: user.role,
+    examId: id,
+  });
+  if (!access.allowed) {
+    redirect("/forbidden");
+  }
+
+  const exam = await prisma.exam.findUnique({
+    where: { id },
+    include: {
+      allowedClasses: {
+        include: {
+          class: {
+            include: {
+              enrollments: {
+                include: {
+                  student: {
+                    select: { id: true, fullName: true, username: true },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      allowedStudents: {
+        include: {
+          student: { select: { id: true, fullName: true, username: true } },
+        },
+      },
+      questions: {
+        orderBy: { orderIndex: "asc" },
+        select: {
+          id: true,
+          orderIndex: true,
+          content: true,
+          correctOptionLabel: true,
+        },
+      },
+      attempts: {
+        orderBy: { startedAt: "desc" },
+        include: {
+          student: {
+            select: {
+              id: true,
+              fullName: true,
+              username: true,
+              enrollments: {
+                include: { class: { select: { code: true } } },
+              },
+            },
+          },
+          answers: { select: { questionId: true, isCorrect: true } },
+        },
+      },
+    },
+  });
+
+  if (!exam) notFound();
+
+  const studentMap = new Map<
+    string,
+    { id: string; fullName: string; username: string; classNames: string[] }
+  >();
+
+  for (const ec of exam.allowedClasses) {
+    for (const enr of ec.class.enrollments) {
+      const existing = studentMap.get(enr.student.id);
+      if (existing) {
+        if (!existing.classNames.includes(ec.class.code)) {
+          existing.classNames.push(ec.class.code);
+        }
+      } else {
+        studentMap.set(enr.student.id, {
+          id: enr.student.id,
+          fullName: enr.student.fullName,
+          username: enr.student.username,
+          classNames: [ec.class.code],
+        });
+      }
+    }
+  }
+  for (const es of exam.allowedStudents) {
+    if (!studentMap.has(es.student.id)) {
+      studentMap.set(es.student.id, {
+        id: es.student.id,
+        fullName: es.student.fullName,
+        username: es.student.username,
+        classNames: ["Chỉ định riêng"],
+      });
+    }
+  }
+
+  const submittedAttempts = exam.attempts.filter(
+    (a) => a.status !== "IN_PROGRESS"
+  );
+  const scores = submittedAttempts
+    .map((a) => a.score)
+    .filter((s): s is number => s !== null);
+
+  const doneIds = new Set(submittedAttempts.map((a) => a.studentId));
+  const inProgressIds = new Set(
+    exam.attempts.filter((a) => a.status === "IN_PROGRESS").map((a) => a.studentId)
+  );
+
+  const assignedStudents = Array.from(studentMap.values()).map((s) => {
+    const sAttempts = exam.attempts.filter((a) => a.studentId === s.id);
+    const latestSubmitted = sAttempts.find((a) => a.status !== "IN_PROGRESS");
+    const hasInProgress = sAttempts.some((a) => a.status === "IN_PROGRESS");
+    return {
+      ...s,
+      attemptCount: sAttempts.length,
+      latestAttemptId: (latestSubmitted || sAttempts[0])?.id || null,
+      bestScore: sAttempts
+        .map((a) => a.score)
+        .filter((x): x is number => x !== null)
+        .reduce<number | null>(
+          (max, cur) => (max === null || cur > max ? cur : max),
+          null
+        ),
+      latestDurationSeconds: latestSubmitted?.durationSeconds ?? null,
+      latestStartedAt:
+        (latestSubmitted || sAttempts[0])?.startedAt.toISOString() ?? null,
+      latestSubmittedAt: latestSubmitted?.submittedAt?.toISOString() ?? null,
+      statusLabel: latestSubmitted
+        ? "Đã làm"
+        : hasInProgress
+        ? "Đang làm"
+        : "Chưa làm",
+    };
+  });
+
+  const questionStats = exam.questions.map((q) => {
+    let correct = 0;
+    for (const att of submittedAttempts) {
+      if (att.answers.some((a) => a.questionId === q.id && a.isCorrect)) {
+        correct++;
+      }
+    }
+    return {
+      id: q.id,
+      orderIndex: q.orderIndex,
+      content: q.content,
+      correctOptionLabel: q.correctOptionLabel,
+      correctCount: correct,
+      correctRate:
+        submittedAttempts.length > 0
+          ? Math.round((correct / submittedAttempts.length) * 100)
+          : 0,
+    };
+  });
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-50">
+      <Navbar user={user} />
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">
+              Kết quả bài kiểm tra: {exam.title}
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">
+              {exam.subject} · {exam.questions.length} câu · {exam.durationMinutes}{" "}
+              phút · Mã bài:{" "}
+              <code className="font-mono font-bold">{exam.shareCode}</code>
+            </p>
+          </div>
+          <Link
+            href="/teacher/exams"
+            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+          >
+            ← Danh sách bài
+          </Link>
+        </div>
+
+        <TeacherExamResultsClient
+          exam={{
+            id: exam.id,
+            title: exam.title,
+            subject: exam.subject,
+            totalQuestions: exam.questions.length,
+            durationMinutes: exam.durationMinutes,
+            shareCode: exam.shareCode,
+          }}
+          summary={{
+            assignedCount: studentMap.size,
+            completedStudentsCount: doneIds.size,
+            notStartedCount: Array.from(studentMap.keys()).filter(
+              (sid) => !doneIds.has(sid) && !inProgressIds.has(sid)
+            ).length,
+            totalAttempts: exam.attempts.length,
+            highestScore: scores.length ? Math.max(...scores) : null,
+            lowestScore: scores.length ? Math.min(...scores) : null,
+            averageScore: scores.length
+              ? Math.round(
+                  (scores.reduce((a, b) => a + b, 0) / scores.length) * 100
+                ) / 100
+              : null,
+          }}
+          assignedStudents={assignedStudents}
+          attempts={exam.attempts.map((a) => ({
+            id: a.id,
+            studentName: a.student.fullName,
+            studentUsername: a.student.username,
+            classNames: a.student.enrollments.map((e) => e.class.code),
+            attemptNumber: a.attemptNumber,
+            startedAt: a.startedAt.toISOString(),
+            submittedAt: a.submittedAt?.toISOString() ?? null,
+            durationSeconds: a.durationSeconds,
+            score: a.score,
+            correctCount: a.correctCount,
+            totalQuestions: a.totalQuestions,
+            status: a.status,
+          }))}
+          questionStats={questionStats}
+        />
+      </main>
+    </div>
+  );
+}

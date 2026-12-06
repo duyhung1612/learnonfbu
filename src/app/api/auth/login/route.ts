@@ -1,0 +1,136 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@/lib/db/prisma";
+import { normalizeUsername, verifyPassword } from "@/lib/auth/password";
+import { getHomePathForRole, setSessionCookie } from "@/lib/auth/session";
+import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+
+const loginSchema = z.object({
+  username: z.string().trim().min(1, "Vui lòng nhập MSSV hoặc tên đăng nhập."),
+  password: z.string().min(1, "Vui lòng nhập mật khẩu."),
+});
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json().catch(() => null);
+    const parsed = loginSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Thông tin đăng nhập không hợp lệ." },
+        { status: 400 }
+      );
+    }
+
+    const username = normalizeUsername(parsed.data.username);
+    const ipAddress = extractClientIp(request);
+
+    const user = await prisma.user.findUnique({
+      where: { username },
+      select: {
+        id: true,
+        fullName: true,
+        username: true,
+        passwordHash: true,
+        role: true,
+        status: true,
+        isDefaultPassword: true,
+        tokenVersion: true,
+      },
+    });
+
+    if (!user) {
+      await recordAccessLog({
+        username,
+        action: "LOGIN_FAILED",
+        detail: "Tài khoản không tồn tại",
+        ipAddress,
+      });
+      return NextResponse.json(
+        {
+          error:
+            "Tài khoản không tồn tại trong hệ thống. Vui lòng kiểm tra lại MSSV hoặc đăng ký tài khoản mới.",
+        },
+        { status: 401 }
+      );
+    }
+
+    const validPassword = await verifyPassword(parsed.data.password, user.passwordHash);
+    if (!validPassword) {
+      await recordAccessLog({
+        userId: user.id,
+        username: user.username,
+        action: "LOGIN_FAILED",
+        detail: "Sai mật khẩu",
+        ipAddress,
+      });
+      return NextResponse.json(
+        { error: "Sai mật khẩu. Vui lòng kiểm tra lại." },
+        { status: 401 }
+      );
+    }
+
+    if (user.status === "PENDING") {
+      await recordAccessLog({
+        userId: user.id,
+        username: user.username,
+        action: "LOGIN_BLOCKED_PENDING",
+        detail: "Đăng nhập khi tài khoản chưa được duyệt",
+        ipAddress,
+      });
+      return NextResponse.json(
+        {
+          error:
+            "Tài khoản của bạn đang ở trạng thái chờ duyệt. Khi Quản trị viên duyệt xong bạn mới có thể đăng nhập và vào làm bài.",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (user.status === "LOCKED") {
+      await recordAccessLog({
+        userId: user.id,
+        username: user.username,
+        action: "LOGIN_FAILED",
+        detail: "Tài khoản bị khóa",
+        ipAddress,
+      });
+      return NextResponse.json(
+        {
+          error:
+            "Tài khoản của bạn hiện đang bị khóa. Vui lòng liên hệ Quản trị viên hoặc giáo viên.",
+        },
+        { status: 403 }
+      );
+    }
+
+    await setSessionCookie({
+      userId: user.id,
+      tokenVersion: user.tokenVersion,
+    });
+
+    await recordAccessLog({
+      userId: user.id,
+      username: user.username,
+      action: "LOGIN_SUCCESS",
+      detail: `Đăng nhập thành công (${user.role})`,
+      ipAddress,
+    });
+
+    return NextResponse.json({
+      user: {
+        id: user.id,
+        fullName: user.fullName,
+        username: user.username,
+        role: user.role,
+        isDefaultPassword: user.isDefaultPassword,
+      },
+      redirectTo: getHomePathForRole(user.role),
+    });
+  } catch (err) {
+    console.error("Login error:", err);
+    return NextResponse.json(
+      { error: "Đã xảy ra lỗi hệ thống khi đăng nhập. Vui lòng thử lại sau." },
+      { status: 500 }
+    );
+  }
+}

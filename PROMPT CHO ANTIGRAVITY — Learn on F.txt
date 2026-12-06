@@ -1,0 +1,403 @@
+PROMPT CHO ANTIGRAVITY — Learn on FBU (bản sửa)
+
+Copy toàn bộ khối prompt từ dòng “BẠN LÀ…” đến hết “KẾT QUẢ MONG MUỐN” rồi dán vào Antigravity trong 1 lần gửi. Bản này đã sửa theo ý mới nhất: bỏ đăng nhập Gmail/Google Sign-In, dùng tài khoản do Admin tạo sẵn (tên đăng nhập là MSSV, mật khẩu mặc định là họ tên viết liền không dấu không cách, học sinh tự đổi được mật khẩu); mã nguồn trên GitHub và web deploy lên mạng cho nhiều người dùng.
+
+BẠN LÀ: một kỹ sư phần mềm full-stack senior. Hãy xây dựng hoàn chỉnh một website học tiếng Anh tên là "Learn on FBU" theo đúng đặc tả dưới đây. Nếu có điểm nào chưa rõ, hãy hỏi lại tôi trước khi tự suy đoán. Không tự ý bỏ bớt tính năng cốt lõi, không tự ý đổi luồng chính.
+
+1. Bối cảnh và mục tiêu
+
+Learn on FBU là website dành cho giáo viên tiếng Anh và học sinh/sinh viên của mình. Giáo viên có sẵn tài liệu câu hỏi (đã có câu hỏi, đáp án đúng và giải thích) trong file Word, PDF, PowerPoint hoặc Excel. Giáo viên chỉ cần đẩy (upload) file đó lên web là hệ thống tự biến nó thành một bài ôn tập / bài kiểm tra hoàn chỉnh. Học sinh vào làm bài, chọn đáp án, hệ thống chấm điểm tự động và cho xem đáp án đúng/sai kèm giải thích. Giáo viên xem được kết quả của từng học sinh: được bao nhiêu điểm, làm trong bao lâu, làm lúc nào, đúng/sai câu nào.
+
+Điểm khác biệt bắt buộc so với Quizizz và các web tạo quiz thủ công: giáo viên KHÔNG phải gõ lại từng câu hỏi, không phải nhập từng đáp án rồi tích chọn đáp án đúng. Luồng chính là upload 1 file → hệ thống tự đọc → thành bài kiểm tra. Màn hình nhập/sửa câu hỏi thủ công chỉ là tính năng phụ để sửa lỗi sau khi hệ thống đọc file, không phải luồng chính.
+
+2. Ba vai trò người dùng
+
+Vai trò
+
+Được làm gì
+
+Không được làm
+
+Admin (Quản trị viên)
+
+Tạo tài khoản cho giáo viên/học sinh; quản lý ai được vào web; xem toàn bộ lớp, bài kiểm tra và kết quả; khóa/mở tài khoản, đặt lại mật khẩu
+
+—
+
+Giáo viên
+
+Upload tài liệu thành bài kiểm tra; xem trước/sửa/xóa câu hỏi sau khi upload; xuất bản bài; đặt thời gian làm bài, số lần làm, chế độ hiện giải thích; xem điểm và thống kê của học sinh
+
+Không xem/sửa bài và kết quả của giáo viên khác (trừ khi Admin cho phép)
+
+Học sinh / Sinh viên
+
+Đăng nhập bằng tài khoản Admin đã cấp; xem danh sách bài được giao; làm bài; xem điểm, đáp án đúng/sai và giải thích theo chế độ giáo viên đã đặt; xem lịch sử bài đã làm của chính mình; tự đổi mật khẩu của mình
+
+Không xem kết quả của học sinh khác; không upload bài; không vào trang quản trị
+
+3. Nguyên tắc cốt lõi — không được làm sai
+
+1. Upload là chính: Một lần upload thành công = một bài kiểm tra dùng được ngay (sau bước xem trước).
+
+2. Mọi câu hỏi đọc từ file đều phải qua màn hình Xem trước (Preview) để giáo viên kiểm tra trước khi Xuất bản (Publish). Chưa xuất bản thì học sinh chưa thấy bài.
+
+3. Câu nào đọc lỗi / thiếu đáp án đúng / thiếu lựa chọn thì phải báo rõ câu số mấy, lỗi gì — không được im lặng bỏ qua câu đó, không được tự bịa đáp án đúng.
+
+4. Chấm điểm phải tự động, có đáp án đúng và giải thích lưu sẵn cho từng câu.
+
+5. Chỉ người có tài khoản do Admin tạo mới vào được web (xem Mục 4). Người không có tài khoản phải bị chặn ngay từ bước đăng nhập, kèm thông báo rõ ràng.
+
+4. Đăng nhập và quản trị tài khoản (Admin)
+
+Đây là tính năng bắt buộc, không phải tính năng phụ. KHÔNG dùng đăng nhập bằng Gmail hay Google Sign-In:
+
+Admin tạo sẵn tài khoản cho từng học sinh. Tên đăng nhập mặc định là mã sinh viên (MSSV). Ví dụ: MSSV "ABCXYZ" thì tên đăng nhập là "ABCXYZ".
+
+Mật khẩu mặc định là họ và tên của học sinh đó, viết liền, không dấu, không cách. Ví dụ: "Nguyễn Văn A" thì mật khẩu mặc định là "NguyenVanA".
+
+Admin tạo tài khoản bằng 2 cách: thêm từng người trên giao diện, hoặc thêm hàng loạt bằng file Excel/CSV (cột: Họ tên, MSSV, Lớp, Vai trò). Khi import hàng loạt, hệ thống tự sinh tên đăng nhập = MSSV và mật khẩu mặc định = họ tên viết liền không dấu không cách.
+
+Sau khi tạo xong, Admin đưa danh sách tài khoản (tên đăng nhập + mật khẩu mặc định) cho học sinh để các em đăng nhập.
+
+Học sinh được tự đổi mật khẩu của mình sau khi đăng nhập. Mật khẩu phải được lưu dưới dạng băm (hash, ví dụ bcrypt), không lưu mật khẩu dạng text thường trong database. Admin có quyền đặt lại mật khẩu cho học sinh khi các em quên.
+
+Admin quản lý được: khóa / mở lại tài khoản; ai vào được bài nào — theo lớp / theo bài kiểm tra. Một bài có thể chỉ mở cho 1 lớp hoặc 1 danh sách học sinh cụ thể, trong một khoảng thời gian cụ thể (ngày giờ mở — ngày giờ đóng).
+
+Học sinh chưa có tài khoản hoặc tài khoản bị khóa thì không thấy bài, dù có link trực tiếp. Truy cập link bài khi chưa đăng nhập / không có quyền phải bị chặn và chuyển về trang đăng nhập kèm thông báo.
+
+Có nhật ký truy cập cơ bản: ai đăng nhập, lúc nào, làm bài nào.
+
+Tài khoản Admin đầu tiên được tạo bằng dữ liệu mẫu (seed) khi khởi tạo dự án, kèm hướng dẫn đổi thông tin trong README. Không hard-code mật khẩu Admin rải rác trong code.
+
+5. Tính năng cốt lõi 1 — Upload tài liệu thành bài kiểm tra
+
+5.1. Các định dạng được hỗ trợ
+
+Word: .docx
+
+PDF: .pdf (PDF có chữ thật, không phải PDF scan ảnh; nếu là scan thì báo rõ là chưa đọc được, không tự đoán nội dung)
+
+PowerPoint: .pptx
+
+Excel: .xlsx (và .csv nếu dễ làm)
+
+Giới hạn dung lượng file, số câu tối đa mỗi file và thông báo lỗi khi vượt giới hạn phải được ghi rõ trong giao diện upload và trong README.
+
+5.2. Định dạng mẫu bắt buộc cho file upload
+
+Hệ thống phải đọc đúng định dạng mẫu dưới đây. Đồng thời, web phải có trang "Hướng dẫn định dạng file mẫu" kèm file mẫu tải về cho cả 4 định dạng, để giáo viên soạn file đúng ngay từ đầu.
+
+Mẫu cho Word / PDF / PowerPoint — mỗi câu theo đúng khối này:
+
+Câu 1: What is the synonym of "happy"?
+
+A. Sad
+
+B. Joyful
+
+C. Angry
+
+D. Tired
+
+Đáp án đúng: B
+
+Giải thích: "Joyful" có nghĩa là vui vẻ, đồng nghĩa với "happy".
+
+Câu 2: She ____ to school every day.
+
+A. go   B. goes   C. going   D. gone
+
+Đáp án đúng: B
+
+Giải thích: Chủ ngữ "She" (ngôi thứ 3 số ít) dùng "goes".
+
+Word/PDF: mỗi câu bắt đầu bằng "Câu + số:" hoặc "Question + số:"; các lựa chọn bắt đầu bằng A. B. C. D. (chấp nhận thêm A) B) nếu dễ xử lý); dòng đáp án ghi "Đáp án đúng: X"; dòng giải thích ghi "Giải thích: …" (giải thích có thể để trống, nhưng đáp án đúng thì bắt buộc).
+
+PowerPoint: mỗi slide = 1 câu hỏi. Dòng đầu của slide là câu hỏi, các dòng tiếp theo là A/B/C/D, dòng "Đáp án đúng: X" và dòng "Giải thích: …" nằm trong cùng slide (hoặc trong phần Notes của slide — hỗ trợ cả hai, ưu tiên trong slide).
+
+Excel: 1 dòng = 1 câu hỏi, đúng các cột sau:
+
+Cột
+
+Nội dung
+
+Bắt buộc
+
+Câu hỏi
+
+Nội dung câu hỏi
+
+Có
+
+A
+
+Lựa chọn A
+
+Có
+
+B
+
+Lựa chọn B
+
+Có
+
+C
+
+Lựa chọn C
+
+Không (nếu câu chỉ có 2–3 lựa chọn)
+
+D
+
+Lựa chọn D
+
+Không
+
+Đáp án đúng
+
+A / B / C / D
+
+Có
+
+Giải thích
+
+Giải thích đáp án
+
+Không, nhưng nên có
+
+5.3. Quy trình upload — đúng 5 bước
+
+1. Giáo viên chọn file và upload. Hệ thống kiểm tra đúng định dạng file và dung lượng.
+
+2. Hệ thống đọc file (parse) và tách thành danh sách câu hỏi: câu hỏi, các lựa chọn, đáp án đúng, giải thích.
+
+3. Màn hình Xem trước: hiện toàn bộ câu đã đọc được + danh sách câu bị lỗi kèm lý do (thiếu đáp án, thiếu lựa chọn, sai định dạng…). Giáo viên sửa trực tiếp câu bị lỗi, xóa câu thừa, thêm câu mới nếu cần.
+
+4. Giáo viên đặt thông tin bài: tên bài, môn/chủ đề, lớp được làm, thời gian làm bài (phút), số lần làm tối đa, chế độ hiện đáp án/giải thích (xem Mục 6), thời gian mở/đóng bài.
+
+5. Giáo viên bấm Xuất bản. Hệ thống tạo link bài + mã/lớp được phép vào. Từ lúc này học sinh đủ quyền mới thấy và làm được bài.
+
+6. Tính năng cốt lõi 2 — Học sinh làm bài và chấm điểm
+
+Trang làm bài: hiện từng câu (hoặc toàn bộ bài trên 1 trang — cho giáo viên chọn), học sinh chọn 1 đáp án cho mỗi câu trắc nghiệm, thấy rõ câu nào đã làm / chưa làm.
+
+Đồng hồ đếm ngược theo thời gian giáo viên đã đặt. Hết giờ thì hệ thống tự nộp bài. Rời trang / mất mạng phải có cảnh báo và, nếu làm được, tự lưu tạm đáp án đã chọn.
+
+Chống gian lận ở mức cơ bản: xáo trộn thứ tự câu hỏi và/hoặc thứ tự đáp án theo cài đặt của giáo viên; không hiện đáp án đúng trong mã nguồn trang khi bài đang ở chế độ kiểm tra.
+
+Khi nộp bài, hệ thống chấm ngay: tổng điểm, số câu đúng / tổng số câu, phần trăm, thời gian đã dùng (tính bằng phút:giây, từ lúc bắt đầu đến lúc nộp).
+
+Hai chế độ hiện đáp án — giáo viên chọn khi tạo bài:
+
+Chế độ
+
+Khi nào hiện đúng/sai + giải thích
+
+Dùng cho
+
+Ôn tập
+
+Ngay sau khi học sinh chọn đáp án của từng câu
+
+Luyện tập, ôn thi
+
+Kiểm tra
+
+Chỉ sau khi nộp bài (hoặc sau khi hết hạn đóng bài, nếu giáo viên chọn chặt hơn)
+
+Kiểm tra, đánh giá
+
+Trang kết quả của học sinh: điểm, thời gian làm, từng câu đúng/sai, đáp án học sinh đã chọn, đáp án đúng và giải thích của từng câu.
+
+Nếu giáo viên cho làm lại: học sinh làm lại được tối đa đúng số lần đã đặt; mỗi lần làm là 1 lượt làm (attempt) riêng, lưu riêng điểm và thời gian, không ghi đè lần trước.
+
+7. Tính năng cốt lõi 3 — Quản lý học sinh và kết quả (cho Giáo viên / Admin)
+
+Danh sách học sinh theo lớp: Họ tên, MSSV, lớp, trạng thái tài khoản.
+
+Bảng kết quả theo từng bài kiểm tra: từng học sinh — điểm, số câu đúng, thời gian làm bài, thời gian bắt đầu / nộp bài, số lần đã làm, trạng thái (đã làm / chưa làm / đang làm).
+
+Chi tiết 1 lượt làm: xem lại toàn bộ đáp án học sinh đã chọn cho từng câu, câu nào đúng/sai.
+
+Thống kê tổng quan của bài: số học sinh đã làm / chưa làm, điểm cao nhất / thấp nhất / trung bình, tỉ lệ đúng theo từng câu (để biết câu nào học sinh sai nhiều nhất).
+
+Tìm kiếm và lọc theo: tên, MSSV, lớp, bài kiểm tra, khoảng điểm. Xuất (export) bảng kết quả ra Excel.
+
+Dashboard giáo viên: số bài đã tạo, số học sinh, số lượt làm bài gần đây, bài sắp đóng.
+
+8. Các trang / màn hình tối thiểu
+
+Khu vực
+
+Màn hình
+
+Chung
+
+Trang chủ / giới thiệu Learn on FBU; Đăng nhập bằng tài khoản (MSSV + mật khẩu); Trang báo lỗi không có quyền truy cập; Hướng dẫn định dạng file mẫu + tải file mẫu
+
+Admin
+
+Quản lý tài khoản (tạo từng người / import Excel/CSV, khóa/mở, đặt lại mật khẩu); Quản lý người dùng & vai trò; Quản lý lớp; Toàn bộ bài kiểm tra & kết quả; Nhật ký truy cập
+
+Giáo viên
+
+Dashboard; Danh sách bài của tôi; Upload tài liệu (5 bước ở Mục 5.3); Xem trước & sửa câu hỏi; Cài đặt bài; Kết quả & thống kê theo bài; Danh sách học sinh theo lớp
+
+Học sinh
+
+Danh sách bài được giao (đang mở / sắp mở / đã đóng / đã làm); Trang làm bài; Trang kết quả & xem lại bài; Lịch sử bài đã làm của tôi; Đổi mật khẩu
+
+9. Mô hình dữ liệu — đề xuất tối thiểu
+
+Dùng mô hình dưới đây, hoặc đề xuất mô hình tốt hơn kèm lý do. Không được thiếu các trường phục vụ chấm điểm và thống kê thời gian làm bài.
+
+Bảng / Đối tượng
+
+Trường chính
+
+User
+
+id, họ tên, MSSV (dùng làm tên đăng nhập), mật khẩu đã băm, vai trò (Admin/Giáo viên/Học sinh), lớp, trạng thái tài khoản (đang hoạt động / đã khóa), thời gian tạo
+
+Class (Lớp)
+
+id, tên lớp, giáo viên phụ trách
+
+Test / Exam (Bài kiểm tra)
+
+id, tên bài, chủ đề, giáo viên tạo, lớp được làm, thời gian làm (phút), số lần làm tối đa, chế độ hiện giải thích, giờ mở, giờ đóng, trạng thái (nháp / đã xuất bản / đã đóng), file gốc đã upload
+
+Question (Câu hỏi)
+
+id, bài kiểm tra, thứ tự, nội dung câu hỏi, giải thích, đáp án đúng
+
+Choice (Lựa chọn)
+
+id, câu hỏi, ký tự A/B/C/D, nội dung, có phải đáp án đúng không
+
+Attempt (Lượt làm)
+
+id, học sinh, bài kiểm tra, thời gian bắt đầu, thời gian nộp, thời gian đã dùng, điểm, số câu đúng, trạng thái
+
+Answer (Đáp án đã chọn)
+
+id, lượt làm, câu hỏi, lựa chọn đã chọn, đúng hay sai
+
+10. Luồng chính — phải chạy đúng từ đầu đến cuối
+
+Admin tạo tài khoản học sinh (nhập tay hoặc import Excel: Họ tên + MSSV + Lớp) → Admin đưa danh sách tài khoản cho học sinh → Giáo viên đăng nhập bằng tài khoản của mình → Giáo viên upload file Word/PDF/PPTX/Excel có sẵn câu hỏi → Hệ thống đọc file → Xem trước → báo câu lỗi → giáo viên sửa → Giáo viên cài đặt bài + Xuất bản → hệ thống tạo link bài → Học sinh đăng nhập bằng MSSV + mật khẩu mặc định (họ tên viết liền không dấu không cách), có thể đổi mật khẩu → thấy bài → Học sinh làm bài trong thời gian quy định → Nộp bài → Hệ thống chấm tự động → học sinh xem điểm + đúng/sai + giải thích → Giáo viên / Admin xem bảng điểm, thời gian làm, thống kê, xuất Excel
+
+11. Yêu cầu kỹ thuật
+
+Ưu tiên stack phổ biến, dễ chạy và dễ sửa về sau. Hãy đề xuất stack cụ thể ở phần kế hoạch (ví dụ: Next.js / React + Node.js, hoặc tương đương) kèm lý do ngắn gọn, rồi dùng thống nhất stack đó cho toàn bộ dự án. Đừng đổi stack giữa chừng.
+
+Cơ sở dữ liệu quan hệ rõ ràng theo Mục 9. File upload gốc phải được lưu lại để giáo viên tải về / đối chiếu khi cần.
+
+Thư viện đọc file: dùng thư viện có sẵn, đáng tin cậy cho .docx, .pdf, .pptx, .xlsx — ghi rõ tên thư viện trong kế hoạch. Phần đọc file (parser) phải tách thành module riêng cho từng định dạng, để sau này sửa lỗi đọc 1 định dạng không làm hỏng các định dạng còn lại.
+
+Giao diện tiếng Việt, responsive (dùng tốt trên điện thoại — học sinh thường làm bài bằng điện thoại), chữ dễ đọc, nút bấm rõ ràng.
+
+Bảo mật tối thiểu: mật khẩu lưu dạng băm, không lưu text thường; kiểm tra quyền ở phía server cho mọi trang và mọi API (không chỉ ẩn nút ở giao diện); học sinh không gọi được API xem kết quả của người khác; mật khẩu / khóa bí mật để trong biến môi trường (.env), không ghi cứng trong code, không commit file .env thật lên Git.
+
+Auto Save (lưu tự động) giữ ở trạng thái bật trong quá trình phát triển với Antigravity.
+
+Mã nguồn có cấu trúc thư mục rõ ràng, có README tiếng Việt: cách cài đặt, cách chạy, tài khoản mẫu để đăng nhập thử, cách tạo Admin đầu tiên, cách import danh sách học sinh, định dạng file mẫu.
+
+Dữ liệu mẫu (seed): 1 Admin, 1 Giáo viên, ít nhất 3 Học sinh (tài khoản mẫu dạng MSSV + mật khẩu là họ tên viết liền không dấu), 1 lớp, và 1 bài kiểm tra mẫu đã xuất bản — để mở lên là kiểm tra được ngay toàn bộ luồng.
+
+12. Yêu cầu giao diện (UI/UX)
+
+Tên và logo chữ "Learn on FBU" hiện rõ ở header và trang đăng nhập.
+
+Trang làm bài phải tập trung: chỉ câu hỏi, đáp án, đồng hồ và nút nộp bài nổi bật — không nhồi quảng cáo, không popup làm phiền giữa lúc làm bài.
+
+Đúng = màu xanh lá, Sai = màu đỏ, kèm chữ "Đúng / Sai" rõ ràng (không chỉ dựa vào màu, để người khó phân biệt màu vẫn đọc được).
+
+Mọi thông báo lỗi phải bằng tiếng Việt, nói rõ lỗi gì và sửa bằng cách nào. Không hiện lỗi kỹ thuật thô (stack trace) cho người dùng.
+
+13. GitHub và triển khai (deploy) — bắt buộc, không phải tùy chọn
+
+Đây là web cho nhiều người dùng cùng lúc, không phải app chạy trên 1 máy:
+
+Toàn bộ mã nguồn nằm trong 1 repository GitHub. Antigravity làm việc trực tiếp trên repo GitHub đó; mọi thay đổi đều commit và push lên GitHub, không làm việc chỉ trên máy local rồi quên đẩy lên. Repo phải có .gitignore đầy đủ (không commit .env thật, không commit file build, không commit dữ liệu thật của học sinh).
+
+README viết bằng tiếng Việt đơn giản, hướng dẫn: cách clone repo về máy mới, cách chạy local, cách push code lên GitHub sau khi sửa, và cách deploy — để người chưa quen git vẫn làm theo được từng bước.
+
+Web phải được deploy lên mạng và chạy được thật trên đó, nhiều người đăng nhập và làm bài cùng lúc vẫn chạy ổn. Không chấp nhận bản chỉ chạy bằng localhost trên máy của người làm.
+
+Database dùng loại hosted trên cloud (ví dụ PostgreSQL/MySQL trên dịch vụ cloud, hoặc tương đương), không dùng database chỉ nằm trên máy local. File upload (file gốc của giáo viên) phải lưu ở nơi bền vững (cloud storage hoặc thư mục persistent của dịch vụ deploy), không lưu vào đĩa tạm của máy chạy rồi mất khi deploy lại.
+
+Antigravity đề xuất dịch vụ deploy cụ thể ở Phase 0 (ví dụ Vercel / Render / Railway hoặc tương đương) kèm lý do ngắn gọn, rồi deploy thật và đưa link chạy được. Mọi biến bí mật (chuỗi kết nối database, khóa bí mật...) để trong biến môi trường của dịch vụ deploy, không ghi cứng trong code.
+
+Quy trình deploy: push code lên GitHub → tự động deploy (hoặc deploy bằng 1 lệnh rõ ràng trong README). Deploy lại sau mỗi lần sửa code phải đơn giản và không làm mất dữ liệu (bài kiểm tra, kết quả, danh sách tài khoản đã có).
+
+14. Cách làm việc — chia phase, không làm tất cả trong 1 lần
+
+Đây là dự án lớn. Hãy làm đúng thứ tự sau và dừng lại báo cáo sau mỗi phase:
+
+Phase
+
+Việc phải làm xong
+
+Điều kiện qua phase
+
+Phase 0 — Kế hoạch
+
+Trả lại: stack đề xuất, cấu trúc thư mục, mô hình dữ liệu, danh sách màn hình, rủi ro khi đọc 4 định dạng file, dịch vụ deploy đề xuất + cách kết nối repo GitHub
+
+Tôi duyệt kế hoạch mới bắt đầu code
+
+Phase 1 — MVP dùng được
+
+Đăng nhập bằng tài khoản MSSV + mật khẩu (Admin tạo sẵn, import hàng loạt bằng Excel); học sinh đổi được mật khẩu; upload + đọc file (ưu tiên .docx và .xlsx trước); xem trước; xuất bản; học sinh làm bài; chấm tự động + giải thích; giáo viên xem điểm + thời gian làm; repo GitHub đã tạo và code đã push lên đó
+
+Chạy đúng toàn bộ luồng chính ở Mục 10 bằng dữ liệu mẫu
+
+Phase 2 — Đủ định dạng & quản trị
+
+Đọc thêm .pdf và .pptx; Admin quản lý tài khoản hàng loạt bằng Excel/CSV, khóa/mở tài khoản, đặt lại mật khẩu; phân quyền theo lớp/bài và giờ mở–đóng; xáo trộn câu/đáp án; xuất kết quả ra Excel; thống kê tỉ lệ đúng theo câu
+
+Upload thành công cả 4 định dạng bằng file mẫu; người không có tài khoản bị chặn ở mọi đường vào
+
+Phase 3 — Hoàn thiện & deploy
+
+Dashboard thống kê đẹp hơn; nhật ký truy cập; kiểm tra trên điện thoại; xử lý các trường hợp biên (hết giờ, mất mạng, nộp 2 lần, file lỗi); deploy lên mạng và kiểm tra nhiều người dùng cùng lúc; viết README hoàn chỉnh (kèm hướng dẫn GitHub + deploy)
+
+Qua toàn bộ Checklist nghiệm thu ở Mục 15
+
+Sau mỗi phase: liệt kê đã làm gì, còn thiếu gì, cách chạy thử, và tài khoản mẫu để tôi tự kiểm tra.
+
+Nếu 1 yêu cầu trong đặc tả này không làm được hoặc nên làm khác đi, hãy nói rõ lý do và đề xuất thay thế — không được lặng lẽ bỏ qua.
+
+15. Tiêu chí nghiệm thu — kết quả mong muốn
+
+Dự án chỉ được coi là thành công khi tất cả các câu dưới đây đều trả lời được "Có" bằng cách kiểm tra thật trên web đang chạy:
+
+1. Giáo viên upload 1 file Word (đúng mẫu Mục 5.2) có 10 câu → hệ thống tạo đúng 10 câu, đúng đáp án, đúng giải thích, không cần gõ lại câu nào?
+
+2. Tương tự với file PDF, file PowerPoint và file Excel mẫu?
+
+3. File cố tình sai định dạng ở câu 3 và câu 7 → hệ thống báo đúng 2 câu đó bị lỗi, kèm lý do, và vẫn cho sửa ở màn hình Xem trước?
+
+4. Người không có tài khoản đăng nhập → bị chặn, có thông báo rõ ràng?
+
+5. Học sinh nhập sai mật khẩu → bị từ chối?
+
+6. Học sinh làm bài ở chế độ Ôn tập → chọn xong 1 câu là thấy ngay đúng/sai + giải thích của câu đó?
+
+7. Học sinh làm bài ở chế độ Kiểm tra → trong lúc làm không thấy đáp án đúng, nộp xong mới thấy điểm + giải thích?
+
+8. Hết thời gian làm bài → hệ thống tự nộp và vẫn chấm điểm đầy đủ?
+
+9. Giáo viên mở bảng kết quả → thấy đúng điểm và đúng thời gian làm của từng học sinh, và xuất được ra Excel?
+
+10. Học sinh A không xem được kết quả của học sinh B bằng bất kỳ cách nào (kể cả sửa link trực tiếp)?
+
+11. Toàn bộ mã nguồn nằm trên GitHub, clone repo về máy khác và làm theo README vẫn chạy được?
+
+12. Web đã deploy lên mạng, nhiều người đăng nhập và làm bài cùng lúc vẫn chạy ổn, dữ liệu không mất khi deploy lại?
+
+13. Học sinh đăng nhập bằng mật khẩu mặc định rồi tự đổi được mật khẩu của mình?
+
+KẾT QUẢ MONG MUỐN: Một website Learn on FBU chạy được thật, nơi giáo viên chỉ cần đẩy 1 file tài liệu có sẵn câu hỏi lên là có ngay 1 bài kiểm tra; học sinh đăng nhập bằng tài khoản do Admin cấp (tên đăng nhập là MSSV, mật khẩu mặc định là họ tên viết liền không dấu không cách), làm xong biết điểm, biết đúng/sai và hiểu vì sao qua phần giải thích; giáo viên và Admin quản lý được học sinh, điểm số và thời gian làm bài — tất cả không cần nhập tay từng câu hỏi. Mã nguồn nằm trên GitHub và web đã được deploy lên mạng để nhiều người dùng cùng lúc, không chỉ chạy trên 1 máy.

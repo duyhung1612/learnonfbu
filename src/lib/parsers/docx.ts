@@ -1,0 +1,164 @@
+import mammoth from "mammoth";
+import { parseQuestionTextLines } from "./common";
+import { ParseResult } from "./types";
+
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_, num) => String.fromCharCode(Number(num)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) =>
+      String.fromCharCode(parseInt(hex, 16))
+    );
+}
+
+function stripHtmlTags(html: string): string {
+  return decodeHtmlEntities(
+    html
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/[ \t]+/g, " ")
+  ).trim();
+}
+
+/**
+ * Chuyển HTML từ mammoth thành các dòng văn bản, đồng thời bảo toàn danh sách
+ * đánh số tự động của Word (<ol><li>...</li></ol>) cho các lựa chọn A/B/C/D.
+ */
+function htmlToStructuredLines(html: string): string[] {
+  const lines: string[] = [];
+  // Tách theo các thẻ block chính (<p>, <h1>..<h6>, <ol>, <ul>, <tr>)
+  const blockRe =
+    /<(p|h[1-6]|ol|ul|tr)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+
+  let lastWasQuestionStem = false;
+  let match: RegExpExecArray | null;
+
+  while ((match = blockRe.exec(html)) !== null) {
+    const tag = match[1].toLowerCase();
+    const inner = match[2];
+
+    if (tag === "ol" || tag === "ul") {
+      const liItems: string[] = [];
+      const liRe = /<li\b[^>]*>([\s\S]*?)<\/li>/gi;
+      let liMatch: RegExpExecArray | null;
+      while ((liMatch = liRe.exec(inner)) !== null) {
+        const text = stripHtmlTags(liMatch[1]);
+        if (text) liItems.push(text);
+      }
+
+      if (liItems.length === 0) continue;
+
+      const looksAlreadyLabeled = liItems.every((t) =>
+        /^(?:câu|question|[A-D]\s*[.)])/i.test(t)
+      );
+
+      if (
+        !looksAlreadyLabeled &&
+        tag === "ol" &&
+        lastWasQuestionStem &&
+        liItems.length >= 2 &&
+        liItems.length <= 4
+      ) {
+        const labels = ["A", "B", "C", "D"];
+        liItems.forEach((item, idx) => {
+          lines.push(`${labels[idx]}. ${item}`);
+        });
+        lastWasQuestionStem = false;
+      } else {
+        for (const item of liItems) {
+          for (const sub of item.split("\n")) {
+            const clean = sub.trim();
+            if (clean) {
+              lines.push(clean);
+              lastWasQuestionStem = /^(?:câu|question)\s*\d+/i.test(clean);
+            }
+          }
+        }
+      }
+      continue;
+    }
+
+    if (tag === "tr") {
+      const cells: string[] = [];
+      const cellRe = /<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi;
+      let cellMatch: RegExpExecArray | null;
+      while ((cellMatch = cellRe.exec(inner)) !== null) {
+        const text = stripHtmlTags(cellMatch[1]);
+        if (text) cells.push(text);
+      }
+      if (cells.length > 0) {
+        lines.push(cells.join("   "));
+      }
+      continue;
+    }
+
+    const text = stripHtmlTags(inner);
+    if (!text) continue;
+    for (const sub of text.split("\n")) {
+      const clean = sub.trim();
+      if (!clean) continue;
+      lines.push(clean);
+      if (/^(?:câu|question)\s*\d+/i.test(clean)) {
+        lastWasQuestionStem = true;
+      } else if (
+        /^(?:đáp\s*án|answer|giải\s*thích|explanation)/i.test(clean)
+      ) {
+        lastWasQuestionStem = false;
+      }
+    }
+  }
+
+  return lines;
+}
+
+export async function parseDocxBuffer(buffer: Buffer): Promise<ParseResult> {
+  if (buffer.length < 4 || buffer[0] !== 0x50 || buffer[1] !== 0x4b) {
+    return {
+      success: false,
+      fileType: "docx",
+      questions: [],
+      warnings: [],
+      fatalError:
+        'File không đúng chuẩn Word (.docx). Nếu đây là file .doc cũ, vui lòng mở bằng Microsoft Word và chọn "Save As" sang định dạng .docx rồi tải lên lại.',
+    };
+  }
+
+  try {
+    const htmlResult = await mammoth.convertToHtml({ buffer });
+    let lines = htmlToStructuredLines(htmlResult.value);
+
+    // Fallback sang extractRawText nếu HTML không tách được dòng
+    if (lines.length === 0) {
+      const rawResult = await mammoth.extractRawText({ buffer });
+      lines = rawResult.value
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+    }
+
+    const parsed = parseQuestionTextLines(lines);
+    return {
+      success: !parsed.fatalError,
+      fileType: "docx",
+      questions: parsed.questions,
+      fatalError: parsed.fatalError,
+      warnings: parsed.warnings,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      fileType: "docx",
+      questions: [],
+      warnings: [],
+      fatalError:
+        err instanceof Error
+          ? `Không thể đọc file Word (.docx): ${err.message}`
+          : "Không thể đọc file Word (.docx). Vui lòng kiểm tra file có bị hỏng hoặc đặt mật khẩu không.",
+    };
+  }
+}

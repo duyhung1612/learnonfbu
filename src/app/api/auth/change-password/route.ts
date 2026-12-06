@@ -1,0 +1,94 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@/lib/db/prisma";
+import { guardApi } from "@/lib/auth/api-guard";
+import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import { setSessionCookie } from "@/lib/auth/session";
+import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+
+const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Vui lòng nhập mật khẩu hiện tại."),
+    newPassword: z
+      .string()
+      .min(6, "Mật khẩu mới phải có ít nhất 6 ký tự.")
+      .max(100, "Mật khẩu mới quá dài."),
+    confirmPassword: z.string().min(1, "Vui lòng xác nhận mật khẩu mới."),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "Mật khẩu xác nhận không khớp với mật khẩu mới.",
+    path: ["confirmPassword"],
+  });
+
+export async function POST(request: Request) {
+  const guard = await guardApi();
+  if (!guard.ok) return guard.response;
+
+  try {
+    const body = await request.json().catch(() => null);
+    const parsed = changePasswordSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Dữ liệu không hợp lệ." },
+        { status: 400 }
+      );
+    }
+
+    const dbUser = await prisma.user.findUnique({
+      where: { id: guard.user.id },
+      select: { id: true, username: true, passwordHash: true, tokenVersion: true },
+    });
+    if (!dbUser) {
+      return NextResponse.json(
+        { error: "Không tìm thấy tài khoản." },
+        { status: 404 }
+      );
+    }
+
+    const matches = await verifyPassword(
+      parsed.data.currentPassword,
+      dbUser.passwordHash
+    );
+    if (!matches) {
+      return NextResponse.json(
+        { error: "Mật khẩu hiện tại không đúng." },
+        { status: 400 }
+      );
+    }
+
+    const newHash = await hashPassword(parsed.data.newPassword);
+    const updated = await prisma.user.update({
+      where: { id: dbUser.id },
+      data: {
+        passwordHash: newHash,
+        isDefaultPassword: false,
+        tokenVersion: { increment: 1 },
+      },
+      select: { id: true, tokenVersion: true },
+    });
+
+    await setSessionCookie({
+      userId: updated.id,
+      tokenVersion: updated.tokenVersion,
+    });
+
+    await recordAccessLog({
+      userId: dbUser.id,
+      username: dbUser.username,
+      action: "PASSWORD_CHANGED",
+      detail: "Người dùng tự đổi mật khẩu",
+      ipAddress: extractClientIp(request),
+    });
+
+    return NextResponse.json({
+      ok: true,
+      message: "Đổi mật khẩu thành công!",
+    });
+  } catch (err) {
+    console.error("Change password error:", err);
+    return NextResponse.json(
+      { error: "Không thể đổi mật khẩu lúc này. Vui lòng thử lại." },
+      { status: 500 }
+    );
+  }
+}

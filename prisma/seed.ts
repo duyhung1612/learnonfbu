@@ -1,0 +1,299 @@
+import { PrismaClient, Role } from "@prisma/client";
+import {
+  generateDefaultPassword,
+  hashPassword,
+} from "../src/lib/auth/password";
+
+const prisma = new PrismaClient();
+
+async function main() {
+  const adminUsername = (process.env.SEED_ADMIN_USERNAME || "ADMIN01").trim().toUpperCase();
+  const adminFullName = (process.env.SEED_ADMIN_FULLNAME || "Quản Trị Viên FBU").trim();
+  const adminPlainPassword = process.env.SEED_ADMIN_PASSWORD?.trim();
+
+  if (!adminPlainPassword) {
+    console.warn(
+      "[CẢNH BÁO SEED] Chưa đặt SEED_ADMIN_PASSWORD trong .env — đang dùng mật khẩu mẫu cho môi trường thử nghiệm. Hãy đổi ngay khi lên production!"
+    );
+  }
+  const effectiveAdminPassword = adminPlainPassword || "AdminFbu@2026";
+
+  const adminPasswordHash = await hashPassword(effectiveAdminPassword);
+  const admin = await prisma.user.upsert({
+    where: { username: adminUsername },
+    update: {},
+    create: {
+      username: adminUsername,
+      fullName: adminFullName,
+      passwordHash: adminPasswordHash,
+      role: Role.ADMIN,
+      status: "ACTIVE",
+      isDefaultPassword: false,
+    },
+  });
+
+  // 1 Giáo viên mẫu
+  const teacherName = "Nguyễn Thu Hà";
+  const teacher = await prisma.user.upsert({
+    where: { username: "GV001" },
+    update: {},
+    create: {
+      username: "GV001",
+      fullName: teacherName,
+      passwordHash: await hashPassword(generateDefaultPassword(teacherName)),
+      role: Role.TEACHER,
+      status: "ACTIVE",
+      isDefaultPassword: true,
+    },
+  });
+
+  // 1 Lớp học mẫu
+  const sampleClass = await prisma.class.upsert({
+    where: { code: "TA-K12" },
+    update: { teacherId: teacher.id },
+    create: {
+      code: "TA-K12",
+      name: "Tiếng Anh Tổng Quát K12 - Nhóm 1",
+      teacherId: teacher.id,
+    },
+  });
+
+  // 4 Học sinh mẫu (tối thiểu 3 học sinh theo đặc tả)
+  const sampleStudents = [
+    { username: "SV2026001", fullName: "Nguyễn Văn An" },
+    { username: "SV2026002", fullName: "Trần Thị Bình" },
+    { username: "SV2026003", fullName: "Lê Hoàng Minh Đạt" },
+    { username: "SV2026004", fullName: "Phạm Ngọc Mai" },
+  ];
+
+  for (const s of sampleStudents) {
+    const user = await prisma.user.upsert({
+      where: { username: s.username },
+      update: {},
+      create: {
+        username: s.username,
+        fullName: s.fullName,
+        passwordHash: await hashPassword(generateDefaultPassword(s.fullName)),
+        role: Role.STUDENT,
+        status: "ACTIVE",
+        isDefaultPassword: true,
+      },
+    });
+
+    await prisma.classEnrollment.upsert({
+      where: {
+        classId_studentId: {
+          classId: sampleClass.id,
+          studentId: user.id,
+        },
+      },
+      update: {},
+      create: {
+        classId: sampleClass.id,
+        studentId: user.id,
+      },
+    });
+  }
+
+  // Bài kiểm tra mẫu 1 (Chế độ Kiểm tra)
+  const existingExam = await prisma.exam.findUnique({
+    where: { shareCode: "FBUUNIT1" },
+  });
+
+  if (!existingExam) {
+    await prisma.exam.create({
+      data: {
+        title: "Bài kiểm tra mẫu: Ngữ pháp & Từ vựng Unit 1",
+        subject: "Tiếng Anh Tổng Quát",
+        description:
+          "Bài kiểm tra mẫu khởi tạo sẵn để giáo viên và học sinh kiểm tra toàn bộ quy trình làm bài, chấm điểm và xem giải thích.",
+        creatorId: teacher.id,
+        durationMinutes: 15,
+        maxAttempts: 3,
+        displayMode: "ALL_IN_ONE",
+        revealMode: "EXAM_AFTER_SUBMIT",
+        shuffleQuestions: false,
+        shuffleChoices: false,
+        status: "PUBLISHED",
+        shareCode: "FBUUNIT1",
+        allowedClasses: {
+          create: [{ classId: sampleClass.id }],
+        },
+        questions: {
+          create: [
+            {
+              orderIndex: 1,
+              content: 'What is the synonym of "happy"?',
+              correctOptionLabel: "B",
+              explanation:
+                '"Joyful" có nghĩa là vui vẻ, hân hoan — đồng nghĩa với "happy".',
+              choices: {
+                create: [
+                  { label: "A", content: "Sad", isCorrect: false, orderIndex: 0 },
+                  { label: "B", content: "Joyful", isCorrect: true, orderIndex: 1 },
+                  { label: "C", content: "Angry", isCorrect: false, orderIndex: 2 },
+                  { label: "D", content: "Tired", isCorrect: false, orderIndex: 3 },
+                ],
+              },
+            },
+            {
+              orderIndex: 2,
+              content: "She ____ to school every day.",
+              correctOptionLabel: "B",
+              explanation:
+                'Chủ ngữ "She" ở ngôi thứ 3 số ít và có trạng từ "every day" (thì hiện tại đơn) nên động từ chia là "goes".',
+              choices: {
+                create: [
+                  { label: "A", content: "go", isCorrect: false, orderIndex: 0 },
+                  { label: "B", content: "goes", isCorrect: true, orderIndex: 1 },
+                  { label: "C", content: "going", isCorrect: false, orderIndex: 2 },
+                  { label: "D", content: "gone", isCorrect: false, orderIndex: 3 },
+                ],
+              },
+            },
+            {
+              orderIndex: 3,
+              content: "If it rains tomorrow, we ____ the picnic.",
+              correctOptionLabel: "C",
+              explanation:
+                'Câu điều kiện loại 1 diễn tả khả năng có thật ở tương lai: If + S + V(hiện tại đơn), S + will + V-inf.',
+              choices: {
+                create: [
+                  { label: "A", content: "cancelled", isCorrect: false, orderIndex: 0 },
+                  { label: "B", content: "cancel", isCorrect: false, orderIndex: 1 },
+                  { label: "C", content: "will cancel", isCorrect: true, orderIndex: 2 },
+                  { label: "D", content: "would cancel", isCorrect: false, orderIndex: 3 },
+                ],
+              },
+            },
+            {
+              orderIndex: 4,
+              content:
+                "They have lived in Hanoi ____ 2018.",
+              correctOptionLabel: "A",
+              explanation:
+                'Dùng "since" trước một mốc thời gian cụ thể (2018) trong thì hiện tại hoàn thành; "for" dùng trước khoảng thời gian.',
+              choices: {
+                create: [
+                  { label: "A", content: "since", isCorrect: true, orderIndex: 0 },
+                  { label: "B", content: "for", isCorrect: false, orderIndex: 1 },
+                  { label: "C", content: "during", isCorrect: false, orderIndex: 2 },
+                  { label: "D", content: "from", isCorrect: false, orderIndex: 3 },
+                ],
+              },
+            },
+            {
+              orderIndex: 5,
+              content:
+                "The report ____ by the team leader yesterday.",
+              correctOptionLabel: "D",
+              explanation:
+                'Câu bị động ở thì quá khứ đơn ("yesterday") với chủ ngữ số ít "The report": was + V3/ed ("was submitted").',
+              choices: {
+                create: [
+                  { label: "A", content: "submits", isCorrect: false, orderIndex: 0 },
+                  { label: "B", content: "submitted", isCorrect: false, orderIndex: 1 },
+                  { label: "C", content: "is submitted", isCorrect: false, orderIndex: 2 },
+                  { label: "D", content: "was submitted", isCorrect: true, orderIndex: 3 },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    });
+  }
+
+  // Bài ôn tập mẫu 2 (Chế độ Ôn tập - hiện giải thích ngay từng câu)
+  const existingPractice = await prisma.exam.findUnique({
+    where: { shareCode: "FBUPRAC1" },
+  });
+
+  if (!existingPractice) {
+    await prisma.exam.create({
+      data: {
+        title: "Bài ôn tập mẫu: Giao tiếp & Giới từ cơ bản",
+        subject: "Tiếng Anh Giao Tiếp",
+        description:
+          "Chế độ Ôn tập: chọn đáp án xong sẽ hiển thị ngay Đúng/Sai kèm giải thích chi tiết từng câu.",
+        creatorId: teacher.id,
+        durationMinutes: 10,
+        maxAttempts: 5,
+        displayMode: "ONE_BY_ONE",
+        revealMode: "PRACTICE_IMMEDIATE",
+        shuffleQuestions: false,
+        shuffleChoices: false,
+        status: "PUBLISHED",
+        shareCode: "FBUPRAC1",
+        allowedClasses: {
+          create: [{ classId: sampleClass.id }],
+        },
+        questions: {
+          create: [
+            {
+              orderIndex: 1,
+              content: 'Choose the best response: "Thank you very much for your help!"',
+              correctOptionLabel: "A",
+              explanation:
+                '"You\'re welcome!" là cách đáp lại lời cảm ơn lịch sự và tự nhiên nhất.',
+              choices: {
+                create: [
+                  { label: "A", content: "You're welcome!", isCorrect: true, orderIndex: 0 },
+                  { label: "B", content: "Yes, please.", isCorrect: false, orderIndex: 1 },
+                  { label: "C", content: "See you tomorrow.", isCorrect: false, orderIndex: 2 },
+                  { label: "D", content: "I'm fine, thanks.", isCorrect: false, orderIndex: 3 },
+                ],
+              },
+            },
+            {
+              orderIndex: 2,
+              content: "The English class starts ____ 8:00 AM.",
+              correctOptionLabel: "C",
+              explanation:
+                'Dùng giới từ "at" trước thời điểm cụ thể (giờ giấc).',
+              choices: {
+                create: [
+                  { label: "A", content: "in", isCorrect: false, orderIndex: 0 },
+                  { label: "B", content: "on", isCorrect: false, orderIndex: 1 },
+                  { label: "C", content: "at", isCorrect: true, orderIndex: 2 },
+                  { label: "D", content: "to", isCorrect: false, orderIndex: 3 },
+                ],
+              },
+            },
+            {
+              orderIndex: 3,
+              content: "She is very good ____ speaking English.",
+              correctOptionLabel: "B",
+              explanation:
+                'Cụm tính từ cố định: "good at + V-ing/Noun" nghĩa là giỏi về việc gì đó.',
+              choices: {
+                create: [
+                  { label: "A", content: "in", isCorrect: false, orderIndex: 0 },
+                  { label: "B", content: "at", isCorrect: true, orderIndex: 1 },
+                  { label: "C", content: "on", isCorrect: false, orderIndex: 2 },
+                  { label: "D", content: "with", isCorrect: false, orderIndex: 3 },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    });
+  }
+
+  console.log("Seed dữ liệu mẫu Learn on FBU hoàn tất:", {
+    admin: admin.username,
+    teacher: teacher.username,
+    classCode: sampleClass.code,
+    students: sampleStudents.map((s) => s.username),
+  });
+}
+
+main()
+  .catch((e) => {
+    console.error("Lỗi khi seed dữ liệu:", e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

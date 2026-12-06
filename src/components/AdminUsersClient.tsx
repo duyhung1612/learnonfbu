@@ -1,0 +1,739 @@
+"use client";
+
+import { useState } from "react";
+import { Role, UserStatus } from "@prisma/client";
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Clock,
+  Download,
+  FileSpreadsheet,
+  Lock,
+  Plus,
+  RotateCcw,
+  Search,
+  Trash2,
+  Unlock,
+  Upload,
+} from "lucide-react";
+
+export interface AdminUserRow {
+  id: string;
+  fullName: string;
+  username: string;
+  role: Role;
+  status: UserStatus;
+  isDefaultPassword: boolean;
+  createdAt: string;
+  enrollments: Array<{
+    class: { id: string; code: string; name: string };
+  }>;
+  _count: { attempts: number; createdExams: number };
+}
+
+export interface AdminClassOption {
+  id: string;
+  code: string;
+  name: string;
+}
+
+const ROLE_LABEL: Record<Role, string> = {
+  ADMIN: "Admin",
+  TEACHER: "Giáo viên",
+  STUDENT: "Học sinh",
+};
+
+export function AdminUsersClient(props: {
+  initialUsers: AdminUserRow[];
+  classes: AdminClassOption[];
+}) {
+  const [users, setUsers] = useState<AdminUserRow[]>(props.initialUsers);
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<string>("");
+  const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(
+    null
+  );
+
+  // Form tạo 1 tài khoản
+  const [fullName, setFullName] = useState("");
+  const [username, setUsername] = useState("");
+  const [role, setRole] = useState<Role>("STUDENT");
+  const [classCode, setClassCode] = useState(props.classes[0]?.code || "TA-K12");
+  const [creating, setCreating] = useState(false);
+  const [createdSingleInfo, setCreatedSingleInfo] = useState<{
+    username: string;
+    password: string;
+    fullName: string;
+  } | null>(null);
+
+  // Import Excel/CSV
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{
+    createdCount: number;
+    errorCount: number;
+    createdAccounts: Array<{
+      fullName: string;
+      username: string;
+      defaultPassword: string;
+      classCode: string;
+      role: Role;
+    }>;
+    errors: Array<{ row: number; reason: string }>;
+  } | null>(null);
+
+  async function refreshUsers() {
+    const res = await fetch("/api/admin/users");
+    if (res.ok) {
+      const data = await res.json();
+      setUsers(data.users);
+    }
+  }
+
+  async function handleCreateUser(e: React.FormEvent) {
+    e.preventDefault();
+    setBanner(null);
+    setCreatedSingleInfo(null);
+    setCreating(true);
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName,
+          username,
+          role,
+          classCodes: classCode.trim() ? [classCode.trim()] : [],
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBanner({ type: "err", text: data.error || "Không thể tạo tài khoản." });
+        return;
+      }
+
+      setCreatedSingleInfo({
+        username: data.user.username,
+        password: data.initialPassword,
+        fullName: data.user.fullName,
+      });
+      setFullName("");
+      setUsername("");
+      setBanner({
+        type: "ok",
+        text: `Đã tạo tài khoản ${data.user.username} thành công!`,
+      });
+      await refreshUsers();
+    } catch {
+      setBanner({ type: "err", text: "Lỗi kết nối máy chủ." });
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleImportFile(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const input = form.elements.namedItem("importFile") as HTMLInputElement;
+    const file = input?.files?.[0];
+    if (!file) {
+      setBanner({ type: "err", text: "Vui lòng chọn file .xlsx hoặc .csv để nhập." });
+      return;
+    }
+
+    setBanner(null);
+    setImportResult(null);
+    setImporting(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/admin/users/import", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBanner({ type: "err", text: data.error || "Import thất bại." });
+        return;
+      }
+      setImportResult(data);
+      form.reset();
+      await refreshUsers();
+    } catch {
+      setBanner({ type: "err", text: "Không thể tải file lên máy chủ." });
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function handleApproveUser(user: AdminUserRow) {
+    setBanner(null);
+    const res = await fetch(`/api/admin/users/${user.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "ACTIVE" }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setBanner({ type: "err", text: data.error || "Không thể duyệt tài khoản." });
+      return;
+    }
+    setBanner({
+      type: "ok",
+      text: `Đã duyệt tài khoản ${user.username} (${user.fullName}). Học sinh có thể đăng nhập ngay bây giờ.`,
+    });
+    await refreshUsers();
+  }
+
+  async function handleRejectPendingUser(user: AdminUserRow) {
+    setBanner(null);
+    const res = await fetch(`/api/admin/users/${user.id}`, {
+      method: "DELETE",
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setBanner({ type: "err", text: data.error || "Không thể từ chối tài khoản." });
+      return;
+    }
+    setBanner({
+      type: "ok",
+      text: data.message || `Đã từ chối và xóa yêu cầu đăng ký ${user.username}.`,
+    });
+    await refreshUsers();
+  }
+
+  async function handleToggleLock(user: AdminUserRow) {
+    setBanner(null);
+    const nextStatus = user.status === "ACTIVE" ? "LOCKED" : "ACTIVE";
+    const res = await fetch(`/api/admin/users/${user.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: nextStatus }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setBanner({ type: "err", text: data.error || "Không thể cập nhật trạng thái." });
+      return;
+    }
+    setBanner({
+      type: "ok",
+      text:
+        nextStatus === "LOCKED"
+          ? `Đã khóa tài khoản ${user.username}.`
+          : `Đã mở khóa tài khoản ${user.username}.`,
+    });
+    await refreshUsers();
+  }
+
+  async function handleResetPassword(user: AdminUserRow) {
+    setBanner(null);
+    const res = await fetch(`/api/admin/users/${user.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ resetToDefaultPassword: true }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setBanner({ type: "err", text: data.error || "Không thể đặt lại mật khẩu." });
+      return;
+    }
+    setBanner({
+      type: "ok",
+      text: `Đã đặt lại mật khẩu cho ${user.username} (${user.fullName}) về mặc định: ${data.resetPassword}`,
+    });
+    await refreshUsers();
+  }
+
+  function downloadImportedAccountsCsv() {
+    if (!importResult?.createdAccounts.length) return;
+    const lines = [
+      "\uFEFFHọ tên,Tên đăng nhập (MSSV),Mật khẩu mặc định,Lớp,Vai trò",
+      ...importResult.createdAccounts.map(
+        (a) =>
+          `"${a.fullName.replace(/"/g, '""')}","${a.username}","${a.defaultPassword}","${a.classCode}","${ROLE_LABEL[a.role]}"`
+      ),
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `danh-sach-tai-khoan-${Date.now()}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const pendingUsers = users.filter((u) => u.status === "PENDING");
+
+  const filteredUsers = users.filter((u) => {
+    const matchRole = !roleFilter || u.role === roleFilter;
+    const matchStatus = !statusFilter || u.status === statusFilter;
+    const q = search.trim().toLowerCase();
+    const matchQ =
+      !q ||
+      u.fullName.toLowerCase().includes(q) ||
+      u.username.toLowerCase().includes(q) ||
+      u.enrollments.some((e) => e.class.code.toLowerCase().includes(q));
+    return matchRole && matchStatus && matchQ;
+  });
+
+  return (
+    <div className="space-y-6">
+      {pendingUsers.length > 0 && (
+        <section className="rounded-2xl border border-amber-300 bg-amber-50 p-6 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2 text-amber-950">
+              <Clock className="h-5 w-5 text-amber-700" />
+              <h2 className="text-base font-bold">
+                Yêu cầu đăng ký đang chờ duyệt ({pendingUsers.length})
+              </h2>
+            </div>
+            <span className="text-xs text-amber-800">
+              Sinh viên chỉ đăng nhập và làm bài được sau khi Admin bấm Duyệt.
+            </span>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-amber-200 bg-white">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-amber-100 bg-amber-50/70 text-xs uppercase text-slate-600">
+                <tr>
+                  <th className="px-4 py-2.5">MSSV</th>
+                  <th className="px-4 py-2.5">Họ tên</th>
+                  <th className="px-4 py-2.5">Lớp đăng ký</th>
+                  <th className="px-4 py-2.5">Thời gian đăng ký</th>
+                  <th className="px-4 py-2.5 text-right">Phê duyệt</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {pendingUsers.map((pu) => (
+                  <tr key={pu.id}>
+                    <td className="px-4 py-2.5 font-mono text-xs font-bold text-slate-900">
+                      {pu.username}
+                    </td>
+                    <td className="px-4 py-2.5 text-sm font-medium text-slate-800">
+                      {pu.fullName}
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-slate-600">
+                      {pu.enrollments.length > 0
+                        ? pu.enrollments.map((e) => e.class.code).join(", ")
+                        : "Chưa chọn lớp"}
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-slate-500">
+                      {new Date(pu.createdAt).toLocaleString("vi-VN")}
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleApproveUser(pu)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Duyệt
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRejectPendingUser(pu)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Từ chối
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+      {banner && (
+        <div
+          className={`flex items-start gap-2.5 rounded-xl border p-4 text-sm ${
+            banner.type === "ok"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+              : "border-red-200 bg-red-50 text-red-900"
+          }`}
+        >
+          {banner.type === "ok" ? (
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+          ) : (
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+          )}
+          <span>{banner.text}</span>
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Cách 1: Tạo từng tài khoản */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex items-center gap-2 text-slate-900">
+            <Plus className="h-5 w-5 text-blue-700" />
+            <h2 className="text-base font-bold">Cách 1: Tạo từng tài khoản</h2>
+          </div>
+          <p className="mt-1 text-xs text-slate-600">
+            Mật khẩu mặc định tự động tạo từ họ tên viết liền không dấu, không cách.
+          </p>
+
+          <form onSubmit={handleCreateUser} className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Họ và tên *
+              </label>
+              <input
+                type="text"
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="Ví dụ: Nguyễn Văn An"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                MSSV / Tên đăng nhập *
+              </label>
+              <input
+                type="text"
+                required
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Ví dụ: SV2026005"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Vai trò
+              </label>
+              <select
+                value={role}
+                onChange={(e) => setRole(e.target.value as Role)}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
+              >
+                <option value="STUDENT">Học sinh / Sinh viên</option>
+                <option value="TEACHER">Giáo viên</option>
+                <option value="ADMIN">Quản trị viên (Admin)</option>
+              </select>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Mã lớp (tự tạo nếu chưa có)
+              </label>
+              <input
+                type="text"
+                value={classCode}
+                onChange={(e) => setClassCode(e.target.value)}
+                placeholder="Ví dụ: TA-K12"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <button
+                type="submit"
+                disabled={creating}
+                className="w-full rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+              >
+                {creating ? "Đang tạo..." : "Tạo tài khoản"}
+              </button>
+            </div>
+          </form>
+
+          {createdSingleInfo && (
+            <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-3.5 text-xs text-blue-950">
+              <div className="font-bold">Thông tin cấp cho người dùng:</div>
+              <div className="mt-1">
+                Họ tên: <strong>{createdSingleInfo.fullName}</strong> · Tên đăng nhập:{" "}
+                <code className="font-mono font-bold">{createdSingleInfo.username}</code>{" "}
+                · Mật khẩu mặc định:{" "}
+                <code className="font-mono font-bold">{createdSingleInfo.password}</code>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Cách 2: Import hàng loạt Excel / CSV */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-slate-900">
+              <FileSpreadsheet className="h-5 w-5 text-emerald-700" />
+              <h2 className="text-base font-bold">
+                Cách 2: Nhập hàng loạt từ Excel / CSV
+              </h2>
+            </div>
+            <div className="flex gap-2">
+              <a
+                href="/templates/mau-import-tai-khoan.xlsx"
+                download
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Mẫu .xlsx
+              </a>
+              <a
+                href="/templates/mau-import-tai-khoan.csv"
+                download
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Mẫu .csv
+              </a>
+            </div>
+          </div>
+
+          <p className="mt-1 text-xs text-slate-600">
+            Cột chuẩn: <strong>Họ tên</strong>, <strong>MSSV</strong>,{" "}
+            <strong>Lớp</strong>, <strong>Vai trò</strong>. Hệ thống tự tạo tên
+            đăng nhập = MSSV và mật khẩu mặc định = họ tên viết liền không dấu.
+          </p>
+
+          <form onSubmit={handleImportFile} className="mt-4 space-y-3">
+            <input
+              name="importFile"
+              type="file"
+              accept=".xlsx,.csv"
+              className="block w-full rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-700 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-blue-800"
+            />
+            <button
+              type="submit"
+              disabled={importing}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+            >
+              <Upload className="h-4 w-4" />
+              <span>{importing ? "Đang import..." : "Tải lên & Tạo hàng loạt"}</span>
+            </button>
+          </form>
+
+          {importResult && (
+            <div className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  Đã tạo:{" "}
+                  <strong className="text-emerald-700">
+                    {importResult.createdCount} tài khoản
+                  </strong>{" "}
+                  · Bỏ qua/lỗi:{" "}
+                  <strong className="text-red-700">{importResult.errorCount}</strong>
+                </div>
+                {importResult.createdAccounts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={downloadImportedAccountsCsv}
+                    className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-3 py-1.5 font-semibold text-white hover:bg-blue-800"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Tải bảng tài khoản vừa tạo (.csv)
+                  </button>
+                )}
+              </div>
+
+              {importResult.createdAccounts.length > 0 && (
+                <div className="max-h-40 overflow-y-auto rounded-lg border border-slate-200 bg-white">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-100 text-slate-600">
+                      <tr>
+                        <th className="px-2.5 py-1.5">MSSV</th>
+                        <th className="px-2.5 py-1.5">Họ tên</th>
+                        <th className="px-2.5 py-1.5">Mật khẩu mặc định</th>
+                        <th className="px-2.5 py-1.5">Lớp</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {importResult.createdAccounts.map((acc) => (
+                        <tr key={acc.username}>
+                          <td className="px-2.5 py-1.5 font-mono font-semibold">
+                            {acc.username}
+                          </td>
+                          <td className="px-2.5 py-1.5">{acc.fullName}</td>
+                          <td className="px-2.5 py-1.5 font-mono text-blue-700">
+                            {acc.defaultPassword}
+                          </td>
+                          <td className="px-2.5 py-1.5">{acc.classCode}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {importResult.errors.length > 0 && (
+                <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-red-800">
+                  <div className="font-semibold">Các dòng bị lỗi / trùng:</div>
+                  <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                    {importResult.errors.map((err, i) => (
+                      <li key={i}>
+                        Dòng {err.row}: {err.reason}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Danh sách tài khoản */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-bold text-slate-900">
+            Danh sách tài khoản ({filteredUsers.length})
+          </h2>
+
+          <div className="flex flex-wrap gap-2">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Tìm tên, MSSV, lớp..."
+                className="rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-xs outline-none focus:border-blue-600"
+              />
+            </div>
+
+            <select
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600"
+            >
+              <option value="">Tất cả vai trò</option>
+              <option value="STUDENT">Học sinh</option>
+              <option value="TEACHER">Giáo viên</option>
+              <option value="ADMIN">Admin</option>
+            </select>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600"
+            >
+              <option value="">Tất cả trạng thái</option>
+              <option value="PENDING">Chờ duyệt</option>
+              <option value="ACTIVE">Hoạt động</option>
+              <option value="LOCKED">Đã khóa</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="py-2.5 pr-4">MSSV / Tên ĐN</th>
+                <th className="py-2.5 pr-4">Họ tên</th>
+                <th className="py-2.5 pr-4">Vai trò</th>
+                <th className="py-2.5 pr-4">Lớp</th>
+                <th className="py-2.5 pr-4">Trạng thái</th>
+                <th className="py-2.5 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredUsers.map((u) => (
+                <tr key={u.id}>
+                  <td className="py-3 pr-4 font-mono text-xs font-semibold text-slate-900">
+                    {u.username}
+                  </td>
+                  <td className="py-3 pr-4 text-sm text-slate-800">
+                    {u.fullName}
+                    {u.isDefaultPassword && (
+                      <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                        MK mặc định
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-3 pr-4 text-xs font-medium text-slate-700">
+                    {ROLE_LABEL[u.role]}
+                  </td>
+                  <td className="py-3 pr-4 text-xs text-slate-600">
+                    {u.enrollments.length > 0
+                      ? u.enrollments.map((e) => e.class.code).join(", ")
+                      : "—"}
+                  </td>
+                  <td className="py-3 pr-4">
+                    {u.status === "ACTIVE" ? (
+                      <span className="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                        Hoạt động
+                      </span>
+                    ) : u.status === "PENDING" ? (
+                      <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                        Chờ duyệt
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">
+                        Đã khóa
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-3 text-right">
+                    <div className="inline-flex items-center gap-1.5">
+                      {u.status === "PENDING" ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleApproveUser(u)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            <span>Duyệt</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRejectPendingUser(u)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>Từ chối</span>
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleResetPassword(u)}
+                            title="Đặt lại mật khẩu về mặc định"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            <span>Đặt lại MK</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleToggleLock(u)}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                              u.status === "ACTIVE"
+                                ? "border-red-200 text-red-700 hover:bg-red-50"
+                                : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                            }`}
+                          >
+                            {u.status === "ACTIVE" ? (
+                              <>
+                                <Lock className="h-3.5 w-3.5" />
+                                <span>Khóa</span>
+                              </>
+                            ) : (
+                              <>
+                                <Unlock className="h-3.5 w-3.5" />
+                                <span>Mở khóa</span>
+                              </>
+                            )}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
