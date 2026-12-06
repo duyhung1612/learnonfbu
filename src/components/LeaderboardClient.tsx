@@ -4,6 +4,9 @@ import { useState } from "react";
 import { Award, Crown, Flame, Loader2, Medal, Settings2, Trophy } from "lucide-react";
 import { useToast } from "./ToastProvider";
 
+type LeaderboardPeriod = "month" | "week" | "all";
+type LeaderboardSortBy = "score" | "avg" | "diligence";
+
 interface LeaderboardEntry {
   userId: string;
   fullName: string;
@@ -12,6 +15,7 @@ interface LeaderboardEntry {
   classes: string[];
   currentStreak: number;
   longestStreak: number;
+  activeDaysCount: number;
   diligencePoints: number;
   breakdown: {
     total: number;
@@ -21,6 +25,12 @@ interface LeaderboardEntry {
     review: number;
     bug: number;
   };
+  examTotalScore: number;
+  examAvgScore: number;
+  bestExamScore: number;
+  completedExamsCount: number;
+  submittedAttemptsCount: number;
+  accuracyPercent: number;
   rank: number;
   bonusPoints: number;
 }
@@ -40,7 +50,8 @@ interface MonthlyAwardItem {
 }
 
 interface Props {
-  initialPeriod: "month" | "week";
+  initialPeriod: LeaderboardPeriod;
+  initialSortBy: LeaderboardSortBy;
   monthKey: string;
   ranked: LeaderboardEntry[];
   mine: LeaderboardEntry | null;
@@ -99,7 +110,8 @@ function AvatarCircle({
 
 export function LeaderboardClient(props: Props) {
   const { showToast } = useToast();
-  const [period, setPeriod] = useState<"month" | "week">(props.initialPeriod);
+  const [period, setPeriod] = useState<LeaderboardPeriod>(props.initialPeriod);
+  const [sortBy, setSortBy] = useState<LeaderboardSortBy>(props.initialSortBy);
   const [classId, setClassId] = useState("");
   const [ranked, setRanked] = useState<LeaderboardEntry[]>(props.ranked);
   const [mine, setMine] = useState<LeaderboardEntry | null>(props.mine);
@@ -112,11 +124,16 @@ export function LeaderboardClient(props: Props) {
   const [top3, setTop3] = useState(props.settings.top3BonusPoints);
   const [savingBonus, setSavingBonus] = useState(false);
 
-  async function refreshBoard(nextPeriod: "month" | "week", nextClassId: string) {
+  async function refreshBoard(
+    nextPeriod: LeaderboardPeriod,
+    nextSortBy: LeaderboardSortBy,
+    nextClassId: string
+  ) {
     setLoading(true);
     try {
       const sp = new URLSearchParams();
       sp.set("period", nextPeriod);
+      sp.set("sortBy", nextSortBy);
       if (nextClassId) sp.set("classId", nextClassId);
       const res = await fetch(`/api/leaderboard?${sp.toString()}`);
       const data = await res.json();
@@ -149,7 +166,7 @@ export function LeaderboardClient(props: Props) {
         return;
       }
       showToast("Đã cập nhật mức điểm cộng Top 1/2/3!", "ok");
-      await refreshBoard(period, classId);
+      await refreshBoard(period, sortBy, classId);
     } finally {
       setSavingBonus(false);
     }
@@ -159,7 +176,11 @@ export function LeaderboardClient(props: Props) {
     if (awarding) return;
     setAwarding(true);
     try {
-      const res = await fetch("/api/leaderboard", { method: "POST" });
+      const res = await fetch("/api/leaderboard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ period, sortBy, classId }),
+      });
       const data = await res.json();
       if (!res.ok) {
         showToast(data.error || "Không thể chốt bảng khen.", "err");
@@ -172,6 +193,13 @@ export function LeaderboardClient(props: Props) {
     }
   }
 
+  const periodLabel =
+    period === "month"
+      ? "Tháng này"
+      : period === "week"
+      ? "7 ngày qua"
+      : "Tất cả thời gian";
+
   const topThree = ranked.slice(0, 3);
 
   return (
@@ -182,42 +210,46 @@ export function LeaderboardClient(props: Props) {
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-200/80 px-3 py-0.5 text-xs font-bold text-amber-950">
               <Crown className="h-3.5 w-3.5" />
-              Không phải điểm thi: Ai chăm chỉ cũng lên được bảng!
+              Dữ liệu trực tiếp từ điểm bài kiểm tra &amp; lịch sử rèn luyện
             </div>
             <h1 className="text-2xl font-extrabold text-slate-900">
-              Bảng Phong Thần — Thi đua Điểm Chăm
+              Bảng Phong Thần — Kết quả Kiểm tra &amp; Điểm Chăm
             </h1>
             <p className="text-xs leading-relaxed text-slate-700 max-w-2xl">
-              Tối đa <strong>100 Điểm Chăm / ngày</strong> từ việc làm bài, luyện Mini Test, nộp đúng hạn, ôn thẻ hàng ngày và báo lỗi được xác nhận (+10đ, tối đa 5 lỗi/tháng). Top 3 nhận Bằng khen online + điểm cộng bài kiểm tra học phần (<strong>+{top1}đ / +{top2}đ / +{top3}đ</strong>).
+              Tổng hợp điểm thật từ các bài kiểm tra &amp; ôn tập sinh viên đã nộp (mỗi bài tính điểm cao nhất) kèm Điểm Chăm (tối đa 100đ/ngày). Top 3 nhận Bằng khen online + điểm cộng học phần (<strong>+{top1}đ / +{top2}đ / +{top3}đ</strong>).
             </p>
           </div>
 
           {mine && (
             <div className="rounded-2xl border border-amber-300 bg-white px-5 py-3.5 text-right shadow-xs">
               <div className="text-[11px] font-bold uppercase text-slate-500">
-                Thứ hạng của bạn ({period === "month" ? "Tháng này" : "7 ngày"})
+                Thứ hạng của bạn ({periodLabel})
               </div>
               <div className="mt-0.5 text-2xl font-extrabold text-amber-700">
                 Hạng #{mine.rank}
               </div>
-              <div className="text-xs font-semibold text-slate-700">
+              <div className="text-xs font-bold text-blue-700">
+                {mine.examTotalScore}đ Tổng điểm · TB {mine.examAvgScore}/10 ({mine.completedExamsCount} bài)
+              </div>
+              <div className="mt-0.5 text-[11px] font-semibold text-slate-600">
                 {mine.diligencePoints} Điểm Chăm · 🔥 Chuỗi {mine.currentStreak} ngày
+                {mine.activeDaysCount > 0 ? ` (${mine.activeDaysCount} ngày học)` : ""}
               </div>
             </div>
           )}
         </div>
       </div>
 
-      {/* Điều khiển lọc & tab Tháng này / Tuần này */}
+      {/* Điều khiển lọc kỳ, tiêu chí xếp hạng & lớp */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => {
               setPeriod("month");
-              void refreshBoard("month", classId);
+              void refreshBoard("month", sortBy, classId);
             }}
-            className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
               period === "month"
                 ? "bg-blue-700 text-white shadow-xs"
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -229,9 +261,9 @@ export function LeaderboardClient(props: Props) {
             type="button"
             onClick={() => {
               setPeriod("week");
-              void refreshBoard("week", classId);
+              void refreshBoard("week", sortBy, classId);
             }}
-            className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
               period === "week"
                 ? "bg-blue-700 text-white shadow-xs"
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -239,15 +271,43 @@ export function LeaderboardClient(props: Props) {
           >
             Tuần này (7 ngày qua)
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPeriod("all");
+              void refreshBoard("all", sortBy, classId);
+            }}
+            className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              period === "all"
+                ? "bg-blue-700 text-white shadow-xs"
+                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+            }`}
+          >
+            Tất cả thời gian
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Tiêu chí xếp hạng"
+            value={sortBy}
+            onChange={(e) => {
+              const nextSort = e.target.value as LeaderboardSortBy;
+              setSortBy(nextSort);
+              void refreshBoard(period, nextSort, classId);
+            }}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold outline-none"
+          >
+            <option value="score">Xếp theo Tổng điểm K.Tra</option>
+            <option value="avg">Xếp theo Điểm TB K.Tra</option>
+            <option value="diligence">Xếp theo Điểm Chăm</option>
+          </select>
           <select
             value={classId}
             onChange={(e) => {
               const v = e.target.value;
               setClassId(v);
-              void refreshBoard(period, v);
+              void refreshBoard(period, sortBy, v);
             }}
             className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold outline-none"
           >
@@ -280,6 +340,19 @@ export function LeaderboardClient(props: Props) {
                 ? "bg-slate-500 text-white"
                 : "bg-orange-600 text-white";
 
+            const primaryMetric =
+              sortBy === "avg"
+                ? `${item.examAvgScore} / 10 TB`
+                : sortBy === "diligence"
+                ? `${item.diligencePoints} Điểm Chăm`
+                : `${item.examTotalScore} điểm`;
+            const subMetric =
+              sortBy === "avg"
+                ? `Tổng ${item.examTotalScore}đ · ${item.completedExamsCount} bài (${item.submittedAttemptsCount} lượt)`
+                : sortBy === "diligence"
+                ? `Điểm K.Tra: ${item.examTotalScore}đ · TB ${item.examAvgScore}/10 (${item.completedExamsCount} bài)`
+                : `TB ${item.examAvgScore}/10 · ${item.completedExamsCount} bài (${item.submittedAttemptsCount} lượt)`;
+
             return (
               <div
                 key={item.userId}
@@ -308,11 +381,19 @@ export function LeaderboardClient(props: Props) {
                   {item.classes.length > 0 ? `· ${item.classes.join(", ")}` : ""}
                 </div>
                 <div className="pt-1 text-xl font-extrabold text-blue-700">
-                  {item.diligencePoints} Điểm Chăm
+                  {primaryMetric}
                 </div>
-                <div className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-800">
-                  <Flame className="h-3.5 w-3.5 text-orange-600" />
-                  Chuỗi {item.currentStreak} ngày
+                <div className="text-xs font-medium text-slate-600">
+                  {subMetric}
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-800">
+                    <Flame className="h-3.5 w-3.5 text-orange-600" />
+                    Chuỗi {item.currentStreak} ngày
+                  </span>
+                  <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-800">
+                    {item.diligencePoints} Điểm Chăm
+                  </span>
                 </div>
               </div>
             );
@@ -446,16 +527,16 @@ export function LeaderboardClient(props: Props) {
           <table className="w-full text-left text-xs sm:text-sm">
             <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
               <tr>
-                <th className="py-2.5 pr-3">Hạng</th>
-                <th className="py-2.5 pr-4">Sinh viên</th>
-                <th className="py-2.5 pr-3">Lớp</th>
-                <th className="py-2.5 pr-3">Chuỗi 🔥</th>
-                <th className="py-2.5 pr-3">Ôn tập</th>
-                <th className="py-2.5 pr-3">Kiểm tra</th>
-                <th className="py-2.5 pr-3">Ôn thẻ</th>
-                <th className="py-2.5 pr-3">Đúng hạn</th>
-                <th className="py-2.5 pr-3">Báo lỗi</th>
-                <th className="py-2.5 text-right">Tổng Điểm Chăm</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Hạng</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Sinh viên</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Lớp</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Bài đã làm</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Tỷ lệ đúng</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Cao nhất</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Điểm TB</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Tổng điểm K.Tra</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Chuỗi 🔥</th>
+                <th className="py-2.5 text-right whitespace-nowrap">Điểm Chăm</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -470,8 +551,8 @@ export function LeaderboardClient(props: Props) {
                         : "hover:bg-slate-50"
                     }
                   >
-                    <td className="py-3 pr-3 font-bold">#{r.rank}</td>
-                    <td className="py-3 pr-4">
+                    <td className="py-3 pr-3 font-bold whitespace-nowrap">#{r.rank}</td>
+                    <td className="py-3 pr-4 whitespace-nowrap">
                       <div className="flex items-center gap-2.5">
                         <AvatarCircle
                           fullName={r.fullName}
@@ -488,18 +569,45 @@ export function LeaderboardClient(props: Props) {
                         </div>
                       </div>
                     </td>
-                    <td className="py-3 pr-3 text-xs text-slate-600">
+                    <td className="py-3 pr-3 text-xs text-slate-600 whitespace-nowrap">
                       {r.classes.join(", ") || "—"}
+                    </td>
+                    <td className="py-3 pr-3 whitespace-nowrap">
+                      {r.completedExamsCount > 0 ? (
+                        <span>
+                          {r.completedExamsCount} bài
+                          {r.submittedAttemptsCount > r.completedExamsCount
+                            ? ` (${r.submittedAttemptsCount} lượt)`
+                            : ""}
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="py-3 pr-3 whitespace-nowrap">
+                      {r.submittedAttemptsCount > 0 ? `${r.accuracyPercent}%` : "—"}
+                    </td>
+                    <td className="py-3 pr-3 whitespace-nowrap">
+                      {r.completedExamsCount > 0 ? `${r.bestExamScore}đ` : "—"}
+                    </td>
+                    <td className="py-3 pr-3 font-semibold text-slate-800 whitespace-nowrap">
+                      {r.completedExamsCount > 0 ? `${r.examAvgScore}đ` : "—"}
+                    </td>
+                    <td className="py-3 pr-3 font-extrabold text-blue-700 whitespace-nowrap">
+                      {r.examTotalScore}đ
                     </td>
                     <td className="py-3 pr-3 font-bold text-orange-700 whitespace-nowrap">
                       🔥 {r.currentStreak}d
+                      {r.activeDaysCount > r.currentStreak && (
+                        <span className="ml-1 font-normal text-[11px] text-slate-500">
+                          ({r.activeDaysCount}n)
+                        </span>
+                      )}
                     </td>
-                    <td className="py-3 pr-3">{r.breakdown.practice}</td>
-                    <td className="py-3 pr-3">{r.breakdown.exam}</td>
-                    <td className="py-3 pr-3">{r.breakdown.review}</td>
-                    <td className="py-3 pr-3">{r.breakdown.onTime}</td>
-                    <td className="py-3 pr-3">{r.breakdown.bug}</td>
-                    <td className="py-3 text-right font-extrabold text-blue-700">
+                    <td
+                      className="py-3 text-right font-bold text-emerald-700 whitespace-nowrap"
+                      title={`Ôn tập: ${r.breakdown.practice} | Kiểm tra: ${r.breakdown.exam} | Đúng hạn: ${r.breakdown.onTime} | Ôn thẻ: ${r.breakdown.review} | Báo lỗi: ${r.breakdown.bug}`}
+                    >
                       {r.diligencePoints}đ
                     </td>
                   </tr>

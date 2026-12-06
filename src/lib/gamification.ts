@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db/prisma";
 import { getAppSettings } from "./app-settings";
 import {
   getTodayVietnamDateKey,
+  getVietnamDateKey,
   shiftVietnamDateKey,
 } from "./dashboard-analytics";
 
@@ -261,16 +262,60 @@ export async function syncAttemptReviewCards(
   }
 }
 
+export type LeaderboardPeriod = "month" | "week" | "all";
+export type LeaderboardSortBy = "score" | "avg" | "diligence";
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function isDateKeyInPeriod(
+  dateKey: string,
+  period: LeaderboardPeriod,
+  todayKey: string,
+  monthKey: string,
+  sevenDaysAgoKey: string
+): boolean {
+  if (period === "all") return true;
+  if (period === "week") {
+    return dateKey >= sevenDaysAgoKey && dateKey <= todayKey;
+  }
+  return dateKey.slice(0, 7) === monthKey;
+}
+
+function computeStreakFromDates(
+  dates: Set<string>,
+  todayKey: string,
+  yesterdayKey: string
+): number {
+  let cursor = dates.has(todayKey)
+    ? todayKey
+    : dates.has(yesterdayKey)
+    ? yesterdayKey
+    : null;
+  if (!cursor) return 0;
+
+  let streak = 0;
+  while (cursor && dates.has(cursor)) {
+    streak += 1;
+    cursor = shiftVietnamDateKey(cursor, -1);
+  }
+  return streak;
+}
+
 export async function getLeaderboardData(params: {
-  period: "month" | "week";
+  period: LeaderboardPeriod;
+  sortBy?: LeaderboardSortBy;
   classId?: string;
   currentUserId?: string;
 }) {
+  const sortBy: LeaderboardSortBy = params.sortBy || "score";
   const todayKey = getTodayVietnamDateKey();
+  const yesterdayKey = shiftVietnamDateKey(todayKey, -1);
   const monthKey = todayKey.slice(0, 7);
   const sevenDaysAgoKey = shiftVietnamDateKey(todayKey, -6);
 
-  const [settings, students, logs, awards] = await Promise.all([
+  const [settings, students, awards] = await Promise.all([
     getAppSettings(),
     prisma.user.findMany({
       where: {
@@ -287,20 +332,10 @@ export async function getLeaderboardData(params: {
         avatarUrl: true,
         currentStreak: true,
         longestStreak: true,
+        lastStudyDate: true,
         enrollments: {
           select: { class: { select: { id: true, code: true } } },
         },
-      },
-    }),
-    prisma.diligenceLog.findMany({
-      where:
-        params.period === "week"
-          ? { dateKey: { gte: sevenDaysAgoKey, lte: todayKey } }
-          : { monthKey },
-      select: {
-        userId: true,
-        source: true,
-        points: true,
       },
     }),
     prisma.monthlyAward.findMany({
@@ -312,6 +347,49 @@ export async function getLeaderboardData(params: {
     }),
   ]);
 
+  const studentIds = students.map((s) => s.id);
+  const [logs, attempts] =
+    studentIds.length > 0
+      ? await Promise.all([
+          prisma.diligenceLog.findMany({
+            where: { userId: { in: studentIds } },
+            select: {
+              userId: true,
+              source: true,
+              points: true,
+              refId: true,
+              dateKey: true,
+            },
+          }),
+          prisma.attempt.findMany({
+            where: {
+              studentId: { in: studentIds },
+              status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] },
+            },
+            orderBy: { startedAt: "asc" },
+            select: {
+              id: true,
+              studentId: true,
+              examId: true,
+              score: true,
+              correctCount: true,
+              totalQuestions: true,
+              startedAt: true,
+              submittedAt: true,
+              exam: {
+                select: {
+                  revealMode: true,
+                  closeAt: true,
+                },
+              },
+            },
+          }),
+        ])
+      : [[], []];
+
+  const activityDatesByUser = new Map<string, Set<string>>();
+  const dailyUsedByUser = new Map<string, Map<string, number>>();
+  const loggedAttemptRefs = new Set<string>();
   const pointsByUser = new Map<
     string,
     {
@@ -324,22 +402,153 @@ export async function getLeaderboardData(params: {
     }
   >();
 
+  const ensureDateSet = (userId: string) => {
+    let set = activityDatesByUser.get(userId);
+    if (!set) {
+      set = new Set<string>();
+      activityDatesByUser.set(userId, set);
+    }
+    return set;
+  };
+
+  const ensureBreakdown = (userId: string) => {
+    let cur = pointsByUser.get(userId);
+    if (!cur) {
+      cur = { total: 0, practice: 0, exam: 0, onTime: 0, review: 0, bug: 0 };
+      pointsByUser.set(userId, cur);
+    }
+    return cur;
+  };
+
+  const consumeDailyCap = (userId: string, dateKey: string, wanted: number) => {
+    let map = dailyUsedByUser.get(userId);
+    if (!map) {
+      map = new Map<string, number>();
+      dailyUsedByUser.set(userId, map);
+    }
+    const used = map.get(dateKey) || 0;
+    const grant = Math.min(wanted, Math.max(0, DAILY_DILIGENCE_CAP - used));
+    map.set(dateKey, used + grant);
+    return grant;
+  };
+
+  for (const s of students) {
+    if (s.currentStreak > 0 && s.lastStudyDate) {
+      ensureDateSet(s.id).add(s.lastStudyDate);
+    }
+  }
+
   for (const log of logs) {
-    const cur = pointsByUser.get(log.userId) || {
-      total: 0,
-      practice: 0,
-      exam: 0,
-      onTime: 0,
-      review: 0,
-      bug: 0,
-    };
+    ensureDateSet(log.userId).add(log.dateKey);
+    const map = dailyUsedByUser.get(log.userId) || new Map<string, number>();
+    map.set(log.dateKey, (map.get(log.dateKey) || 0) + log.points);
+    dailyUsedByUser.set(log.userId, map);
+
+    if (log.refId) {
+      loggedAttemptRefs.add(`${log.userId}:${log.source}:${log.refId}`);
+    }
+
+    if (
+      !isDateKeyInPeriod(
+        log.dateKey,
+        params.period,
+        todayKey,
+        monthKey,
+        sevenDaysAgoKey
+      )
+    ) {
+      continue;
+    }
+
+    const cur = ensureBreakdown(log.userId);
     cur.total += log.points;
     if (log.source === "PRACTICE") cur.practice += log.points;
     else if (log.source === "EXAM") cur.exam += log.points;
     else if (log.source === "ON_TIME") cur.onTime += log.points;
     else if (log.source === "REVIEW") cur.review += log.points;
     else if (log.source === "BUG_REPORT") cur.bug += log.points;
-    pointsByUser.set(log.userId, cur);
+  }
+
+  const examStatsByUser = new Map<
+    string,
+    {
+      bestByExam: Map<string, number>;
+      submittedAttemptsCount: number;
+      totalCorrect: number;
+      totalQuestions: number;
+    }
+  >();
+
+  for (const att of attempts) {
+    const eventTime = att.submittedAt ?? att.startedAt;
+    const dateKey = getVietnamDateKey(eventTime);
+    ensureDateSet(att.studentId).add(dateKey);
+
+    const isPractice = att.exam.revealMode === "PRACTICE_IMMEDIATE";
+    const baseSource = isPractice ? "PRACTICE" : "EXAM";
+    const hasBaseLog = loggedAttemptRefs.has(
+      `${att.studentId}:${baseSource}:${att.id}`
+    );
+    const hasOnTimeLog = loggedAttemptRefs.has(
+      `${att.studentId}:ON_TIME:${att.id}`
+    );
+
+    const inPeriod = isDateKeyInPeriod(
+      dateKey,
+      params.period,
+      todayKey,
+      monthKey,
+      sevenDaysAgoKey
+    );
+
+    if (!hasBaseLog) {
+      const grant = consumeDailyCap(
+        att.studentId,
+        dateKey,
+        isPractice ? 15 : 20
+      );
+      if (inPeriod && grant > 0) {
+        const cur = ensureBreakdown(att.studentId);
+        cur.total += grant;
+        if (isPractice) cur.practice += grant;
+        else cur.exam += grant;
+      }
+    }
+
+    const qualifiedOnTime =
+      (!att.exam.closeAt || eventTime <= att.exam.closeAt) &&
+      (att.score ?? 0) >= 4;
+    if (qualifiedOnTime && !hasOnTimeLog) {
+      const grant = consumeDailyCap(att.studentId, dateKey, 10);
+      if (inPeriod && grant > 0) {
+        const cur = ensureBreakdown(att.studentId);
+        cur.total += grant;
+        cur.onTime += grant;
+      }
+    }
+
+    if (!inPeriod) continue;
+
+    let es = examStatsByUser.get(att.studentId);
+    if (!es) {
+      es = {
+        bestByExam: new Map<string, number>(),
+        submittedAttemptsCount: 0,
+        totalCorrect: 0,
+        totalQuestions: 0,
+      };
+      examStatsByUser.set(att.studentId, es);
+    }
+    es.submittedAttemptsCount += 1;
+    es.totalCorrect += att.correctCount ?? 0;
+    es.totalQuestions += att.totalQuestions ?? 0;
+
+    if (typeof att.score === "number" && Number.isFinite(att.score)) {
+      const prev = es.bestByExam.get(att.examId);
+      if (prev === undefined || att.score > prev) {
+        es.bestByExam.set(att.examId, att.score);
+      }
+    }
   }
 
   const ranked = students
@@ -352,19 +561,83 @@ export async function getLeaderboardData(params: {
         review: 0,
         bug: 0,
       };
+      const es = examStatsByUser.get(s.id);
+      const bestScores = es ? Array.from(es.bestByExam.values()) : [];
+      const completedExamsCount = bestScores.length;
+      const examTotalScore = round2(
+        bestScores.reduce((acc, v) => acc + v, 0)
+      );
+      const examAvgScore =
+        completedExamsCount > 0
+          ? round2(examTotalScore / completedExamsCount)
+          : 0;
+      const bestExamScore =
+        completedExamsCount > 0 ? round2(Math.max(...bestScores)) : 0;
+      const accuracyPercent =
+        es && es.totalQuestions > 0
+          ? Math.round((es.totalCorrect / es.totalQuestions) * 100)
+          : 0;
+
+      const dateSet = activityDatesByUser.get(s.id) || new Set<string>();
+      const computedStreak = computeStreakFromDates(
+        dateSet,
+        todayKey,
+        yesterdayKey
+      );
+      const effectiveStreak = Math.max(s.currentStreak, computedStreak);
+
       return {
         userId: s.id,
         fullName: s.fullName,
         username: s.username,
         avatarUrl: s.avatarUrl,
         classes: s.enrollments.map((e) => e.class.code),
-        currentStreak: s.currentStreak,
-        longestStreak: s.longestStreak,
+        currentStreak: effectiveStreak,
+        longestStreak: Math.max(s.longestStreak, effectiveStreak),
+        activeDaysCount: dateSet.size,
         diligencePoints: stats.total,
         breakdown: stats,
+        examTotalScore,
+        examAvgScore,
+        bestExamScore,
+        completedExamsCount,
+        submittedAttemptsCount: es?.submittedAttemptsCount ?? 0,
+        accuracyPercent,
       };
     })
     .sort((a, b) => {
+      if (sortBy === "avg") {
+        const aHas = a.completedExamsCount > 0 ? 1 : 0;
+        const bHas = b.completedExamsCount > 0 ? 1 : 0;
+        if (bHas !== aHas) return bHas - aHas;
+        if (b.examAvgScore !== a.examAvgScore) {
+          return b.examAvgScore - a.examAvgScore;
+        }
+        if (b.examTotalScore !== a.examTotalScore) {
+          return b.examTotalScore - a.examTotalScore;
+        }
+        if (b.completedExamsCount !== a.completedExamsCount) {
+          return b.completedExamsCount - a.completedExamsCount;
+        }
+      } else if (sortBy === "diligence") {
+        if (b.diligencePoints !== a.diligencePoints) {
+          return b.diligencePoints - a.diligencePoints;
+        }
+        if (b.examTotalScore !== a.examTotalScore) {
+          return b.examTotalScore - a.examTotalScore;
+        }
+      } else {
+        if (b.examTotalScore !== a.examTotalScore) {
+          return b.examTotalScore - a.examTotalScore;
+        }
+        if (b.examAvgScore !== a.examAvgScore) {
+          return b.examAvgScore - a.examAvgScore;
+        }
+        if (b.completedExamsCount !== a.completedExamsCount) {
+          return b.completedExamsCount - a.completedExamsCount;
+        }
+      }
+
       if (b.diligencePoints !== a.diligencePoints) {
         return b.diligencePoints - a.diligencePoints;
       }
@@ -393,6 +666,7 @@ export async function getLeaderboardData(params: {
   return {
     monthKey,
     period: params.period,
+    sortBy,
     settings,
     ranked,
     mine,

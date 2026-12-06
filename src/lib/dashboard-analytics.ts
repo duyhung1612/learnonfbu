@@ -24,10 +24,17 @@ const VN_FORMATTER = new Intl.DateTimeFormat("en-CA", {
 });
 
 /**
+ * Converts a Date to "YYYY-MM-DD" in Asia/Ho_Chi_Minh timezone.
+ */
+export function getVietnamDateKey(date: Date): string {
+  return VN_FORMATTER.format(date);
+}
+
+/**
  * Returns today's calendar date string ("YYYY-MM-DD") in Asia/Ho_Chi_Minh timezone.
  */
 export function getTodayVietnamDateKey(): string {
-  return VN_FORMATTER.format(new Date());
+  return getVietnamDateKey(new Date());
 }
 
 /**

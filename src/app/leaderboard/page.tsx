@@ -9,9 +9,10 @@ export const dynamic = "force-dynamic";
 export default async function LeaderboardPage() {
   const user = await requireUser();
 
-  const [data, classes] = await Promise.all([
+  const [monthData, classes] = await Promise.all([
     getLeaderboardData({
       period: "month",
+      sortBy: "score",
       currentUserId: user.id,
     }),
     prisma.class.findMany({
@@ -20,12 +21,24 @@ export default async function LeaderboardPage() {
     }),
   ]);
 
+  const hasMonthActivity = monthData.ranked.some(
+    (r) => r.completedExamsCount > 0 || r.diligencePoints > 0
+  );
+  const data = hasMonthActivity
+    ? monthData
+    : await getLeaderboardData({
+        period: "all",
+        sortBy: "score",
+        currentUserId: user.id,
+      });
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
         <LeaderboardClient
-          initialPeriod="month"
+          initialPeriod={data.period}
+          initialSortBy={data.sortBy}
           monthKey={data.monthKey}
           ranked={data.ranked}
           mine={data.mine}
