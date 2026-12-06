@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { Role } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
@@ -8,6 +9,7 @@ import {
   hashPassword,
   normalizeUsername,
 } from "@/lib/auth/password";
+import { checkClassJoinError } from "@/lib/class-service";
 import { extractClientIp, recordAccessLog } from "@/lib/access-log";
 
 const createUserSchema = z.object({
@@ -136,7 +138,19 @@ export async function POST(request: Request) {
           where: { code },
           update: {},
           create: { code, name: `Lớp ${code}` },
+          include: { _count: { select: { enrollments: true } } },
         });
+        if (parsed.data.role === Role.STUDENT) {
+          const joinErr = checkClassJoinError({
+            code: cls.code,
+            isOpen: cls.isOpen,
+            maxCapacity: cls.maxCapacity,
+            currentCount: cls._count.enrollments,
+          });
+          if (joinErr) {
+            throw new Error(`CLASS_CAPACITY:${joinErr}`);
+          }
+        }
         await tx.classEnrollment.create({
           data: { classId: cls.id, studentId: created.id },
         });
@@ -144,6 +158,10 @@ export async function POST(request: Request) {
 
       return created;
     });
+
+    if (classCodes.length > 0) {
+      revalidateTag("classes", { expire: 0 });
+    }
 
     await recordAccessLog({
       userId: guard.user.id,
@@ -162,6 +180,12 @@ export async function POST(request: Request) {
       { status: 201 }
     );
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith("CLASS_CAPACITY:")) {
+      return NextResponse.json(
+        { error: err.message.slice("CLASS_CAPACITY:".length) },
+        { status: 409 }
+      );
+    }
     console.error("Create user error:", err);
     return NextResponse.json(
       { error: "Không thể tạo tài khoản. Vui lòng thử lại." },

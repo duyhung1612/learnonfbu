@@ -120,6 +120,7 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
       : user.role === "TEACHER"
       ? [
           { href: "/teacher", label: "Bảng điều khiển", icon: "dashboard" },
+          { href: "/teacher/classes", label: "Lớp học phần", icon: "classes" },
           { href: "/teacher/upload", label: "Upload đề mới", icon: "upload" },
           { href: "/teacher/exams", label: "Bài của tôi", icon: "layers" },
           { href: "/teacher/students", label: "Học sinh", icon: "users" },
@@ -190,7 +191,7 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
                         setPendingNav({ href: item.href, fromPath: pathname });
                       }
                     }}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                    className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
                       isActive
                         ? "bg-blue-50 text-blue-700 font-semibold"
                         : isPending

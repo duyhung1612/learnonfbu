@@ -37,6 +37,8 @@ export default async function AdminClassesPage() {
     id: c.id,
     code: c.code,
     name: c.name,
+    maxCapacity: c.maxCapacity,
+    isOpen: c.isOpen,
     teacher: c.teacher,
     students: c.enrollments.map((e) => e.student),
     _count: c._count,

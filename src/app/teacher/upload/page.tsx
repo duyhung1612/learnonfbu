@@ -27,6 +27,8 @@ export default async function TeacherUploadPage() {
     code: c.code,
     name: c.name,
     studentCount: c._count.enrollments,
+    maxCapacity: c.maxCapacity,
+    isOpen: c.isOpen,
   }));
 
   return (

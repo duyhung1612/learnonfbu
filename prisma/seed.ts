@@ -55,8 +55,43 @@ async function main() {
       code: "TA-K12",
       name: "Tiếng Anh Tổng Quát K12 - Nhóm 1",
       teacherId: teacher.id,
+      maxCapacity: 60,
+      isOpen: true,
     },
   });
+
+  // 3 Lớp học phần mặc định của giảng viên
+  const courseClasses = [
+    {
+      code: "DTA204901",
+      name: "Tiếng Anh Tổng Quát – DTA204901",
+      maxCapacity: 60,
+    },
+    {
+      code: "DTA204904",
+      name: "Tiếng Anh Tổng Quát – DTA204904",
+      maxCapacity: 60,
+    },
+    {
+      code: "DTA204905",
+      name: "Tiếng Anh Tổng Quát – DTA204905",
+      maxCapacity: 60,
+    },
+  ];
+
+  for (const c of courseClasses) {
+    await prisma.class.upsert({
+      where: { code: c.code },
+      update: { teacherId: teacher.id },
+      create: {
+        code: c.code,
+        name: c.name,
+        teacherId: teacher.id,
+        maxCapacity: c.maxCapacity,
+        isOpen: true,
+      },
+    });
+  }
 
   // 4 Học sinh mẫu (tối thiểu 3 học sinh theo đặc tả)
   const sampleStudents = [

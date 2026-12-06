@@ -13,6 +13,8 @@ interface ClassItem {
   id: string;
   code: string;
   name: string;
+  maxCapacity: number;
+  isOpen: boolean;
   teacher: { id: string; fullName: string; username: string } | null;
   students: StudentOption[];
   _count: { enrollments: number; examAssignments: number };
@@ -32,10 +34,13 @@ export function AdminClassesClient(props: {
   const [classes, setClasses] = useState<ClassItem[]>(props.initialClasses);
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
+  const [maxCapacity, setMaxCapacity] = useState(60);
   const [teacherId, setTeacherId] = useState(props.teachers[0]?.id || "");
   const [loading, setLoading] = useState(false);
   const [editingClass, setEditingClass] = useState<ClassItem | null>(null);
   const [editName, setEditName] = useState("");
+  const [editMaxCapacity, setEditMaxCapacity] = useState(60);
+  const [editIsOpen, setEditIsOpen] = useState(true);
   const [editTeacherId, setEditTeacherId] = useState("");
   const [editStudentIds, setEditStudentIds] = useState<string[]>([]);
   const [studentSearch, setStudentSearch] = useState("");
@@ -50,7 +55,12 @@ export function AdminClassesClient(props: {
       const res = await fetch("/api/admin/classes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, name, teacherId: teacherId || null }),
+        body: JSON.stringify({
+          code,
+          name,
+          maxCapacity,
+          teacherId: teacherId || null,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -60,6 +70,7 @@ export function AdminClassesClient(props: {
       setClasses((prev) => [...prev, { ...data.class, students: [] }]);
       setCode("");
       setName("");
+      setMaxCapacity(60);
       setMsg({ type: "ok", text: `Đã tạo lớp ${data.class.code} thành công!` });
     } catch {
       setMsg({ type: "err", text: "Lỗi kết nối máy chủ." });
@@ -71,6 +82,8 @@ export function AdminClassesClient(props: {
   function openEdit(c: ClassItem) {
     setEditingClass(c);
     setEditName(c.name);
+    setEditMaxCapacity(c.maxCapacity);
+    setEditIsOpen(c.isOpen);
     setEditTeacherId(c.teacher?.id || "");
     setEditStudentIds(c.students.map((s) => s.id));
     setStudentSearch("");
@@ -87,6 +100,8 @@ export function AdminClassesClient(props: {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: editName,
+          maxCapacity: editMaxCapacity,
+          isOpen: editIsOpen,
           teacherId: editTeacherId || null,
           studentIds: editStudentIds,
         }),
@@ -151,13 +166,13 @@ export function AdminClassesClient(props: {
           <Plus className="h-5 w-5 text-blue-700" />
           <h2 className="text-base font-bold">Thêm lớp học mới</h2>
         </div>
-        <form onSubmit={handleCreate} className="mt-4 grid gap-3 sm:grid-cols-4">
+        <form onSubmit={handleCreate} className="mt-4 grid gap-3 sm:grid-cols-5">
           <input
             type="text"
             required
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder="Mã lớp (VD: TA-K13)"
+            placeholder="Mã lớp (VD: DTA204902)"
             className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
           />
           <input
@@ -165,8 +180,19 @@ export function AdminClassesClient(props: {
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Tên lớp (VD: Tiếng Anh K13)"
+            placeholder="Tên lớp (VD: Tiếng Anh K12)"
             className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600 sm:col-span-2"
+          />
+          <input
+            type="number"
+            min={1}
+            max={1000}
+            required
+            value={maxCapacity}
+            onChange={(e) => setMaxCapacity(Number(e.target.value) || 1)}
+            placeholder="Sĩ số tối đa"
+            title="Sĩ số tối đa"
+            className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
           />
           <select
             value={teacherId}
@@ -180,7 +206,7 @@ export function AdminClassesClient(props: {
               </option>
             ))}
           </select>
-          <div className="sm:col-span-4">
+          <div className="sm:col-span-5">
             <button
               type="submit"
               disabled={loading}
@@ -226,7 +252,12 @@ export function AdminClassesClient(props: {
                       : "Chưa gán"}
                   </td>
                   <td className="py-3 pr-4 text-xs font-semibold">
-                    {c._count.enrollments} học sinh
+                    {c._count.enrollments} / {c.maxCapacity} học sinh
+                    {!c.isOpen && (
+                      <span className="ml-1.5 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                        Đóng
+                      </span>
+                    )}
                   </td>
                   <td className="py-3 pr-4 text-xs text-slate-600">
                     {c._count.examAssignments} bài
@@ -295,6 +326,35 @@ export function AdminClassesClient(props: {
                       {t.fullName} ({t.username})
                     </option>
                   ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Sĩ số tối đa
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={1000}
+                  required
+                  value={editMaxCapacity}
+                  onChange={(e) =>
+                    setEditMaxCapacity(Number(e.target.value) || 1)
+                  }
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Trạng thái lớp
+                </label>
+                <select
+                  value={editIsOpen ? "OPEN" : "CLOSED"}
+                  onChange={(e) => setEditIsOpen(e.target.value === "OPEN")}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
+                >
+                  <option value="OPEN">Đang mở</option>
+                  <option value="CLOSED">Đã đóng</option>
                 </select>
               </div>
             </div>

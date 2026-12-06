@@ -8,12 +8,18 @@ interface ClassOption {
   id: string;
   code: string;
   name: string;
+  maxCapacity: number;
+  isOpen: boolean;
+  studentCount: number;
 }
 
 export function RegisterForm({ classes }: { classes: ClassOption[] }) {
+  const firstAvailableClass = classes.find(
+    (c) => c.isOpen && c.studentCount < c.maxCapacity
+  );
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
-  const [classId, setClassId] = useState(classes[0]?.id || "");
+  const [classId, setClassId] = useState(firstAvailableClass?.id || "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -167,11 +173,21 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                     <option value="">
                       -- Chọn lớp (hoặc để Quản trị viên xếp sau) --
                     </option>
-                    {classes.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.code} — {c.name}
-                      </option>
-                    ))}
+                    {classes.map((c) => {
+                      const isFull = c.studentCount >= c.maxCapacity;
+                      const disabled = !c.isOpen || isFull;
+                      const statusSuffix = !c.isOpen
+                        ? " (Đã đóng)"
+                        : isFull
+                        ? ` (Lớp đã đủ sĩ số ${c.studentCount}/${c.maxCapacity})`
+                        : ` (${c.studentCount}/${c.maxCapacity})`;
+                      return (
+                        <option key={c.id} value={c.id} disabled={disabled}>
+                          {c.code} — {c.name}
+                          {statusSuffix}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
               )}

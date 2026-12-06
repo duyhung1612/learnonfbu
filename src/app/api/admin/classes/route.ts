@@ -4,10 +4,20 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 
+import { normalizeClassCode } from "@/lib/class-service";
+
 const createClassSchema = z.object({
   code: z.string().trim().min(2, "Mã lớp phải có ít nhất 2 ký tự."),
   name: z.string().trim().min(2, "Tên lớp phải có ít nhất 2 ký tự."),
   teacherId: z.string().optional().nullable(),
+  maxCapacity: z.coerce
+    .number()
+    .int("Sĩ số tối đa phải là số nguyên.")
+    .min(1)
+    .max(1000)
+    .optional()
+    .default(60),
+  isOpen: z.boolean().optional().default(true),
 });
 
 export async function GET() {
@@ -38,7 +48,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const code = parsed.data.code.toUpperCase().replace(/\s+/g, "");
+  const code = normalizeClassCode(parsed.data.code);
   const existing = await prisma.class.findUnique({ where: { code } });
   if (existing) {
     return NextResponse.json(
@@ -52,6 +62,8 @@ export async function POST(request: Request) {
       code,
       name: parsed.data.name,
       teacherId: parsed.data.teacherId || null,
+      maxCapacity: parsed.data.maxCapacity,
+      isOpen: parsed.data.isOpen,
     },
     include: {
       teacher: { select: { id: true, fullName: true, username: true } },

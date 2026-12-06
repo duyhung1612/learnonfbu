@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { UserStatus } from "@prisma/client";
 import { AlertCircle, CheckCircle2, Lock, Unlock } from "lucide-react";
+import { ClassCheckboxGroup } from "./ClassCheckboxGroup";
 
 export interface TeacherStudentRow {
   id: string;
@@ -16,6 +17,8 @@ export interface TeacherClassStudents {
   code: string;
   name: string;
   teacherId: string | null;
+  maxCapacity: number;
+  isOpen: boolean;
   teacher: { fullName: string; username: string } | null;
   students: TeacherStudentRow[];
 }
@@ -37,10 +40,14 @@ const STATUS_META: Record<UserStatus, { label: string; badgeClass: string }> = {
 
 export function TeacherStudentsClient(props: {
   initialClasses: TeacherClassStudents[];
+  initialSelectedClassIds: string[];
   currentUserId: string;
   isAdmin: boolean;
 }) {
   const [classes, setClasses] = useState<TeacherClassStudents[]>(props.initialClasses);
+  const [selectedClassIds, setSelectedClassIds] = useState<string[]>(
+    props.initialSelectedClassIds
+  );
   const [busyAction, setBusyAction] = useState<{
     studentId: string;
     status: UserStatus;
@@ -101,8 +108,30 @@ export function TeacherStudentsClient(props: {
     }
   }
 
+  const visibleClasses = classes.filter((cls) =>
+    selectedClassIds.includes(cls.id)
+  );
+
   return (
     <div className="space-y-6">
+      {classes.length > 0 && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <ClassCheckboxGroup
+            label="Lọc theo lớp học phần (có thể chọn nhiều lớp cùng lúc)"
+            classes={classes.map((cls) => ({
+              id: cls.id,
+              code: cls.code,
+              name: cls.name,
+              studentCount: cls.students.length,
+              maxCapacity: cls.maxCapacity,
+              isOpen: cls.isOpen,
+            }))}
+            selectedClassIds={selectedClassIds}
+            onChange={setSelectedClassIds}
+          />
+        </section>
+      )}
+
       {banner && (
         <div
           role={banner.type === "err" ? "alert" : "status"}
@@ -125,8 +154,12 @@ export function TeacherStudentsClient(props: {
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
           Chưa có lớp học nào.
         </div>
+      ) : visibleClasses.length === 0 ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+          Vui lòng tích chọn ít nhất một lớp học phần bên trên để xem danh sách học sinh.
+        </div>
       ) : (
-        classes.map((cls) => {
+        visibleClasses.map((cls) => {
           const canManageClass =
             props.isAdmin ||
             cls.teacherId === props.currentUserId ||
@@ -150,7 +183,7 @@ export function TeacherStudentsClient(props: {
                   </div>
                 </div>
                 <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">
-                  {cls.students.length} học sinh
+                  {cls.students.length} / {cls.maxCapacity} học sinh
                 </span>
               </div>
 
@@ -158,6 +191,7 @@ export function TeacherStudentsClient(props: {
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
                     <tr>
+                      <th className="py-2 pr-4">STT</th>
                       <th className="py-2 pr-4">MSSV</th>
                       <th className="py-2 pr-4">Họ và tên</th>
                       <th className="py-2 pr-4">Lớp</th>
@@ -169,19 +203,22 @@ export function TeacherStudentsClient(props: {
                     {cls.students.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={5}
+                          colSpan={6}
                           className="py-4 text-center text-xs text-slate-500"
                         >
                           Lớp chưa có học sinh.
                         </td>
                       </tr>
                     ) : (
-                      cls.students.map((st) => {
+                      cls.students.map((st, idx) => {
                         const statusInfo = STATUS_META[st.status];
                         const isBusy = busyAction?.studentId === st.id;
 
                         return (
                           <tr key={st.id}>
+                            <td className="py-2.5 pr-4 text-xs font-semibold text-slate-500">
+                              {idx + 1}
+                            </td>
                             <td className="py-2.5 pr-4 font-mono text-xs font-semibold text-slate-900">
                               {st.username}
                             </td>

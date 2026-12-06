@@ -318,6 +318,7 @@ export function AdminUsersClient(props: {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-amber-100 bg-amber-50/70 text-xs uppercase text-slate-600">
                 <tr>
+                  <th className="px-4 py-2.5">STT</th>
                   <th className="px-4 py-2.5">MSSV</th>
                   <th className="px-4 py-2.5">Họ tên</th>
                   <th className="px-4 py-2.5">Lớp đăng ký</th>
@@ -326,8 +327,11 @@ export function AdminUsersClient(props: {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {pendingUsers.map((pu) => (
+                {pendingUsers.map((pu, idx) => (
                   <tr key={pu.id}>
+                    <td className="px-4 py-2.5 text-xs font-semibold text-slate-500">
+                      {idx + 1}
+                    </td>
                     <td className="px-4 py-2.5 font-mono text-xs font-bold text-slate-900">
                       {pu.username}
                     </td>
@@ -648,6 +652,7 @@ export function AdminUsersClient(props: {
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
               <tr>
+                <th className="py-2.5 pr-4">STT</th>
                 <th className="py-2.5 pr-4">MSSV / Tên ĐN</th>
                 <th className="py-2.5 pr-4">Họ tên</th>
                 <th className="py-2.5 pr-4">Vai trò</th>
@@ -657,8 +662,11 @@ export function AdminUsersClient(props: {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredUsers.map((u) => (
+              {filteredUsers.map((u, idx) => (
                 <tr key={u.id}>
+                  <td className="py-3 pr-4 text-xs font-semibold text-slate-500">
+                    {idx + 1}
+                  </td>
                   <td className="py-3 pr-4 font-mono text-xs font-semibold text-slate-900">
                     {u.username}
                   </td>

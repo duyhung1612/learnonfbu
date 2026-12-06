@@ -7,6 +7,8 @@ import { guardApi } from "@/lib/auth/api-guard";
 const patchClassSchema = z.object({
   name: z.string().trim().min(2).optional(),
   teacherId: z.string().nullable().optional(),
+  maxCapacity: z.coerce.number().int().min(1).max(1000).optional(),
+  isOpen: z.boolean().optional(),
   studentIds: z.array(z.string()).optional(),
 });
 
@@ -27,17 +29,37 @@ export async function PATCH(
     );
   }
 
-  const existing = await prisma.class.findUnique({ where: { id } });
+  const existing = await prisma.class.findUnique({
+    where: { id },
+    include: { _count: { select: { enrollments: true } } },
+  });
   if (!existing) {
     return NextResponse.json({ error: "Không tìm thấy lớp học." }, { status: 404 });
   }
 
+  const uniqueStudentIds = parsed.data.studentIds
+    ? Array.from(new Set(parsed.data.studentIds))
+    : null;
+  const targetMaxCapacity = parsed.data.maxCapacity ?? existing.maxCapacity;
+  const targetCount = uniqueStudentIds
+    ? uniqueStudentIds.length
+    : existing._count.enrollments;
+
+  if (targetCount > targetMaxCapacity) {
+    return NextResponse.json(
+      {
+        error: `Lớp đã đủ sĩ số (${targetCount}/${targetMaxCapacity}). Vui lòng tăng sĩ số tối đa hoặc giảm số học sinh.`,
+      },
+      { status: 400 }
+    );
+  }
+
   const updated = await prisma.$transaction(async (tx) => {
-    if (parsed.data.studentIds) {
+    if (uniqueStudentIds) {
       await tx.classEnrollment.deleteMany({ where: { classId: id } });
-      if (parsed.data.studentIds.length > 0) {
+      if (uniqueStudentIds.length > 0) {
         await tx.classEnrollment.createMany({
-          data: Array.from(new Set(parsed.data.studentIds)).map((studentId) => ({
+          data: uniqueStudentIds.map((studentId) => ({
             classId: id,
             studentId,
           })),
@@ -52,6 +74,12 @@ export async function PATCH(
         ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
         ...(parsed.data.teacherId !== undefined
           ? { teacherId: parsed.data.teacherId }
+          : {}),
+        ...(parsed.data.maxCapacity !== undefined
+          ? { maxCapacity: parsed.data.maxCapacity }
+          : {}),
+        ...(parsed.data.isOpen !== undefined
+          ? { isOpen: parsed.data.isOpen }
           : {}),
       },
       include: {
@@ -68,4 +96,33 @@ export async function PATCH(
 
   revalidateTag("classes", { expire: 0 });
   return NextResponse.json({ class: updated });
+}
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const guard = await guardApi(["ADMIN"]);
+  if (!guard.ok) return guard.response;
+
+  const { id } = await context.params;
+  const existing = await prisma.class.findUnique({
+    where: { id },
+    include: { _count: { select: { enrollments: true } } },
+  });
+  if (!existing) {
+    return NextResponse.json({ error: "Không tìm thấy lớp học." }, { status: 404 });
+  }
+  if (existing._count.enrollments > 0) {
+    return NextResponse.json(
+      {
+        error: `Lớp ${existing.code} đang có ${existing._count.enrollments} học sinh. Vui lòng chuyển hết học sinh sang lớp khác trước khi xóa lớp.`,
+      },
+      { status: 400 }
+    );
+  }
+
+  await prisma.class.delete({ where: { id } });
+  revalidateTag("classes", { expire: 0 });
+  return NextResponse.json({ ok: true });
 }

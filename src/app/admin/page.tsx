@@ -9,6 +9,7 @@ import {
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { Navbar } from "@/components/Navbar";
+import { DefaultPasswordBanner } from "@/components/DefaultPasswordBanner";
 
 export const dynamic = "force-dynamic";
 
@@ -65,6 +66,8 @@ export default async function AdminDashboardPage() {
             </Link>
           </div>
         </div>
+
+        {user.isDefaultPassword && <DefaultPasswordBanner className="mt-6" />}
 
         {pendingCount > 0 && (
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">

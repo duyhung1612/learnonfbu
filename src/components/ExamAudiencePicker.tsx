@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import { Search, Users } from "lucide-react";
+import { ClassCheckboxGroup } from "./ClassCheckboxGroup";
 
 export interface AudienceClassOption {
   id: string;
   code: string;
   name: string;
   studentCount: number;
+  maxCapacity?: number;
+  isOpen?: boolean;
 }
 
 export interface AudienceStudentOption {
@@ -41,53 +44,14 @@ export function ExamAudiencePicker(props: {
 
   return (
     <div className="space-y-4">
-      <div>
-        <label className="block text-xs font-semibold text-slate-700 mb-2">
-          Chọn lớp được phép làm bài *
-        </label>
-        {props.classes.length === 0 ? (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-            Chưa có lớp học nào trong hệ thống. Bạn vẫn có thể chọn từng học sinh
-            cụ thể bên dưới hoặc nhờ Admin tạo lớp.
-          </div>
-        ) : (
-          <div className="grid gap-2 sm:grid-cols-3">
-            {props.classes.map((cls) => {
-              const checked = props.selectedClassIds.includes(cls.id);
-              return (
-                <label
-                  key={cls.id}
-                  className={`flex items-center gap-2.5 rounded-xl border p-3 text-xs cursor-pointer ${
-                    checked
-                      ? "border-blue-600 bg-blue-50 text-blue-900"
-                      : "border-slate-200 bg-slate-50 text-slate-700"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    disabled={props.disabled}
-                    checked={checked}
-                    onChange={(e) => {
-                      props.onClassesChange(
-                        e.target.checked
-                          ? [...props.selectedClassIds, cls.id]
-                          : props.selectedClassIds.filter((id) => id !== cls.id)
-                      );
-                    }}
-                    className="h-4 w-4 accent-blue-700"
-                  />
-                  <div>
-                    <div className="font-bold">{cls.code}</div>
-                    <div className="text-[11px] text-slate-500">
-                      {cls.name} ({cls.studentCount} HS)
-                    </div>
-                  </div>
-                </label>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      <ClassCheckboxGroup
+        label="Chọn lớp học phần được phép làm bài (có thể chọn nhiều lớp) *"
+        classes={props.classes}
+        selectedClassIds={props.selectedClassIds}
+        onChange={props.onClassesChange}
+        disabled={props.disabled}
+        emptyText="Chưa có lớp học phần nào trong hệ thống. Vui lòng tạo lớp ở mục Lớp học phần hoặc chọn học sinh cụ thể bên dưới."
+      />
 
       <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">

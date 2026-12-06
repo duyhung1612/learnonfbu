@@ -1,0 +1,281 @@
+import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import { z } from "zod";
+import { prisma } from "@/lib/db/prisma";
+import { guardApi } from "@/lib/auth/api-guard";
+import { normalizeUsername } from "@/lib/auth/password";
+import {
+  canUserManageClass,
+  checkClassJoinError,
+  getClassWithEnrollmentCount,
+} from "@/lib/class-service";
+import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+
+const postStudentSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("add"),
+    studentId: z.string().optional(),
+    username: z.string().trim().optional(),
+  }),
+  z.object({
+    action: z.literal("transfer"),
+    studentId: z.string().min(1, "Thiếu ID học sinh cần chuyển."),
+    targetClassId: z.string().min(1, "Vui lòng chọn lớp đích để chuyển."),
+  }),
+]);
+
+class DomainError extends Error {
+  constructor(
+    public status: number,
+    message: string
+  ) {
+    super(message);
+  }
+}
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const guard = await guardApi(["TEACHER", "ADMIN"]);
+  if (!guard.ok) return guard.response;
+
+  const { id: classId } = await context.params;
+  const body = await request.json().catch(() => null);
+  const parsed = postStudentSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Dữ liệu thao tác học sinh không hợp lệ." },
+      { status: 400 }
+    );
+  }
+
+  try {
+    if (parsed.data.action === "add") {
+      const { studentId, username } = parsed.data;
+      if (!studentId && !username) {
+        return NextResponse.json(
+          { error: "Vui lòng chọn học sinh hoặc nhập MSSV cần thêm vào lớp." },
+          { status: 400 }
+        );
+      }
+
+      const student = await prisma.user.findFirst({
+        where: studentId
+          ? { id: studentId, role: "STUDENT" }
+          : { username: normalizeUsername(username || ""), role: "STUDENT" },
+        select: { id: true, fullName: true, username: true, status: true },
+      });
+
+      if (!student) {
+        return NextResponse.json(
+          { error: "Không tìm thấy tài khoản học sinh tương ứng trong hệ thống." },
+          { status: 404 }
+        );
+      }
+
+      const result = await prisma.$transaction(async (tx) => {
+        const cls = await getClassWithEnrollmentCount(tx, classId);
+        if (!cls) throw new DomainError(404, "Không tìm thấy lớp học phần.");
+        if (!canUserManageClass(guard.user, cls)) {
+          throw new DomainError(403, "Bạn chỉ được quản lý học sinh trong lớp mình phụ trách.");
+        }
+
+        const already = await tx.classEnrollment.findUnique({
+          where: { classId_studentId: { classId, studentId: student.id } },
+        });
+        if (already) {
+          throw new DomainError(
+            409,
+            `Học sinh ${student.username} đã nằm trong lớp ${cls.code}.`
+          );
+        }
+
+        const joinError = checkClassJoinError({
+          code: cls.code,
+          isOpen: cls.isOpen,
+          maxCapacity: cls.maxCapacity,
+          currentCount: cls._count.enrollments,
+        });
+        if (joinError) throw new DomainError(409, joinError);
+
+        await tx.classEnrollment.create({
+          data: { classId, studentId: student.id },
+        });
+
+        return { cls, student };
+      });
+
+      revalidateTag("classes", { expire: 0 });
+      recordAccessLogAsync({
+        userId: guard.user.id,
+        username: guard.user.username,
+        action: "TEACHER_ADD_STUDENT_CLASS",
+        detail: `Thêm ${result.student.username} vào lớp ${result.cls.code}`,
+        ipAddress: extractClientIp(request),
+      });
+
+      return NextResponse.json({
+        ok: true,
+        student: result.student,
+        message: `Đã thêm học sinh ${result.student.fullName} (${result.student.username}) vào lớp ${result.cls.code}.`,
+      });
+    }
+
+    // Chuyển học sinh sang lớp khác
+    const { studentId, targetClassId } = parsed.data;
+    if (targetClassId === classId) {
+      return NextResponse.json(
+        { error: "Lớp chuyển đến phải khác lớp hiện tại." },
+        { status: 400 }
+      );
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const [sourceCls, targetCls, student, existingSource] = await Promise.all([
+        getClassWithEnrollmentCount(tx, classId),
+        getClassWithEnrollmentCount(tx, targetClassId),
+        tx.user.findUnique({
+          where: { id: studentId },
+          select: { id: true, fullName: true, username: true, role: true, status: true },
+        }),
+        tx.classEnrollment.findUnique({
+          where: { classId_studentId: { classId, studentId } },
+        }),
+      ]);
+
+      if (!sourceCls) throw new DomainError(404, "Không tìm thấy lớp nguồn.");
+      if (!targetCls) throw new DomainError(404, "Không tìm thấy lớp đích.");
+      if (!student || student.role !== "STUDENT") {
+        throw new DomainError(404, "Không tìm thấy tài khoản học sinh.");
+      }
+      if (!canUserManageClass(guard.user, sourceCls) || !canUserManageClass(guard.user, targetCls)) {
+        throw new DomainError(
+          403,
+          "Bạn chỉ được chuyển học sinh giữa các lớp học phần bạn phụ trách."
+        );
+      }
+      if (!existingSource) {
+        throw new DomainError(
+          404,
+          `Học sinh ${student.username} hiện không thuộc lớp ${sourceCls.code}.`
+        );
+      }
+
+      const existingTarget = await tx.classEnrollment.findUnique({
+        where: { classId_studentId: { classId: targetClassId, studentId } },
+      });
+
+      if (!existingTarget) {
+        const joinError = checkClassJoinError({
+          code: targetCls.code,
+          isOpen: targetCls.isOpen,
+          maxCapacity: targetCls.maxCapacity,
+          currentCount: targetCls._count.enrollments,
+        });
+        if (joinError) throw new DomainError(409, joinError);
+
+        await tx.classEnrollment.create({
+          data: { classId: targetClassId, studentId },
+        });
+      }
+
+      await tx.classEnrollment.delete({
+        where: { classId_studentId: { classId, studentId } },
+      });
+
+      return { sourceCls, targetCls, student };
+    });
+
+    revalidateTag("classes", { expire: 0 });
+    recordAccessLogAsync({
+      userId: guard.user.id,
+      username: guard.user.username,
+      action: "TEACHER_TRANSFER_STUDENT",
+      detail: `Chuyển ${result.student.username} từ ${result.sourceCls.code} sang ${result.targetCls.code}`,
+      ipAddress: extractClientIp(request),
+    });
+
+    return NextResponse.json({
+      ok: true,
+      student: result.student,
+      message: `Đã chuyển ${result.student.fullName} (${result.student.username}) từ lớp ${result.sourceCls.code} sang lớp ${result.targetCls.code}.`,
+    });
+  } catch (err) {
+    if (err instanceof DomainError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    console.error("Teacher class student action error:", err);
+    return NextResponse.json(
+      { error: "Không thể cập nhật học sinh trong lớp lúc này." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const guard = await guardApi(["TEACHER", "ADMIN"]);
+  if (!guard.ok) return guard.response;
+
+  const { id: classId } = await context.params;
+  const { searchParams } = new URL(request.url);
+  const body = await request.json().catch(() => null);
+  const studentId =
+    (typeof body?.studentId === "string" && body.studentId) ||
+    searchParams.get("studentId") ||
+    "";
+
+  if (!studentId) {
+    return NextResponse.json(
+      { error: "Thiếu thông tin học sinh cần xóa khỏi lớp." },
+      { status: 400 }
+    );
+  }
+
+  const cls = await prisma.class.findUnique({
+    where: { id: classId },
+    select: { id: true, code: true, teacherId: true },
+  });
+
+  if (!cls) {
+    return NextResponse.json(
+      { error: "Không tìm thấy lớp học phần." },
+      { status: 404 }
+    );
+  }
+
+  if (!canUserManageClass(guard.user, cls)) {
+    return NextResponse.json(
+      { error: "Bạn chỉ được xóa học sinh khỏi lớp do mình phụ trách." },
+      { status: 403 }
+    );
+  }
+
+  const deleted = await prisma.classEnrollment.deleteMany({
+    where: { classId, studentId },
+  });
+
+  if (deleted.count === 0) {
+    return NextResponse.json(
+      { error: "Học sinh không nằm trong lớp này." },
+      { status: 404 }
+    );
+  }
+
+  revalidateTag("classes", { expire: 0 });
+  recordAccessLogAsync({
+    userId: guard.user.id,
+    username: guard.user.username,
+    action: "TEACHER_REMOVE_STUDENT_CLASS",
+    detail: `Xóa studentId=${studentId} khỏi lớp ${cls.code}`,
+    ipAddress: extractClientIp(request),
+  });
+
+  return NextResponse.json({
+    ok: true,
+    message: `Đã xóa học sinh khỏi lớp ${cls.code}.`,
+  });
+}

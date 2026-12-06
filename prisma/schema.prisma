@@ -65,12 +65,14 @@ model User {
 }
 
 model Class {
-  id        String   @id @default(cuid())
-  name      String
-  code      String   @unique
-  teacherId String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(cuid())
+  name        String
+  code        String   @unique
+  teacherId   String?
+  maxCapacity Int      @default(60)
+  isOpen      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   teacher         User?             @relation("ClassTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
   enrollments     ClassEnrollment[]

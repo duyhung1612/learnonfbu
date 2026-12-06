@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { Navbar } from "@/components/Navbar";
 import { AdminUsersClient } from "@/components/AdminUsersClient";
+import { DefaultPasswordBanner } from "@/components/DefaultPasswordBanner";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +52,8 @@ export default async function AdminUsersPage() {
             khoản và đặt lại mật khẩu khi sinh viên quên.
           </p>
         </div>
+
+        {user.isDefaultPassword && <DefaultPasswordBanner className="mb-6" />}
 
         <AdminUsersClient initialUsers={serializedUsers} classes={classes} />
       </main>

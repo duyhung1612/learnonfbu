@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { hashPassword, normalizeUsername } from "@/lib/auth/password";
+import { checkClassJoinError } from "@/lib/class-service";
 import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 
 const registerSchema = z
@@ -54,7 +56,13 @@ export async function POST(request: Request) {
       parsed.data.classId
         ? prisma.class.findUnique({
             where: { id: parsed.data.classId },
-            select: { id: true },
+            select: {
+              id: true,
+              code: true,
+              isOpen: true,
+              maxCapacity: true,
+              _count: { select: { enrollments: true } },
+            },
           })
         : Promise.resolve(null),
       hashPassword(parsed.data.password),
@@ -92,29 +100,71 @@ export async function POST(request: Request) {
       );
     }
 
-    const created = await prisma.user.create({
-      data: {
-        fullName: parsed.data.fullName.trim(),
-        username,
-        passwordHash,
-        role: "STUDENT",
-        status: "PENDING",
-        isDefaultPassword: false,
-        ...(cls
-          ? {
-              enrollments: {
-                create: [{ classId: cls.id }],
-              },
-            }
-          : {}),
-      },
-      select: {
-        id: true,
-        fullName: true,
-        username: true,
-        status: true,
-      },
+    if (cls) {
+      const joinErr = checkClassJoinError({
+        code: cls.code,
+        isOpen: cls.isOpen,
+        maxCapacity: cls.maxCapacity,
+        currentCount: cls._count.enrollments,
+      });
+      if (joinErr) {
+        return NextResponse.json({ error: joinErr }, { status: 409 });
+      }
+    }
+
+    const created = await prisma.$transaction(async (tx) => {
+      if (cls) {
+        const freshCls = await tx.class.findUnique({
+          where: { id: cls.id },
+          select: {
+            code: true,
+            isOpen: true,
+            maxCapacity: true,
+            _count: { select: { enrollments: true } },
+          },
+        });
+        if (!freshCls) {
+          throw new Error("CLASS_NOT_FOUND");
+        }
+        const txJoinErr = checkClassJoinError({
+          code: freshCls.code,
+          isOpen: freshCls.isOpen,
+          maxCapacity: freshCls.maxCapacity,
+          currentCount: freshCls._count.enrollments,
+        });
+        if (txJoinErr) {
+          throw new Error(`JOIN_ERR:${txJoinErr}`);
+        }
+      }
+
+      return tx.user.create({
+        data: {
+          fullName: parsed.data.fullName.trim(),
+          username,
+          passwordHash,
+          role: "STUDENT",
+          status: "PENDING",
+          isDefaultPassword: false,
+          ...(cls
+            ? {
+                enrollments: {
+                  create: [{ classId: cls.id }],
+                },
+              }
+            : {}),
+        },
+        select: {
+          id: true,
+          fullName: true,
+          username: true,
+          status: true,
+        },
+      });
     });
+
+    if (cls) {
+      revalidateTag("classes", { expire: 0 });
+    }
 
     recordAccessLogAsync({
       userId: created.id,
@@ -133,6 +183,20 @@ export async function POST(request: Request) {
       { status: 201 }
     );
   } catch (err) {
+    if (err instanceof Error) {
+      if (err.message === "CLASS_NOT_FOUND") {
+        return NextResponse.json(
+          { error: "Lớp học bạn chọn không tồn tại." },
+          { status: 400 }
+        );
+      }
+      if (err.message.startsWith("JOIN_ERR:")) {
+        return NextResponse.json(
+          { error: err.message.slice("JOIN_ERR:".length) },
+          { status: 409 }
+        );
+      }
+    }
     console.error("Register error:", err);
     return NextResponse.json(
       { error: "Không thể đăng ký tài khoản lúc này. Vui lòng thử lại sau." },

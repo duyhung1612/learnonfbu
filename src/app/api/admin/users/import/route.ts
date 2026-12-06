@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { Role } from "@prisma/client";
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/db/prisma";
@@ -8,6 +9,7 @@ import {
   hashPassword,
   normalizeUsername,
 } from "@/lib/auth/password";
+import { checkClassJoinError } from "@/lib/class-service";
 import { parseCsvRows } from "@/lib/parsers/xlsx";
 import { extractClientIp, recordAccessLog } from "@/lib/access-log";
 
@@ -177,39 +179,62 @@ export async function POST(request: Request) {
       const defaultPassword = generateDefaultPassword(fullName);
       const passwordHash = await hashPassword(defaultPassword);
 
-      await prisma.$transaction(async (tx) => {
-        const user = await tx.user.create({
-          data: {
-            fullName,
-            username,
-            passwordHash,
-            role: parsedRole,
-            status: "ACTIVE",
-            isDefaultPassword: true,
-          },
-        });
+      try {
+        await prisma.$transaction(async (tx) => {
+          const user = await tx.user.create({
+            data: {
+              fullName,
+              username,
+              passwordHash,
+              role: parsedRole,
+              status: "ACTIVE",
+              isDefaultPassword: true,
+            },
+          });
 
-        if (classCode) {
-          const codes = classCode
-            .split(/[,;]/)
-            .map((c) => c.trim().toUpperCase())
-            .filter(Boolean);
-          for (const code of codes) {
-            const cls = await tx.class.upsert({
-              where: { code },
-              update: {},
-              create: { code, name: `Lớp ${code}` },
-            });
-            await tx.classEnrollment.upsert({
-              where: {
-                classId_studentId: { classId: cls.id, studentId: user.id },
-              },
-              update: {},
-              create: { classId: cls.id, studentId: user.id },
-            });
+          if (classCode) {
+            const codes = classCode
+              .split(/[,;]/)
+              .map((c) => c.trim().toUpperCase())
+              .filter(Boolean);
+            for (const code of codes) {
+              const cls = await tx.class.upsert({
+                where: { code },
+                update: {},
+                create: { code, name: `Lớp ${code}` },
+                include: { _count: { select: { enrollments: true } } },
+              });
+              if (parsedRole === Role.STUDENT) {
+                const joinErr = checkClassJoinError({
+                  code: cls.code,
+                  isOpen: cls.isOpen,
+                  maxCapacity: cls.maxCapacity,
+                  currentCount: cls._count.enrollments,
+                });
+                if (joinErr) {
+                  throw new Error(`CLASS_CAPACITY:${joinErr}`);
+                }
+              }
+              await tx.classEnrollment.upsert({
+                where: {
+                  classId_studentId: { classId: cls.id, studentId: user.id },
+                },
+                update: {},
+                create: { classId: cls.id, studentId: user.id },
+              });
+            }
           }
+        });
+      } catch (rowErr) {
+        if (rowErr instanceof Error && rowErr.message.startsWith("CLASS_CAPACITY:")) {
+          errors.push({
+            row: rowNum,
+            reason: rowErr.message.slice("CLASS_CAPACITY:".length),
+          });
+          continue;
         }
-      });
+        throw rowErr;
+      }
 
       existingSet.add(username);
       createdAccounts.push({
@@ -219,6 +244,10 @@ export async function POST(request: Request) {
         classCode: classCode || "—",
         role: parsedRole,
       });
+    }
+
+    if (createdAccounts.length > 0) {
+      revalidateTag("classes", { expire: 0 });
     }
 
     await recordAccessLog({
