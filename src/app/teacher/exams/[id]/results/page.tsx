@@ -57,6 +57,16 @@ export default async function TeacherExamResultsPage({
           correctOptionLabel: true,
         },
       },
+      sections: {
+        orderBy: { orderIndex: "asc" },
+        select: {
+          id: true,
+          type: true,
+          title: true,
+          points: true,
+          orderIndex: true,
+        },
+      },
       attempts: {
         orderBy: { startedAt: "desc" },
         include: {
@@ -211,6 +221,11 @@ export default async function TeacherExamResultsPage({
             totalQuestions: exam.questions.length,
             durationMinutes: exam.durationMinutes,
             shareCode: exam.shareCode,
+            sections: exam.sections.map((s) => ({
+              type: s.type,
+              title: s.title,
+              points: s.points,
+            })),
           }}
           summary={{
             assignedCount: studentMap.size,
@@ -238,6 +253,15 @@ export default async function TeacherExamResultsPage({
             submittedAt: a.submittedAt?.toISOString() ?? null,
             durationSeconds: a.durationSeconds,
             score: a.score,
+            sectionScores: Array.isArray(a.sectionScores)
+              ? (a.sectionScores as Array<{
+                  type: string;
+                  title: string;
+                  maxPoints: number;
+                  earnedPoints: number;
+                }>)
+              : null,
+            essayGradingStatus: a.essayGradingStatus,
             correctCount: a.correctCount,
             totalQuestions: a.totalQuestions,
             status: a.status,

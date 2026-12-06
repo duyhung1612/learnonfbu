@@ -1,0 +1,294 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, Loader2, Save, ShieldCheck } from "lucide-react";
+import { EssaySubtypeKind } from "@/lib/parsers/types";
+import { ESSAY_SUBTYPE_LABELS } from "@/lib/exam-sections";
+import { useToast } from "./ToastProvider";
+
+export interface EssayGradingRow {
+  questionId: string;
+  orderIndex: number;
+  subtype: EssaySubtypeKind | null;
+  content: string;
+  promptHint: string | null;
+  sampleAnswer: string | null;
+  acceptableAnswers: string[];
+  explanation: string | null;
+  studentAnswer: string;
+  autoMatched: boolean;
+  essayStatus: string | null;
+  initialPoints: number;
+  maxPoints: number;
+  initialFeedback: string;
+  timeSpentSeconds: number;
+}
+
+export function TeacherEssayGraderClient(props: {
+  attemptId: string;
+  essayGradingStatus: string | null;
+  rows: EssayGradingRow[];
+}) {
+  const router = useRouter();
+  const { showToast } = useToast();
+  const [items, setItems] = useState(props.rows);
+  const [saving, setSaving] = useState(false);
+
+  function updateItem(
+    questionId: string,
+    patch: Partial<Pick<EssayGradingRow, "initialPoints" | "initialFeedback">>
+  ) {
+    setItems((prev) =>
+      prev.map((row) =>
+        row.questionId === questionId ? { ...row, ...patch } : row
+      )
+    );
+  }
+
+  async function submitGrading(finalize: boolean) {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const res = await fetch(
+        `/api/teacher/attempts/${props.attemptId}/grade-essay`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            finalize,
+            grades: items.map((row) => ({
+              questionId: row.questionId,
+              scorePoints: Math.max(
+                0,
+                Math.min(row.maxPoints, row.initialPoints)
+              ),
+              feedback: row.initialFeedback,
+            })),
+          }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Không thể lưu điểm Tự luận.", "err");
+        return;
+      }
+      showToast(data.message || "Đã cập nhật điểm Tự luận!", "ok");
+      router.refresh();
+    } catch {
+      showToast("Lỗi kết nối máy chủ khi lưu điểm Tự luận.", "err");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const totalEssayScore =
+    Math.round(items.reduce((s, r) => s + r.initialPoints, 0) * 100) / 100;
+  const maxTotalEssay =
+    Math.round(items.reduce((s, r) => s + r.maxPoints, 0) * 100) / 100;
+
+  return (
+    <section className="rounded-2xl border border-purple-200 bg-white p-6 shadow-sm space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-purple-100 pb-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-bold text-slate-900">
+              Chấm & Chốt điểm Phần Tự luận
+            </h2>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                props.essayGradingStatus === "TEACHER_FINALIZED"
+                  ? "bg-emerald-100 text-emerald-800"
+                  : "bg-amber-100 text-amber-800"
+              }`}
+            >
+              {props.essayGradingStatus === "TEACHER_FINALIZED"
+                ? "Đã chốt điểm"
+                : "Chờ giáo viên xem & chốt điểm"}
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-slate-600">
+            Web đã đối chiếu sơ bộ (không phân biệt hoa/thường & khoảng trắng thừa). Giáo viên có thể sửa lại điểm bất kỳ câu nào trước khi bấm{" "}
+            <strong>Chốt điểm Tự luận</strong>.
+          </p>
+        </div>
+        <div className="rounded-xl border border-purple-200 bg-purple-50 px-3.5 py-2 text-xs font-bold text-purple-950">
+          Tổng điểm Tự luận: {totalEssayScore} / {maxTotalEssay}đ
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        {items.map((item) => (
+          <div
+            key={item.questionId}
+            className={`rounded-2xl border p-4 space-y-3 ${
+              item.autoMatched
+                ? "border-emerald-200 bg-emerald-50/30"
+                : "border-amber-200 bg-amber-50/30"
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white">
+                  Câu {item.orderIndex}
+                </span>
+                {item.subtype && (
+                  <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-semibold text-purple-800">
+                    {ESSAY_SUBTYPE_LABELS[item.subtype]}
+                  </span>
+                )}
+                {item.timeSpentSeconds > 0 && (
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                    Thời gian: {item.timeSpentSeconds}s
+                  </span>
+                )}
+              </div>
+
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                  item.autoMatched
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                {item.autoMatched
+                  ? "Web chấm: Khớp đáp án mẫu"
+                  : "Cần giáo viên xem lại"}
+              </span>
+            </div>
+
+            <div className="text-sm font-semibold text-slate-900 whitespace-pre-line">
+              {item.content}
+            </div>
+            {item.promptHint && (
+              <div className="rounded-lg bg-white px-3 py-2 text-xs text-slate-600 border border-slate-200">
+                <strong>Câu gốc / Gợi ý:</strong> {item.promptHint}
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2 text-xs">
+              <div className="rounded-xl border border-slate-200 bg-white p-3">
+                <div className="font-bold text-slate-700 mb-1">
+                  Bài làm của học sinh:
+                </div>
+                <div className="whitespace-pre-line text-sm text-slate-900">
+                  {item.studentAnswer.trim() ? (
+                    item.studentAnswer
+                  ) : (
+                    <span className="italic text-slate-400">
+                      (Không nhập câu trả lời)
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 space-y-1">
+                <div className="font-bold text-emerald-900">Đáp án mẫu:</div>
+                <div className="text-slate-800">{item.sampleAnswer || "—"}</div>
+                {item.acceptableAnswers.length > 0 && (
+                  <div className="pt-1 text-[11px] text-slate-600">
+                    <strong>Chấp nhận thêm:</strong>{" "}
+                    {item.acceptableAnswers.join(" | ")}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-[200px_1fr] items-end pt-1">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Điểm câu này (tối đa {item.maxPoints.toFixed(2)}đ)
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    step="0.05"
+                    min={0}
+                    max={item.maxPoints}
+                    value={item.initialPoints}
+                    onChange={(e) => {
+                      const val = Number.parseFloat(e.target.value);
+                      updateItem(item.questionId, {
+                        initialPoints: Number.isFinite(val) ? val : 0,
+                      });
+                    }}
+                    className="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-bold text-blue-700 outline-none focus:border-blue-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateItem(item.questionId, {
+                        initialPoints: Number(item.maxPoints.toFixed(2)),
+                      })
+                    }
+                    className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                  >
+                    Đúng (Max)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateItem(item.questionId, { initialPoints: 0 })
+                    }
+                    className="rounded-lg border border-red-200 bg-red-50 px-2 py-1.5 text-[11px] font-semibold text-red-700 hover:bg-red-100"
+                  >
+                    0đ
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Nhận xét / góp ý cho học sinh (tùy chọn)
+                </label>
+                <input
+                  type="text"
+                  value={item.initialFeedback}
+                  onChange={(e) =>
+                    updateItem(item.questionId, {
+                      initialFeedback: e.target.value,
+                    })
+                  }
+                  placeholder="Ví dụ: Đúng ý chính, cần chú ý chia động từ..."
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-blue-600"
+                />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 pt-4">
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void submitGrading(false)}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        >
+          <Save className="h-3.5 w-3.5" />
+          <span>Lưu chấm tạm</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void submitGrading(true)}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-800 disabled:opacity-50"
+        >
+          {saving ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : props.essayGradingStatus === "TEACHER_FINALIZED" ? (
+            <CheckCircle2 className="h-4 w-4" />
+          ) : (
+            <ShieldCheck className="h-4 w-4" />
+          )}
+          <span>
+            {props.essayGradingStatus === "TEACHER_FINALIZED"
+              ? "Cập nhật & Chốt lại điểm"
+              : "Chốt điểm Tự luận"}
+          </span>
+        </button>
+      </div>
+    </section>
+  );
+}

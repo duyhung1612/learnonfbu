@@ -1,9 +1,26 @@
-import { AttemptStatus } from "@prisma/client";
+import {
+  AttemptStatus,
+  EssayGradingStatus,
+  ExamSectionType,
+  EssaySubtype,
+  Prisma,
+} from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { calculateScore10 } from "@/lib/grading";
+import {
+  computeAttemptBreakdown,
+  computeMatchingRatio,
+  isEssayAutoMatch,
+} from "@/lib/grading";
+import { MatchingPairItem } from "@/lib/parsers/types";
+import {
+  SECTION_LABELS,
+  SECTION_ORDER,
+} from "@/lib/exam-sections";
+import type { RunnerAttemptData, RunnerQuestion } from "@/components/StudentExamRunner";
 
 /**
- * Chốt bài và chấm điểm tự động một lượt làm (atomic transaction chống nộp trùng 2 lần).
+ * Chốt bài và chấm điểm một lượt làm (atomic transaction chống nộp trùng 2 lần).
+ * Hỗ trợ đủ 4 phần: Trắc nghiệm, Nghe, Matching (tự động) và Tự luận (chấm sơ bộ chờ GV chốt).
  */
 export async function finalizeAttempt(
   attemptId: string,
@@ -15,6 +32,7 @@ export async function finalizeAttempt(
       include: {
         exam: {
           include: {
+            sections: { orderBy: { orderIndex: "asc" } },
             questions: {
               include: { choices: true },
             },
@@ -28,7 +46,6 @@ export async function finalizeAttempt(
       return null;
     }
 
-    // Nếu đã nộp trước đó (nhấn đúp hoặc auto-submit trùng), trả về kết quả đã chốt
     if (attempt.status !== "IN_PROGRESS") {
       return attempt;
     }
@@ -43,37 +60,124 @@ export async function finalizeAttempt(
       )
     );
 
-    const choiceById = new Map<string, { questionId: string; isCorrect: boolean }>();
+    const choiceById = new Map<
+      string,
+      { questionId: string; isCorrect: boolean }
+    >();
     for (const q of attempt.exam.questions) {
       for (const c of q.choices) {
         choiceById.set(c.id, { questionId: q.id, isCorrect: c.isCorrect });
       }
     }
 
-    let correctCount = 0;
     const answerByQuestionId = new Map(
       attempt.answers.map((a) => [a.questionId, a])
     );
 
+    const evaluatedAnswers: Array<{
+      questionId: string;
+      isCorrect: boolean | null;
+      autoScoreRatio: number | null;
+      manualScoreRatio: number | null;
+      essayStatus: EssayGradingStatus | null;
+      matchingAnswers: unknown;
+    }> = [];
+
     for (const q of attempt.exam.questions) {
       const existingAns = answerByQuestionId.get(q.id);
-      if (existingAns && existingAns.selectedChoiceId) {
-        const choice = choiceById.get(existingAns.selectedChoiceId);
-        const isCorrect = Boolean(
-          choice && choice.questionId === q.id && choice.isCorrect
+
+      if (q.questionType === "ESSAY") {
+        const matched = isEssayAutoMatch(
+          existingAns?.textAnswer,
+          q.essaySampleAnswer,
+          q.essayAcceptableAnswers
         );
-        if (isCorrect) correctCount++;
-        if (existingAns.isCorrect !== isCorrect) {
+        const autoScoreRatio = matched ? 1 : 0;
+        const essayStatus: EssayGradingStatus = matched
+          ? "AUTO_GRADED"
+          : "NEEDS_TEACHER_REVIEW";
+        const isCorrect = matched;
+
+        if (existingAns) {
           await tx.attemptAnswer.update({
             where: { id: existingAns.id },
-            data: { isCorrect },
+            data: { isCorrect, autoScoreRatio, essayStatus },
+          });
+        } else {
+          await tx.attemptAnswer.create({
+            data: {
+              attemptId: attempt.id,
+              questionId: q.id,
+              textAnswer: "",
+              isCorrect: false,
+              autoScoreRatio: 0,
+              essayStatus: "NEEDS_TEACHER_REVIEW",
+            },
           });
         }
+
+        evaluatedAnswers.push({
+          questionId: q.id,
+          isCorrect,
+          autoScoreRatio,
+          manualScoreRatio: existingAns?.manualScoreRatio ?? null,
+          essayStatus,
+          matchingAnswers: null,
+        });
+      } else if (q.questionType === "MATCHING") {
+        const matchRes = computeMatchingRatio(
+          existingAns?.matchingAnswers,
+          q.matchingPairs
+        );
+        const isCorrect =
+          matchRes.totalPairs > 0 &&
+          matchRes.matchedPairs === matchRes.totalPairs;
+
+        if (existingAns) {
+          await tx.attemptAnswer.update({
+            where: { id: existingAns.id },
+            data: { isCorrect, autoScoreRatio: matchRes.ratio },
+          });
+        }
+
+        evaluatedAnswers.push({
+          questionId: q.id,
+          isCorrect,
+          autoScoreRatio: matchRes.ratio,
+          manualScoreRatio: null,
+          essayStatus: null,
+          matchingAnswers: existingAns?.matchingAnswers ?? null,
+        });
+      } else {
+        let isCorrect = false;
+        if (existingAns && existingAns.selectedChoiceId) {
+          const choice = choiceById.get(existingAns.selectedChoiceId);
+          isCorrect = Boolean(
+            choice && choice.questionId === q.id && choice.isCorrect
+          );
+          if (existingAns.isCorrect !== isCorrect) {
+            await tx.attemptAnswer.update({
+              where: { id: existingAns.id },
+              data: { isCorrect },
+            });
+          }
+        }
+        evaluatedAnswers.push({
+          questionId: q.id,
+          isCorrect,
+          autoScoreRatio: isCorrect ? 1 : 0,
+          manualScoreRatio: null,
+          essayStatus: null,
+          matchingAnswers: null,
+        });
       }
     }
 
-    const totalQuestions = attempt.exam.questions.length;
-    const score = calculateScore10(correctCount, totalQuestions);
+    const breakdown = computeAttemptBreakdown({
+      sections: attempt.exam.sections,
+      questions: attempt.exam.questions,
+      answers: evaluatedAnswers,
+    });
 
     const updated = await tx.attempt.updateMany({
       where: {
@@ -84,17 +188,176 @@ export async function finalizeAttempt(
         status: targetStatus,
         submittedAt: clampedSubmitTime,
         durationSeconds,
-        correctCount,
-        totalQuestions,
-        score,
+        correctCount: breakdown.correctCount,
+        totalQuestions: breakdown.totalQuestions,
+        score: breakdown.totalScore,
+        sectionScores:
+          breakdown.sectionBreakdown as unknown as Prisma.InputJsonValue,
+        essayGradingStatus: breakdown.essayGradingStatus,
       },
     });
 
-    // Nếu đã có request song song vừa update xong, đọc lại bản mới nhất
     const finalAttempt = await tx.attempt.findUnique({
       where: { id: attemptId },
     });
 
     return finalAttempt ?? (updated.count > 0 ? attempt : null);
   });
+}
+
+export async function buildActiveAttemptRunnerData(
+  attemptId: string
+): Promise<RunnerAttemptData | null> {
+  const attempt = await prisma.attempt.findUnique({
+    where: { id: attemptId },
+    include: {
+      exam: {
+        include: {
+          sections: { orderBy: { orderIndex: "asc" } },
+          questions: {
+            orderBy: { orderIndex: "asc" },
+            include: { choices: { orderBy: { orderIndex: "asc" } } },
+          },
+        },
+      },
+      answers: true,
+      audioPlays: true,
+    },
+  });
+
+  if (!attempt || attempt.status !== "IN_PROGRESS") {
+    return null;
+  }
+
+  const qById = new Map(attempt.exam.questions.map((q) => [q.id, q]));
+  const storedOrder = Array.isArray(attempt.questionOrder)
+    ? (attempt.questionOrder as string[])
+    : attempt.exam.questions.map((q) => q.id);
+
+  const orderedQuestions = storedOrder
+    .map((qId) => qById.get(qId))
+    .filter((q): q is NonNullable<typeof q> => Boolean(q));
+
+  const choiceOrderMap =
+    attempt.choiceOrders && typeof attempt.choiceOrders === "object"
+      ? (attempt.choiceOrders as Record<string, string[]>)
+      : {};
+
+  const answerByQ = new Map(attempt.answers.map((a) => [a.questionId, a]));
+  const audioPlayMap: Record<string, number> = {};
+  for (const ap of attempt.audioPlays) {
+    audioPlayMap[ap.audioKey] = ap.playCount;
+  }
+
+  const isPractice = attempt.exam.revealMode === "PRACTICE_IMMEDIATE";
+  const displayLabels = ["A", "B", "C", "D"];
+
+  const presentTypes = SECTION_ORDER.filter((t) =>
+    orderedQuestions.some((q) => q.questionType === t)
+  );
+  const sections =
+    attempt.exam.sections.length > 0
+      ? attempt.exam.sections.map((s) => ({
+          id: s.id,
+          type: s.type as ExamSectionType,
+          title: s.title,
+          points: s.points,
+          orderIndex: s.orderIndex,
+        }))
+      : presentTypes.map((type, idx) => ({
+          id: `virtual_${type}`,
+          type,
+          title: SECTION_LABELS[type],
+          points: presentTypes.length === 1 ? 10 : 10 / presentTypes.length,
+          orderIndex: idx + 1,
+        }));
+
+  const runnerQuestions: RunnerQuestion[] = orderedQuestions.map((q, idx) => {
+    const savedAns = answerByQ.get(q.id);
+    const cOrder = choiceOrderMap[q.id];
+    const cById = new Map(q.choices.map((c) => [c.id, c]));
+    const orderedChoices = Array.isArray(cOrder)
+      ? cOrder
+          .map((cId) => cById.get(cId))
+          .filter((c): c is NonNullable<typeof c> => Boolean(c))
+      : q.choices;
+
+    const showPracticeFeedback =
+      isPractice &&
+      (q.questionType === "MULTIPLE_CHOICE" ||
+        q.questionType === "LISTENING") &&
+      Boolean(savedAns?.selectedChoiceId);
+
+    const correctIdx = orderedChoices.findIndex((c) => c.isCorrect);
+
+    const pairs = Array.isArray(q.matchingPairs)
+      ? (q.matchingPairs as unknown as MatchingPairItem[])
+      : [];
+    const savedMatchOrder = choiceOrderMap[`match_${q.id}`];
+    const matchingRightOptions = Array.isArray(savedMatchOrder)
+      ? savedMatchOrder
+      : pairs.map((p) => p.right);
+
+    return {
+      id: q.id,
+      displayNumber: idx + 1,
+      questionType: q.questionType as ExamSectionType,
+      essaySubtype: (q.essaySubtype as EssaySubtype | null) ?? null,
+      essayPromptHint: q.essayPromptHint || null,
+      content: q.content,
+      selectedChoiceId: savedAns?.selectedChoiceId ?? null,
+      textAnswer: savedAns?.textAnswer ?? "",
+      matchingAnswers:
+        savedAns?.matchingAnswers &&
+        typeof savedAns.matchingAnswers === "object"
+          ? (savedAns.matchingAnswers as Record<string, string>)
+          : {},
+      matchingLeftItems: pairs.map((p) => ({ id: p.id, left: p.left })),
+      matchingRightOptions,
+      audioKey: q.audioFileKey || null,
+      audioFileName: q.audioFileName || null,
+      audioUrl: q.audioFileKey
+        ? `/api/audio?attemptId=${encodeURIComponent(
+            attempt.id
+          )}&questionId=${encodeURIComponent(q.id)}`
+        : null,
+      timeSpentSeconds: savedAns?.timeSpentSeconds ?? 0,
+      choices: orderedChoices.map((c, cIdx) => ({
+        id: c.id,
+        displayLabel: displayLabels[cIdx] || c.label,
+        content: c.content,
+      })),
+      feedback: showPracticeFeedback
+        ? {
+            isCorrect: Boolean(savedAns?.isCorrect),
+            correctChoiceId:
+              orderedChoices.find((c) => c.isCorrect)?.id ?? null,
+            correctDisplayLabel:
+              correctIdx >= 0
+                ? displayLabels[correctIdx]
+                : q.correctOptionLabel || "",
+            explanation: q.explanation || "",
+          }
+        : null,
+    };
+  });
+
+  return {
+    id: attempt.id,
+    attemptNumber: attempt.attemptNumber,
+    startedAt: attempt.startedAt.toISOString(),
+    expiresAt: attempt.expiresAt.toISOString(),
+    serverNow: new Date().toISOString(),
+    audioPlayMap,
+    sections,
+    exam: {
+      id: attempt.exam.id,
+      title: attempt.exam.title,
+      subject: attempt.exam.subject,
+      durationMinutes: attempt.exam.durationMinutes,
+      displayMode: attempt.exam.displayMode,
+      revealMode: attempt.exam.revealMode,
+    },
+    questions: runnerQuestions,
+  };
 }

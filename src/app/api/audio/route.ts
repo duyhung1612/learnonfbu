@@ -1,0 +1,186 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/db/prisma";
+import { getCurrentUser } from "@/lib/auth/session";
+import { canTeacherManageExam } from "@/lib/exam-access";
+import { readUploadedSourceFile } from "@/lib/storage";
+
+function guessAudioContentType(fileName: string | null, savedMime: string | null): string {
+  if (savedMime) return savedMime;
+  const lower = (fileName || "").toLowerCase();
+  if (lower.endsWith(".wav")) return "audio/wav";
+  if (lower.endsWith(".m4a")) return "audio/mp4";
+  return "audio/mpeg";
+}
+
+export async function GET(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json(
+      { error: "Bạn cần đăng nhập để truy cập file nghe." },
+      { status: 401 }
+    );
+  }
+
+  const { searchParams } = new URL(request.url);
+  const directKey = searchParams.get("key")?.trim() || "";
+  const examId = searchParams.get("examId")?.trim() || "";
+  const attemptId = searchParams.get("attemptId")?.trim() || "";
+  const questionId = searchParams.get("questionId")?.trim() || "";
+
+  let fileKey = "";
+  let fileName: string | null = null;
+  let mimeType: string | null = null;
+
+  if (attemptId && questionId) {
+    const attempt = await prisma.attempt.findUnique({
+      where: { id: attemptId },
+      select: {
+        id: true,
+        studentId: true,
+        examId: true,
+        status: true,
+      },
+    });
+    if (!attempt) {
+      return NextResponse.json({ error: "Không tìm thấy lượt làm bài." }, { status: 404 });
+    }
+
+    if (user.role === "STUDENT") {
+      if (attempt.studentId !== user.id) {
+        return NextResponse.json({ error: "Không có quyền truy cập." }, { status: 403 });
+      }
+    } else {
+      const access = await canTeacherManageExam({
+        userId: user.id,
+        role: user.role,
+        examId: attempt.examId,
+      });
+      if (!access.allowed) {
+        return NextResponse.json({ error: "Không có quyền truy cập." }, { status: 403 });
+      }
+    }
+
+    const question = await prisma.question.findFirst({
+      where: { id: questionId, examId: attempt.examId },
+      select: {
+        audioFileKey: true,
+        audioFileName: true,
+        audioMimeType: true,
+      },
+    });
+    if (!question?.audioFileKey) {
+      return NextResponse.json({ error: "Câu hỏi không có file nghe." }, { status: 404 });
+    }
+    fileKey = question.audioFileKey;
+    fileName = question.audioFileName;
+    mimeType = question.audioMimeType;
+  } else if (examId && questionId) {
+    if (user.role === "STUDENT") {
+      return NextResponse.json({ error: "Không có quyền truy cập." }, { status: 403 });
+    }
+    const access = await canTeacherManageExam({
+      userId: user.id,
+      role: user.role,
+      examId,
+    });
+    if (!access.allowed) {
+      return NextResponse.json({ error: "Không có quyền truy cập." }, { status: 403 });
+    }
+    const question = await prisma.question.findFirst({
+      where: { id: questionId, examId },
+      select: {
+        audioFileKey: true,
+        audioFileName: true,
+        audioMimeType: true,
+      },
+    });
+    if (!question?.audioFileKey) {
+      return NextResponse.json({ error: "Không tìm thấy file nghe." }, { status: 404 });
+    }
+    fileKey = question.audioFileKey;
+    fileName = question.audioFileName;
+    mimeType = question.audioMimeType;
+  } else if (directKey) {
+    if (user.role === "STUDENT") {
+      return NextResponse.json({ error: "Không có quyền truy cập." }, { status: 403 });
+    }
+    if (user.role !== "ADMIN" && !directKey.includes(`/audio/${user.id}/`)) {
+      const owned = await prisma.question.findFirst({
+        where: {
+          audioFileKey: directKey,
+          exam: {
+            OR: [
+              { creatorId: user.id },
+              { collaborators: { some: { teacherId: user.id } } },
+            ],
+          },
+        },
+        select: { audioFileName: true, audioMimeType: true },
+      });
+      if (!owned) {
+        return NextResponse.json({ error: "Không có quyền nghe thử file này." }, { status: 403 });
+      }
+      fileName = owned.audioFileName;
+      mimeType = owned.audioMimeType;
+    }
+    fileKey = directKey;
+  } else {
+    return NextResponse.json({ error: "Thiếu thông tin file nghe." }, { status: 400 });
+  }
+
+  try {
+    const buffer = await readUploadedSourceFile(fileKey);
+    const totalLength = buffer.length;
+    const contentType = guessAudioContentType(fileName || fileKey, mimeType);
+    const rangeHeader = request.headers.get("range");
+
+    if (rangeHeader && rangeHeader.startsWith("bytes=")) {
+      const [rawStart, rawEnd] = rangeHeader.replace("bytes=", "").split("-");
+      const start = rawStart ? Number.parseInt(rawStart, 10) : 0;
+      const end = rawEnd
+        ? Math.min(Number.parseInt(rawEnd, 10), totalLength - 1)
+        : totalLength - 1;
+
+      if (
+        Number.isNaN(start) ||
+        Number.isNaN(end) ||
+        start < 0 ||
+        start >= totalLength ||
+        end < start
+      ) {
+        return new NextResponse(null, {
+          status: 416,
+          headers: { "Content-Range": `bytes */${totalLength}` },
+        });
+      }
+
+      const chunk = buffer.subarray(start, end + 1);
+      return new NextResponse(new Uint8Array(chunk), {
+        status: 206,
+        headers: {
+          "Content-Type": contentType,
+          "Content-Range": `bytes ${start}-${end}/${totalLength}`,
+          "Accept-Ranges": "bytes",
+          "Content-Length": String(chunk.length),
+          "Cache-Control": "private, max-age=300",
+        },
+      });
+    }
+
+    return new NextResponse(new Uint8Array(buffer), {
+      status: 200,
+      headers: {
+        "Content-Type": contentType,
+        "Accept-Ranges": "bytes",
+        "Content-Length": String(totalLength),
+        "Cache-Control": "private, max-age=300",
+      },
+    });
+  } catch (err) {
+    console.error("Stream audio error:", err);
+    return NextResponse.json(
+      { error: "Không thể đọc dữ liệu âm thanh." },
+      { status: 404 }
+    );
+  }
+}

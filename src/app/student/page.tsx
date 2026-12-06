@@ -72,12 +72,22 @@ export default async function StudentHomePage() {
       else group = "OPEN";
 
       const bestScore = submitted
+        .filter(
+          (a) =>
+            !a.essayGradingStatus ||
+            a.essayGradingStatus === "TEACHER_FINALIZED"
+        )
         .map((a) => a.score)
         .filter((s): s is number => s !== null)
         .reduce<number | null>(
           (max, cur) => (max === null || cur > max ? cur : max),
           null
         );
+      const hasPendingEssayReview = submitted.some(
+        (a) =>
+          Boolean(a.essayGradingStatus) &&
+          a.essayGradingStatus !== "TEACHER_FINALIZED"
+      );
 
       return {
         ...exam,
@@ -86,6 +96,7 @@ export default async function StudentHomePage() {
         activeAttemptId: active?.id ?? null,
         latestSubmittedId: submitted[0]?.id ?? null,
         bestScore,
+        hasPendingEssayReview,
         group,
       };
     })
@@ -145,6 +156,20 @@ export default async function StudentHomePage() {
             Xem lịch sử làm bài
           </Link>
         </div>
+
+        {enrollments.length === 0 && (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-950 shadow-xs">
+            <div className="flex flex-wrap items-center gap-2 font-bold">
+              <span className="rounded-full bg-amber-200 px-2.5 py-0.5 text-xs text-amber-950">
+                Trạng thái: Chưa xếp lớp
+              </span>
+              <span>Tài khoản của bạn đã được duyệt nhưng chưa thuộc lớp học phần nào</span>
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-amber-900">
+              Hệ thống hiển thị bài kiểm tra theo lớp học phần được giao. Vui lòng liên hệ giảng viên phụ trách hoặc chờ Quản trị viên xếp bạn vào lớp học phần tương ứng để bắt đầu làm bài.
+            </p>
+          </div>
+        )}
 
         {user.isDefaultPassword && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
@@ -225,11 +250,15 @@ export default async function StudentHomePage() {
                           <span>
                             Đã làm: {exam.submittedCount}/{exam.maxAttempts} lần
                           </span>
-                          {exam.bestScore !== null && (
+                          {exam.bestScore !== null ? (
                             <span className="font-bold text-emerald-700">
                               Điểm cao nhất: {exam.bestScore}/10
                             </span>
-                          )}
+                          ) : exam.hasPendingEssayReview ? (
+                            <span className="font-semibold text-amber-700">
+                              Chờ GV chốt Tự luận
+                            </span>
+                          ) : null}
                         </div>
                       </div>
 

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { ForgotPasswordTrigger } from "@/components/ForgotPasswordModal";
 
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -107,12 +108,17 @@ function LoginForm() {
           <Link
             href="/"
             onClick={(e) => flipNavigate(e, "/", "left")}
-            className="inline-flex items-center gap-3 transition-transform duration-150 active:scale-[0.97]"
+            className="inline-flex flex-col items-center gap-2 transition-transform duration-150 active:scale-[0.97]"
           >
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-700 text-base font-bold text-white shadow-sm">
-              FBU
-            </span>
-            <span className="text-2xl font-bold tracking-tight text-slate-900">
+            <Image
+              src="/images/learn-english-logo.jpg"
+              alt="Logo Learn on FBU — Learn English"
+              width={72}
+              height={72}
+              priority
+              className="h-16 w-16 rounded-full object-cover shadow-md ring-2 ring-blue-100 sm:h-18 sm:w-18"
+            />
+            <span className="text-xl font-bold tracking-tight text-slate-900">
               Learn on FBU
             </span>
           </Link>

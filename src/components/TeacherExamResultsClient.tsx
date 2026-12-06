@@ -8,6 +8,13 @@ import { formatDuration } from "@/lib/grading";
 import { CountUpNumber, StaggerRow } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 
+interface SectionScoreItem {
+  type: string;
+  title: string;
+  maxPoints: number;
+  earnedPoints: number;
+}
+
 interface AttemptRow {
   id: string;
   studentName: string;
@@ -18,6 +25,8 @@ interface AttemptRow {
   submittedAt: string | null;
   durationSeconds: number | null;
   score: number | null;
+  sectionScores?: SectionScoreItem[] | null;
+  essayGradingStatus?: string | null;
   correctCount: number | null;
   totalQuestions: number;
   status: string;
@@ -41,7 +50,7 @@ interface QuestionStatRow {
   id: string;
   orderIndex: number;
   content: string;
-  correctOptionLabel: string;
+  correctOptionLabel: string | null;
   correctCount: number;
   correctRate: number;
   avgTimeSeconds?: number | null;
@@ -55,6 +64,7 @@ export function TeacherExamResultsClient(props: {
     totalQuestions: number;
     durationMinutes: number;
     shareCode: string;
+    sections?: Array<{ type: string; title: string; points: number }>;
   };
   summary: {
     assignedCount: number;
@@ -404,14 +414,34 @@ export function TeacherExamResultsClient(props: {
                 <th className="py-2.5 pr-4">Nộp bài</th>
                 <th className="py-2.5 pr-4">Thời gian làm</th>
                 <th className="py-2.5 pr-4">Số câu đúng</th>
-                <th className="py-2.5 pr-4">Điểm</th>
+                {props.exam.sections && props.exam.sections.length > 1 &&
+                  props.exam.sections.map((sec) => (
+                    <th key={sec.type} className="py-2.5 pr-3 whitespace-nowrap">
+                      {sec.title.replace("Phần ", "")} (/{sec.points})
+                    </th>
+                  ))}
+                <th className="py-2.5 pr-4">Tổng điểm</th>
+                {props.exam.sections?.some((s) => s.type === "ESSAY") && (
+                  <th className="py-2.5 pr-4">Tự luận</th>
+                )}
                 <th className="py-2.5 text-right">Xem bài</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredAttempts.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-6 text-center text-slate-500">
+                  <td
+                    colSpan={
+                      8 +
+                      (props.exam.sections && props.exam.sections.length > 1
+                        ? props.exam.sections.length
+                        : 0) +
+                      (props.exam.sections?.some((s) => s.type === "ESSAY")
+                        ? 1
+                        : 0)
+                    }
+                    className="py-6 text-center text-slate-500"
+                  >
                     Chưa có lượt làm bài nào khớp bộ lọc.
                   </td>
                 </tr>
@@ -454,15 +484,51 @@ export function TeacherExamResultsClient(props: {
                         ? `${a.correctCount}/${a.totalQuestions}`
                         : "—"}
                     </td>
+                    {props.exam.sections && props.exam.sections.length > 1 &&
+                      props.exam.sections.map((sec) => {
+                        const item = a.sectionScores?.find(
+                          (s) => s.type === sec.type
+                        );
+                        return (
+                          <td
+                            key={sec.type}
+                            className="py-3 pr-3 font-mono text-xs font-semibold text-slate-700"
+                          >
+                            {item ? item.earnedPoints : "—"}
+                          </td>
+                        );
+                      })}
                     <td className="py-3 pr-4 font-bold text-blue-700">
                       {a.score !== null ? `${a.score}/10` : "—"}
                     </td>
+                    {props.exam.sections?.some((s) => s.type === "ESSAY") && (
+                      <td className="py-3 pr-4 text-xs whitespace-nowrap">
+                        {a.essayGradingStatus === "TEACHER_FINALIZED" ? (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">
+                            Đã chốt
+                          </span>
+                        ) : a.essayGradingStatus === "AUTO_GRADED" ? (
+                          <span className="rounded-full bg-blue-100 px-2 py-0.5 font-semibold text-blue-800">
+                            Web đã chấm
+                          </span>
+                        ) : a.essayGradingStatus ? (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">
+                            Chờ GV chốt
+                          </span>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    )}
                     <td className="py-3 text-right">
                       <Link
                         href={`/teacher/attempts/${a.id}`}
                         className="rounded-lg bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
                       >
-                        Chi tiết
+                        {a.essayGradingStatus &&
+                        a.essayGradingStatus !== "TEACHER_FINALIZED"
+                          ? "Chấm & chốt"
+                          : "Chi tiết"}
                       </Link>
                     </td>
                   </StaggerRow>

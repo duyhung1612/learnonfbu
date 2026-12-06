@@ -5,21 +5,12 @@ import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { generateShareCode } from "@/lib/auth/password";
 import { extractClientIp, recordAccessLog } from "@/lib/access-log";
-
-const choiceInputSchema = z.object({
-  label: z.enum(["A", "B", "C", "D"]),
-  content: z.string().trim().min(1, "Nội dung lựa chọn không được để trống."),
-});
-
-const questionInputSchema = z.object({
-  content: z.string().trim().min(1, "Nội dung câu hỏi không được để trống."),
-  choices: z
-    .array(choiceInputSchema)
-    .min(2, "Mỗi câu hỏi cần ít nhất 2 lựa chọn.")
-    .max(4, "Mỗi câu hỏi tối đa 4 lựa chọn."),
-  correctOption: z.enum(["A", "B", "C", "D"]),
-  explanation: z.string().optional().default(""),
-});
+import {
+  buildQuestionCreateData,
+  questionInputSchema,
+  resolveValidatedSections,
+  sectionInputSchema,
+} from "@/lib/exam-payload";
 
 const createExamSchema = z
   .object({
@@ -41,27 +32,12 @@ const createExamSchema = z
     sourceFileType: z.string().nullable().optional(),
     sourceFileKey: z.string().nullable().optional(),
     sourceFileSize: z.number().int().nullable().optional(),
+    sections: z.array(sectionInputSchema).optional(),
     questions: z
       .array(questionInputSchema)
       .min(1, "Bài kiểm tra cần có ít nhất 1 câu hỏi hợp lệ."),
   })
   .superRefine((data, ctx) => {
-    data.questions.forEach((q, idx) => {
-      const labels = q.choices.map((c) => c.label);
-      if (!labels.includes(q.correctOption)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: `Câu ${idx + 1}: Đáp án đúng "${q.correctOption}" không khớp với các lựa chọn hiện có.`,
-        });
-      }
-      if (new Set(labels).size !== labels.length) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: `Câu ${idx + 1}: Có ký tự lựa chọn bị trùng lặp.`,
-        });
-      }
-    });
-
     if (
       data.status === "PUBLISHED" &&
       data.allowedClassIds.length === 0 &&
@@ -69,7 +45,8 @@ const createExamSchema = z
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Khi xuất bản bài kiểm tra, vui lòng chọn ít nhất 1 lớp hoặc học sinh được phép làm bài.",
+        message:
+          "Khi xuất bản bài kiểm tra, vui lòng chọn ít nhất 1 lớp hoặc học sinh được phép làm bài.",
       });
     }
   });
@@ -94,6 +71,7 @@ export async function GET() {
       allowedClasses: {
         include: { class: { select: { id: true, code: true, name: true } } },
       },
+      sections: { orderBy: { orderIndex: "asc" } },
       _count: { select: { questions: true, attempts: true } },
     },
   });
@@ -110,7 +88,11 @@ export async function POST(request: Request) {
     const parsed = createExamSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "Dữ liệu bài kiểm tra không hợp lệ." },
+        {
+          error:
+            parsed.error.issues[0]?.message ||
+            "Dữ liệu bài kiểm tra không hợp lệ.",
+        },
         { status: 400 }
       );
     }
@@ -125,7 +107,17 @@ export async function POST(request: Request) {
       );
     }
 
-    // Tạo shareCode duy nhất
+    const resolvedSections = resolveValidatedSections({
+      questions: d.questions,
+      sectionsInput: d.sections,
+    });
+    if (!resolvedSections.ok) {
+      return NextResponse.json(
+        { error: resolvedSections.error },
+        { status: 400 }
+      );
+    }
+
     let shareCode = generateShareCode(8);
     for (let i = 0; i < 5; i++) {
       const exists = await prisma.exam.findUnique({ where: { shareCode } });
@@ -133,59 +125,96 @@ export async function POST(request: Request) {
       shareCode = generateShareCode(8);
     }
 
-    const exam = await prisma.exam.create({
-      data: {
-        title: d.title,
-        subject: d.subject,
-        description: d.description || null,
-        creatorId: guard.user.id,
-        durationMinutes: d.durationMinutes,
-        maxAttempts: d.maxAttempts,
-        displayMode: d.displayMode,
-        revealMode: d.revealMode,
-        shuffleQuestions: d.shuffleQuestions,
-        shuffleChoices: d.shuffleChoices,
-        openAt,
-        closeAt,
-        status: d.status as ExamStatus,
-        shareCode,
-        sourceFileName: d.sourceFileName || null,
-        sourceFileType: d.sourceFileType || null,
-        sourceFileKey: d.sourceFileKey || null,
-        sourceFileSize: d.sourceFileSize || null,
-        allowedClasses: {
-          create: Array.from(new Set(d.allowedClassIds)).map((classId) => ({
-            classId,
-          })),
+    const exam = await prisma.$transaction(async (tx) => {
+      const createdExam = await tx.exam.create({
+        data: {
+          title: d.title,
+          subject: d.subject,
+          description: d.description || null,
+          creatorId: guard.user.id,
+          durationMinutes: d.durationMinutes,
+          maxAttempts: d.maxAttempts,
+          displayMode: d.displayMode,
+          revealMode: d.revealMode,
+          shuffleQuestions: d.shuffleQuestions,
+          shuffleChoices: d.shuffleChoices,
+          openAt,
+          closeAt,
+          status: d.status as ExamStatus,
+          shareCode,
+          sourceFileName: d.sourceFileName || null,
+          sourceFileType: d.sourceFileType || null,
+          sourceFileKey: d.sourceFileKey || null,
+          sourceFileSize: d.sourceFileSize || null,
+          allowedClasses: {
+            create: Array.from(new Set(d.allowedClassIds)).map((classId) => ({
+              classId,
+            })),
+          },
+          allowedStudents: {
+            create: Array.from(new Set(d.allowedStudentIds)).map(
+              (studentId) => ({
+                studentId,
+              })
+            ),
+          },
         },
-        allowedStudents: {
-          create: Array.from(new Set(d.allowedStudentIds)).map((studentId) => ({
-            studentId,
-          })),
+      });
+
+      const sectionIdByType = new Map<string, string>();
+      for (const sec of resolvedSections.sections) {
+        const createdSec = await tx.examSection.create({
+          data: {
+            examId: createdExam.id,
+            type: sec.type,
+            title: sec.title,
+            instructions: sec.instructions,
+            orderIndex: sec.orderIndex,
+            points: sec.points,
+          },
+        });
+        sectionIdByType.set(sec.type, createdSec.id);
+      }
+
+      for (let i = 0; i < d.questions.length; i++) {
+        const q = d.questions[i];
+        const sectionId = sectionIdByType.get(q.questionType)!;
+        const createdQuestion = await tx.question.create({
+          data: buildQuestionCreateData({
+            examId: createdExam.id,
+            orderIndex: i + 1,
+            sectionId,
+            q,
+          }),
+        });
+
+        if (
+          (q.questionType === "MULTIPLE_CHOICE" ||
+            q.questionType === "LISTENING") &&
+          q.choices.length > 0
+        ) {
+          await tx.choice.createMany({
+            data: q.choices.map((c, cIdx) => ({
+              questionId: createdQuestion.id,
+              label: c.label,
+              content: c.content.trim(),
+              isCorrect: c.label === q.correctOption,
+              orderIndex: cIdx,
+            })),
+          });
+        }
+      }
+
+      return tx.exam.findUniqueOrThrow({
+        where: { id: createdExam.id },
+        include: {
+          allowedClasses: {
+            include: { class: { select: { id: true, code: true, name: true } } },
+          },
+          sections: { orderBy: { orderIndex: "asc" } },
+          _count: { select: { questions: true } },
         },
-        questions: {
-          create: d.questions.map((q, idx) => ({
-            orderIndex: idx + 1,
-            content: q.content,
-            explanation: q.explanation?.trim() || null,
-            correctOptionLabel: q.correctOption,
-            choices: {
-              create: q.choices.map((c, cIdx) => ({
-                label: c.label,
-                content: c.content,
-                isCorrect: c.label === q.correctOption,
-                orderIndex: cIdx,
-              })),
-            },
-          })),
-        },
-      },
-      include: {
-        allowedClasses: {
-          include: { class: { select: { id: true, code: true, name: true } } },
-        },
-        _count: { select: { questions: true } },
-      },
+      });
     });
 
     await recordAccessLog({
@@ -193,7 +222,9 @@ export async function POST(request: Request) {
       username: guard.user.username,
       action: d.status === "PUBLISHED" ? "PUBLISH_EXAM" : "CREATE_DRAFT_EXAM",
       examId: exam.id,
-      detail: `${d.status === "PUBLISHED" ? "Xuất bản" : "Lưu nháp"} bài "${exam.title}" (${d.questions.length} câu)`,
+      detail: `${d.status === "PUBLISHED" ? "Xuất bản" : "Lưu nháp"} bài "${
+        exam.title
+      }" (${d.questions.length} câu)`,
       ipAddress: extractClientIp(request),
     });
 

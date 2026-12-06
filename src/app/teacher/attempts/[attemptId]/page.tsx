@@ -4,8 +4,19 @@ import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { canTeacherManageExam } from "@/lib/exam-access";
 import { finalizeAttempt } from "@/lib/attempt-service";
-import { formatDuration } from "@/lib/grading";
+import {
+  computeAttemptBreakdown,
+  computeMatchingRatio,
+  formatDuration,
+  isEssayAutoMatch,
+} from "@/lib/grading";
+import { MatchingPairItem } from "@/lib/parsers/types";
+import { SECTION_LABELS } from "@/lib/exam-sections";
 import { Navbar } from "@/components/Navbar";
+import {
+  EssayGradingRow,
+  TeacherEssayGraderClient,
+} from "@/components/TeacherEssayGraderClient";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +57,7 @@ export default async function TeacherAttemptDetailPage({
       },
       exam: {
         include: {
+          sections: { orderBy: { orderIndex: "asc" } },
           questions: {
             orderBy: { orderIndex: "asc" },
             include: { choices: { orderBy: { orderIndex: "asc" } } },
@@ -53,16 +65,32 @@ export default async function TeacherAttemptDetailPage({
         },
       },
       answers: true,
+      audioPlays: true,
     },
   });
   if (!full) notFound();
 
   const answerMap = new Map(full.answers.map((a) => [a.questionId, a]));
+  const audioPlayMap = new Map(
+    full.audioPlays.map((p) => [p.audioKey, p.playCount])
+  );
+
+  const breakdown = computeAttemptBreakdown({
+    sections: full.exam.sections,
+    questions: full.exam.questions,
+    answers: full.answers,
+  });
+
   const answeredWithTiming = full.answers.filter(
-    (a) => Boolean(a.selectedChoiceId) && a.timeSpentSeconds > 0
+    (a) =>
+      (Boolean(a.selectedChoiceId) || Boolean(a.textAnswer?.trim())) &&
+      a.timeSpentSeconds > 0
   );
   const fastAnswerCount = full.answers.filter(
-    (a) => Boolean(a.selectedChoiceId) && a.timeSpentSeconds > 0 && a.timeSpentSeconds <= 5
+    (a) =>
+      Boolean(a.selectedChoiceId) &&
+      a.timeSpentSeconds > 0 &&
+      a.timeSpentSeconds <= 5
   ).length;
   const avgQuestionSeconds =
     answeredWithTiming.length > 0
@@ -71,6 +99,55 @@ export default async function TeacherAttemptDetailPage({
             answeredWithTiming.length
         )
       : null;
+
+  const essayQuestions = full.exam.questions.filter(
+    (q) => q.questionType === "ESSAY"
+  );
+  const essaySec = breakdown.sectionBreakdown.find((s) => s.type === "ESSAY");
+  const maxPerEssayQuestion =
+    essayQuestions.length > 0 && essaySec
+      ? essaySec.maxPoints / essayQuestions.length
+      : essayQuestions.length > 0
+      ? 2 / essayQuestions.length
+      : 0;
+
+  const essayRows: EssayGradingRow[] = essayQuestions.map((q) => {
+    const ans = answerMap.get(q.id);
+    const acceptable = Array.isArray(q.essayAcceptableAnswers)
+      ? (q.essayAcceptableAnswers as string[])
+      : [];
+    const autoMatched = isEssayAutoMatch(
+      ans?.textAnswer,
+      q.essaySampleAnswer,
+      acceptable
+    );
+    const effectiveRatio =
+      ans?.manualScoreRatio !== null && ans?.manualScoreRatio !== undefined
+        ? ans.manualScoreRatio
+        : ans?.autoScoreRatio ?? (autoMatched ? 1 : 0);
+
+    return {
+      questionId: q.id,
+      orderIndex: q.orderIndex,
+      subtype: q.essaySubtype,
+      content: q.content,
+      promptHint: q.essayPromptHint,
+      sampleAnswer: q.essaySampleAnswer,
+      acceptableAnswers: acceptable,
+      explanation: q.explanation,
+      studentAnswer: ans?.textAnswer || "",
+      autoMatched,
+      essayStatus: ans?.essayStatus || null,
+      initialPoints: Math.round(effectiveRatio * maxPerEssayQuestion * 100) / 100,
+      maxPoints: Math.round(maxPerEssayQuestion * 100) / 100,
+      initialFeedback: ans?.teacherFeedback || "",
+      timeSpentSeconds: ans?.timeSpentSeconds ?? 0,
+    };
+  });
+
+  const nonEssayQuestions = full.exam.questions.filter(
+    (q) => q.questionType !== "ESSAY"
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -82,9 +159,10 @@ export default async function TeacherAttemptDetailPage({
               Chi tiết bài làm: {full.student.fullName} ({full.student.username})
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              Bài: <strong>{full.exam.title}</strong> · Lần thứ {full.attemptNumber} ·
-              Lớp:{" "}
-              {full.student.enrollments.map((e) => e.class.code).join(", ") || "—"}
+              Bài: <strong>{full.exam.title}</strong> · Lần thứ{" "}
+              {full.attemptNumber} · Lớp:{" "}
+              {full.student.enrollments.map((e) => e.class.code).join(", ") ||
+                "—"}
             </p>
           </div>
           <Link
@@ -97,25 +175,34 @@ export default async function TeacherAttemptDetailPage({
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="text-xs font-semibold text-slate-500 uppercase">Điểm số</div>
+            <div className="text-xs font-semibold text-slate-500 uppercase">
+              Tổng điểm
+            </div>
             <div className="mt-1 text-2xl font-bold text-blue-700">
-              {full.score ?? 0}/10
+              {full.score ?? breakdown.totalScore}/10
             </div>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="text-xs font-semibold text-slate-500 uppercase">Số câu đúng</div>
+            <div className="text-xs font-semibold text-slate-500 uppercase">
+              Số câu đúng
+            </div>
             <div className="mt-1 text-2xl font-bold text-slate-900">
-              {full.correctCount ?? 0}/{full.totalQuestions}
+              {full.correctCount ?? breakdown.correctCount}/
+              {full.totalQuestions}
             </div>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="text-xs font-semibold text-slate-500 uppercase">Tổng thời gian</div>
+            <div className="text-xs font-semibold text-slate-500 uppercase">
+              Tổng thời gian
+            </div>
             <div className="mt-1 text-2xl font-bold text-slate-900">
               {formatDuration(full.durationSeconds)}
             </div>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="text-xs font-semibold text-slate-500 uppercase">TB mỗi câu</div>
+            <div className="text-xs font-semibold text-slate-500 uppercase">
+              TB mỗi câu
+            </div>
             <div className="mt-1 text-2xl font-bold text-slate-900">
               {avgQuestionSeconds !== null ? `${avgQuestionSeconds}s` : "—"}
             </div>
@@ -126,7 +213,9 @@ export default async function TeacherAttemptDetailPage({
             )}
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="text-xs font-semibold text-slate-500 uppercase">Trạng thái</div>
+            <div className="text-xs font-semibold text-slate-500 uppercase">
+              Trạng thái bài
+            </div>
             <div className="mt-1 text-sm font-bold text-slate-800">
               {full.status === "AUTO_SUBMITTED"
                 ? "Tự nộp khi hết giờ"
@@ -134,15 +223,123 @@ export default async function TeacherAttemptDetailPage({
                 ? "Đã nộp bài"
                 : "Đang làm"}
             </div>
+            {full.essayGradingStatus && (
+              <div className="mt-1 text-[11px] font-semibold text-purple-700">
+                {full.essayGradingStatus === "TEACHER_FINALIZED"
+                  ? "Tự luận: Đã chốt"
+                  : "Tự luận: Chờ GV chốt"}
+              </div>
+            )}
           </div>
         </div>
 
+        {/* Thống kê điểm tách riêng từng phần */}
+        {breakdown.sectionBreakdown.length > 0 && (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {breakdown.sectionBreakdown.map((sec) => (
+              <div
+                key={sec.type}
+                className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
+              >
+                <div className="text-xs font-bold text-slate-500">
+                  {SECTION_LABELS[sec.type]}
+                </div>
+                <div className="mt-1 text-lg font-bold text-slate-900">
+                  {sec.earnedPoints} / {sec.maxPoints}đ
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Đạt {sec.correctCount}/{sec.totalQuestions} câu
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Khung chấm & chốt Tự luận */}
+        {essayRows.length > 0 && (
+          <TeacherEssayGraderClient
+            attemptId={full.id}
+            essayGradingStatus={full.essayGradingStatus}
+            rows={essayRows}
+          />
+        )}
+
+        {/* Các phần Trắc nghiệm, Nghe, Matching */}
         <div className="space-y-4">
-          {full.exam.questions.map((q) => {
+          {nonEssayQuestions.map((q) => {
             const ans = answerMap.get(q.id);
-            const isCorrect = Boolean(ans?.isCorrect);
             const spent = ans?.timeSpentSeconds ?? 0;
-            const isFastGuess = Boolean(ans?.selectedChoiceId) && spent > 0 && spent <= 5;
+            const isFastGuess =
+              Boolean(ans?.selectedChoiceId) && spent > 0 && spent <= 5;
+            const listenCount = q.audioFileKey
+              ? audioPlayMap.get(q.audioFileKey) ?? 0
+              : null;
+
+            if (q.questionType === "MATCHING") {
+              const pairs = Array.isArray(q.matchingPairs)
+                ? (q.matchingPairs as unknown as MatchingPairItem[])
+                : [];
+              const studentMap =
+                ans?.matchingAnswers && typeof ans.matchingAnswers === "object"
+                  ? (ans.matchingAnswers as Record<string, string>)
+                  : {};
+              const matchRes = computeMatchingRatio(
+                ans?.matchingAnswers,
+                pairs
+              );
+              const isAllCorrect =
+                matchRes.totalPairs > 0 &&
+                matchRes.matchedPairs === matchRes.totalPairs;
+
+              return (
+                <div
+                  key={q.id}
+                  className={`rounded-2xl border bg-white p-5 shadow-sm ${
+                    isAllCorrect ? "border-emerald-300" : "border-amber-300"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <span className="text-sm font-bold text-slate-900">
+                      Câu {q.orderIndex} (Matching): {q.content}
+                    </span>
+                    <span className="rounded-full bg-amber-100 px-3 py-0.5 text-xs font-bold text-amber-900">
+                      Đúng {matchRes.matchedPairs}/{matchRes.totalPairs} cặp
+                    </span>
+                  </div>
+
+                  <div className="space-y-2 text-xs">
+                    {pairs.map((p, pIdx) => {
+                      const picked = studentMap[p.id] || "";
+                      const ok =
+                        picked.trim().toLowerCase() ===
+                        p.right.trim().toLowerCase();
+                      return (
+                        <div
+                          key={p.id}
+                          className={`grid gap-2 rounded-xl border p-2.5 sm:grid-cols-3 ${
+                            ok
+                              ? "border-emerald-300 bg-emerald-50 text-emerald-950"
+                              : "border-red-200 bg-red-50 text-red-950"
+                          }`}
+                        >
+                          <div className="font-semibold">
+                            {pIdx + 1}. {p.left}
+                          </div>
+                          <div>
+                            HS chọn: <strong>{picked || "—"}</strong>
+                          </div>
+                          <div>
+                            Đáp án đúng: <strong>{p.right}</strong>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            }
+
+            const isCorrect = Boolean(ans?.isCorrect);
             return (
               <div
                 key={q.id}
@@ -152,9 +349,19 @@ export default async function TeacherAttemptDetailPage({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                   <span className="text-sm font-bold text-slate-900">
-                    Câu {q.orderIndex}: {q.content}
+                    Câu {q.orderIndex}
+                    {q.questionType === "LISTENING" ? " (Phần Nghe)" : ""}:{" "}
+                    {q.content}
                   </span>
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="flex flex-wrap shrink-0 items-center gap-1.5">
+                    {q.questionType === "LISTENING" && listenCount !== null && (
+                      <span
+                        title="Số lần học sinh đã bật file nghe này"
+                        className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800"
+                      >
+                        {`🔊 Đã nghe: ${listenCount}/2 lượt`}
+                      </span>
+                    )}
                     {spent > 0 && (
                       <span
                         title="Thời gian sinh viên dành cho câu hỏi này"
@@ -166,7 +373,11 @@ export default async function TeacherAttemptDetailPage({
                       >
                         {isFastGuess
                           ? `⚡ Chọn nhanh: ${spent}s`
-                          : `Thời gian: ${spent >= 60 ? `${Math.floor(spent / 60)}p ${spent % 60}s` : `${spent}s`}`}
+                          : `Thời gian: ${
+                              spent >= 60
+                                ? `${Math.floor(spent / 60)}p ${spent % 60}s`
+                                : `${spent}s`
+                            }`}
                       </span>
                     )}
                     <span

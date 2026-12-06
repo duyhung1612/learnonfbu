@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -10,11 +11,19 @@ import {
   ChevronRight,
   Clock,
   Loader2,
+  PenLine,
   Send,
   WifiOff,
   XCircle,
 } from "lucide-react";
 import { formatDuration } from "@/lib/grading";
+import {
+  ESSAY_SUBTYPE_LABELS,
+  SECTION_LABELS,
+  SECTION_ORDER,
+} from "@/lib/exam-sections";
+import { EssaySubtypeKind, QuestionKind } from "@/lib/parsers/types";
+import { AudioListeningPlayer } from "./AudioListeningPlayer";
 
 export interface RunnerChoice {
   id: string;
@@ -29,11 +38,29 @@ export interface RunnerFeedback {
   explanation: string;
 }
 
+export interface RunnerSectionInfo {
+  id: string;
+  type: QuestionKind;
+  title: string;
+  points: number;
+  orderIndex: number;
+}
+
 export interface RunnerQuestion {
   id: string;
   displayNumber: number;
+  questionType: QuestionKind;
+  essaySubtype?: EssaySubtypeKind | null;
+  essayPromptHint?: string | null;
   content: string;
   selectedChoiceId: string | null;
+  textAnswer?: string;
+  matchingAnswers?: Record<string, string>;
+  matchingLeftItems?: Array<{ id: string; left: string }>;
+  matchingRightOptions?: string[];
+  audioKey?: string | null;
+  audioFileName?: string | null;
+  audioUrl?: string | null;
   timeSpentSeconds?: number;
   choices: RunnerChoice[];
   feedback: RunnerFeedback | null;
@@ -45,6 +72,8 @@ export interface RunnerAttemptData {
   startedAt: string;
   expiresAt: string;
   serverNow: string;
+  audioPlayMap: Record<string, number>;
+  sections: RunnerSectionInfo[];
   exam: {
     id: string;
     title: string;
@@ -73,11 +102,39 @@ function getServerOnlineSnapshot() {
   return true;
 }
 
-export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAttemptData }) {
+function isQuestionAnswered(q: RunnerQuestion): boolean {
+  if (q.questionType === "ESSAY") {
+    return Boolean(q.textAnswer?.trim());
+  }
+  if (q.questionType === "MATCHING") {
+    const leftCount = q.matchingLeftItems?.length || 0;
+    const filledCount = Object.values(q.matchingAnswers || {}).filter((v) =>
+      Boolean(v?.trim())
+    ).length;
+    return leftCount > 0 && filledCount === leftCount;
+  }
+  return Boolean(q.selectedChoiceId);
+}
+
+const SECTION_ACCENT: Record<QuestionKind, string> = {
+  MULTIPLE_CHOICE: "border-blue-200 bg-blue-50/70 text-blue-950",
+  LISTENING: "border-indigo-200 bg-indigo-50/70 text-indigo-950",
+  ESSAY: "border-purple-200 bg-purple-50/70 text-purple-950",
+  MATCHING: "border-amber-200 bg-amber-50/70 text-amber-950",
+};
+
+export function StudentExamRunner({
+  initialAttempt,
+}: {
+  initialAttempt: RunnerAttemptData;
+}) {
   const router = useRouter();
   const prefersReduced = useReducedMotion();
   const [questions, setQuestions] = useState<RunnerQuestion[]>(
     initialAttempt.questions
+  );
+  const [audioPlayMap, setAudioPlayMap] = useState<Record<string, number>>(
+    initialAttempt.audioPlayMap || {}
   );
   const [currentIdx, setCurrentIdx] = useState(0);
   const [submitting, setSubmitting] = useState(false);
@@ -102,14 +159,19 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
   );
   const autoSubmittedRef = useRef(false);
   const storageKey = `fbu_attempt_${initialAttempt.id}`;
+  const essayTimersRef = useRef<Record<string, number>>({});
   const spentSecondsMapRef = useRef<Record<string, number>>(
     Object.fromEntries(
       initialAttempt.questions
-        .filter((q) => typeof q.timeSpentSeconds === "number" && q.timeSpentSeconds > 0)
+        .filter(
+          (q) => typeof q.timeSpentSeconds === "number" && q.timeSpentSeconds > 0
+        )
         .map((q) => [q.id, q.timeSpentSeconds as number])
     )
   );
-  const activeFocusRef = useRef<{ questionId: string; sinceMs: number } | null>(null);
+  const activeFocusRef = useRef<{ questionId: string; sinceMs: number } | null>(
+    null
+  );
 
   const flushQuestionTiming = useCallback((nextQuestionId?: string) => {
     const now = Date.now();
@@ -128,12 +190,85 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
     }
   }, []);
 
+  const persistAnswerPayload = useCallback(
+    async (
+      questionId: string,
+      payload: Record<string, unknown>,
+      options?: { silent?: boolean }
+    ) => {
+      if (!options?.silent) {
+        setSaveError("");
+        setSavingQuestionId(questionId);
+      }
+      flushQuestionTiming(questionId);
+      const timeSpentSeconds = spentSecondsMapRef.current[questionId] ?? 0;
+
+      try {
+        const res = await fetch(
+          `/api/student/attempts/${initialAttempt.id}/answer`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              questionId,
+              timeSpentSeconds,
+              ...payload,
+            }),
+          }
+        );
+        const data = await res.json();
+
+        if (res.status === 409 && (data.expired || data.finished)) {
+          autoSubmittedRef.current = true;
+          router.replace(`/student/attempts/${initialAttempt.id}/result`);
+          return null;
+        }
+
+        if (!res.ok) {
+          setSaveError(data.error || "Không thể lưu đáp án.");
+          return null;
+        }
+
+        return data;
+      } catch {
+        setSaveError(
+          "Mất kết nối mạng: câu trả lời đã được lưu tạm trên máy và sẽ tự đồng bộ khi có mạng."
+        );
+        return null;
+      } finally {
+        if (!options?.silent) {
+          setSavingQuestionId(null);
+        }
+      }
+    },
+    [flushQuestionTiming, initialAttempt.id, router]
+  );
+
   const submitExam = useCallback(
     async (isAuto: boolean) => {
       if (submitting) return;
       flushQuestionTiming();
       setSubmitting(true);
       setSaveError("");
+
+      // Đảm bảo lưu lại các bài Tự luận đang gõ dở trước khi chốt nộp
+      Object.values(essayTimersRef.current).forEach((t) => window.clearTimeout(t));
+      essayTimersRef.current = {};
+
+      for (const q of questions) {
+        if (q.questionType === "ESSAY" && q.textAnswer !== undefined) {
+          await fetch(`/api/student/attempts/${initialAttempt.id}/answer`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              questionId: q.id,
+              textAnswer: q.textAnswer,
+              timeSpentSeconds: spentSecondsMapRef.current[q.id] ?? 0,
+            }),
+          }).catch(() => {});
+        }
+      }
+
       try {
         const res = await fetch(
           `/api/student/attempts/${initialAttempt.id}/submit`,
@@ -165,10 +300,30 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
         setSubmitting(false);
       }
     },
-    [flushQuestionTiming, initialAttempt.id, router, storageKey, submitting]
+    [flushQuestionTiming, initialAttempt.id, questions, router, storageKey, submitting]
   );
 
-  // Theo dõi thời gian trên từng câu hỏi (tạm dừng khi chuyển tab)
+  const syncPendingAnswers = useCallback(async () => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return;
+      const pending = JSON.parse(raw) as Record<string, string>;
+      const entries = Object.entries(pending);
+      if (entries.length === 0) return;
+
+      for (const [questionId, choiceId] of entries) {
+        await fetch(`/api/student/attempts/${initialAttempt.id}/answer`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ questionId, choiceId }),
+        });
+      }
+      localStorage.removeItem(storageKey);
+    } catch {
+      // ignore
+    }
+  }, [initialAttempt.id, storageKey]);
+
   const currentVisibleQId =
     initialAttempt.exam.displayMode === "ONE_BY_ONE"
       ? questions[currentIdx]?.id
@@ -197,35 +352,13 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
       }
     };
     document.addEventListener("visibilitychange", handleVisibility);
-    return () => document.removeEventListener("visibilitychange", handleVisibility);
+    return () =>
+      document.removeEventListener("visibilitychange", handleVisibility);
   }, [flushQuestionTiming]);
 
-  // Đồng bộ đáp án lưu tạm trong localStorage nếu vừa mất mạng
-  const syncPendingAnswers = useCallback(async () => {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (!raw) return;
-      const pending = JSON.parse(raw) as Record<string, string>;
-      const entries = Object.entries(pending);
-      if (entries.length === 0) return;
-
-      for (const [questionId, choiceId] of entries) {
-        await fetch(`/api/student/attempts/${initialAttempt.id}/answer`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ questionId, choiceId }),
-        });
-      }
-      localStorage.removeItem(storageKey);
-    } catch {
-      // Sẽ đồng bộ lại ở lần có mạng tiếp theo
-    }
-  }, [initialAttempt.id, storageKey]);
-
-  // Đồng bộ đáp án tạm khi có mạng lại
   useEffect(() => {
     const onOnline = () => {
-      syncPendingAnswers();
+      void syncPendingAnswers();
     };
     window.addEventListener("online", onOnline);
     return () => {
@@ -233,7 +366,6 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
     };
   }, [syncPendingAnswers]);
 
-  // Cảnh báo khi rời trang giữa lúc làm bài
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       if (!autoSubmittedRef.current && !submitting) {
@@ -245,7 +377,6 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [submitting]);
 
-  // Đồng hồ đếm ngược + tự nộp khi hết giờ
   useEffect(() => {
     const serverOffsetMs =
       new Date(initialAttempt.serverNow).getTime() - Date.now();
@@ -260,7 +391,7 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
       if (left <= 0 && !autoSubmittedRef.current) {
         autoSubmittedRef.current = true;
         clearInterval(timer);
-        submitExam(true);
+        void submitExam(true);
       }
     }, 1000);
 
@@ -271,7 +402,6 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
     const targetQ = questions.find((q) => q.id === questionId);
     if (!targetQ) return;
 
-    // Ở chế độ Ôn tập, câu đã chấm xong sẽ khóa lại trong lượt làm đó
     if (
       initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE" &&
       targetQ.feedback
@@ -279,51 +409,23 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
       return;
     }
 
-    setSaveError("");
-    setSavingQuestionId(questionId);
-    flushQuestionTiming(questionId);
-    const timeSpentSeconds = spentSecondsMapRef.current[questionId] ?? 0;
-
-    // Cập nhật giao diện ngay lập tức
     setQuestions((prev) =>
       prev.map((q) =>
         q.id === questionId ? { ...q, selectedChoiceId: choiceId } : q
       )
     );
 
-    // Backup localStorage đề phòng mất mạng
     try {
       const raw = localStorage.getItem(storageKey);
       const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
       map[questionId] = choiceId;
       localStorage.setItem(storageKey, JSON.stringify(map));
     } catch {
-      // ignore storage quota errors
+      // ignore
     }
 
-    try {
-      const res = await fetch(
-        `/api/student/attempts/${initialAttempt.id}/answer`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ questionId, choiceId, timeSpentSeconds }),
-        }
-      );
-      const data = await res.json();
-
-      if (res.status === 409 && (data.expired || data.finished)) {
-        autoSubmittedRef.current = true;
-        router.replace(`/student/attempts/${initialAttempt.id}/result`);
-        return;
-      }
-
-      if (!res.ok) {
-        setSaveError(data.error || "Không thể lưu đáp án.");
-        return;
-      }
-
-      // Xóa khỏi queue tạm sau khi server đã lưu thành công
+    const data = await persistAnswerPayload(questionId, { choiceId });
+    if (data) {
       try {
         const raw = localStorage.getItem(storageKey);
         if (raw) {
@@ -342,16 +444,44 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
           )
         );
       }
-    } catch {
-      setSaveError(
-        "Mất kết nối mạng: đáp án đã được lưu tạm trên máy và sẽ tự đồng bộ khi có mạng lại."
-      );
-    } finally {
-      setSavingQuestionId(null);
     }
   }
 
-  const answeredCount = questions.filter((q) => Boolean(q.selectedChoiceId)).length;
+  function handleEssayChange(questionId: string, nextValue: string) {
+    setQuestions((prev) =>
+      prev.map((q) =>
+        q.id === questionId ? { ...q, textAnswer: nextValue } : q
+      )
+    );
+
+    if (essayTimersRef.current[questionId]) {
+      window.clearTimeout(essayTimersRef.current[questionId]);
+    }
+    essayTimersRef.current[questionId] = window.setTimeout(() => {
+      void persistAnswerPayload(questionId, { textAnswer: nextValue });
+    }, 650);
+  }
+
+  async function handleMatchingChange(
+    questionId: string,
+    leftId: string,
+    pickedRight: string
+  ) {
+    const targetQ = questions.find((q) => q.id === questionId);
+    if (!targetQ) return;
+    const nextMap = {
+      ...(targetQ.matchingAnswers || {}),
+      [leftId]: pickedRight,
+    };
+    setQuestions((prev) =>
+      prev.map((q) =>
+        q.id === questionId ? { ...q, matchingAnswers: nextMap } : q
+      )
+    );
+    await persistAnswerPayload(questionId, { matchingAnswers: nextMap });
+  }
+
+  const answeredCount = questions.filter(isQuestionAnswered).length;
   const unansweredCount = questions.length - answeredCount;
   const isPractice = initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE";
   const isOneByOne = initialAttempt.exam.displayMode === "ONE_BY_ONE";
@@ -362,17 +492,273 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
   const timerUrgent = remainingSeconds <= 60;
   const timerWarning = remainingSeconds > 60 && remainingSeconds <= 180;
 
+  const sectionMetaMap = new Map(
+    (initialAttempt.sections || []).map((s) => [s.type, s])
+  );
+
+  function renderQuestionCard(q: RunnerQuestion) {
+    const lockedInPractice =
+      isPractice &&
+      (q.questionType === "MULTIPLE_CHOICE" || q.questionType === "LISTENING") &&
+      Boolean(q.feedback);
+
+    const answered = isQuestionAnswered(q);
+    const audioPlayCount = q.audioKey ? audioPlayMap[q.audioKey] || 0 : 0;
+
+    return (
+      <div
+        key={q.id}
+        id={`exam-q-${q.displayNumber}`}
+        onMouseEnter={() => {
+          if (!isOneByOne) flushQuestionTiming(q.id);
+        }}
+        onFocusCapture={() => {
+          if (!isOneByOne) flushQuestionTiming(q.id);
+        }}
+        className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white">
+              Câu {q.displayNumber} / {questions.length}
+            </span>
+            {q.questionType === "ESSAY" && q.essaySubtype && (
+              <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-[11px] font-semibold text-purple-800">
+                {ESSAY_SUBTYPE_LABELS[q.essaySubtype]}
+              </span>
+            )}
+          </div>
+
+          {savingQuestionId === q.id ? (
+            <span className="text-xs text-slate-400">Đang lưu...</span>
+          ) : answered ? (
+            <span className="text-xs font-semibold text-blue-700">
+              Đã hoàn thành
+            </span>
+          ) : (
+            <span className="text-xs text-slate-400">Chưa làm</span>
+          )}
+        </div>
+
+        {q.questionType === "LISTENING" && q.audioKey && q.audioUrl && (
+          <AudioListeningPlayer
+            attemptId={initialAttempt.id}
+            audioKey={q.audioKey}
+            audioUrl={q.audioUrl}
+            audioFileName={q.audioFileName || null}
+            playCount={audioPlayCount}
+            onPlayCountChange={(key, count) =>
+              setAudioPlayMap((prev) => ({ ...prev, [key]: count }))
+            }
+          />
+        )}
+
+        <p className="whitespace-pre-line text-base font-medium leading-relaxed text-slate-900">
+          {q.content}
+        </p>
+
+        {/* Phần Tự luận */}
+        {q.questionType === "ESSAY" && (
+          <div className="mt-4 space-y-2.5">
+            {q.essayPromptHint && (
+              <div className="rounded-xl border border-purple-200 bg-purple-50/60 px-3.5 py-2.5 text-xs text-purple-950">
+                <strong>Câu gốc / Gợi ý:</strong> {q.essayPromptHint}
+              </div>
+            )}
+            <div>
+              <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                <PenLine className="h-3.5 w-3.5 text-purple-700" />
+                <span>Viết câu trả lời của bạn:</span>
+              </label>
+              <textarea
+                rows={3}
+                value={q.textAnswer || ""}
+                onChange={(e) => handleEssayChange(q.id, e.target.value)}
+                onBlur={(e) => {
+                  if (essayTimersRef.current[q.id]) {
+                    window.clearTimeout(essayTimersRef.current[q.id]);
+                    delete essayTimersRef.current[q.id];
+                  }
+                  void persistAnswerPayload(q.id, {
+                    textAnswer: e.target.value,
+                  });
+                }}
+                placeholder={
+                  q.essaySubtype === "VI_TO_EN"
+                    ? "Nhập câu tiếng Anh hoàn chỉnh..."
+                    : q.essaySubtype === "EN_TO_VI"
+                    ? "Nhập bản dịch tiếng Việt hoàn chỉnh..."
+                    : "Viết lại câu hoàn chỉnh..."
+                }
+                className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-100"
+              />
+              <p className="mt-1 text-[11px] text-slate-500">
+                Hệ thống tự động lưu khi bạn gõ. Giáo viên sẽ kiểm tra và chốt điểm Tự luận sau khi nộp bài.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Phần Matching */}
+        {q.questionType === "MATCHING" && (
+          <div className="mt-4 space-y-2.5">
+            {(q.matchingLeftItems || []).map((leftItem, idx) => {
+              const selectedRight =
+                (q.matchingAnswers || {})[leftItem.id] || "";
+              return (
+                <div
+                  key={leftItem.id}
+                  className="grid gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-[1fr_auto_1fr] sm:items-center"
+                >
+                  <div className="flex items-start gap-2 text-sm font-medium text-slate-900">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xs font-bold text-amber-900">
+                      {idx + 1}
+                    </span>
+                    <span className="pt-0.5">{leftItem.left}</span>
+                  </div>
+                  <span className="hidden text-xs font-bold text-slate-400 sm:inline">
+                    ↔
+                  </span>
+                  <select
+                    value={selectedRight}
+                    onChange={(e) =>
+                      void handleMatchingChange(
+                        q.id,
+                        leftItem.id,
+                        e.target.value
+                      )
+                    }
+                    className={`w-full rounded-lg border px-3 py-2 text-xs font-semibold outline-none focus:border-blue-600 ${
+                      selectedRight
+                        ? "border-amber-400 bg-amber-50 text-amber-950"
+                        : "border-slate-300 bg-white text-slate-700"
+                    }`}
+                  >
+                    <option value="">-- Chọn đáp án nối phù hợp --</option>
+                    {(q.matchingRightOptions || []).map((optText, oIdx) => (
+                      <option key={`${optText}-${oIdx}`} value={optText}>
+                        {String.fromCharCode(65 + oIdx)}. {optText}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Phần Trắc nghiệm & Phần Nghe (chọn A/B/C/D) */}
+        {(q.questionType === "MULTIPLE_CHOICE" ||
+          q.questionType === "LISTENING") && (
+          <div className="mt-4 space-y-2.5">
+            {q.choices.map((c) => {
+              const isSelected = q.selectedChoiceId === c.id;
+              const isCorrectChoice = q.feedback?.correctChoiceId === c.id;
+              const isWrongSelected =
+                q.feedback && isSelected && !q.feedback.isCorrect;
+
+              let styleClass =
+                "border-slate-200 bg-white hover:border-blue-400 hover:bg-blue-50/40 text-slate-800";
+              if (q.feedback) {
+                if (isCorrectChoice) {
+                  styleClass =
+                    "border-emerald-500 bg-emerald-50 text-emerald-950 font-semibold";
+                } else if (isWrongSelected) {
+                  styleClass =
+                    "border-red-500 bg-red-50 text-red-950 font-semibold";
+                } else {
+                  styleClass = "border-slate-200 bg-slate-50 text-slate-500";
+                }
+              } else if (isSelected) {
+                styleClass =
+                  "border-blue-600 bg-blue-50 text-blue-950 font-semibold ring-2 ring-blue-100";
+              }
+
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  disabled={lockedInPractice}
+                  onClick={() => void handleSelectChoice(q.id, c.id)}
+                  className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-left text-sm transition-all duration-200 active:scale-[0.99] ${styleClass} disabled:cursor-default`}
+                >
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold transition-all duration-150 ${
+                      q.feedback && isCorrectChoice
+                        ? "border-emerald-600 bg-emerald-600 text-white"
+                        : q.feedback && isWrongSelected
+                        ? "border-red-600 bg-red-600 text-white"
+                        : isSelected
+                        ? "border-blue-700 bg-blue-700 text-white scale-105"
+                        : "border-slate-300 bg-slate-100 text-slate-700"
+                    }`}
+                  >
+                    {c.displayLabel}
+                  </span>
+                  <span className="flex-1 pt-0.5">{c.content}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Phản hồi ngay lập tức ở chế độ Ôn tập (Trắc nghiệm / Nghe) */}
+        <AnimatePresence initial={false}>
+          {q.feedback && (
+            <motion.div
+              key={`feedback-${q.id}`}
+              initial={prefersReduced ? false : { opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22, ease: "easeOut" }}
+              className={`mt-4 rounded-xl border p-4 text-sm ${
+                q.feedback.isCorrect
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-950"
+                  : "border-red-300 bg-red-50 text-red-950"
+              }`}
+            >
+              <div className="flex items-center gap-2 font-bold">
+                {q.feedback.isCorrect ? (
+                  <>
+                    <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                    <span>Đúng</span>
+                  </>
+                ) : (
+                  <>
+                    <XCircle className="h-5 w-5 text-red-600" />
+                    <span>
+                      Sai — Đáp án đúng là {q.feedback.correctDisplayLabel}
+                    </span>
+                  </>
+                )}
+              </div>
+              {q.feedback.explanation && (
+                <p className="mt-2 text-xs leading-relaxed">
+                  <strong>Giải thích:</strong> {q.feedback.explanation}
+                </p>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
-      {/* Header tối giản tập trung tối đa cho việc làm bài */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white shadow-sm">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-700 text-xs font-bold text-white">
-              FBU
-            </span>
+            <Image
+              src="/images/learn-english-logo.jpg"
+              alt="Learn on FBU"
+              width={40}
+              height={40}
+              className="h-9 w-9 shrink-0 rounded-full object-cover shadow-xs ring-1 ring-slate-200"
+            />
             <div className="min-w-0">
-              <div className="text-xs font-bold text-blue-700">Learn on FBU</div>
+              <div className="text-xs font-bold text-blue-700">
+                Learn on FBU
+              </div>
               <h1 className="truncate text-sm font-bold text-slate-900 sm:text-base">
                 {initialAttempt.exam.title}
               </h1>
@@ -432,134 +818,44 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
         )}
 
         <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
-          {/* Khu vực câu hỏi */}
-          <div className="space-y-4">
-            {visibleQuestions.map((q) => {
-              const lockedInPractice = isPractice && Boolean(q.feedback);
+          <div className="space-y-5">
+            {visibleQuestions.map((q, vIdx) => {
+              const prevQ = vIdx > 0 ? visibleQuestions[vIdx - 1] : null;
+              const isNewSection =
+                !prevQ || prevQ.questionType !== q.questionType;
+              const secInfo = sectionMetaMap.get(q.questionType);
+              const isNewEssaySub =
+                q.questionType === "ESSAY" &&
+                (!prevQ ||
+                  prevQ.questionType !== "ESSAY" ||
+                  prevQ.essaySubtype !== q.essaySubtype);
 
               return (
-                <div
-                  key={q.id}
-                  id={`exam-q-${q.displayNumber}`}
-                  onMouseEnter={() => {
-                    if (!isOneByOne) flushQuestionTiming(q.id);
-                  }}
-                  onFocusCapture={() => {
-                    if (!isOneByOne) flushQuestionTiming(q.id);
-                  }}
-                  className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
-                >
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <span className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white">
-                      Câu {q.displayNumber} / {questions.length}
-                    </span>
-                    {savingQuestionId === q.id ? (
-                      <span className="text-xs text-slate-400">Đang lưu...</span>
-                    ) : q.selectedChoiceId ? (
-                      <span className="text-xs font-semibold text-blue-700">
-                        Đã chọn đáp án
-                      </span>
-                    ) : (
-                      <span className="text-xs text-slate-400">Chưa làm</span>
-                    )}
-                  </div>
+                <div key={`wrap-${q.id}`} className="space-y-3">
+                  {isNewSection && (
+                    <div
+                      className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-3 ${
+                        SECTION_ACCENT[q.questionType]
+                      }`}
+                    >
+                      <div className="text-sm font-bold">
+                        {secInfo?.title || SECTION_LABELS[q.questionType]}
+                      </div>
+                      {secInfo && (
+                        <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-xs font-bold">
+                          Thang điểm phần: {secInfo.points}đ
+                        </span>
+                      )}
+                    </div>
+                  )}
 
-                  <p className="whitespace-pre-line text-base font-medium leading-relaxed text-slate-900">
-                    {q.content}
-                  </p>
+                  {isNewEssaySub && q.essaySubtype && (
+                    <div className="rounded-xl border border-purple-200 bg-purple-50/50 px-3.5 py-2 text-xs font-bold text-purple-900">
+                      Dạng bài: {ESSAY_SUBTYPE_LABELS[q.essaySubtype]}
+                    </div>
+                  )}
 
-                  <div className="mt-4 space-y-2.5">
-                    {q.choices.map((c) => {
-                      const isSelected = q.selectedChoiceId === c.id;
-                      const isCorrectChoice =
-                        q.feedback?.correctChoiceId === c.id;
-                      const isWrongSelected =
-                        q.feedback && isSelected && !q.feedback.isCorrect;
-
-                      let styleClass =
-                        "border-slate-200 bg-white hover:border-blue-400 hover:bg-blue-50/40 text-slate-800";
-                      if (q.feedback) {
-                        if (isCorrectChoice) {
-                          styleClass =
-                            "border-emerald-500 bg-emerald-50 text-emerald-950 font-semibold";
-                        } else if (isWrongSelected) {
-                          styleClass =
-                            "border-red-500 bg-red-50 text-red-950 font-semibold";
-                        } else {
-                          styleClass = "border-slate-200 bg-slate-50 text-slate-500";
-                        }
-                      } else if (isSelected) {
-                        styleClass =
-                          "border-blue-600 bg-blue-50 text-blue-950 font-semibold ring-2 ring-blue-100";
-                      }
-
-                      return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          disabled={lockedInPractice}
-                          onClick={() => handleSelectChoice(q.id, c.id)}
-                          className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-left text-sm transition-all duration-200 active:scale-[0.99] ${styleClass} disabled:cursor-default`}
-                        >
-                          <span
-                            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold transition-all duration-150 ${
-                              q.feedback && isCorrectChoice
-                                ? "border-emerald-600 bg-emerald-600 text-white"
-                                : q.feedback && isWrongSelected
-                                ? "border-red-600 bg-red-600 text-white"
-                                : isSelected
-                                ? "border-blue-700 bg-blue-700 text-white scale-105"
-                                : "border-slate-300 bg-slate-100 text-slate-700"
-                            }`}
-                          >
-                            {c.displayLabel}
-                          </span>
-                          <span className="flex-1 pt-0.5">{c.content}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Phản hồi ngay lập tức ở chế độ Ôn tập */}
-                  <AnimatePresence initial={false}>
-                    {q.feedback && (
-                      <motion.div
-                        key={`feedback-${q.id}`}
-                        initial={
-                          prefersReduced ? false : { opacity: 0, y: -6 }
-                        }
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.22, ease: "easeOut" }}
-                        className={`mt-4 rounded-xl border p-4 text-sm ${
-                          q.feedback.isCorrect
-                            ? "border-emerald-300 bg-emerald-50 text-emerald-950"
-                            : "border-red-300 bg-red-50 text-red-950"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 font-bold">
-                          {q.feedback.isCorrect ? (
-                            <>
-                              <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                              <span>Đúng</span>
-                            </>
-                          ) : (
-                            <>
-                              <XCircle className="h-5 w-5 text-red-600" />
-                              <span>
-                                Sai — Đáp án đúng là{" "}
-                                {q.feedback.correctDisplayLabel}
-                              </span>
-                            </>
-                          )}
-                        </div>
-                        {q.feedback.explanation && (
-                          <p className="mt-2 text-xs leading-relaxed">
-                            <strong>Giải thích:</strong> {q.feedback.explanation}
-                          </p>
-                        )}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                  {renderQuestionCard(q)}
                 </div>
               );
             })}
@@ -590,7 +886,6 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
             )}
           </div>
 
-          {/* Bảng câu hỏi bên phải */}
           <aside className="space-y-4">
             <div className="sticky top-20 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="text-sm font-bold text-slate-900">
@@ -604,45 +899,66 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
                 câu
               </div>
 
-              <div className="mt-4 grid grid-cols-5 gap-2">
-                {questions.map((q, idx) => {
-                  const answered = Boolean(q.selectedChoiceId);
-                  const active = isOneByOne && idx === currentIdx;
-                  const practiceCorrect = q.feedback?.isCorrect === true;
-                  const practiceWrong = q.feedback?.isCorrect === false;
-
-                  let btnClass =
-                    "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100";
-                  if (practiceCorrect) {
-                    btnClass =
-                      "border-emerald-500 bg-emerald-100 text-emerald-900 font-bold";
-                  } else if (practiceWrong) {
-                    btnClass =
-                      "border-red-500 bg-red-100 text-red-900 font-bold";
-                  } else if (answered) {
-                    btnClass =
-                      "border-blue-600 bg-blue-600 text-white font-bold";
-                  }
+              <div className="mt-4 space-y-3">
+                {SECTION_ORDER.map((secType) => {
+                  const secQs = questions
+                    .map((q, idx) => ({ q, idx }))
+                    .filter(({ q }) => q.questionType === secType);
+                  if (secQs.length === 0) return null;
+                  const meta = sectionMetaMap.get(secType);
 
                   return (
-                    <button
-                      key={q.id}
-                      type="button"
-                      onClick={() => {
-                        if (isOneByOne) {
-                          setCurrentIdx(idx);
-                        } else {
-                          document
-                            .getElementById(`exam-q-${q.displayNumber}`)
-                            ?.scrollIntoView({ behavior: "smooth", block: "center" });
-                        }
-                      }}
-                      className={`h-9 rounded-lg border text-xs transition ${btnClass} ${
-                        active ? "ring-2 ring-slate-900" : ""
-                      }`}
-                    >
-                      {q.displayNumber}
-                    </button>
+                    <div key={secType} className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
+                        <span>{meta?.title || SECTION_LABELS[secType]}</span>
+                        {meta && <span>{meta.points}đ</span>}
+                      </div>
+                      <div className="grid grid-cols-5 gap-1.5">
+                        {secQs.map(({ q, idx }) => {
+                          const answered = isQuestionAnswered(q);
+                          const active = isOneByOne && idx === currentIdx;
+                          const practiceCorrect = q.feedback?.isCorrect === true;
+                          const practiceWrong = q.feedback?.isCorrect === false;
+
+                          let btnClass =
+                            "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100";
+                          if (practiceCorrect) {
+                            btnClass =
+                              "border-emerald-500 bg-emerald-100 text-emerald-900 font-bold";
+                          } else if (practiceWrong) {
+                            btnClass =
+                              "border-red-500 bg-red-100 text-red-900 font-bold";
+                          } else if (answered) {
+                            btnClass =
+                              "border-blue-600 bg-blue-600 text-white font-bold";
+                          }
+
+                          return (
+                            <button
+                              key={q.id}
+                              type="button"
+                              onClick={() => {
+                                if (isOneByOne) {
+                                  setCurrentIdx(idx);
+                                } else {
+                                  document
+                                    .getElementById(`exam-q-${q.displayNumber}`)
+                                    ?.scrollIntoView({
+                                      behavior: "smooth",
+                                      block: "center",
+                                    });
+                                }
+                              }}
+                              className={`h-8 rounded-lg border text-xs transition ${btnClass} ${
+                                active ? "ring-2 ring-slate-900" : ""
+                              }`}
+                            >
+                              {q.displayNumber}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   );
                 })}
               </div>
@@ -661,7 +977,6 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
         </div>
       </main>
 
-      {/* Xác nhận nộp bài chỉ hiện khi học sinh bấm Nộp bài */}
       <AnimatePresence>
         {confirmOpen && (
           <motion.div
@@ -684,10 +999,14 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
                 Xác nhận nộp bài?
               </h2>
               <p className="mt-2 text-sm text-slate-600">
-                Bạn đã làm <strong>{answeredCount}/{questions.length}</strong> câu.
+                Bạn đã làm{" "}
+                <strong>
+                  {answeredCount}/{questions.length}
+                </strong>{" "}
+                câu.
                 {unansweredCount > 0 && (
                   <span className="block mt-1 font-semibold text-amber-700">
-                    Còn {unansweredCount} câu chưa chọn đáp án.
+                    Còn {unansweredCount} câu chưa hoàn thành.
                   </span>
                 )}
               </p>
@@ -705,12 +1024,14 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
                   onClick={() => {
                     setConfirmOpen(false);
                     autoSubmittedRef.current = true;
-                    submitExam(false);
+                    void submitExam(false);
                   }}
                   className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-2 text-sm font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
                 >
                   {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                  <span>{submitting ? "Đang chấm bài..." : "Xác nhận nộp"}</span>
+                  <span>
+                    {submitting ? "Đang chấm bài..." : "Xác nhận nộp"}
+                  </span>
                 </button>
               </div>
             </motion.div>

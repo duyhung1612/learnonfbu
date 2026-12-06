@@ -5,7 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, CheckCircle2, Save } from "lucide-react";
 import { ParsedQuestion } from "@/lib/parsers/types";
+import { ExamSectionConfig, sumSectionPoints } from "@/lib/exam-sections";
 import { QuestionListEditor } from "./QuestionListEditor";
+import {
+  SectionPointsEditor,
+  syncSectionsWithQuestions,
+} from "./SectionPointsEditor";
 import {
   AudienceClassOption,
   AudienceStudentOption,
@@ -32,6 +37,7 @@ interface EditExamProps {
     attemptCount: number;
   };
   initialQuestions: ParsedQuestion[];
+  initialSections: ExamSectionConfig[];
   classes: AudienceClassOption[];
   allStudents: AudienceStudentOption[];
   canEdit: boolean;
@@ -50,6 +56,7 @@ function isoToLocalInput(iso: string): string {
 export function TeacherExamEditClient({
   exam,
   initialQuestions,
+  initialSections,
   classes,
   allStudents,
   canEdit,
@@ -74,6 +81,7 @@ export function TeacherExamEditClient({
     exam.allowedStudentIds
   );
   const [questions, setQuestions] = useState<ParsedQuestion[]>(initialQuestions);
+  const [sections, setSections] = useState<ExamSectionConfig[]>(initialSections);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
@@ -93,6 +101,17 @@ export function TeacherExamEditClient({
         text: `Còn ${errorQuestions.length} câu bị lỗi. Vui lòng sửa trước khi lưu.`,
       });
       return;
+    }
+
+    if (canEditQuestions) {
+      const totalPts = sumSectionPoints(sections);
+      if (Math.abs(totalPts - 10) > 0.01) {
+        setMsg({
+          type: "err",
+          text: `Tổng điểm các phần phải bằng đúng 10 điểm (hiện tại: ${totalPts}đ).`,
+        });
+        return;
+      }
     }
 
     setSaving(true);
@@ -115,13 +134,29 @@ export function TeacherExamEditClient({
       };
 
       if (canEditQuestions) {
+        payload.sections = sections.map((s) => ({
+          type: s.type,
+          title: s.title,
+          instructions: s.instructions || null,
+          points: s.points,
+        }));
         payload.questions = questions.map((q) => ({
+          questionType: q.questionType,
           content: q.content.trim(),
           explanation: q.explanation.trim(),
-          correctOption: q.correctOption!,
+          correctOption: q.correctOption ?? null,
           choices: q.choices
             .filter((c) => c.content.trim().length > 0)
             .map((c) => ({ label: c.label, content: c.content.trim() })),
+          essaySubtype: q.essaySubtype ?? null,
+          essayPromptHint: q.essayPromptHint || null,
+          essaySampleAnswer: q.essaySampleAnswer || null,
+          essayAcceptableAnswers: q.essayAcceptableAnswers || [],
+          matchingPairs: q.matchingPairs || [],
+          audioFileName: q.audioFileName || null,
+          audioFileKey: q.audioFileKey || null,
+          audioFileSize: q.audioFileSize ?? null,
+          audioMimeType: q.audioMimeType || null,
         }));
       }
 
@@ -353,22 +388,38 @@ export function TeacherExamEditClient({
         </div>
       </div>
 
-      <section className="space-y-3">
+      <section className="space-y-4">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-bold text-slate-900">
+              Cấu trúc phần & phân bổ điểm
+            </h2>
+            {!canEditQuestions && exam.attemptCount > 0 && (
+              <span className="text-xs font-medium text-amber-700">
+                Bài đã có {exam.attemptCount} lượt làm nên khóa sửa thang điểm và câu hỏi.
+              </span>
+            )}
+          </div>
+          <SectionPointsEditor
+            questions={questions}
+            sections={sections}
+            onChange={setSections}
+            disabled={!canEditQuestions}
+          />
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-bold text-slate-900">
             Danh sách câu hỏi ({questions.length} câu)
           </h2>
-          {!canEditQuestions && exam.attemptCount > 0 && (
-            <span className="text-xs font-medium text-amber-700">
-              Bài đã có {exam.attemptCount} lượt làm nên khóa sửa câu hỏi để giữ
-              nguyên lịch sử điểm.
-            </span>
-          )}
         </div>
 
         <QuestionListEditor
           questions={questions}
-          onChange={setQuestions}
+          onChange={(nextQ) => {
+            setQuestions(nextQ);
+            setSections((curSec) => syncSectionsWithQuestions(nextQ, curSec));
+          }}
           disabled={!canEditQuestions}
         />
       </section>

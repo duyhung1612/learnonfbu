@@ -116,7 +116,8 @@ export default async function GuidePage() {
                 là PDF có chữ thật xuất từ Word/Docs, không phải ảnh scan.
               </p>
               <pre className="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-white p-4 font-mono text-xs leading-relaxed text-slate-800">
-{`Câu 1: What is the synonym of "happy"?
+{`[PHẦN TRẮC NGHIỆM]
+Câu 1: What is the synonym of "happy"?
 A. Sad
 B. Joyful
 C. Angry
@@ -124,11 +125,46 @@ D. Tired
 Đáp án đúng: B
 Giải thích: "Joyful" có nghĩa là vui vẻ, đồng nghĩa với "happy".
 
-Câu 2: She ____ to school every day.
-A. go   B. goes   C. going   D. gone
-Đáp án đúng: B
-Giải thích: Chủ ngữ "She" (ngôi thứ 3 số ít) dùng "goes".`}
+[PHẦN NGHE]
+Câu 2: What does the speaker plan to do tomorrow?
+A. Go swimming   B. Visit his aunt   C. Study English   D. Stay home
+Đáp án đúng: C
+Giải thích: (Upload file mp3/wav/m4a ở Bước 3 sau khi đọc file)
+
+[PHẦN TỰ LUẬN]
+a. English -> Vietnamese
+Câu 3: Learning English every day helps us communicate better.
+Đáp án mẫu: Việc học tiếng Anh mỗi ngày giúp chúng ta giao tiếp tốt hơn.
+Đáp án chấp nhận: Học tiếng Anh mỗi ngày giúp chúng ta giao tiếp tốt hơn | Học tiếng Anh hằng ngày giúp giao tiếp tốt hơn
+Giải thích: Cụm "every day" = mỗi ngày; "communicate better" = giao tiếp tốt hơn.
+
+b. Vietnamese -> English
+Câu 4: Cô ấy đã học tiếng Anh được năm năm rồi.
+Gợi ý: Viết lại hoàn chỉnh dùng thì hiện tại hoàn thành (learn / for).
+Đáp án mẫu: She has learned English for five years.
+Đáp án chấp nhận: She has learnt English for 5 years. | She has been learning English for five years.
+Giải thích: Thì hiện tại hoàn thành với "for + khoảng thời gian".
+
+[PHẦN MATCHING]
+Câu 5: Nối từ tiếng Anh ở cột trái với nghĩa tiếng Việt phù hợp:
+1. library - thư viện
+2. dictionary - từ điển
+3. schedule - thời khóa biểu
+4. assignment - bài tập được giao
+Giải thích: Ghi nhớ từ vựng chủ đề học tập.`}
               </pre>
+            </section>
+
+            <section className="rounded-xl border border-blue-200 bg-blue-50/70 p-5">
+              <h2 className="text-base font-bold text-slate-900">
+                Thang điểm mặc định 4 phần & Chỉnh điểm ở Bước 6
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-700">
+                Khi đề có đủ 4 phần, hệ thống mặc định phân bổ chuẩn{" "}
+                <strong>Trắc nghiệm 4 điểm · Tự luận 2 điểm · Nghe 2 điểm · Matching 2 điểm (Tổng = 10 điểm)</strong>.
+                Nếu đề chỉ có 1 phần, hệ thống mặc định thang 10 điểm cho phần đó. Tại{" "}
+                <strong>Bước 6 khi upload đề</strong> (hoặc khi sửa đề), giảng viên có thể tự nhập điểm từng phần miễn tổng điểm bằng <strong>10</strong>.
+              </p>
             </section>
 
             <section className="rounded-xl border border-slate-200 bg-slate-50 p-5">

@@ -4,6 +4,8 @@ import { guardApi } from "@/lib/auth/api-guard";
 import { canStudentAccessExam } from "@/lib/exam-access";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { shuffleArray } from "@/lib/grading";
+import { SECTION_ORDER } from "@/lib/exam-sections";
+import { MatchingPairItem } from "@/lib/parsers/types";
 import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 
 export async function POST(
@@ -87,15 +89,43 @@ export async function POST(
     );
   }
 
-  const questionIds = questions.map((q) => q.id);
-  const orderedQuestionIds = exam.shuffleQuestions
-    ? shuffleArray(questionIds)
-    : questionIds;
+  // Luôn tách riêng theo 4 phần (và tách 2 dạng EN_TO_VI / VI_TO_EN trong Tự luận); nếu bật xáo trộn thì chỉ xáo trộn trong từng phần
+  const orderedQuestionIds: string[] = [];
+  for (const secType of SECTION_ORDER) {
+    const inSec = questions.filter((q) => q.questionType === secType);
+    if (inSec.length === 0) continue;
+
+    if (secType === "ESSAY") {
+      const subOrder = ["EN_TO_VI", "VI_TO_EN", "SENTENCE_REWRITE"] as const;
+      for (const sub of subOrder) {
+        const subQs = inSec.filter(
+          (q) => (q.essaySubtype || "EN_TO_VI") === sub
+        );
+        const ids = subQs.map((q) => q.id);
+        orderedQuestionIds.push(
+          ...(exam.shuffleQuestions ? shuffleArray(ids) : ids)
+        );
+      }
+    } else {
+      const ids = inSec.map((q) => q.id);
+      orderedQuestionIds.push(
+        ...(exam.shuffleQuestions ? shuffleArray(ids) : ids)
+      );
+    }
+  }
 
   const choiceOrders: Record<string, string[]> = {};
   for (const q of questions) {
-    const cIds = q.choices.map((c) => c.id);
-    choiceOrders[q.id] = exam.shuffleChoices ? shuffleArray(cIds) : cIds;
+    if (q.questionType === "MATCHING") {
+      const pairs = Array.isArray(q.matchingPairs)
+        ? (q.matchingPairs as unknown as MatchingPairItem[])
+        : [];
+      const rightValues = pairs.map((p) => p.right);
+      choiceOrders[`match_${q.id}`] = shuffleArray(rightValues);
+    } else {
+      const cIds = q.choices.map((c) => c.id);
+      choiceOrders[q.id] = exam.shuffleChoices ? shuffleArray(cIds) : cIds;
+    }
   }
 
   const durationMs = exam.durationMinutes * 60 * 1000;

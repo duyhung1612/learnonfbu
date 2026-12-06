@@ -29,8 +29,13 @@ export default async function StudentExamDetailPage({
   }
 
   const exam = access.exam;
-  const [questionCount, rawAttempts] = await Promise.all([
+  const [questionCount, examSections, rawAttempts] = await Promise.all([
     prisma.question.count({ where: { examId: exam.id } }),
+    prisma.examSection.findMany({
+      where: { examId: exam.id },
+      orderBy: { orderIndex: "asc" },
+      select: { id: true, type: true, title: true, points: true },
+    }),
     prisma.attempt.findMany({
       where: { studentId: user.id, examId: exam.id },
       orderBy: { attemptNumber: "desc" },
@@ -101,7 +106,7 @@ export default async function StudentExamDetailPage({
                 <span>Số lượng câu</span>
               </div>
               <div className="mt-1 text-lg font-bold text-slate-900">
-                {questionCount} câu trắc nghiệm
+                {questionCount} câu hỏi
               </div>
             </div>
 
@@ -125,6 +130,19 @@ export default async function StudentExamDetailPage({
               </div>
             </div>
           </div>
+
+          {examSections.length > 1 && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {examSections.map((sec) => (
+                <span
+                  key={sec.id}
+                  className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700"
+                >
+                  {sec.title}: <strong>{sec.points}đ</strong>
+                </span>
+              ))}
+            </div>
+          )}
 
           <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50/60 p-3.5 text-xs text-blue-950">
             <strong>Chế độ bài:</strong>{" "}
@@ -159,8 +177,19 @@ export default async function StudentExamDetailPage({
                   <div>
                     <div className="font-semibold text-slate-900">
                       Lần {att.attemptNumber} ·{" "}
-                      <span className="text-blue-700">{att.score ?? 0}/10 điểm</span>{" "}
-                      ({att.correctCount ?? 0}/{att.totalQuestions} câu đúng)
+                      {att.essayGradingStatus &&
+                      att.essayGradingStatus !== "TEACHER_FINALIZED" ? (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                          Chờ giáo viên chấm &amp; chốt Tự luận
+                        </span>
+                      ) : (
+                        <>
+                          <span className="text-blue-700">
+                            {att.score ?? 0}/10 điểm
+                          </span>{" "}
+                          ({att.correctCount ?? 0}/{att.totalQuestions} câu đúng)
+                        </>
+                      )}
                     </div>
                     <div className="text-xs text-slate-500">
                       Thời gian làm: {formatDuration(att.durationSeconds)} · Nộp lúc:{" "}

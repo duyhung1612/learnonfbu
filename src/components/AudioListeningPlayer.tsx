@@ -1,0 +1,205 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { Headphones, Loader2, Lock, Pause, Play, Volume2 } from "lucide-react";
+
+const MAX_LISTENS = 2;
+
+function formatAudioClock(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return "0:00";
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+export function AudioListeningPlayer(props: {
+  attemptId: string;
+  audioKey: string;
+  audioUrl: string;
+  audioFileName: string | null;
+  playCount: number;
+  onPlayCountChange: (audioKey: string, nextCount: number) => void;
+}) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [inActiveListen, setInActiveListen] = useState(false);
+  const [requesting, setRequesting] = useState(false);
+  const [error, setError] = useState("");
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+
+  const remaining = Math.max(0, MAX_LISTENS - props.playCount);
+  const exhausted = remaining <= 0 && !inActiveListen;
+
+  async function handleTogglePlay() {
+    const el = audioRef.current;
+    if (!el || requesting || exhausted) return;
+    setError("");
+
+    // Đang phát -> tạm dừng (không tính thêm lượt)
+    if (isPlaying) {
+      el.pause();
+      setIsPlaying(false);
+      return;
+    }
+
+    // Đang tạm dừng trong CÙNG 1 lượt nghe -> phát tiếp (không tính thêm lượt)
+    if (inActiveListen) {
+      try {
+        await el.play();
+        setIsPlaying(true);
+      } catch {
+        setError("Trình duyệt không thể phát tiếp tệp âm thanh.");
+      }
+      return;
+    }
+
+    // Bắt đầu một lượt nghe mới -> kiểm tra & ghi nhận lên server (tối đa 2 lượt)
+    setRequesting(true);
+    try {
+      const res = await fetch(
+        `/api/student/attempts/${props.attemptId}/audio-play`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ audioKey: props.audioKey }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        if (typeof data?.playCount === "number") {
+          props.onPlayCountChange(props.audioKey, data.playCount);
+        }
+        setError(
+          data.error || "Đã hết lượt nghe cho file âm thanh này (tối đa 2 lượt)."
+        );
+        return;
+      }
+
+      props.onPlayCountChange(props.audioKey, data.playCount);
+      setInActiveListen(true);
+      el.currentTime = 0;
+      await el.play();
+      setIsPlaying(true);
+    } catch {
+      setError("Lỗi kết nối khi phát file nghe. Vui lòng thử lại.");
+    } finally {
+      setRequesting(false);
+    }
+  }
+
+  return (
+    <div className="mb-4 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5 space-y-2.5">
+      <audio
+        ref={audioRef}
+        src={props.audioUrl}
+        preload="metadata"
+        onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
+        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime || 0)}
+        onPause={() => setIsPlaying(false)}
+        onPlay={() => setIsPlaying(true)}
+        onEnded={() => {
+          setIsPlaying(false);
+          setInActiveListen(false);
+          setCurrentTime(0);
+        }}
+        onError={() => {
+          setIsPlaying(false);
+          setInActiveListen(false);
+          setError("Không thể tải tệp âm thanh.");
+        }}
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-xs font-bold text-indigo-950">
+          <Headphones className="h-4 w-4 text-indigo-700 shrink-0" />
+          <span className="truncate max-w-[260px] sm:max-w-sm">
+            {props.audioFileName || "Bài nghe Tiếng Anh"}
+          </span>
+        </div>
+
+        <span
+          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+            exhausted
+              ? "bg-red-100 text-red-800"
+              : inActiveListen && remaining === 0
+              ? "bg-amber-100 text-amber-800"
+              : remaining === 1
+              ? "bg-amber-100 text-amber-800"
+              : "bg-indigo-100 text-indigo-800"
+          }`}
+        >
+          {exhausted ? (
+            <>
+              <Lock className="h-3 w-3" />
+              Đã hết lượt nghe
+            </>
+          ) : inActiveListen && remaining === 0 ? (
+            <>
+              <Volume2 className="h-3 w-3" />
+              Đang phát lượt cuối (2/2)
+            </>
+          ) : (
+            <>Còn {remaining} / {MAX_LISTENS} lượt nghe</>
+          )}
+        </span>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          disabled={requesting || exhausted}
+          onClick={() => void handleTogglePlay()}
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white shadow-xs transition active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-55 ${
+            exhausted
+              ? "bg-slate-400"
+              : isPlaying
+              ? "bg-amber-600 hover:bg-amber-700"
+              : "bg-indigo-700 hover:bg-indigo-800"
+          }`}
+        >
+          {requesting ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : exhausted ? (
+            <Lock className="h-3.5 w-3.5" />
+          ) : isPlaying ? (
+            <Pause className="h-3.5 w-3.5" />
+          ) : (
+            <Play className="h-3.5 w-3.5" />
+          )}
+          <span>
+            {exhausted
+              ? "Đã hết lượt nghe"
+              : isPlaying
+              ? "Tạm dừng"
+              : inActiveListen
+              ? "Phát tiếp"
+              : "Phát nghe"}
+          </span>
+        </button>
+
+        <div className="flex-1 space-y-1">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-indigo-200/80">
+            <div
+              className="h-full rounded-full bg-indigo-700 transition-all duration-150"
+              style={{
+                width:
+                  duration > 0
+                    ? `${Math.min(100, Math.round((currentTime / duration) * 100))}%`
+                    : "0%",
+              }}
+            />
+          </div>
+          <div className="flex justify-between font-mono text-[11px] text-indigo-800">
+            <span>{formatAudioClock(currentTime)}</span>
+            <span>{duration > 0 ? formatAudioClock(duration) : "--:--"}</span>
+          </div>
+        </div>
+      </div>
+
+      {error && (
+        <p className="text-xs font-semibold text-red-700">{error}</p>
+      )}
+    </div>
+  );
+}

@@ -4,6 +4,12 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageExam } from "@/lib/exam-access";
+import {
+  buildQuestionCreateData,
+  questionInputSchema,
+  resolveValidatedSections,
+  sectionInputSchema,
+} from "@/lib/exam-payload";
 
 const updateExamSchema = z.object({
   title: z.string().trim().min(2).optional(),
@@ -20,24 +26,8 @@ const updateExamSchema = z.object({
   status: z.nativeEnum(ExamStatus).optional(),
   allowedClassIds: z.array(z.string()).optional(),
   allowedStudentIds: z.array(z.string()).optional(),
-  questions: z
-    .array(
-      z.object({
-        content: z.string().trim().min(1),
-        explanation: z.string().optional().default(""),
-        correctOption: z.enum(["A", "B", "C", "D"]),
-        choices: z
-          .array(
-            z.object({
-              label: z.enum(["A", "B", "C", "D"]),
-              content: z.string().trim().min(1),
-            })
-          )
-          .min(2)
-          .max(4),
-      })
-    )
-    .optional(),
+  sections: z.array(sectionInputSchema).optional(),
+  questions: z.array(questionInputSchema).min(1).optional(),
 });
 
 export async function GET(
@@ -67,8 +57,11 @@ export async function GET(
         include: { class: { select: { id: true, code: true, name: true } } },
       },
       allowedStudents: {
-        include: { student: { select: { id: true, fullName: true, username: true } } },
+        include: {
+          student: { select: { id: true, fullName: true, username: true } },
+        },
       },
+      sections: { orderBy: { orderIndex: "asc" } },
       questions: {
         orderBy: { orderIndex: "asc" },
         include: {
@@ -113,7 +106,10 @@ export async function PATCH(
   const parsed = updateExamSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Dữ liệu cập nhật không hợp lệ." },
+      {
+        error:
+          parsed.error.issues[0]?.message || "Dữ liệu cập nhật không hợp lệ.",
+      },
       { status: 400 }
     );
   }
@@ -124,6 +120,11 @@ export async function PATCH(
     include: {
       allowedClasses: true,
       allowedStudents: true,
+      sections: { orderBy: { orderIndex: "asc" } },
+      questions: {
+        orderBy: { orderIndex: "asc" },
+        include: { choices: true },
+      },
       _count: { select: { attempts: true } },
     },
   });
@@ -134,18 +135,20 @@ export async function PATCH(
     );
   }
 
-  if (d.questions && existing._count.attempts > 0) {
+  if ((d.questions || d.sections) && existing._count.attempts > 0) {
     return NextResponse.json(
       {
         error:
-          "Bài kiểm tra đã có học sinh làm bài, không thể thay thế toàn bộ danh sách câu hỏi để tránh sai lệch kết quả cũ. Bạn vẫn có thể sửa cài đặt hoặc nhân bản bài mới.",
+          "Bài kiểm tra đã có học sinh làm bài, không thể thay đổi danh sách câu hỏi hoặc thang điểm phần để tránh sai lệch kết quả cũ. Bạn vẫn có thể sửa cài đặt hoặc nhân bản bài mới.",
       },
       { status: 400 }
     );
   }
 
-  const nextClasses = d.allowedClassIds ?? existing.allowedClasses.map((c) => c.classId);
-  const nextStudents = d.allowedStudentIds ?? existing.allowedStudents.map((s) => s.studentId);
+  const nextClasses =
+    d.allowedClassIds ?? existing.allowedClasses.map((c) => c.classId);
+  const nextStudents =
+    d.allowedStudentIds ?? existing.allowedStudents.map((s) => s.studentId);
   const nextStatus = d.status ?? existing.status;
 
   if (
@@ -157,6 +160,56 @@ export async function PATCH(
       { error: "Bài kiểm tra xuất bản cần giao cho ít nhất 1 lớp hoặc học sinh." },
       { status: 400 }
     );
+  }
+
+  let validatedSectionsResult: ReturnType<typeof resolveValidatedSections> | null =
+    null;
+
+  if (d.questions || d.sections) {
+    const questionsForSectionCheck =
+      d.questions ||
+      existing.questions.map((q) => ({
+        questionType: q.questionType,
+        content: q.content,
+        explanation: q.explanation || "",
+        choices: q.choices.map((c) => ({
+          label: c.label as "A" | "B" | "C" | "D",
+          content: c.content,
+        })),
+        correctOption: (q.correctOptionLabel as "A" | "B" | "C" | "D" | null) ?? null,
+        essaySubtype: q.essaySubtype,
+        essayPromptHint: q.essayPromptHint,
+        essaySampleAnswer: q.essaySampleAnswer,
+        essayAcceptableAnswers: Array.isArray(q.essayAcceptableAnswers)
+          ? (q.essayAcceptableAnswers as string[])
+          : [],
+        matchingPairs: Array.isArray(q.matchingPairs)
+          ? (q.matchingPairs as Array<{ id: string; left: string; right: string }>)
+          : [],
+        audioFileName: q.audioFileName,
+        audioFileKey: q.audioFileKey,
+        audioFileSize: q.audioFileSize,
+        audioMimeType: q.audioMimeType,
+      }));
+
+    validatedSectionsResult = resolveValidatedSections({
+      questions: questionsForSectionCheck,
+      sectionsInput:
+        d.sections ||
+        existing.sections.map((s) => ({
+          type: s.type,
+          title: s.title,
+          instructions: s.instructions,
+          points: s.points,
+        })),
+    });
+
+    if (!validatedSectionsResult.ok) {
+      return NextResponse.json(
+        { error: validatedSectionsResult.error },
+        { status: 400 }
+      );
+    }
   }
 
   const updated = await prisma.$transaction(async (tx) => {
@@ -184,27 +237,68 @@ export async function PATCH(
       }
     }
 
+    const sectionIdByType = new Map<string, string>();
+    if (validatedSectionsResult && validatedSectionsResult.ok) {
+      await tx.examSection.deleteMany({ where: { examId: id } });
+      for (const sec of validatedSectionsResult.sections) {
+        const createdSec = await tx.examSection.create({
+          data: {
+            examId: id,
+            type: sec.type,
+            title: sec.title,
+            instructions: sec.instructions,
+            orderIndex: sec.orderIndex,
+            points: sec.points,
+          },
+        });
+        sectionIdByType.set(sec.type, createdSec.id);
+      }
+    } else {
+      for (const sec of existing.sections) {
+        sectionIdByType.set(sec.type, sec.id);
+      }
+    }
+
     if (d.questions) {
       await tx.question.deleteMany({ where: { examId: id } });
       for (let i = 0; i < d.questions.length; i++) {
         const q = d.questions[i];
-        await tx.question.create({
-          data: {
+        const sectionId = sectionIdByType.get(q.questionType)!;
+        const createdQuestion = await tx.question.create({
+          data: buildQuestionCreateData({
             examId: id,
             orderIndex: i + 1,
-            content: q.content,
-            explanation: q.explanation?.trim() || null,
-            correctOptionLabel: q.correctOption,
-            choices: {
-              create: q.choices.map((c, cIdx) => ({
-                label: c.label,
-                content: c.content,
-                isCorrect: c.label === q.correctOption,
-                orderIndex: cIdx,
-              })),
-            },
-          },
+            sectionId,
+            q,
+          }),
         });
+
+        if (
+          (q.questionType === "MULTIPLE_CHOICE" ||
+            q.questionType === "LISTENING") &&
+          q.choices.length > 0
+        ) {
+          await tx.choice.createMany({
+            data: q.choices.map((c, cIdx) => ({
+              questionId: createdQuestion.id,
+              label: c.label,
+              content: c.content.trim(),
+              isCorrect: c.label === q.correctOption,
+              orderIndex: cIdx,
+            })),
+          });
+        }
+      }
+    } else if (d.sections && validatedSectionsResult?.ok) {
+      // Nếu chỉ chỉnh điểm các phần mà không thay đổi danh sách câu hỏi, gắn lại sectionId mới
+      for (const q of existing.questions) {
+        const nextSectionId = sectionIdByType.get(q.questionType);
+        if (nextSectionId && nextSectionId !== q.sectionId) {
+          await tx.question.update({
+            where: { id: q.id },
+            data: { sectionId: nextSectionId },
+          });
+        }
       }
     }
 
@@ -214,14 +308,24 @@ export async function PATCH(
         ...(d.title !== undefined ? { title: d.title } : {}),
         ...(d.subject !== undefined ? { subject: d.subject } : {}),
         ...(d.description !== undefined ? { description: d.description } : {}),
-        ...(d.durationMinutes !== undefined ? { durationMinutes: d.durationMinutes } : {}),
+        ...(d.durationMinutes !== undefined
+          ? { durationMinutes: d.durationMinutes }
+          : {}),
         ...(d.maxAttempts !== undefined ? { maxAttempts: d.maxAttempts } : {}),
         ...(d.displayMode !== undefined ? { displayMode: d.displayMode } : {}),
         ...(d.revealMode !== undefined ? { revealMode: d.revealMode } : {}),
-        ...(d.shuffleQuestions !== undefined ? { shuffleQuestions: d.shuffleQuestions } : {}),
-        ...(d.shuffleChoices !== undefined ? { shuffleChoices: d.shuffleChoices } : {}),
-        ...(d.openAt !== undefined ? { openAt: d.openAt ? new Date(d.openAt) : null } : {}),
-        ...(d.closeAt !== undefined ? { closeAt: d.closeAt ? new Date(d.closeAt) : null } : {}),
+        ...(d.shuffleQuestions !== undefined
+          ? { shuffleQuestions: d.shuffleQuestions }
+          : {}),
+        ...(d.shuffleChoices !== undefined
+          ? { shuffleChoices: d.shuffleChoices }
+          : {}),
+        ...(d.openAt !== undefined
+          ? { openAt: d.openAt ? new Date(d.openAt) : null }
+          : {}),
+        ...(d.closeAt !== undefined
+          ? { closeAt: d.closeAt ? new Date(d.closeAt) : null }
+          : {}),
         ...(d.status !== undefined ? { status: d.status } : {}),
       },
     });

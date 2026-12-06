@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
@@ -6,7 +7,9 @@ import { finalizeAttempt } from "@/lib/attempt-service";
 
 const saveAnswerSchema = z.object({
   questionId: z.string().min(1),
-  choiceId: z.string().min(1),
+  choiceId: z.string().optional(),
+  textAnswer: z.string().optional(),
+  matchingAnswers: z.record(z.string(), z.string()).optional(),
   timeSpentSeconds: z.number().int().min(0).max(86400).optional(),
 });
 
@@ -76,14 +79,6 @@ export async function PATCH(
     );
   }
 
-  const chosen = question.choices.find((c) => c.id === parsed.data.choiceId);
-  if (!chosen) {
-    return NextResponse.json(
-      { error: "Lựa chọn không hợp lệ." },
-      { status: 400 }
-    );
-  }
-
   const existing = await prisma.attemptAnswer.findUnique({
     where: {
       attemptId_questionId: {
@@ -92,6 +87,77 @@ export async function PATCH(
       },
     },
   });
+
+  const resolvedTimeSpentSeconds =
+    parsed.data.timeSpentSeconds !== undefined
+      ? Math.max(existing?.timeSpentSeconds ?? 0, parsed.data.timeSpentSeconds)
+      : existing?.timeSpentSeconds ?? 0;
+
+  if (question.questionType === "ESSAY") {
+    const textVal = parsed.data.textAnswer ?? "";
+    await prisma.attemptAnswer.upsert({
+      where: {
+        attemptId_questionId: {
+          attemptId: attempt.id,
+          questionId: question.id,
+        },
+      },
+      update: {
+        textAnswer: textVal,
+        timeSpentSeconds: resolvedTimeSpentSeconds,
+        answeredAt: now,
+      },
+      create: {
+        attemptId: attempt.id,
+        questionId: question.id,
+        textAnswer: textVal,
+        timeSpentSeconds: resolvedTimeSpentSeconds,
+        answeredAt: now,
+      },
+    });
+    return NextResponse.json({ saved: true, feedback: null });
+  }
+
+  if (question.questionType === "MATCHING") {
+    const matchingMap = parsed.data.matchingAnswers || {};
+    await prisma.attemptAnswer.upsert({
+      where: {
+        attemptId_questionId: {
+          attemptId: attempt.id,
+          questionId: question.id,
+        },
+      },
+      update: {
+        matchingAnswers: matchingMap as Prisma.InputJsonValue,
+        timeSpentSeconds: resolvedTimeSpentSeconds,
+        answeredAt: now,
+      },
+      create: {
+        attemptId: attempt.id,
+        questionId: question.id,
+        matchingAnswers: matchingMap as Prisma.InputJsonValue,
+        timeSpentSeconds: resolvedTimeSpentSeconds,
+        answeredAt: now,
+      },
+    });
+    return NextResponse.json({ saved: true, feedback: null });
+  }
+
+  // MULTIPLE_CHOICE hoặc LISTENING
+  if (!parsed.data.choiceId) {
+    return NextResponse.json(
+      { error: "Thiếu lựa chọn đáp án." },
+      { status: 400 }
+    );
+  }
+
+  const chosen = question.choices.find((c) => c.id === parsed.data.choiceId);
+  if (!chosen) {
+    return NextResponse.json(
+      { error: "Lựa chọn không hợp lệ." },
+      { status: 400 }
+    );
+  }
 
   if (
     attempt.exam.revealMode === "PRACTICE_IMMEDIATE" &&
@@ -105,11 +171,6 @@ export async function PATCH(
       { status: 400 }
     );
   }
-
-  const resolvedTimeSpentSeconds =
-    parsed.data.timeSpentSeconds !== undefined
-      ? Math.max(existing?.timeSpentSeconds ?? 0, parsed.data.timeSpentSeconds)
-      : existing?.timeSpentSeconds ?? 0;
 
   await prisma.attemptAnswer.upsert({
     where: {
@@ -161,7 +222,9 @@ export async function PATCH(
         isCorrect: chosen.isCorrect,
         correctChoiceId: orderedChoices.find((c) => c.isCorrect)?.id ?? null,
         correctDisplayLabel:
-          correctIdx >= 0 ? displayLabels[correctIdx] : question.correctOptionLabel,
+          correctIdx >= 0
+            ? displayLabels[correctIdx]
+            : question.correctOptionLabel || "",
         explanation: question.explanation || "",
       },
     });

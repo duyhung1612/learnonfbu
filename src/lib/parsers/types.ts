@@ -1,21 +1,41 @@
 export const MAX_FILE_SIZE_BYTES = 4 * 1024 * 1024; // 4 MB
+export const MAX_AUDIO_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB
 export const MAX_QUESTIONS_PER_FILE = 200;
 
 export type ChoiceLabel = "A" | "B" | "C" | "D";
 
 export const CHOICE_LABELS: ChoiceLabel[] = ["A", "B", "C", "D"];
 
+export type QuestionKind = "MULTIPLE_CHOICE" | "ESSAY" | "LISTENING" | "MATCHING";
+export type EssaySubtypeKind = "EN_TO_VI" | "VI_TO_EN" | "SENTENCE_REWRITE";
+
 export interface ParsedChoice {
   label: ChoiceLabel;
   content: string;
 }
 
+export interface MatchingPairItem {
+  id: string;
+  left: string;
+  right: string;
+}
+
 export interface ParsedQuestion {
   index: number; // Số thứ tự 1-based hiển thị cho giáo viên
   sourceLabel?: string; // Ví dụ "Câu 3" hoặc "Slide 4" hoặc "Dòng 5"
+  questionType: QuestionKind;
   content: string;
   choices: ParsedChoice[];
   correctOption: ChoiceLabel | null;
+  essaySubtype?: EssaySubtypeKind | null;
+  essayPromptHint?: string;
+  essaySampleAnswer?: string;
+  essayAcceptableAnswers?: string[];
+  matchingPairs?: MatchingPairItem[];
+  audioFileName?: string | null;
+  audioFileKey?: string | null;
+  audioFileSize?: number | null;
+  audioMimeType?: string | null;
   explanation: string;
   errors: string[];
 }
@@ -28,42 +48,72 @@ export interface ParseResult {
   warnings: string[];
 }
 
-export function validateParsedQuestion(q: Omit<ParsedQuestion, "errors">): ParsedQuestion {
+export function validateParsedQuestion(
+  q: Omit<ParsedQuestion, "errors" | "questionType"> & {
+    questionType?: QuestionKind;
+  }
+): ParsedQuestion {
+  const questionType: QuestionKind = q.questionType || "MULTIPLE_CHOICE";
   const errors: string[] = [];
   const prefix = q.sourceLabel ? `${q.sourceLabel}: ` : `Câu ${q.index}: `;
 
   if (!q.content.trim()) {
-    errors.push(`${prefix}Thiếu nội dung câu hỏi.`);
+    errors.push(`${prefix}Thiếu nội dung câu hỏi / đề bài.`);
   }
 
-  const validChoices = q.choices.filter((c) => c.content.trim().length > 0);
-  if (validChoices.length < 2) {
-    errors.push(
-      `${prefix}Cần ít nhất 2 lựa chọn hợp lệ (hiện chỉ đọc được ${validChoices.length} lựa chọn).`
-    );
-  }
-
-  const labelSet = new Set<string>();
-  for (const choice of q.choices) {
-    if (labelSet.has(choice.label)) {
-      errors.push(`${prefix}Lựa chọn ${choice.label} bị trùng lặp.`);
+  if (questionType === "ESSAY") {
+    if (!q.essaySubtype) {
+      errors.push(
+        `${prefix}Chưa chọn dạng Tự luận (English → Vietnamese, Vietnamese → English hoặc Viết lại câu).`
+      );
     }
-    labelSet.add(choice.label);
-    if (!choice.content.trim()) {
-      errors.push(`${prefix}Nội dung lựa chọn ${choice.label} đang bị trống.`);
+    if (!q.essaySampleAnswer?.trim()) {
+      errors.push(`${prefix}Thiếu đáp án mẫu để web đối chiếu tự động.`);
     }
-  }
-
-  if (!q.correctOption) {
-    errors.push(`${prefix}Thiếu dòng "Đáp án đúng: A/B/C/D".`);
-  } else if (!validChoices.some((c) => c.label === q.correctOption)) {
-    errors.push(
-      `${prefix}Đáp án đúng là ${q.correctOption} nhưng không tìm thấy lựa chọn ${q.correctOption}.`
+  } else if (questionType === "MATCHING") {
+    const pairs = (q.matchingPairs || []).filter(
+      (p) => p.left.trim().length > 0 || p.right.trim().length > 0
     );
+    if (pairs.length < 2) {
+      errors.push(`${prefix}Câu Matching cần ít nhất 2 cặp nối trái – phải.`);
+    }
+    pairs.forEach((pair, pIdx) => {
+      if (!pair.left.trim() || !pair.right.trim()) {
+        errors.push(`${prefix}Cặp nối #${pIdx + 1} đang bị thiếu vế trái hoặc vế phải.`);
+      }
+    });
+  } else {
+    // MULTIPLE_CHOICE & LISTENING đều dùng lựa chọn A/B/C/D
+    const validChoices = q.choices.filter((c) => c.content.trim().length > 0);
+    if (validChoices.length < 2) {
+      errors.push(
+        `${prefix}Cần ít nhất 2 lựa chọn hợp lệ (hiện chỉ đọc được ${validChoices.length} lựa chọn).`
+      );
+    }
+
+    const labelSet = new Set<string>();
+    for (const choice of q.choices) {
+      if (labelSet.has(choice.label)) {
+        errors.push(`${prefix}Lựa chọn ${choice.label} bị trùng lặp.`);
+      }
+      labelSet.add(choice.label);
+      if (!choice.content.trim()) {
+        errors.push(`${prefix}Nội dung lựa chọn ${choice.label} đang bị trống.`);
+      }
+    }
+
+    if (!q.correctOption) {
+      errors.push(`${prefix}Thiếu dòng "Đáp án đúng: A/B/C/D".`);
+    } else if (!validChoices.some((c) => c.label === q.correctOption)) {
+      errors.push(
+        `${prefix}Đáp án đúng là ${q.correctOption} nhưng không tìm thấy lựa chọn ${q.correctOption}.`
+      );
+    }
   }
 
   return {
     ...q,
+    questionType,
     errors,
   };
 }

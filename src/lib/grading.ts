@@ -1,4 +1,11 @@
-import { AttemptStatus, RevealMode } from "@prisma/client";
+import {
+  AttemptStatus,
+  EssayGradingStatus,
+  ExamSectionType,
+  RevealMode,
+} from "@prisma/client";
+import { MatchingPairItem } from "./parsers/types";
+import { SECTION_LABELS, SECTION_ORDER } from "./exam-sections";
 
 export function shuffleArray<T>(items: T[]): T[] {
   const arr = [...items];
@@ -18,18 +25,241 @@ export function formatDuration(seconds: number | null | undefined): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
-export function calculateScore10(correctCount: number, totalQuestions: number): number {
+export function calculateScore10(
+  correctCount: number,
+  totalQuestions: number
+): number {
   if (totalQuestions <= 0) return 0;
   return Math.round((correctCount / totalQuestions) * 10 * 100) / 100;
+}
+
+export function roundScore2(val: number): number {
+  return Math.round(val * 100) / 100;
+}
+
+/**
+ * Chuẩn hóa câu trả lời Tự luận trước khi so khớp tự động:
+ * bỏ khoảng trắng thừa ở đầu/cuối & giữa các từ, không phân biệt hoa/thường.
+ */
+export function normalizeEssayText(raw: string | null | undefined): string {
+  if (!raw) return "";
+  return raw
+    .trim()
+    .replace(/\u00a0/g, " ")
+    .replace(/\s+/g, " ")
+    .toLocaleLowerCase("vi-VN");
+}
+
+export function isEssayAutoMatch(
+  studentAnswer: string | null | undefined,
+  sampleAnswer: string | null | undefined,
+  acceptableAnswers: unknown
+): boolean {
+  const normStudent = normalizeEssayText(studentAnswer);
+  if (!normStudent) return false;
+
+  const candidates: string[] = [];
+  if (sampleAnswer) candidates.push(sampleAnswer);
+  if (Array.isArray(acceptableAnswers)) {
+    for (const item of acceptableAnswers) {
+      if (typeof item === "string" && item.trim()) {
+        candidates.push(item);
+      }
+    }
+  }
+
+  return candidates.some((c) => normalizeEssayText(c) === normStudent);
+}
+
+export function computeMatchingRatio(
+  studentMatchingRaw: unknown,
+  correctPairsRaw: unknown
+): { ratio: number; matchedPairs: number; totalPairs: number } {
+  const pairs = Array.isArray(correctPairsRaw)
+    ? (correctPairsRaw as MatchingPairItem[])
+    : [];
+  if (pairs.length === 0) {
+    return { ratio: 0, matchedPairs: 0, totalPairs: 0 };
+  }
+
+  const studentMap =
+    studentMatchingRaw && typeof studentMatchingRaw === "object"
+      ? (studentMatchingRaw as Record<string, string>)
+      : {};
+
+  let matched = 0;
+  for (const p of pairs) {
+    const picked = (studentMap[p.id] || "").trim().toLowerCase();
+    const expected = (p.right || "").trim().toLowerCase();
+    if (picked && expected && picked === expected) {
+      matched++;
+    }
+  }
+
+  return {
+    ratio: matched / pairs.length,
+    matchedPairs: matched,
+    totalPairs: pairs.length,
+  };
+}
+
+export interface SectionScoreBreakdownItem {
+  type: ExamSectionType;
+  title: string;
+  maxPoints: number;
+  earnedPoints: number;
+  correctCount: number;
+  totalQuestions: number;
+}
+
+export function computeAttemptBreakdown(params: {
+  sections: Array<{
+    id?: string;
+    type: ExamSectionType;
+    title: string;
+    orderIndex: number;
+    points: number;
+  }>;
+  questions: Array<{
+    id: string;
+    sectionId?: string | null;
+    questionType: ExamSectionType;
+    matchingPairs?: unknown;
+  }>;
+  answers: Array<{
+    questionId: string;
+    isCorrect: boolean | null;
+    autoScoreRatio: number | null;
+    manualScoreRatio: number | null;
+    essayStatus: EssayGradingStatus | null;
+    matchingAnswers: unknown;
+  }>;
+}): {
+  sectionBreakdown: SectionScoreBreakdownItem[];
+  totalScore: number;
+  correctCount: number;
+  totalQuestions: number;
+  hasEssay: boolean;
+  essayGradingStatus: EssayGradingStatus | null;
+} {
+  const answerByQ = new Map(params.answers.map((a) => [a.questionId, a]));
+
+  const presentTypes = SECTION_ORDER.filter((t) =>
+    params.questions.some((q) => q.questionType === t)
+  );
+
+  const effectiveSections =
+    params.sections.length > 0
+      ? [...params.sections].sort((a, b) => a.orderIndex - b.orderIndex)
+      : presentTypes.map((type, idx) => ({
+          id: undefined,
+          type,
+          title: SECTION_LABELS[type],
+          orderIndex: idx + 1,
+          points: presentTypes.length === 1 ? 10 : 10 / presentTypes.length,
+        }));
+
+  let totalScore = 0;
+  let totalCorrectCount = 0;
+  let hasEssay = false;
+  let allEssayFinalized = true;
+  let anyEssayNeedsReview = false;
+
+  const sectionBreakdown: SectionScoreBreakdownItem[] = [];
+
+  for (const sec of effectiveSections) {
+    const secQuestions = params.questions.filter((q) =>
+      sec.id ? q.sectionId === sec.id || q.questionType === sec.type : q.questionType === sec.type
+    );
+    if (secQuestions.length === 0) continue;
+
+    let ratioSum = 0;
+    let secCorrect = 0;
+
+    for (const q of secQuestions) {
+      const ans = answerByQ.get(q.id);
+      if (q.questionType === "ESSAY") {
+        hasEssay = true;
+        if (ans?.essayStatus !== "TEACHER_FINALIZED") {
+          allEssayFinalized = false;
+        }
+        if (!ans || ans.essayStatus === "NEEDS_TEACHER_REVIEW" || !ans.essayStatus) {
+          anyEssayNeedsReview = true;
+        }
+        const ratio =
+          ans?.manualScoreRatio !== null && ans?.manualScoreRatio !== undefined
+            ? ans.manualScoreRatio
+            : ans?.autoScoreRatio ?? 0;
+        const clamped = Math.max(0, Math.min(1, ratio));
+        ratioSum += clamped;
+        if (clamped >= 0.999) {
+          secCorrect++;
+        }
+      } else if (q.questionType === "MATCHING") {
+        const matchRes = computeMatchingRatio(
+          ans?.matchingAnswers,
+          q.matchingPairs
+        );
+        ratioSum += matchRes.ratio;
+        if (matchRes.totalPairs > 0 && matchRes.matchedPairs === matchRes.totalPairs) {
+          secCorrect++;
+        }
+      } else {
+        if (ans?.isCorrect) {
+          ratioSum += 1;
+          secCorrect++;
+        }
+      }
+    }
+
+    const earnedPoints = roundScore2(
+      (ratioSum / secQuestions.length) * sec.points
+    );
+    totalScore = roundScore2(totalScore + earnedPoints);
+    totalCorrectCount += secCorrect;
+
+    sectionBreakdown.push({
+      type: sec.type,
+      title: sec.title,
+      maxPoints: roundScore2(sec.points),
+      earnedPoints,
+      correctCount: secCorrect,
+      totalQuestions: secQuestions.length,
+    });
+  }
+
+  const essayGradingStatus: EssayGradingStatus | null = !hasEssay
+    ? null
+    : allEssayFinalized
+    ? "TEACHER_FINALIZED"
+    : anyEssayNeedsReview
+    ? "NEEDS_TEACHER_REVIEW"
+    : "AUTO_GRADED";
+
+  return {
+    sectionBreakdown,
+    totalScore: Math.min(10, Math.max(0, roundScore2(totalScore))),
+    correctCount: totalCorrectCount,
+    totalQuestions: params.questions.length,
+    hasEssay,
+    essayGradingStatus,
+  };
 }
 
 export function canRevealFullResult(params: {
   revealMode: RevealMode;
   attemptStatus: AttemptStatus;
   examCloseAt: Date | null;
+  essayGradingStatus?: EssayGradingStatus | null;
   now?: Date;
 }): boolean {
   if (params.attemptStatus === "IN_PROGRESS") {
+    return false;
+  }
+  if (
+    params.essayGradingStatus &&
+    params.essayGradingStatus !== "TEACHER_FINALIZED"
+  ) {
     return false;
   }
   if (params.revealMode === "EXAM_AFTER_CLOSE" && params.examCloseAt) {

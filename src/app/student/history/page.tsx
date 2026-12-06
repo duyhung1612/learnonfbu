@@ -29,21 +29,27 @@ export default async function StudentHistoryPage() {
     })
   );
 
-  const formatted = attempts.map((a) => ({
-    id: a.id,
-    examTitle: a.exam.title,
-    examSubject: a.exam.subject,
-    attemptNumber: a.attemptNumber,
-    startedAt: a.startedAt.toISOString(),
-    durationFormatted:
-      a.durationSeconds !== null
-        ? formatDuration(a.durationSeconds)
-        : "Đang làm",
-    correctCount: a.correctCount,
-    totalQuestions: a.totalQuestions,
-    score: a.score,
-    status: a.status,
-  }));
+  const formatted = attempts.map((a) => {
+    const waitingEssay =
+      Boolean(a.essayGradingStatus) &&
+      a.essayGradingStatus !== "TEACHER_FINALIZED";
+    return {
+      id: a.id,
+      examTitle: a.exam.title,
+      examSubject: a.exam.subject,
+      attemptNumber: a.attemptNumber,
+      startedAt: a.startedAt.toISOString(),
+      durationFormatted:
+        a.durationSeconds !== null
+          ? formatDuration(a.durationSeconds)
+          : "Đang làm",
+      correctCount: waitingEssay ? null : a.correctCount,
+      totalQuestions: a.totalQuestions,
+      score: waitingEssay ? null : a.score,
+      waitingEssayReview: waitingEssay,
+      status: a.status,
+    };
+  });
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">

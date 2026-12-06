@@ -30,16 +30,25 @@ import {
   Trash2,
 } from "lucide-react";
 import { ParsedQuestion } from "@/lib/parsers/types";
+import {
+  ExamSectionConfig,
+  rebalanceSectionsTo10,
+  sumSectionPoints,
+} from "@/lib/exam-sections";
 import { CountUpNumber, UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 import { QuestionListEditor } from "./QuestionListEditor";
+import {
+  SectionPointsEditor,
+  syncSectionsWithQuestions,
+} from "./SectionPointsEditor";
 import {
   AudienceClassOption,
   AudienceStudentOption,
   ExamAudiencePicker,
 } from "./ExamAudiencePicker";
 
-type WizardStep = 1 | 3 | 4 | 5;
+type WizardStep = 1 | 3 | 4 | 6 | 5;
 
 const SAMPLE_TEMPLATES = [
   {
@@ -191,6 +200,7 @@ export function TeacherUploadWizard({
   const step1Ctrl = useAnimationControls();
   const step3Ctrl = useAnimationControls();
   const step4Ctrl = useAnimationControls();
+  const step6Ctrl = useAnimationControls();
   const step5Ctrl = useAnimationControls();
 
   const [fileMeta, setFileMeta] = useState<{
@@ -201,6 +211,8 @@ export function TeacherUploadWizard({
   } | null>(null);
 
   const [questions, setQuestions] = useState<ParsedQuestion[]>([]);
+  const [sections, setSections] = useState<ExamSectionConfig[]>([]);
+  const [step4Confirmed, setStep4Confirmed] = useState(false);
 
   const [title, setTitle] = useState("");
   const [subject, setSubject] = useState("Tiếng Anh");
@@ -239,7 +251,8 @@ export function TeacherUploadWizard({
     step3Confirmed &&
     questions.length > 0 &&
     errorQuestions.length === 0;
-  const isStep4Done = Boolean(publishedExam);
+  const isStep4Done = isStep3Done && step4Confirmed;
+  const isStep6Done = Boolean(publishedExam);
 
   function goToStep(nextStep: WizardStep) {
     if (nextStep === step) return;
@@ -265,8 +278,10 @@ export function TeacherUploadWizard({
     setErrorBanner("");
     setFileMeta(null);
     setQuestions([]);
+    setSections([]);
     setWarnings([]);
     setStep3Confirmed(false);
+    setStep4Confirmed(false);
     setPublishedExam(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -314,8 +329,12 @@ export function TeacherUploadWizard({
       setLastParsedSig(getFileSignature(selectedFile));
       setTitle(data.defaultTitle || "Bài kiểm tra mới");
       setQuestions(parsedList);
+      setSections(
+        rebalanceSectionsTo10(syncSectionsWithQuestions(parsedList, []))
+      );
       setWarnings(data.warnings || []);
       setStep3Confirmed(false);
+      setStep4Confirmed(false);
       setPublishedExam(null);
       goToStep(3);
       showToast(
@@ -350,9 +369,36 @@ export function TeacherUploadWizard({
     goToStep(4);
   }
 
+  function goToStep6Points() {
+    setErrorBanner("");
+    if (!title.trim()) {
+      const msg = "Vui lòng nhập tên bài kiểm tra trước khi sang Bước 6.";
+      setErrorBanner(msg);
+      showToast(msg, "warn", "Thiếu tên bài");
+      return;
+    }
+    setStep4Confirmed(true);
+    setSections((cur) => {
+      const synced = syncSectionsWithQuestions(questions, cur);
+      return synced.length > 0 && Math.abs(sumSectionPoints(synced) - 10) > 0.01
+        ? rebalanceSectionsTo10(synced)
+        : synced;
+    });
+    goToStep(6);
+  }
+
   async function handleSaveExam(status: "DRAFT" | "PUBLISHED") {
     if (saving) return;
     setErrorBanner("");
+
+    const totalPoints = sumSectionPoints(sections);
+    if (Math.abs(totalPoints - 10) > 0.01) {
+      const msg = `Tổng điểm các phần phải bằng đúng 10 điểm (hiện tại: ${totalPoints} điểm). Vui lòng điều chỉnh lại.`;
+      setErrorBanner(msg);
+      showToast(msg, "warn", "Chưa đủ 10 điểm");
+      return;
+    }
+
     if (
       status === "PUBLISHED" &&
       selectedClassIds.length === 0 &&
@@ -386,13 +432,29 @@ export function TeacherUploadWizard({
         sourceFileType: fileMeta?.fileType || null,
         sourceFileKey: fileMeta?.sourceFileKey || null,
         sourceFileSize: fileMeta?.fileSize || null,
+        sections: sections.map((s) => ({
+          type: s.type,
+          title: s.title,
+          instructions: s.instructions || null,
+          points: s.points,
+        })),
         questions: questions.map((q) => ({
+          questionType: q.questionType,
           content: q.content.trim(),
           explanation: q.explanation.trim(),
-          correctOption: q.correctOption!,
+          correctOption: q.correctOption ?? null,
           choices: q.choices
             .filter((c) => c.content.trim().length > 0)
             .map((c) => ({ label: c.label, content: c.content.trim() })),
+          essaySubtype: q.essaySubtype ?? null,
+          essayPromptHint: q.essayPromptHint || null,
+          essaySampleAnswer: q.essaySampleAnswer || null,
+          essayAcceptableAnswers: q.essayAcceptableAnswers || [],
+          matchingPairs: q.matchingPairs || [],
+          audioFileName: q.audioFileName || null,
+          audioFileKey: q.audioFileKey || null,
+          audioFileSize: q.audioFileSize ?? null,
+          audioMimeType: q.audioMimeType || null,
         })),
       };
 
@@ -460,6 +522,7 @@ export function TeacherUploadWizard({
       1: step1Ctrl,
       3: step3Ctrl,
       4: step4Ctrl,
+      6: step6Ctrl,
       5: step5Ctrl,
     };
 
@@ -519,7 +582,28 @@ export function TeacherUploadWizard({
         });
       }
       showToast(
-        "Vui lòng hoàn thành Bước 4 (Cài đặt bài) trước khi vào bước tiếp theo.",
+        "Vui lòng hoàn thành Bước 4–5 (Cài đặt bài & Giao lớp) trước khi sang Bước 6.",
+        "warn",
+        "Bước chưa mở khóa"
+      );
+      return;
+    }
+
+    if (targetStep === 6) {
+      setErrorBanner("");
+      goToStep(6);
+      return;
+    }
+
+    if (!isStep6Done) {
+      if (!prefersReduced) {
+        void ctrls[targetStep].start({
+          x: [0, -8, 8, -5, 5, -2, 0],
+          transition: { duration: 0.3, ease: UX_EASE },
+        });
+      }
+      showToast(
+        "Vui lòng hoàn thành Bước 6 (Chỉnh điểm từng phần & Xuất bản).",
         "warn",
         "Bước chưa mở khóa"
       );
@@ -546,24 +630,24 @@ export function TeacherUploadWizard({
     },
     {
       num: 3,
-      label: "3. Xem trước & Sửa lỗi",
+      label: "3. Xem trước & Audio",
       accessible: isStep1Done,
       completed: isStep3Done,
       ctrl: step3Ctrl,
     },
     {
       num: 4,
-      label: "4. Cài đặt bài",
+      label: "4–5. Cài đặt & Giao lớp",
       accessible: isStep3Done,
       completed: isStep4Done,
       ctrl: step4Ctrl,
     },
     {
-      num: 5,
-      label: "5. Xuất bản",
+      num: 6,
+      label: "6. Chỉnh điểm & Xuất bản",
       accessible: isStep4Done,
-      completed: isStep4Done,
-      ctrl: step5Ctrl,
+      completed: isStep6Done,
+      ctrl: step6Ctrl,
     },
   ];
 
@@ -1030,7 +1114,15 @@ export function TeacherUploadWizard({
               )}
             </div>
 
-            <QuestionListEditor questions={questions} onChange={setQuestions} />
+            <QuestionListEditor
+              questions={questions}
+              onChange={(nextQ) => {
+                setQuestions(nextQ);
+                setSections((curSec) =>
+                  syncSectionsWithQuestions(nextQ, curSec)
+                );
+              }}
+            />
           </motion.section>
         )}
 
@@ -1239,6 +1331,71 @@ export function TeacherUploadWizard({
               <div className="flex flex-wrap gap-3">
                 <button
                   type="button"
+                  onClick={goToStep6Points}
+                  className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
+                >
+                  <span>Bước 6: Chỉnh điểm từng phần</span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </motion.section>
+        )}
+
+        {step === 6 && (
+          <motion.section
+            key="upload-step-6"
+            custom={slideDir}
+            initial={prefersReduced ? false : { opacity: 0, x: slideDir * 12 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={
+              prefersReduced
+                ? undefined
+                : { opacity: 0, x: slideDir * -12 }
+            }
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 space-y-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">
+                  Bước 6: Chỉnh điểm từng phần & Xuất bản
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Điều chỉnh trọng số điểm cho từng phần trong bài kiểm tra <strong>{title || "mới"}</strong> (tổng điểm bắt buộc bằng 10).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => goToStep(4)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Quay lại Cài đặt
+              </button>
+            </div>
+
+            <SectionPointsEditor
+              questions={questions}
+              sections={sections}
+              onChange={setSections}
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+              {publishedExam ? (
+                <Link
+                  href={`/teacher/exams/${publishedExam.id}/edit`}
+                  className="text-xs font-semibold text-blue-700 hover:underline"
+                >
+                  Bài #{publishedExam.shareCode} đã xuất bản — mở trang Sửa bài
+                  để cập nhật →
+                </Link>
+              ) : (
+                <span />
+              )}
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
                   disabled={saving}
                   onClick={() => handleSaveExam("DRAFT")}
                   className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97] disabled:opacity-60"
@@ -1258,9 +1415,7 @@ export function TeacherUploadWizard({
                     <Send className="h-4 w-4" />
                   )}
                   <span>
-                    {saving
-                      ? "Đang xuất bản..."
-                      : "Bước 5: Xuất bản bài kiểm tra"}
+                    {saving ? "Đang xuất bản..." : "Xuất bản bài kiểm tra"}
                   </span>
                 </button>
               </div>

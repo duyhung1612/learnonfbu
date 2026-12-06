@@ -14,6 +14,7 @@ export interface StudentHistoryRow {
   correctCount: number | null;
   totalQuestions: number;
   score: number | null;
+  waitingEssayReview?: boolean;
   status: string;
 }
 
@@ -72,7 +73,11 @@ export function StudentHistoryTable({
                         : "—"}
                     </td>
                     <td className="py-3 pr-4 font-bold">
-                      {a.score !== null ? (
+                      {a.waitingEssayReview ? (
+                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                          Chờ GV chốt Tự luận
+                        </span>
+                      ) : a.score !== null ? (
                         <span
                           className={
                             isHighScore

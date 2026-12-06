@@ -1,10 +1,17 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { CheckCircle2, Lock, XCircle } from "lucide-react";
+import { CheckCircle2, Clock3, Lock, XCircle } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { finalizeAttempt } from "@/lib/attempt-service";
-import { canRevealFullResult, formatDuration } from "@/lib/grading";
+import {
+  canRevealFullResult,
+  computeAttemptBreakdown,
+  computeMatchingRatio,
+  formatDuration,
+} from "@/lib/grading";
+import { MatchingPairItem } from "@/lib/parsers/types";
+import { ESSAY_SUBTYPE_LABELS, SECTION_LABELS } from "@/lib/exam-sections";
 import { Navbar } from "@/components/Navbar";
 import { PageFadeIn, StaggerCard } from "@/components/MotionPrimitives";
 import { StudentResultStatsGrid } from "@/components/StudentResultAnimatedStats";
@@ -42,6 +49,7 @@ export default async function StudentResultPage({
     include: {
       exam: {
         include: {
+          sections: { orderBy: { orderIndex: "asc" } },
           questions: {
             orderBy: { orderIndex: "asc" },
             include: { choices: { orderBy: { orderIndex: "asc" } } },
@@ -54,10 +62,21 @@ export default async function StudentResultPage({
 
   if (!full) notFound();
 
+  const isEssayPending = Boolean(
+    full.essayGradingStatus && full.essayGradingStatus !== "TEACHER_FINALIZED"
+  );
+
   const canReveal = canRevealFullResult({
     revealMode: full.exam.revealMode,
     attemptStatus: full.status,
     examCloseAt: full.exam.closeAt,
+    essayGradingStatus: full.essayGradingStatus,
+  });
+
+  const breakdown = computeAttemptBreakdown({
+    sections: full.exam.sections,
+    questions: full.exam.questions,
+    answers: full.answers,
   });
 
   const qById = new Map(full.exam.questions.map((q) => [q.id, q]));
@@ -119,139 +138,336 @@ export default async function StudentResultPage({
               </div>
             </div>
 
-            <StudentResultStatsGrid
-              score={full.score ?? 0}
-              correctCount={full.correctCount ?? 0}
-              totalQuestions={full.totalQuestions}
-              percent={percent}
-              durationFormatted={formatDuration(full.durationSeconds)}
-            />
-          </div>
+            {isEssayPending ? (
+              <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center text-sm text-amber-950">
+                <Clock3 className="mx-auto h-8 w-8 text-amber-700 mb-2" />
+                <div className="text-base font-bold">
+                  Đã nộp bài thành công — Đang chờ giáo viên chấm &amp; chốt điểm Tự luận
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-amber-900 max-w-xl mx-auto">
+                  Bài làm của bạn đã được ghi nhận (thời gian làm:{" "}
+                  <strong>{formatDuration(full.durationSeconds)}</strong>). Theo quy định, điểm số từng phần, tổng điểm chính thức, đáp án đúng và phần giải thích sẽ hiển thị ngay sau khi giảng viên hoàn tất kiểm tra và chốt điểm Tự luận.
+                </p>
+              </div>
+            ) : (
+              <>
+                <StudentResultStatsGrid
+                  score={full.score ?? breakdown.totalScore}
+                  correctCount={full.correctCount ?? breakdown.correctCount}
+                  totalQuestions={full.totalQuestions}
+                  percent={percent}
+                  durationFormatted={formatDuration(full.durationSeconds)}
+                />
 
-        {!canReveal ? (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center text-sm text-amber-950">
-            <Lock className="mx-auto h-7 w-7 text-amber-700 mb-2" />
-            <div className="font-bold">
-              Đáp án chi tiết và giải thích đang được ẩn
-            </div>
-            <p className="mt-1 text-xs">
-              Giáo viên cài đặt chỉ hiển thị đáp án đúng và giải thích sau thời
-              điểm đóng bài (
-              {full.exam.closeAt
-                ? new Date(full.exam.closeAt).toLocaleString("vi-VN")
-                : ""}
-              ).
-            </p>
-          </div>
-        ) : (
-          <section className="space-y-4">
-            <h2 className="text-lg font-bold text-slate-900">
-              Xem lại từng câu hỏi và giải thích
-            </h2>
-
-            {orderedQuestions.map((q, idx) => {
-              const cOrder = choiceOrderMap[q.id];
-              const cById = new Map(q.choices.map((c) => [c.id, c]));
-              const orderedChoices = Array.isArray(cOrder)
-                ? cOrder
-                    .map((cId) => cById.get(cId))
-                    .filter((c): c is NonNullable<typeof c> => Boolean(c))
-                : q.choices;
-
-              const ans = answerMap.get(q.id);
-              const isCorrect = Boolean(ans?.isCorrect);
-              const correctIdx = orderedChoices.findIndex((c) => c.isCorrect);
-              const correctLabel =
-                correctIdx >= 0
-                  ? displayLabels[correctIdx]
-                  : q.correctOptionLabel;
-
-              return (
-                <StaggerCard
-                  key={q.id}
-                  index={idx}
-                  delayStepMs={45}
-                  className={`rounded-2xl border bg-white p-5 shadow-sm ${
-                    isCorrect ? "border-emerald-300" : "border-red-300"
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <span className="text-sm font-bold text-slate-900">
-                      Câu {idx + 1}: {q.content}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
-                        isCorrect
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-red-100 text-red-800"
-                      }`}
-                    >
-                      {isCorrect ? (
-                        <>
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          <span>Đúng</span>
-                        </>
-                      ) : (
-                        <>
-                          <XCircle className="h-3.5 w-3.5" />
-                          <span>Sai</span>
-                        </>
-                      )}
-                    </span>
+                {breakdown.sectionBreakdown.length > 1 && (
+                  <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    {breakdown.sectionBreakdown.map((sec) => (
+                      <div
+                        key={sec.type}
+                        className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+                      >
+                        <div className="text-xs font-bold text-slate-500">
+                          {SECTION_LABELS[sec.type]}
+                        </div>
+                        <div className="mt-1 text-lg font-bold text-blue-700">
+                          {sec.earnedPoints} / {sec.maxPoints}đ
+                        </div>
+                        <div className="text-[11px] text-slate-600">
+                          Đạt {sec.correctCount}/{sec.totalQuestions} câu
+                        </div>
+                      </div>
+                    ))}
                   </div>
+                )}
+              </>
+            )}
+          </div>
 
-                  <div className="grid gap-2 sm:grid-cols-2 text-xs">
-                    {orderedChoices.map((c, cIdx) => {
-                      const label = displayLabels[cIdx] || c.label;
-                      const isPicked = ans?.selectedChoiceId === c.id;
-                      const isWrongPicked = isPicked && !c.isCorrect;
+          {!isEssayPending && !canReveal ? (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center text-sm text-amber-950">
+              <Lock className="mx-auto h-7 w-7 text-amber-700 mb-2" />
+              <div className="font-bold">
+                Đáp án chi tiết và giải thích đang được ẩn
+              </div>
+              <p className="mt-1 text-xs">
+                Giáo viên cài đặt chỉ hiển thị đáp án đúng và giải thích sau thời
+                điểm đóng bài (
+                {full.exam.closeAt
+                  ? new Date(full.exam.closeAt).toLocaleString("vi-VN")
+                  : ""}
+                ).
+              </p>
+            </div>
+          ) : !isEssayPending && canReveal ? (
+            <section className="space-y-4">
+              <h2 className="text-lg font-bold text-slate-900">
+                Xem lại từng câu hỏi và giải thích
+              </h2>
 
-                      return (
-                        <div
-                          key={c.id}
-                          className={`rounded-xl border p-3 ${
-                            c.isCorrect
-                              ? "border-emerald-400 bg-emerald-50 text-emerald-950 font-semibold"
-                              : isWrongPicked
-                              ? "border-red-400 bg-red-50 text-red-950 font-semibold"
-                              : "border-slate-200 bg-slate-50 text-slate-700"
-                          }`}
-                        >
-                          <span>
-                            {label}. {c.content}
+              {orderedQuestions.map((q, idx) => {
+                const ans = answerMap.get(q.id);
+
+                if (q.questionType === "ESSAY") {
+                  const essaySec = breakdown.sectionBreakdown.find(
+                    (s) => s.type === "ESSAY"
+                  );
+                  const essayQsCount = orderedQuestions.filter(
+                    (x) => x.questionType === "ESSAY"
+                  ).length;
+                  const maxPts =
+                    essaySec && essayQsCount > 0
+                      ? essaySec.maxPoints / essayQsCount
+                      : 0;
+                  const ratio =
+                    ans?.manualScoreRatio !== null &&
+                    ans?.manualScoreRatio !== undefined
+                      ? ans.manualScoreRatio
+                      : ans?.autoScoreRatio ?? 0;
+                  const earned = Math.round(ratio * maxPts * 100) / 100;
+                  const acceptable = Array.isArray(q.essayAcceptableAnswers)
+                    ? (q.essayAcceptableAnswers as string[])
+                    : [];
+
+                  return (
+                    <StaggerCard
+                      key={q.id}
+                      index={idx}
+                      delayStepMs={45}
+                      className="rounded-2xl border border-purple-200 bg-white p-5 shadow-sm space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-bold text-slate-900">
+                            Câu {idx + 1}: {q.content}
                           </span>
-                          {isPicked && (
-                            <span className="ml-2 text-[11px] underline">
-                              (Bạn chọn)
-                            </span>
-                          )}
-                          {c.isCorrect && (
-                            <span className="ml-2 text-[11px] font-bold">
-                              ✓ Đáp án đúng
+                          {q.essaySubtype && (
+                            <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-[11px] font-semibold text-purple-800">
+                              {ESSAY_SUBTYPE_LABELS[q.essaySubtype]}
                             </span>
                           )}
                         </div>
-                      );
-                    })}
-                  </div>
+                        <span className="rounded-full bg-purple-100 px-3 py-1 text-xs font-bold text-purple-900">
+                          Điểm: {earned}/{Math.round(maxPts * 100) / 100}đ
+                        </span>
+                      </div>
 
-                  {!ans?.selectedChoiceId && (
-                    <div className="mt-2 text-xs font-semibold text-red-700">
-                      Bạn chưa chọn đáp án cho câu này. Đáp án đúng là{" "}
-                      {correctLabel}.
-                    </div>
-                  )}
+                      <div className="grid gap-3 sm:grid-cols-2 text-xs">
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                          <div className="font-bold text-slate-700 mb-1">
+                            Bài làm của bạn:
+                          </div>
+                          <div className="whitespace-pre-line text-slate-900">
+                            {ans?.textAnswer?.trim() || "(Chưa trả lời)"}
+                          </div>
+                        </div>
+                        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 space-y-1">
+                          <div className="font-bold text-emerald-900">
+                            Đáp án mẫu:
+                          </div>
+                          <div className="text-slate-800">
+                            {q.essaySampleAnswer || "—"}
+                          </div>
+                          {acceptable.length > 0 && (
+                            <div className="text-[11px] text-slate-600">
+                              Chấp nhận thêm: {acceptable.join(" | ")}
+                            </div>
+                          )}
+                        </div>
+                      </div>
 
-                  {q.explanation && (
-                    <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
-                      <strong>Giải thích:</strong> {q.explanation}
+                      {ans?.teacherFeedback && (
+                        <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-950">
+                          <strong>Nhận xét của giảng viên:</strong>{" "}
+                          {ans.teacherFeedback}
+                        </div>
+                      )}
+
+                      {q.explanation && (
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
+                          <strong>Giải thích:</strong> {q.explanation}
+                        </div>
+                      )}
+                    </StaggerCard>
+                  );
+                }
+
+                if (q.questionType === "MATCHING") {
+                  const pairs = Array.isArray(q.matchingPairs)
+                    ? (q.matchingPairs as unknown as MatchingPairItem[])
+                    : [];
+                  const studentMap =
+                    ans?.matchingAnswers &&
+                    typeof ans.matchingAnswers === "object"
+                      ? (ans.matchingAnswers as Record<string, string>)
+                      : {};
+                  const matchRes = computeMatchingRatio(
+                    ans?.matchingAnswers,
+                    pairs
+                  );
+                  const isOk =
+                    matchRes.totalPairs > 0 &&
+                    matchRes.matchedPairs === matchRes.totalPairs;
+
+                  return (
+                    <StaggerCard
+                      key={q.id}
+                      index={idx}
+                      delayStepMs={45}
+                      className={`rounded-2xl border bg-white p-5 shadow-sm space-y-3 ${
+                        isOk ? "border-emerald-300" : "border-amber-300"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-slate-900">
+                          Câu {idx + 1} (Matching): {q.content}
+                        </span>
+                        <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
+                          Đúng {matchRes.matchedPairs}/{matchRes.totalPairs} cặp
+                        </span>
+                      </div>
+
+                      <div className="space-y-2 text-xs">
+                        {pairs.map((p, pIdx) => {
+                          const picked = studentMap[p.id] || "";
+                          const ok =
+                            picked.trim().toLowerCase() ===
+                            p.right.trim().toLowerCase();
+                          return (
+                            <div
+                              key={p.id}
+                              className={`grid gap-2 rounded-xl border p-2.5 sm:grid-cols-3 ${
+                                ok
+                                  ? "border-emerald-300 bg-emerald-50 text-emerald-950"
+                                  : "border-red-200 bg-red-50 text-red-950"
+                              }`}
+                            >
+                              <div className="font-semibold">
+                                {pIdx + 1}. {p.left}
+                              </div>
+                              <div>
+                                Bạn chọn: <strong>{picked || "—"}</strong>
+                              </div>
+                              <div>
+                                Đáp án đúng: <strong>{p.right}</strong>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {q.explanation && (
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
+                          <strong>Giải thích:</strong> {q.explanation}
+                        </div>
+                      )}
+                    </StaggerCard>
+                  );
+                }
+
+                // Trắc nghiệm & Phần Nghe
+                const cOrder = choiceOrderMap[q.id];
+                const cById = new Map(q.choices.map((c) => [c.id, c]));
+                const orderedChoices = Array.isArray(cOrder)
+                  ? cOrder
+                      .map((cId) => cById.get(cId))
+                      .filter((c): c is NonNullable<typeof c> => Boolean(c))
+                  : q.choices;
+
+                const isCorrect = Boolean(ans?.isCorrect);
+                const correctIdx = orderedChoices.findIndex((c) => c.isCorrect);
+                const correctLabel =
+                  correctIdx >= 0
+                    ? displayLabels[correctIdx]
+                    : q.correctOptionLabel;
+
+                return (
+                  <StaggerCard
+                    key={q.id}
+                    index={idx}
+                    delayStepMs={45}
+                    className={`rounded-2xl border bg-white p-5 shadow-sm ${
+                      isCorrect ? "border-emerald-300" : "border-red-300"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                      <span className="text-sm font-bold text-slate-900">
+                        Câu {idx + 1}
+                        {q.questionType === "LISTENING" ? " (Phần Nghe)" : ""}:{" "}
+                        {q.content}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
+                          isCorrect
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-red-100 text-red-800"
+                        }`}
+                      >
+                        {isCorrect ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>Đúng</span>
+                          </>
+                        ) : (
+                          <>
+                            <XCircle className="h-3.5 w-3.5" />
+                            <span>Sai</span>
+                          </>
+                        )}
+                      </span>
                     </div>
-                  )}
-                </StaggerCard>
-              );
-            })}
-          </section>
-        )}
+
+                    <div className="grid gap-2 sm:grid-cols-2 text-xs">
+                      {orderedChoices.map((c, cIdx) => {
+                        const label = displayLabels[cIdx] || c.label;
+                        const isPicked = ans?.selectedChoiceId === c.id;
+                        const isWrongPicked = isPicked && !c.isCorrect;
+
+                        return (
+                          <div
+                            key={c.id}
+                            className={`rounded-xl border p-3 ${
+                              c.isCorrect
+                                ? "border-emerald-400 bg-emerald-50 text-emerald-950 font-semibold"
+                                : isWrongPicked
+                                ? "border-red-400 bg-red-50 text-red-950 font-semibold"
+                                : "border-slate-200 bg-slate-50 text-slate-700"
+                            }`}
+                          >
+                            <span>
+                              {label}. {c.content}
+                            </span>
+                            {isPicked && (
+                              <span className="ml-2 text-[11px] underline">
+                                (Bạn chọn)
+                              </span>
+                            )}
+                            {c.isCorrect && (
+                              <span className="ml-2 text-[11px] font-bold">
+                                ✓ Đáp án đúng
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {!ans?.selectedChoiceId && (
+                      <div className="mt-2 text-xs font-semibold text-red-700">
+                        Bạn chưa chọn đáp án cho câu này. Đáp án đúng là{" "}
+                        {correctLabel}.
+                      </div>
+                    )}
+
+                    {q.explanation && (
+                      <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
+                        <strong>Giải thích:</strong> {q.explanation}
+                      </div>
+                    )}
+                  </StaggerCard>
+                );
+              })}
+            </section>
+          ) : null}
         </PageFadeIn>
       </main>
     </div>

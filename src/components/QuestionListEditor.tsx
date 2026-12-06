@@ -1,13 +1,45 @@
 "use client";
 
+import { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Plus, Trash2 } from "lucide-react";
+import {
+  Headphones,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import {
   CHOICE_LABELS,
   ChoiceLabel,
+  EssaySubtypeKind,
+  MatchingPairItem,
   ParsedQuestion,
+  QuestionKind,
   validateParsedQuestion,
 } from "@/lib/parsers/types";
+import { ESSAY_SUBTYPE_LABELS } from "@/lib/exam-sections";
+import { useToast } from "./ToastProvider";
+
+const TYPE_BADGE: Record<QuestionKind, { label: string; cls: string }> = {
+  MULTIPLE_CHOICE: {
+    label: "Trắc nghiệm",
+    cls: "bg-blue-100 text-blue-800",
+  },
+  LISTENING: {
+    label: "Phần Nghe",
+    cls: "bg-indigo-100 text-indigo-800",
+  },
+  ESSAY: {
+    label: "Tự luận",
+    cls: "bg-purple-100 text-purple-800",
+  },
+  MATCHING: {
+    label: "Matching",
+    cls: "bg-amber-100 text-amber-800",
+  },
+};
 
 export function QuestionListEditor(props: {
   questions: ParsedQuestion[];
@@ -15,21 +47,83 @@ export function QuestionListEditor(props: {
   disabled?: boolean;
 }) {
   const prefersReduced = useReducedMotion();
+  const { showToast } = useToast();
+  const [uploadingAudioIdx, setUploadingAudioIdx] = useState<number | null>(
+    null
+  );
+
   function revalidateAt(idx: number, next: ParsedQuestion): ParsedQuestion {
     return validateParsedQuestion({
       index: idx + 1,
       sourceLabel: next.sourceLabel || `Câu ${idx + 1}`,
+      questionType: next.questionType,
       content: next.content,
       choices: next.choices,
       correctOption: next.correctOption,
+      essaySubtype: next.essaySubtype,
+      essayPromptHint: next.essayPromptHint,
+      essaySampleAnswer: next.essaySampleAnswer,
+      essayAcceptableAnswers: next.essayAcceptableAnswers,
+      matchingPairs: next.matchingPairs,
+      audioFileName: next.audioFileName,
+      audioFileKey: next.audioFileKey,
+      audioFileSize: next.audioFileSize,
+      audioMimeType: next.audioMimeType,
       explanation: next.explanation,
     });
   }
 
-  function updateQuestion(idx: number, updater: (q: ParsedQuestion) => ParsedQuestion) {
+  function updateQuestion(
+    idx: number,
+    updater: (q: ParsedQuestion) => ParsedQuestion
+  ) {
     props.onChange(
-      props.questions.map((q, i) => (i === idx ? revalidateAt(idx, updater(q)) : q))
+      props.questions.map((q, i) =>
+        i === idx ? revalidateAt(idx, updater(q)) : q
+      )
     );
+  }
+
+  function switchQuestionType(idx: number, nextType: QuestionKind) {
+    updateQuestion(idx, (cur) => {
+      if (nextType === cur.questionType) return cur;
+      if (nextType === "ESSAY") {
+        return {
+          ...cur,
+          questionType: "ESSAY",
+          essaySubtype: cur.essaySubtype || "EN_TO_VI",
+          essaySampleAnswer: cur.essaySampleAnswer || "",
+          essayAcceptableAnswers: cur.essayAcceptableAnswers || [],
+        };
+      }
+      if (nextType === "MATCHING") {
+        return {
+          ...cur,
+          questionType: "MATCHING",
+          matchingPairs:
+            cur.matchingPairs && cur.matchingPairs.length >= 2
+              ? cur.matchingPairs
+              : [
+                  { id: "p1", left: "", right: "" },
+                  { id: "p2", left: "", right: "" },
+                ],
+        };
+      }
+      const fallbackChoices =
+        cur.choices.length >= 2
+          ? cur.choices
+          : [
+              { label: "A" as ChoiceLabel, content: "" },
+              { label: "B" as ChoiceLabel, content: "" },
+              { label: "C" as ChoiceLabel, content: "" },
+              { label: "D" as ChoiceLabel, content: "" },
+            ];
+      return {
+        ...cur,
+        questionType: nextType,
+        choices: fallbackChoices,
+      };
+    });
   }
 
   function updateChoice(qIdx: number, label: ChoiceLabel, content: string) {
@@ -61,24 +155,141 @@ export function QuestionListEditor(props: {
     );
   }
 
-  function addBlankQuestion() {
+  function addBlankQuestion(kind: QuestionKind) {
     const nextIdx = props.questions.length;
-    const blank = revalidateAt(nextIdx, {
+    const base = {
       index: nextIdx + 1,
       sourceLabel: `Câu ${nextIdx + 1} (thêm mới)`,
-      content: "",
-      choices: [
-        { label: "A", content: "" },
-        { label: "B", content: "" },
-        { label: "C", content: "" },
-        { label: "D", content: "" },
-      ],
+      questionType: kind,
+      content:
+        kind === "MATCHING"
+          ? "Nối các mục ở cột trái với cặp phù hợp ở cột phải:"
+          : "",
+      choices:
+        kind === "MULTIPLE_CHOICE" || kind === "LISTENING"
+          ? [
+              { label: "A" as ChoiceLabel, content: "" },
+              { label: "B" as ChoiceLabel, content: "" },
+              { label: "C" as ChoiceLabel, content: "" },
+              { label: "D" as ChoiceLabel, content: "" },
+            ]
+          : [],
       correctOption: null,
+      essaySubtype: kind === "ESSAY" ? ("EN_TO_VI" as EssaySubtypeKind) : null,
+      essaySampleAnswer: kind === "ESSAY" ? "" : undefined,
+      essayAcceptableAnswers: kind === "ESSAY" ? [] : undefined,
+      matchingPairs:
+        kind === "MATCHING"
+          ? [
+              { id: "p1", left: "", right: "" },
+              { id: "p2", left: "", right: "" },
+            ]
+          : undefined,
       explanation: "",
       errors: [],
-    });
-    props.onChange([...props.questions, blank]);
+    };
+    const validated = revalidateAt(nextIdx, base);
+    props.onChange([...props.questions, validated]);
   }
+
+  async function handleAudioUpload(qIdx: number, file: File | null) {
+    if (!file || uploadingAudioIdx !== null) return;
+    setUploadingAudioIdx(qIdx);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/teacher/audio", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Không thể tải file nghe lên.", "err");
+        return;
+      }
+
+      updateQuestion(qIdx, (cur) => ({
+        ...cur,
+        audioFileKey: data.audioFileKey,
+        audioFileName: data.audioFileName,
+        audioFileSize: data.audioFileSize,
+        audioMimeType: data.audioMimeType,
+      }));
+      showToast(`Đã tải file nghe "${data.audioFileName}" thành công.`, "ok");
+    } catch {
+      showToast("Lỗi kết nối khi tải file nghe lên.", "err");
+    } finally {
+      setUploadingAudioIdx(null);
+    }
+  }
+
+  async function handleRemoveAudio(qIdx: number) {
+    const target = props.questions[qIdx];
+    const oldKey = target?.audioFileKey;
+    updateQuestion(qIdx, (cur) => ({
+      ...cur,
+      audioFileKey: null,
+      audioFileName: null,
+      audioFileSize: null,
+      audioMimeType: null,
+    }));
+
+    if (oldKey) {
+      const usedElsewhere = props.questions.some(
+        (other, i) => i !== qIdx && other.audioFileKey === oldKey
+      );
+      if (!usedElsewhere) {
+        await fetch("/api/teacher/audio", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ audioFileKey: oldKey }),
+        }).catch(() => {});
+      }
+    }
+  }
+
+  function applyAudioToEmptyListening(sourceQ: ParsedQuestion) {
+    if (!sourceQ.audioFileKey) return;
+    let updatedCount = 0;
+    const next = props.questions.map((q, idx) => {
+      if (q.questionType === "LISTENING" && !q.audioFileKey) {
+        updatedCount++;
+        return revalidateAt(idx, {
+          ...q,
+          audioFileKey: sourceQ.audioFileKey,
+          audioFileName: sourceQ.audioFileName,
+          audioFileSize: sourceQ.audioFileSize,
+          audioMimeType: sourceQ.audioMimeType,
+        });
+      }
+      return q;
+    });
+    if (updatedCount > 0) {
+      props.onChange(next);
+      showToast(
+        `Đã gắn file nghe "${sourceQ.audioFileName}" cho ${updatedCount} câu Nghe chưa có audio.`,
+        "ok"
+      );
+    } else {
+      showToast("Tất cả các câu Nghe khác đều đã có file nghe.", "warn");
+    }
+  }
+
+  const existingAudios = Array.from(
+    new Map(
+      props.questions
+        .filter((q) => q.audioFileKey && q.audioFileName)
+        .map((q) => [
+          q.audioFileKey!,
+          {
+            audioFileKey: q.audioFileKey!,
+            audioFileName: q.audioFileName!,
+            audioFileSize: q.audioFileSize ?? null,
+            audioMimeType: q.audioMimeType ?? null,
+          },
+        ])
+    ).values()
+  );
 
   return (
     <div className="space-y-4">
@@ -87,6 +298,8 @@ export function QuestionListEditor(props: {
           const hasErr = q.errors.length > 0;
           const cardKey = `${q.sourceLabel || "question"}-${qIdx}`;
           const isManualNew = (q.sourceLabel || "").includes("thêm mới");
+          const typeBadge = TYPE_BADGE[q.questionType];
+
           return (
             <motion.div
               key={cardKey}
@@ -99,8 +312,8 @@ export function QuestionListEditor(props: {
               animate={{ opacity: 1, y: 0 }}
               exit={prefersReduced ? undefined : { opacity: 0, scale: 0.98 }}
               transition={{
-                duration: 0.22,
-                delay: isManualNew ? 0 : Math.min(qIdx * 0.03, 0.28),
+                duration: 0.2,
+                delay: isManualNew ? 0 : Math.min(qIdx * 0.02, 0.22),
                 ease: "easeOut",
               }}
               id={`preview-q-${qIdx + 1}`}
@@ -108,154 +321,536 @@ export function QuestionListEditor(props: {
                 hasErr ? "border-red-300 ring-2 ring-red-100" : "border-slate-200"
               }`}
             >
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white">
-                  Câu {qIdx + 1}
-                </span>
-                {q.sourceLabel && (
-                  <span className="text-xs text-slate-500">({q.sourceLabel})</span>
-                )}
-                {hasErr ? (
-                  <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">
-                    Lỗi cần sửa
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white">
+                    Câu {qIdx + 1}
                   </span>
-                ) : (
-                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                    Hợp lệ
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${typeBadge.cls}`}
+                  >
+                    {typeBadge.label}
                   </span>
-                )}
+                  {q.sourceLabel && (
+                    <span className="text-xs text-slate-500">
+                      ({q.sourceLabel})
+                    </span>
+                  )}
+                  {hasErr ? (
+                    <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">
+                      Lỗi cần sửa
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                      Hợp lệ
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {!props.disabled && (
+                    <>
+                      <select
+                        value={q.questionType}
+                        onChange={(e) =>
+                          switchQuestionType(
+                            qIdx,
+                            e.target.value as QuestionKind
+                          )
+                        }
+                        className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 outline-none focus:border-blue-600"
+                      >
+                        <option value="MULTIPLE_CHOICE">Loại: Trắc nghiệm</option>
+                        <option value="LISTENING">Loại: Phần Nghe</option>
+                        <option value="ESSAY">Loại: Tự luận</option>
+                        <option value="MATCHING">Loại: Matching</option>
+                      </select>
+
+                      <button
+                        type="button"
+                        onClick={() => deleteQuestion(qIdx)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Xóa câu
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
 
-              {!props.disabled && (
-                <button
-                  type="button"
-                  onClick={() => deleteQuestion(qIdx)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Xóa câu
-                </button>
+              {hasErr && (
+                <div className="mb-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+                  {q.errors.map((err, i) => (
+                    <div key={i}>• {err}</div>
+                  ))}
+                </div>
               )}
-            </div>
 
-            {hasErr && (
-              <div className="mb-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
-                {q.errors.map((err, i) => (
-                  <div key={i}>• {err}</div>
-                ))}
-              </div>
-            )}
+              <div className="space-y-3">
+                {/* Nội dung file nghe cho phần Nghe */}
+                {q.questionType === "LISTENING" && (
+                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs font-bold text-indigo-950">
+                        <Headphones className="h-4 w-4 text-indigo-700" />
+                        <span>File nghe đính kèm (.mp3, .wav, .m4a · tối đa 15 MB)</span>
+                      </div>
 
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Nội dung câu hỏi *
-                </label>
-                <textarea
-                  rows={2}
-                  disabled={props.disabled}
-                  value={q.content}
-                  onChange={(e) =>
-                    updateQuestion(qIdx, (cur) => ({
-                      ...cur,
-                      content: e.target.value,
-                    }))
-                  }
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600 disabled:bg-slate-50"
-                />
-              </div>
+                      {!props.disabled && q.audioFileKey && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => applyAudioToEmptyListening(q)}
+                            className="rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100"
+                          >
+                            Gắn cho các câu Nghe chưa có file
+                          </button>
+                          <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">
+                            <RefreshCw className="h-3 w-3" />
+                            <span>Thay file</span>
+                            <input
+                              type="file"
+                              accept=".mp3,.wav,.m4a,audio/*"
+                              className="hidden"
+                              onChange={(e) =>
+                                void handleAudioUpload(
+                                  qIdx,
+                                  e.target.files?.[0] || null
+                                )
+                              }
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => void handleRemoveAudio(qIdx)}
+                            className="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50"
+                          >
+                            Xóa file
+                          </button>
+                        </div>
+                      )}
+                    </div>
 
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                {CHOICE_LABELS.map((label) => {
-                  const choiceObj = q.choices.find((c) => c.label === label);
-                  const isSelectedCorrect = q.correctOption === label;
-                  return (
-                    <div
-                      key={label}
-                      className={`flex items-center gap-2 rounded-xl border p-2.5 ${
-                        isSelectedCorrect
-                          ? "border-emerald-400 bg-emerald-50/70"
-                          : "border-slate-200 bg-slate-50/60"
-                      }`}
-                    >
-                      <input
-                        type="radio"
+                    {uploadingAudioIdx === qIdx ? (
+                      <div className="flex items-center gap-2 text-xs font-medium text-indigo-800">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Đang tải file âm thanh lên Cloud Storage...</span>
+                      </div>
+                    ) : q.audioFileKey ? (
+                      <div className="space-y-1.5">
+                        <div className="text-xs font-medium text-indigo-900">
+                          Tệp hiện tại:{" "}
+                          <code className="font-mono font-bold">
+                            {q.audioFileName}
+                          </code>
+                          {q.audioFileSize
+                            ? ` (${(q.audioFileSize / 1024).toFixed(1)} KB)`
+                            : ""}
+                        </div>
+                        <audio
+                          controls
+                          preload="metadata"
+                          src={`/api/audio?key=${encodeURIComponent(
+                            q.audioFileKey
+                          )}`}
+                          className="h-9 w-full"
+                        />
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {!props.disabled && (
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-indigo-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-800">
+                            <Upload className="h-3.5 w-3.5" />
+                            <span>Thêm file nghe (.mp3 / .wav / .m4a)</span>
+                            <input
+                              type="file"
+                              accept=".mp3,.wav,.m4a,audio/*"
+                              className="hidden"
+                              onChange={(e) =>
+                                void handleAudioUpload(
+                                  qIdx,
+                                  e.target.files?.[0] || null
+                                )
+                              }
+                            />
+                          </label>
+                        )}
+
+                        {!props.disabled && existingAudios.length > 0 && (
+                          <select
+                            defaultValue=""
+                            onChange={(e) => {
+                              const picked = existingAudios.find(
+                                (a) => a.audioFileKey === e.target.value
+                              );
+                              if (!picked) return;
+                              updateQuestion(qIdx, (cur) => ({
+                                ...cur,
+                                ...picked,
+                              }));
+                            }}
+                            className="rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-medium text-indigo-900 outline-none"
+                          >
+                            <option value="">
+                              -- Hoặc chọn lại file nghe có sẵn --
+                            </option>
+                            {existingAudios.map((a) => (
+                              <option
+                                key={a.audioFileKey}
+                                value={a.audioFileKey}
+                              >
+                                Dùng lại: {a.audioFileName}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Nội dung câu hỏi / đề bài *
+                  </label>
+                  <textarea
+                    rows={2}
+                    disabled={props.disabled}
+                    value={q.content}
+                    onChange={(e) =>
+                      updateQuestion(qIdx, (cur) => ({
+                        ...cur,
+                        content: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600 disabled:bg-slate-50"
+                  />
+                </div>
+
+                {/* Giao diện Tự luận */}
+                {q.questionType === "ESSAY" && (
+                  <div className="space-y-3 rounded-xl border border-purple-200 bg-purple-50/40 p-3.5">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          Dạng Tự luận *
+                        </label>
+                        <select
+                          disabled={props.disabled}
+                          value={q.essaySubtype || "EN_TO_VI"}
+                          onChange={(e) =>
+                            updateQuestion(qIdx, (cur) => ({
+                              ...cur,
+                              essaySubtype: e.target.value as EssaySubtypeKind,
+                            }))
+                          }
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium outline-none focus:border-blue-600 disabled:bg-slate-50"
+                        >
+                          {(
+                            Object.keys(
+                              ESSAY_SUBTYPE_LABELS
+                            ) as EssaySubtypeKind[]
+                          ).map((sub) => (
+                            <option key={sub} value={sub}>
+                              {ESSAY_SUBTYPE_LABELS[sub]}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          Câu gốc / Gợi ý cho học sinh (tùy chọn)
+                        </label>
+                        <input
+                          type="text"
+                          disabled={props.disabled}
+                          value={q.essayPromptHint || ""}
+                          onChange={(e) =>
+                            updateQuestion(qIdx, (cur) => ({
+                              ...cur,
+                              essayPromptHint: e.target.value,
+                            }))
+                          }
+                          placeholder="Ví dụ: Dùng cấu trúc so...that..."
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600 disabled:bg-slate-50"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
+                        Đáp án mẫu (để web chấm đối chiếu tự động) *
+                      </label>
+                      <textarea
+                        rows={2}
                         disabled={props.disabled}
-                        name={`correct-${qIdx}`}
-                        checked={isSelectedCorrect}
-                        onChange={() =>
+                        value={q.essaySampleAnswer || ""}
+                        onChange={(e) =>
                           updateQuestion(qIdx, (cur) => ({
                             ...cur,
-                            correctOption: label,
+                            essaySampleAnswer: e.target.value,
                           }))
                         }
-                        title={`Chọn ${label} làm đáp án đúng`}
-                        className="h-4 w-4 accent-emerald-600"
+                        placeholder="Nhập đáp án chuẩn xác nhất..."
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600 disabled:bg-slate-50"
                       />
-                      <span className="text-xs font-bold text-slate-700 w-4">
-                        {label}.
-                      </span>
-                      <input
-                        type="text"
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
+                        Các đáp án khác chấp nhận được (ngăn cách bằng dấu | hoặc xuống dòng)
+                      </label>
+                      <textarea
+                        rows={2}
                         disabled={props.disabled}
-                        value={choiceObj?.content ?? ""}
-                        placeholder={`Lựa chọn ${label}${
-                          label === "C" || label === "D" ? " (tùy chọn)" : ""
-                        }`}
-                        onChange={(e) =>
-                          updateChoice(qIdx, label, e.target.value)
-                        }
-                        className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-600 disabled:bg-slate-50"
+                        value={(q.essayAcceptableAnswers || []).join(" | ")}
+                        onChange={(e) => {
+                          const list = e.target.value
+                            .split(/\s*[|\n]\s*/)
+                            .map((s) => s.trim())
+                            .filter(Boolean);
+                          updateQuestion(qIdx, (cur) => ({
+                            ...cur,
+                            essayAcceptableAnswers: list,
+                          }));
+                        }}
+                        placeholder="Đáp án chấp nhận 1 | Đáp án chấp nhận 2"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600 disabled:bg-slate-50"
                       />
-                      {!props.disabled && choiceObj && (label === "C" || label === "D") && (
+                    </div>
+                  </div>
+                )}
+
+                {/* Giao diện Matching */}
+                {q.questionType === "MATCHING" && (
+                  <div className="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50/40 p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-amber-950">
+                        Các cặp nối đúng (tối thiểu 2 cặp)
+                      </span>
+                      {!props.disabled && (
                         <button
                           type="button"
-                          onClick={() => removeChoice(qIdx, label)}
-                          className="text-xs text-slate-400 hover:text-red-600"
-                          title={`Bỏ lựa chọn ${label}`}
+                          onClick={() =>
+                            updateQuestion(qIdx, (cur) => {
+                              const pairs = cur.matchingPairs || [];
+                              return {
+                                ...cur,
+                                matchingPairs: [
+                                  ...pairs,
+                                  {
+                                    id: `p${pairs.length + 1}_${Date.now().toString().slice(-3)}`,
+                                    left: "",
+                                    right: "",
+                                  },
+                                ],
+                              };
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
                         >
-                          ×
+                          <Plus className="h-3 w-3" />
+                          Thêm cặp nối
                         </button>
                       )}
                     </div>
-                  );
-                })}
-              </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Giải thích đáp án (khuyên có)
-                </label>
-                <textarea
-                  rows={2}
-                  disabled={props.disabled}
-                  value={q.explanation}
-                  onChange={(e) =>
-                    updateQuestion(qIdx, (cur) => ({
-                      ...cur,
-                      explanation: e.target.value,
-                    }))
-                  }
-                  placeholder="Giải thích ngắn gọn vì sao đáp án đúng..."
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600 disabled:bg-slate-50"
-                />
+                    {(q.matchingPairs || []).map((pair: MatchingPairItem, pIdx) => (
+                      <div
+                        key={pair.id || pIdx}
+                        className="flex flex-wrap items-center gap-2"
+                      >
+                        <span className="w-6 text-xs font-bold text-slate-600">
+                          {pIdx + 1}.
+                        </span>
+                        <input
+                          type="text"
+                          disabled={props.disabled}
+                          value={pair.left}
+                          placeholder="Vế trái (từ / câu)"
+                          onChange={(e) =>
+                            updateQuestion(qIdx, (cur) => ({
+                              ...cur,
+                              matchingPairs: (cur.matchingPairs || []).map(
+                                (item, i) =>
+                                  i === pIdx
+                                    ? { ...item, left: e.target.value }
+                                    : item
+                              ),
+                            }))
+                          }
+                          className="flex-1 min-w-[160px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-600 disabled:bg-slate-50"
+                        />
+                        <span className="text-xs font-bold text-slate-400">
+                          ↔
+                        </span>
+                        <input
+                          type="text"
+                          disabled={props.disabled}
+                          value={pair.right}
+                          placeholder="Vế phải tương ứng"
+                          onChange={(e) =>
+                            updateQuestion(qIdx, (cur) => ({
+                              ...cur,
+                              matchingPairs: (cur.matchingPairs || []).map(
+                                (item, i) =>
+                                  i === pIdx
+                                    ? { ...item, right: e.target.value }
+                                    : item
+                              ),
+                            }))
+                          }
+                          className="flex-1 min-w-[160px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-600 disabled:bg-slate-50"
+                        />
+                        {!props.disabled &&
+                          (q.matchingPairs?.length || 0) > 2 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateQuestion(qIdx, (cur) => ({
+                                  ...cur,
+                                  matchingPairs: (cur.matchingPairs || []).filter(
+                                    (_, i) => i !== pIdx
+                                  ),
+                                }))
+                              }
+                              className="rounded p-1 text-red-500 hover:bg-red-50"
+                              title="Xóa cặp này"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Giao diện Trắc nghiệm & Phần Nghe */}
+                {(q.questionType === "MULTIPLE_CHOICE" ||
+                  q.questionType === "LISTENING") && (
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    {CHOICE_LABELS.map((label) => {
+                      const choiceObj = q.choices.find(
+                        (c) => c.label === label
+                      );
+                      const isSelectedCorrect = q.correctOption === label;
+                      return (
+                        <div
+                          key={label}
+                          className={`flex items-center gap-2 rounded-xl border p-2.5 ${
+                            isSelectedCorrect
+                              ? "border-emerald-400 bg-emerald-50/70"
+                              : "border-slate-200 bg-slate-50/60"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            disabled={props.disabled}
+                            name={`correct-${qIdx}`}
+                            checked={isSelectedCorrect}
+                            onChange={() =>
+                              updateQuestion(qIdx, (cur) => ({
+                                ...cur,
+                                correctOption: label,
+                              }))
+                            }
+                            title={`Chọn ${label} làm đáp án đúng`}
+                            className="h-4 w-4 accent-emerald-600"
+                          />
+                          <span className="text-xs font-bold text-slate-700 w-4">
+                            {label}.
+                          </span>
+                          <input
+                            type="text"
+                            disabled={props.disabled}
+                            value={choiceObj?.content ?? ""}
+                            placeholder={`Lựa chọn ${label}${
+                              label === "C" || label === "D" ? " (tùy chọn)" : ""
+                            }`}
+                            onChange={(e) =>
+                              updateChoice(qIdx, label, e.target.value)
+                            }
+                            className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-600 disabled:bg-slate-50"
+                          />
+                          {!props.disabled &&
+                            choiceObj &&
+                            (label === "C" || label === "D") && (
+                              <button
+                                type="button"
+                                onClick={() => removeChoice(qIdx, label)}
+                                className="text-xs text-slate-400 hover:text-red-600"
+                                title={`Bỏ lựa chọn ${label}`}
+                              >
+                                ×
+                              </button>
+                            )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Giải thích đáp án (khuyên có)
+                  </label>
+                  <textarea
+                    rows={2}
+                    disabled={props.disabled}
+                    value={q.explanation}
+                    onChange={(e) =>
+                      updateQuestion(qIdx, (cur) => ({
+                        ...cur,
+                        explanation: e.target.value,
+                      }))
+                    }
+                    placeholder="Giải thích ngắn gọn đáp án đúng..."
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600 disabled:bg-slate-50"
+                  />
+                </div>
               </div>
-            </div>
-          </motion.div>
-        );
-      })}
+            </motion.div>
+          );
+        })}
       </AnimatePresence>
 
       {!props.disabled && (
-        <button
-          type="button"
-          onClick={addBlankQuestion}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-800 transition-all duration-150 hover:bg-blue-100 active:scale-[0.97]"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          Thêm câu hỏi thủ công
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => addBlankQuestion("MULTIPLE_CHOICE")}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-800 transition-all duration-150 hover:bg-blue-100 active:scale-[0.97]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Thêm Trắc nghiệm
+          </button>
+          <button
+            type="button"
+            onClick={() => addBlankQuestion("LISTENING")}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-800 transition-all duration-150 hover:bg-indigo-100 active:scale-[0.97]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Thêm câu Nghe (Audio)
+          </button>
+          <button
+            type="button"
+            onClick={() => addBlankQuestion("ESSAY")}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 bg-purple-50 px-3.5 py-2 text-xs font-semibold text-purple-800 transition-all duration-150 hover:bg-purple-100 active:scale-[0.97]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Thêm Tự luận (EN↔VI)
+          </button>
+          <button
+            type="button"
+            onClick={() => addBlankQuestion("MATCHING")}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 transition-all duration-150 hover:bg-amber-100 active:scale-[0.97]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Thêm Matching (Nối cặp)
+          </button>
+        </div>
       )}
     </div>
   );

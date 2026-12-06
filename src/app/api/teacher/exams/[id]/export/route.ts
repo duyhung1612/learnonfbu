@@ -66,6 +66,14 @@ export async function GET(
           correctOptionLabel: true,
         },
       },
+      sections: {
+        orderBy: { orderIndex: "asc" },
+        select: {
+          type: true,
+          title: true,
+          points: true,
+        },
+      },
       attempts: {
         orderBy: [{ startedAt: "desc" }],
         include: {
@@ -222,6 +230,9 @@ export async function GET(
     { width: 24 },
   ];
 
+  const hasMultiSections = exam.sections.length > 1;
+  const hasEssay = exam.sections.some((s) => s.type === "ESSAY");
+
   const sheet2 = wb.addWorksheet("ChiTietLuotLam");
   const header2 = sheet2.addRow([
     "MSSV",
@@ -233,12 +244,19 @@ export async function GET(
     "Thời gian làm",
     "Số câu đúng",
     "Tổng câu",
-    "Điểm (/10)",
+    ...(hasMultiSections
+      ? exam.sections.map((s) => `${s.title} (/${s.points})`)
+      : []),
+    "Điểm tổng (/10)",
+    ...(hasEssay ? ["Trạng thái Tự luận"] : []),
     "Trạng thái",
   ]);
   header2.font = { bold: true };
 
   exam.attempts.forEach((a) => {
+    const secScores = Array.isArray(a.sectionScores)
+      ? (a.sectionScores as Array<{ type: string; earnedPoints: number }>)
+      : [];
     sheet2.addRow([
       a.student.username,
       a.student.fullName,
@@ -249,7 +267,24 @@ export async function GET(
       a.durationSeconds !== null ? formatDuration(a.durationSeconds) : "",
       a.correctCount ?? "",
       a.totalQuestions,
+      ...(hasMultiSections
+        ? exam.sections.map(
+            (s) =>
+              secScores.find((item) => item.type === s.type)?.earnedPoints ?? ""
+          )
+        : []),
       a.score ?? "",
+      ...(hasEssay
+        ? [
+            a.essayGradingStatus === "TEACHER_FINALIZED"
+              ? "Đã chốt"
+              : a.essayGradingStatus === "AUTO_GRADED"
+              ? "Web đã chấm"
+              : a.essayGradingStatus
+              ? "Chờ GV chốt"
+              : "",
+          ]
+        : []),
       a.status === "AUTO_SUBMITTED"
         ? "Tự nộp hết giờ"
         : a.status === "SUBMITTED"

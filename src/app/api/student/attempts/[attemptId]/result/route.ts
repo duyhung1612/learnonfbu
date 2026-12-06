@@ -67,10 +67,15 @@ export async function GET(
     );
   }
 
+  const isEssayPending = Boolean(
+    full.essayGradingStatus && full.essayGradingStatus !== "TEACHER_FINALIZED"
+  );
+
   const canReveal = canRevealFullResult({
     revealMode: full.exam.revealMode,
     attemptStatus: full.status,
     examCloseAt: full.exam.closeAt,
+    essayGradingStatus: full.essayGradingStatus,
   });
 
   const qById = new Map(full.exam.questions.map((q) => [q.id, q]));
@@ -97,11 +102,16 @@ export async function GET(
       startedAt: full.startedAt,
       submittedAt: full.submittedAt,
       durationSeconds: full.durationSeconds,
-      score: full.score,
-      correctCount: full.correctCount,
+      score: isEssayPending ? null : full.score,
+      sectionScores: isEssayPending ? null : full.sectionScores,
+      essayGradingStatus: full.essayGradingStatus,
+      waitingEssayFinalization: isEssayPending,
+      correctCount: isEssayPending ? null : full.correctCount,
       totalQuestions: full.totalQuestions,
       percentage:
-        full.totalQuestions > 0 && full.correctCount !== null
+        !isEssayPending &&
+        full.totalQuestions > 0 &&
+        full.correctCount !== null
           ? Math.round((full.correctCount / full.totalQuestions) * 100)
           : 0,
       status: full.status,

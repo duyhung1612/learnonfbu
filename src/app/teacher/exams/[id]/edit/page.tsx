@@ -2,7 +2,12 @@ import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { canTeacherManageExam } from "@/lib/exam-access";
-import { ChoiceLabel } from "@/lib/parsers/types";
+import {
+  ChoiceLabel,
+  MatchingPairItem,
+  ParsedQuestion,
+} from "@/lib/parsers/types";
+import { buildDefaultSectionsForTypes } from "@/lib/exam-sections";
 import { Navbar } from "@/components/Navbar";
 import { TeacherExamEditClient } from "@/components/TeacherExamEditClient";
 
@@ -31,6 +36,7 @@ export default async function TeacherExamEditPage({
       include: {
         allowedClasses: true,
         allowedStudents: true,
+        sections: { orderBy: { orderIndex: "asc" } },
         questions: {
           orderBy: { orderIndex: "asc" },
           include: { choices: { orderBy: { orderIndex: "asc" } } },
@@ -51,18 +57,45 @@ export default async function TeacherExamEditPage({
 
   if (!exam) notFound();
 
-  const initialQuestions = exam.questions.map((q) => ({
+  const initialQuestions: ParsedQuestion[] = exam.questions.map((q) => ({
     index: q.orderIndex,
     sourceLabel: `Câu ${q.orderIndex}`,
+    questionType: q.questionType,
     content: q.content,
     choices: q.choices.map((c) => ({
       label: c.label as ChoiceLabel,
       content: c.content,
     })),
-    correctOption: q.correctOptionLabel as ChoiceLabel,
+    correctOption: (q.correctOptionLabel as ChoiceLabel | null) ?? null,
+    essaySubtype: q.essaySubtype,
+    essayPromptHint: q.essayPromptHint || "",
+    essaySampleAnswer: q.essaySampleAnswer || "",
+    essayAcceptableAnswers: Array.isArray(q.essayAcceptableAnswers)
+      ? (q.essayAcceptableAnswers as string[])
+      : [],
+    matchingPairs: Array.isArray(q.matchingPairs)
+      ? (q.matchingPairs as unknown as MatchingPairItem[])
+      : [],
+    audioFileName: q.audioFileName,
+    audioFileKey: q.audioFileKey,
+    audioFileSize: q.audioFileSize,
+    audioMimeType: q.audioMimeType,
     explanation: q.explanation || "",
     errors: [],
   }));
+
+  const initialSections =
+    exam.sections.length > 0
+      ? exam.sections.map((s) => ({
+          type: s.type,
+          title: s.title,
+          instructions: s.instructions || undefined,
+          orderIndex: s.orderIndex,
+          points: s.points,
+        }))
+      : buildDefaultSectionsForTypes(
+          initialQuestions.map((q) => q.questionType)
+        );
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -73,8 +106,8 @@ export default async function TeacherExamEditPage({
             Cài đặt & câu hỏi: {exam.title}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Mã bài: <code className="font-mono font-bold">{exam.shareCode}</code> ·{" "}
-            {exam.questions.length} câu hỏi · {exam._count.attempts} lượt đã làm
+            Mã bài: <code className="font-mono font-bold">{exam.shareCode}</code>{" "}
+            · {exam.questions.length} câu hỏi · {exam._count.attempts} lượt đã làm
           </p>
         </div>
 
@@ -98,13 +131,12 @@ export default async function TeacherExamEditPage({
             attemptCount: exam._count.attempts,
           }}
           initialQuestions={initialQuestions}
+          initialSections={initialSections}
           classes={classes.map((c) => ({
             id: c.id,
             code: c.code,
             name: c.name,
             studentCount: c._count.enrollments,
-            maxCapacity: c.maxCapacity,
-            isOpen: c.isOpen,
           }))}
           allStudents={students}
           canEdit={access.canEdit}

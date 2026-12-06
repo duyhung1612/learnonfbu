@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -135,14 +136,6 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
         ]
     : [];
 
-  const homeHref = user
-    ? user.role === "ADMIN"
-      ? "/admin"
-      : user.role === "TEACHER"
-      ? "/teacher"
-      : "/student"
-    : "/";
-
   async function handleLogout() {
     if (loggingOut) return;
     setLoggingOut(true);
@@ -158,10 +151,15 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6 lg:gap-3">
         <div className="flex items-center gap-2.5 lg:gap-4 min-w-0">
-          <Link href={homeHref} className="flex items-center gap-2 shrink-0 lg:gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-700 font-bold text-white shadow-sm text-xs">
-              FBU
-            </span>
+          <Link href="/" className="flex items-center gap-2 shrink-0 lg:gap-2.5">
+            <Image
+              src="/images/learn-english-logo.jpg"
+              alt="Logo Learn on FBU"
+              width={40}
+              height={40}
+              priority
+              className="h-9 w-9 rounded-full object-cover shadow-xs ring-1 ring-slate-200 shrink-0"
+            />
             <div className="leading-tight">
               <span className="block text-base font-bold tracking-tight text-slate-900 xl:text-lg whitespace-nowrap">
                 Learn on FBU

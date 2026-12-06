@@ -1,0 +1,202 @@
+import { NextResponse } from "next/server";
+import { EssayGradingStatus, Prisma } from "@prisma/client";
+import { z } from "zod";
+import { prisma } from "@/lib/db/prisma";
+import { guardApi } from "@/lib/auth/api-guard";
+import { canTeacherManageExam } from "@/lib/exam-access";
+import { computeAttemptBreakdown } from "@/lib/grading";
+import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+
+const gradeEssaySchema = z.object({
+  grades: z.array(
+    z.object({
+      questionId: z.string().min(1),
+      scorePoints: z.number().min(0).max(10),
+      feedback: z.string().max(1000).optional().default(""),
+    })
+  ),
+  finalize: z.boolean().default(true),
+});
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ attemptId: string }> }
+) {
+  const guard = await guardApi(["TEACHER", "ADMIN"]);
+  if (!guard.ok) return guard.response;
+
+  const { attemptId } = await context.params;
+  const body = await request.json().catch(() => null);
+  const parsed = gradeEssaySchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      {
+        error:
+          parsed.error.issues[0]?.message ||
+          "Dữ liệu chấm điểm Tự luận không hợp lệ.",
+      },
+      { status: 400 }
+    );
+  }
+
+  const attempt = await prisma.attempt.findUnique({
+    where: { id: attemptId },
+    include: {
+      student: { select: { username: true, fullName: true } },
+      exam: {
+        include: {
+          sections: { orderBy: { orderIndex: "asc" } },
+          questions: { orderBy: { orderIndex: "asc" } },
+        },
+      },
+      answers: true,
+    },
+  });
+
+  if (!attempt) {
+    return NextResponse.json(
+      { error: "Không tìm thấy lượt làm bài." },
+      { status: 404 }
+    );
+  }
+
+  const access = await canTeacherManageExam({
+    userId: guard.user.id,
+    role: guard.user.role,
+    examId: attempt.examId,
+  });
+  if (!access.allowed) {
+    return NextResponse.json(
+      { error: "Bạn không có quyền chấm bài kiểm tra này." },
+      { status: 403 }
+    );
+  }
+
+  if (attempt.status === "IN_PROGRESS") {
+    return NextResponse.json(
+      { error: "Học sinh chưa nộp bài, chưa thể chấm điểm Tự luận." },
+      { status: 400 }
+    );
+  }
+
+  const essayQuestions = attempt.exam.questions.filter(
+    (q) => q.questionType === "ESSAY"
+  );
+  if (essayQuestions.length === 0) {
+    return NextResponse.json(
+      { error: "Bài kiểm tra này không có câu hỏi Tự luận." },
+      { status: 400 }
+    );
+  }
+
+  const essaySection = attempt.exam.sections.find((s) => s.type === "ESSAY");
+  const totalEssayPoints = essaySection
+    ? essaySection.points
+    : attempt.exam.sections.length === 0
+    ? 10
+    : 2;
+  const maxPerQuestion = totalEssayPoints / essayQuestions.length;
+
+  const now = new Date();
+  const targetEssayStatus: EssayGradingStatus = parsed.data.finalize
+    ? "TEACHER_FINALIZED"
+    : "AUTO_GRADED";
+
+  const gradesByQ = new Map(
+    parsed.data.grades.map((g) => [g.questionId, g])
+  );
+
+  const result = await prisma.$transaction(async (tx) => {
+    const answerByQ = new Map(
+      attempt.answers.map((a) => [a.questionId, a])
+    );
+
+    for (const eq of essayQuestions) {
+      const existing = answerByQ.get(eq.id);
+      const input = gradesByQ.get(eq.id);
+      const nextRatio = input
+        ? maxPerQuestion > 0
+          ? Math.max(0, Math.min(1, input.scorePoints / maxPerQuestion))
+          : 0
+        : existing?.manualScoreRatio ?? existing?.autoScoreRatio ?? 0;
+
+      const feedbackVal = input
+        ? input.feedback?.trim() || null
+        : existing?.teacherFeedback ?? null;
+
+      if (existing) {
+        await tx.attemptAnswer.update({
+          where: { id: existing.id },
+          data: {
+            manualScoreRatio: nextRatio,
+            isCorrect: nextRatio >= 0.999,
+            teacherFeedback: feedbackVal,
+            essayStatus: targetEssayStatus,
+            gradedAt: now,
+            gradedById: guard.user.id,
+          },
+        });
+      } else {
+        await tx.attemptAnswer.create({
+          data: {
+            attemptId: attempt.id,
+            questionId: eq.id,
+            textAnswer: "",
+            manualScoreRatio: nextRatio,
+            isCorrect: nextRatio >= 0.999,
+            teacherFeedback: feedbackVal,
+            essayStatus: targetEssayStatus,
+            gradedAt: now,
+            gradedById: guard.user.id,
+          },
+        });
+      }
+    }
+
+    const updatedAnswers = await tx.attemptAnswer.findMany({
+      where: { attemptId: attempt.id },
+    });
+
+    const breakdown = computeAttemptBreakdown({
+      sections: attempt.exam.sections,
+      questions: attempt.exam.questions,
+      answers: updatedAnswers,
+    });
+
+    await tx.attempt.update({
+      where: { id: attempt.id },
+      data: {
+        score: breakdown.totalScore,
+        correctCount: breakdown.correctCount,
+        sectionScores:
+          breakdown.sectionBreakdown as unknown as Prisma.InputJsonValue,
+        essayGradingStatus: targetEssayStatus,
+      },
+    });
+
+    return breakdown;
+  });
+
+  await recordAccessLog({
+    userId: guard.user.id,
+    username: guard.user.username,
+    action: parsed.data.finalize
+      ? "TEACHER_FINALIZE_ESSAY"
+      : "TEACHER_SAVE_ESSAY_DRAFT",
+    examId: attempt.examId,
+    detail: `${parsed.data.finalize ? "Chốt" : "Lưu tạm"} điểm Tự luận cho ${
+      attempt.student.username
+    } (${attempt.student.fullName}) — Tổng điểm: ${result.totalScore}/10`,
+    ipAddress: extractClientIp(request),
+  });
+
+  return NextResponse.json({
+    ok: true,
+    totalScore: result.totalScore,
+    sectionBreakdown: result.sectionBreakdown,
+    essayGradingStatus: targetEssayStatus,
+    message: parsed.data.finalize
+      ? `Đã chốt điểm Tự luận (${result.totalScore}/10). Học sinh hiện đã có thể xem điểm và giải thích.`
+      : `Đã lưu điểm chấm tạm (${result.totalScore}/10). Chưa chốt để học sinh xem.`,
+  });
+}
