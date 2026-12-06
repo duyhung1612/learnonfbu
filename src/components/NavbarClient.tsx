@@ -206,9 +206,9 @@ export function NavbarClient({
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6 lg:gap-3">
-        <div className="flex items-center gap-2.5 lg:gap-4 min-w-0">
-          <Link href="/" className="flex items-center gap-2 shrink-0 lg:gap-2.5">
+      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-4 py-2.5 sm:px-6 lg:gap-3">
+        <div className="flex flex-1 items-center gap-2 lg:gap-3 min-w-0">
+          <Link href="/" className="flex items-center gap-2 shrink-0">
             <Image
               src="/images/learn-english-logo.jpg"
               alt="Logo Learn on FBU"
@@ -228,7 +228,7 @@ export function NavbarClient({
           </Link>
 
           {navLinks.length > 0 && (
-            <nav className="hidden items-center gap-0.5 xl:gap-1 md:flex">
+            <nav className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto md:flex xl:gap-1">
               {navLinks.map((item) => {
                 const isActive =
                   pathname === item.href ||

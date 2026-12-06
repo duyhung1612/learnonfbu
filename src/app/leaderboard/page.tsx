@@ -12,7 +12,7 @@ export default async function LeaderboardPage() {
   const [monthData, classes] = await Promise.all([
     getLeaderboardData({
       period: "month",
-      sortBy: "score",
+      sortBy: "avg",
       currentUserId: user.id,
     }),
     prisma.class.findMany({
@@ -28,7 +28,7 @@ export default async function LeaderboardPage() {
     ? monthData
     : await getLeaderboardData({
         period: "all",
-        sortBy: "score",
+        sortBy: "avg",
         currentUserId: user.id,
       });
 

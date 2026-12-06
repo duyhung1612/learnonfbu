@@ -14,8 +14,8 @@ function parsePeriod(raw: string | null): LeaderboardPeriod {
 }
 
 function parseSortBy(raw: string | null): LeaderboardSortBy {
-  if (raw === "score" || raw === "avg" || raw === "diligence") return raw;
-  return "score";
+  if (raw === "diligence") return "diligence";
+  return "avg";
 }
 
 export async function GET(request: Request) {
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
   } | null;
 
   const period = parsePeriod(body?.period || "month");
-  const sortBy = parseSortBy(body?.sortBy || "score");
+  const sortBy = parseSortBy(body?.sortBy || "avg");
   const classId = body?.classId?.trim() || undefined;
 
   const data = await getLeaderboardData({ period, sortBy, classId });

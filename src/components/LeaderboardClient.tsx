@@ -5,7 +5,7 @@ import { Award, Crown, Flame, Loader2, Medal, Settings2, Trophy } from "lucide-r
 import { useToast } from "./ToastProvider";
 
 type LeaderboardPeriod = "month" | "week" | "all";
-type LeaderboardSortBy = "score" | "avg" | "diligence";
+type LeaderboardSortBy = "avg" | "diligence";
 
 interface LeaderboardEntry {
   userId: string;
@@ -216,7 +216,7 @@ export function LeaderboardClient(props: Props) {
               Bảng Phong Thần — Kết quả Kiểm tra &amp; Điểm Chăm
             </h1>
             <p className="text-xs leading-relaxed text-slate-700 max-w-2xl">
-              Tổng hợp điểm thật từ các bài kiểm tra &amp; ôn tập sinh viên đã nộp (mỗi bài tính điểm cao nhất) kèm Điểm Chăm (tối đa 100đ/ngày). Top 3 nhận Bằng khen online + điểm cộng học phần (<strong>+{top1}đ / +{top2}đ / +{top3}đ</strong>).
+              Tính theo <strong>Điểm trung bình (thang 10)</strong> các bài kiểm tra &amp; ôn tập đã nộp (mỗi bài lấy điểm cao nhất của sinh viên) kết hợp Điểm Chăm (tối đa 100đ/ngày). Top 3 nhận Bằng khen online + điểm cộng học phần (<strong>+{top1}đ / +{top2}đ / +{top3}đ</strong>).
             </p>
           </div>
 
@@ -229,7 +229,8 @@ export function LeaderboardClient(props: Props) {
                 Hạng #{mine.rank}
               </div>
               <div className="text-xs font-bold text-blue-700">
-                {mine.examTotalScore}đ Tổng điểm · TB {mine.examAvgScore}/10 ({mine.completedExamsCount} bài)
+                Điểm TB {mine.examAvgScore} / 10 · {mine.completedExamsCount} bài
+                {mine.completedExamsCount > 0 ? ` (Cao nhất ${mine.bestExamScore}/10)` : ""}
               </div>
               <div className="mt-0.5 text-[11px] font-semibold text-slate-600">
                 {mine.diligencePoints} Điểm Chăm · 🔥 Chuỗi {mine.currentStreak} ngày
@@ -298,8 +299,7 @@ export function LeaderboardClient(props: Props) {
             }}
             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold outline-none"
           >
-            <option value="score">Xếp theo Tổng điểm K.Tra</option>
-            <option value="avg">Xếp theo Điểm TB K.Tra</option>
+            <option value="avg">Xếp theo Điểm TB (thang 10)</option>
             <option value="diligence">Xếp theo Điểm Chăm</option>
           </select>
           <select
@@ -341,17 +341,15 @@ export function LeaderboardClient(props: Props) {
                 : "bg-orange-600 text-white";
 
             const primaryMetric =
-              sortBy === "avg"
-                ? `${item.examAvgScore} / 10 TB`
-                : sortBy === "diligence"
+              sortBy === "diligence"
                 ? `${item.diligencePoints} Điểm Chăm`
-                : `${item.examTotalScore} điểm`;
+                : `${item.examAvgScore} / 10`;
             const subMetric =
-              sortBy === "avg"
-                ? `Tổng ${item.examTotalScore}đ · ${item.completedExamsCount} bài (${item.submittedAttemptsCount} lượt)`
-                : sortBy === "diligence"
-                ? `Điểm K.Tra: ${item.examTotalScore}đ · TB ${item.examAvgScore}/10 (${item.completedExamsCount} bài)`
-                : `TB ${item.examAvgScore}/10 · ${item.completedExamsCount} bài (${item.submittedAttemptsCount} lượt)`;
+              sortBy === "diligence"
+                ? `Điểm TB: ${item.examAvgScore}/10 · ${item.completedExamsCount} bài (${item.submittedAttemptsCount} lượt)`
+                : item.completedExamsCount > 0
+                ? `Cao nhất ${item.bestExamScore}/10 · ${item.completedExamsCount} bài (${item.submittedAttemptsCount} lượt) · ${item.accuracyPercent}% đúng`
+                : "Chưa có bài kiểm tra";
 
             return (
               <div
@@ -533,8 +531,7 @@ export function LeaderboardClient(props: Props) {
                 <th className="py-2.5 pr-3 whitespace-nowrap">Bài đã làm</th>
                 <th className="py-2.5 pr-3 whitespace-nowrap">Tỷ lệ đúng</th>
                 <th className="py-2.5 pr-3 whitespace-nowrap">Cao nhất</th>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Điểm TB</th>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Tổng điểm K.Tra</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Điểm TB (/10)</th>
                 <th className="py-2.5 pr-3 whitespace-nowrap">Chuỗi 🔥</th>
                 <th className="py-2.5 text-right whitespace-nowrap">Điểm Chăm</th>
               </tr>
@@ -588,13 +585,10 @@ export function LeaderboardClient(props: Props) {
                       {r.submittedAttemptsCount > 0 ? `${r.accuracyPercent}%` : "—"}
                     </td>
                     <td className="py-3 pr-3 whitespace-nowrap">
-                      {r.completedExamsCount > 0 ? `${r.bestExamScore}đ` : "—"}
-                    </td>
-                    <td className="py-3 pr-3 font-semibold text-slate-800 whitespace-nowrap">
-                      {r.completedExamsCount > 0 ? `${r.examAvgScore}đ` : "—"}
+                      {r.completedExamsCount > 0 ? `${r.bestExamScore}/10` : "—"}
                     </td>
                     <td className="py-3 pr-3 font-extrabold text-blue-700 whitespace-nowrap">
-                      {r.examTotalScore}đ
+                      {r.completedExamsCount > 0 ? `${r.examAvgScore} / 10` : "—"}
                     </td>
                     <td className="py-3 pr-3 font-bold text-orange-700 whitespace-nowrap">
                       🔥 {r.currentStreak}d

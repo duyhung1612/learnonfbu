@@ -263,7 +263,7 @@ export async function syncAttemptReviewCards(
 }
 
 export type LeaderboardPeriod = "month" | "week" | "all";
-export type LeaderboardSortBy = "score" | "avg" | "diligence";
+export type LeaderboardSortBy = "avg" | "diligence";
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -309,7 +309,8 @@ export async function getLeaderboardData(params: {
   classId?: string;
   currentUserId?: string;
 }) {
-  const sortBy: LeaderboardSortBy = params.sortBy || "score";
+  const sortBy: LeaderboardSortBy =
+    params.sortBy === "diligence" ? "diligence" : "avg";
   const todayKey = getTodayVietnamDateKey();
   const yesterdayKey = shiftVietnamDateKey(todayKey, -1);
   const monthKey = todayKey.slice(0, 7);
@@ -606,40 +607,36 @@ export async function getLeaderboardData(params: {
       };
     })
     .sort((a, b) => {
-      if (sortBy === "avg") {
+      if (sortBy === "diligence") {
+        if (b.diligencePoints !== a.diligencePoints) {
+          return b.diligencePoints - a.diligencePoints;
+        }
+        if (b.examAvgScore !== a.examAvgScore) {
+          return b.examAvgScore - a.examAvgScore;
+        }
+        if (b.completedExamsCount !== a.completedExamsCount) {
+          return b.completedExamsCount - a.completedExamsCount;
+        }
+      } else {
         const aHas = a.completedExamsCount > 0 ? 1 : 0;
         const bHas = b.completedExamsCount > 0 ? 1 : 0;
         if (bHas !== aHas) return bHas - aHas;
         if (b.examAvgScore !== a.examAvgScore) {
           return b.examAvgScore - a.examAvgScore;
         }
-        if (b.examTotalScore !== a.examTotalScore) {
-          return b.examTotalScore - a.examTotalScore;
-        }
         if (b.completedExamsCount !== a.completedExamsCount) {
           return b.completedExamsCount - a.completedExamsCount;
         }
-      } else if (sortBy === "diligence") {
-        if (b.diligencePoints !== a.diligencePoints) {
-          return b.diligencePoints - a.diligencePoints;
-        }
-        if (b.examTotalScore !== a.examTotalScore) {
-          return b.examTotalScore - a.examTotalScore;
-        }
-      } else {
-        if (b.examTotalScore !== a.examTotalScore) {
-          return b.examTotalScore - a.examTotalScore;
-        }
-        if (b.examAvgScore !== a.examAvgScore) {
-          return b.examAvgScore - a.examAvgScore;
-        }
-        if (b.completedExamsCount !== a.completedExamsCount) {
-          return b.completedExamsCount - a.completedExamsCount;
+        if (b.bestExamScore !== a.bestExamScore) {
+          return b.bestExamScore - a.bestExamScore;
         }
       }
 
       if (b.diligencePoints !== a.diligencePoints) {
         return b.diligencePoints - a.diligencePoints;
+      }
+      if (b.accuracyPercent !== a.accuracyPercent) {
+        return b.accuracyPercent - a.accuracyPercent;
       }
       if (b.currentStreak !== a.currentStreak) {
         return b.currentStreak - a.currentStreak;
