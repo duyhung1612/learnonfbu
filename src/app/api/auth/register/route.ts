@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
-import { hashPassword, normalizeUsername } from "@/lib/auth/password";
+import {
+  hashPassword,
+  normalizeUsername,
+  normalizeVietnameseFullName,
+} from "@/lib/auth/password";
 import {
   checkClassJoinError,
   validateAndCheckStudentOrder,
@@ -52,6 +56,7 @@ export async function POST(request: Request) {
     }
 
     const username = normalizeUsername(parsed.data.username);
+    const fullName = normalizeVietnameseFullName(parsed.data.fullName);
     const ipAddress = extractClientIp(request);
 
     const [existing, cls, passwordHash] = await Promise.all([
@@ -163,7 +168,7 @@ export async function POST(request: Request) {
 
       return tx.user.create({
         data: {
-          fullName: parsed.data.fullName.trim(),
+          fullName,
           username,
           passwordHash,
           role: "STUDENT",

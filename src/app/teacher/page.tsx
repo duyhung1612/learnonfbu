@@ -10,9 +10,9 @@ import {
 } from "@/components/DashboardWidgets";
 import {
   buildDailySubmissionSeries,
+  buildLatestExamChartItems,
   getThirtyDaysAgoDate,
   getTodayVietnamDateKey,
-  truncateExamTitle,
 } from "@/lib/dashboard-analytics";
 
 export const dynamic = "force-dynamic";
@@ -70,14 +70,10 @@ export default async function TeacherDashboardPage() {
 
   const todayKey = getTodayVietnamDateKey();
   const series30Days = buildDailySubmissionSeries(submittedAttempts30d, 30);
-  const latestExamsChart = exams.slice(0, 5).map((e) => ({
-    id: e.id,
-    title: e.title,
-    shortTitle: truncateExamTitle(e.title),
-    questionCount: e._count.questions,
-    attemptCount: e._count.attempts,
-    resultsHref: `/teacher/exams/${e.id}/results`,
-  }));
+  const submitted7dCount = series30Days
+    .slice(-7)
+    .reduce((sum, pt) => sum + pt.count, 0);
+  const latestExamsChart = buildLatestExamChartItems(exams.slice(0, 5));
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -124,10 +120,10 @@ export default async function TeacherDashboardPage() {
             />
             <DashboardStatCard
               index={2}
-              href="/teacher/exams"
+              href="/teacher/submissions?days=7"
               title="Lượt nộp gần đây"
-              value={submittedAttempts30d.length}
-              sublabel="Trong 30 ngày gần đây"
+              value={submitted7dCount}
+              sublabel="Trong 7 ngày qua"
               tone="purple"
               icon="check"
             />
@@ -145,7 +141,7 @@ export default async function TeacherDashboardPage() {
           <DashboardAnalyticsCharts
             series30Days={series30Days}
             latestExams={latestExamsChart}
-            viewAllHref="/teacher/exams"
+            viewAllHref="/teacher/submissions"
             enableCustomDateRange
             todayKey={todayKey}
           />

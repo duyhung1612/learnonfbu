@@ -8,6 +8,7 @@ import {
   generateDefaultPassword,
   hashPassword,
   normalizeUsername,
+  normalizeVietnameseFullName,
 } from "@/lib/auth/password";
 import { checkClassJoinError } from "@/lib/class-service";
 import { parseCsvRows } from "@/lib/parsers/xlsx";
@@ -144,7 +145,7 @@ export async function POST(request: Request) {
     for (let i = 1; i < rows.length; i++) {
       const rowNum = i + 1;
       const cells = rows[i];
-      const fullName = (cells[colName] || "").trim();
+      const fullName = normalizeVietnameseFullName(cells[colName] || "");
       const rawUsername = (cells[colMssv] || "").trim();
       const classCode = colClass !== -1 ? (cells[colClass] || "").trim().toUpperCase() : "";
       const rawRole = colRole !== -1 ? (cells[colRole] || "").trim() : "";

@@ -70,7 +70,9 @@ export default async function TeacherExamResultsPage({
               },
             },
           },
-          answers: { select: { questionId: true, isCorrect: true } },
+          answers: {
+            select: { questionId: true, isCorrect: true, timeSpentSeconds: true },
+          },
         },
       },
     },
@@ -152,9 +154,16 @@ export default async function TeacherExamResultsPage({
 
   const questionStats = exam.questions.map((q) => {
     let correct = 0;
+    let timeSum = 0;
+    let timeCount = 0;
     for (const att of submittedAttempts) {
-      if (att.answers.some((a) => a.questionId === q.id && a.isCorrect)) {
+      const matched = att.answers.find((a) => a.questionId === q.id);
+      if (matched?.isCorrect) {
         correct++;
+      }
+      if (matched && matched.timeSpentSeconds > 0) {
+        timeSum += matched.timeSpentSeconds;
+        timeCount++;
       }
     }
     return {
@@ -167,6 +176,7 @@ export default async function TeacherExamResultsPage({
         submittedAttempts.length > 0
           ? Math.round((correct / submittedAttempts.length) * 100)
           : 0,
+      avgTimeSeconds: timeCount > 0 ? Math.round(timeSum / timeCount) : null,
     };
   });
 
@@ -187,7 +197,7 @@ export default async function TeacherExamResultsPage({
           </div>
           <Link
             href="/teacher/exams"
-            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+            className="no-print rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
           >
             ← Danh sách bài
           </Link>

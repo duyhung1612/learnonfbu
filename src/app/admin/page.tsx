@@ -11,8 +11,8 @@ import {
 } from "@/components/DashboardWidgets";
 import {
   buildDailySubmissionSeries,
+  buildLatestExamChartItems,
   getThirtyDaysAgoDate,
-  truncateExamTitle,
 } from "@/lib/dashboard-analytics";
 
 export const dynamic = "force-dynamic";
@@ -59,14 +59,7 @@ export default async function AdminDashboardPage() {
   ]);
 
   const series30Days = buildDailySubmissionSeries(submittedAttempts30d, 30);
-  const latestExamsChart = latestExams.map((e) => ({
-    id: e.id,
-    title: e.title,
-    shortTitle: truncateExamTitle(e.title),
-    questionCount: e._count.questions,
-    attemptCount: e._count.attempts,
-    resultsHref: `/teacher/exams/${e.id}/results`,
-  }));
+  const latestExamsChart = buildLatestExamChartItems(latestExams);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">

@@ -4,6 +4,23 @@ import crypto from "crypto";
 const BCRYPT_ROUNDS = 10;
 
 /**
+ * Chuẩn hóa họ tên tiếng Việt: bỏ khoảng trắng thừa và viết hoa chữ cái đầu mỗi từ (Title Case).
+ * Ví dụ: "  lê   gia  huy " -> "Lê Gia Huy"
+ */
+export function normalizeVietnameseFullName(fullName: string): string {
+  return fullName
+    .trim()
+    .replace(/\s+/g, " ")
+    .split(" ")
+    .filter(Boolean)
+    .map((word) => {
+      const lower = word.toLocaleLowerCase("vi-VN");
+      return lower.charAt(0).toLocaleUpperCase("vi-VN") + lower.slice(1);
+    })
+    .join(" ");
+}
+
+/**
  * Chuẩn hóa họ tên tiếng Việt thành mật khẩu mặc định:
  * viết liền, không dấu, không khoảng trắng, chuyển đ/Đ -> d/D.
  * Ví dụ: "Nguyễn Văn A" -> "NguyenVanA"

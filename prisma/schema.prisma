@@ -228,6 +228,7 @@ model AttemptAnswer {
   questionId       String
   selectedChoiceId String?
   isCorrect        Boolean?
+  timeSpentSeconds Int      @default(0)
   answeredAt       DateTime @default(now())
 
   attempt        Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)

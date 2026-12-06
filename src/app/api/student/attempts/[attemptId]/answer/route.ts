@@ -7,6 +7,7 @@ import { finalizeAttempt } from "@/lib/attempt-service";
 const saveAnswerSchema = z.object({
   questionId: z.string().min(1),
   choiceId: z.string().min(1),
+  timeSpentSeconds: z.number().int().min(0).max(86400).optional(),
 });
 
 export async function PATCH(
@@ -105,6 +106,11 @@ export async function PATCH(
     );
   }
 
+  const resolvedTimeSpentSeconds =
+    parsed.data.timeSpentSeconds !== undefined
+      ? Math.max(existing?.timeSpentSeconds ?? 0, parsed.data.timeSpentSeconds)
+      : existing?.timeSpentSeconds ?? 0;
+
   await prisma.attemptAnswer.upsert({
     where: {
       attemptId_questionId: {
@@ -114,6 +120,7 @@ export async function PATCH(
     },
     update: {
       selectedChoiceId: chosen.id,
+      timeSpentSeconds: resolvedTimeSpentSeconds,
       isCorrect:
         attempt.exam.revealMode === "PRACTICE_IMMEDIATE"
           ? chosen.isCorrect
@@ -124,6 +131,7 @@ export async function PATCH(
       attemptId: attempt.id,
       questionId: question.id,
       selectedChoiceId: chosen.id,
+      timeSpentSeconds: resolvedTimeSpentSeconds,
       isCorrect:
         attempt.exam.revealMode === "PRACTICE_IMMEDIATE"
           ? chosen.isCorrect

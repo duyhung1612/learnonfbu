@@ -1,43 +1,37 @@
 export function sortClassStudents<
   T extends { username: string; studentOrder: number | null }
 >(students: T[]): T[] {
+  const byUsername = [...students].sort((a, b) =>
+    a.username.localeCompare(b.username)
+  );
+  const rankMap = new Map<string, number>();
+  byUsername.forEach((st, idx) => {
+    rankMap.set(st.username, idx + 1);
+  });
+
   return [...students].sort((a, b) => {
-    if (a.studentOrder !== null && b.studentOrder !== null) {
-      if (a.studentOrder !== b.studentOrder) {
-        return a.studentOrder - b.studentOrder;
-      }
-      return a.username.localeCompare(b.username);
-    }
-    if (a.studentOrder !== null) return -1;
-    if (b.studentOrder !== null) return 1;
+    const keyA =
+      a.studentOrder !== null
+        ? a.studentOrder - 0.5
+        : (rankMap.get(a.username) ?? Number.MAX_SAFE_INTEGER);
+    const keyB =
+      b.studentOrder !== null
+        ? b.studentOrder - 0.5
+        : (rankMap.get(b.username) ?? Number.MAX_SAFE_INTEGER);
+    if (keyA !== keyB) return keyA - keyB;
     return a.username.localeCompare(b.username);
   });
 }
 
 /**
- * Gán STT hiển thị cho từng dòng trong lớp đã sắp xếp:
- * ưu tiên STT do sinh viên/giáo viên nhập, các dòng chưa có STT tự đánh tiếp nối không trùng.
+ * Gán STT hiển thị liên tục 1..N cho từng dòng trong lớp đã sắp xếp (`L12`),
+ * tránh nhảy cóc khi chỉ một vài sinh viên tự nhập STT lúc đăng ký.
  */
 export function withDisplayOrders<
   T extends { username: string; studentOrder: number | null }
 >(students: T[]): Array<T & { displayOrder: number }> {
-  const sorted = sortClassStudents(students);
-  const reserved = new Set<number>();
-  for (const s of sorted) {
-    if (s.studentOrder !== null) reserved.add(s.studentOrder);
-  }
-
-  let cursor = 0;
-  return sorted.map((st) => {
-    if (st.studentOrder !== null) {
-      cursor = Math.max(cursor, st.studentOrder);
-      return { ...st, displayOrder: st.studentOrder };
-    }
-    cursor += 1;
-    while (reserved.has(cursor)) {
-      cursor += 1;
-    }
-    reserved.add(cursor);
-    return { ...st, displayOrder: cursor };
-  });
+  return sortClassStudents(students).map((st, idx) => ({
+    ...st,
+    displayOrder: idx + 1,
+  }));
 }

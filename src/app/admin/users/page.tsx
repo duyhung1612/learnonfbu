@@ -3,6 +3,10 @@ import { requireRole } from "@/lib/auth/session";
 import { Navbar } from "@/components/Navbar";
 import { AdminUsersClient } from "@/components/AdminUsersClient";
 import { DefaultPasswordBanner } from "@/components/DefaultPasswordBanner";
+import {
+  getTodayVietnamDateKey,
+  shiftVietnamDateKey,
+} from "@/lib/dashboard-analytics";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +15,10 @@ export default async function AdminUsersPage({
 }: {
   searchParams: Promise<{ role?: string; status?: string }>;
 }) {
-  const [user, resolvedParams, [users, classes]] = await Promise.all([
+  const sevenDaysAgo = new Date(
+    `${shiftVietnamDateKey(getTodayVietnamDateKey(), -6)}T00:00:00.000+07:00`
+  );
+  const [user, resolvedParams, [users, classes, recentResetLogs]] = await Promise.all([
     requireRole(["ADMIN"]),
     searchParams,
     Promise.all([
@@ -38,6 +45,21 @@ export default async function AdminUsersPage({
         orderBy: { code: "asc" },
         select: { id: true, code: true, name: true },
       }),
+      prisma.accessLog.findMany({
+        where: {
+          action: "PASSWORD_RESET_REQUEST",
+          createdAt: { gte: sevenDaysAgo },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 15,
+        select: {
+          id: true,
+          userId: true,
+          username: true,
+          detail: true,
+          createdAt: true,
+        },
+      }),
     ]),
   ]);
 
@@ -57,6 +79,14 @@ export default async function AdminUsersPage({
   const serializedUsers = users.map((u) => ({
     ...u,
     createdAt: u.createdAt.toISOString(),
+  }));
+
+  const serializedResetRequests = recentResetLogs.map((l) => ({
+    id: l.id,
+    userId: l.userId,
+    username: l.username || "—",
+    detail: l.detail || "Yêu cầu cấp lại mật khẩu",
+    createdAt: l.createdAt.toISOString(),
   }));
 
   return (
@@ -80,6 +110,7 @@ export default async function AdminUsersPage({
           classes={classes}
           initialRoleFilter={initialRoleFilter}
           initialStatusFilter={initialStatusFilter}
+          recentResetRequests={serializedResetRequests}
         />
       </main>
     </div>

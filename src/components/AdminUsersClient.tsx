@@ -9,6 +9,7 @@ import {
   Clock,
   Download,
   FileSpreadsheet,
+  KeyRound,
   Lock,
   Plus,
   RotateCcw,
@@ -16,6 +17,8 @@ import {
   Trash2,
   Unlock,
   Upload,
+  X,
+  XCircle,
 } from "lucide-react";
 import { PageFadeIn, StaggerRow } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
@@ -56,11 +59,20 @@ function formatEnrollmentLabel(e: {
     : e.class.code;
 }
 
+export interface PasswordResetRequestLog {
+  id: string;
+  userId: string | null;
+  username: string;
+  detail: string;
+  createdAt: string;
+}
+
 export function AdminUsersClient(props: {
   initialUsers: AdminUserRow[];
   classes: AdminClassOption[];
   initialRoleFilter?: string;
   initialStatusFilter?: string;
+  recentResetRequests?: PasswordResetRequestLog[];
 }) {
   const { showToast } = useToast();
   const [users, setUsers] = useState<AdminUserRow[]>(props.initialUsers);
@@ -72,6 +84,15 @@ export function AdminUsersClient(props: {
     props.initialStatusFilter || ""
   );
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
+  const [selectedPendingIds, setSelectedPendingIds] = useState<string[]>([]);
+  const [batchPendingBusy, setBatchPendingBusy] = useState(false);
+  const [batchRejectModal, setBatchRejectModal] = useState<{
+    ids: string[];
+    reason: string;
+  } | null>(null);
+  const [resetConfirmUser, setResetConfirmUser] = useState<AdminUserRow | null>(
+    null
+  );
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
@@ -291,6 +312,7 @@ export function AdminUsersClient(props: {
   }
 
   async function handleResetPassword(user: AdminUserRow) {
+    setResetConfirmUser(null);
     await runUserAction(user.id, async () => {
       const res = await fetch(`/api/admin/users/${user.id}`, {
         method: "PATCH",
@@ -306,11 +328,42 @@ export function AdminUsersClient(props: {
       }
       setBanner({
         type: "ok",
-        text: `Đã đặt lại mật khẩu cho ${user.username} (${user.fullName}) về mặc định: ${data.resetPassword}`,
+        text: `Đã đặt lại mật khẩu cho ${user.username} (${user.fullName}) về: ${data.resetPassword} (yêu cầu đổi ở lần đăng nhập tới).`,
       });
-      showToast(`Đã đặt lại mật khẩu cho ${user.username}.`, "ok");
+      showToast(`Đã đặt lại mật khẩu ${user.username} về 123456.`, "ok");
       await refreshUsers();
     });
+  }
+
+  async function handleBatchPending(action: "APPROVE" | "REJECT", ids: string[], reason?: string) {
+    if (ids.length === 0 || batchPendingBusy) return;
+    setBatchPendingBusy(true);
+    setBanner(null);
+    try {
+      const res = await fetch("/api/teacher/students/batch-review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, studentIds: ids, reason }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg = data.error || "Không thể xử lý hàng loạt.";
+        setBanner({ type: "err", text: msg });
+        showToast(msg, "err");
+        return;
+      }
+      setSelectedPendingIds([]);
+      setBatchRejectModal(null);
+      setBanner({ type: "ok", text: data.message });
+      showToast(data.message, "ok");
+      await refreshUsers();
+    } catch {
+      const msg = "Lỗi kết nối máy chủ khi xử lý hàng loạt.";
+      setBanner({ type: "err", text: msg });
+      showToast(msg, "err");
+    } finally {
+      setBatchPendingBusy(false);
+    }
   }
 
   function downloadImportedAccountsCsv() {
@@ -347,6 +400,57 @@ export function AdminUsersClient(props: {
 
   return (
     <PageFadeIn className="space-y-6">
+      {props.recentResetRequests && props.recentResetRequests.length > 0 && (
+        <section className="rounded-2xl border border-blue-200 bg-blue-50/70 p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2 text-blue-950">
+              <KeyRound className="h-4 w-4 text-blue-700" />
+              <h2 className="text-sm font-bold">
+                Yêu cầu quên mật khẩu gần đây ({props.recentResetRequests.length})
+              </h2>
+            </div>
+            <span className="text-xs text-blue-800">
+              Kiểm tra mã đăng nhập và bấm Đặt lại MK (123456) nếu hợp lệ.
+            </span>
+          </div>
+          <div className="space-y-2 max-h-48 overflow-y-auto">
+            {props.recentResetRequests.map((reqLog) => {
+              const matchedUser = reqLog.userId
+                ? users.find((u) => u.id === reqLog.userId)
+                : users.find((u) => u.username === reqLog.username);
+              return (
+                <div
+                  key={reqLog.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-white px-3.5 py-2 text-xs"
+                >
+                  <div>
+                    <span className="font-mono font-bold text-slate-900">
+                      {reqLog.username}
+                    </span>
+                    <span className="mx-2 text-slate-300">|</span>
+                    <span className="text-slate-700">{reqLog.detail}</span>
+                    <span className="ml-2 text-slate-400">
+                      ({new Date(reqLog.createdAt).toLocaleString("vi-VN")})
+                    </span>
+                  </div>
+                  {matchedUser && (
+                    <button
+                      type="button"
+                      disabled={busyUserId === matchedUser.id}
+                      onClick={() => setResetConfirmUser(matchedUser)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      <span>Đặt lại MK (123456)</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {pendingUsers.length > 0 && (
         <section className="rounded-2xl border border-amber-300 bg-amber-50 p-6 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -356,15 +460,64 @@ export function AdminUsersClient(props: {
                 Yêu cầu đăng ký đang chờ duyệt ({pendingUsers.length})
               </h2>
             </div>
-            <span className="text-xs text-amber-800">
-              Sinh viên chỉ đăng nhập và làm bài được sau khi Admin bấm Duyệt.
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedPendingIds.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    disabled={batchPendingBusy}
+                    onClick={() =>
+                      void handleBatchPending("APPROVE", selectedPendingIds)
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    <span>Duyệt ({selectedPendingIds.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={batchPendingBusy}
+                    onClick={() =>
+                      setBatchRejectModal({
+                        ids: selectedPendingIds,
+                        reason: "",
+                      })
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    <span>Từ chối ({selectedPendingIds.length})</span>
+                  </button>
+                </>
+              )}
+              <span className="text-xs text-amber-800">
+                Sinh viên chỉ đăng nhập và làm bài được sau khi bấm Duyệt.
+              </span>
+            </div>
           </div>
 
           <div className="overflow-x-auto rounded-xl border border-amber-200 bg-white">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-amber-100 bg-amber-50/70 text-xs uppercase text-slate-600">
                 <tr>
+                  <th className="px-3 py-2.5 w-8">
+                    <input
+                      type="checkbox"
+                      aria-label="Chọn tất cả chờ duyệt"
+                      checked={
+                        pendingUsers.length > 0 &&
+                        pendingUsers.every((p) =>
+                          selectedPendingIds.includes(p.id)
+                        )
+                      }
+                      onChange={(e) =>
+                        setSelectedPendingIds(
+                          e.target.checked ? pendingUsers.map((p) => p.id) : []
+                        )
+                      }
+                      className="h-4 w-4 accent-amber-600"
+                    />
+                  </th>
                   <th className="px-4 py-2.5">STT</th>
                   <th className="px-4 py-2.5">MSSV</th>
                   <th className="px-4 py-2.5">Họ tên</th>
@@ -380,6 +533,21 @@ export function AdminUsersClient(props: {
                     index={idx}
                     className="transition-colors duration-150 hover:bg-amber-50/50"
                   >
+                    <td className="px-3 py-2.5">
+                      <input
+                        type="checkbox"
+                        aria-label={`Chọn ${pu.username}`}
+                        checked={selectedPendingIds.includes(pu.id)}
+                        onChange={(e) =>
+                          setSelectedPendingIds((prev) =>
+                            e.target.checked
+                              ? Array.from(new Set([...prev, pu.id]))
+                              : prev.filter((id) => id !== pu.id)
+                          )
+                        }
+                        className="h-4 w-4 accent-amber-600"
+                      />
+                    </td>
                     <td className="px-4 py-2.5 text-xs font-semibold text-slate-500">
                       {idx + 1}
                     </td>
@@ -709,7 +877,7 @@ export function AdminUsersClient(props: {
                 <th className="py-2.5 pr-4">Vai trò</th>
                 <th className="py-2.5 pr-4">Lớp</th>
                 <th className="py-2.5 pr-4">Trạng thái</th>
-                <th className="py-2.5 text-right">Thao tác</th>
+                <th className="py-2.5 pl-4 text-center">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -756,8 +924,8 @@ export function AdminUsersClient(props: {
                       </span>
                     )}
                   </td>
-                  <td className="py-3 text-right">
-                    <div className="inline-flex items-center gap-1.5">
+                  <td className="py-3 text-center whitespace-nowrap">
+                    <div className="inline-flex items-center justify-center gap-1.5">
                       {u.status === "PENDING" ? (
                         <>
                           <button
@@ -784,8 +952,8 @@ export function AdminUsersClient(props: {
                           <button
                             type="button"
                             disabled={busyUserId === u.id}
-                            onClick={() => handleResetPassword(u)}
-                            title="Đặt lại mật khẩu về mặc định"
+                            onClick={() => setResetConfirmUser(u)}
+                            title="Đặt lại mật khẩu về 123456"
                             className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100 active:scale-[0.97] disabled:opacity-50"
                           >
                             <RotateCcw className="h-3.5 w-3.5" />
@@ -824,6 +992,119 @@ export function AdminUsersClient(props: {
           </table>
         </div>
       </section>
+
+      {resetConfirmUser && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="text-base font-bold text-slate-900">
+                Xác nhận đặt lại mật khẩu
+              </h3>
+              <button
+                type="button"
+                onClick={() => setResetConfirmUser(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-slate-600">
+              Bạn có chắc chắn muốn đặt lại mật khẩu cho{" "}
+              <strong>
+                {resetConfirmUser.fullName} ({resetConfirmUser.username})
+              </strong>{" "}
+              về mật khẩu mặc định{" "}
+              <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-bold text-slate-900">
+                123456
+              </code>{" "}
+              không? Người dùng sẽ bị đăng xuất khỏi các phiên hiện tại và bắt buộc đổi mật khẩu mới ở lần đăng nhập kế tiếp.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setResetConfirmUser(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={busyUserId === resetConfirmUser.id}
+                onClick={() => void handleResetPassword(resetConfirmUser)}
+                className="rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+              >
+                Xác nhận đặt lại (123456)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {batchRejectModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="text-base font-bold text-slate-900">
+                Từ chối {batchRejectModal.ids.length} yêu cầu chờ duyệt
+              </h3>
+              <button
+                type="button"
+                onClick={() => setBatchRejectModal(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mt-1.5 text-xs text-slate-600">
+              Vui lòng nhập lý do từ chối để lưu nhật ký trước khi xóa các yêu cầu đã chọn.
+            </p>
+            <textarea
+              rows={3}
+              value={batchRejectModal.reason}
+              onChange={(e) =>
+                setBatchRejectModal({ ...batchRejectModal, reason: e.target.value })
+              }
+              placeholder="Ví dụ: Sai MSSV, không thuộc danh sách lớp..."
+              className="mt-3 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setBatchRejectModal(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={batchPendingBusy}
+                onClick={() => {
+                  const reason = batchRejectModal.reason.trim();
+                  if (reason.length < 3) {
+                    showToast(
+                      "Vui lòng nhập lý do từ chối (tối thiểu 3 ký tự).",
+                      "err"
+                    );
+                    return;
+                  }
+                  void handleBatchPending("REJECT", batchRejectModal.ids, reason);
+                }}
+                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                {batchPendingBusy ? "Đang xử lý..." : "Xác nhận từ chối"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </PageFadeIn>
   );
 }

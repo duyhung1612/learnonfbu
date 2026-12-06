@@ -4,7 +4,10 @@ import { Role, UserStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
-import { generateDefaultPassword, hashPassword } from "@/lib/auth/password";
+import {
+  hashPassword,
+  normalizeVietnameseFullName,
+} from "@/lib/auth/password";
 import { extractClientIp, recordAccessLog } from "@/lib/access-log";
 
 const patchUserSchema = z.object({
@@ -53,8 +56,12 @@ export async function PATCH(
   let isDefaultPasswordUpdate: boolean | undefined;
   let bumpTokenVersion = false;
 
+  const normalizedFullName = parsed.data.fullName
+    ? normalizeVietnameseFullName(parsed.data.fullName)
+    : undefined;
+
   if (parsed.data.resetToDefaultPassword) {
-    newPlainPassword = generateDefaultPassword(parsed.data.fullName || target.fullName);
+    newPlainPassword = "123456";
     passwordHashUpdate = await hashPassword(newPlainPassword);
     isDefaultPasswordUpdate = true;
     bumpTokenVersion = true;
@@ -73,7 +80,7 @@ export async function PATCH(
     const u = await tx.user.update({
       where: { id },
       data: {
-        ...(parsed.data.fullName ? { fullName: parsed.data.fullName } : {}),
+        ...(normalizedFullName ? { fullName: normalizedFullName } : {}),
         ...(parsed.data.role ? { role: parsed.data.role } : {}),
         ...(parsed.data.status ? { status: parsed.data.status } : {}),
         ...(passwordHashUpdate ? { passwordHash: passwordHashUpdate } : {}),

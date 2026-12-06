@@ -156,24 +156,24 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-        <div className="flex items-center gap-5 min-w-0">
-          <Link href={homeHref} className="flex items-center gap-2.5 shrink-0">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6 lg:gap-3">
+        <div className="flex items-center gap-2.5 lg:gap-4 min-w-0">
+          <Link href={homeHref} className="flex items-center gap-2 shrink-0 lg:gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-700 font-bold text-white shadow-sm text-xs">
               FBU
             </span>
             <div className="leading-tight">
-              <span className="block text-base font-bold tracking-tight text-slate-900 sm:text-lg">
+              <span className="block text-base font-bold tracking-tight text-slate-900 xl:text-lg whitespace-nowrap">
                 Learn on FBU
               </span>
-              <span className="hidden text-[11px] font-medium text-slate-500 sm:block">
+              <span className="hidden text-[11px] font-medium text-slate-500 xl:block whitespace-nowrap">
                 Ôn tập & Kiểm tra Tiếng Anh
               </span>
             </div>
           </Link>
 
           {navLinks.length > 0 && (
-            <nav className="hidden items-center gap-1 md:flex">
+            <nav className="hidden items-center gap-0.5 xl:gap-1 md:flex">
               {navLinks.map((item) => {
                 const isActive =
                   pathname === item.href ||
@@ -194,7 +194,7 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
                         setPendingNav({ href: item.href, fromPath: pathname });
                       }
                     }}
-                    className={`relative inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150 active:scale-[0.97] ${
+                    className={`relative inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors duration-150 active:scale-[0.97] lg:gap-1.5 lg:px-2.5 lg:py-2 lg:text-[13px] xl:text-sm ${
                       isActive
                         ? "text-blue-700 font-semibold"
                         : isPending
@@ -238,11 +238,11 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-700 text-xs font-bold text-white">
                   {getInitials(user.fullName)}
                 </span>
-                <div className="hidden text-left sm:block leading-tight">
-                  <div className="text-xs font-semibold text-slate-900">
+                <div className="hidden min-w-0 max-w-[130px] text-left leading-tight sm:block xl:max-w-[200px]">
+                  <div className="truncate text-xs font-semibold text-slate-900">
                     {user.fullName}
                   </div>
-                  <div className="text-[11px] text-slate-500">
+                  <div className="hidden truncate text-[11px] text-slate-500 xl:block">
                     {user.username} ·{" "}
                     <span className="font-medium text-blue-700">
                       {ROLE_LABELS[user.role]}

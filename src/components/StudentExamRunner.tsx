@@ -34,6 +34,7 @@ export interface RunnerQuestion {
   displayNumber: number;
   content: string;
   selectedChoiceId: string | null;
+  timeSpentSeconds?: number;
   choices: RunnerChoice[];
   feedback: RunnerFeedback | null;
 }
@@ -101,10 +102,36 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
   );
   const autoSubmittedRef = useRef(false);
   const storageKey = `fbu_attempt_${initialAttempt.id}`;
+  const spentSecondsMapRef = useRef<Record<string, number>>(
+    Object.fromEntries(
+      initialAttempt.questions
+        .filter((q) => typeof q.timeSpentSeconds === "number" && q.timeSpentSeconds > 0)
+        .map((q) => [q.id, q.timeSpentSeconds as number])
+    )
+  );
+  const activeFocusRef = useRef<{ questionId: string; sinceMs: number } | null>(null);
+
+  const flushQuestionTiming = useCallback((nextQuestionId?: string) => {
+    const now = Date.now();
+    const cur = activeFocusRef.current;
+    if (cur && typeof document !== "undefined" && !document.hidden) {
+      const deltaSec = Math.max(0, Math.round((now - cur.sinceMs) / 1000));
+      if (deltaSec > 0) {
+        spentSecondsMapRef.current[cur.questionId] =
+          (spentSecondsMapRef.current[cur.questionId] || 0) + deltaSec;
+      }
+    }
+    if (nextQuestionId) {
+      activeFocusRef.current = { questionId: nextQuestionId, sinceMs: now };
+    } else if (cur) {
+      activeFocusRef.current = { questionId: cur.questionId, sinceMs: now };
+    }
+  }, []);
 
   const submitExam = useCallback(
     async (isAuto: boolean) => {
       if (submitting) return;
+      flushQuestionTiming();
       setSubmitting(true);
       setSaveError("");
       try {
@@ -113,7 +140,10 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ autoSubmitted: isAuto }),
+            body: JSON.stringify({
+              autoSubmitted: isAuto,
+              questionTimings: spentSecondsMapRef.current,
+            }),
           }
         );
         if (!res.ok) {
@@ -135,8 +165,40 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
         setSubmitting(false);
       }
     },
-    [initialAttempt.id, router, storageKey, submitting]
+    [flushQuestionTiming, initialAttempt.id, router, storageKey, submitting]
   );
+
+  // Theo dõi thời gian trên từng câu hỏi (tạm dừng khi chuyển tab)
+  const currentVisibleQId =
+    initialAttempt.exam.displayMode === "ONE_BY_ONE"
+      ? questions[currentIdx]?.id
+      : questions[0]?.id;
+
+  useEffect(() => {
+    if (currentVisibleQId && !activeFocusRef.current) {
+      activeFocusRef.current = {
+        questionId: currentVisibleQId,
+        sinceMs: Date.now(),
+      };
+    } else if (
+      initialAttempt.exam.displayMode === "ONE_BY_ONE" &&
+      currentVisibleQId
+    ) {
+      flushQuestionTiming(currentVisibleQId);
+    }
+  }, [currentVisibleQId, flushQuestionTiming, initialAttempt.exam.displayMode]);
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.hidden) {
+        flushQuestionTiming();
+      } else if (activeFocusRef.current) {
+        activeFocusRef.current.sinceMs = Date.now();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  }, [flushQuestionTiming]);
 
   // Đồng bộ đáp án lưu tạm trong localStorage nếu vừa mất mạng
   const syncPendingAnswers = useCallback(async () => {
@@ -219,6 +281,8 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
 
     setSaveError("");
     setSavingQuestionId(questionId);
+    flushQuestionTiming(questionId);
+    const timeSpentSeconds = spentSecondsMapRef.current[questionId] ?? 0;
 
     // Cập nhật giao diện ngay lập tức
     setQuestions((prev) =>
@@ -243,7 +307,7 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ questionId, choiceId }),
+          body: JSON.stringify({ questionId, choiceId, timeSpentSeconds }),
         }
       );
       const data = await res.json();
@@ -377,6 +441,12 @@ export function StudentExamRunner({ initialAttempt }: { initialAttempt: RunnerAt
                 <div
                   key={q.id}
                   id={`exam-q-${q.displayNumber}`}
+                  onMouseEnter={() => {
+                    if (!isOneByOne) flushQuestionTiming(q.id);
+                  }}
+                  onFocusCapture={() => {
+                    if (!isOneByOne) flushQuestionTiming(q.id);
+                  }}
                   className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
                 >
                   <div className="flex items-center justify-between gap-2 mb-3">

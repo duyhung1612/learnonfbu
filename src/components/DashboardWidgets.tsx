@@ -123,7 +123,7 @@ export function DashboardStatCard(props: {
               {props.title}
             </span>
             <div className="mt-2 text-3xl font-bold text-slate-900">
-              <CountUpNumber value={props.value} durationMs={600} />
+              <CountUpNumber value={props.value} durationMs={450} />
             </div>
           </div>
           <motion.span
@@ -197,12 +197,29 @@ function ExamBarTooltip(props: {
   );
 }
 
-function getXAxisInterval(pointCount: number): number {
-  if (pointCount <= 10) return 0;
-  if (pointCount <= 18) return 1;
-  if (pointCount <= 35) return 3;
-  if (pointCount <= 65) return 6;
-  return 8;
+function buildXAxisTicks(series: DailySubmissionPoint[]): string[] {
+  if (series.length <= 10) return series.map((pt) => pt.label);
+  const step =
+    series.length <= 18
+      ? 2
+      : series.length <= 35
+      ? 4
+      : series.length <= 65
+      ? 7
+      : 10;
+  const ticks: string[] = [];
+  for (let i = 0; i < series.length; i += step) {
+    ticks.push(series[i].label);
+  }
+  const lastLabel = series[series.length - 1]?.label;
+  if (lastLabel && ticks[ticks.length - 1] !== lastLabel) {
+    if (ticks.length >= 2 && (series.length - 1) % step < Math.ceil(step / 2)) {
+      ticks[ticks.length - 1] = lastLabel;
+    } else {
+      ticks.push(lastLabel);
+    }
+  }
+  return ticks;
 }
 
 const BAR_COLORS = ["#1d4ed8", "#2563eb", "#3b82f6", "#60a5fa", "#93c5fd"];
@@ -574,7 +591,7 @@ export function DashboardAnalyticsCharts(props: {
                 <AreaChart
                   key={`sub-chart-${chartVersion}`}
                   data={visibleSeries}
-                  margin={{ top: 10, right: 12, left: -16, bottom: 0 }}
+                  margin={{ top: 10, right: 18, left: -16, bottom: 0 }}
                 >
                   <defs>
                     <linearGradient
@@ -595,11 +612,12 @@ export function DashboardAnalyticsCharts(props: {
                   />
                   <XAxis
                     dataKey="label"
+                    ticks={buildXAxisTicks(visibleSeries)}
+                    interval={0}
+                    padding={{ left: 8, right: 14 }}
                     tick={{ fontSize: 11, fill: "#64748b" }}
                     tickLine={false}
                     axisLine={{ stroke: "#cbd5e1" }}
-                    interval={getXAxisInterval(visibleSeries.length)}
-                    minTickGap={14}
                   />
                   <YAxis
                     allowDecimals={false}
@@ -694,7 +712,7 @@ export function DashboardAnalyticsCharts(props: {
                   <YAxis
                     type="category"
                     dataKey="shortTitle"
-                    width={135}
+                    width={175}
                     tick={{ fontSize: 11, fill: "#334155", fontWeight: 500 }}
                     tickLine={false}
                     axisLine={false}

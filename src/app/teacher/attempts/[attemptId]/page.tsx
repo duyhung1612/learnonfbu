@@ -58,6 +58,19 @@ export default async function TeacherAttemptDetailPage({
   if (!full) notFound();
 
   const answerMap = new Map(full.answers.map((a) => [a.questionId, a]));
+  const answeredWithTiming = full.answers.filter(
+    (a) => Boolean(a.selectedChoiceId) && a.timeSpentSeconds > 0
+  );
+  const fastAnswerCount = full.answers.filter(
+    (a) => Boolean(a.selectedChoiceId) && a.timeSpentSeconds > 0 && a.timeSpentSeconds <= 5
+  ).length;
+  const avgQuestionSeconds =
+    answeredWithTiming.length > 0
+      ? Math.round(
+          answeredWithTiming.reduce((sum, a) => sum + a.timeSpentSeconds, 0) /
+            answeredWithTiming.length
+        )
+      : null;
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -82,7 +95,7 @@ export default async function TeacherAttemptDetailPage({
           </Link>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="text-xs font-semibold text-slate-500 uppercase">Điểm số</div>
             <div className="mt-1 text-2xl font-bold text-blue-700">
@@ -96,10 +109,21 @@ export default async function TeacherAttemptDetailPage({
             </div>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="text-xs font-semibold text-slate-500 uppercase">Thời gian làm</div>
+            <div className="text-xs font-semibold text-slate-500 uppercase">Tổng thời gian</div>
             <div className="mt-1 text-2xl font-bold text-slate-900">
               {formatDuration(full.durationSeconds)}
             </div>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="text-xs font-semibold text-slate-500 uppercase">TB mỗi câu</div>
+            <div className="mt-1 text-2xl font-bold text-slate-900">
+              {avgQuestionSeconds !== null ? `${avgQuestionSeconds}s` : "—"}
+            </div>
+            {fastAnswerCount > 0 && (
+              <div className="mt-0.5 text-[11px] font-semibold text-amber-700">
+                ⚡ {fastAnswerCount} câu chọn nhanh (≤ 5s)
+              </div>
+            )}
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="text-xs font-semibold text-slate-500 uppercase">Trạng thái</div>
@@ -117,6 +141,8 @@ export default async function TeacherAttemptDetailPage({
           {full.exam.questions.map((q) => {
             const ans = answerMap.get(q.id);
             const isCorrect = Boolean(ans?.isCorrect);
+            const spent = ans?.timeSpentSeconds ?? 0;
+            const isFastGuess = Boolean(ans?.selectedChoiceId) && spent > 0 && spent <= 5;
             return (
               <div
                 key={q.id}
@@ -124,19 +150,35 @@ export default async function TeacherAttemptDetailPage({
                   isCorrect ? "border-emerald-300" : "border-red-300"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                   <span className="text-sm font-bold text-slate-900">
                     Câu {q.orderIndex}: {q.content}
                   </span>
-                  <span
-                    className={`shrink-0 rounded-full px-3 py-0.5 text-xs font-bold ${
-                      isCorrect
-                        ? "bg-emerald-100 text-emerald-800"
-                        : "bg-red-100 text-red-800"
-                    }`}
-                  >
-                    {isCorrect ? "Đúng" : "Sai"}
-                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {spent > 0 && (
+                      <span
+                        title="Thời gian sinh viên dành cho câu hỏi này"
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          isFastGuess
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {isFastGuess
+                          ? `⚡ Chọn nhanh: ${spent}s`
+                          : `Thời gian: ${spent >= 60 ? `${Math.floor(spent / 60)}p ${spent % 60}s` : `${spent}s`}`}
+                      </span>
+                    )}
+                    <span
+                      className={`rounded-full px-3 py-0.5 text-xs font-bold ${
+                        isCorrect
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-red-100 text-red-800"
+                      }`}
+                    >
+                      {isCorrect ? "Đúng" : "Sai"}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="grid gap-2 sm:grid-cols-2 text-xs mt-3">

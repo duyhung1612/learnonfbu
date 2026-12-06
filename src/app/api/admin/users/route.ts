@@ -8,6 +8,7 @@ import {
   generateDefaultPassword,
   hashPassword,
   normalizeUsername,
+  normalizeVietnameseFullName,
 } from "@/lib/auth/password";
 import { checkClassJoinError } from "@/lib/class-service";
 import { extractClientIp, recordAccessLog } from "@/lib/access-log";
@@ -97,10 +98,11 @@ export async function POST(request: Request) {
       );
     }
 
+    const normalizedFullName = normalizeVietnameseFullName(parsed.data.fullName);
     const initialPassword =
       parsed.data.customPassword && parsed.data.customPassword.trim().length >= 4
         ? parsed.data.customPassword.trim()
-        : generateDefaultPassword(parsed.data.fullName);
+        : generateDefaultPassword(normalizedFullName);
 
     const passwordHash = await hashPassword(initialPassword);
     const isDefaultPassword = !parsed.data.customPassword?.trim();
@@ -116,7 +118,7 @@ export async function POST(request: Request) {
     const user = await prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
         data: {
-          fullName: parsed.data.fullName.trim(),
+          fullName: normalizedFullName,
           username,
           passwordHash,
           role: parsed.data.role,

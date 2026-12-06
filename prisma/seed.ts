@@ -64,6 +64,11 @@ async function main() {
       name: "Tiếng Anh Tổng Quát – DTA204905",
       maxCapacity: 60,
     },
+    {
+      code: "CN-CNTT1",
+      name: "Chuyên ngành Công nghệ thông tin 1",
+      maxCapacity: 60,
+    },
   ];
 
   const seededClasses = [];
@@ -81,7 +86,7 @@ async function main() {
     });
     seededClasses.push(cls);
   }
-  const sampleClass = seededClasses[0];
+  const sampleClass = seededClasses[1];
 
   // 4 Học sinh mẫu (tối thiểu 3 học sinh theo đặc tả)
   const sampleStudents = [

@@ -29,12 +29,9 @@ interface ClassOption {
 export function RegisterForm({ classes }: { classes: ClassOption[] }) {
   const prefersReduced = useReducedMotion();
   const { isFlippingOut, exitRotateY, flipNavigate } = useCardFlipNav();
-  const firstAvailableClass = classes.find(
-    (c) => c.isOpen && c.studentCount < c.maxCapacity
-  );
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
-  const [classId, setClassId] = useState(firstAvailableClass?.id || "");
+  const [classId, setClassId] = useState("");
   const [studentOrder, setStudentOrder] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -57,6 +54,12 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
     if (loading) return;
     setError("");
     setSuccessMessage("");
+
+    if (classes.length > 0 && !selectedClass) {
+      setError("Vui lòng chọn lớp học phần trước khi đăng ký.");
+      setShakeTick((k) => k + 1);
+      return;
+    }
 
     if (selectedClass) {
       if (
@@ -226,17 +229,16 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                     htmlFor="reg-classId"
                     className="block text-sm font-semibold text-slate-800 mb-1.5"
                   >
-                    Lớp học
+                    Lớp học phần *
                   </label>
                   <select
                     id="reg-classId"
+                    required
                     value={classId}
                     onChange={(e) => setClassId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                   >
-                    <option value="">
-                      -- Chọn lớp (hoặc để Quản trị viên xếp sau) --
-                    </option>
+                    <option value="">-- Chọn lớp học phần --</option>
                     {classes.map((c) => {
                       const isFull = c.studentCount >= c.maxCapacity;
                       const disabled = !c.isOpen || isFull;
@@ -275,17 +277,15 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                     placeholder={`Nhập số thứ tự của bạn (1 – ${selectedClass.maxCapacity})`}
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                   />
-                  <p className="mt-1.5 text-xs text-slate-600">
-                    Nhập đúng số thứ tự theo danh sách lớp {selectedClass.code} (từ 1 đến{" "}
-                    {selectedClass.maxCapacity}).
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                    {`Nhập đúng số thứ tự theo danh sách lớp ${selectedClass.code} (từ 1 đến ${selectedClass.maxCapacity}).`}
                     {selectedClass.takenOrders.length > 0 && (
                       <>
-                        {" "}
-                        STT đã có người đăng ký:{" "}
+                        {" STT đã có người đăng ký: "}
                         <span className="font-mono font-semibold text-slate-800">
                           {selectedClass.takenOrders.join(", ")}
                         </span>
-                        .
+                        {"."}
                       </>
                     )}
                   </p>

@@ -77,17 +77,29 @@ export function ClassCheckboxGroup(props: {
                   }}
                   className="h-4 w-4 accent-blue-700"
                 />
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5 font-bold">
                     <span>{cls.code}</span>
+                    <span
+                      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
+                        checked
+                          ? "bg-blue-100 text-blue-800"
+                          : "bg-slate-200/80 text-slate-700"
+                      }`}
+                    >
+                      {countText}
+                    </span>
                     {cls.isOpen === false && (
-                      <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                      <span className="shrink-0 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
                         Đóng
                       </span>
                     )}
                   </div>
-                  <div className="truncate text-[11px] text-slate-500">
-                    {cls.name} ({countText})
+                  <div
+                    title={cls.name}
+                    className="truncate text-[11px] text-slate-500"
+                  >
+                    {cls.name}
                   </div>
                 </div>
               </label>

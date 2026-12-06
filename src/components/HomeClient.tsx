@@ -4,13 +4,56 @@ import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
+  BarChart3,
   BookOpenCheck,
   CheckCircle2,
   FileSpreadsheet,
   Lock,
+  ShieldCheck,
   UploadCloud,
+  Users,
 } from "lucide-react";
 import { LineMaskReveal, UX_EASE, UX_SPRING } from "./MotionPrimitives";
+
+const HIGHLIGHTS = [
+  {
+    title: "2 chế độ linh hoạt",
+    desc: "Ôn tập xem đáp án & giải thích tức thì, hoặc Kiểm tra tính giờ nộp tự động.",
+    icon: "mode" as const,
+    color: "bg-blue-50 text-blue-700 border-blue-100",
+  },
+  {
+    title: "Tự động lưu từng câu",
+    desc: "Đáp án được đồng bộ liên tục trong lúc làm bài, hạn chế mất dữ liệu khi rớt mạng.",
+    icon: "shield" as const,
+    color: "bg-emerald-50 text-emerald-700 border-emerald-100",
+  },
+  {
+    title: "Thống kê & Xuất PDF / Excel",
+    desc: "Biểu đồ lượt nộp theo ngày, phổ điểm chi tiết, xuất bảng điểm .xlsx hoặc in PDF.",
+    icon: "chart" as const,
+    color: "bg-indigo-50 text-indigo-700 border-indigo-100",
+  },
+  {
+    title: "Quản lý lớp học phần",
+    desc: "Phân lớp rõ ràng, duyệt đăng ký nhanh và đánh STT sinh viên liên tục 1..N.",
+    icon: "users" as const,
+    color: "bg-amber-50 text-amber-700 border-amber-100",
+  },
+];
+
+function renderHighlightIcon(kind: "mode" | "shield" | "chart" | "users") {
+  switch (kind) {
+    case "mode":
+      return <BookOpenCheck className="h-4 w-4" />;
+    case "shield":
+      return <ShieldCheck className="h-4 w-4" />;
+    case "chart":
+      return <BarChart3 className="h-4 w-4" />;
+    case "users":
+      return <Users className="h-4 w-4" />;
+  }
+}
 
 const STEPS = [
   {
@@ -180,6 +223,53 @@ export function HomeClient({ targetHref }: { targetHref: string | null }) {
               </p>
             </motion.div>
           ))}
+        </div>
+      </section>
+
+      <section className="mx-auto w-full max-w-6xl px-4 pb-8 pt-1 sm:px-6 sm:pb-10">
+        <div className="rounded-2xl border border-slate-200/90 bg-white/90 p-5 shadow-xs sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 sm:text-lg">
+                Tính năng nổi bật trên Learn on FBU
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
+                Thiết kế tối ưu cho việc ôn luyện, tổ chức kiểm tra trực tuyến và theo dõi tiến độ từng lớp học phần.
+              </p>
+            </div>
+            <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+              Word · PDF · PPTX · Excel
+            </span>
+          </div>
+
+          <div className="mt-4 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+            {HIGHLIGHTS.map((item, idx) => (
+              <motion.div
+                key={item.title}
+                initial={prefersReduced ? false : { opacity: 0, y: 10 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={{
+                  duration: 0.22,
+                  delay: idx * 0.05,
+                  ease: UX_EASE,
+                }}
+                className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 transition-colors hover:border-blue-200 hover:bg-white"
+              >
+                <div
+                  className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border ${item.color}`}
+                >
+                  {renderHighlightIcon(item.icon)}
+                </div>
+                <h3 className="mt-2.5 text-sm font-bold text-slate-900">
+                  {item.title}
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                  {item.desc}
+                </p>
+              </motion.div>
+            ))}
+          </div>
         </div>
       </section>
     </main>

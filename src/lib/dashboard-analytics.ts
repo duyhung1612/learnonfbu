@@ -124,8 +124,39 @@ export function buildDailySubmissionSeries(
   return buildDailySubmissionSeriesForRange(attempts, fromKey, todayKey);
 }
 
-export function truncateExamTitle(title: string, maxLen = 24): string {
+export function truncateExamTitle(title: string, maxLen = 30): string {
   const clean = title.trim();
   if (clean.length <= maxLen) return clean;
   return `${clean.slice(0, maxLen - 1)}…`;
+}
+
+export function buildLatestExamChartItems(
+  exams: Array<{
+    id: string;
+    title: string;
+    shareCode: string;
+    _count: { questions: number; attempts: number };
+  }>
+): LatestExamChartItem[] {
+  const truncatedCounts = new Map<string, number>();
+  for (const e of exams) {
+    const t = truncateExamTitle(e.title, 30);
+    truncatedCounts.set(t, (truncatedCounts.get(t) || 0) + 1);
+  }
+
+  return exams.map((e) => {
+    const baseShort = truncateExamTitle(e.title, 30);
+    const hasDuplicateLabel = (truncatedCounts.get(baseShort) || 0) > 1;
+    const shortTitle = hasDuplicateLabel
+      ? `${truncateExamTitle(e.title, 20)} (${e.shareCode})`
+      : baseShort;
+    return {
+      id: e.id,
+      title: e.title,
+      shortTitle,
+      questionCount: e._count.questions,
+      attemptCount: e._count.attempts,
+      resultsHref: `/teacher/exams/${e.id}/results`,
+    };
+  });
 }

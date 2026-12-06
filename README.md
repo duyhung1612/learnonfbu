@@ -18,10 +18,10 @@ Không sử dụng đăng nhập Google/Gmail:
 |---|---|---|---|
 | **Admin** | `ADMIN01` *(theo `.env`)* | `AdminFbu@2026` *(local)* / biến môi trường deploy | Duyệt tài khoản chờ, tạo/import HS, quản lý lớp, chia sẻ quyền GV, xem nhật ký |
 | **Giáo viên** | `GV001` | `NguyenThuHa` | Upload 4 định dạng, xem trước & sửa lỗi, xuất bản, xem & xuất Excel kết quả |
-| **Học sinh 1** | `SV2026001` | `NguyenVanAn` | Thuộc lớp `TA-K12` |
-| **Học sinh 2** | `SV2026002` | `TranThiBinh` | Thuộc lớp `TA-K12` |
-| **Học sinh 3** | `SV2026003` | `LeHoangMinhDat` | Thuộc lớp `TA-K12` |
-| **Học sinh 4** | `SV2026004` | `PhamNgocMai` | Thuộc lớp `TA-K12` |
+| **Học sinh 1** | `SV2026001` | `NguyenVanAn` | Thuộc lớp `DTA204904` |
+| **Học sinh 2** | `SV2026002` | `TranThiBinh` | Thuộc lớp `DTA204904` |
+| **Học sinh 3** | `SV2026003` | `LeHoangMinhDat` | Thuộc lớp `DTA204904` |
+| **Học sinh 4** | `SV2026004` | `PhamNgocMai` | Thuộc lớp `DTA204904` |
 
 ---
 

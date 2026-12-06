@@ -1,5 +1,7 @@
 "use client";
 
+import { ForgotPasswordTrigger } from "@/components/ForgotPasswordModal";
+
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -148,7 +150,7 @@ function LoginForm() {
                 htmlFor="username"
                 className="block text-sm font-semibold text-slate-800 mb-1.5"
               >
-                Mã sinh viên
+                Mã đăng nhập
               </label>
               <input
                 id="username"
@@ -157,21 +159,24 @@ function LoginForm() {
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Nhập mã sinh viên được cấp"
+                placeholder="Nhập MSSV hoặc mã tài khoản được cấp"
                 className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none transition-colors duration-200 focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
               />
               <p className="mt-1.5 text-xs text-slate-600">
-                Nhập mã sinh viên hoặc tên tài khoản được cấp để đăng nhập.
+                Nhập mã sinh viên (SV), mã giảng viên (GV) hoặc tên tài khoản được cấp để đăng nhập.
               </p>
             </div>
 
             <div>
-              <label
-                htmlFor="password"
-                className="block text-sm font-semibold text-slate-800 mb-1.5"
-              >
-                Mật khẩu
-              </label>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label
+                  htmlFor="password"
+                  className="block text-sm font-semibold text-slate-800"
+                >
+                  Mật khẩu
+                </label>
+                <ForgotPasswordTrigger initialUsername={username} />
+              </div>
               <div className="relative">
                 <input
                   id="password"
