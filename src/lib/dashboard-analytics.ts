@@ -14,6 +14,8 @@ export interface LatestExamChartItem {
   resultsHref: string;
 }
 
+export const MAX_CUSTOM_RANGE_DAYS = 90;
+
 const VN_FORMATTER = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Ho_Chi_Minh",
   year: "numeric",
@@ -21,23 +23,69 @@ const VN_FORMATTER = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-const VN_DISPLAY_FORMATTER = new Intl.DateTimeFormat("vi-VN", {
-  timeZone: "Asia/Ho_Chi_Minh",
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-});
-
-export function getThirtyDaysAgoDate(): Date {
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  now.setDate(now.getDate() - 29);
-  return now;
+/**
+ * Returns today's calendar date string ("YYYY-MM-DD") in Asia/Ho_Chi_Minh timezone.
+ */
+export function getTodayVietnamDateKey(): string {
+  return VN_FORMATTER.format(new Date());
 }
 
-export function buildDailySubmissionSeries(
+/**
+ * Validates strictly formatted "YYYY-MM-DD" calendar dates (e.g., rejects 2026-02-30).
+ */
+export function isValidDateKey(dateKey: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return false;
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+/**
+ * Shifts a "YYYY-MM-DD" date key by deltaDays cleanly in calendar days.
+ */
+export function shiftVietnamDateKey(
+  dateKey: string,
+  deltaDays: number
+): string {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getUTCDate()).padStart(2, "0");
+  return `${yy}-${mm}-${dd}`;
+}
+
+/**
+ * Inclusive calendar day count between fromKey and toKey (both "YYYY-MM-DD").
+ */
+export function diffInclusiveDays(fromKey: string, toKey: string): number {
+  const [fy, fm, fd] = fromKey.split("-").map(Number);
+  const [ty, tm, td] = toKey.split("-").map(Number);
+  const fromMs = Date.UTC(fy, fm - 1, fd);
+  const toMs = Date.UTC(ty, tm - 1, td);
+  return Math.round((toMs - fromMs) / 86_400_000) + 1;
+}
+
+export function formatDisplayDateFromKey(dateKey: string): string {
+  const [yyyy, mm, dd] = dateKey.split("-");
+  if (!yyyy || !mm || !dd) return dateKey;
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+export function getThirtyDaysAgoDate(): Date {
+  const todayKey = getTodayVietnamDateKey();
+  const startKey = shiftVietnamDateKey(todayKey, -29);
+  return new Date(`${startKey}T00:00:00.000+07:00`);
+}
+
+export function buildDailySubmissionSeriesForRange(
   attempts: Array<{ submittedAt: Date | null }>,
-  days = 30
+  fromKey: string,
+  toKey: string
 ): DailySubmissionPoint[] {
   const countMap = new Map<string, number>();
 
@@ -47,21 +95,33 @@ export function buildDailySubmissionSeries(
     countMap.set(key, (countMap.get(key) || 0) + 1);
   }
 
+  const totalDays = Math.min(
+    Math.max(diffInclusiveDays(fromKey, toKey), 1),
+    MAX_CUSTOM_RANGE_DAYS
+  );
   const series: DailySubmissionPoint[] = [];
-  const today = new Date();
-  for (let offset = days - 1; offset >= 0; offset--) {
-    const dt = new Date(today.getTime() - offset * 24 * 60 * 60 * 1000);
-    const key = VN_FORMATTER.format(dt);
-    const [, mm, dd] = key.split("-");
+
+  for (let i = 0; i < totalDays; i++) {
+    const key = shiftVietnamDateKey(fromKey, i);
+    const [yyyy, mm, dd] = key.split("-");
     series.push({
       dateKey: key,
       label: `${dd}/${mm}`,
-      fullDate: VN_DISPLAY_FORMATTER.format(dt),
+      fullDate: `${dd}/${mm}/${yyyy}`,
       count: countMap.get(key) || 0,
     });
   }
 
   return series;
+}
+
+export function buildDailySubmissionSeries(
+  attempts: Array<{ submittedAt: Date | null }>,
+  days = 30
+): DailySubmissionPoint[] {
+  const todayKey = getTodayVietnamDateKey();
+  const fromKey = shiftVietnamDateKey(todayKey, -(days - 1));
+  return buildDailySubmissionSeriesForRange(attempts, fromKey, todayKey);
 }
 
 export function truncateExamTitle(title: string, maxLen = 24): string {

@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Area,
   AreaChart,
@@ -28,9 +28,15 @@ import {
   Users,
 } from "lucide-react";
 import { CountUpNumber } from "./MotionPrimitives";
-import type {
-  DailySubmissionPoint,
-  LatestExamChartItem,
+import {
+  type DailySubmissionPoint,
+  diffInclusiveDays,
+  formatDisplayDateFromKey,
+  getTodayVietnamDateKey,
+  isValidDateKey,
+  type LatestExamChartItem,
+  MAX_CUSTOM_RANGE_DAYS,
+  shiftVietnamDateKey,
 } from "@/lib/dashboard-analytics";
 
 export type StatCardTone = "blue" | "emerald" | "purple" | "amber";
@@ -184,21 +190,208 @@ function ExamBarTooltip(props: {
   );
 }
 
+function getXAxisInterval(pointCount: number): number {
+  if (pointCount <= 10) return 0;
+  if (pointCount <= 18) return 1;
+  if (pointCount <= 35) return 3;
+  if (pointCount <= 65) return 6;
+  return 8;
+}
+
 const BAR_COLORS = ["#1d4ed8", "#2563eb", "#3b82f6", "#60a5fa", "#93c5fd"];
+
+type RangeMeta =
+  | {
+      mode: "preset";
+      presetDays: 7 | 14 | 30;
+      fromKey: string;
+      toKey: string;
+    }
+  | {
+      mode: "custom";
+      presetDays: null;
+      fromKey: string;
+      toKey: string;
+    };
 
 export function DashboardAnalyticsCharts(props: {
   series30Days: DailySubmissionPoint[];
   latestExams: LatestExamChartItem[];
   viewAllHref: string;
+  enableCustomDateRange?: boolean;
+  todayKey?: string;
 }) {
   const router = useRouter();
   const mounted = useIsMounted();
   const prefersReduced = useReducedMotion();
-  const [rangeDays, setRangeDays] = useState<7 | 14 | 30>(7);
 
-  const visibleSeries = props.series30Days.slice(-rangeDays);
+  const effectiveTodayKey =
+    props.todayKey ||
+    props.series30Days[props.series30Days.length - 1]?.dateKey ||
+    getTodayVietnamDateKey();
+  const default7dFrom = shiftVietnamDateKey(effectiveTodayKey, -6);
+
+  // Chế độ mặc định cho trang khác (/admin) giữ nguyên 7/14/30 ngày
+  const [simpleRangeDays, setSimpleRangeDays] = useState<7 | 14 | 30>(7);
+
+  // Chế độ nâng cao cho bảng điều khiển giáo viên (/teacher)
+  const [activePreset, setActivePreset] = useState<7 | 14 | 30 | null>(7);
+  const [fromInput, setFromInput] = useState(default7dFrom);
+  const [toInput, setToInput] = useState(effectiveTodayKey);
+  const [dateError, setDateError] = useState("");
+  const [loadingRange, setLoadingRange] = useState(false);
+  const [chartVersion, setChartVersion] = useState(0);
+  const [appliedMeta, setAppliedMeta] = useState<RangeMeta>({
+    mode: "preset",
+    presetDays: 7,
+    fromKey: default7dFrom,
+    toKey: effectiveTodayKey,
+  });
+  const [fetchedSeries, setFetchedSeries] = useState<
+    DailySubmissionPoint[] | null
+  >(null);
+
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  async function fetchAndApplyRange(targetMeta: RangeMeta) {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setLoadingRange(true);
+
+    try {
+      const params = new URLSearchParams({
+        from: targetMeta.fromKey,
+        to: targetMeta.toKey,
+      });
+      const res = await fetch(
+        `/api/teacher/analytics/submissions?${params.toString()}`,
+        { signal: controller.signal }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        setDateError(data.error || "Không thể tải dữ liệu biểu đồ.");
+        setLoadingRange(false);
+        return;
+      }
+      setFetchedSeries(data.series as DailySubmissionPoint[]);
+      setAppliedMeta(targetMeta);
+      setChartVersion((v) => v + 1);
+      setLoadingRange(false);
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        return;
+      }
+      // Dự phòng nếu mất mạng nhưng nằm trong dữ liệu 30 ngày sẵn có
+      const earliest = props.series30Days[0]?.dateKey;
+      if (earliest && targetMeta.fromKey >= earliest) {
+        const sliced = props.series30Days.filter(
+          (pt) =>
+            pt.dateKey >= targetMeta.fromKey && pt.dateKey <= targetMeta.toKey
+        );
+        setFetchedSeries(sliced);
+        setAppliedMeta(targetMeta);
+        setChartVersion((v) => v + 1);
+      } else {
+        setDateError("Lỗi kết nối máy chủ khi tải dữ liệu biểu đồ.");
+      }
+      setLoadingRange(false);
+    }
+  }
+
+  function handlePresetSelect(days: 7 | 14 | 30) {
+    if (!props.enableCustomDateRange) {
+      setSimpleRangeDays(days);
+      setChartVersion((v) => v + 1);
+      return;
+    }
+
+    const nextFrom = shiftVietnamDateKey(effectiveTodayKey, -(days - 1));
+    const nextTo = effectiveTodayKey;
+    setActivePreset(days);
+    setFromInput(nextFrom);
+    setToInput(nextTo);
+    setDateError("");
+    void fetchAndApplyRange({
+      mode: "preset",
+      presetDays: days,
+      fromKey: nextFrom,
+      toKey: nextTo,
+    });
+  }
+
+  function handleDateInputChange(which: "from" | "to", rawValue: string) {
+    setActivePreset(null);
+
+    let normalized = rawValue;
+    if (
+      normalized &&
+      isValidDateKey(normalized) &&
+      normalized > effectiveTodayKey
+    ) {
+      normalized = effectiveTodayKey;
+    }
+
+    const nextFrom = which === "from" ? normalized : fromInput;
+    const nextTo = which === "to" ? normalized : toInput;
+
+    if (which === "from") {
+      setFromInput(normalized);
+    } else {
+      setToInput(normalized);
+    }
+
+    if (!nextFrom || !nextTo) {
+      setDateError("");
+      return;
+    }
+
+    if (!isValidDateKey(nextFrom) || !isValidDateKey(nextTo)) {
+      return;
+    }
+
+    if (nextFrom > nextTo) {
+      setDateError("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
+      return;
+    }
+
+    const inclusiveDays = diffInclusiveDays(nextFrom, nextTo);
+    if (inclusiveDays > MAX_CUSTOM_RANGE_DAYS) {
+      setDateError("Vui lòng chọn khoảng thời gian tối đa 90 ngày.");
+      return;
+    }
+
+    setDateError("");
+    void fetchAndApplyRange({
+      mode: "custom",
+      presetDays: null,
+      fromKey: nextFrom,
+      toKey: nextTo,
+    });
+  }
+
+  const visibleSeries = props.enableCustomDateRange
+    ? fetchedSeries ?? props.series30Days.slice(-7)
+    : props.series30Days.slice(-simpleRangeDays);
+
   const hasAnySubmissions = visibleSeries.some((pt) => pt.count > 0);
   const totalInRange = visibleSeries.reduce((sum, pt) => sum + pt.count, 0);
+
+  const subtitleText = props.enableCustomDateRange
+    ? appliedMeta.mode === "preset"
+      ? `${totalInRange} lượt nộp trong ${appliedMeta.presetDays} ngày qua`
+      : `${totalInRange} lượt nộp từ ${formatDisplayDateFromKey(
+          appliedMeta.fromKey
+        )} đến ${formatDisplayDateFromKey(appliedMeta.toKey)}`
+    : hasAnySubmissions
+    ? `${totalInRange} lượt nộp trong ${simpleRangeDays} ngày qua`
+    : `Theo dõi số lượt nộp mỗi ngày (${simpleRangeDays} ngày)`;
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
@@ -209,54 +402,148 @@ export function DashboardAnalyticsCharts(props: {
         transition={{ duration: 0.25, delay: 0.16, ease: "easeOut" }}
         className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
       >
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              Lượt làm bài gần đây
-            </h2>
-            <p className="text-xs text-slate-500">
-              {hasAnySubmissions
-                ? `${totalInRange} lượt nộp trong ${rangeDays} ngày qua`
-                : `Theo dõi số lượt nộp mỗi ngày (${rangeDays} ngày)`}
-            </p>
+        <div
+          className={`mb-4 flex flex-col gap-3 ${
+            props.enableCustomDateRange
+              ? ""
+              : "sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
+          }`}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Lượt làm bài gần đây
+              </h2>
+              <p className="text-xs text-slate-500">{subtitleText}</p>
+            </div>
+
+            {!props.enableCustomDateRange && (
+              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold">
+                {([7, 14, 30] as const).map((days) => (
+                  <button
+                    key={days}
+                    type="button"
+                    onClick={() => handlePresetSelect(days)}
+                    className={`rounded-lg px-2.5 py-1 transition-all duration-150 active:scale-[0.97] ${
+                      simpleRangeDays === days
+                        ? "bg-white text-blue-700 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {days} ngày
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold">
-            {([7, 14, 30] as const).map((days) => (
-              <button
-                key={days}
-                type="button"
-                onClick={() => setRangeDays(days)}
-                className={`rounded-lg px-2.5 py-1 transition-all duration-150 active:scale-[0.97] ${
-                  rangeDays === days
-                    ? "bg-white text-blue-700 shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                {days} ngày
-              </button>
-            ))}
-          </div>
+          {props.enableCustomDateRange && (
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex shrink-0 rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold">
+                  {([7, 14, 30] as const).map((days) => (
+                    <button
+                      key={days}
+                      type="button"
+                      onClick={() => handlePresetSelect(days)}
+                      className={`rounded-lg px-2.5 py-1 transition-all duration-150 active:scale-[0.97] ${
+                        activePreset === days
+                          ? "bg-white text-blue-700 shadow-xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      {days} ngày
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <label className="inline-flex items-center gap-1.5 text-slate-600">
+                    <span className="whitespace-nowrap font-medium">
+                      Từ ngày
+                    </span>
+                    <input
+                      type="date"
+                      aria-label="Từ ngày"
+                      max={effectiveTodayKey}
+                      value={fromInput}
+                      onChange={(e) =>
+                        handleDateInputChange("from", e.target.value)
+                      }
+                      className={`rounded-lg border px-2 py-1 text-xs font-medium text-slate-800 outline-none transition-colors ${
+                        dateError
+                          ? "border-red-400 bg-red-50/40 focus:border-red-600"
+                          : "border-slate-200 bg-slate-50 focus:border-blue-600 focus:bg-white"
+                      }`}
+                    />
+                  </label>
+
+                  <label className="inline-flex items-center gap-1.5 text-slate-600">
+                    <span className="whitespace-nowrap font-medium">
+                      Đến ngày
+                    </span>
+                    <input
+                      type="date"
+                      aria-label="Đến ngày"
+                      max={effectiveTodayKey}
+                      value={toInput}
+                      onChange={(e) =>
+                        handleDateInputChange("to", e.target.value)
+                      }
+                      className={`rounded-lg border px-2 py-1 text-xs font-medium text-slate-800 outline-none transition-colors ${
+                        dateError
+                          ? "border-red-400 bg-red-50/40 focus:border-red-600"
+                          : "border-slate-200 bg-slate-50 focus:border-blue-600 focus:bg-white"
+                      }`}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <AnimatePresence initial={false}>
+                {dateError && (
+                  <motion.p
+                    role="alert"
+                    initial={prefersReduced ? false : { opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={prefersReduced ? undefined : { opacity: 0, y: -4 }}
+                    transition={{ duration: 0.16, ease: "easeOut" }}
+                    className="mt-1.5 text-xs font-medium text-red-600"
+                  >
+                    {dateError}
+                  </motion.p>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
         </div>
 
         <div className="flex-1">
-          {!mounted ? (
+          {!mounted || loadingRange ? (
             <div className="h-[240px] w-full rounded-xl fbu-shimmer" />
           ) : !hasAnySubmissions ? (
             <div className="flex h-[240px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 text-center">
-              <TrendingUp className="h-8 w-8 text-slate-300 mb-2" />
+              <TrendingUp className="mb-2 h-8 w-8 text-slate-300" />
               <div className="text-sm font-semibold text-slate-700">
                 Chưa có lượt nộp bài nào
               </div>
               <p className="mt-1 text-xs text-slate-500">
-                Khi học sinh hoàn thành bài trong {rangeDays} ngày gần đây, biểu
-                đồ sẽ tự động cập nhật số liệu thực tế.
+                {props.enableCustomDateRange && appliedMeta.mode === "custom"
+                  ? `Không có lượt nộp nào từ ${formatDisplayDateFromKey(
+                      appliedMeta.fromKey
+                    )} đến ${formatDisplayDateFromKey(appliedMeta.toKey)}.`
+                  : `Khi học sinh hoàn thành bài trong ${
+                      props.enableCustomDateRange
+                        ? appliedMeta.presetDays
+                        : simpleRangeDays
+                    } ngày gần đây, biểu đồ sẽ tự động cập nhật số liệu thực tế.`}
               </p>
             </div>
           ) : (
             <div className="h-[240px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart
+                  key={`sub-chart-${chartVersion}`}
                   data={visibleSeries}
                   margin={{ top: 10, right: 12, left: -16, bottom: 0 }}
                 >
@@ -282,7 +569,8 @@ export function DashboardAnalyticsCharts(props: {
                     tick={{ fontSize: 11, fill: "#64748b" }}
                     tickLine={false}
                     axisLine={{ stroke: "#cbd5e1" }}
-                    interval={rangeDays === 30 ? 4 : rangeDays === 14 ? 1 : 0}
+                    interval={getXAxisInterval(visibleSeries.length)}
+                    minTickGap={14}
                   />
                   <YAxis
                     allowDecimals={false}
@@ -297,9 +585,14 @@ export function DashboardAnalyticsCharts(props: {
                     stroke="#1d4ed8"
                     strokeWidth={2.5}
                     fill="url(#fbuSubGrad)"
+                    dot={
+                      visibleSeries.length <= 7
+                        ? { r: 3.5, strokeWidth: 0, fill: "#1d4ed8" }
+                        : false
+                    }
                     activeDot={{ r: 5, strokeWidth: 0, fill: "#1e40af" }}
                     isAnimationActive={!prefersReduced}
-                    animationDuration={750}
+                    animationDuration={700}
                   />
                 </AreaChart>
               </ResponsiveContainer>
@@ -341,7 +634,7 @@ export function DashboardAnalyticsCharts(props: {
             <div className="h-[240px] w-full rounded-xl fbu-shimmer" />
           ) : props.latestExams.length === 0 ? (
             <div className="flex h-[240px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 text-center">
-              <BarChart3 className="h-8 w-8 text-slate-300 mb-2" />
+              <BarChart3 className="mb-2 h-8 w-8 text-slate-300" />
               <div className="text-sm font-semibold text-slate-700">
                 Chưa có bài kiểm tra nào
               </div>

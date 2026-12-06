@@ -11,6 +11,7 @@ import {
 import {
   buildDailySubmissionSeries,
   getThirtyDaysAgoDate,
+  getTodayVietnamDateKey,
   truncateExamTitle,
 } from "@/lib/dashboard-analytics";
 
@@ -67,6 +68,7 @@ export default async function TeacherDashboardPage() {
       e.closeAt.getTime() - now.getTime() <= 1000 * 60 * 60 * 72
   );
 
+  const todayKey = getTodayVietnamDateKey();
   const series30Days = buildDailySubmissionSeries(submittedAttempts30d, 30);
   const latestExamsChart = exams.slice(0, 5).map((e) => ({
     id: e.id,
@@ -144,6 +146,8 @@ export default async function TeacherDashboardPage() {
             series30Days={series30Days}
             latestExams={latestExamsChart}
             viewAllHref="/teacher/exams"
+            enableCustomDateRange
+            todayKey={todayKey}
           />
         </PageFadeIn>
       </main>
