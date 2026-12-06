@@ -4,7 +4,16 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
-import { AlertCircle, Eye, EyeOff, Loader2, LockKeyhole, LogIn } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  Loader2,
+  LockKeyhole,
+  LogIn,
+  UserPlus,
+} from "lucide-react";
 
 function AuthRequiredNotice() {
   const searchParams = useSearchParams();
@@ -183,13 +192,20 @@ function LoginForm() {
           </form>
         </motion.div>
 
-        <div className="mt-4 flex items-center justify-center gap-4 text-xs text-slate-600">
-          <Link href="/" className="transition-colors duration-150 hover:text-slate-900 hover:underline">
-            ← Quay lại trang chủ
+        <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <Link
+            href="/"
+            className="group inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-slate-700 shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 hover:shadow-sm active:scale-[0.98]"
+          >
+            <ArrowLeft className="h-4 w-4 shrink-0 text-slate-500 transition-transform duration-150 group-hover:-translate-x-0.5" />
+            <span>Quay lại trang chủ</span>
           </Link>
-          <span>·</span>
-          <Link href="/register" className="font-semibold text-blue-700 transition-colors duration-150 hover:underline">
-            Đăng ký tài khoản mới
+          <Link
+            href="/register"
+            className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-blue-200 bg-blue-50/90 px-3 py-3 text-sm font-semibold text-blue-700 shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-blue-300 hover:bg-blue-100 hover:text-blue-800 hover:shadow-sm active:scale-[0.98]"
+          >
+            <UserPlus className="h-4 w-4 shrink-0" />
+            <span>Đăng ký tài khoản mới</span>
           </Link>
         </div>
       </div>
