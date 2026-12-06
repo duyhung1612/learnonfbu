@@ -72,12 +72,43 @@ Mở trình duyệt tại `http://localhost:3000`.
 
 ---
 
-## 4. Cách đẩy code lên GitHub & Deploy (sẽ hoàn thiện chi tiết ở Phase 3)
+## 4. Cách đẩy code lên GitHub & Deploy lên mạng (Vercel + Supabase)
 
+### Bước A: Tạo Database & Lưu trữ file trên Supabase (miễn phí)
+1. Đăng nhập [Supabase](https://supabase.com/) → **New project**.
+2. Vào **Storage** → **New bucket** tên `exam-sources` (để chế độ Private).
+3. Vào **Project Settings → Database** lấy 2 chuỗi kết nối:
+   - `DATABASE_URL`: chọn **Transaction pooler** (cổng `6543`) và nhớ thêm `?pgbouncer=true&sslmode=require` ở cuối.
+   - `DIRECT_URL`: chọn **Direct connection** hoặc **Session pooler** (cổng `5432`, thêm `?sslmode=require`).
+4. Vào **Project Settings → API** lấy:
+   - `SUPABASE_URL` (Project URL)
+   - `SUPABASE_SERVICE_ROLE_KEY` (`service_role` secret key)
+
+### Bước B: Deploy lên Vercel nối tự động với GitHub
+1. Vào [Vercel](https://vercel.com/new) → chọn **Import Git Repository** → chọn `duyhung1612/learnonfbu`.
+2. Trong mục **Environment Variables**, thêm đầy đủ các biến sau:
+   - `DATABASE_URL`
+   - `DIRECT_URL`
+   - `AUTH_SECRET` *(chuỗi ngẫu nhiên ít nhất 32 ký tự)*
+   - `SUPABASE_URL`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `SUPABASE_STORAGE_BUCKET` = `exam-sources`
+   - `SEED_ADMIN_USERNAME` = `ADMIN01`
+   - `SEED_ADMIN_FULLNAME` = `Quản Trị Viên FBU`
+   - `SEED_ADMIN_PASSWORD` = *(mật khẩu Admin mạnh của bạn)*
+3. Bấm **Deploy**. File `vercel.json` đã cấu hình sẵn lệnh `prisma generate && prisma migrate deploy && next build` để tạo bảng an toàn trên cloud và không làm mất dữ liệu khi cập nhật code mới.
+
+### Bước C: Tạo tài khoản Admin đầu tiên trên Cloud Database (chỉ chạy 1 lần)
+Từ máy cá nhân, cấu hình `.env` tạm trỏ `DATABASE_URL`/`DIRECT_URL` sang Supabase (nhớ xóa hoặc trả về local sau khi chạy xong), rồi chạy:
+```bash
+npx prisma db seed
+```
+
+### Quy trình cập nhật code sau này
 ```bash
 git status
 git add .
 git commit -m "Mô tả thay đổi"
 git push origin main
 ```
-Khi đã kết nối repo GitHub với **Vercel** + **Supabase**, mỗi lần `git push` lên nhánh `main`, Vercel sẽ tự động build và cập nhật mà không làm mất dữ liệu bài thi hay kết quả học sinh.
+Mỗi lần push lên nhánh `main`, Vercel sẽ tự động build và deploy phiên bản mới mà vẫn giữ nguyên toàn bộ bài kiểm tra, file gốc và kết quả của học sinh.
