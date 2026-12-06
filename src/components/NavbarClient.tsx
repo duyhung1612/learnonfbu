@@ -126,7 +126,6 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
           { href: "/teacher/upload", label: "Upload đề mới", icon: "upload" },
           { href: "/teacher/exams", label: "Bài của tôi", icon: "layers" },
           { href: "/teacher/students", label: "Học sinh", icon: "users" },
-          { href: "/guide", label: "File mẫu", icon: "guide" },
         ]
       : [
           { href: "/student", label: "Bài kiểm tra", icon: "studentExams" },

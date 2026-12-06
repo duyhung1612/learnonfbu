@@ -2,18 +2,32 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
+import {
+  AnimatePresence,
+  motion,
+  useAnimationControls,
+  useReducedMotion,
+} from "framer-motion";
 import {
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Check,
   CheckCircle2,
   Copy,
+  Download,
+  File,
+  FileSpreadsheet,
+  FileText,
   FileUp,
   Loader2,
+  Lock,
+  Presentation,
+  RefreshCw,
   Save,
   Send,
+  Trash2,
 } from "lucide-react";
 import { ParsedQuestion } from "@/lib/parsers/types";
 import { CountUpNumber } from "./MotionPrimitives";
@@ -25,6 +39,128 @@ import {
   ExamAudiencePicker,
 } from "./ExamAudiencePicker";
 
+type WizardStep = 1 | 3 | 4 | 5;
+
+const SAMPLE_TEMPLATES = [
+  {
+    id: "docx",
+    label: "Word (.docx)",
+    fileName: "mau-de-word.docx",
+    href: "/templates/mau-de-word.docx",
+    desc: "Câu 1:, A/B/C/D, Đáp án đúng",
+    tone: "border-blue-200 bg-blue-50/60",
+    btnTone: "border-blue-200 bg-white text-blue-700 hover:bg-blue-50",
+    iconColor: "text-blue-700",
+    kind: "word" as const,
+  },
+  {
+    id: "pdf",
+    label: "PDF (.pdf)",
+    fileName: "mau-de-pdf.pdf",
+    href: "/templates/mau-de-pdf.pdf",
+    desc: "PDF có lớp chữ thật (không scan)",
+    tone: "border-red-200 bg-red-50/60",
+    btnTone: "border-red-200 bg-white text-red-700 hover:bg-red-50",
+    iconColor: "text-red-600",
+    kind: "pdf" as const,
+  },
+  {
+    id: "pptx",
+    label: "PowerPoint (.pptx)",
+    fileName: "mau-de-powerpoint.pptx",
+    href: "/templates/mau-de-powerpoint.pptx",
+    desc: "Mỗi slide 1 câu hỏi + Notes",
+    tone: "border-amber-200 bg-amber-50/60",
+    btnTone: "border-amber-200 bg-white text-amber-800 hover:bg-amber-50",
+    iconColor: "text-amber-600",
+    kind: "ppt" as const,
+  },
+  {
+    id: "xlsx",
+    label: "Excel (.xlsx)",
+    fileName: "mau-de-excel.xlsx",
+    href: "/templates/mau-de-excel.xlsx",
+    desc: "7 cột chuẩn (Câu hỏi → Giải thích)",
+    tone: "border-emerald-200 bg-emerald-50/60",
+    btnTone: "border-emerald-200 bg-white text-emerald-700 hover:bg-emerald-50",
+    iconColor: "text-emerald-700",
+    kind: "excel" as const,
+  },
+];
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(1)} KB`;
+  return `${(kb / 1024).toFixed(2)} MB`;
+}
+
+function getFileSignature(file: File): string {
+  return `${file.name}:${file.size}:${file.lastModified}`;
+}
+
+function getFileTypeMeta(fileName: string): {
+  kind: "word" | "pdf" | "ppt" | "excel" | "other";
+  badgeClass: string;
+  label: string;
+} {
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith(".docx") || lower.endsWith(".doc")) {
+    return {
+      kind: "word",
+      badgeClass: "bg-blue-100 text-blue-700",
+      label: "Word",
+    };
+  }
+  if (lower.endsWith(".pdf")) {
+    return {
+      kind: "pdf",
+      badgeClass: "bg-red-100 text-red-700",
+      label: "PDF",
+    };
+  }
+  if (lower.endsWith(".pptx") || lower.endsWith(".ppt")) {
+    return {
+      kind: "ppt",
+      badgeClass: "bg-amber-100 text-amber-700",
+      label: "PowerPoint",
+    };
+  }
+  if (
+    lower.endsWith(".xlsx") ||
+    lower.endsWith(".xls") ||
+    lower.endsWith(".csv")
+  ) {
+    return {
+      kind: "excel",
+      badgeClass: "bg-emerald-100 text-emerald-700",
+      label: "Excel",
+    };
+  }
+  return {
+    kind: "other",
+    badgeClass: "bg-slate-200 text-slate-700",
+    label: "Tệp",
+  };
+}
+
+function renderFileKindIcon(
+  kind: "word" | "pdf" | "ppt" | "excel" | "other",
+  className: string
+) {
+  switch (kind) {
+    case "word":
+    case "pdf":
+      return <FileText className={className} />;
+    case "ppt":
+      return <Presentation className={className} />;
+    case "excel":
+      return <FileSpreadsheet className={className} />;
+    default:
+      return <File className={className} />;
+  }
+}
+
 export function TeacherUploadWizard({
   classes,
   allStudents,
@@ -32,15 +168,30 @@ export function TeacherUploadWizard({
   classes: AudienceClassOption[];
   allStudents: AudienceStudentOption[];
 }) {
+  const prefersReduced = useReducedMotion();
   const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [step, setStep] = useState<1 | 3 | 4 | 5>(1);
+
+  const [step, setStep] = useState<WizardStep>(1);
+  const [slideDir, setSlideDir] = useState<1 | -1>(1);
+  const [step3Confirmed, setStep3Confirmed] = useState(false);
+
   const [dragging, setDragging] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [lastParsedSig, setLastParsedSig] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorBanner, setErrorBanner] = useState("");
+  const [uploadFieldError, setUploadFieldError] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
+
+  const [downloadingTpl, setDownloadingTpl] = useState<string | null>(null);
+  const [downloadedTpl, setDownloadedTpl] = useState<string | null>(null);
+
+  const step1Ctrl = useAnimationControls();
+  const step3Ctrl = useAnimationControls();
+  const step4Ctrl = useAnimationControls();
+  const step5Ctrl = useAnimationControls();
 
   const [fileMeta, setFileMeta] = useState<{
     fileName: string;
@@ -79,80 +230,138 @@ export function TeacherUploadWizard({
   } | null>(null);
   const [copied, setCopied] = useState(false);
 
+  const errorQuestions = questions.filter((q) => q.errors.length > 0);
+  const validQuestionsCount = questions.length - errorQuestions.length;
+
+  const isStep1Done = Boolean(fileMeta);
+  const isStep3Done =
+    isStep1Done &&
+    step3Confirmed &&
+    questions.length > 0 &&
+    errorQuestions.length === 0;
+  const isStep4Done = Boolean(publishedExam);
+
+  function goToStep(nextStep: WizardStep) {
+    if (nextStep === step) return;
+    setSlideDir(nextStep > step ? 1 : -1);
+    setStep(nextStep);
+  }
+
+  function applySelectedFile(file: File | null) {
+    setSelectedFile(file);
+    setUploadFieldError("");
+    setErrorBanner("");
+    if (fileInputRef.current && typeof DataTransfer !== "undefined") {
+      const dt = new DataTransfer();
+      if (file) dt.items.add(file);
+      fileInputRef.current.files = dt.files;
+    }
+  }
+
+  function handleClearSelectedFile() {
+    setSelectedFile(null);
+    setLastParsedSig(null);
+    setUploadFieldError("");
+    setErrorBanner("");
+    setFileMeta(null);
+    setQuestions([]);
+    setWarnings([]);
+    setStep3Confirmed(false);
+    setPublishedExam(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  }
+
   async function handleFileUpload(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (uploading) return;
-    const input = fileInputRef.current;
-    const file = selectedFile || input?.files?.[0];
-    if (!file) {
-      setErrorBanner(
-        "Vui lòng chọn một file đề thi (.docx, .pdf, .pptx, .xlsx hoặc .csv)."
-      );
+    if (uploading || !selectedFile) return;
+
+    setErrorBanner("");
+    setUploadFieldError("");
+    setWarnings([]);
+
+    if (selectedFile.size > 4 * 1024 * 1024) {
+      const msg = "Dung lượng file vượt quá giới hạn tối đa 4 MB.";
+      setUploadFieldError(msg);
+      showToast(msg, "err", "Đọc file thất bại");
       return;
     }
 
-    setErrorBanner("");
-    setWarnings([]);
     setUploading(true);
     try {
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", selectedFile);
       const res = await fetch("/api/teacher/upload", {
         method: "POST",
         body: fd,
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorBanner(data.error || "Không thể đọc file đề thi.");
+        const msg = data.error || "Không thể đọc file đề thi.";
+        setUploadFieldError(msg);
+        showToast(msg, "err", "Đọc file thất bại");
         return;
       }
 
+      const parsedList = (data.questions || []) as ParsedQuestion[];
       setFileMeta({
         fileName: data.fileName,
         fileType: data.fileType,
         fileSize: data.fileSize,
         sourceFileKey: data.sourceFileKey,
       });
+      setLastParsedSig(getFileSignature(selectedFile));
       setTitle(data.defaultTitle || "Bài kiểm tra mới");
-      setQuestions(data.questions || []);
+      setQuestions(parsedList);
       setWarnings(data.warnings || []);
-      setStep(3);
-      showToast(`Đã đọc xong ${(data.questions || []).length} câu hỏi từ file.`, "ok");
+      setStep3Confirmed(false);
+      setPublishedExam(null);
+      goToStep(3);
+      showToast(
+        `Đã đọc được ${parsedList.length} câu hỏi từ file ${data.fileName}.`,
+        "ok",
+        "Tải lên thành công"
+      );
     } catch {
-      setErrorBanner("Lỗi kết nối máy chủ khi tải file lên.");
+      const msg = "Lỗi kết nối máy chủ khi tải file lên.";
+      setUploadFieldError(msg);
+      showToast(msg, "err", "Đọc file thất bại");
     } finally {
       setUploading(false);
     }
   }
 
-  const errorQuestions = questions.filter((q) => q.errors.length > 0);
-  const validQuestionsCount = questions.length - errorQuestions.length;
-
   function goToSettings() {
     setErrorBanner("");
     if (questions.length === 0) {
-      setErrorBanner("Bài kiểm tra cần ít nhất 1 câu hỏi.");
+      const msg = "Bài kiểm tra cần ít nhất 1 câu hỏi.";
+      setErrorBanner(msg);
+      showToast(msg, "warn", "Chưa thể tiếp tục");
       return;
     }
     if (errorQuestions.length > 0) {
-      setErrorBanner(
-        `Vẫn còn ${errorQuestions.length} câu bị lỗi. Vui lòng sửa hết các câu báo đỏ trước khi sang bước cài đặt.`
-      );
+      const msg = `Vẫn còn ${errorQuestions.length} câu bị lỗi. Vui lòng sửa hết các câu báo đỏ trước khi sang bước cài đặt.`;
+      setErrorBanner(msg);
+      showToast(msg, "warn", "Cần sửa câu hỏi lỗi");
       return;
     }
-    setStep(4);
+    setStep3Confirmed(true);
+    goToStep(4);
   }
 
   async function handleSaveExam(status: "DRAFT" | "PUBLISHED") {
+    if (saving) return;
     setErrorBanner("");
     if (
       status === "PUBLISHED" &&
       selectedClassIds.length === 0 &&
       selectedStudentIds.length === 0
     ) {
-      setErrorBanner(
-        "Vui lòng chọn ít nhất 1 lớp hoặc 1 học sinh được phép làm bài trước khi xuất bản."
-      );
+      const msg =
+        "Vui lòng chọn ít nhất 1 lớp hoặc 1 học sinh được phép làm bài trước khi xuất bản.";
+      setErrorBanner(msg);
+      showToast(msg, "warn", "Thiếu đối tượng làm bài");
       return;
     }
 
@@ -194,18 +403,175 @@ export function TeacherUploadWizard({
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorBanner(data.error || "Không thể lưu bài kiểm tra.");
+        const msg = data.error || "Không thể lưu bài kiểm tra.";
+        setErrorBanner(msg);
+        showToast(msg, "err", "Lưu bài thất bại");
         return;
       }
 
       setPublishedExam(data.exam);
-      setStep(5);
+      goToStep(5);
+      showToast(
+        status === "PUBLISHED"
+          ? `Đã xuất bản bài "${data.exam.title}" (mã ${data.exam.shareCode}).`
+          : `Đã lưu bản nháp bài "${data.exam.title}".`,
+        "ok",
+        status === "PUBLISHED" ? "Xuất bản thành công" : "Đã lưu bản nháp"
+      );
     } catch {
-      setErrorBanner("Lỗi kết nối máy chủ khi lưu bài kiểm tra.");
+      const msg = "Lỗi kết nối máy chủ khi lưu bài kiểm tra.";
+      setErrorBanner(msg);
+      showToast(msg, "err", "Lỗi kết nối");
     } finally {
       setSaving(false);
     }
   }
+
+  async function handleDownloadTemplate(tpl: (typeof SAMPLE_TEMPLATES)[number]) {
+    if (downloadingTpl) return;
+    setDownloadingTpl(tpl.id);
+    try {
+      const res = await fetch(tpl.href);
+      if (!res.ok) throw new Error("Download failed");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = tpl.fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setDownloadedTpl(tpl.id);
+      window.setTimeout(() => {
+        setDownloadedTpl((cur) => (cur === tpl.id ? null : cur));
+      }, 1500);
+    } catch {
+      showToast(`Không thể tải file mẫu ${tpl.fileName}.`, "err", "Tải mẫu thất bại");
+    } finally {
+      setDownloadingTpl(null);
+    }
+  }
+
+  function handleStepClick(targetStep: WizardStep) {
+    if (targetStep === step) return;
+
+    const ctrls: Record<WizardStep, ReturnType<typeof useAnimationControls>> = {
+      1: step1Ctrl,
+      3: step3Ctrl,
+      4: step4Ctrl,
+      5: step5Ctrl,
+    };
+
+    if (targetStep === 1) {
+      setErrorBanner("");
+      goToStep(1);
+      return;
+    }
+
+    if (!isStep1Done) {
+      if (!prefersReduced) {
+        void ctrls[targetStep].start({
+          x: [0, -6, 6, -4, 4, 0],
+          transition: { duration: 0.25 },
+        });
+      }
+      showToast(
+        "Vui lòng hoàn thành Bước 1–2 (Upload & Đọc file) trước khi vào bước tiếp theo.",
+        "warn",
+        "Bước chưa mở khóa"
+      );
+      return;
+    }
+
+    if (targetStep === 3) {
+      setErrorBanner("");
+      goToStep(3);
+      return;
+    }
+
+    if (!isStep3Done) {
+      if (!prefersReduced) {
+        void ctrls[targetStep].start({
+          x: [0, -6, 6, -4, 4, 0],
+          transition: { duration: 0.25 },
+        });
+      }
+      showToast(
+        "Vui lòng hoàn thành Bước 3 (Xem trước & Sửa lỗi) trước khi vào bước tiếp theo.",
+        "warn",
+        "Bước chưa mở khóa"
+      );
+      return;
+    }
+
+    if (targetStep === 4) {
+      setErrorBanner("");
+      goToStep(4);
+      return;
+    }
+
+    if (!isStep4Done) {
+      if (!prefersReduced) {
+        void ctrls[targetStep].start({
+          x: [0, -6, 6, -4, 4, 0],
+          transition: { duration: 0.25 },
+        });
+      }
+      showToast(
+        "Vui lòng hoàn thành Bước 4 (Cài đặt bài) trước khi vào bước tiếp theo.",
+        "warn",
+        "Bước chưa mở khóa"
+      );
+      return;
+    }
+
+    setErrorBanner("");
+    goToStep(5);
+  }
+
+  const stepConfigs: Array<{
+    num: WizardStep;
+    label: string;
+    accessible: boolean;
+    completed: boolean;
+    ctrl: ReturnType<typeof useAnimationControls>;
+  }> = [
+    {
+      num: 1,
+      label: "1–2. Upload & Đọc file",
+      accessible: true,
+      completed: isStep1Done,
+      ctrl: step1Ctrl,
+    },
+    {
+      num: 3,
+      label: "3. Xem trước & Sửa lỗi",
+      accessible: isStep1Done,
+      completed: isStep3Done,
+      ctrl: step3Ctrl,
+    },
+    {
+      num: 4,
+      label: "4. Cài đặt bài",
+      accessible: isStep3Done,
+      completed: isStep4Done,
+      ctrl: step4Ctrl,
+    },
+    {
+      num: 5,
+      label: "5. Xuất bản",
+      accessible: isStep4Done,
+      completed: isStep4Done,
+      ctrl: step5Ctrl,
+    },
+  ];
+
+  const isSelectedFileParsed =
+    Boolean(selectedFile) &&
+    Boolean(fileMeta) &&
+    lastParsedSig === getFileSignature(selectedFile!);
+  const selectedMeta = selectedFile ? getFileTypeMeta(selectedFile.name) : null;
 
   const shareUrl =
     typeof window !== "undefined" && publishedExam
@@ -216,32 +582,38 @@ export function TeacherUploadWizard({
 
   return (
     <div className="space-y-6">
+      {/* Thanh điều hướng 4 bước */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 text-xs font-semibold">
-          {[
-            { num: 1, label: "1–2. Upload & Đọc file" },
-            { num: 3, label: "3. Xem trước & Sửa lỗi" },
-            { num: 4, label: "4. Cài đặt bài" },
-            { num: 5, label: "5. Xuất bản" },
-          ].map((s) => {
+          {stepConfigs.map((s) => {
             const active = step === s.num;
-            const passed = step > s.num;
+            const locked = !s.accessible;
+
             return (
-              <div
-                key={s.num}
-                className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-center border transition-all duration-200 ${
-                  active
-                    ? "border-blue-600 bg-blue-50 text-blue-800 ring-2 ring-blue-100"
-                    : passed
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                    : "border-slate-200 bg-slate-50 text-slate-500"
-                }`}
-              >
-                {passed && (
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                )}
-                <span>{s.label}</span>
-              </div>
+              <motion.div key={s.num} animate={s.ctrl}>
+                <button
+                  type="button"
+                  onClick={() => handleStepClick(s.num)}
+                  aria-current={active ? "step" : undefined}
+                  aria-disabled={locked}
+                  className={`flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-center transition-all duration-200 ${
+                    active
+                      ? "border-blue-700 bg-blue-700 text-white shadow-sm ring-2 ring-blue-200 cursor-default"
+                      : locked
+                      ? "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed opacity-75"
+                      : s.completed
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 cursor-pointer active:scale-[0.98]"
+                      : "border-blue-200 bg-blue-50/70 text-blue-800 hover:bg-blue-100 cursor-pointer active:scale-[0.98]"
+                  }`}
+                >
+                  {active ? null : locked ? (
+                    <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  ) : (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  )}
+                  <span className="truncate">{s.label}</span>
+                </button>
+              </motion.div>
             );
           })}
         </div>
@@ -257,484 +629,719 @@ export function TeacherUploadWizard({
         </div>
       )}
 
-      <AnimatePresence mode="wait">
-      {step === 1 && (
-        <motion.section
-          key="upload-step-1"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.2, ease: "easeOut" }}
-          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"
-        >
-          <div className="flex items-center gap-2.5 text-slate-900">
-            <FileUp className="h-5 w-5 text-blue-700" />
-            <h2 className="text-lg font-bold">
-              Bước 1: Chọn tài liệu câu hỏi có sẵn để tải lên
-            </h2>
-          </div>
-          <p className="mt-2 text-sm text-slate-600">
-            Hỗ trợ đầy đủ 4 định dạng chuẩn: <strong>Word (.docx)</strong>,{" "}
-            <strong>PDF (.pdf có chữ thật)</strong>,{" "}
-            <strong>PowerPoint (.pptx)</strong>,{" "}
-            <strong>Excel (.xlsx / .csv)</strong>. Giới hạn:{" "}
-            <strong>tối đa 4 MB</strong> và <strong>200 câu hỏi/file</strong>.
-          </p>
+      <AnimatePresence mode="wait" custom={slideDir}>
+        {step === 1 && (
+          <motion.div
+            key="upload-step-1"
+            custom={slideDir}
+            initial={prefersReduced ? false : { opacity: 0, x: slideDir * 12 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={
+              prefersReduced
+                ? undefined
+                : { opacity: 0, x: slideDir * -12 }
+            }
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="space-y-6"
+          >
+            {/* Thẻ Upload */}
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+              <div className="flex items-center gap-2.5 text-slate-900">
+                <FileUp className="h-5 w-5 text-blue-700" />
+                <h2 className="text-lg font-bold">
+                  Bước 1: Chọn tài liệu câu hỏi có sẵn để tải lên
+                </h2>
+              </div>
+              <p className="mt-2 text-sm text-slate-600">
+                Hỗ trợ đầy đủ 4 định dạng chuẩn: <strong>Word (.docx)</strong>,{" "}
+                <strong>PDF (.pdf có chữ thật)</strong>,{" "}
+                <strong>PowerPoint (.pptx)</strong>,{" "}
+                <strong>Excel (.xlsx / .csv)</strong>. Giới hạn:{" "}
+                <strong>tối đa 4 MB</strong> và <strong>200 câu hỏi/file</strong>.
+              </p>
 
-          <form onSubmit={handleFileUpload} className="mt-6 space-y-4">
-            <div
-              onDragOver={(ev) => {
-                ev.preventDefault();
-                setDragging(true);
+              <form onSubmit={handleFileUpload} noValidate className="mt-6 space-y-4">
+                <input
+                  ref={fileInputRef}
+                  name="examFile"
+                  type="file"
+                  accept=".docx,.pdf,.pptx,.xlsx,.csv"
+                  onChange={(ev) => {
+                    const f = ev.target.files?.[0] || null;
+                    if (f) applySelectedFile(f);
+                  }}
+                  className="sr-only"
+                />
+
+                {/* Vùng chọn file: khác màu & bố cục rõ rệt trước và sau khi chọn */}
+                <div
+                  onDragOver={(ev) => {
+                    ev.preventDefault();
+                    setDragging(true);
+                  }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={(ev) => {
+                    ev.preventDefault();
+                    setDragging(false);
+                    const f = ev.dataTransfer.files?.[0];
+                    if (f) applySelectedFile(f);
+                  }}
+                  className={`rounded-2xl border-2 p-6 transition-all duration-200 ${
+                    dragging
+                      ? "border-solid border-blue-600 bg-blue-100/80 ring-2 ring-blue-200"
+                      : selectedFile
+                      ? "border-solid border-blue-500 bg-blue-50/75"
+                      : "border-dashed border-slate-300 bg-slate-50 hover:border-slate-400"
+                  }`}
+                >
+                  {!selectedFile ? (
+                    <div className="flex flex-col items-center justify-center text-center py-2">
+                      {dragging ? (
+                        <p className="text-sm font-bold text-blue-700">
+                          Thả file vào đây
+                        </p>
+                      ) : (
+                        <>
+                          <div className="flex flex-wrap items-center justify-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => fileInputRef.current?.click()}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
+                            >
+                              <FileUp className="h-4 w-4" />
+                              <span>Chọn tệp</span>
+                            </button>
+                            <span className="text-sm text-slate-600">
+                              Không có tệp nào được chọn
+                            </span>
+                          </div>
+                          <p className="mt-3 text-xs text-slate-500">
+                            Kéo thả file đề thi (.docx, .pdf, .pptx, .xlsx, .csv) vào đây hoặc bấm Chọn tệp
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  ) : dragging ? (
+                    <div className="py-5 text-center text-sm font-bold text-blue-700">
+                      Thả file vào đây để thay thế
+                    </div>
+                  ) : (
+                    <motion.div
+                      key={getFileSignature(selectedFile)}
+                      initial={
+                        prefersReduced ? false : { opacity: 0, y: 10 }
+                      }
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.2, ease: "easeOut" }}
+                      className="flex flex-col gap-4 rounded-xl border border-blue-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="flex min-w-0 items-center gap-3.5">
+                        <div
+                          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${
+                            selectedMeta?.badgeClass || "bg-slate-100 text-slate-700"
+                          }`}
+                        >
+                          {renderFileKindIcon(
+                            selectedMeta?.kind || "other",
+                            "h-6 w-6"
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div
+                            title={selectedFile.name}
+                            className="truncate text-sm font-bold text-slate-900"
+                          >
+                            {selectedFile.name}
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                            <span className="rounded bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
+                              {selectedMeta?.label}
+                            </span>
+                            <span>{formatFileSize(selectedFile.size)}</span>
+                            {isSelectedFileParsed && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 font-semibold text-emerald-800">
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Đã đọc được {questions.length} câu hỏi
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={uploading}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition-all duration-150 hover:bg-blue-100 active:scale-[0.97] disabled:opacity-50"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          <span>Đổi tệp khác</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={uploading}
+                          onClick={handleClearSelectedFile}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition-all duration-150 hover:bg-red-50 active:scale-[0.97] disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Xóa</span>
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+                </div>
+
+                <AnimatePresence initial={false}>
+                  {uploadFieldError && (
+                    <motion.div
+                      role="alert"
+                      initial={prefersReduced ? false : { opacity: 0, y: -4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={prefersReduced ? undefined : { opacity: 0, y: -4 }}
+                      transition={{ duration: 0.18, ease: "easeOut" }}
+                      className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
+                    >
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                      <span>{uploadFieldError}</span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {uploading && (
+                  <div className="space-y-1.5">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-blue-100">
+                      <div className="h-full w-2/3 fbu-shimmer rounded-full bg-blue-600" />
+                    </div>
+                    <p className="text-xs font-medium text-blue-700">
+                      Đang đọc file và phân tích câu hỏi...
+                    </p>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={!selectedFile || uploading}
+                  className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-blue-700"
+                >
+                  {uploading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <FileUp className="h-4 w-4" />
+                  )}
+                  <span>
+                    {uploading ? "Đang đọc file..." : "Tải lên & Đọc câu hỏi"}
+                  </span>
+                </button>
+              </form>
+            </section>
+
+            {/* Mục File mẫu ngay dưới thẻ upload */}
+            <motion.section
+              initial={prefersReduced ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: 0.22,
+                delay: prefersReduced ? 0 : 0.08,
+                ease: "easeOut",
               }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(ev) => {
-                ev.preventDefault();
-                setDragging(false);
-                const f = ev.dataTransfer.files?.[0];
-                if (f) {
-                  setSelectedFile(f);
-                  if (fileInputRef.current && typeof DataTransfer !== "undefined") {
-                    const dt = new DataTransfer();
-                    dt.items.add(f);
-                    fileInputRef.current.files = dt.files;
-                  }
-                }
-              }}
-              className={`rounded-2xl border-2 border-dashed p-6 text-center transition-all duration-200 ${
-                dragging
-                  ? "border-blue-600 bg-blue-50/80 ring-2 ring-blue-100"
-                  : "border-slate-300 bg-slate-50 hover:border-blue-400"
-              }`}
+              className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
             >
-              <input
-                ref={fileInputRef}
-                name="examFile"
-                type="file"
-                accept=".docx,.pdf,.pptx,.xlsx,.csv"
-                required={!selectedFile}
-                onChange={(ev) => setSelectedFile(ev.target.files?.[0] || null)}
-                className="mx-auto block w-full max-w-md text-sm text-slate-700 file:mr-4 file:rounded-xl file:border-0 file:bg-blue-700 file:px-4 file:py-2.5 file:text-sm file:font-semibold file:text-white hover:file:bg-blue-800"
-              />
-              {selectedFile && (
-                <p className="mt-2 text-xs font-semibold text-blue-700">
-                  Đã chọn file: {selectedFile.name}
-                </p>
-              )}
-              <p className="mt-3 text-xs text-slate-500">
-                Kéo thả file vào đây hoặc chọn từ máy ·{" "}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    File mẫu
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-600">
+                    Chưa rõ cấu trúc file? Tải file mẫu đúng định dạng để xem thử:
+                  </p>
+                </div>
                 <Link
                   href="/guide"
-                  className="font-semibold text-blue-700 hover:underline"
+                  className="group inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline"
                 >
-                  Xem hướng dẫn & tải 4 file mẫu (.docx, .pdf, .pptx, .xlsx) tại đây
+                  <span>Xem hướng dẫn chi tiết</span>
+                  <span
+                    aria-hidden="true"
+                    className="inline-block transition-transform duration-150 group-hover:translate-x-1"
+                  >
+                    →
+                  </span>
                 </Link>
-              </p>
-            </div>
-
-            {uploading && (
-              <div className="space-y-1.5">
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-blue-100">
-                  <div className="h-full w-2/3 fbu-shimmer rounded-full bg-blue-600" />
-                </div>
-                <p className="text-xs font-medium text-blue-700">
-                  Đang đọc file và phân tích câu hỏi...
-                </p>
               </div>
-            )}
 
-            <button
-              type="submit"
-              disabled={uploading}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
-            >
-              {uploading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <FileUp className="h-4 w-4" />
-              )}
-              <span>
-                {uploading ? "Đang đọc file..." : "Tải lên & Đọc câu hỏi"}
-              </span>
-            </button>
-          </form>
-        </motion.section>
-      )}
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {SAMPLE_TEMPLATES.map((tpl) => {
+                  const isDownloading = downloadingTpl === tpl.id;
+                  const isDownloaded = downloadedTpl === tpl.id;
+                  return (
+                    <div
+                      key={tpl.id}
+                      className={`flex flex-col justify-between rounded-xl border p-4 transition-shadow hover:shadow-xs ${tpl.tone}`}
+                    >
+                      <div className="flex items-start gap-2.5">
+                        {renderFileKindIcon(
+                          tpl.kind,
+                          `mt-0.5 h-5 w-5 shrink-0 ${tpl.iconColor}`
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-slate-900">
+                            {tpl.label}
+                          </div>
+                          <div className="truncate font-mono text-[11px] text-slate-600">
+                            {tpl.fileName}
+                          </div>
+                          <p className="mt-1 text-[11px] text-slate-500">
+                            {tpl.desc}
+                          </p>
+                        </div>
+                      </div>
 
-      {step === 3 && (
-        <motion.section
-          key="upload-step-3"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.2, ease: "easeOut" }}
-          className="space-y-4"
-        >
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 mb-1.5">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  <span>
-                    Đã đọc xong{" "}
-                    <CountUpNumber value={questions.length} durationMs={550} />{" "}
-                    câu hỏi
-                  </span>
-                </div>
-                <h2 className="text-lg font-bold text-slate-900">
-                  Bước 3: Xem trước câu hỏi đã đọc từ file
-                </h2>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  File: <strong>{fileMeta?.fileName}</strong> · Tổng đọc được:{" "}
-                  <strong>
-                    <CountUpNumber value={questions.length} durationMs={550} />{" "}
-                    câu
-                  </strong>{" "}
-                  · Hợp lệ:{" "}
-                  <strong className="text-emerald-700">
-                    {validQuestionsCount}
-                  </strong>{" "}
-                  · Cần sửa:{" "}
-                  <strong className="text-red-700">{errorQuestions.length}</strong>
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97]"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  Chọn file khác
-                </button>
-                <button
-                  type="button"
-                  onClick={goToSettings}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
-                >
-                  <span>Tiếp tục cài đặt bài</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {warnings.length > 0 && (
-              <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                {warnings.map((w, i) => (
-                  <div key={i}>• {w}</div>
-                ))}
-              </div>
-            )}
-
-            {errorQuestions.length > 0 && (
-              <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-900">
-                <div className="flex items-center gap-1.5 font-bold text-red-800">
-                  <AlertTriangle className="h-4 w-4" />
-                  <span>
-                    Phát hiện {errorQuestions.length} câu bị lỗi định dạng / thiếu
-                    thông tin (bấm vào từng câu bên dưới để sửa):
-                  </span>
-                </div>
-                <ul className="mt-2 space-y-1">
-                  {errorQuestions.map((eq) => (
-                    <li key={eq.index}>
-                      <a
-                        href={`#preview-q-${eq.index}`}
-                        className="font-semibold underline hover:text-red-700"
+                      <button
+                        type="button"
+                        disabled={Boolean(downloadingTpl)}
+                        onClick={() => handleDownloadTemplate(tpl)}
+                        className={`mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all duration-150 hover:-translate-y-0.5 hover:shadow-xs active:scale-[0.97] disabled:opacity-60 ${tpl.btnTone}`}
                       >
-                        Câu {eq.index}
-                      </a>
-                      : {eq.errors.join(" ")}
-                    </li>
+                        {isDownloading ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : isDownloaded ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-600" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                        <span>
+                          {isDownloading
+                            ? "Đang tải..."
+                            : isDownloaded
+                            ? "Đã tải"
+                            : "Tải xuống"}
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.section>
+          </motion.div>
+        )}
+
+        {step === 3 && (
+          <motion.section
+            key="upload-step-3"
+            custom={slideDir}
+            initial={prefersReduced ? false : { opacity: 0, x: slideDir * 12 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={
+              prefersReduced
+                ? undefined
+                : { opacity: 0, x: slideDir * -12 }
+            }
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="space-y-4"
+          >
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>
+                      Đã đọc xong{" "}
+                      <CountUpNumber
+                        value={questions.length}
+                        durationMs={550}
+                      />{" "}
+                      câu hỏi
+                    </span>
+                  </div>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    Bước 3: Xem trước câu hỏi đã đọc từ file
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-600">
+                    File: <strong>{fileMeta?.fileName}</strong> · Tổng đọc được:{" "}
+                    <strong>
+                      <CountUpNumber
+                        value={questions.length}
+                        durationMs={550}
+                      />{" "}
+                      câu
+                    </strong>{" "}
+                    · Hợp lệ:{" "}
+                    <strong className="text-emerald-700">
+                      {validQuestionsCount}
+                    </strong>{" "}
+                    · Cần sửa:{" "}
+                    <strong className="text-red-700">
+                      {errorQuestions.length}
+                    </strong>
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => goToStep(1)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97]"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    Chọn file khác
+                  </button>
+                  <button
+                    type="button"
+                    onClick={goToSettings}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
+                  >
+                    <span>Tiếp tục cài đặt bài</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {warnings.length > 0 && (
+                <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                  {warnings.map((w, i) => (
+                    <div key={i}>• {w}</div>
                   ))}
-                </ul>
-              </div>
-            )}
-          </div>
-
-          <QuestionListEditor questions={questions} onChange={setQuestions} />
-        </motion.section>
-      )}
-
-      {step === 4 && (
-        <motion.section
-          key="upload-step-4"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.2, ease: "easeOut" }}
-          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 space-y-5"
-        >
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-slate-900">
-              Bước 4: Cài đặt bài kiểm tra ({questions.length} câu hỏi hợp lệ)
-            </h2>
-            <button
-              type="button"
-              onClick={() => setStep(3)}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Quay lại Xem trước
-            </button>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Tên bài kiểm tra *
-              </label>
-              <input
-                type="text"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Môn học / Chủ đề
-              </label>
-              <input
-                type="text"
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Mô tả / Ghi chú cho học sinh
-              </label>
-              <textarea
-                rows={2}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-600"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Thời gian làm bài (phút)
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={300}
-                value={durationMinutes}
-                onChange={(e) => setDurationMinutes(Number(e.target.value) || 15)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Số lần làm tối đa
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={maxAttempts}
-                onChange={(e) => setMaxAttempts(Number(e.target.value) || 1)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Chế độ hiện đáp án & giải thích
-              </label>
-              <select
-                value={revealMode}
-                onChange={(e) =>
-                  setRevealMode(e.target.value as typeof revealMode)
-                }
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-              >
-                <option value="EXAM_AFTER_SUBMIT">
-                  Kiểm tra — Chỉ hiện sau khi nộp bài
-                </option>
-                <option value="PRACTICE_IMMEDIATE">
-                  Ôn tập — Hiện ngay sau khi chọn từng câu
-                </option>
-                <option value="EXAM_AFTER_CLOSE">
-                  Kiểm tra chặt — Chỉ hiện sau giờ đóng bài
-                </option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Cách hiển thị câu hỏi khi làm bài
-              </label>
-              <select
-                value={displayMode}
-                onChange={(e) =>
-                  setDisplayMode(e.target.value as typeof displayMode)
-                }
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-              >
-                <option value="ALL_IN_ONE">Toàn bộ bài trên 1 trang</option>
-                <option value="ONE_BY_ONE">Hiện từng câu một</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Giờ mở bài (để trống = mở ngay)
-              </label>
-              <input
-                type="datetime-local"
-                value={openAt}
-                onChange={(e) => setOpenAt(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Giờ đóng bài (để trống = không giới hạn)
-              </label>
-              <input
-                type="datetime-local"
-                value={closeAt}
-                onChange={(e) => setCloseAt(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-6 pt-2">
-            <label className="inline-flex items-center gap-2 text-sm text-slate-700">
-              <input
-                type="checkbox"
-                checked={shuffleQuestions}
-                onChange={(e) => setShuffleQuestions(e.target.checked)}
-                className="h-4 w-4 accent-blue-700"
-              />
-              <span>Xáo trộn thứ tự câu hỏi</span>
-            </label>
-            <label className="inline-flex items-center gap-2 text-sm text-slate-700">
-              <input
-                type="checkbox"
-                checked={shuffleChoices}
-                onChange={(e) => setShuffleChoices(e.target.checked)}
-                className="h-4 w-4 accent-blue-700"
-              />
-              <span>Xáo trộn thứ tự đáp án A/B/C/D</span>
-            </label>
-          </div>
-
-          <ExamAudiencePicker
-            classes={classes}
-            allStudents={allStudents}
-            selectedClassIds={selectedClassIds}
-            selectedStudentIds={selectedStudentIds}
-            onClassesChange={setSelectedClassIds}
-            onStudentsChange={setSelectedStudentIds}
-          />
-
-          <div className="flex flex-wrap justify-end gap-3 pt-4 border-t border-slate-200">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => handleSaveExam("DRAFT")}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97] disabled:opacity-60"
-            >
-              <Save className="h-4 w-4" />
-              Lưu bản nháp
-            </button>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => handleSaveExam("PUBLISHED")}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
-            >
-              {saving ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Send className="h-4 w-4" />
+                </div>
               )}
-              <span>
-                {saving ? "Đang xuất bản..." : "Bước 5: Xuất bản bài kiểm tra"}
-              </span>
-            </button>
-          </div>
-        </motion.section>
-      )}
 
-      {step === 5 && publishedExam && (
-        <motion.section
-          key="upload-step-5"
-          initial={{ opacity: 0, scale: 0.98 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.24, ease: "easeOut" }}
-          className="rounded-2xl border border-emerald-200 bg-white p-8 text-center shadow-sm"
-        >
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-            <CheckCircle2 className="h-7 w-7" />
-          </div>
-          <h2 className="mt-4 text-xl font-bold text-slate-900">
-            {publishedExam.status === "PUBLISHED"
-              ? "Xuất bản bài kiểm tra thành công!"
-              : "Đã lưu bản nháp bài kiểm tra!"}
-          </h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Bài: <strong>{publishedExam.title}</strong> · Mã bài:{" "}
-            <code className="rounded bg-slate-100 px-2 py-0.5 font-mono font-bold">
-              {publishedExam.shareCode}
-            </code>
-          </p>
+              {errorQuestions.length > 0 && (
+                <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-900">
+                  <div className="flex items-center gap-1.5 font-bold text-red-800">
+                    <AlertTriangle className="h-4 w-4" />
+                    <span>
+                      Phát hiện {errorQuestions.length} câu bị lỗi định dạng /
+                      thiếu thông tin (bấm vào từng câu bên dưới để sửa):
+                    </span>
+                  </div>
+                  <ul className="mt-2 space-y-1">
+                    {errorQuestions.map((eq) => (
+                      <li key={eq.index}>
+                        <a
+                          href={`#preview-q-${eq.index}`}
+                          className="font-semibold underline hover:text-red-700"
+                        >
+                          Câu {eq.index}
+                        </a>
+                        : {eq.errors.join(" ")}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
 
-          {publishedExam.status === "PUBLISHED" && (
-            <div className="mx-auto mt-5 max-w-lg rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <div className="text-xs font-semibold text-slate-500 mb-1.5">
-                Link bài kiểm tra gửi học sinh:
-              </div>
-              <div className="flex items-center gap-2">
+            <QuestionListEditor questions={questions} onChange={setQuestions} />
+          </motion.section>
+        )}
+
+        {step === 4 && (
+          <motion.section
+            key="upload-step-4"
+            custom={slideDir}
+            initial={prefersReduced ? false : { opacity: 0, x: slideDir * 12 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={
+              prefersReduced
+                ? undefined
+                : { opacity: 0, x: slideDir * -12 }
+            }
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 space-y-5"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900">
+                Bước 4: Cài đặt bài kiểm tra ({questions.length} câu hỏi hợp lệ)
+              </h2>
+              <button
+                type="button"
+                onClick={() => goToStep(3)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Quay lại Xem trước
+              </button>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Tên bài kiểm tra *
+                </label>
                 <input
                   type="text"
-                  readOnly
-                  value={shareUrl}
-                  className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-700"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
                 />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Môn học / Chủ đề
+                </label>
+                <input
+                  type="text"
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Mô tả / Ghi chú cho học sinh
+                </label>
+                <textarea
+                  rows={2}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Thời gian làm bài (phút)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={300}
+                  value={durationMinutes}
+                  onChange={(e) =>
+                    setDurationMinutes(Number(e.target.value) || 15)
+                  }
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Số lần làm tối đa
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={maxAttempts}
+                  onChange={(e) => setMaxAttempts(Number(e.target.value) || 1)}
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Chế độ hiện đáp án & giải thích
+                </label>
+                <select
+                  value={revealMode}
+                  onChange={(e) =>
+                    setRevealMode(e.target.value as typeof revealMode)
+                  }
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                >
+                  <option value="EXAM_AFTER_SUBMIT">
+                    Kiểm tra — Chỉ hiện sau khi nộp bài
+                  </option>
+                  <option value="PRACTICE_IMMEDIATE">
+                    Ôn tập — Hiện ngay sau khi chọn từng câu
+                  </option>
+                  <option value="EXAM_AFTER_CLOSE">
+                    Kiểm tra chặt — Chỉ hiện sau giờ đóng bài
+                  </option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Cách hiển thị câu hỏi khi làm bài
+                </label>
+                <select
+                  value={displayMode}
+                  onChange={(e) =>
+                    setDisplayMode(e.target.value as typeof displayMode)
+                  }
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                >
+                  <option value="ALL_IN_ONE">Toàn bộ bài trên 1 trang</option>
+                  <option value="ONE_BY_ONE">Hiện từng câu một</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Giờ mở bài (để trống = mở ngay)
+                </label>
+                <input
+                  type="datetime-local"
+                  value={openAt}
+                  onChange={(e) => setOpenAt(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Giờ đóng bài (để trống = không giới hạn)
+                </label>
+                <input
+                  type="datetime-local"
+                  value={closeAt}
+                  onChange={(e) => setCloseAt(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-6 pt-2">
+              <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={shuffleQuestions}
+                  onChange={(e) => setShuffleQuestions(e.target.checked)}
+                  className="h-4 w-4 accent-blue-700"
+                />
+                <span>Xáo trộn thứ tự câu hỏi</span>
+              </label>
+              <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={shuffleChoices}
+                  onChange={(e) => setShuffleChoices(e.target.checked)}
+                  className="h-4 w-4 accent-blue-700"
+                />
+                <span>Xáo trộn thứ tự đáp án A/B/C/D</span>
+              </label>
+            </div>
+
+            <ExamAudiencePicker
+              classes={classes}
+              allStudents={allStudents}
+              selectedClassIds={selectedClassIds}
+              selectedStudentIds={selectedStudentIds}
+              onClassesChange={setSelectedClassIds}
+              onStudentsChange={setSelectedStudentIds}
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+              {publishedExam ? (
+                <Link
+                  href={`/teacher/exams/${publishedExam.id}/edit`}
+                  className="text-xs font-semibold text-blue-700 hover:underline"
+                >
+                  Bài #{publishedExam.shareCode} đã xuất bản — mở trang Sửa bài
+                  để cập nhật →
+                </Link>
+              ) : (
+                <span />
+              )}
+              <div className="flex flex-wrap gap-3">
                 <button
                   type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(shareUrl);
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 2000);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
+                  disabled={saving}
+                  onClick={() => handleSaveExam("DRAFT")}
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97] disabled:opacity-60"
                 >
-                  <Copy className="h-3.5 w-3.5" />
-                  {copied ? "Đã chép" : "Sao chép"}
+                  <Save className="h-4 w-4" />
+                  Lưu bản nháp
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleSaveExam("PUBLISHED")}
+                  className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
+                >
+                  {saving ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                  <span>
+                    {saving
+                      ? "Đang xuất bản..."
+                      : "Bước 5: Xuất bản bài kiểm tra"}
+                  </span>
                 </button>
               </div>
             </div>
-          )}
+          </motion.section>
+        )}
 
-          <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <Link
-              href={`/teacher/exams/${publishedExam.id}/results`}
-              className="rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
-            >
-              Xem trang kết quả & thống kê
-            </Link>
-            <Link
-              href="/teacher/exams"
-              className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100"
-            >
-              Danh sách bài của tôi
-            </Link>
-          </div>
-        </motion.section>
-      )}
+        {step === 5 && publishedExam && (
+          <motion.section
+            key="upload-step-5"
+            custom={slideDir}
+            initial={prefersReduced ? false : { opacity: 0, x: slideDir * 12 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={
+              prefersReduced
+                ? undefined
+                : { opacity: 0, x: slideDir * -12 }
+            }
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="rounded-2xl border border-emerald-200 bg-white p-8 text-center shadow-sm"
+          >
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+              <CheckCircle2 className="h-7 w-7" />
+            </div>
+            <h2 className="mt-4 text-xl font-bold text-slate-900">
+              {publishedExam.status === "PUBLISHED"
+                ? "Xuất bản bài kiểm tra thành công!"
+                : "Đã lưu bản nháp bài kiểm tra!"}
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Bài: <strong>{publishedExam.title}</strong> · Mã bài:{" "}
+              <code className="rounded bg-slate-100 px-2 py-0.5 font-mono font-bold">
+                {publishedExam.shareCode}
+              </code>
+            </p>
+
+            {publishedExam.status === "PUBLISHED" && (
+              <div className="mx-auto mt-5 max-w-lg rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div className="mb-1.5 text-xs font-semibold text-slate-500">
+                  Link bài kiểm tra gửi học sinh:
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={shareUrl}
+                    className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-700"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(shareUrl);
+                      setCopied(true);
+                      showToast("Đã sao chép liên kết bài kiểm tra.", "ok");
+                      setTimeout(() => setCopied(false), 2000);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    {copied ? "Đã chép" : "Sao chép"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Link
+                href={`/teacher/exams/${publishedExam.id}/results`}
+                className="rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
+              >
+                Xem trang kết quả & thống kê
+              </Link>
+              <Link
+                href="/teacher/exams"
+                className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97]"
+              >
+                Danh sách bài của tôi
+              </Link>
+            </div>
+          </motion.section>
+        )}
       </AnimatePresence>
     </div>
   );
