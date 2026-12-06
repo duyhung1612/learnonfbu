@@ -40,6 +40,7 @@ yarn-error.log*
 !.env.example
 DATABASE_URL*.txt
 vercel-recovery-codes*.txt
+BÁO CÁO LỖI*.txt
 
 # vercel
 .vercel

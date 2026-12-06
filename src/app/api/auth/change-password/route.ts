@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { setSessionCookie } from "@/lib/auth/session";
-import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 
 const changePasswordSchema = z
   .object({
@@ -72,7 +72,7 @@ export async function POST(request: Request) {
       tokenVersion: updated.tokenVersion,
     });
 
-    await recordAccessLog({
+    recordAccessLogAsync({
       userId: dbUser.id,
       username: dbUser.username,
       action: "PASSWORD_CHANGED",

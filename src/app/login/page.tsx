@@ -5,23 +5,35 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle, Eye, EyeOff, LockKeyhole, LogIn } from "lucide-react";
 
+function AuthRequiredNotice() {
+  const searchParams = useSearchParams();
+  if (searchParams.get("reason") !== "auth_required") return null;
+
+  return (
+    <div
+      role="alert"
+      className="mb-5 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900"
+    >
+      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+      <span>
+        Vui lòng đăng nhập bằng tài khoản được cấp để truy cập nội dung này.
+      </span>
+    </div>
+  );
+}
+
 function LoginForm() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const reason = searchParams.get("reason");
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(
-    reason === "auth_required"
-      ? "Vui lòng đăng nhập bằng tài khoản được cấp để truy cập nội dung này."
-      : ""
-  );
+  const [error, setError] = useState("");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setError("");
     setLoading(true);
 
@@ -40,7 +52,6 @@ function LoginForm() {
       }
 
       router.push(data.redirectTo || "/");
-      router.refresh();
     } catch {
       setError("Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.");
       setLoading(false);
@@ -59,9 +70,6 @@ function LoginForm() {
               Learn on FBU
             </span>
           </Link>
-          <p className="mt-2 text-sm text-slate-600">
-            Đăng nhập bằng tài khoản MSSV / mã giảng viên do Quản trị viên cấp
-          </p>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
@@ -70,7 +78,7 @@ function LoginForm() {
             <h1 className="text-lg font-bold">Đăng nhập hệ thống</h1>
           </div>
 
-          {error && (
+          {error ? (
             <div
               role="alert"
               className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800"
@@ -78,15 +86,19 @@ function LoginForm() {
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
               <span>{error}</span>
             </div>
+          ) : (
+            <Suspense fallback={null}>
+              <AuthRequiredNotice />
+            </Suspense>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label
                 htmlFor="username"
-                className="block text-sm font-semibold text-slate-700 mb-1.5"
+                className="block text-sm font-semibold text-slate-800 mb-1.5"
               >
-                MSSV / Tên đăng nhập
+                Mã sinh viên
               </label>
               <input
                 id="username"
@@ -95,15 +107,18 @@ function LoginForm() {
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Ví dụ: SV2026001 hoặc GV001"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                placeholder="Nhập mã sinh viên được cấp"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
               />
+              <p className="mt-1.5 text-xs text-slate-600">
+                Nhập mã sinh viên hoặc tên tài khoản được cấp để đăng nhập.
+              </p>
             </div>
 
             <div>
               <label
                 htmlFor="password"
-                className="block text-sm font-semibold text-slate-700 mb-1.5"
+                className="block text-sm font-semibold text-slate-800 mb-1.5"
               >
                 Mật khẩu
               </label>
@@ -116,12 +131,12 @@ function LoginForm() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Nhập mật khẩu của bạn"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-11 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-11 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
                   aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
                 >
                   {showPassword ? (
@@ -139,35 +154,18 @@ function LoginForm() {
               className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 disabled:opacity-60"
             >
               <LogIn className="h-4 w-4" />
-              <span>{loading ? "Đang kiểm tra..." : "Đăng nhập"}</span>
+              <span>{loading ? "Đang xử lý..." : "Đăng nhập"}</span>
             </button>
           </form>
-
-          <div className="mt-6 rounded-xl bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-600 border border-slate-200 space-y-1.5">
-            <div>
-              <strong className="text-slate-800">Sinh viên chưa có tài khoản?</strong>{" "}
-              <Link
-                href="/register"
-                className="font-semibold text-blue-700 hover:underline"
-              >
-                Tự đăng ký bằng MSSV tại đây →
-              </Link>{" "}
-              (cần Quản trị viên duyệt xong mới đăng nhập được).
-            </div>
-            <div>
-              <strong className="text-slate-800">Nếu được Admin cấp sẵn:</strong>{" "}
-              mật khẩu mặc định lần đầu là họ tên viết liền không dấu, không cách (VD:{" "}
-              <code className="rounded bg-white px-1.5 py-0.5 font-mono text-slate-800 border border-slate-200">
-                NguyenVanA
-              </code>
-              ).
-            </div>
-          </div>
         </div>
 
-        <div className="mt-4 text-center text-xs text-slate-500">
+        <div className="mt-4 flex items-center justify-center gap-4 text-xs text-slate-600">
           <Link href="/" className="hover:underline">
-            ← Quay lại trang chủ Learn on FBU
+            ← Quay lại trang chủ
+          </Link>
+          <span>·</span>
+          <Link href="/register" className="font-semibold text-blue-700 hover:underline">
+            Đăng ký tài khoản mới
           </Link>
         </div>
       </div>
@@ -176,15 +174,5 @@ function LoginForm() {
 }
 
 export default function LoginPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-600">
-          Đang tải trang đăng nhập...
-        </div>
-      }
-    >
-      <LoginForm />
-    </Suspense>
-  );
+  return <LoginForm />;
 }

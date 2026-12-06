@@ -23,6 +23,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setError("");
     setSuccessMessage("");
 
@@ -75,9 +76,6 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
               Learn on FBU
             </span>
           </Link>
-          <p className="mt-2 text-sm text-slate-600">
-            Học sinh tự đăng ký tài khoản bằng mã sinh viên (MSSV)
-          </p>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
@@ -119,7 +117,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
               <div>
                 <label
                   htmlFor="reg-fullName"
-                  className="block text-sm font-semibold text-slate-700 mb-1.5"
+                  className="block text-sm font-semibold text-slate-800 mb-1.5"
                 >
                   Họ và tên *
                 </label>
@@ -129,17 +127,17 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Ví dụ: Nguyễn Văn An"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                  placeholder="Nhập họ và tên đầy đủ"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="reg-username"
-                  className="block text-sm font-semibold text-slate-700 mb-1.5"
+                  className="block text-sm font-semibold text-slate-800 mb-1.5"
                 >
-                  Mã sinh viên (MSSV) — dùng làm tên đăng nhập *
+                  Mã sinh viên *
                 </label>
                 <input
                   id="reg-username"
@@ -147,8 +145,8 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Ví dụ: SV2026099"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                  placeholder="Nhập mã sinh viên (dùng làm tên đăng nhập)"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
 
@@ -156,7 +154,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                 <div>
                   <label
                     htmlFor="reg-classId"
-                    className="block text-sm font-semibold text-slate-700 mb-1.5"
+                    className="block text-sm font-semibold text-slate-800 mb-1.5"
                   >
                     Lớp học
                   </label>
@@ -164,9 +162,11 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                     id="reg-classId"
                     value={classId}
                     onChange={(e) => setClassId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                   >
-                    <option value="">-- Chọn lớp (hoặc để Quản trị viên xếp sau) --</option>
+                    <option value="">
+                      -- Chọn lớp (hoặc để Quản trị viên xếp sau) --
+                    </option>
                     {classes.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.code} — {c.name}
@@ -179,7 +179,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
               <div>
                 <label
                   htmlFor="reg-password"
-                  className="block text-sm font-semibold text-slate-700 mb-1.5"
+                  className="block text-sm font-semibold text-slate-800 mb-1.5"
                 >
                   Tự đặt mật khẩu (tối thiểu 6 ký tự) *
                 </label>
@@ -192,12 +192,12 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Nhập mật khẩu bạn muốn đặt"
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 pr-11 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 pr-11 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
                     aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
                   >
                     {showPassword ? (
@@ -212,7 +212,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
               <div>
                 <label
                   htmlFor="reg-confirm"
-                  className="block text-sm font-semibold text-slate-700 mb-1.5"
+                  className="block text-sm font-semibold text-slate-800 mb-1.5"
                 >
                   Nhập lại mật khẩu *
                 </label>
@@ -224,7 +224,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Nhập lại mật khẩu"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
 
@@ -233,7 +233,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                 disabled={loading}
                 className="w-full rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 disabled:opacity-60"
               >
-                {loading ? "Đang gửi đăng ký..." : "Đăng ký tài khoản"}
+                {loading ? "Đang xử lý..." : "Đăng ký tài khoản"}
               </button>
             </form>
           )}

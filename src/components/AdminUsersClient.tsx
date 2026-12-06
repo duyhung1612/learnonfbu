@@ -52,6 +52,7 @@ export function AdminUsersClient(props: {
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("");
+  const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
@@ -167,82 +168,102 @@ export function AdminUsersClient(props: {
     }
   }
 
-  async function handleApproveUser(user: AdminUserRow) {
+  async function runUserAction(
+    userId: string,
+    fn: () => Promise<void>
+  ) {
+    if (busyUserId) return;
+    setBusyUserId(userId);
     setBanner(null);
-    const res = await fetch(`/api/admin/users/${user.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "ACTIVE" }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setBanner({ type: "err", text: data.error || "Không thể duyệt tài khoản." });
-      return;
+    try {
+      await fn();
+    } catch {
+      setBanner({ type: "err", text: "Lỗi kết nối máy chủ." });
+    } finally {
+      setBusyUserId(null);
     }
-    setBanner({
-      type: "ok",
-      text: `Đã duyệt tài khoản ${user.username} (${user.fullName}). Học sinh có thể đăng nhập ngay bây giờ.`,
+  }
+
+  async function handleApproveUser(user: AdminUserRow) {
+    await runUserAction(user.id, async () => {
+      const res = await fetch(`/api/admin/users/${user.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "ACTIVE" }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBanner({ type: "err", text: data.error || "Không thể duyệt tài khoản." });
+        return;
+      }
+      setBanner({
+        type: "ok",
+        text: `Đã duyệt tài khoản ${user.username} (${user.fullName}). Học sinh có thể đăng nhập ngay bây giờ.`,
+      });
+      await refreshUsers();
     });
-    await refreshUsers();
   }
 
   async function handleRejectPendingUser(user: AdminUserRow) {
-    setBanner(null);
-    const res = await fetch(`/api/admin/users/${user.id}`, {
-      method: "DELETE",
+    await runUserAction(user.id, async () => {
+      const res = await fetch(`/api/admin/users/${user.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBanner({ type: "err", text: data.error || "Không thể từ chối tài khoản." });
+        return;
+      }
+      setBanner({
+        type: "ok",
+        text: data.message || `Đã từ chối và xóa yêu cầu đăng ký ${user.username}.`,
+      });
+      await refreshUsers();
     });
-    const data = await res.json();
-    if (!res.ok) {
-      setBanner({ type: "err", text: data.error || "Không thể từ chối tài khoản." });
-      return;
-    }
-    setBanner({
-      type: "ok",
-      text: data.message || `Đã từ chối và xóa yêu cầu đăng ký ${user.username}.`,
-    });
-    await refreshUsers();
   }
 
   async function handleToggleLock(user: AdminUserRow) {
-    setBanner(null);
-    const nextStatus = user.status === "ACTIVE" ? "LOCKED" : "ACTIVE";
-    const res = await fetch(`/api/admin/users/${user.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: nextStatus }),
+    await runUserAction(user.id, async () => {
+      const nextStatus = user.status === "ACTIVE" ? "LOCKED" : "ACTIVE";
+      const res = await fetch(`/api/admin/users/${user.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBanner({ type: "err", text: data.error || "Không thể cập nhật trạng thái." });
+        return;
+      }
+      setBanner({
+        type: "ok",
+        text:
+          nextStatus === "LOCKED"
+            ? `Đã khóa tài khoản ${user.username}.`
+            : `Đã mở khóa tài khoản ${user.username}.`,
+      });
+      await refreshUsers();
     });
-    const data = await res.json();
-    if (!res.ok) {
-      setBanner({ type: "err", text: data.error || "Không thể cập nhật trạng thái." });
-      return;
-    }
-    setBanner({
-      type: "ok",
-      text:
-        nextStatus === "LOCKED"
-          ? `Đã khóa tài khoản ${user.username}.`
-          : `Đã mở khóa tài khoản ${user.username}.`,
-    });
-    await refreshUsers();
   }
 
   async function handleResetPassword(user: AdminUserRow) {
-    setBanner(null);
-    const res = await fetch(`/api/admin/users/${user.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ resetToDefaultPassword: true }),
+    await runUserAction(user.id, async () => {
+      const res = await fetch(`/api/admin/users/${user.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resetToDefaultPassword: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBanner({ type: "err", text: data.error || "Không thể đặt lại mật khẩu." });
+        return;
+      }
+      setBanner({
+        type: "ok",
+        text: `Đã đặt lại mật khẩu cho ${user.username} (${user.fullName}) về mặc định: ${data.resetPassword}`,
+      });
+      await refreshUsers();
     });
-    const data = await res.json();
-    if (!res.ok) {
-      setBanner({ type: "err", text: data.error || "Không thể đặt lại mật khẩu." });
-      return;
-    }
-    setBanner({
-      type: "ok",
-      text: `Đã đặt lại mật khẩu cho ${user.username} (${user.fullName}) về mặc định: ${data.resetPassword}`,
-    });
-    await refreshUsers();
   }
 
   function downloadImportedAccountsCsv() {
@@ -325,16 +346,18 @@ export function AdminUsersClient(props: {
                       <div className="inline-flex items-center gap-2">
                         <button
                           type="button"
+                          disabled={busyUserId === pu.id}
                           onClick={() => handleApproveUser(pu)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                         >
                           <Check className="h-3.5 w-3.5" />
-                          Duyệt
+                          {busyUserId === pu.id ? "Đang xử lý..." : "Duyệt"}
                         </button>
                         <button
                           type="button"
+                          disabled={busyUserId === pu.id}
                           onClick={() => handleRejectPendingUser(pu)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           Từ chối
@@ -676,16 +699,18 @@ export function AdminUsersClient(props: {
                         <>
                           <button
                             type="button"
+                            disabled={busyUserId === u.id}
                             onClick={() => handleApproveUser(u)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                           >
                             <Check className="h-3.5 w-3.5" />
-                            <span>Duyệt</span>
+                            <span>{busyUserId === u.id ? "Đang xử lý..." : "Duyệt"}</span>
                           </button>
                           <button
                             type="button"
+                            disabled={busyUserId === u.id}
                             onClick={() => handleRejectPendingUser(u)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                             <span>Từ chối</span>
@@ -695,18 +720,20 @@ export function AdminUsersClient(props: {
                         <>
                           <button
                             type="button"
+                            disabled={busyUserId === u.id}
                             onClick={() => handleResetPassword(u)}
                             title="Đặt lại mật khẩu về mặc định"
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
                           >
                             <RotateCcw className="h-3.5 w-3.5" />
-                            <span>Đặt lại MK</span>
+                            <span>{busyUserId === u.id ? "Đang xử lý..." : "Đặt lại MK"}</span>
                           </button>
 
                           <button
                             type="button"
+                            disabled={busyUserId === u.id}
                             onClick={() => handleToggleLock(u)}
-                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium disabled:opacity-50 ${
                               u.status === "ACTIVE"
                                 ? "border-red-200 text-red-700 hover:bg-red-50"
                                 : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"

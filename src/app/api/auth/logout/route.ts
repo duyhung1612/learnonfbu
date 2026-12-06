@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { clearSessionCookie, getCurrentUser } from "@/lib/auth/session";
-import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (user) {
-    await recordAccessLog({
+    recordAccessLogAsync({
       userId: user.id,
       username: user.username,
       action: "LOGOUT",

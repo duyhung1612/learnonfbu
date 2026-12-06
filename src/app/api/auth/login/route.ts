@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { normalizeUsername, verifyPassword } from "@/lib/auth/password";
 import { getHomePathForRole, setSessionCookie } from "@/lib/auth/session";
-import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 
 const loginSchema = z.object({
   username: z.string().trim().min(1, "Vui lòng nhập MSSV hoặc tên đăng nhập."),
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     });
 
     if (!user) {
-      await recordAccessLog({
+      recordAccessLogAsync({
         username,
         action: "LOGIN_FAILED",
         detail: "Tài khoản không tồn tại",
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Tài khoản không tồn tại trong hệ thống. Vui lòng kiểm tra lại MSSV hoặc đăng ký tài khoản mới.",
+            "Tài khoản không tồn tại trong hệ thống. Vui lòng kiểm tra lại mã sinh viên hoặc đăng ký tài khoản mới.",
         },
         { status: 401 }
       );
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
 
     const validPassword = await verifyPassword(parsed.data.password, user.passwordHash);
     if (!validPassword) {
-      await recordAccessLog({
+      recordAccessLogAsync({
         userId: user.id,
         username: user.username,
         action: "LOGIN_FAILED",
@@ -70,7 +70,7 @@ export async function POST(request: Request) {
     }
 
     if (user.status === "PENDING") {
-      await recordAccessLog({
+      recordAccessLogAsync({
         userId: user.id,
         username: user.username,
         action: "LOGIN_BLOCKED_PENDING",
@@ -87,7 +87,7 @@ export async function POST(request: Request) {
     }
 
     if (user.status === "LOCKED") {
-      await recordAccessLog({
+      recordAccessLogAsync({
         userId: user.id,
         username: user.username,
         action: "LOGIN_FAILED",
@@ -108,7 +108,7 @@ export async function POST(request: Request) {
       tokenVersion: user.tokenVersion,
     });
 
-    await recordAccessLog({
+    recordAccessLogAsync({
       userId: user.id,
       username: user.username,
       action: "LOGIN_SUCCESS",

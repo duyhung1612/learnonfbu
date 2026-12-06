@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
@@ -58,5 +59,6 @@ export async function POST(request: Request) {
     },
   });
 
+  revalidateTag("classes", { expire: 0 });
   return NextResponse.json({ class: created }, { status: 201 });
 }

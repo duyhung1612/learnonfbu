@@ -1,63 +1,22 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { SignJWT, jwtVerify } from "jose";
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import {
+  SESSION_COOKIE_NAME,
+  SESSION_MAX_AGE_SECONDS,
+  type SessionPayload,
+  createSessionToken,
+  verifySessionToken,
+} from "./jwt";
 
-export const SESSION_COOKIE_NAME = "fbu_session";
-const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 ngày
-
-let devFallbackSecret: string | null = null;
-
-function getSecretKey(): Uint8Array {
-  const envSecret = process.env.AUTH_SECRET;
-  if (envSecret && envSecret.length >= 16) {
-    return new TextEncoder().encode(envSecret);
-  }
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("AUTH_SECRET chưa được cấu hình ở môi trường production.");
-  }
-  if (!devFallbackSecret) {
-    devFallbackSecret = "learn-on-fbu-dev-only-secret-key-change-in-env";
-  }
-  return new TextEncoder().encode(devFallbackSecret);
-}
-
-export interface SessionPayload {
-  userId: string;
-  tokenVersion: number;
-}
-
-export async function createSessionToken(payload: SessionPayload): Promise<string> {
-  return new SignJWT({
-    userId: payload.userId,
-    tokenVersion: payload.tokenVersion,
-  })
-    .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
-    .setExpirationTime(`${SESSION_MAX_AGE_SECONDS}s`)
-    .sign(getSecretKey());
-}
-
-export async function verifySessionToken(
-  token: string
-): Promise<SessionPayload | null> {
-  try {
-    const { payload } = await jwtVerify(token, getSecretKey());
-    if (
-      typeof payload.userId === "string" &&
-      typeof payload.tokenVersion === "number"
-    ) {
-      return {
-        userId: payload.userId,
-        tokenVersion: payload.tokenVersion,
-      };
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
+export {
+  SESSION_COOKIE_NAME,
+  type SessionPayload,
+  createSessionToken,
+  verifySessionToken,
+};
 
 export async function setSessionCookie(payload: SessionPayload): Promise<void> {
   const token = await createSessionToken(payload);
@@ -76,7 +35,7 @@ export async function clearSessionCookie(): Promise<void> {
   cookieStore.delete(SESSION_COOKIE_NAME);
 }
 
-export async function getCurrentUser() {
+export const getCurrentUser = cache(async () => {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!token) return null;
@@ -95,17 +54,6 @@ export async function getCurrentUser() {
       isDefaultPassword: true,
       tokenVersion: true,
       createdAt: true,
-      enrollments: {
-        select: {
-          class: {
-            select: {
-              id: true,
-              name: true,
-              code: true,
-            },
-          },
-        },
-      },
     },
   });
 
@@ -114,7 +62,7 @@ export async function getCurrentUser() {
   if (user.tokenVersion !== payload.tokenVersion) return null;
 
   return user;
-}
+});
 
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 

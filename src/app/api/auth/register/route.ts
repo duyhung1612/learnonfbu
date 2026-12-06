@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { hashPassword, normalizeUsername } from "@/lib/auth/password";
-import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 
 const registerSchema = z
   .object({
@@ -46,10 +46,19 @@ export async function POST(request: Request) {
     const username = normalizeUsername(parsed.data.username);
     const ipAddress = extractClientIp(request);
 
-    const existing = await prisma.user.findUnique({
-      where: { username },
-      select: { id: true, status: true },
-    });
+    const [existing, cls, passwordHash] = await Promise.all([
+      prisma.user.findUnique({
+        where: { username },
+        select: { id: true, status: true },
+      }),
+      parsed.data.classId
+        ? prisma.class.findUnique({
+            where: { id: parsed.data.classId },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+      hashPassword(parsed.data.password),
+    ]);
 
     if (existing) {
       if (existing.status === "PENDING") {
@@ -76,54 +85,38 @@ export async function POST(request: Request) {
       );
     }
 
-    let validClassId: string | null = null;
-    if (parsed.data.classId) {
-      const cls = await prisma.class.findUnique({
-        where: { id: parsed.data.classId },
-        select: { id: true },
-      });
-      if (!cls) {
-        return NextResponse.json(
-          { error: "Lớp học bạn chọn không tồn tại." },
-          { status: 400 }
-        );
-      }
-      validClassId = cls.id;
+    if (parsed.data.classId && !cls) {
+      return NextResponse.json(
+        { error: "Lớp học bạn chọn không tồn tại." },
+        { status: 400 }
+      );
     }
 
-    const passwordHash = await hashPassword(parsed.data.password);
-
-    const created = await prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({
-        data: {
-          fullName: parsed.data.fullName.trim(),
-          username,
-          passwordHash,
-          role: "STUDENT",
-          status: "PENDING",
-          isDefaultPassword: false,
-        },
-        select: {
-          id: true,
-          fullName: true,
-          username: true,
-          status: true,
-        },
-      });
-
-      if (validClassId) {
-        await tx.classEnrollment.create({
-          data: {
-            classId: validClassId,
-            studentId: user.id,
-          },
-        });
-      }
-
-      return user;
+    const created = await prisma.user.create({
+      data: {
+        fullName: parsed.data.fullName.trim(),
+        username,
+        passwordHash,
+        role: "STUDENT",
+        status: "PENDING",
+        isDefaultPassword: false,
+        ...(cls
+          ? {
+              enrollments: {
+                create: [{ classId: cls.id }],
+              },
+            }
+          : {}),
+      },
+      select: {
+        id: true,
+        fullName: true,
+        username: true,
+        status: true,
+      },
     });
 
-    await recordAccessLog({
+    recordAccessLogAsync({
       userId: created.id,
       username: created.username,
       action: "REGISTER_PENDING",

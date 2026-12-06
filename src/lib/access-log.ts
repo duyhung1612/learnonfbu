@@ -1,13 +1,16 @@
+import { after } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 
-export async function recordAccessLog(params: {
+interface AccessLogInput {
   userId?: string | null;
   username: string;
   action: string;
   examId?: string | null;
   detail?: string | null;
   ipAddress?: string | null;
-}) {
+}
+
+export async function recordAccessLog(params: AccessLogInput) {
   try {
     await prisma.accessLog.create({
       data: {
@@ -21,6 +24,17 @@ export async function recordAccessLog(params: {
     });
   } catch (err) {
     console.error("Failed to record access log:", err);
+  }
+}
+
+/**
+ * Ghi nhật ký bất đồng bộ sau khi đã trả HTTP response để không làm chậm thao tác người dùng.
+ */
+export function recordAccessLogAsync(params: AccessLogInput) {
+  try {
+    after(() => recordAccessLog(params));
+  } catch {
+    void recordAccessLog(params);
   }
 }
 

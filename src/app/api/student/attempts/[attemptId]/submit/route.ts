@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { finalizeAttempt } from "@/lib/attempt-service";
-import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 
 export async function POST(
   request: Request,
@@ -49,7 +49,7 @@ export async function POST(
   const finalized = await finalizeAttempt(attempt.id, targetStatus);
 
   if (wasInProgress && finalized) {
-    await recordAccessLog({
+    recordAccessLogAsync({
       userId: guard.user.id,
       username: guard.user.username,
       action:
