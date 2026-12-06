@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { Role } from "@prisma/client";
 import {
   BookOpenCheck,
@@ -79,6 +80,7 @@ function getInitials(fullName: string): string {
 }
 
 export function NavbarClient({ user }: { user: NavbarUser | null }) {
+  const prefersReduced = useReducedMotion();
   const pathname = usePathname();
   const router = useRouter();
   const [openForPath, setOpenForPath] = useState<string | null>(null);
@@ -192,14 +194,25 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
                         setPendingNav({ href: item.href, fromPath: pathname });
                       }
                     }}
-                    className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-all duration-150 active:scale-[0.97] ${
+                    className={`relative inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150 active:scale-[0.97] ${
                       isActive
-                        ? "bg-blue-50 text-blue-700 font-semibold"
+                        ? "text-blue-700 font-semibold"
                         : isPending
                         ? "bg-slate-100 text-blue-700"
-                        : "text-slate-600 hover:bg-blue-50 hover:text-blue-700"
+                        : "text-slate-600 hover:bg-blue-50/70 hover:text-blue-700"
                     }`}
                   >
+                    {isActive && (
+                      <motion.span
+                        layoutId="navbar-active-pill"
+                        transition={
+                          prefersReduced
+                            ? { duration: 0 }
+                            : { type: "spring", stiffness: 420, damping: 32 }
+                        }
+                        className="absolute inset-0 rounded-lg bg-blue-50 -z-10"
+                      />
+                    )}
                     {renderNavIcon(item.icon, "h-4 w-4")}
                     <span>{item.label}</span>
                   </Link>
@@ -248,10 +261,10 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
                   <motion.div
                     key="avatar-menu"
                     role="menu"
-                    initial={{ opacity: 0, scale: 0.95, y: -4 }}
+                    initial={prefersReduced ? false : { opacity: 0, scale: 0.9, y: -6 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.95, y: -4 }}
-                    transition={{ duration: 0.15, ease: "easeOut" }}
+                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.92, y: -6 }}
+                    transition={{ duration: 0.18, ease: UX_SPRING }}
                     className="origin-top-right absolute right-0 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg z-50"
                   >
                     <div className="border-b border-slate-100 px-3 py-2 sm:hidden">
@@ -263,30 +276,42 @@ export function NavbarClient({ user }: { user: NavbarUser | null }) {
                       </div>
                     </div>
 
-                    <Link
-                      href="/account/password"
-                      role="menuitem"
-                      onClick={() => setOpenForPath(null)}
-                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors duration-150 hover:bg-blue-50 hover:text-blue-700"
+                    <motion.div
+                      initial={prefersReduced ? false : { opacity: 0, x: -4 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ duration: 0.16, delay: 0.03, ease: UX_EASE }}
                     >
-                      <KeyRound className="h-4 w-4" />
-                      <span>Đổi mật khẩu</span>
-                    </Link>
+                      <Link
+                        href="/account/password"
+                        role="menuitem"
+                        onClick={() => setOpenForPath(null)}
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors duration-150 hover:bg-blue-50 hover:text-blue-700"
+                      >
+                        <KeyRound className="h-4 w-4" />
+                        <span>Đổi mật khẩu</span>
+                      </Link>
+                    </motion.div>
 
-                    <button
-                      type="button"
-                      role="menuitem"
-                      disabled={loggingOut}
-                      onClick={handleLogout}
-                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-red-600 transition-colors duration-150 hover:bg-red-50 disabled:opacity-50"
+                    <motion.div
+                      initial={prefersReduced ? false : { opacity: 0, x: -4 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ duration: 0.16, delay: 0.06, ease: UX_EASE }}
                     >
-                      {loggingOut ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <LogOut className="h-4 w-4" />
-                      )}
-                      <span>{loggingOut ? "Đang xử lý..." : "Đăng xuất"}</span>
-                    </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={loggingOut}
+                        onClick={handleLogout}
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-red-600 transition-colors duration-150 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        {loggingOut ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <LogOut className="h-4 w-4" />
+                        )}
+                        <span>{loggingOut ? "Đang xử lý..." : "Đăng xuất"}</span>
+                      </button>
+                    </motion.div>
                   </motion.div>
                 )}
               </AnimatePresence>

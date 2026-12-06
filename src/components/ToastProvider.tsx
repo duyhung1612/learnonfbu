@@ -11,6 +11,7 @@ import {
 } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
+import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 
 export type ToastType = "ok" | "err" | "warn" | "info";
 
@@ -123,10 +124,14 @@ function ToastCard({
       }}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      initial={prefersReduced ? false : { opacity: 0, x: 100 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: 140 }}
-      transition={{ duration: 0.25, ease: "easeOut" }}
+      initial={prefersReduced ? false : { opacity: 0, x: 100, scale: 0.96 }}
+      animate={{ opacity: 1, x: 0, scale: 1 }}
+      exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: 140, scale: 0.96 }}
+      transition={{
+        duration: 0.26,
+        ease: UX_SPRING,
+        opacity: { duration: 0.2, ease: UX_EASE },
+      }}
       role={toast.type === "err" ? "alert" : "status"}
       className={`pointer-events-auto relative w-full cursor-grab overflow-hidden rounded-2xl border bg-white shadow-xl active:cursor-grabbing ${tone.border}`}
     >

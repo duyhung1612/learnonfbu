@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { InlineStudentOrderCell } from "./InlineStudentOrderCell";
+import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 import { withDisplayOrders } from "@/lib/student-order";
 
@@ -226,8 +227,8 @@ export function TeacherClassesClient(props: {
   ) {
     if (prefersReduced) return;
     const shakeAnim = {
-      x: [0, -6, 6, -4, 4, 0],
-      transition: { duration: 0.25 },
+      x: [0, -8, 8, -5, 5, -2, 0],
+      transition: { duration: 0.3, ease: UX_EASE },
     };
     if (errors.code) void controls.code.start(shakeAnim);
     if (errors.name) void controls.name.start(shakeAnim);
@@ -792,7 +793,7 @@ export function TeacherClassesClient(props: {
             <button
               type="submit"
               disabled={creating}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2 text-sm font-semibold text-white transition-all duration-150 hover:bg-blue-600 hover:brightness-105 active:scale-[0.97] disabled:opacity-60"
+              className="ux-sheen-btn inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-600 active:scale-[0.97] disabled:opacity-60"
             >
               {creating ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -998,10 +999,10 @@ export function TeacherClassesClient(props: {
             <motion.form
               onSubmit={handleSaveEdit}
               noValidate
-              initial={prefersReduced ? false : { opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={prefersReduced ? undefined : { opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
+              initial={prefersReduced ? false : { opacity: 0, scale: 0.93, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={prefersReduced ? undefined : { opacity: 0, scale: 0.94, y: 4 }}
+              transition={{ duration: 0.2, ease: UX_SPRING }}
               className="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-xl"
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -1167,10 +1168,10 @@ export function TeacherClassesClient(props: {
             <motion.div
               role="dialog"
               aria-modal="true"
-              initial={prefersReduced ? false : { opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={prefersReduced ? undefined : { opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
+              initial={prefersReduced ? false : { opacity: 0, scale: 0.93, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={prefersReduced ? undefined : { opacity: 0, scale: 0.94, y: 4 }}
+              transition={{ duration: 0.2, ease: UX_SPRING }}
               className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
             >
               <div className="flex items-start justify-between gap-2">
@@ -1240,10 +1241,10 @@ export function TeacherClassesClient(props: {
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
           >
             <motion.div
-              initial={prefersReduced ? false : { opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={prefersReduced ? undefined : { opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
+              initial={prefersReduced ? false : { opacity: 0, scale: 0.93, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={prefersReduced ? undefined : { opacity: 0, scale: 0.94, y: 4 }}
+              transition={{ duration: 0.2, ease: UX_SPRING }}
               className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-2xl bg-white p-6 shadow-xl"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-4">

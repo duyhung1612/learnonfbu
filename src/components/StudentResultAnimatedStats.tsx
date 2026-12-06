@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { CountUpNumber } from "./MotionPrimitives";
+import { CountUpNumber, UX_EASE } from "./MotionPrimitives";
 
 export function StudentResultStatsGrid(props: {
   score: number;
@@ -77,7 +77,7 @@ export function StudentResultStatsGrid(props: {
             strokeDasharray={circumference}
             initial={prefersReduced ? { strokeDashoffset: dashOffset } : { strokeDashoffset: circumference }}
             animate={{ strokeDashoffset: dashOffset }}
-            transition={{ duration: 0.7, ease: "easeOut" }}
+            transition={{ duration: 0.72, ease: UX_EASE }}
           />
         </svg>
       </div>

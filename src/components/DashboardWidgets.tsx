@@ -27,7 +27,7 @@ import {
   UserCheck,
   Users,
 } from "lucide-react";
-import { CountUpNumber } from "./MotionPrimitives";
+import { CountUpNumber, UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import {
   type DailySubmissionPoint,
   diffInclusiveDays,
@@ -108,9 +108,9 @@ export function DashboardStatCard(props: {
       initial={prefersReduced ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{
-        duration: 0.24,
-        delay: props.index * 0.08,
-        ease: "easeOut",
+        duration: 0.25,
+        delay: props.index * 0.07,
+        ease: UX_EASE,
       }}
     >
       <Link
@@ -126,17 +126,24 @@ export function DashboardStatCard(props: {
               <CountUpNumber value={props.value} durationMs={600} />
             </div>
           </div>
-          <span
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 ${toneStyle.iconBox}`}
+          <motion.span
+            initial={prefersReduced ? false : { scale: 0.7, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{
+              duration: 0.28,
+              delay: props.index * 0.07 + 0.08,
+              ease: UX_SPRING,
+            }}
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-110 ${toneStyle.iconBox}`}
           >
             {renderStatIcon(props.icon)}
-          </span>
+          </motion.span>
         </div>
 
         <div className="mt-3 flex items-center justify-between gap-2 text-xs">
           <span className="text-slate-500">{props.sublabel}</span>
           <span
-            className={`inline-flex items-center gap-0.5 font-semibold opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100 ${toneStyle.badgeText}`}
+            className={`inline-flex items-center gap-0.5 font-semibold opacity-0 transition-all duration-200 group-hover:translate-x-1 group-hover:opacity-100 ${toneStyle.badgeText}`}
           >
             Xem <ArrowRight className="h-3.5 w-3.5" />
           </span>
@@ -424,13 +431,24 @@ export function DashboardAnalyticsCharts(props: {
                     key={days}
                     type="button"
                     onClick={() => handlePresetSelect(days)}
-                    className={`rounded-lg px-2.5 py-1 transition-all duration-150 active:scale-[0.97] ${
+                    className={`relative rounded-lg px-2.5 py-1 transition-colors duration-150 active:scale-[0.97] ${
                       simpleRangeDays === days
-                        ? "bg-white text-blue-700 shadow-xs"
+                        ? "text-blue-700"
                         : "text-slate-600 hover:text-slate-900"
                     }`}
                   >
-                    {days} ngày
+                    {simpleRangeDays === days && (
+                      <motion.span
+                        layoutId="chart-preset-pill-admin"
+                        transition={
+                          prefersReduced
+                            ? { duration: 0 }
+                            : { type: "spring", stiffness: 450, damping: 32 }
+                        }
+                        className="absolute inset-0 rounded-lg bg-white shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">{days} ngày</span>
                   </button>
                 ))}
               </div>
@@ -446,13 +464,24 @@ export function DashboardAnalyticsCharts(props: {
                       key={days}
                       type="button"
                       onClick={() => handlePresetSelect(days)}
-                      className={`rounded-lg px-2.5 py-1 transition-all duration-150 active:scale-[0.97] ${
+                      className={`relative rounded-lg px-2.5 py-1 transition-colors duration-150 active:scale-[0.97] ${
                         activePreset === days
-                          ? "bg-white text-blue-700 shadow-xs"
+                          ? "text-blue-700"
                           : "text-slate-600 hover:text-slate-900"
                       }`}
                     >
-                      {days} ngày
+                      {activePreset === days && (
+                        <motion.span
+                          layoutId="chart-preset-pill-teacher"
+                          transition={
+                            prefersReduced
+                              ? { duration: 0 }
+                              : { type: "spring", stiffness: 450, damping: 32 }
+                          }
+                          className="absolute inset-0 rounded-lg bg-white shadow-xs"
+                        />
+                      )}
+                      <span className="relative z-10">{days} ngày</span>
                     </button>
                   ))}
                 </div>

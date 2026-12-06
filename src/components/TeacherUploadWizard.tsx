@@ -30,7 +30,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { ParsedQuestion } from "@/lib/parsers/types";
-import { CountUpNumber } from "./MotionPrimitives";
+import { CountUpNumber, UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 import { QuestionListEditor } from "./QuestionListEditor";
 import {
@@ -472,8 +472,8 @@ export function TeacherUploadWizard({
     if (!isStep1Done) {
       if (!prefersReduced) {
         void ctrls[targetStep].start({
-          x: [0, -6, 6, -4, 4, 0],
-          transition: { duration: 0.25 },
+          x: [0, -8, 8, -5, 5, -2, 0],
+          transition: { duration: 0.3, ease: UX_EASE },
         });
       }
       showToast(
@@ -493,8 +493,8 @@ export function TeacherUploadWizard({
     if (!isStep3Done) {
       if (!prefersReduced) {
         void ctrls[targetStep].start({
-          x: [0, -6, 6, -4, 4, 0],
-          transition: { duration: 0.25 },
+          x: [0, -8, 8, -5, 5, -2, 0],
+          transition: { duration: 0.3, ease: UX_EASE },
         });
       }
       showToast(
@@ -514,8 +514,8 @@ export function TeacherUploadWizard({
     if (!isStep4Done) {
       if (!prefersReduced) {
         void ctrls[targetStep].start({
-          x: [0, -6, 6, -4, 4, 0],
-          transition: { duration: 0.25 },
+          x: [0, -8, 8, -5, 5, -2, 0],
+          transition: { duration: 0.3, ease: UX_EASE },
         });
       }
       showToast(
@@ -688,7 +688,7 @@ export function TeacherUploadWizard({
                   }}
                   className={`rounded-2xl border-2 p-6 transition-all duration-200 ${
                     dragging
-                      ? "border-solid border-blue-600 bg-blue-100/80 ring-2 ring-blue-200"
+                      ? "ux-marching-border scale-[1.01] bg-blue-100/80 ring-2 ring-blue-200"
                       : selectedFile
                       ? "border-solid border-blue-500 bg-blue-50/75"
                       : "border-dashed border-slate-300 bg-slate-50 hover:border-slate-400"
@@ -729,10 +729,10 @@ export function TeacherUploadWizard({
                     <motion.div
                       key={getFileSignature(selectedFile)}
                       initial={
-                        prefersReduced ? false : { opacity: 0, y: 10 }
+                        prefersReduced ? false : { opacity: 0, y: 10, scale: 0.97 }
                       }
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.2, ease: "easeOut" }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      transition={{ duration: 0.24, ease: UX_SPRING }}
                       className="flex flex-col gap-4 rounded-xl border border-blue-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="flex min-w-0 items-center gap-3.5">
@@ -822,7 +822,7 @@ export function TeacherUploadWizard({
                 <button
                   type="submit"
                   disabled={!selectedFile || uploading}
-                  className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-blue-700"
+                  className="ux-sheen-btn inline-flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-blue-700"
                 >
                   {uploading ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

@@ -3,24 +3,14 @@
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import {
+  ArrowRight,
   BookOpenCheck,
   CheckCircle2,
   FileSpreadsheet,
   Lock,
   UploadCloud,
 } from "lucide-react";
-
-const HERO_CONTAINER = {
-  hidden: {},
-  show: {
-    transition: { staggerChildren: 0.08 },
-  },
-};
-
-const HERO_ITEM = {
-  hidden: { opacity: 0, y: 12 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.25, ease: "easeOut" as const } },
-};
+import { LineMaskReveal, UX_EASE, UX_SPRING } from "./MotionPrimitives";
 
 const STEPS = [
   {
@@ -61,52 +51,65 @@ export function HomeClient({ targetHref }: { targetHref: string | null }) {
     <main className="flex-1">
       <section className="border-b border-slate-200 bg-white">
         <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-          <motion.div
-            variants={HERO_CONTAINER}
-            initial={prefersReduced ? false : "hidden"}
-            animate="show"
-            className="max-w-3xl"
-          >
-            <motion.div variants={HERO_ITEM}>
+          <div className="max-w-3xl">
+            <motion.div
+              initial={prefersReduced ? false : { opacity: 0, y: 8, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.24, ease: UX_SPRING }}
+            >
               <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">
                 <Lock className="h-3.5 w-3.5" />
                 <span>Hệ thống nội bộ FBU · Tài khoản theo mã sinh viên</span>
               </div>
             </motion.div>
 
-            <motion.h1
-              variants={HERO_ITEM}
-              className="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-4xl"
-            >
-              Learn on FBU
-            </motion.h1>
+            {/* #237 Line-by-line mask reveal + underline sketch */}
+            <div className="mt-3">
+              <LineMaskReveal delay={0.05}>
+                <h1 className="inline-block text-2xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+                  Learn on FBU
+                  <motion.span
+                    initial={prefersReduced ? false : { scaleX: 0 }}
+                    animate={{ scaleX: 1 }}
+                    transition={{ duration: 0.4, delay: 0.22, ease: UX_EASE }}
+                    className="mt-1 block h-1 w-24 origin-left rounded-full bg-gradient-to-r from-blue-700 to-blue-400"
+                  />
+                </h1>
+              </LineMaskReveal>
+            </div>
 
-            <motion.p
-              variants={HERO_ITEM}
-              className="mt-2.5 text-sm leading-relaxed text-slate-600 sm:text-base"
-            >
-              Website ôn tập và kiểm tra tiếng Anh dành riêng cho giảng viên và
-              sinh viên FBU. Giảng viên chỉ cần tải lên file đề có sẵn (Word,
-              PDF, PowerPoint hoặc Excel) — hệ thống tự động tạo bài kiểm tra,
-              chấm điểm và hiển thị giải thích chi tiết cho từng câu.
-            </motion.p>
+            <LineMaskReveal delay={0.12} className="mt-2.5">
+              <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
+                Website ôn tập và kiểm tra tiếng Anh dành riêng cho giảng viên và
+                sinh viên FBU. Giảng viên chỉ cần tải lên file đề có sẵn (Word,
+                PDF, PowerPoint hoặc Excel) — hệ thống tự động tạo bài kiểm tra,
+                chấm điểm và hiển thị giải thích chi tiết cho từng câu.
+              </p>
+            </LineMaskReveal>
 
-            <motion.div variants={HERO_ITEM} className="mt-5 flex flex-wrap gap-3">
+            <motion.div
+              initial={prefersReduced ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.26, delay: 0.18, ease: UX_EASE }}
+              className="mt-5 flex flex-wrap gap-3"
+            >
               {targetHref ? (
                 <Link
                   href={targetHref}
-                  className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
+                  className="ux-sheen-btn group inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 active:scale-[0.97]"
                 >
                   <BookOpenCheck className="h-4 w-4" />
                   <span>Vào khu vực làm việc của tôi</span>
+                  <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
                 </Link>
               ) : (
                 <>
                   <Link
                     href="/login"
-                    className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
+                    className="ux-sheen-btn group inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 active:scale-[0.97]"
                   >
                     <span>Đăng nhập</span>
+                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
                   </Link>
                   <Link
                     href="/register"
@@ -117,40 +120,58 @@ export function HomeClient({ targetHref }: { targetHref: string | null }) {
                 </>
               )}
             </motion.div>
-          </motion.div>
+          </div>
         </div>
       </section>
 
       <section className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-7">
-        <motion.h2
-          initial={prefersReduced ? false : { opacity: 0, y: 10 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.22, ease: "easeOut" }}
-          className="text-lg font-bold text-slate-900"
-        >
-          Quy trình hoạt động chính
-        </motion.h2>
+        <div className="inline-block">
+          <motion.h2
+            initial={prefersReduced ? false : { opacity: 0, y: 10 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.24, ease: UX_EASE }}
+            className="text-lg font-bold text-slate-900"
+          >
+            Quy trình hoạt động chính
+          </motion.h2>
+          <motion.div
+            initial={prefersReduced ? false : { scaleX: 0 }}
+            whileInView={{ scaleX: 1 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.35, delay: 0.1, ease: UX_EASE }}
+            className="mt-1 h-0.5 w-16 origin-left rounded-full bg-blue-600/80"
+          />
+        </div>
 
+        {/* #251 Staggered scroll-in feature cards with spring icon pop */}
         <div className="mt-4 grid gap-4 md:grid-cols-3">
           {STEPS.map((st, idx) => (
             <motion.div
               key={st.title}
-              initial={prefersReduced ? false : { opacity: 0, y: 12 }}
+              initial={prefersReduced ? false : { opacity: 0, y: 14 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.15 }}
               transition={{
-                duration: 0.24,
+                duration: 0.26,
                 delay: idx * 0.08,
-                ease: "easeOut",
+                ease: UX_EASE,
               }}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-md"
+              className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-md"
             >
-              <div
-                className={`flex h-10 w-10 items-center justify-center rounded-xl ${st.iconBg}`}
+              <motion.div
+                initial={prefersReduced ? false : { scale: 0.65, opacity: 0 }}
+                whileInView={{ scale: 1, opacity: 1 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{
+                  duration: 0.28,
+                  delay: idx * 0.08 + 0.08,
+                  ease: UX_SPRING,
+                }}
+                className={`flex h-10 w-10 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-110 ${st.iconBg}`}
               >
                 {renderStepIcon(st.icon)}
-              </div>
+              </motion.div>
               <h3 className="mt-3 text-sm font-bold text-slate-900 sm:text-base">
                 {st.title}
               </h3>

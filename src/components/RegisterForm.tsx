@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   AlertCircle,
   ArrowLeft,
@@ -14,6 +14,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { AuthFlipCard, useCardFlipNav } from "./AuthFlipCard";
+import { UX_SPRING } from "./MotionPrimitives";
 
 interface ClassOption {
   id: string;
@@ -26,6 +27,7 @@ interface ClassOption {
 }
 
 export function RegisterForm({ classes }: { classes: ClassOption[] }) {
+  const prefersReduced = useReducedMotion();
   const { isFlippingOut, exitRotateY, flipNavigate } = useCardFlipNav();
   const firstAvailableClass = classes.find(
     (c) => c.isOpen && c.studentCount < c.maxCapacity
@@ -316,14 +318,25 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-slate-500 transition-colors hover:text-slate-800"
                     aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
                   >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={showPassword ? "reg-eye-off" : "reg-eye"}
+                        initial={prefersReduced ? false : { scale: 0.65, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        exit={prefersReduced ? undefined : { scale: 0.65, opacity: 0 }}
+                        transition={{ duration: 0.14, ease: UX_SPRING }}
+                        className="block"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </motion.span>
+                    </AnimatePresence>
                   </button>
                 </div>
               </div>
@@ -350,7 +363,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
               <button
                 type="submit"
                 disabled={loading || isFlippingOut}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
+                className="ux-sheen-btn inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
               >
                 {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                 <span>{loading ? "Đang xử lý..." : "Đăng ký tài khoản"}</span>

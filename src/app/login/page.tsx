@@ -1,12 +1,13 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   AlertCircle,
   ArrowLeft,
+  CheckCircle2,
   Eye,
   EyeOff,
   Loader2,
@@ -15,6 +16,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { AuthFlipCard, useCardFlipNav } from "@/components/AuthFlipCard";
+import { UX_SPRING } from "@/components/MotionPrimitives";
 
 function AuthRequiredNotice() {
   const searchParams = useSearchParams();
@@ -35,19 +37,30 @@ function AuthRequiredNotice() {
 
 function LoginForm() {
   const router = useRouter();
+  const prefersReduced = useReducedMotion();
   const { isFlippingOut, exitRotateY, flipNavigate } = useCardFlipNav();
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loginSuccess, setLoginSuccess] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [shakeTick, setShakeTick] = useState(0);
   const [error, setError] = useState("");
+  const redirectTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        window.clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (loading || leaving) return;
+    if (loading || leaving || loginSuccess) return;
     setError("");
     setLoading(true);
 
@@ -66,8 +79,18 @@ function LoginForm() {
         return;
       }
 
-      setLeaving(true);
-      router.push(data.redirectTo || "/");
+      setLoading(false);
+      setLoginSuccess(true);
+      const dest = data.redirectTo || "/";
+      if (prefersReduced) {
+        setLeaving(true);
+        router.push(dest);
+      } else {
+        redirectTimerRef.current = window.setTimeout(() => {
+          setLeaving(true);
+          router.push(dest);
+        }, 200);
+      }
     } catch {
       setError("Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.");
       setShakeTick((k) => k + 1);
@@ -163,29 +186,52 @@ function LoginForm() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-slate-500 transition-colors hover:text-slate-800"
                   aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
                 >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4" />
-                  ) : (
-                    <Eye className="h-4 w-4" />
-                  )}
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={showPassword ? "eye-off" : "eye"}
+                      initial={prefersReduced ? false : { scale: 0.65, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={prefersReduced ? undefined : { scale: 0.65, opacity: 0 }}
+                      transition={{ duration: 0.14, ease: UX_SPRING }}
+                      className="block"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </motion.span>
+                  </AnimatePresence>
                 </button>
               </div>
             </div>
 
             <button
               type="submit"
-              disabled={loading || leaving || isFlippingOut}
-              className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
+              disabled={loading || leaving || loginSuccess || isFlippingOut}
+              className={`ux-sheen-btn mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-sm active:scale-[0.97] disabled:opacity-90 ${
+                loginSuccess
+                  ? "bg-emerald-600 hover:bg-emerald-600"
+                  : "bg-blue-700 hover:bg-blue-800"
+              }`}
             >
-              {loading || leaving ? (
+              {loginSuccess ? (
+                <CheckCircle2 className="h-4 w-4" />
+              ) : loading || leaving ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <LogIn className="h-4 w-4" />
               )}
-              <span>{loading || leaving ? "Đang xử lý..." : "Đăng nhập"}</span>
+              <span>
+                {loginSuccess
+                  ? "Đăng nhập thành công"
+                  : loading || leaving
+                  ? "Đang xử lý..."
+                  : "Đăng nhập"}
+              </span>
             </button>
           </form>
         </AuthFlipCard>

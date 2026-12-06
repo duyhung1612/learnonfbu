@@ -3,6 +3,9 @@
 :root {
   --background: #f8fafc;
   --foreground: #0f172a;
+  --ux-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ux-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --ux-std: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @theme inline {
@@ -18,12 +21,13 @@ body {
   font-family: var(--font-be-vietnam), system-ui, -apple-system, sans-serif;
 }
 
+/* #079 Skeleton light-streak bloom */
 @keyframes fbu-shimmer {
   0% {
-    transform: translateX(-100%);
+    transform: translateX(-110%) skewX(-12deg);
   }
   100% {
-    transform: translateX(100%);
+    transform: translateX(120%) skewX(-12deg);
   }
 }
 
@@ -37,14 +41,63 @@ body {
   content: "";
   position: absolute;
   inset: 0;
-  transform: translateX(-100%);
+  transform: translateX(-110%) skewX(-12deg);
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.65) 50%,
+    rgba(255, 255, 255, 0.72) 50%,
     transparent 100%
   );
-  animation: fbu-shimmer 1.2s ease-in-out infinite;
+  animation: fbu-shimmer 1.35s var(--ux-ease) infinite;
+}
+
+/* #032 Marching dashed border for active file drag-drop zone */
+@keyframes ux-march {
+  to {
+    background-position: 16px 0, -16px 100%, 0 -16px, 100% 16px;
+  }
+}
+
+.ux-marching-border {
+  background-image:
+    linear-gradient(90deg, #2563eb 50%, transparent 50%),
+    linear-gradient(90deg, #2563eb 50%, transparent 50%),
+    linear-gradient(0deg, #2563eb 50%, transparent 50%),
+    linear-gradient(0deg, #2563eb 50%, transparent 50%);
+  background-repeat: repeat-x, repeat-x, repeat-y, repeat-y;
+  background-size: 16px 2px, 16px 2px, 2px 16px, 2px 16px;
+  background-position: 0 0, 0 100%, 0 0, 100% 0;
+  border-color: transparent !important;
+  animation: ux-march 0.55s linear infinite;
+}
+
+/* #001 Subtle glass sheen sweep on primary interactive pills */
+.ux-sheen-btn {
+  position: relative;
+  overflow: hidden;
+  transition: transform 180ms var(--ux-spring), background-color 180ms var(--ux-ease), box-shadow 200ms var(--ux-ease);
+}
+
+.ux-sheen-btn::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.24) 50%,
+    transparent 100%
+  );
+  transform: skewX(-18deg);
+  transition: transform 420ms var(--ux-ease), left 420ms var(--ux-ease);
+  pointer-events: none;
+}
+
+.ux-sheen-btn:hover::before {
+  left: 150%;
 }
 
 @keyframes fbu-timer-urgent {
@@ -65,7 +118,10 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .fbu-shimmer::after,
-  .fbu-timer-urgent {
+  .fbu-timer-urgent,
+  .ux-marching-border,
+  .ux-sheen-btn::before {
     animation: none !important;
+    transition: none !important;
   }
 }
