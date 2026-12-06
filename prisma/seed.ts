@@ -47,19 +47,6 @@ async function main() {
     },
   });
 
-  // 1 Lớp học mẫu
-  const sampleClass = await prisma.class.upsert({
-    where: { code: "TA-K12" },
-    update: { teacherId: teacher.id },
-    create: {
-      code: "TA-K12",
-      name: "Tiếng Anh Tổng Quát K12 - Nhóm 1",
-      teacherId: teacher.id,
-      maxCapacity: 60,
-      isOpen: true,
-    },
-  });
-
   // 3 Lớp học phần mặc định của giảng viên
   const courseClasses = [
     {
@@ -79,8 +66,9 @@ async function main() {
     },
   ];
 
+  const seededClasses = [];
   for (const c of courseClasses) {
-    await prisma.class.upsert({
+    const cls = await prisma.class.upsert({
       where: { code: c.code },
       update: { teacherId: teacher.id },
       create: {
@@ -91,7 +79,9 @@ async function main() {
         isOpen: true,
       },
     });
+    seededClasses.push(cls);
   }
+  const sampleClass = seededClasses[0];
 
   // 4 Học sinh mẫu (tối thiểu 3 học sinh theo đặc tả)
   const sampleStudents = [
@@ -133,9 +123,14 @@ async function main() {
   // Bài kiểm tra mẫu 1 (Chế độ Kiểm tra)
   const existingExam = await prisma.exam.findUnique({
     where: { shareCode: "FBUUNIT1" },
+    include: { _count: { select: { allowedClasses: true } } },
   });
 
-  if (!existingExam) {
+  if (existingExam && existingExam._count.allowedClasses === 0) {
+    await prisma.examClass.create({
+      data: { examId: existingExam.id, classId: sampleClass.id },
+    });
+  } else if (!existingExam) {
     await prisma.exam.create({
       data: {
         title: "Bài kiểm tra mẫu: Ngữ pháp & Từ vựng Unit 1",
@@ -242,9 +237,14 @@ async function main() {
   // Bài ôn tập mẫu 2 (Chế độ Ôn tập - hiện giải thích ngay từng câu)
   const existingPractice = await prisma.exam.findUnique({
     where: { shareCode: "FBUPRAC1" },
+    include: { _count: { select: { allowedClasses: true } } },
   });
 
-  if (!existingPractice) {
+  if (existingPractice && existingPractice._count.allowedClasses === 0) {
+    await prisma.examClass.create({
+      data: { examId: existingPractice.id, classId: sampleClass.id },
+    });
+  } else if (!existingPractice) {
     await prisma.exam.create({
       data: {
         title: "Bài ôn tập mẫu: Giao tiếp & Giới từ cơ bản",

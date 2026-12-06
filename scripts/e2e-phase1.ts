@@ -72,10 +72,10 @@ async function run() {
   const classesAdminRes = await admin.fetch("/api/admin/classes");
   assert.equal(classesAdminRes.status, 200);
   const classesAdminJson = await classesAdminRes.json();
-  const tak12Admin = classesAdminJson.classes.find(
-    (c: { code: string }) => c.code === "TA-K12"
-  );
-  assert.ok(tak12Admin);
+  const defaultClass = classesAdminJson.classes.find(
+    (c: { code: string }) => c.code === "DTA204901"
+  ) || classesAdminJson.classes[0];
+  assert.ok(defaultClass);
 
   const selfRegMssv = `SVREG${Date.now().toString().slice(-5)}`;
   const regClient = new SessionClient();
@@ -85,7 +85,7 @@ async function run() {
     body: JSON.stringify({
       fullName: "Đặng Minh Quân",
       username: selfRegMssv,
-      classId: tak12Admin.id,
+      classId: defaultClass.id,
       password: "MySecretPassword@123",
       confirmPassword: "MySecretPassword@123",
     }),
@@ -101,7 +101,7 @@ async function run() {
     body: JSON.stringify({
       fullName: "Người Khác Trùng MSSV",
       username: selfRegMssv,
-      classId: tak12Admin.id,
+      classId: defaultClass.id,
       password: "AnotherPassword@123",
       confirmPassword: "AnotherPassword@123",
     }),
@@ -159,7 +159,7 @@ async function run() {
       fullName: "Hoàng Thị Thu Thủy",
       username: uniqueMssv,
       role: "STUDENT",
-      classCodes: ["TA-K12"],
+      classCodes: ["DTA204901"],
     }),
   });
   assert.equal(createRes.status, 201);
@@ -244,8 +244,10 @@ async function run() {
   const classesRes = await teacher.fetch("/api/teacher/classes");
   assert.equal(classesRes.status, 200);
   const classesData = await classesRes.json();
-  const tak12 = classesData.classes.find((c: { code: string }) => c.code === "TA-K12");
-  assert.ok(tak12);
+  const primaryClass =
+    classesData.classes.find((c: { code: string }) => c.code === "DTA204901") ||
+    classesData.classes[0];
+  assert.ok(primaryClass);
 
   const publishRes = await teacher.fetch("/api/teacher/exams", {
     method: "POST",
@@ -260,7 +262,7 @@ async function run() {
       shuffleQuestions: false,
       shuffleChoices: false,
       status: "PUBLISHED",
-      allowedClassIds: [tak12.id],
+      allowedClassIds: [primaryClass.id],
       allowedStudentIds: [],
       sourceFileName: parsed.fileName,
       sourceFileType: parsed.fileType,

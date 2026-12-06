@@ -61,7 +61,7 @@ export function AdminUsersClient(props: {
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const [role, setRole] = useState<Role>("STUDENT");
-  const [classCode, setClassCode] = useState(props.classes[0]?.code || "TA-K12");
+  const [classCode, setClassCode] = useState(props.classes[0]?.code || "DTA204901");
   const [creating, setCreating] = useState(false);
   const [createdSingleInfo, setCreatedSingleInfo] = useState<{
     username: string;
@@ -455,7 +455,7 @@ export function AdminUsersClient(props: {
                 type="text"
                 value={classCode}
                 onChange={(e) => setClassCode(e.target.value)}
-                placeholder="Ví dụ: TA-K12"
+                placeholder="Ví dụ: DTA204901"
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
               />
             </div>
