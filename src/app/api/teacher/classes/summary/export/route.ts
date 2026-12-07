@@ -44,7 +44,12 @@ export async function GET(request: Request) {
       username: s.username,
       fullName: s.fullName,
       classes: s.classes.join(", ") || "—",
-      done: `${s.completedExamsCount}/${s.assignedExamsCount}`,
+      done:
+        s.assignedExamsCount > 0
+          ? `${s.completedExamsCount}/${s.assignedExamsCount}`
+          : s.completedExamsCount > 0
+          ? `${s.completedExamsCount} bài đã làm`
+          : "Chưa giao bài",
       attempts: s.submittedAttemptsCount,
       accuracy: s.submittedAttemptsCount > 0 ? `${s.accuracyPercent}%` : "—",
       avg: s.examAvgScore !== null ? s.examAvgScore : "—",

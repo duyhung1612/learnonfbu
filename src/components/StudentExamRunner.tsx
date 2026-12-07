@@ -725,7 +725,10 @@ export function StudentExamRunner({
       window.clearTimeout(essayTimersRef.current[questionId]);
     }
     essayTimersRef.current[questionId] = window.setTimeout(() => {
-      void persistAnswerPayload(questionId, { textAnswer: nextValue });
+      void persistAnswerPayload(questionId, {
+        textAnswer: nextValue,
+        isDraft: true,
+      });
     }, 650);
   }
 
@@ -744,6 +747,7 @@ export function StudentExamRunner({
     }
     void persistAnswerPayload(questionId, {
       textAnswer: nextValue,
+      isDraft: true,
     });
   }
 
@@ -835,7 +839,10 @@ export function StudentExamRunner({
         q.id === questionId ? { ...q, matchingAnswers: nextMap } : q
       )
     );
-    await persistAnswerPayload(questionId, { matchingAnswers: nextMap });
+    await persistAnswerPayload(questionId, {
+      matchingAnswers: nextMap,
+      isDraft: true,
+    });
   }
 
   const answeredCount = questions.filter(isQuestionAnswered).length;

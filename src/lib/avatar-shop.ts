@@ -305,3 +305,73 @@ export function normalizeEquippedCharacter(
     pet: pick("pet", defaults.pet),
   };
 }
+
+const FEMALE_MIDDLE_RE = /(?:^|\s)thị(?:\s|$)/i;
+const FEMALE_GIVEN_NAMES = new Set([
+  "hoa",
+  "thu",
+  "thư",
+  "trang",
+  "linh",
+  "mai",
+  "lan",
+  "hương",
+  "thảo",
+  "nhung",
+  "yến",
+  "quỳnh",
+  "nga",
+  "ngân",
+  "nhi",
+  "oanh",
+  "phượng",
+  "quyên",
+  "thủy",
+  "tiên",
+  "trâm",
+  "trinh",
+  "tuyết",
+  "uyên",
+  "vân",
+  "phương",
+  "hiền",
+  "hạnh",
+  "kiều",
+  "loan",
+  "ly",
+  "ngọc",
+  "hà",
+  "chi",
+  "dung",
+  "huyền",
+  "diễm",
+  "my",
+  "nguyệt",
+]);
+
+/**
+ * Xác định giới tính hiển thị của nhân vật Top 3: ưu tiên giới tính lưu trong DB
+ * hoặc đồ đã tự chọn trong Cửa hàng; nếu tài khoản cũ chưa từng chỉnh avatar
+ * (còn giá trị mặc định MALE), suy luận nhẹ nhàng từ tên tiếng Việt phổ biến.
+ */
+export function resolveDisplayGender(
+  explicitGender: Gender | null | undefined,
+  fullName: string,
+  equippedCharacter: unknown
+): Gender {
+  if (explicitGender === "FEMALE") return "FEMALE";
+  const hasCustomEquip =
+    equippedCharacter &&
+    typeof equippedCharacter === "object" &&
+    Object.keys(equippedCharacter as Record<string, unknown>).length > 0;
+  if (hasCustomEquip) {
+    return explicitGender || "MALE";
+  }
+
+  const trimmed = fullName.trim();
+  if (FEMALE_MIDDLE_RE.test(trimmed)) return "FEMALE";
+  const parts = trimmed.toLowerCase().split(/\s+/);
+  const given = parts[parts.length - 1] || "";
+  if (FEMALE_GIVEN_NAMES.has(given)) return "FEMALE";
+  return explicitGender || "MALE";
+}

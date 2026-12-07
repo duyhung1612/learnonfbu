@@ -9,6 +9,8 @@ export interface LatestExamChartItem {
   id: string;
   title: string;
   shortTitle: string;
+  shareCode: string;
+  isDuplicateTitle: boolean;
   questionCount: number;
   attemptCount: number;
   resultsHref: string;
@@ -131,7 +133,7 @@ export function buildDailySubmissionSeries(
   return buildDailySubmissionSeriesForRange(attempts, fromKey, todayKey);
 }
 
-export function truncateExamTitle(title: string, maxLen = 30): string {
+export function truncateExamTitle(title: string, maxLen = 45): string {
   const clean = title.trim();
   if (clean.length <= maxLen) return clean;
   return `${clean.slice(0, maxLen - 1)}…`;
@@ -145,22 +147,25 @@ export function buildLatestExamChartItems(
     _count: { questions: number; attempts: number };
   }>
 ): LatestExamChartItem[] {
-  const truncatedCounts = new Map<string, number>();
+  const fullCounts = new Map<string, number>();
   for (const e of exams) {
-    const t = truncateExamTitle(e.title, 30);
-    truncatedCounts.set(t, (truncatedCounts.get(t) || 0) + 1);
+    const norm = e.title.trim().toLowerCase();
+    fullCounts.set(norm, (fullCounts.get(norm) || 0) + 1);
   }
 
   return exams.map((e) => {
-    const baseShort = truncateExamTitle(e.title, 30);
-    const hasDuplicateLabel = (truncatedCounts.get(baseShort) || 0) > 1;
-    const shortTitle = hasDuplicateLabel
-      ? `${truncateExamTitle(e.title, 20)} (${e.shareCode})`
+    const cleanTitle = e.title.trim();
+    const isDuplicateTitle = (fullCounts.get(cleanTitle.toLowerCase()) || 0) > 1;
+    const baseShort = truncateExamTitle(cleanTitle, 45);
+    const shortTitle = isDuplicateTitle
+      ? `${truncateExamTitle(cleanTitle, 32)} (${e.shareCode})`
       : baseShort;
     return {
       id: e.id,
-      title: e.title,
+      title: cleanTitle,
       shortTitle,
+      shareCode: e.shareCode,
+      isDuplicateTitle,
       questionCount: e._count.questions,
       attemptCount: e._count.attempts,
       resultsHref: `/teacher/exams/${e.id}/results`,

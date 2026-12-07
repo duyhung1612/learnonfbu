@@ -40,14 +40,13 @@ const createExamSchema = z
   })
   .superRefine((data, ctx) => {
     if (
-      data.status === "PUBLISHED" &&
       data.allowedClassIds.length === 0 &&
       data.allowedStudentIds.length === 0
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message:
-          "Khi xuất bản bài kiểm tra, vui lòng chọn ít nhất 1 lớp hoặc học sinh được phép làm bài.",
+          "Vui lòng chọn ít nhất 1 lớp hoặc học sinh được giao bài (áp dụng cho cả bản nháp và xuất bản).",
       });
     }
   });

@@ -182,7 +182,7 @@ export function LeaderboardClient(props: Props) {
       const res = await fetch("/api/leaderboard", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ period: "month", sortBy: "diligencePoints" }),
+        body: JSON.stringify({}),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -715,7 +715,7 @@ export function LeaderboardClient(props: Props) {
                     </td>
                     <td
                       className="py-3 text-right font-bold text-emerald-700 whitespace-nowrap"
-                      title={`Ôn tập: ${r.breakdown.practice} | Kiểm tra: ${r.breakdown.exam} | Đúng hạn: ${r.breakdown.onTime} | Ôn thẻ: ${r.breakdown.review} | Báo lỗi: ${r.breakdown.bug}`}
+                      title={`Ôn tập: ${r.breakdown.practice} | Kiểm tra: ${r.breakdown.exam} | Ôn thẻ: ${r.breakdown.review} | Đúng hạn: ${r.breakdown.onTime} | Báo lỗi: ${r.breakdown.bug}`}
                     >
                       {r.diligencePoints}đ
                     </td>

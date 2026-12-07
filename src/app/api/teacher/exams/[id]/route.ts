@@ -197,13 +197,12 @@ export async function PATCH(
     d.allowedStudentIds ?? existing.allowedStudents.map((s) => s.studentId);
   const nextStatus = d.status ?? existing.status;
 
-  if (
-    nextStatus === "PUBLISHED" &&
-    nextClasses.length === 0 &&
-    nextStudents.length === 0
-  ) {
+  if (nextClasses.length === 0 && nextStudents.length === 0) {
     return NextResponse.json(
-      { error: "Bài kiểm tra xuất bản cần giao cho ít nhất 1 lớp hoặc học sinh." },
+      {
+        error:
+          "Bài kiểm tra (kể cả bản nháp) cần giao cho ít nhất 1 lớp hoặc học sinh.",
+      },
       { status: 400 }
     );
   }

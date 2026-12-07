@@ -40,6 +40,22 @@ export async function PATCH(
   const uniqueStudentIds = parsed.data.studentIds
     ? Array.from(new Set(parsed.data.studentIds))
     : null;
+  if (uniqueStudentIds && uniqueStudentIds.length > 0) {
+    const activeStudents = await prisma.user.findMany({
+      where: {
+        id: { in: uniqueStudentIds },
+        role: "STUDENT",
+        status: "ACTIVE",
+      },
+      select: { id: true },
+    });
+    if (activeStudents.length !== uniqueStudentIds.length) {
+      return NextResponse.json(
+        { error: "Chỉ được xếp các tài khoản học sinh đang hoạt động (ACTIVE) vào lớp." },
+        { status: 400 }
+      );
+    }
+  }
   const targetMaxCapacity = parsed.data.maxCapacity ?? existing.maxCapacity;
   const targetCount = uniqueStudentIds
     ? uniqueStudentIds.length

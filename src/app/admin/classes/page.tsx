@@ -27,7 +27,7 @@ export default async function AdminClassesPage() {
       select: { id: true, fullName: true, username: true },
     }),
     prisma.user.findMany({
-      where: { role: "STUDENT", status: { in: ["ACTIVE", "PENDING"] } },
+      where: { role: "STUDENT", status: "ACTIVE" },
       orderBy: { username: "asc" },
       select: { id: true, fullName: true, username: true },
     }),

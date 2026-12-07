@@ -32,6 +32,7 @@ const registerSchema = z
         /^[A-Za-z0-9_-]+$/,
         "Mã sinh viên chỉ được chứa chữ cái không dấu, chữ số, dấu gạch ngang (-) hoặc gạch dưới (_)."
       ),
+    gender: z.enum(["MALE", "FEMALE"]).optional(),
     classId: z.string().optional().nullable(),
     studentOrder: z
       .union([z.coerce.number().int(), z.literal(""), z.null(), z.undefined()])
@@ -178,6 +179,7 @@ export async function POST(request: Request) {
           passwordHash,
           role: "STUDENT",
           status: "PENDING",
+          gender: parsed.data.gender || "MALE",
           isDefaultPassword: false,
           ...(cls
             ? {

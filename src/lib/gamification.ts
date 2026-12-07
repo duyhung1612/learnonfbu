@@ -1,6 +1,7 @@
 import { DiligenceSource, Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { getAppSettings } from "./app-settings";
+import { resolveDisplayGender } from "./avatar-shop";
 import {
   getTodayVietnamDateKey,
   getVietnamDateKey,
@@ -599,7 +600,7 @@ export async function getLeaderboardData(params: {
         fullName: s.fullName,
         username: s.username,
         avatarUrl: s.avatarUrl,
-        gender: s.gender,
+        gender: resolveDisplayGender(s.gender, s.fullName, s.equippedCharacter),
         equippedCharacter:
           s.equippedCharacter && typeof s.equippedCharacter === "object"
             ? (s.equippedCharacter as Record<string, string>)

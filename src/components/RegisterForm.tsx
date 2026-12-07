@@ -33,6 +33,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
   const { isFlippingOut, exitRotateY, flipNavigate } = useCardFlipNav();
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
+  const [gender, setGender] = useState<"MALE" | "FEMALE">("MALE");
   const [classId, setClassId] = useState("");
   const [studentOrder, setStudentOrder] = useState("");
   const [password, setPassword] = useState("");
@@ -105,6 +106,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
         body: JSON.stringify({
           fullName,
           username,
+          gender,
           classId: classId || null,
           studentOrder: selectedClass ? parsedOrder : null,
           password,
@@ -147,7 +149,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
           >
             <Image
               src="/images/learn-english-logo.jpg"
-              alt="Logo Learn on FBU — Learn English"
+              alt="Logo Learn on FBU — Học tiếng Anh"
               width={72}
               height={72}
               priority
@@ -226,7 +228,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   htmlFor="reg-username"
                   className="block text-sm font-semibold text-slate-800 mb-1.5"
                 >
-                  Mã sinh viên *
+                  Mã đăng nhập (MSSV) *
                 </label>
                 <input
                   id="reg-username"
@@ -237,6 +239,33 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   placeholder="Nhập mã sinh viên (dùng làm tên đăng nhập)"
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
+              </div>
+
+              <div>
+                <span className="block text-sm font-semibold text-slate-800 mb-1.5">
+                  Giới tính (Nhân vật Bảng Phong Thần)
+                </span>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {(
+                    [
+                      { val: "MALE", label: "Nam" },
+                      { val: "FEMALE", label: "Nữ" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.val}
+                      type="button"
+                      onClick={() => setGender(opt.val)}
+                      className={`rounded-xl border px-3.5 py-2 text-sm font-semibold transition ${
+                        gender === opt.val
+                          ? "border-blue-600 bg-blue-50 text-blue-700 ring-1 ring-blue-500/20"
+                          : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {classes.length > 0 && (

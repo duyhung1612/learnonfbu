@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import {
@@ -88,6 +89,9 @@ export async function POST(request: Request) {
   let awards;
   try {
     awards = await prisma.$transaction(async (tx) => {
+      // Khóa advisory theo tháng để hai yêu cầu chốt đồng thời không thể đua nhau tạo trùng
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`award_${data.monthKey}`}))`;
+
       const lockedCheck = await tx.monthlyAward.count({
         where: { monthKey: data.monthKey },
       });
@@ -121,7 +125,10 @@ export async function POST(request: Request) {
       return out;
     });
   } catch (err) {
-    if (err instanceof Error && err.message === "ALREADY_FINALIZED") {
+    if (
+      (err instanceof Error && err.message === "ALREADY_FINALIZED") ||
+      (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")
+    ) {
       return NextResponse.json(
         {
           error: `Bảng Phong Thần tháng ${data.monthKey} đã được chốt chính thức trước đó và không thể ghi đè.`,

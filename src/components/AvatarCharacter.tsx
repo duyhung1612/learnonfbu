@@ -195,6 +195,15 @@ export function AvatarCharacter(props: {
           <path d="M35 45 C36 22, 84 22, 85 45 C74 33, 46 33, 35 45 Z" fill={hairColor} />
         )}
 
+        {/* Nơ kẹp tóc nhận diện nhân vật Nữ */}
+        {gender === "FEMALE" && (
+          <g transform="translate(80, 31) rotate(16)">
+            <ellipse cx="-4" cy="0" rx="5" ry="3.2" fill="#f43f5e" />
+            <ellipse cx="4" cy="0" rx="5" ry="3.2" fill="#f43f5e" />
+            <circle cx="0" cy="0" r="2.3" fill="#fda4af" />
+          </g>
+        )}
+
         {/* Mũ & Vương miện */}
         {eq.hat === "hat_santa" && (
           <g>

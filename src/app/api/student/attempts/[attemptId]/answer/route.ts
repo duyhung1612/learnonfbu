@@ -13,6 +13,7 @@ const saveAnswerSchema = z.object({
   textAnswer: z.string().optional(),
   matchingAnswers: z.record(z.string(), z.string()).optional(),
   lockPractice: z.boolean().optional(),
+  isDraft: z.boolean().optional(),
   timeSpentSeconds: z.number().int().min(0).max(86400).optional(),
 });
 
@@ -116,7 +117,7 @@ export async function PATCH(
     const textVal = parsed.data.textAnswer ?? existing?.textAnswer ?? "";
     const shouldLockPractice =
       attempt.exam.revealMode === "PRACTICE_IMMEDIATE" &&
-      Boolean(parsed.data.lockPractice);
+      (Boolean(parsed.data.lockPractice) || parsed.data.isDraft !== true);
 
     let autoMatched: boolean | null = null;
     if (shouldLockPractice) {
@@ -225,7 +226,10 @@ export async function PATCH(
 
     const shouldLockPractice =
       attempt.exam.revealMode === "PRACTICE_IMMEDIATE" &&
-      Boolean(parsed.data.lockPractice);
+      (Boolean(parsed.data.lockPractice) ||
+        (parsed.data.isDraft !== true &&
+          pairs.length > 0 &&
+          Object.keys(cleanedMap).length === pairs.length));
 
     if (shouldLockPractice && Object.keys(cleanedMap).length < pairs.length) {
       return NextResponse.json(

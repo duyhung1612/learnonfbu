@@ -681,11 +681,16 @@ export function DashboardAnalyticsCharts(props: {
                             {idx + 1}
                           </span>
                           <span
-                            className="max-w-[200px] sm:max-w-[260px] truncate font-semibold text-slate-800"
+                            className="font-semibold text-slate-800"
                             title={ex.title}
                           >
                             {ex.title}
                           </span>
+                          {ex.isDuplicateTitle && (
+                            <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600">
+                              {ex.shareCode}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="px-3 py-3 text-center whitespace-nowrap">
@@ -730,7 +735,7 @@ export function DashboardAnalyticsCharts(props: {
                   <YAxis
                     type="category"
                     dataKey="shortTitle"
-                    width={isNarrow ? 115 : 165}
+                    width={isNarrow ? 140 : 210}
                     tick={{ fontSize: 11, fill: chartColors.categoryTick, fontWeight: 500 }}
                     tickLine={false}
                     axisLine={false}
@@ -776,9 +781,12 @@ export function DashboardAnalyticsCharts(props: {
                 key={ex.id}
                 href={ex.resultsHref}
                 className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
-                title={`Xem kết quả: ${ex.title}`}
+                title={`Xem kết quả: ${ex.title} (${ex.shareCode})`}
               >
-                <span className="max-w-[130px] truncate">{ex.title}</span>
+                <span>
+                  {ex.title}
+                  {ex.isDuplicateTitle ? ` (${ex.shareCode})` : ""}
+                </span>
                 <span className="font-bold text-blue-700">
                   ({ex.attemptCount})
                 </span>

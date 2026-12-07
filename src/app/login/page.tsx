@@ -116,7 +116,7 @@ function LoginForm() {
           >
             <Image
               src="/images/learn-english-logo.jpg"
-              alt="Logo Learn on FBU — Learn English"
+              alt="Logo Learn on FBU — Học tiếng Anh"
               width={72}
               height={72}
               priority

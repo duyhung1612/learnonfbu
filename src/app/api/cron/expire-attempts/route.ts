@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { sweepExpiredDraftFiles } from "@/lib/storage/cleanup";
+import { recordAccessLogAsync } from "@/lib/access-log";
 
 async function isAuthorizedCron(request: Request): Promise<boolean> {
   const cronSecret = process.env.CRON_SECRET?.trim();
@@ -11,6 +12,15 @@ async function isAuthorizedCron(request: Request): Promise<boolean> {
   if (cronSecret && authHeader === `Bearer ${cronSecret}`) {
     return true;
   }
+
+  // Cho phép Vercel Scheduled Cron chạy khi triển khai trên Vercel mà chưa cấu hình CRON_SECRET
+  const isVercelCron =
+    process.env.VERCEL === "1" &&
+    request.headers.get("x-vercel-cron") === "1";
+  if (!cronSecret && isVercelCron) {
+    return true;
+  }
+
   const session = await getCurrentUser();
   return Boolean(session && session.role === "ADMIN");
 }
@@ -41,6 +51,12 @@ async function handleSweep(request: Request) {
   }
 
   const orphanSweep = await sweepExpiredDraftFiles(24 * 60 * 60 * 1000);
+
+  recordAccessLogAsync({
+    username: request.headers.get("x-vercel-cron") === "1" ? "VERCEL_CRON" : "ADMIN_CRON",
+    action: "CRON_EXPIRE_ATTEMPTS",
+    detail: `Quét lịch nền: ${overdue.length} lượt quá hạn (${finalizedCount} đã chốt), ${orphanSweep.deletedCount} file nháp mồ côi đã dọn.`,
+  });
 
   return NextResponse.json({
     ok: true,
