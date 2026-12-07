@@ -1,0 +1,347 @@
+import { NextResponse } from "next/server";
+import { ExamSectionType } from "@prisma/client";
+import { prisma } from "@/lib/db/prisma";
+import { guardApi } from "@/lib/auth/api-guard";
+import { finalizeAttempt } from "@/lib/attempt-service";
+import { computeMatchingRatio, isEssayAutoMatch } from "@/lib/grading";
+import type { MatchingPairItem } from "@/lib/parsers/types";
+
+export type QuestionResultStatus =
+  | "CORRECT"
+  | "WRONG"
+  | "PENDING"
+  | "UNANSWERED";
+
+export interface StudentActivityQuestionItem {
+  id: string;
+  orderIndex: number;
+  questionType: ExamSectionType;
+  content: string;
+  status: QuestionResultStatus;
+  timeSpentSeconds: number;
+  studentAnswer: string;
+  correctAnswer: string;
+  note?: string;
+}
+
+export interface StudentActivityAttemptItem {
+  id: string;
+  examId: string;
+  examTitle: string;
+  shareCode: string;
+  attemptNumber: number;
+  status: string;
+  startedAt: string;
+  submittedAt: string | null;
+  durationSeconds: number;
+  avgQuestionSeconds: number | null;
+  score: number | null;
+  correctCount: number;
+  wrongCount: number;
+  unansweredCount: number;
+  totalQuestions: number;
+  essayGradingStatus: string | null;
+  tabSwitchCount: number;
+  questions: StudentActivityQuestionItem[];
+}
+
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const guard = await guardApi(["TEACHER", "ADMIN"]);
+  if (!guard.ok) return guard.response;
+
+  const { id } = await context.params;
+  const student = await prisma.user.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      username: true,
+      fullName: true,
+      role: true,
+      currentStreak: true,
+      longestStreak: true,
+      enrollments: {
+        select: { class: { select: { id: true, code: true, name: true } } },
+      },
+    },
+  });
+
+  if (!student || student.role !== "STUDENT") {
+    return NextResponse.json(
+      { error: "Không tìm thấy hồ sơ sinh viên." },
+      { status: 404 }
+    );
+  }
+
+  const isAdmin = guard.user.role === "ADMIN";
+  const examScope = isAdmin
+    ? { deletedAt: null }
+    : {
+        deletedAt: null,
+        OR: [
+          { creatorId: guard.user.id },
+          { collaborators: { some: { teacherId: guard.user.id } } },
+        ],
+      };
+
+  // Chốt các lượt hết giờ trước khi đọc chi tiết
+  const overdueAttempts = await prisma.attempt.findMany({
+    where: {
+      studentId: student.id,
+      status: "IN_PROGRESS",
+      expiresAt: { lte: new Date() },
+      exam: examScope,
+    },
+    select: { id: true },
+  });
+  for (const ov of overdueAttempts) {
+    await finalizeAttempt(ov.id, "AUTO_SUBMITTED");
+  }
+
+  const attempts = await prisma.attempt.findMany({
+    where: {
+      studentId: student.id,
+      exam: examScope,
+    },
+    orderBy: { startedAt: "desc" },
+    include: {
+      exam: {
+        select: {
+          id: true,
+          title: true,
+          shareCode: true,
+          questions: {
+            orderBy: { orderIndex: "asc" },
+            include: { choices: { orderBy: { orderIndex: "asc" } } },
+          },
+        },
+      },
+      answers: true,
+    },
+  });
+
+  const formattedAttempts: StudentActivityAttemptItem[] = attempts.map((att) => {
+    const answerMap = new Map(att.answers.map((a) => [a.questionId, a]));
+
+    let correctCount = 0;
+    let wrongCount = 0;
+    let unansweredCount = 0;
+    let measuredSecondsSum = 0;
+    let measuredQuestionCount = 0;
+
+    const questions: StudentActivityQuestionItem[] = att.exam.questions.map(
+      (q) => {
+        const ans = answerMap.get(q.id);
+        const spent = ans?.timeSpentSeconds ?? 0;
+        if (spent > 0) {
+          measuredSecondsSum += spent;
+          measuredQuestionCount += 1;
+        }
+
+        if (q.questionType === "MATCHING") {
+          const pairs = Array.isArray(q.matchingPairs)
+            ? (q.matchingPairs as unknown as MatchingPairItem[])
+            : [];
+          const studentMap =
+            ans?.matchingAnswers && typeof ans.matchingAnswers === "object"
+              ? (ans.matchingAnswers as Record<string, string>)
+              : {};
+          const hasAnyPick = Object.values(studentMap).some(
+            (v) => typeof v === "string" && v.trim().length > 0
+          );
+          const matchRes = computeMatchingRatio(ans?.matchingAnswers, pairs);
+
+          let status: QuestionResultStatus = "UNANSWERED";
+          if (!hasAnyPick) {
+            status = "UNANSWERED";
+            unansweredCount++;
+          } else if (
+            matchRes.totalPairs > 0 &&
+            matchRes.matchedPairs === matchRes.totalPairs
+          ) {
+            status = "CORRECT";
+            correctCount++;
+          } else {
+            status = "WRONG";
+            wrongCount++;
+          }
+
+          return {
+            id: q.id,
+            orderIndex: q.orderIndex,
+            questionType: q.questionType,
+            content: q.content,
+            status,
+            timeSpentSeconds: spent,
+            studentAnswer: hasAnyPick
+              ? pairs
+                  .map((p, idx) => `${idx + 1}→${studentMap[p.id] || "—"}`)
+                  .join(" · ")
+              : "Chưa ghép",
+            correctAnswer: pairs
+              .map((p, idx) => `${idx + 1}→${p.right}`)
+              .join(" · "),
+            note: `Đúng ${matchRes.matchedPairs}/${matchRes.totalPairs} cặp`,
+          };
+        }
+
+        if (q.questionType === "ESSAY") {
+          const text = ans?.textAnswer?.trim() || "";
+          const acceptable = Array.isArray(q.essayAcceptableAnswers)
+            ? (q.essayAcceptableAnswers as string[])
+            : [];
+          const hasText = text.length > 0;
+          const autoMatched = hasText
+            ? isEssayAutoMatch(text, q.essaySampleAnswer, acceptable)
+            : false;
+          const ratio =
+            ans?.manualScoreRatio !== null && ans?.manualScoreRatio !== undefined
+              ? ans.manualScoreRatio
+              : ans?.autoScoreRatio ?? (autoMatched ? 1 : null);
+
+          let status: QuestionResultStatus = "UNANSWERED";
+          if (!hasText) {
+            status = "UNANSWERED";
+            unansweredCount++;
+          } else if (
+            att.essayGradingStatus === "NEEDS_TEACHER_REVIEW" &&
+            ans?.manualScoreRatio === null &&
+            ans?.manualScoreRatio === undefined
+          ) {
+            status = "PENDING";
+          } else if (ratio !== null && ratio >= 0.5) {
+            status = "CORRECT";
+            correctCount++;
+          } else {
+            status = "WRONG";
+            wrongCount++;
+          }
+
+          return {
+            id: q.id,
+            orderIndex: q.orderIndex,
+            questionType: q.questionType,
+            content: q.content,
+            status,
+            timeSpentSeconds: spent,
+            studentAnswer: text || "Chưa trả lời",
+            correctAnswer: q.essaySampleAnswer || "Theo chấm của giáo viên",
+          };
+        }
+
+        // MULTIPLE_CHOICE & LISTENING
+        const picked = q.choices.find((c) => c.id === ans?.selectedChoiceId);
+        const correct = q.choices.find((c) => c.isCorrect);
+
+        let status: QuestionResultStatus = "UNANSWERED";
+        if (!picked) {
+          status = "UNANSWERED";
+          unansweredCount++;
+        } else if (ans?.isCorrect) {
+          status = "CORRECT";
+          correctCount++;
+        } else {
+          status = "WRONG";
+          wrongCount++;
+        }
+
+        return {
+          id: q.id,
+          orderIndex: q.orderIndex,
+          questionType: q.questionType,
+          content: q.content,
+          status,
+          timeSpentSeconds: spent,
+          studentAnswer: picked
+            ? `${picked.label}. ${picked.content}`
+            : "Chưa chọn đáp án",
+          correctAnswer: correct
+            ? `${correct.label}. ${correct.content}`
+            : q.correctOptionLabel || "—",
+        };
+      }
+    );
+
+    const totalSec =
+      att.durationSeconds ??
+      (att.submittedAt
+        ? Math.max(
+            0,
+            Math.round(
+              (att.submittedAt.getTime() - att.startedAt.getTime()) / 1000
+            )
+          )
+        : 0);
+
+    const avgQuestionSeconds =
+      measuredQuestionCount > 0
+        ? Math.round(measuredSecondsSum / measuredQuestionCount)
+        : totalSec > 0 && att.totalQuestions > 0
+        ? Math.max(1, Math.round(totalSec / att.totalQuestions))
+        : null;
+
+    return {
+      id: att.id,
+      examId: att.exam.id,
+      examTitle: att.exam.title,
+      shareCode: att.exam.shareCode,
+      attemptNumber: att.attemptNumber,
+      status: att.status,
+      startedAt: att.startedAt.toISOString(),
+      submittedAt: att.submittedAt ? att.submittedAt.toISOString() : null,
+      durationSeconds: totalSec,
+      avgQuestionSeconds,
+      score: att.score,
+      correctCount,
+      wrongCount,
+      unansweredCount,
+      totalQuestions: att.totalQuestions,
+      essayGradingStatus: att.essayGradingStatus,
+      tabSwitchCount: att.tabSwitchCount,
+      questions,
+    };
+  });
+
+  const submittedList = formattedAttempts.filter(
+    (a) => a.status !== "IN_PROGRESS"
+  );
+  const completedExamIds = new Set(submittedList.map((a) => a.examId));
+  const finalizedScores = submittedList
+    .filter(
+      (a) =>
+        a.score !== null &&
+        (!a.essayGradingStatus || a.essayGradingStatus === "TEACHER_FINALIZED")
+    )
+    .map((a) => a.score as number);
+  const avgScore =
+    finalizedScores.length > 0
+      ? Math.round(
+          (finalizedScores.reduce((s, v) => s + v, 0) / finalizedScores.length) *
+            100
+        ) / 100
+      : null;
+  const totalTimeSeconds = submittedList.reduce(
+    (sum, a) => sum + a.durationSeconds,
+    0
+  );
+
+  return NextResponse.json({
+    student: {
+      id: student.id,
+      username: student.username,
+      fullName: student.fullName,
+      currentStreak: student.currentStreak,
+      longestStreak: student.longestStreak,
+      classes: student.enrollments.map((e) => e.class.code),
+    },
+    stats: {
+      completedExamsCount: completedExamIds.size,
+      totalAttemptsCount: submittedList.length,
+      avgScore,
+      totalTimeSeconds,
+    },
+    attempts: formattedAttempts,
+  });
+}

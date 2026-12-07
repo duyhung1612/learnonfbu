@@ -117,11 +117,13 @@ export function StaggerRow({
   children,
   className = "",
   delayStepMs = 35,
+  onClick,
 }: {
   index: number;
   children: ReactNode;
   className?: string;
   delayStepMs?: number;
+  onClick?: () => void;
 }) {
   const cappedDelay = Math.min(index * (delayStepMs / 1000), 0.42);
   return (
@@ -129,6 +131,7 @@ export function StaggerRow({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, delay: cappedDelay, ease: UX_EASE }}
+      onClick={onClick}
       className={className}
     >
       {children}
@@ -141,11 +144,13 @@ export function StaggerCard({
   children,
   className = "",
   delayStepMs = 55,
+  onClick,
 }: {
   index: number;
   children: ReactNode;
   className?: string;
   delayStepMs?: number;
+  onClick?: () => void;
 }) {
   const cappedDelay = Math.min(index * (delayStepMs / 1000), 0.42);
   return (
@@ -153,6 +158,7 @@ export function StaggerCard({
         initial={{ opacity: 0, y: 12, scale: 0.985 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.24, delay: cappedDelay, ease: UX_EASE }}
+        onClick={onClick}
         className={className}
       >
         {children}

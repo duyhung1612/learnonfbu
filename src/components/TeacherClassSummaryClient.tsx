@@ -6,6 +6,7 @@ import { Download, Flame, Sparkles, Users } from "lucide-react";
 import type { ClassSummaryStudentRow } from "@/lib/class-summary";
 import { PageFadeIn, StaggerCard, StaggerRow } from "./MotionPrimitives";
 import { PaginationBar } from "./PaginationBar";
+import { StudentActivityModal } from "./StudentActivityModal";
 
 interface Props {
   classes: Array<{ id: string; code: string; name: string }>;
@@ -24,6 +25,8 @@ interface Props {
 export function TeacherClassSummaryClient(props: Props) {
   const router = useRouter();
   const [page, setPage] = useState<number>(props.initialPage || 1);
+  const [selectedStudent, setSelectedStudent] =
+    useState<ClassSummaryStudentRow | null>(null);
 
   const SUMMARY_PAGE_SIZE = 30;
   const totalSummaryPages = Math.max(
@@ -158,7 +161,8 @@ export function TeacherClassSummaryClient(props: Props) {
               <StaggerCard
                 key={s.userId}
                 index={idx}
-                className="rounded-xl border border-amber-200 bg-white p-3.5 flex items-center justify-between gap-2"
+                onClick={() => setSelectedStudent(s)}
+                className="rounded-xl border border-amber-200 bg-white p-3.5 flex items-center justify-between gap-2 cursor-pointer transition hover:border-amber-400 hover:shadow-xs"
               >
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-amber-700 whitespace-nowrap">
@@ -195,7 +199,7 @@ export function TeacherClassSummaryClient(props: Props) {
             </h2>
           </div>
           <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
-            Công thức hạng: Điểm TB (tất cả lần làm) → Số lần làm → Tỷ lệ đúng → Điểm Chăm
+            Bấm vào sinh viên để xem giờ làm, số phút, thời gian từng câu &amp; câu đúng/sai · Thứ tự: Điểm TB → Lượt → Tỷ lệ đúng → Điểm Chăm
           </span>
         </div>
 
@@ -227,11 +231,27 @@ export function TeacherClassSummaryClient(props: Props) {
                 </tr>
               ) : (
                 pagedStudents.map((s, rowIdx) => (
-                  <StaggerRow key={s.userId} index={rowIdx} delayStepMs={24} className="hover:bg-slate-50">
+                  <StaggerRow
+                    key={s.userId}
+                    index={rowIdx}
+                    delayStepMs={24}
+                    onClick={() => setSelectedStudent(s)}
+                    className="cursor-pointer transition-colors hover:bg-blue-50/50"
+                  >
                     <td className="py-3 pr-3 font-bold whitespace-nowrap">{`#${s.rank}`}</td>
                     <td className="py-3 pr-3 font-mono text-xs whitespace-nowrap">{s.username}</td>
-                    <td className="py-3 pr-4 font-semibold text-slate-900 whitespace-nowrap">
-                      {s.fullName}
+                    <td className="py-3 pr-4 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedStudent(s);
+                        }}
+                        className="text-left font-semibold text-blue-700 hover:underline"
+                        title="Xem chi tiết bài đã làm, giờ làm, số phút và câu đúng/sai"
+                      >
+                        {s.fullName}
+                      </button>
                     </td>
                     <td
                       className="py-3 pr-3 max-w-[160px] truncate text-xs text-slate-600 whitespace-nowrap"
@@ -301,6 +321,11 @@ export function TeacherClassSummaryClient(props: Props) {
           }
         />
       </section>
+
+      <StudentActivityModal
+        student={selectedStudent}
+        onClose={() => setSelectedStudent(null)}
+      />
     </PageFadeIn>
   );
 }
