@@ -84,6 +84,25 @@ export async function POST(request: Request) {
   const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
   if (!guard.ok) return guard.response;
 
+  if (guard.user.role === "STUDENT") {
+    const windowStart = new Date(Date.now() - 10 * 60 * 1000);
+    const recentFeedbackCount = await prisma.feedbackReport.count({
+      where: {
+        userId: guard.user.id,
+        createdAt: { gte: windowStart },
+      },
+    });
+    if (recentFeedbackCount >= 15) {
+      return NextResponse.json(
+        {
+          error:
+            "Bạn đã gửi quá nhiều báo cáo/góp ý trong thời gian ngắn. Vui lòng thử lại sau ít phút.",
+        },
+        { status: 429 }
+      );
+    }
+  }
+
   const body = await request.json().catch(() => null);
   const parsed = createFeedbackSchema.safeParse(body);
   if (!parsed.success) {

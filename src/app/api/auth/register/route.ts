@@ -51,6 +51,27 @@ const registerSchema = z
 
 export async function POST(request: Request) {
   try {
+    const ipAddress = extractClientIp(request);
+    if (ipAddress && ipAddress !== "unknown") {
+      const windowStart = new Date(Date.now() - 10 * 60 * 1000);
+      const recentRegistrations = await prisma.accessLog.count({
+        where: {
+          action: "REGISTER_PENDING",
+          ipAddress,
+          createdAt: { gte: windowStart },
+        },
+      });
+      if (recentRegistrations >= 20) {
+        return NextResponse.json(
+          {
+            error:
+              "Địa chỉ mạng đã gửi quá nhiều yêu cầu đăng ký trong thời gian ngắn. Vui lòng thử lại sau 10 phút.",
+          },
+          { status: 429 }
+        );
+      }
+    }
+
     const body = await request.json().catch(() => null);
     const parsed = registerSchema.safeParse(body);
     if (!parsed.success) {
@@ -62,7 +83,6 @@ export async function POST(request: Request) {
 
     const username = normalizeUsername(parsed.data.username);
     const fullName = normalizeVietnameseFullName(parsed.data.fullName);
-    const ipAddress = extractClientIp(request);
 
     const [existing, cls, passwordHash] = await Promise.all([
       prisma.user.findUnique({

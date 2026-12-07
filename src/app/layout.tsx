@@ -4,6 +4,7 @@ import { Be_Vietnam_Pro, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { MotionProvider } from "@/components/MotionPrimitives";
 import { ToastProvider } from "@/components/ToastProvider";
+import { DevToolsGuard } from "@/components/DevToolsGuard";
 import { ChristmasThemeLayer } from "@/components/ChristmasThemeLayer";
 import { ColorThemeProvider } from "@/components/ColorThemeProvider";
 import { getAppSettings } from "@/lib/app-settings";
@@ -81,6 +82,7 @@ export default async function RootLayout({
               hasCookiePreference={hasCookiePreference}
               initialEnabled={colorThemeEnabled}
             >
+              <DevToolsGuard />
               <ChristmasThemeLayer />
               {children}
             </ColorThemeProvider>
