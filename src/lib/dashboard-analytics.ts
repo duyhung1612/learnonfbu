@@ -167,3 +167,23 @@ export function buildLatestExamChartItems(
     };
   });
 }
+
+export function buildMostAttemptedExamItems(
+  exams: Array<{
+    id: string;
+    title: string;
+    shareCode: string;
+    createdAt: Date;
+    _count: { questions: number; attempts: number };
+  }>,
+  limit = 5
+): LatestExamChartItem[] {
+  const sorted = [...exams].sort((a, b) => {
+    if (b._count.attempts !== a._count.attempts) {
+      return b._count.attempts - a._count.attempts;
+    }
+    return b.createdAt.getTime() - a.createdAt.getTime();
+  });
+
+  return buildLatestExamChartItems(sorted.slice(0, limit));
+}

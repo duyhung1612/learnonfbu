@@ -302,6 +302,9 @@ export default async function TeacherExamResultsPage({
                   message: string;
                 }>)
               : [],
+            questionTimings: Object.fromEntries(
+              a.answers.map((ans) => [ans.questionId, ans.timeSpentSeconds])
+            ),
           }))}
           questionStats={questionStats}
         />

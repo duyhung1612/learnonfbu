@@ -509,7 +509,8 @@ export async function getLeaderboardData(params: {
   const examStatsByUser = new Map<
     string,
     {
-      bestByExam: Map<string, number>;
+      allScores: number[];
+      uniqueExamIds: Set<string>;
       submittedAttemptsCount: number;
       totalCorrect: number;
       totalQuestions: number;
@@ -542,7 +543,8 @@ export async function getLeaderboardData(params: {
     let es = examStatsByUser.get(att.studentId);
     if (!es) {
       es = {
-        bestByExam: new Map<string, number>(),
+        allScores: [],
+        uniqueExamIds: new Set<string>(),
         submittedAttemptsCount: 0,
         totalCorrect: 0,
         totalQuestions: 0,
@@ -550,14 +552,12 @@ export async function getLeaderboardData(params: {
       examStatsByUser.set(att.studentId, es);
     }
     es.submittedAttemptsCount += 1;
+    es.uniqueExamIds.add(att.examId);
     es.totalCorrect += att.correctCount ?? 0;
     es.totalQuestions += att.totalQuestions ?? 0;
 
     if (typeof att.score === "number" && Number.isFinite(att.score)) {
-      const prev = es.bestByExam.get(att.examId);
-      if (prev === undefined || att.score > prev) {
-        es.bestByExam.set(att.examId, att.score);
-      }
+      es.allScores.push(att.score);
     }
   }
 
@@ -572,17 +572,16 @@ export async function getLeaderboardData(params: {
         bug: 0,
       };
       const es = examStatsByUser.get(s.id);
-      const bestScores = es ? Array.from(es.bestByExam.values()) : [];
-      const completedExamsCount = bestScores.length;
+      const allScores = es ? es.allScores : [];
+      const completedExamsCount = es ? es.uniqueExamIds.size : 0;
+      const scoredCount = allScores.length;
       const examTotalScore = round2(
-        bestScores.reduce((acc, v) => acc + v, 0)
+        allScores.reduce((acc, v) => acc + v, 0)
       );
       const examAvgScore =
-        completedExamsCount > 0
-          ? round2(examTotalScore / completedExamsCount)
-          : 0;
+        scoredCount > 0 ? round2(examTotalScore / scoredCount) : 0;
       const bestExamScore =
-        completedExamsCount > 0 ? round2(Math.max(...bestScores)) : 0;
+        scoredCount > 0 ? round2(Math.max(...allScores)) : 0;
       const accuracyPercent =
         es && es.totalQuestions > 0
           ? Math.round((es.totalCorrect / es.totalQuestions) * 100)
@@ -627,33 +626,39 @@ export async function getLeaderboardData(params: {
         if (b.examAvgScore !== a.examAvgScore) {
           return b.examAvgScore - a.examAvgScore;
         }
-        if (b.completedExamsCount !== a.completedExamsCount) {
-          return b.completedExamsCount - a.completedExamsCount;
+        if (b.submittedAttemptsCount !== a.submittedAttemptsCount) {
+          return b.submittedAttemptsCount - a.submittedAttemptsCount;
+        }
+        if (b.accuracyPercent !== a.accuracyPercent) {
+          return b.accuracyPercent - a.accuracyPercent;
+        }
+        if (b.currentStreak !== a.currentStreak) {
+          return b.currentStreak - a.currentStreak;
         }
       } else {
-        const aHas = a.completedExamsCount > 0 ? 1 : 0;
-        const bHas = b.completedExamsCount > 0 ? 1 : 0;
+        // Công thức chính thức Mục 8: Điểm TB (tất cả lần làm) -> số lần làm -> tỷ lệ đúng -> Điểm Chăm -> chuỗi ngày -> tên (A-Z)
+        const aHas = a.submittedAttemptsCount > 0 ? 1 : 0;
+        const bHas = b.submittedAttemptsCount > 0 ? 1 : 0;
         if (bHas !== aHas) return bHas - aHas;
         if (b.examAvgScore !== a.examAvgScore) {
           return b.examAvgScore - a.examAvgScore;
         }
-        if (b.completedExamsCount !== a.completedExamsCount) {
-          return b.completedExamsCount - a.completedExamsCount;
+        if (b.submittedAttemptsCount !== a.submittedAttemptsCount) {
+          return b.submittedAttemptsCount - a.submittedAttemptsCount;
         }
-        if (b.bestExamScore !== a.bestExamScore) {
-          return b.bestExamScore - a.bestExamScore;
+        if (b.accuracyPercent !== a.accuracyPercent) {
+          return b.accuracyPercent - a.accuracyPercent;
+        }
+        if (b.diligencePoints !== a.diligencePoints) {
+          return b.diligencePoints - a.diligencePoints;
+        }
+        if (b.currentStreak !== a.currentStreak) {
+          return b.currentStreak - a.currentStreak;
         }
       }
 
-      if (b.diligencePoints !== a.diligencePoints) {
-        return b.diligencePoints - a.diligencePoints;
-      }
-      if (b.accuracyPercent !== a.accuracyPercent) {
-        return b.accuracyPercent - a.accuracyPercent;
-      }
-      if (b.currentStreak !== a.currentStreak) {
-        return b.currentStreak - a.currentStreak;
-      }
+      const nameCmp = a.fullName.localeCompare(b.fullName, "vi");
+      if (nameCmp !== 0) return nameCmp;
       return a.username.localeCompare(b.username);
     })
     .map((entry, idx) => ({

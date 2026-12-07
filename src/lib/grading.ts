@@ -268,3 +268,61 @@ export function canRevealFullResult(params: {
   }
   return true;
 }
+
+/**
+ * Chuẩn hóa thời gian làm từng câu sao cho tổng thời gian tất cả các câu
+ * khớp chính xác với tổng thời gian làm bài (durationSeconds) mà vẫn giữ đúng
+ * tỷ lệ thời gian thực tế học sinh đã dành cho từng câu.
+ */
+export function reconcileQuestionTimings(
+  questionIds: string[],
+  rawMap: Record<string, number>,
+  totalDurationSeconds: number
+): Record<string, number> {
+  const result: Record<string, number> = {};
+  const count = questionIds.length;
+  if (count === 0) return result;
+
+  const targetTotal = Math.max(0, Math.round(totalDurationSeconds));
+  const raws = questionIds.map((id) => {
+    const val = rawMap[id];
+    return typeof val === "number" && Number.isFinite(val) && val > 0 ? val : 0;
+  });
+  const rawSum = raws.reduce((sum, v) => sum + v, 0);
+
+  if (rawSum <= 0) {
+    const base = Math.floor(targetTotal / count);
+    let remainder = targetTotal - base * count;
+    for (let i = 0; i < count; i++) {
+      const bonus = remainder > 0 ? 1 : 0;
+      if (remainder > 0) remainder--;
+      result[questionIds[i]] = base + bonus;
+    }
+    return result;
+  }
+
+  const exactShares = raws.map((v) => (v / rawSum) * targetTotal);
+  const floored = exactShares.map((s) => Math.floor(s));
+  let remainder = targetTotal - floored.reduce((sum, v) => sum + v, 0);
+
+  const indicesByFraction = questionIds
+    .map((_, idx) => ({
+      idx,
+      frac: exactShares[idx] - floored[idx],
+      raw: raws[idx],
+    }))
+    .sort((a, b) => {
+      if (b.frac !== a.frac) return b.frac - a.frac;
+      return b.raw - a.raw;
+    });
+
+  for (let k = 0; k < indicesByFraction.length && remainder > 0; k++) {
+    floored[indicesByFraction[k].idx] += 1;
+    remainder--;
+  }
+
+  for (let i = 0; i < count; i++) {
+    result[questionIds[i]] = floored[i];
+  }
+  return result;
+}

@@ -18,6 +18,7 @@ export interface AppSettingValues {
   teacherNote: string;
   premiumEnabled: boolean;
   christmasThemeEnabled: boolean;
+  colorThemeEnabled: boolean;
   freeStudentMaxScore: number;
   freeTeacherMaxUploadsPerDay: number;
 }
@@ -35,6 +36,7 @@ export async function getAppSettings(): Promise<AppSettingValues> {
         teacherNote: DEFAULT_TEACHER_NOTE,
         premiumEnabled: false,
         christmasThemeEnabled: true,
+        colorThemeEnabled: true,
         freeStudentMaxScore: 8,
         freeTeacherMaxUploadsPerDay: 5,
       };
@@ -46,6 +48,7 @@ export async function getAppSettings(): Promise<AppSettingValues> {
       teacherNote: row.teacherNote || DEFAULT_TEACHER_NOTE,
       premiumEnabled: row.premiumEnabled,
       christmasThemeEnabled: row.christmasThemeEnabled,
+      colorThemeEnabled: row.colorThemeEnabled,
       freeStudentMaxScore: row.freeStudentMaxScore,
       freeTeacherMaxUploadsPerDay: row.freeTeacherMaxUploadsPerDay,
     };
@@ -57,6 +60,7 @@ export async function getAppSettings(): Promise<AppSettingValues> {
       teacherNote: DEFAULT_TEACHER_NOTE,
       premiumEnabled: false,
       christmasThemeEnabled: true,
+      colorThemeEnabled: true,
       freeStudentMaxScore: 8,
       freeTeacherMaxUploadsPerDay: 5,
     };

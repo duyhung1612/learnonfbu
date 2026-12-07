@@ -12,6 +12,8 @@ export interface ClassSummaryStudentRow {
   classes: string[];
   completedExamsCount: number;
   assignedExamsCount: number;
+  submittedAttemptsCount: number;
+  accuracyPercent: number;
   examAvgScore: number | null;
   currentStreak: number;
   points7d: number;
@@ -78,6 +80,8 @@ export async function buildTeacherClassSummary(params: {
           studentId: true,
           examId: true,
           score: true,
+          correctCount: true,
+          totalQuestions: true,
           essayGradingStatus: true,
         },
       }),
@@ -123,7 +127,15 @@ export async function buildTeacherClassSummary(params: {
   }
 
   const doneExamsByStudent = new Map<string, Set<string>>();
-  const bestScoreByStudentExam = new Map<string, Map<string, number>>();
+  const finalizedAttemptsByStudent = new Map<
+    string,
+    Array<{
+      examId: string;
+      score: number | null;
+      correctCount: number;
+      totalQuestions: number;
+    }>
+  >();
   for (const att of attempts) {
     const isFinalized =
       !att.essayGradingStatus ||
@@ -137,17 +149,17 @@ export async function buildTeacherClassSummary(params: {
     }
     set.add(att.examId);
 
-    if (typeof att.score === "number" && Number.isFinite(att.score)) {
-      let scoreMap = bestScoreByStudentExam.get(att.studentId);
-      if (!scoreMap) {
-        scoreMap = new Map();
-        bestScoreByStudentExam.set(att.studentId, scoreMap);
-      }
-      const prev = scoreMap.get(att.examId);
-      if (prev === undefined || att.score > prev) {
-        scoreMap.set(att.examId, att.score);
-      }
+    let list = finalizedAttemptsByStudent.get(att.studentId);
+    if (!list) {
+      list = [];
+      finalizedAttemptsByStudent.set(att.studentId, list);
     }
+    list.push({
+      examId: att.examId,
+      score: typeof att.score === "number" && Number.isFinite(att.score) ? att.score : null,
+      correctCount: att.correctCount ?? 0,
+      totalQuestions: att.totalQuestions ?? 0,
+    });
   }
 
   const rowsRaw = students.map((s) => {
@@ -164,15 +176,13 @@ export async function buildTeacherClassSummary(params: {
       if (assignedSet.has(eid)) doneInScope++;
     });
 
-    const studentBestMap = bestScoreByStudentExam.get(s.id);
-    const scoreValues: number[] = [];
-    if (studentBestMap) {
-      for (const [eid, sc] of studentBestMap.entries()) {
-        if (!params.classId || assignedSet.has(eid)) {
-          scoreValues.push(sc);
-        }
-      }
-    }
+    const rawAttempts = finalizedAttemptsByStudent.get(s.id) || [];
+    const scopedAttempts = params.classId
+      ? rawAttempts.filter((a) => assignedSet.has(a.examId))
+      : rawAttempts;
+    const scoreValues = scopedAttempts
+      .map((a) => a.score)
+      .filter((v): v is number => v !== null);
     const examAvgScore =
       scoreValues.length > 0
         ? Math.round(
@@ -180,6 +190,11 @@ export async function buildTeacherClassSummary(params: {
               100
           ) / 100
         : null;
+    const submittedAttemptsCount = scopedAttempts.length;
+    const totalCorrect = scopedAttempts.reduce((acc, a) => acc + a.correctCount, 0);
+    const totalQuestions = scopedAttempts.reduce((acc, a) => acc + a.totalQuestions, 0);
+    const accuracyPercent =
+      totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
 
     const br = pointsMap.get(s.id) || {
       practice: 0,
@@ -202,6 +217,8 @@ export async function buildTeacherClassSummary(params: {
       classes: s.enrollments.map((e) => e.class.code),
       completedExamsCount,
       assignedExamsCount,
+      submittedAttemptsCount,
+      accuracyPercent,
       examAvgScore,
       currentStreak: getEffectiveStreak(s.currentStreak, s.lastStudyDate, todayKey),
       points7d: br.total,
@@ -211,15 +228,26 @@ export async function buildTeacherClassSummary(params: {
 
   const sorted: ClassSummaryStudentRow[] = rowsRaw
     .sort((a, b) => {
-      if (b.breakdown.total !== a.breakdown.total) {
-        return b.breakdown.total - a.breakdown.total;
-      }
-      if (b.completedExamsCount !== a.completedExamsCount) {
-        return b.completedExamsCount - a.completedExamsCount;
-      }
+      const aHas = a.examAvgScore !== null ? 1 : 0;
+      const bHas = b.examAvgScore !== null ? 1 : 0;
+      if (bHas !== aHas) return bHas - aHas;
       if ((b.examAvgScore ?? -1) !== (a.examAvgScore ?? -1)) {
         return (b.examAvgScore ?? -1) - (a.examAvgScore ?? -1);
       }
+      if (b.submittedAttemptsCount !== a.submittedAttemptsCount) {
+        return b.submittedAttemptsCount - a.submittedAttemptsCount;
+      }
+      if (b.accuracyPercent !== a.accuracyPercent) {
+        return b.accuracyPercent - a.accuracyPercent;
+      }
+      if (b.breakdown.total !== a.breakdown.total) {
+        return b.breakdown.total - a.breakdown.total;
+      }
+      if (b.currentStreak !== a.currentStreak) {
+        return b.currentStreak - a.currentStreak;
+      }
+      const nameCmp = a.fullName.localeCompare(b.fullName, "vi");
+      if (nameCmp !== 0) return nameCmp;
       return a.username.localeCompare(b.username);
     })
     .map((r, idx) => ({ ...r, rank: idx + 1 }));
@@ -234,7 +262,7 @@ export async function buildTeacherClassSummary(params: {
     .sort(
       (a, b) =>
         b.breakdown.total - a.breakdown.total ||
-        b.completedExamsCount - a.completedExamsCount ||
+        b.submittedAttemptsCount - a.submittedAttemptsCount ||
         (b.examAvgScore ?? -1) - (a.examAvgScore ?? -1) ||
         b.currentStreak - a.currentStreak
     )

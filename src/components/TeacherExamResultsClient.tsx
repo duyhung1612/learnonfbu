@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
-import { Download, Loader2, Printer, Search } from "lucide-react";
+import { Clock, Download, Loader2, Printer, Search } from "lucide-react";
 import { formatDuration } from "@/lib/grading";
 import { StaggerRow } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
@@ -32,6 +32,7 @@ interface AttemptRow {
   status: string;
   tabSwitchCount?: number;
   antiCheatFlags?: Array<{ code: string; severity: string; message: string }>;
+  questionTimings?: Record<string, number>;
 }
 
 interface AssignedStudentRow {
@@ -536,6 +537,118 @@ export function TeacherExamResultsClient(props: {
           </table>
         </div>
       </section>
+
+      {/* Bảng quản lý thời gian làm bài theo từng câu */}
+      {(() => {
+        const submittedAttempts = filteredAttempts.filter(
+          (a) => a.status !== "IN_PROGRESS"
+        );
+        const orderedQuestions = [...props.questionStats].sort(
+          (a, b) => a.orderIndex - b.orderIndex
+        );
+        if (orderedQuestions.length === 0) return null;
+
+        return (
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                  <Clock className="h-4 w-4 text-blue-600" />
+                  <span>Bảng quản lý thời gian làm bài theo từng câu</span>
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Thời gian làm từng câu và tổng thời gian làm bài của từng học sinh
+                  (tổng thời gian các câu luôn khớp với Tổng thời gian làm bài).
+                </p>
+              </div>
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+                {submittedAttempts.length} lượt đã nộp · {orderedQuestions.length} câu
+              </span>
+            </div>
+
+            {submittedAttempts.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center text-xs text-slate-500">
+                Chưa có lượt nộp bài phù hợp để hiển thị bảng thời gian từng câu.
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
+                    <tr>
+                      <th className="sticky left-0 z-10 min-w-[180px] border-r border-slate-200 bg-slate-50 px-3.5 py-2.5">
+                        Học sinh
+                      </th>
+                      {orderedQuestions.map((q) => (
+                        <th
+                          key={q.id}
+                          className="min-w-[74px] px-2.5 py-2.5 text-center whitespace-nowrap font-mono"
+                          title={`Câu ${q.orderIndex}: ${q.content}`}
+                        >
+                          Câu {q.orderIndex}
+                        </th>
+                      ))}
+                      <th className="sticky right-0 z-10 min-w-[130px] border-l border-slate-200 bg-slate-50 px-3.5 py-2.5 text-right whitespace-nowrap">
+                        Tổng thời gian làm bài
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {submittedAttempts.map((a) => {
+                      const timings = a.questionTimings || {};
+                      const hasTimingValues = Object.keys(timings).length > 0;
+                      return (
+                        <tr
+                          key={`timing-${a.id}`}
+                          className="transition-colors hover:bg-blue-50/40"
+                        >
+                          <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-3.5 py-2.5">
+                            <div className="font-semibold text-slate-900">
+                              {a.studentName}
+                            </div>
+                            <div className="text-[11px] font-mono text-slate-500">
+                              {a.studentUsername} · Lần #{a.attemptNumber}
+                            </div>
+                          </td>
+                          {orderedQuestions.map((q) => {
+                            const sec = timings[q.id];
+                            const hasSec = typeof sec === "number";
+                            return (
+                              <td
+                                key={`${a.id}-${q.id}`}
+                                className="px-2.5 py-2.5 text-center font-mono tabular-nums whitespace-nowrap"
+                              >
+                                {hasSec ? (
+                                  <span
+                                    className={`inline-block rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
+                                      sec <= 3
+                                        ? "bg-amber-50 text-amber-800"
+                                        : "text-slate-700"
+                                    }`}
+                                    title={`${sec} giây`}
+                                  >
+                                    {formatDuration(sec)}
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-400">
+                                    {hasTimingValues ? "00:00" : "—"}
+                                  </span>
+                                )}
+                              </td>
+                            );
+                          })}
+                          <td className="sticky right-0 z-10 border-l border-slate-200 bg-white px-3.5 py-2.5 text-right font-mono font-bold tabular-nums text-blue-700 whitespace-nowrap">
+                            {formatDuration(a.durationSeconds)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
       {/* Thống kê tỉ lệ đúng theo câu */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">

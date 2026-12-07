@@ -32,7 +32,14 @@ export async function setSessionCookie(payload: SessionPayload): Promise<void> {
 
 export async function clearSessionCookie(): Promise<void> {
   const cookieStore = await cookies();
-  cookieStore.delete(SESSION_COOKIE_NAME);
+  cookieStore.set(SESSION_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 0,
+    expires: new Date(0),
+  });
 }
 
 export const getCurrentUser = cache(async () => {
@@ -54,6 +61,7 @@ export const getCurrentUser = cache(async () => {
       gender: true,
       isDefaultPassword: true,
       mustChangePassword: true,
+      colorTheme: true,
       tokenVersion: true,
       avatarUrl: true,
       isPremium: true,

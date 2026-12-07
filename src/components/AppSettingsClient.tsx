@@ -80,6 +80,41 @@ export function AppSettingsClient({
         </div>
       </section>
 
+      {/* Chủ đề màu nền 3 chế độ */}
+      <section className="rounded-2xl border border-blue-200 bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">
+              Chế độ màu giao diện 3 mức (Sáng / Tối / Bảo vệ mắt)
+            </h2>
+            <p className="mt-1 text-xs text-slate-600">
+              Cho phép giáo viên và học sinh chuyển đổi giữa nền Trắng (mặc định), Tối (Dark) và Bảo vệ mắt (Warm Paper). Nếu tắt, toàn bộ web tự đưa về nền Trắng tiêu chuẩn.
+            </p>
+          </div>
+
+          <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-xl border border-blue-200 bg-slate-50 px-4 py-2 text-xs font-bold shadow-2xs">
+            <input
+              type="checkbox"
+              checked={settings.colorThemeEnabled}
+              onChange={(e) =>
+                setSettings((s) => ({
+                  ...s,
+                  colorThemeEnabled: e.target.checked,
+                }))
+              }
+              className="h-4 w-4 accent-blue-700"
+            />
+            <span
+              className={
+                settings.colorThemeEnabled ? "text-blue-700" : "text-slate-600"
+              }
+            >
+              {settings.colorThemeEnabled ? "ĐANG BẬT 3 CHẾ ĐỘ" : "CHỈ DÙNG NỀN SÁNG"}
+            </span>
+          </label>
+        </div>
+      </section>
+
       {/* Công tắc Premium (MẶC ĐỊNH TẮT — Không thu tiền) */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">

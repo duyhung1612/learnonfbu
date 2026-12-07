@@ -98,6 +98,7 @@ export async function POST(request: Request) {
       defaultTitle: baseTitle || "Bài kiểm tra mới",
       questions: parseResult.questions,
       warnings: parseResult.warnings,
+      aiReport: parseResult.aiReport ?? null,
     });
   } catch (err) {
     console.error("Teacher upload parse error:", err);

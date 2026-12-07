@@ -4,10 +4,13 @@ import { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { UX_EASE } from "./MotionPrimitives";
 import {
+  AlertTriangle,
+  Check,
   Headphones,
   Loader2,
   Plus,
   RefreshCw,
+  Sparkles,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -56,7 +59,7 @@ export function QuestionListEditor(props: {
   const [uploadingDraftAudio, setUploadingDraftAudio] = useState(false);
 
   function revalidateAt(idx: number, next: ParsedQuestion): ParsedQuestion {
-    return validateParsedQuestion(
+    const validated = validateParsedQuestion(
       {
         index: idx + 1,
         sourceLabel: next.sourceLabel || `Câu ${idx + 1}`,
@@ -74,9 +77,14 @@ export function QuestionListEditor(props: {
         audioFileSize: next.audioFileSize,
         audioMimeType: next.audioMimeType,
         explanation: next.explanation,
+        aiNormalized: next.aiNormalized,
+        aiChanges: next.aiChanges,
+        aiUncertain: next.aiUncertain,
+        aiUncertaintyReason: next.aiUncertaintyReason,
       },
       { requireListeningAudio: true }
     );
+    return validated;
   }
 
   function updateQuestion(
@@ -414,6 +422,18 @@ export function QuestionListEditor(props: {
                       Hợp lệ
                     </span>
                   )}
+                  {q.aiNormalized && (
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-800">
+                      <Sparkles className="h-3 w-3" />
+                      AI đã sửa
+                    </span>
+                  )}
+                  {q.aiUncertain && (
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                      <AlertTriangle className="h-3 w-3" />
+                      GV xác nhận
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -447,6 +467,53 @@ export function QuestionListEditor(props: {
                   )}
                 </div>
               </div>
+
+              {(q.aiNormalized || q.aiUncertain) &&
+                ((q.aiChanges && q.aiChanges.length > 0) ||
+                  q.aiUncertaintyReason) && (
+                  <div
+                    className={`mb-3 rounded-xl border p-3 text-xs ${
+                      q.aiUncertain
+                        ? "border-amber-200 bg-amber-50/70 text-amber-900"
+                        : "border-indigo-200 bg-indigo-50/70 text-indigo-900"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-bold flex items-center gap-1.5">
+                        <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                        <span>Trợ lý AI chuẩn hóa file đề:</span>
+                      </div>
+                      {q.aiUncertain && !hasErr && !props.disabled && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateQuestion(qIdx, (cur) => ({
+                              ...cur,
+                              aiUncertain: false,
+                              aiUncertaintyReason: undefined,
+                            }))
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-700"
+                        >
+                          <Check className="h-3 w-3" />
+                          Xác nhận đã kiểm tra
+                        </button>
+                      )}
+                    </div>
+                    {q.aiUncertaintyReason && (
+                      <div className="mt-1 font-medium text-amber-900">
+                        • Cần chú ý: {q.aiUncertaintyReason}
+                      </div>
+                    )}
+                    {q.aiChanges && q.aiChanges.length > 0 && (
+                      <ul className="mt-1 space-y-0.5 text-[11px] opacity-90">
+                        {q.aiChanges.map((chg, cIdx) => (
+                          <li key={cIdx}>• {chg}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
 
               {hasErr && (
                 <div className="mb-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">

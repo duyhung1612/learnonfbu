@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { AuthFlipCard, useCardFlipNav } from "./AuthFlipCard";
 import { UX_SPRING } from "./MotionPrimitives";
+import { ThemeModeSwitcher } from "./ColorThemeProvider";
 
 interface ClassOption {
   id: string;
@@ -133,7 +134,10 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
   }
 
   return (
-    <div className="min-h-screen flex flex-col justify-center bg-slate-50 px-4 py-10">
+    <div className="relative min-h-screen flex flex-col justify-center bg-slate-50 px-4 py-10">
+      <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
+        <ThemeModeSwitcher />
+      </div>
       <div className="mx-auto w-full max-w-md">
         <div className="mb-6 text-center">
           <Link

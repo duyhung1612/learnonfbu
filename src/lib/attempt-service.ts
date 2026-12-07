@@ -10,6 +10,7 @@ import {
   computeAttemptBreakdown,
   computeMatchingRatio,
   isEssayAutoMatch,
+  reconcileQuestionTimings,
 } from "@/lib/grading";
 import { MatchingPairItem } from "@/lib/parsers/types";
 import {
@@ -30,7 +31,8 @@ import type { RunnerAttemptData, RunnerQuestion } from "@/components/StudentExam
  */
 export async function finalizeAttempt(
   attemptId: string,
-  targetStatus: "SUBMITTED" | "AUTO_SUBMITTED" = "SUBMITTED"
+  targetStatus: "SUBMITTED" | "AUTO_SUBMITTED" = "SUBMITTED",
+  options?: { questionTimings?: Record<string, number> }
 ) {
   const settings = await getAppSettings();
 
@@ -84,6 +86,23 @@ export async function finalizeAttempt(
       attempt.answers.map((a) => [a.questionId, a])
     );
 
+    const rawTimingMap: Record<string, number> = {};
+    for (const q of attempt.exam.questions) {
+      const dbTime = answerByQuestionId.get(q.id)?.timeSpentSeconds ?? 0;
+      const reported = options?.questionTimings?.[q.id] ?? 0;
+      rawTimingMap[q.id] = Math.max(
+        dbTime,
+        typeof reported === "number" && Number.isFinite(reported)
+          ? Math.max(0, Math.round(reported))
+          : 0
+      );
+    }
+    const reconciledTimings = reconcileQuestionTimings(
+      attempt.exam.questions.map((q) => q.id),
+      rawTimingMap,
+      durationSeconds
+    );
+
     const evaluatedAnswers: Array<{
       questionId: string;
       isCorrect: boolean | null;
@@ -95,6 +114,7 @@ export async function finalizeAttempt(
 
     for (const q of attempt.exam.questions) {
       const existingAns = answerByQuestionId.get(q.id);
+      const qTimeSpent = reconciledTimings[q.id] ?? 0;
 
       if (q.questionType === "ESSAY") {
         const matched = isEssayAutoMatch(
@@ -111,7 +131,12 @@ export async function finalizeAttempt(
         if (existingAns) {
           await tx.attemptAnswer.update({
             where: { id: existingAns.id },
-            data: { isCorrect, autoScoreRatio, essayStatus },
+            data: {
+              isCorrect,
+              autoScoreRatio,
+              essayStatus,
+              timeSpentSeconds: qTimeSpent,
+            },
           });
         } else {
           await tx.attemptAnswer.create({
@@ -122,6 +147,7 @@ export async function finalizeAttempt(
               isCorrect: false,
               autoScoreRatio: 0,
               essayStatus: "NEEDS_TEACHER_REVIEW",
+              timeSpentSeconds: qTimeSpent,
             },
           });
         }
@@ -146,7 +172,21 @@ export async function finalizeAttempt(
         if (existingAns) {
           await tx.attemptAnswer.update({
             where: { id: existingAns.id },
-            data: { isCorrect, autoScoreRatio: matchRes.ratio },
+            data: {
+              isCorrect,
+              autoScoreRatio: matchRes.ratio,
+              timeSpentSeconds: qTimeSpent,
+            },
+          });
+        } else {
+          await tx.attemptAnswer.create({
+            data: {
+              attemptId: attempt.id,
+              questionId: q.id,
+              isCorrect: false,
+              autoScoreRatio: 0,
+              timeSpentSeconds: qTimeSpent,
+            },
           });
         }
 
@@ -165,12 +205,32 @@ export async function finalizeAttempt(
           isCorrect = Boolean(
             choice && choice.questionId === q.id && choice.isCorrect
           );
-          if (existingAns.isCorrect !== isCorrect) {
+          if (
+            existingAns.isCorrect !== isCorrect ||
+            existingAns.timeSpentSeconds !== qTimeSpent
+          ) {
             await tx.attemptAnswer.update({
               where: { id: existingAns.id },
-              data: { isCorrect },
+              data: { isCorrect, timeSpentSeconds: qTimeSpent },
             });
           }
+        } else if (existingAns) {
+          if (existingAns.timeSpentSeconds !== qTimeSpent) {
+            await tx.attemptAnswer.update({
+              where: { id: existingAns.id },
+              data: { timeSpentSeconds: qTimeSpent },
+            });
+          }
+        } else {
+          await tx.attemptAnswer.create({
+            data: {
+              attemptId: attempt.id,
+              questionId: q.id,
+              isCorrect: false,
+              autoScoreRatio: 0,
+              timeSpentSeconds: qTimeSpent,
+            },
+          });
         }
         evaluatedAnswers.push({
           questionId: q.id,

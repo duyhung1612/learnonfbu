@@ -12,6 +12,7 @@ const updateSettingsSchema = z.object({
   teacherNote: z.string().trim().max(2000).optional(),
   premiumEnabled: z.boolean().optional(),
   christmasThemeEnabled: z.boolean().optional(),
+  colorThemeEnabled: z.boolean().optional(),
   freeStudentMaxScore: z.number().min(1).max(10).optional(),
   freeTeacherMaxUploadsPerDay: z.number().int().min(1).max(100).optional(),
 });
@@ -49,6 +50,9 @@ export async function PATCH(request: Request) {
       ...(d.christmasThemeEnabled !== undefined
         ? { christmasThemeEnabled: d.christmasThemeEnabled }
         : {}),
+      ...(d.colorThemeEnabled !== undefined
+        ? { colorThemeEnabled: d.colorThemeEnabled }
+        : {}),
       ...(d.freeStudentMaxScore !== undefined
         ? { freeStudentMaxScore: d.freeStudentMaxScore }
         : {}),
@@ -65,6 +69,7 @@ export async function PATCH(request: Request) {
       premiumEnabled: d.premiumEnabled ?? cur.premiumEnabled,
       christmasThemeEnabled:
         d.christmasThemeEnabled ?? cur.christmasThemeEnabled,
+      colorThemeEnabled: d.colorThemeEnabled ?? cur.colorThemeEnabled,
       freeStudentMaxScore: d.freeStudentMaxScore ?? cur.freeStudentMaxScore,
       freeTeacherMaxUploadsPerDay:
         d.freeTeacherMaxUploadsPerDay ?? cur.freeTeacherMaxUploadsPerDay,

@@ -1,9 +1,18 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { Be_Vietnam_Pro, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { MotionProvider } from "@/components/MotionPrimitives";
 import { ToastProvider } from "@/components/ToastProvider";
 import { ChristmasThemeLayer } from "@/components/ChristmasThemeLayer";
+import { ColorThemeProvider } from "@/components/ColorThemeProvider";
+import { getAppSettings } from "@/lib/app-settings";
+import { getCurrentUser } from "@/lib/auth/session";
+import {
+  COLOR_THEME_COOKIE,
+  ColorThemeMode,
+  normalizeColorTheme,
+} from "@/lib/color-theme";
 
 const beVietnam = Be_Vietnam_Pro({
   variable: "--font-be-vietnam",
@@ -30,21 +39,49 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const [settings, user, cookieStore] = await Promise.all([
+    getAppSettings().catch(() => ({
+      colorThemeEnabled: true,
+      christmasThemeEnabled: true,
+    })),
+    getCurrentUser().catch(() => null),
+    cookies().catch(() => null),
+  ]);
+
+  const colorThemeEnabled = settings.colorThemeEnabled !== false;
+  const userDbTheme = user ? normalizeColorTheme(user.colorTheme) : null;
+  const cookieTheme = cookieStore
+    ? normalizeColorTheme(cookieStore.get(COLOR_THEME_COOKIE)?.value)
+    : null;
+  const hasExplicitPreference = Boolean(userDbTheme || cookieTheme);
+  const initialTheme: ColorThemeMode = colorThemeEnabled
+    ? userDbTheme || cookieTheme || "LIGHT"
+    : "LIGHT";
+
   return (
     <html
       lang="vi"
-      className={`${beVietnam.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      data-color-theme={initialTheme}
+      className={`${beVietnam.variable} ${jetbrainsMono.variable} h-full antialiased${
+        initialTheme === "DARK" ? " dark" : ""
+      }`}
     >
-      <body className="min-h-full flex flex-col bg-slate-50 text-slate-900">
+      <body className="min-h-full flex flex-col bg-[var(--background)] text-[var(--foreground)]">
         <MotionProvider>
           <ToastProvider>
-            <ChristmasThemeLayer />
-            {children}
+            <ColorThemeProvider
+              initialTheme={initialTheme}
+              hasExplicitPreference={hasExplicitPreference}
+              initialEnabled={colorThemeEnabled}
+            >
+              <ChristmasThemeLayer />
+              {children}
+            </ColorThemeProvider>
           </ToastProvider>
         </MotionProvider>
       </body>

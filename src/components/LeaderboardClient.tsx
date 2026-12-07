@@ -7,6 +7,7 @@ import { Award, Crown, Flame, Loader2, Medal, Settings2, Trophy } from "lucide-r
 import { getInitials } from "@/lib/auth/password";
 import { AvatarCharacter } from "./AvatarCharacter";
 import { StaggerRow, UX_SPRING } from "./MotionPrimitives";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { useToast } from "./ToastProvider";
 
 type LeaderboardPeriod = "month" | "week" | "all";
@@ -220,11 +221,11 @@ export function LeaderboardClient(props: Props) {
             <p className="text-xs leading-relaxed text-slate-700 max-w-2xl">
               {sortBy === "diligence" ? (
                 <>
-                  Công thức xếp hạng hiện tại: <strong>Tổng Điểm Chăm</strong> (tối đa 100đ/ngày từ làm bài, ôn thẻ, đúng hạn &amp; báo lỗi); đồng hạng ưu tiên Điểm TB và số bài làm. Bằng khen tháng chính thức chốt 1 lần/tháng theo Điểm TB Kiểm tra (+<strong>{top1}đ / +{top2}đ / +{top3}đ</strong>).
+                  Công thức xếp hạng hiện tại: <strong>Tổng Điểm Chăm</strong> (tối đa 100đ/ngày từ làm bài, ôn thẻ, đúng hạn &amp; báo lỗi); đồng hạng ưu tiên Điểm TB, số lần làm và tỷ lệ đúng. Bằng khen tháng chính thức chốt 1 lần/tháng theo Điểm TB Kiểm tra (+<strong>{top1}đ / +{top2}đ / +{top3}đ</strong>).
                 </>
               ) : (
                 <>
-                  Công thức xếp hạng: <strong>Điểm TB (thang 10)</strong> = trung bình điểm cao nhất của mỗi bài kiểm tra đã chốt điểm; đồng hạng ưu tiên số bài làm nhiều hơn, cao nhất và Điểm Chăm (tối đa 100đ/ngày). Top 3 nhận Bằng khen online + điểm cộng học phần (<strong>+{top1}đ / +{top2}đ / +{top3}đ</strong>).
+                  Công thức xếp hạng: <strong>Điểm TB (thang 10)</strong> = trung bình tất cả các lần làm đã chốt điểm; đồng hạng ưu tiên số lần làm nhiều hơn, tỷ lệ đúng, rồi Điểm Chăm (tối đa 100đ/ngày), chuỗi ngày và tên. Top 3 nhận Bằng khen online + điểm cộng học phần (<strong>+{top1}đ / +{top2}đ / +{top3}đ</strong>).
                 </>
               )}
             </p>
@@ -332,35 +333,35 @@ export function LeaderboardClient(props: Props) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          <select
-            aria-label="Tiêu chí xếp hạng"
+          <AnimatedSelect<LeaderboardSortBy>
+            ariaLabel="Tiêu chí xếp hạng"
             value={sortBy}
-            onChange={(e) => {
-              const nextSort = e.target.value as LeaderboardSortBy;
+            options={[
+              { value: "avg", label: "Xếp theo Điểm TB (thang 10)" },
+              { value: "diligence", label: "Xếp theo Điểm Chăm" },
+            ]}
+            onChange={(nextSort) => {
               setSortBy(nextSort);
               void refreshBoard(period, nextSort, classId);
             }}
-            className="max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold outline-none"
-          >
-            <option value="avg">Xếp theo Điểm TB (thang 10)</option>
-            <option value="diligence">Xếp theo Điểm Chăm</option>
-          </select>
-          <select
+            className="w-full sm:w-auto min-w-[215px]"
+          />
+          <AnimatedSelect<string>
+            ariaLabel="Lọc theo lớp"
             value={classId}
-            onChange={(e) => {
-              const v = e.target.value;
+            options={[
+              { value: "", label: "Toàn trường (Tất cả lớp)" },
+              ...props.classes.map((c) => ({
+                value: c.id,
+                label: `Lớp ${c.code}`,
+              })),
+            ]}
+            onChange={(v) => {
               setClassId(v);
               void refreshBoard(period, sortBy, v);
             }}
-            className="max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold outline-none"
-          >
-            <option value="">Toàn trường (Tất cả lớp)</option>
-            {props.classes.map((c) => (
-              <option key={c.id} value={c.id}>
-                Lớp {c.code}
-              </option>
-            ))}
-          </select>
+            className="w-full sm:w-auto min-w-[190px]"
+          />
           {loading && <Loader2 className="h-4 w-4 animate-spin text-blue-700" />}
         </div>
       </div>
@@ -390,9 +391,9 @@ export function LeaderboardClient(props: Props) {
                 : "bg-orange-600 text-white";
             const pedestalStyle =
               rank === 1
-                ? "h-12 bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-amber-950"
+                ? "fbu-pedestal h-12 bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-amber-950"
                 : rank === 2
-                ? "h-8 bg-gradient-to-r from-slate-400 via-slate-300 to-slate-400 text-slate-900"
+                ? "fbu-pedestal h-8 bg-gradient-to-r from-slate-400 via-slate-300 to-slate-400 text-slate-900"
                 : "h-6 bg-gradient-to-r from-orange-500 via-orange-400 to-orange-500 text-white";
 
             const subMetric =

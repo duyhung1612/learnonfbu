@@ -76,7 +76,7 @@ export async function GET(
             },
           },
           answers: {
-            select: { questionId: true, isCorrect: true },
+            select: { questionId: true, isCorrect: true, timeSpentSeconds: true },
           },
         },
       },
@@ -264,6 +264,9 @@ export async function GET(
       correctCount: a.correctCount,
       totalQuestions: a.totalQuestions,
       status: a.status,
+      questionTimings: Object.fromEntries(
+        a.answers.map((ans) => [ans.questionId, ans.timeSpentSeconds])
+      ),
     })),
   });
 }

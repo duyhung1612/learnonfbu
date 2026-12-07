@@ -25,6 +25,7 @@ import {
 import { EssaySubtypeKind, QuestionKind } from "@/lib/parsers/types";
 import { AudioListeningPlayer } from "./AudioListeningPlayer";
 import { QuestionBugButton } from "./FeedbackModal";
+import { ThemeModeSwitcher } from "./ColorThemeProvider";
 
 export interface RunnerChoice {
   id: string;
@@ -193,6 +194,15 @@ export function StudentExamRunner({
         .map((q) => [q.id, q.timeSpentSeconds as number])
     )
   );
+  const spentMsMapRef = useRef<Record<string, number>>(
+    Object.fromEntries(
+      initialAttempt.questions
+        .filter(
+          (q) => typeof q.timeSpentSeconds === "number" && q.timeSpentSeconds > 0
+        )
+        .map((q) => [q.id, (q.timeSpentSeconds as number) * 1000])
+    )
+  );
   const activeFocusRef = useRef<{ questionId: string; sinceMs: number } | null>(
     null
   );
@@ -285,10 +295,13 @@ export function StudentExamRunner({
         typeof document !== "undefined" &&
         (!document.hidden || forceOnHide)
       ) {
-        const deltaSec = Math.max(0, Math.round((now - cur.sinceMs) / 1000));
-        if (deltaSec > 0) {
-          spentSecondsMapRef.current[cur.questionId] =
-            (spentSecondsMapRef.current[cur.questionId] || 0) + deltaSec;
+        const deltaMs = Math.max(0, now - cur.sinceMs);
+        if (deltaMs > 0) {
+          const totalMs = (spentMsMapRef.current[cur.questionId] || 0) + deltaMs;
+          spentMsMapRef.current[cur.questionId] = totalMs;
+          spentSecondsMapRef.current[cur.questionId] = Math.round(
+            totalMs / 1000
+          );
         }
       }
       if (nextQuestionId) {
@@ -647,12 +660,10 @@ export function StudentExamRunner({
       const nextSnap: Record<string, number> = { ...spentSecondsMapRef.current };
       const curFocus = activeFocusRef.current;
       if (curFocus && (typeof document === "undefined" || !document.hidden)) {
-        const extra = Math.max(
-          0,
-          Math.floor((Date.now() - curFocus.sinceMs) / 1000)
-        );
-        nextSnap[curFocus.questionId] =
-          (nextSnap[curFocus.questionId] || 0) + extra;
+        const totalMs =
+          (spentMsMapRef.current[curFocus.questionId] || 0) +
+          Math.max(0, Date.now() - curFocus.sinceMs);
+        nextSnap[curFocus.questionId] = Math.floor(totalMs / 1000);
       }
       setQuestionSecondsMap(nextSnap);
       if (left <= 0 && !autoSubmittedRef.current) {
@@ -999,6 +1010,9 @@ export function StudentExamRunner({
         onMouseEnter={() => {
           if (!isOneByOne) flushQuestionTiming(q.id);
         }}
+        onPointerDownCapture={() => {
+          if (!isOneByOne) flushQuestionTiming(q.id);
+        }}
         onFocusCapture={() => {
           if (!isOneByOne) flushQuestionTiming(q.id);
         }}
@@ -1019,10 +1033,10 @@ export function StudentExamRunner({
           <div className="flex items-center gap-2">
             <span
               title="Thời gian làm câu này"
-              className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600"
+              className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-600"
             >
               <Clock className="h-3 w-3 text-slate-500" />
-              {formatDuration(qElapsedSeconds)}
+              Câu này: {formatDuration(qElapsedSeconds)}
             </span>
             {savingQuestionId === q.id ? (
               <span className="text-xs text-slate-400">Đang lưu...</span>
@@ -1282,6 +1296,7 @@ export function StudentExamRunner({
           </div>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <ThemeModeSwitcher compact />
             <span className="hidden whitespace-nowrap rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 sm:inline-block">
               {answeredCount}/{questions.length} câu
             </span>

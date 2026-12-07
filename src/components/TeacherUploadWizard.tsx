@@ -27,9 +27,10 @@ import {
   RefreshCw,
   Save,
   Send,
+  Sparkles,
   Trash2,
 } from "lucide-react";
-import { ParsedQuestion } from "@/lib/parsers/types";
+import { AiImportReport, ParsedQuestion } from "@/lib/parsers/types";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import {
   ExamSectionConfig,
@@ -201,6 +202,8 @@ export function TeacherUploadWizard({
   const [errorBanner, setErrorBanner] = useState("");
   const [uploadFieldError, setUploadFieldError] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [aiReport, setAiReport] = useState<AiImportReport | null>(null);
+  const [aiReviewConfirmed, setAiReviewConfirmed] = useState(true);
 
   const [downloadingTpl, setDownloadingTpl] = useState<string | null>(null);
   const [downloadedTpl, setDownloadedTpl] = useState<string | null>(null);
@@ -274,6 +277,12 @@ export function TeacherUploadWizard({
         setQuestions(saved.questions);
         setSections(Array.isArray(saved.sections) ? saved.sections : []);
         setWarnings(Array.isArray(saved.warnings) ? saved.warnings : []);
+        setAiReport(saved.aiReport || null);
+        setAiReviewConfirmed(
+          typeof saved.aiReviewConfirmed === "boolean"
+            ? saved.aiReviewConfirmed
+            : !saved.aiReport?.aiAssisted
+        );
         setTitle(typeof saved.title === "string" ? saved.title : "");
         setSubject(typeof saved.subject === "string" ? saved.subject : "Tiếng Anh");
         setLanguage(typeof saved.language === "string" ? saved.language : "Tiếng Anh");
@@ -356,6 +365,8 @@ export function TeacherUploadWizard({
           questions,
           sections,
           warnings,
+          aiReport,
+          aiReviewConfirmed,
           title,
           subject,
           language,
@@ -386,6 +397,8 @@ export function TeacherUploadWizard({
     questions,
     sections,
     warnings,
+    aiReport,
+    aiReviewConfirmed,
     title,
     subject,
     language,
@@ -441,6 +454,8 @@ export function TeacherUploadWizard({
     setQuestions([]);
     setSections([]);
     setWarnings([]);
+    setAiReport(null);
+    setAiReviewConfirmed(true);
     setStep3Confirmed(false);
     setStep4Confirmed(false);
     setPublishedExam(null);
@@ -500,14 +515,19 @@ export function TeacherUploadWizard({
         rebalanceSectionsTo10(syncSectionsWithQuestions(parsedList, []))
       );
       setWarnings(data.warnings || []);
+      const report = (data.aiReport || null) as AiImportReport | null;
+      setAiReport(report);
+      setAiReviewConfirmed(!report?.aiAssisted);
       setStep3Confirmed(false);
       setStep4Confirmed(false);
       setPublishedExam(null);
       goToStep(3);
       showToast(
-        `Đã đọc được ${parsedList.length} câu hỏi từ file ${data.fileName}.`,
+        report?.aiAssisted
+          ? `AI đã hỗ trợ chuẩn hóa ${parsedList.length} câu hỏi từ file ${data.fileName}. Vui lòng kiểm tra trước khi xác nhận.`
+          : `Đã đọc được ${parsedList.length} câu hỏi từ file ${data.fileName}.`,
         "ok",
-        "Tải lên thành công"
+        report?.aiAssisted ? "AI chuẩn hóa thành công" : "Tải lên thành công"
       );
     } catch {
       const msg = "Lỗi kết nối máy chủ khi tải file lên.";
@@ -537,6 +557,13 @@ export function TeacherUploadWizard({
       const msg = `Có ${missingAudioQuestions.length} câu Nghe chưa có file âm thanh (${labels}). Vui lòng tải file nghe (mp3/wav/m4a) lên trước khi tiếp tục.`;
       setErrorBanner(msg);
       showToast(msg, "warn", "Thiếu file âm thanh Nghe");
+      return;
+    }
+    if (aiReport?.aiAssisted && !aiReviewConfirmed) {
+      const msg =
+        "File này có sử dụng AI chuẩn hóa định dạng. Vui lòng rà soát các câu AI đã sửa và tích vào ô xác nhận bên dưới trước khi tiếp tục.";
+      setErrorBanner(msg);
+      showToast(msg, "warn", "Cần giáo viên xác nhận bản chuẩn hóa AI");
       return;
     }
     setStep3Confirmed(true);
@@ -1097,7 +1124,7 @@ export function TeacherUploadWizard({
                       <div className="h-full w-2/3 fbu-shimmer rounded-full bg-blue-600" />
                     </div>
                     <p className="text-xs font-medium text-blue-700">
-                      Đang đọc file và phân tích câu hỏi...
+                      Đang kiểm tra định dạng, phân tích câu hỏi &amp; chuẩn hóa AI (nếu cần)...
                     </p>
                   </div>
                 )}
@@ -1265,6 +1292,41 @@ export function TeacherUploadWizard({
                   </button>
                 </div>
               </div>
+
+              {aiReport?.aiAssisted && (
+                <div className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/80 p-4 text-xs text-indigo-950">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-bold text-indigo-900">
+                      <Sparkles className="h-4 w-4 text-indigo-600" />
+                      <span>AI đã hỗ trợ chuẩn hóa đề từ file tải lên</span>
+                    </div>
+                    <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
+                      {aiReport.repairedQuestionsCount} câu chỉnh sửa ·{" "}
+                      {aiReport.uncertainCount} câu cần GV xem kỹ
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-indigo-900">{aiReport.summary}</p>
+                  {aiReport.highlights.length > 0 && (
+                    <ul className="mt-2 space-y-0.5 text-[11px] text-indigo-800">
+                      {aiReport.highlights.map((h, i) => (
+                        <li key={i}>• {h}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-lg border border-indigo-200 bg-white/90 px-3 py-2 font-semibold text-indigo-950">
+                    <input
+                      type="checkbox"
+                      checked={aiReviewConfirmed}
+                      onChange={(e) => setAiReviewConfirmed(e.target.checked)}
+                      className="h-4 w-4 rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500"
+                    />
+                    <span>
+                      Tôi đã kiểm tra lại nội dung và đáp án sau khi AI chuẩn hóa
+                      (xác nhận đưa vào đề kiểm tra).
+                    </span>
+                  </label>
+                </div>
+              )}
 
               {warnings.length > 0 && (
                 <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">

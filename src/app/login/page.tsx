@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { AuthFlipCard, useCardFlipNav } from "@/components/AuthFlipCard";
 import { UX_SPRING } from "@/components/MotionPrimitives";
+import { ThemeModeSwitcher } from "@/components/ColorThemeProvider";
 
 function AuthRequiredNotice() {
   const searchParams = useSearchParams();
@@ -102,7 +103,10 @@ function LoginForm() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col justify-center bg-slate-50 px-4 py-10">
+    <div className="relative min-h-screen flex flex-col justify-center bg-slate-50 px-4 py-10">
+      <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
+        <ThemeModeSwitcher />
+      </div>
       <div className="mx-auto w-full max-w-md">
         <div className="mb-6 text-center">
           <Link
@@ -254,7 +258,7 @@ function LoginForm() {
         >
           <Link
             href="/"
-            prefetch
+            prefetch={false}
             onClick={(e) => flipNavigate(e, "/", "left")}
             className="group inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-slate-700 shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 hover:shadow-sm active:scale-[0.96]"
           >

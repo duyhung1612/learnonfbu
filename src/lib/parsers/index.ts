@@ -2,6 +2,10 @@ import { parseDocxBuffer } from "./docx";
 import { parsePdfBuffer } from "./pdf";
 import { parsePptxBuffer } from "./pptx";
 import { parseSpreadsheetBuffer } from "./xlsx";
+import {
+  isUnrecoverableFatalError,
+  runAiExamImportNormalizer,
+} from "./ai-normalizer";
 import { MAX_FILE_SIZE_BYTES, ParseResult } from "./types";
 
 export * from "./types";
@@ -40,17 +44,23 @@ export async function parseUploadedExamFile(params: {
 
   const ext = detectSupportedExtension(params.filename);
 
+  let strictResult: ParseResult;
   switch (ext) {
     case "docx":
-      return parseDocxBuffer(params.buffer);
+      strictResult = await parseDocxBuffer(params.buffer);
+      break;
     case "pdf":
-      return parsePdfBuffer(params.buffer);
+      strictResult = await parsePdfBuffer(params.buffer);
+      break;
     case "pptx":
-      return parsePptxBuffer(params.buffer);
+      strictResult = await parsePptxBuffer(params.buffer);
+      break;
     case "xlsx":
-      return parseSpreadsheetBuffer(params.buffer, "xlsx");
+      strictResult = await parseSpreadsheetBuffer(params.buffer, "xlsx");
+      break;
     case "csv":
-      return parseSpreadsheetBuffer(params.buffer, "csv");
+      strictResult = await parseSpreadsheetBuffer(params.buffer, "csv");
+      break;
     case "doc":
       return {
         success: false,
@@ -78,4 +88,21 @@ export async function parseUploadedExamFile(params: {
         fatalError: `Định dạng ".${ext || "không rõ"}" không được hỗ trợ. Hệ thống hỗ trợ Word (.docx), PDF (.pdf), PowerPoint (.pptx), Excel (.xlsx) và CSV (.csv).`,
       };
   }
+
+  // Giữ nguyên tốc độ xử lý nhanh cho file đã đúng chuẩn (0 lỗi câu hỏi)
+  const needsAiRecovery =
+    !isUnrecoverableFatalError(strictResult.fatalError) &&
+    (!strictResult.success ||
+      strictResult.questions.length === 0 ||
+      strictResult.questions.some((q) => q.errors.length > 0));
+
+  if (!needsAiRecovery) {
+    return strictResult;
+  }
+
+  return runAiExamImportNormalizer({
+    ext: ext as "docx" | "pdf" | "pptx" | "xlsx" | "csv",
+    buffer: params.buffer,
+    strictResult,
+  });
 }

@@ -117,6 +117,7 @@ model User {
   status             UserStatus @default(PENDING)
   isDefaultPassword  Boolean    @default(false)
   mustChangePassword Boolean    @default(false)
+  colorTheme         String?
   tokenVersion       Int        @default(0)
   avatarUrl         String?
   gender            Gender     @default(UNSPECIFIED)
@@ -457,6 +458,7 @@ model AppSetting {
   teacherNote                 String?
   premiumEnabled              Boolean  @default(false)
   christmasThemeEnabled       Boolean  @default(true)
+  colorThemeEnabled           Boolean  @default(true)
   freeStudentMaxScore         Float    @default(8)
   freeTeacherMaxUploadsPerDay Int      @default(5)
   updatedAt                   DateTime @updatedAt

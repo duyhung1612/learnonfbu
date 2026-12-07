@@ -17,7 +17,19 @@ import {
   Trophy,
   UploadCloud,
 } from "lucide-react";
-import { LineMaskReveal, UX_EASE, UX_SPRING } from "./MotionPrimitives";
+import { UX_EASE } from "./MotionPrimitives";
+import { AccountDropdownButton } from "./AccountDropdownButton";
+
+export interface PublicHomeLeaderboardRow {
+  rank: number;
+  fullName: string;
+  classes: string[];
+  examAvgScore: number;
+  submittedAttemptsCount: number;
+  accuracyPercent: number;
+  diligencePoints: number;
+  currentStreak: number;
+}
 
 const CORE_FEATURES = [
   {
@@ -225,7 +237,15 @@ function HeroIllustration({ prefersReduced }: { prefersReduced: boolean | null }
   );
 }
 
-export function HomeClient({ targetHref }: { targetHref: string | null }) {
+export function HomeClient({
+  targetHref,
+  publicLeaderboard = [],
+  leaderboardLabel = "",
+}: {
+  targetHref: string | null;
+  publicLeaderboard?: PublicHomeLeaderboardRow[];
+  leaderboardLabel?: string;
+}) {
   const prefersReduced = useReducedMotion();
 
   return (
@@ -244,46 +264,30 @@ export function HomeClient({ targetHref }: { targetHref: string | null }) {
 
         <div className="relative mx-auto grid max-w-6xl items-center gap-8 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-10">
           <div>
-            <motion.div
-              initial={prefersReduced ? false : { opacity: 0, y: 8, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ duration: 0.24, ease: UX_SPRING }}
-            >
+            <div>
               <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/15 px-3.5 py-1 text-xs font-bold text-amber-200 backdrop-blur-xs">
                 <Lock className="h-3.5 w-3.5 text-amber-300 shrink-0" />
                 <span>Hệ thống học &amp; kiểm tra Tiếng Anh nội bộ FBU</span>
               </span>
-            </motion.div>
-
-            <div className="mt-4">
-              <LineMaskReveal delay={0.05}>
-                <h1 className="text-3xl font-black tracking-tight text-white sm:text-5xl">
-                  Learn on{" "}
-                  <span className="bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300 bg-clip-text text-transparent">
-                    FBU
-                  </span>
-                </h1>
-              </LineMaskReveal>
-              <motion.div
-                initial={prefersReduced ? false : { scaleX: 0 }}
-                animate={{ scaleX: 1 }}
-                transition={{ duration: 0.4, delay: 0.2, ease: UX_EASE }}
-                className="mt-2 h-1.5 w-28 origin-left rounded-full bg-gradient-to-r from-amber-400 to-emerald-400"
-              />
             </div>
 
-            <LineMaskReveal delay={0.12} className="mt-4">
+            <div className="mt-4">
+              <h1 className="text-3xl font-black tracking-tight text-white sm:text-5xl">
+                Learn on{" "}
+                <span className="bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300 bg-clip-text text-transparent">
+                  FBU
+                </span>
+              </h1>
+              <div className="mt-2 h-1.5 w-28 rounded-full bg-gradient-to-r from-amber-400 to-emerald-400" />
+            </div>
+
+            <div className="mt-4">
               <p className="max-w-xl text-sm leading-relaxed text-blue-50 sm:text-base">
                 Nền tảng ôn tập &amp; kiểm tra tiếng Anh thông minh dành riêng cho giảng viên và sinh viên FBU. Chỉ cần <strong>1 file đề</strong> (Word, PDF, PowerPoint hoặc Excel), hệ thống tự động tách 4 phần, tạo bài thi chống gian lận, chấm điểm tức thì và xếp hạng trên <strong>Bảng Phong Thần</strong>.
               </p>
-            </LineMaskReveal>
+            </div>
 
-            <motion.div
-              initial={prefersReduced ? false : { opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.26, delay: 0.18, ease: UX_EASE }}
-              className="mt-6 flex flex-wrap items-center gap-3"
-            >
+            <div className="mt-6 flex flex-wrap items-center gap-3">
               {targetHref ? (
                 <Link
                   href={targetHref}
@@ -294,21 +298,7 @@ export function HomeClient({ targetHref }: { targetHref: string | null }) {
                   <ArrowRight className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-1" />
                 </Link>
               ) : (
-                <>
-                  <Link
-                    href="/login"
-                    className="ux-sheen-btn group inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-950/20 transition-all hover:bg-amber-300 active:scale-[0.97]"
-                  >
-                    <span>Đăng nhập</span>
-                    <ArrowRight className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-1" />
-                  </Link>
-                  <Link
-                    href="/register"
-                    className="inline-flex items-center gap-2 rounded-xl border border-white/35 bg-white/15 px-5 py-3 text-sm font-bold text-white backdrop-blur-xs transition-all hover:bg-white/25 active:scale-[0.97]"
-                  >
-                    <span>Đăng ký tài khoản</span>
-                  </Link>
-                </>
+                <AccountDropdownButton variant="hero" />
               )}
 
               <Link
@@ -325,16 +315,12 @@ export function HomeClient({ targetHref }: { targetHref: string | null }) {
                 <Sparkles className="h-3.5 w-3.5 shrink-0" />
                 <span>Mẫu file đề</span>
               </Link>
-            </motion.div>
+            </div>
           </div>
 
-          <motion.div
-            initial={prefersReduced ? false : { opacity: 0, scale: 0.95, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ duration: 0.32, delay: 0.12, ease: UX_SPRING }}
-          >
+          <div>
             <HeroIllustration prefersReduced={prefersReduced} />
-          </motion.div>
+          </div>
         </div>
       </section>
 
@@ -457,6 +443,102 @@ export function HomeClient({ targetHref }: { targetHref: string | null }) {
           </div>
         </div>
       </section>
+
+      {/* 4. BẢNG PHONG THẦN THỰC TẾ TRÊN TRANG CHỦ (XEM CÔNG KHAI KHI CHƯA ĐĂNG NHẬP) */}
+      {!targetHref && (
+        <section className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+          <div className="rounded-3xl border border-amber-200 bg-gradient-to-br from-amber-50/80 via-white to-blue-50/60 p-6 shadow-sm sm:p-7">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-0.5 text-[11px] font-bold uppercase text-amber-900">
+                  <Crown className="h-3.5 w-3.5 text-amber-600" />
+                  Dữ liệu thực tế từ hệ thống {leaderboardLabel ? `· ${leaderboardLabel}` : ""}
+                </span>
+                <h2 className="mt-2 text-xl font-extrabold text-slate-900 sm:text-2xl">
+                  Bảng Phong Thần — Top học sinh tiêu biểu
+                </h2>
+                <p className="mt-1 text-xs text-slate-600">
+                  Xếp hạng theo Điểm TB tất cả lần làm đã chốt điểm → số lần làm → tỷ lệ đúng → Điểm Chăm → chuỗi ngày.
+                </p>
+              </div>
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-4 py-2 text-xs font-bold text-amber-900 shadow-2xs transition-colors hover:bg-amber-50"
+              >
+                <Trophy className="h-3.5 w-3.5 text-amber-600" />
+                <span>Đăng nhập để xem chi tiết</span>
+              </Link>
+            </div>
+
+            {publicLeaderboard.length === 0 ? (
+              <div className="mt-5 rounded-2xl border border-dashed border-amber-200 bg-white/80 p-6 text-center text-sm text-slate-600">
+                Chưa có dữ liệu điểm chốt trong kỳ này.
+              </div>
+            ) : (
+              <div className="mt-5 overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+                <table className="w-full text-left text-xs sm:text-sm">
+                  <thead className="border-b border-slate-200 bg-slate-50/90 text-[11px] uppercase text-slate-500">
+                    <tr>
+                      <th className="py-3 pl-4 pr-3 whitespace-nowrap">Hạng</th>
+                      <th className="py-3 pr-4 whitespace-nowrap">Học sinh</th>
+                      <th className="py-3 pr-3 whitespace-nowrap">Lớp</th>
+                      <th className="py-3 pr-3 whitespace-nowrap">Điểm TB</th>
+                      <th className="py-3 pr-3 whitespace-nowrap">Số lần làm</th>
+                      <th className="py-3 pr-3 whitespace-nowrap">Tỷ lệ đúng</th>
+                      <th className="py-3 pr-3 whitespace-nowrap">Chuỗi</th>
+                      <th className="py-3 pr-4 text-right whitespace-nowrap">Điểm Chăm</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {publicLeaderboard.map((row) => (
+                      <tr key={`${row.rank}-${row.fullName}`} className="hover:bg-amber-50/30">
+                        <td className="py-3 pl-4 pr-3 font-extrabold whitespace-nowrap">
+                          {row.rank <= 3 ? (
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-black ${
+                                row.rank === 1
+                                  ? "bg-amber-400 text-slate-950"
+                                  : row.rank === 2
+                                  ? "bg-slate-200 text-slate-800"
+                                  : "bg-orange-200 text-orange-950"
+                              }`}
+                            >
+                              #{row.rank}
+                            </span>
+                          ) : (
+                            <span className="text-slate-600">#{row.rank}</span>
+                          )}
+                        </td>
+                        <td className="py-3 pr-4 font-bold text-slate-900 whitespace-nowrap">
+                          {row.fullName}
+                        </td>
+                        <td className="py-3 pr-3 text-slate-600 whitespace-nowrap">
+                          {row.classes.length > 0 ? row.classes.join(", ") : "Chưa xếp lớp"}
+                        </td>
+                        <td className="py-3 pr-3 font-extrabold text-blue-700 tabular-nums whitespace-nowrap">
+                          {row.submittedAttemptsCount > 0 ? `${row.examAvgScore}/10` : "—"}
+                        </td>
+                        <td className="py-3 pr-3 text-slate-700 tabular-nums whitespace-nowrap">
+                          {row.submittedAttemptsCount} lượt
+                        </td>
+                        <td className="py-3 pr-3 text-slate-700 tabular-nums whitespace-nowrap">
+                          {row.submittedAttemptsCount > 0 ? `${row.accuracyPercent}%` : "—"}
+                        </td>
+                        <td className="py-3 pr-3 font-bold text-orange-600 tabular-nums whitespace-nowrap">
+                          🔥 {row.currentStreak} ngày
+                        </td>
+                        <td className="py-3 pr-4 text-right font-extrabold text-emerald-700 tabular-nums whitespace-nowrap">
+                          {row.diligencePoints}đ
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
     </main>
   );
 }

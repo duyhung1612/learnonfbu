@@ -178,7 +178,7 @@ export function TeacherClassSummaryClient(props: Props) {
             </h2>
           </div>
           <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
-            Công thức hạng: Tổng Điểm Chăm → Số bài đã làm → Điểm TB kiểm tra
+            Công thức hạng: Điểm TB (tất cả lần làm) → Số lần làm → Tỷ lệ đúng → Điểm Chăm
           </span>
         </div>
 
@@ -230,6 +230,9 @@ export function TeacherClassSummaryClient(props: Props) {
                     </td>
                     <td className="py-3 pr-3 font-semibold text-slate-800 whitespace-nowrap">
                       {s.completedExamsCount}/{s.assignedExamsCount} bài
+                      {s.submittedAttemptsCount > s.completedExamsCount
+                        ? ` (${s.submittedAttemptsCount} lượt)`
+                        : ""}
                     </td>
                     <td className="py-3 pr-3 font-bold text-indigo-700 whitespace-nowrap">
                       {s.examAvgScore !== null ? `${s.examAvgScore}/10` : "—"}

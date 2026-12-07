@@ -37,7 +37,22 @@ export interface ParsedQuestion {
   audioFileSize?: number | null;
   audioMimeType?: string | null;
   explanation: string;
+  aiNormalized?: boolean;
+  aiChanges?: string[];
+  aiUncertain?: boolean;
+  aiUncertaintyReason?: string;
   errors: string[];
+}
+
+export interface AiImportReport {
+  aiAssisted: boolean;
+  engine: "heuristic" | "gemini" | "hybrid";
+  summary: string;
+  originalStrictCount: number;
+  normalizedCount: number;
+  repairedQuestionsCount: number;
+  uncertainCount: number;
+  highlights: string[];
 }
 
 export interface ParseResult {
@@ -46,6 +61,7 @@ export interface ParseResult {
   questions: ParsedQuestion[];
   fatalError?: string;
   warnings: string[];
+  aiReport?: AiImportReport;
 }
 
 export function validateParsedQuestion(

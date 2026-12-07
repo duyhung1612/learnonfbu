@@ -121,30 +121,9 @@ export async function POST(
     }
   }
 
-  if (wasInProgress && questionTimings && Object.keys(questionTimings).length > 0) {
-    const existingAnswers = await prisma.attemptAnswer.findMany({
-      where: { attemptId: attempt.id },
-      select: { id: true, questionId: true, timeSpentSeconds: true },
-    });
-    const updates = existingAnswers
-      .map((ans) => {
-        const reported = questionTimings[ans.questionId];
-        if (typeof reported !== "number" || reported <= ans.timeSpentSeconds) {
-          return null;
-        }
-        return prisma.attemptAnswer.update({
-          where: { id: ans.id },
-          data: { timeSpentSeconds: reported },
-        });
-      })
-      .filter((op): op is NonNullable<typeof op> => Boolean(op));
-
-    if (updates.length > 0) {
-      await prisma.$transaction(updates);
-    }
-  }
-
-  const finalized = await finalizeAttempt(attempt.id, targetStatus);
+  const finalized = await finalizeAttempt(attempt.id, targetStatus, {
+    questionTimings: wasInProgress ? questionTimings : undefined,
+  });
 
   if (wasInProgress && finalized) {
     recordAccessLogAsync({

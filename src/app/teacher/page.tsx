@@ -1,5 +1,13 @@
 import Link from "next/link";
-import { FileUp } from "lucide-react";
+import {
+  Award,
+  BookOpenCheck,
+  FileUp,
+  Film,
+  MessageSquareWarning,
+  SlidersHorizontal,
+  Trophy,
+} from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { Navbar } from "@/components/Navbar";
@@ -10,7 +18,7 @@ import {
 } from "@/components/DashboardWidgets";
 import {
   buildDailySubmissionSeries,
-  buildLatestExamChartItems,
+  buildMostAttemptedExamItems,
   getThirtyDaysAgoDate,
   getTodayVietnamDateKey,
 } from "@/lib/dashboard-analytics";
@@ -73,7 +81,7 @@ export default async function TeacherDashboardPage() {
   const submitted7dCount = series30Days
     .slice(-7)
     .reduce((sum, pt) => sum + pt.count, 0);
-  const latestExamsChart = buildLatestExamChartItems(exams.slice(0, 5));
+  const mostAttemptedExams = buildMostAttemptedExamItems(exams, 5);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -140,53 +148,91 @@ export default async function TeacherDashboardPage() {
 
           <DashboardAnalyticsCharts
             series30Days={series30Days}
-            latestExams={latestExamsChart}
+            latestExams={mostAttemptedExams}
             viewAllHref="/teacher/submissions"
             enableCustomDateRange
+            examPanelMode="table"
             todayKey={todayKey}
           />
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-            <div className="mb-2.5 text-xs font-bold uppercase text-slate-500">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="mb-3.5 text-xs font-bold uppercase tracking-wide text-slate-500">
               Công cụ giảng dạy &amp; thi đua lớp học
             </div>
-            <div className="flex flex-wrap gap-2.5 text-xs font-semibold">
-              <Link
-                href="/teacher/classes/summary"
-                className="rounded-xl bg-amber-50 px-3.5 py-2 text-amber-900 hover:bg-amber-100"
-              >
-                Tổng hợp Điểm Chăm theo lớp
-              </Link>
-              <Link
-                href="/leaderboard"
-                className="rounded-xl bg-blue-50 px-3.5 py-2 text-blue-800 hover:bg-blue-100"
-              >
-                Bảng Phong Thần &amp; Trao Bằng khen
-              </Link>
-              <Link
-                href="/teacher/feedback"
-                className="rounded-xl bg-purple-50 px-3.5 py-2 text-purple-800 hover:bg-purple-100"
-              >
-                Duyệt Góp ý &amp; Báo lỗi câu hỏi
-              </Link>
-              <Link
-                href="/media"
-                className="rounded-xl bg-indigo-50 px-3.5 py-2 text-indigo-800 hover:bg-indigo-100"
-              >
-                Kho nhạc &amp; phim (duyệt link SV)
-              </Link>
-              <Link
-                href="/study-method"
-                className="rounded-xl bg-rose-50 px-3.5 py-2 text-rose-800 hover:bg-rose-100"
-              >
-                Cách học &amp; Lời cô gửi các em
-              </Link>
-              <Link
-                href="/teacher/settings"
-                className="rounded-xl bg-slate-100 px-3.5 py-2 text-slate-700 hover:bg-slate-200"
-              >
-                Cấu hình Top 3 &amp; Premium
-              </Link>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {[
+                {
+                  href: "/teacher/classes/summary",
+                  title: "Tổng hợp Điểm Chăm theo lớp",
+                  desc: "Xem xếp hạng, điểm TB và xuất file Excel từng lớp",
+                  icon: Award,
+                  tone: "border-amber-200/80 bg-amber-50/50 hover:border-amber-300",
+                  iconBox: "bg-amber-100 text-amber-700",
+                },
+                {
+                  href: "/leaderboard",
+                  title: "Bảng Phong Thần & Bằng khen",
+                  desc: "Theo dõi thi đua và chốt thưởng Top 3 hàng tháng",
+                  icon: Trophy,
+                  tone: "border-blue-200/80 bg-blue-50/50 hover:border-blue-300",
+                  iconBox: "bg-blue-100 text-blue-700",
+                },
+                {
+                  href: "/teacher/feedback",
+                  title: "Duyệt Góp ý & Báo lỗi câu hỏi",
+                  desc: "Phản hồi góp ý và cộng điểm thưởng báo lỗi đúng",
+                  icon: MessageSquareWarning,
+                  tone: "border-purple-200/80 bg-purple-50/50 hover:border-purple-300",
+                  iconBox: "bg-purple-100 text-purple-700",
+                },
+                {
+                  href: "/media",
+                  title: "Kho nhạc & phim (duyệt link SV)",
+                  desc: "Quản lý tài nguyên giải trí học tiếng Anh được gợi ý",
+                  icon: Film,
+                  tone: "border-indigo-200/80 bg-indigo-50/50 hover:border-indigo-300",
+                  iconBox: "bg-indigo-100 text-indigo-700",
+                },
+                {
+                  href: "/study-method",
+                  title: "Cách học & Lời cô gửi các em",
+                  desc: "Cập nhật phương pháp ôn tập và lời nhắn động viên",
+                  icon: BookOpenCheck,
+                  tone: "border-rose-200/80 bg-rose-50/50 hover:border-rose-300",
+                  iconBox: "bg-rose-100 text-rose-700",
+                },
+                {
+                  href: "/teacher/settings",
+                  title: "Cấu hình Top 3 & Premium",
+                  desc: "Điều chỉnh điểm thưởng, giao diện và chế độ nâng cao",
+                  icon: SlidersHorizontal,
+                  tone: "border-slate-200 bg-slate-50/70 hover:border-slate-300",
+                  iconBox: "bg-slate-200 text-slate-700",
+                },
+              ].map((tool) => {
+                const Icon = tool.icon;
+                return (
+                  <Link
+                    key={tool.href}
+                    href={tool.href}
+                    className={`group flex h-full items-start gap-3 rounded-2xl border p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm ${tool.tone}`}
+                  >
+                    <span
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform duration-150 group-hover:scale-105 ${tool.iconBox}`}
+                    >
+                      <Icon className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-bold text-slate-900">
+                        {tool.title}
+                      </div>
+                      <p className="mt-0.5 line-clamp-1 text-xs text-slate-600">
+                        {tool.desc}
+                      </p>
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
           </section>
         </PageFadeIn>

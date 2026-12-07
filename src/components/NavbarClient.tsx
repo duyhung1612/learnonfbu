@@ -33,6 +33,8 @@ import {
   Users,
 } from "lucide-react";
 import { FeedbackNavButton } from "./FeedbackModal";
+import { AccountDropdownButton } from "./AccountDropdownButton";
+import { ThemeModeSwitcher } from "./ColorThemeProvider";
 
 export interface NavbarUser {
   id?: string;
@@ -191,8 +193,15 @@ export function NavbarClient({
     if (loggingOut) return;
     setLoggingOut(true);
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
-      router.push("/login");
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      router.refresh();
+      // Hard navigation xóa hoàn toàn Next.js Router Cache sau khi hủy cookie phiên
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign("/login");
     } finally {
       setLoggingOut(false);
     }
@@ -276,8 +285,9 @@ export function NavbarClient({
           )}
         </div>
 
-        {/* Góc phải trên: Nút Góp ý mọi trang + Avatar dropdown khi đã đăng nhập, hoặc nút Đăng ký / Đăng nhập */}
+        {/* Góc phải trên: Nút đổi màu nền 3 chế độ + Góp ý + Avatar dropdown hoặc nút Tài khoản */}
         <div className="flex items-center gap-2 shrink-0 pl-1">
+          <ThemeModeSwitcher compact />
           {user && <FeedbackNavButton />}
           {user && user.role === "STUDENT" && (user.currentStreak ?? 0) > 0 && (
             <Link
@@ -486,20 +496,7 @@ export function NavbarClient({
               </AnimatePresence>
             </div>
           ) : (
-            <div className="flex shrink-0 items-center gap-2">
-              <Link
-                href="/register"
-                className="inline-flex shrink-0 whitespace-nowrap items-center rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97]"
-              >
-                Đăng ký
-              </Link>
-              <Link
-                href="/login"
-                className="inline-flex shrink-0 whitespace-nowrap items-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
-              >
-                Đăng nhập
-              </Link>
-            </div>
+            <AccountDropdownButton variant="navbar" />
           )}
         </div>
       </div>
