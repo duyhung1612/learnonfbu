@@ -1350,20 +1350,20 @@ export function StudentExamRunner({
                 q.feedback && isSelected && !q.feedback.isCorrect;
 
               let styleClass =
-                "border-slate-200 bg-white hover:border-blue-400 hover:bg-blue-50/40 text-slate-800";
+                "border-slate-200 bg-white hover:border-blue-400 hover:bg-blue-50/40 text-slate-900";
               if (q.feedback) {
                 if (isCorrectChoice) {
                   styleClass =
-                    "border-emerald-500 bg-emerald-50 text-emerald-950 font-semibold";
+                    "border-emerald-500 bg-emerald-50 text-slate-900 font-semibold";
                 } else if (isWrongSelected) {
                   styleClass =
-                    "border-red-500 bg-red-50 text-red-950 font-semibold";
+                    "border-red-500 bg-red-50 text-slate-900 font-semibold";
                 } else {
                   styleClass = "border-slate-200 bg-slate-50 text-slate-500";
                 }
               } else if (isSelected) {
                 styleClass =
-                  "border-blue-600 bg-blue-50 text-blue-950 font-semibold ring-2 ring-blue-100";
+                  "border-blue-600 bg-blue-50 text-slate-900 font-semibold ring-2 ring-blue-500/20";
               }
 
               return (
@@ -1388,6 +1388,16 @@ export function StudentExamRunner({
                     {c.displayLabel}
                   </span>
                   <span className="flex-1 pt-0.5">{c.content}</span>
+                  {q.feedback && isCorrectChoice && (
+                    <span className="shrink-0 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                      Đáp án đúng
+                    </span>
+                  )}
+                  {q.feedback && isWrongSelected && (
+                    <span className="shrink-0 rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-bold text-red-800">
+                      Bạn chọn
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -1404,19 +1414,23 @@ export function StudentExamRunner({
               transition={{ duration: 0.22, ease: "easeOut" }}
               className={`mt-4 rounded-xl border p-4 text-sm ${
                 q.feedback.isCorrect
-                  ? "border-emerald-300 bg-emerald-50 text-emerald-950"
-                  : "border-red-300 bg-red-50 text-red-950"
+                  ? "border-emerald-300 bg-emerald-50 text-slate-900"
+                  : "border-red-300 bg-red-50 text-slate-900"
               }`}
             >
-              <div className="flex items-center gap-2 font-bold">
+              <div
+                className={`flex items-center gap-2 font-bold ${
+                  q.feedback.isCorrect ? "text-emerald-800" : "text-red-800"
+                }`}
+              >
                 {q.feedback.isCorrect ? (
                   <>
-                    <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                    <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
                     <span>Đúng</span>
                   </>
                 ) : (
                   <>
-                    <XCircle className="h-5 w-5 text-red-600" />
+                    <XCircle className="h-5 w-5 shrink-0 text-red-600" />
                     <span>
                       {q.questionType === "ESSAY"
                         ? `Tham khảo đáp án mẫu: ${q.feedback.correctDisplayLabel}`
@@ -1428,7 +1442,7 @@ export function StudentExamRunner({
                 )}
               </div>
               {q.feedback.explanation && (
-                <p className="mt-2 text-xs leading-relaxed">
+                <p className="mt-2 text-xs leading-relaxed text-slate-900">
                   <strong>Giải thích:</strong> {q.feedback.explanation}
                 </p>
               )}

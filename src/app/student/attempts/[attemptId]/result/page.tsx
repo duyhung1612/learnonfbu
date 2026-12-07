@@ -377,8 +377,8 @@ export default async function StudentResultPage({
                               key={p.id}
                               className={`grid gap-2 rounded-xl border p-2.5 sm:grid-cols-[1.2fr_1.4fr_1.4fr_auto] sm:items-center ${
                                 ok
-                                  ? "border-emerald-300 bg-emerald-50 text-emerald-950"
-                                  : "border-red-200 bg-red-50 text-red-950"
+                                  ? "border-emerald-300 bg-emerald-50 text-slate-900"
+                                  : "border-red-200 bg-red-50 text-slate-900"
                               }`}
                             >
                               <div className="min-w-0 font-semibold break-words">
@@ -390,7 +390,11 @@ export default async function StudentResultPage({
                               <div className="min-w-0 break-words">
                                 Đáp án đúng: <strong>{p.right}</strong>
                               </div>
-                              <div className="whitespace-nowrap sm:text-right font-bold">
+                              <div
+                                className={`whitespace-nowrap sm:text-right font-bold ${
+                                  ok ? "text-emerald-700" : "text-red-700"
+                                }`}
+                              >
                                 {ok ? "✓ Đúng" : "✗ Sai"}
                               </div>
                             </div>
@@ -478,9 +482,9 @@ export default async function StudentResultPage({
                             key={c.id}
                             className={`rounded-xl border p-3 ${
                               c.isCorrect
-                                ? "border-emerald-400 bg-emerald-50 text-emerald-950 font-semibold"
+                                ? "border-emerald-400 bg-emerald-50 text-slate-900 font-semibold"
                                 : isWrongPicked
-                                ? "border-red-400 bg-red-50 text-red-950 font-semibold"
+                                ? "border-red-400 bg-red-50 text-slate-900 font-semibold"
                                 : "border-slate-200 bg-slate-50 text-slate-700"
                             }`}
                           >
@@ -488,12 +492,18 @@ export default async function StudentResultPage({
                               {label}. {c.content}
                             </span>
                             {isPicked && (
-                              <span className="ml-2 text-[11px] underline">
+                              <span
+                                className={`ml-2 text-[11px] font-semibold underline ${
+                                  isWrongPicked
+                                    ? "text-red-700"
+                                    : "text-emerald-700"
+                                }`}
+                              >
                                 (Bạn chọn)
                               </span>
                             )}
                             {c.isCorrect && (
-                              <span className="ml-2 text-[11px] font-bold">
+                              <span className="ml-2 text-[11px] font-bold text-emerald-700">
                                 ✓ Đáp án đúng
                               </span>
                             )}
