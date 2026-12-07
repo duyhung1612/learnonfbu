@@ -6,7 +6,10 @@ import { requireRole } from "@/lib/auth/session";
 import { canStudentAccessExam } from "@/lib/exam-access";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { formatDuration } from "@/lib/grading";
-import { buildDefaultSectionsForTypes } from "@/lib/exam-sections";
+import {
+  buildDefaultSectionsForTypes,
+  rebalanceSectionsTo10,
+} from "@/lib/exam-sections";
 import { Navbar } from "@/components/Navbar";
 import { StudentExamStartButton } from "@/components/StudentExamStartButton";
 
@@ -52,8 +55,10 @@ export default async function StudentExamDetailPage({
   const resolvedSections =
     examSections.length > 0
       ? examSections
-      : buildDefaultSectionsForTypes(
-          questionTypesRaw.map((q) => q.questionType)
+      : rebalanceSectionsTo10(
+          buildDefaultSectionsForTypes(
+            questionTypesRaw.map((q) => q.questionType)
+          )
         ).map((s, idx) => ({
           id: `fallback-${s.type}-${idx}`,
           type: s.type,
@@ -100,12 +105,12 @@ export default async function StudentExamDetailPage({
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6 space-y-6">
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+            <span className="whitespace-nowrap rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
               {exam.subject}
             </span>
             <Link
               href="/student"
-              className="text-xs font-semibold text-slate-600 hover:underline"
+              className="whitespace-nowrap text-xs font-semibold text-slate-600 hover:underline"
             >
               ← Quay lại danh sách bài
             </Link>
@@ -158,7 +163,7 @@ export default async function StudentExamDetailPage({
               {resolvedSections.map((sec) => (
                 <span
                   key={sec.id}
-                  className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700"
+                  className="whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700"
                 >
                   {sec.title}: <strong>{sec.points}đ</strong>
                 </span>

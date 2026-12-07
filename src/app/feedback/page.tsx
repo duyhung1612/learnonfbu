@@ -21,22 +21,37 @@ export default async function MyFeedbackPage() {
     },
   });
 
-  const initialReports: FeedbackItemRow[] = rows.map((r) => ({
-    id: r.id,
-    category: r.category,
-    status: r.status,
-    pageUrl: r.pageUrl,
-    title: r.title,
-    description: r.description,
-    questionSnapshot: r.questionSnapshot as FeedbackItemRow["questionSnapshot"],
-    teacherReply: r.teacherReply,
-    repliedAt: r.repliedAt?.toISOString() ?? null,
-    bonusAwarded: r.bonusAwarded,
-    createdAt: r.createdAt.toISOString(),
-    user: r.user,
-    replier: r.replier,
-    exam: r.exam,
-  }));
+  const initialReports: FeedbackItemRow[] = rows.map((r) => {
+    let safeSnapshot =
+      r.questionSnapshot as FeedbackItemRow["questionSnapshot"];
+    if (
+      user.role === "STUDENT" &&
+      safeSnapshot &&
+      typeof safeSnapshot === "object" &&
+      r.status !== "RESOLVED" &&
+      r.status !== "EXPLAINED"
+    ) {
+      const cloned = { ...safeSnapshot } as Record<string, unknown>;
+      delete cloned.expectedAnswer;
+      safeSnapshot = cloned as FeedbackItemRow["questionSnapshot"];
+    }
+    return {
+      id: r.id,
+      category: r.category,
+      status: r.status,
+      pageUrl: r.pageUrl,
+      title: r.title,
+      description: r.description,
+      questionSnapshot: safeSnapshot,
+      teacherReply: r.teacherReply,
+      repliedAt: r.repliedAt?.toISOString() ?? null,
+      bonusAwarded: r.bonusAwarded,
+      createdAt: r.createdAt.toISOString(),
+      user: r.user,
+      replier: r.replier,
+      exam: r.exam,
+    };
+  });
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">

@@ -248,7 +248,8 @@ export async function finalizeAttempt(
               isOnTime:
                 (!attempt.exam.closeAt ||
                   clampedSubmitTime <= attempt.exam.closeAt) &&
-                targetStatus === "SUBMITTED",
+                targetStatus === "SUBMITTED" &&
+                effectiveScore >= 4,
               reviewItems,
             }
           : null,

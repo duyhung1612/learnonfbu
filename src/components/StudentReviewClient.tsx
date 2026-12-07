@@ -2,8 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { CheckCircle2, Eye, Loader2, RotateCcw, XCircle } from "lucide-react";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
+import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 
 export interface ReviewCardItem {
@@ -27,9 +30,12 @@ export interface ReviewCardItem {
 
 export function StudentReviewClient(props: {
   initialCards: ReviewCardItem[];
+  initialDueCount?: number;
   totalCardsCount: number;
 }) {
+  const router = useRouter();
   const { showToast } = useToast();
+  const prefersReduced = useReducedMotion();
   const [cards, setCards] = useState(props.initialCards);
   const [langFilter, setLangFilter] = useState("");
   const [revealed, setRevealed] = useState(false);
@@ -39,6 +45,12 @@ export function StudentReviewClient(props: {
   const visibleCards = langFilter
     ? cards.filter((c) => c.language === langFilter)
     : cards;
+  const completedInBatch = Math.max(0, props.initialCards.length - cards.length);
+  const totalDueRemaining = Math.max(
+    cards.length,
+    (props.initialDueCount ?? props.initialCards.length) - completedInBatch
+  );
+  const hasMoreBatches = cards.length === 0 && totalDueRemaining > 0;
   const current = visibleCards[0] || null;
 
   const pickedChoiceObj =
@@ -88,7 +100,11 @@ export function StudentReviewClient(props: {
         <div className="text-xs sm:text-sm text-slate-700">
           Còn{" "}
           <strong className="text-blue-700">{visibleCards.length}</strong> thẻ
-          cần ôn hôm nay (tổng kho cá nhân: {props.totalCardsCount} thẻ)
+          trong đợt này
+          {!langFilter && totalDueRemaining > visibleCards.length
+            ? ` (tổng ${totalDueRemaining} thẻ đến hạn hôm nay)`
+            : ""}
+          {" · "}tổng kho cá nhân: {props.totalCardsCount} thẻ
         </div>
 
         <select
@@ -109,8 +125,16 @@ export function StudentReviewClient(props: {
         </select>
       </div>
 
-      {!current ? (
-        <div className="rounded-2xl border border-emerald-200 bg-white p-10 text-center shadow-sm space-y-3">
+      <AnimatePresence mode="wait">
+        {!current ? (
+          <motion.div
+            key="review-empty"
+            initial={prefersReduced ? false : { opacity: 0, scale: 0.97 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+            transition={{ duration: 0.22, ease: UX_EASE }}
+            className="rounded-2xl border border-emerald-200 bg-white p-10 text-center shadow-sm space-y-3"
+          >
           <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
           <h2 className="text-lg font-bold text-slate-900">
             Tuyệt vời! Bạn đã hoàn thành hết thẻ cần ôn hôm nay
@@ -118,23 +142,47 @@ export function StudentReviewClient(props: {
           <p className="mx-auto max-w-lg text-xs leading-relaxed text-slate-600">
             Mỗi câu hỏi sau khi bạn làm bài hoặc luyện Mini Test sẽ tự động được xếp lịch ôn lại theo khoảng thời gian tối ưu (1 ngày → 3 ngày → 7 ngày → 14 ngày) để chống quên.
           </p>
-          <div className="pt-2 flex justify-center gap-3">
+          <div className="pt-2 flex flex-wrap justify-center gap-3">
+            {hasMoreBatches && (
+              <button
+                type="button"
+                onClick={() => {
+                  router.refresh();
+                  window.location.reload();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>
+                  Tải tiếp {Math.min(40, totalDueRemaining)} thẻ đến hạn (còn{" "}
+                  {totalDueRemaining} thẻ)
+                </span>
+              </button>
+            )}
             <Link
               href="/student"
               className="rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800"
             >
               Về danh sách bài
             </Link>
-            <Link
-              href="/student/progress"
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              Xem Cây Tri Thức →
-            </Link>
-          </div>
-        </div>
-      ) : (
-        <div className="rounded-2xl border border-blue-200 bg-white p-6 shadow-sm space-y-4">
+              <Link
+                href="/student/progress"
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Xem Cây Tri Thức →
+              </Link>
+            </div>
+          </motion.div>
+        ) : (
+          <motion.div
+            key={current.id}
+            initial={prefersReduced ? false : { opacity: 0, x: 24, rotateY: 4 }}
+            animate={{ opacity: 1, x: 0, rotateY: 0 }}
+            exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: -24, rotateY: -4 }}
+            transition={{ duration: 0.24, ease: UX_EASE }}
+            style={{ transformPerspective: 1000 }}
+            className="rounded-2xl border border-blue-200 bg-white p-6 shadow-sm space-y-4"
+          >
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-blue-100 px-2.5 py-0.5 font-bold text-blue-800">
@@ -204,17 +252,35 @@ export function StudentReviewClient(props: {
               )}
           </div>
 
-          {!revealed ? (
-            <button
-              type="button"
-              onClick={() => setRevealed(true)}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-bold text-white hover:bg-blue-800"
-            >
-              <Eye className="h-4 w-4" />
-              <span>Hiện đáp án &amp; giải thích</span>
-            </button>
-          ) : (
-            <div className="space-y-4">
+          <AnimatePresence mode="wait">
+            {!revealed ? (
+              <motion.button
+                key="reveal-btn"
+                type="button"
+                initial={prefersReduced ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
+                transition={{ duration: 0.14 }}
+                onClick={() => setRevealed(true)}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-800 active:scale-[0.99]"
+              >
+                <Eye className="h-4 w-4" />
+                <span>Hiện đáp án &amp; giải thích</span>
+              </motion.button>
+            ) : (
+              <motion.div
+                key="revealed-panel"
+                initial={
+                  prefersReduced
+                    ? false
+                    : { opacity: 0, rotateX: -12, y: 8 }
+                }
+                animate={{ opacity: 1, rotateX: 0, y: 0 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0 }}
+                transition={{ duration: 0.24, ease: UX_SPRING }}
+                style={{ transformPerspective: 900 }}
+                className="space-y-4"
+              >
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs space-y-1.5">
                 <div className="font-bold text-emerald-900">
                   Đáp án chuẩn:
@@ -275,10 +341,12 @@ export function StudentReviewClient(props: {
                   </button>
                 )}
               </div>
-            </div>
-          )}
-        </div>
-      )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

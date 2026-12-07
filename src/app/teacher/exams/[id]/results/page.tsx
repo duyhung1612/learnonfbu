@@ -126,7 +126,10 @@ export default async function TeacherExamResultsPage({
   const submittedAttempts = exam.attempts.filter(
     (a) => a.status !== "IN_PROGRESS"
   );
-  const scores = submittedAttempts
+  const finalizedSubmitted = submittedAttempts.filter(
+    (a) => !a.essayGradingStatus || a.essayGradingStatus === "TEACHER_FINALIZED"
+  );
+  const scores = finalizedSubmitted
     .map((a) => a.score)
     .filter((s): s is number => s !== null);
 
@@ -144,6 +147,11 @@ export default async function TeacherExamResultsPage({
       attemptCount: sAttempts.length,
       latestAttemptId: (latestSubmitted || sAttempts[0])?.id || null,
       bestScore: sAttempts
+        .filter(
+          (a) =>
+            !a.essayGradingStatus ||
+            a.essayGradingStatus === "TEACHER_FINALIZED"
+        )
         .map((a) => a.score)
         .filter((x): x is number => x !== null)
         .reduce<number | null>(
@@ -252,15 +260,23 @@ export default async function TeacherExamResultsPage({
             startedAt: a.startedAt.toISOString(),
             submittedAt: a.submittedAt?.toISOString() ?? null,
             durationSeconds: a.durationSeconds,
-            score: a.score,
-            sectionScores: Array.isArray(a.sectionScores)
-              ? (a.sectionScores as Array<{
-                  type: string;
-                  title: string;
-                  maxPoints: number;
-                  earnedPoints: number;
-                }>)
-              : null,
+            score:
+              a.essayGradingStatus &&
+              a.essayGradingStatus !== "TEACHER_FINALIZED"
+                ? null
+                : a.score,
+            sectionScores:
+              a.essayGradingStatus &&
+              a.essayGradingStatus !== "TEACHER_FINALIZED"
+                ? null
+                : Array.isArray(a.sectionScores)
+                ? (a.sectionScores as Array<{
+                    type: string;
+                    title: string;
+                    maxPoints: number;
+                    earnedPoints: number;
+                  }>)
+                : null,
             essayGradingStatus: a.essayGradingStatus,
             correctCount: a.correctCount,
             totalQuestions: a.totalQuestions,

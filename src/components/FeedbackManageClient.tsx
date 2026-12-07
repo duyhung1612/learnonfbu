@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Award, Bug, CheckCircle2, Loader2, MessageSquare } from "lucide-react";
+import { PageFadeIn, StaggerCard } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 
 export interface FeedbackItemRow {
@@ -128,7 +129,7 @@ export function FeedbackManageClient(props: {
   }
 
   return (
-    <div className="space-y-5">
+    <PageFadeIn className="space-y-5">
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
         <select
           value={catFilter}
@@ -164,13 +165,15 @@ export function FeedbackManageClient(props: {
         </div>
       ) : (
         <div className="space-y-4">
-          {filtered.map((r) => {
+          {filtered.map((r, idx) => {
             const meta = STATUS_META[r.status];
             const draft = getDraft(r);
 
             return (
-              <div
+              <StaggerCard
                 key={r.id}
+                index={idx}
+                delayStepMs={35}
                 className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -344,11 +347,11 @@ export function FeedbackManageClient(props: {
                     </div>
                   </div>
                 )}
-              </div>
+              </StaggerCard>
             );
           })}
         </div>
       )}
-    </div>
+    </PageFadeIn>
   );
 }

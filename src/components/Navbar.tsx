@@ -1,5 +1,9 @@
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import {
+  buildVisibleReviewCardWhere,
+  getEffectiveStreak,
+} from "@/lib/gamification";
 import { NavbarClient } from "./NavbarClient";
 
 export interface NavbarUser {
@@ -14,16 +18,35 @@ export interface NavbarUser {
 
 export async function Navbar({ user }: { user: NavbarUser | null }) {
   let dueReviewCount = 0;
+  let effectiveUser = user;
   if (user?.role === "STUDENT" && user.id) {
-    dueReviewCount = await prisma.reviewCard
-      .count({
-        where: {
-          userId: user.id,
-          nextReviewAt: { lte: new Date() },
-        },
-      })
-      .catch(() => 0);
+    const [count, streakRow] = await Promise.all([
+      prisma.reviewCard
+        .count({
+          where: {
+            ...buildVisibleReviewCardWhere(user.id),
+            nextReviewAt: { lte: new Date() },
+          },
+        })
+        .catch(() => 0),
+      prisma.user
+        .findUnique({
+          where: { id: user.id },
+          select: { currentStreak: true, lastStudyDate: true },
+        })
+        .catch(() => null),
+    ]);
+    dueReviewCount = count;
+    if (streakRow) {
+      effectiveUser = {
+        ...user,
+        currentStreak: getEffectiveStreak(
+          streakRow.currentStreak,
+          streakRow.lastStudyDate
+        ),
+      };
+    }
   }
 
-  return <NavbarClient user={user} dueReviewCount={dueReviewCount} />;
+  return <NavbarClient user={effectiveUser} dueReviewCount={dueReviewCount} />;
 }

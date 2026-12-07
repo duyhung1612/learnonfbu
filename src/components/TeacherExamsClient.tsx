@@ -55,11 +55,11 @@ export function TeacherExamsClient(props: {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <select
             value={langFilter}
             onChange={(e) => setLangFilter(e.target.value)}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none"
+            className="w-full sm:w-auto rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none"
           >
             <option value="">Tất cả ngôn ngữ</option>
             {SUPPORTED_LANGUAGES.map((l) => (
@@ -156,7 +156,7 @@ export function TeacherExamsClient(props: {
                       ? "Ôn tập"
                       : "Kiểm tra"}
                   </td>
-                  <td className="py-3 pr-3 xl:pr-4 text-xs text-slate-600 whitespace-nowrap">
+                  <td className="py-3 pr-3 xl:pr-4 max-w-[160px] truncate text-xs text-slate-600 whitespace-nowrap" title={e.allowedClassCodes.join(", ")}>
                     {e.allowedClassCodes.length > 0
                       ? e.allowedClassCodes.join(", ")
                       : "Chưa chọn"}

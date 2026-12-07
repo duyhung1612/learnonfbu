@@ -1,7 +1,7 @@
 "use client";
 
 import { ReactNode, useEffect, useState } from "react";
-import { MotionConfig, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "framer-motion";
 
 /** Lucian UX/UI Prompt motion easing presets */
 export const UX_EASE = [0.2, 0.8, 0.2, 1] as const;
@@ -157,13 +157,77 @@ export function StaggerCard({
   const prefersReduced = useReducedMotion();
   const cappedDelay = Math.min(index * (delayStepMs / 1000), 0.42);
   return (
-    <motion.div
-      initial={prefersReduced ? false : { opacity: 0, y: 12, scale: 0.985 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.24, delay: cappedDelay, ease: UX_EASE }}
-      className={className}
-    >
-      {children}
-    </motion.div>
+      <motion.div
+        initial={prefersReduced ? false : { opacity: 0, y: 12, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.24, delay: cappedDelay, ease: UX_EASE }}
+        className={className}
+      >
+        {children}
+      </motion.div>
+    );
+  }
+
+export function AnimatedModal({
+  open,
+  onClose,
+  children,
+  maxWidthClass = "max-w-lg",
+  zIndexClass = "z-50",
+  panelClassName = "p-6",
+}: {
+  open: boolean;
+  onClose?: () => void;
+  children: ReactNode;
+  maxWidthClass?: string;
+  zIndexClass?: string;
+  panelClassName?: string;
+}) {
+  const prefersReduced = useReducedMotion();
+
+  useEffect(() => {
+    if (!open || !onClose) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", handleEsc);
+    return () => document.removeEventListener("keydown", handleEsc);
+  }, [open, onClose]);
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          initial={prefersReduced ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={prefersReduced ? { opacity: 0 } : { opacity: 0 }}
+          transition={{ duration: 0.16, ease: UX_EASE }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && onClose) onClose();
+          }}
+          className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]`}
+        >
+          <motion.div
+            initial={prefersReduced ? false : { opacity: 0, scale: 0.94, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={
+              prefersReduced
+                ? { opacity: 0 }
+                : { opacity: 0, scale: 0.96, y: 6 }
+            }
+            transition={
+              prefersReduced
+                ? { duration: 0.1 }
+                : { duration: 0.22, ease: UX_SPRING }
+            }
+            className={`w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl ${panelClassName}`}
+          >
+            {children}
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

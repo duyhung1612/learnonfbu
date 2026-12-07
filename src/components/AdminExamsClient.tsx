@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { BarChart3, Edit, UserPlus, X } from "lucide-react";
+import { AnimatedModal } from "./MotionPrimitives";
 
 interface CollabItem {
   id: string;
@@ -111,25 +112,25 @@ export function AdminExamsClient(props: {
       <table className="w-full text-left text-sm">
         <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
           <tr>
-            <th className="py-2.5 pr-4">Tên bài</th>
-            <th className="py-2.5 pr-4">Giáo viên tạo</th>
-            <th className="py-2.5 pr-4">GV được chia sẻ</th>
-            <th className="py-2.5 pr-4">Lớp áp dụng</th>
-            <th className="py-2.5 pr-4">Câu / Lượt</th>
-            <th className="py-2.5 pr-4">Trạng thái</th>
-            <th className="py-2.5 text-right">Thao tác</th>
+            <th className="py-2.5 pr-4 whitespace-nowrap">Tên bài</th>
+            <th className="py-2.5 pr-4 whitespace-nowrap">Giáo viên tạo</th>
+            <th className="py-2.5 pr-4 whitespace-nowrap">GV được chia sẻ</th>
+            <th className="py-2.5 pr-4 whitespace-nowrap">Lớp áp dụng</th>
+            <th className="py-2.5 pr-4 whitespace-nowrap">Câu / Lượt</th>
+            <th className="py-2.5 pr-4 whitespace-nowrap">Trạng thái</th>
+            <th className="py-2.5 text-right whitespace-nowrap">Thao tác</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
           {exams.map((e) => (
             <tr key={e.id}>
-              <td className="py-3 pr-4 font-semibold text-slate-900">
+              <td className="py-3 pr-4 font-semibold text-slate-900 min-w-[200px]">
                 {e.title}
-                <div className="text-xs font-normal text-slate-500">
+                <div className="text-xs font-normal text-slate-500 whitespace-nowrap">
                   {e.subject} · Mã: {e.shareCode}
                 </div>
               </td>
-              <td className="py-3 pr-4 text-xs text-slate-700">
+              <td className="py-3 pr-4 text-xs text-slate-700 whitespace-nowrap">
                 {e.creator.fullName} ({e.creator.username})
               </td>
               <td className="py-3 pr-4 text-xs text-slate-600">
@@ -138,7 +139,7 @@ export function AdminExamsClient(props: {
                     {e.collaborators.map((c) => (
                       <span
                         key={c.id}
-                        className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                        className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
                       >
                         {c.teacher.username} ({c.canEdit ? "Sửa" : "Xem"})
                       </span>
@@ -148,46 +149,46 @@ export function AdminExamsClient(props: {
                   "—"
                 )}
               </td>
-              <td className="py-3 pr-4 text-xs text-slate-600">
+              <td className="py-3 pr-4 max-w-[160px] truncate text-xs text-slate-600 whitespace-nowrap" title={e.allowedClasses.map((c) => c.class.code).join(", ")}>
                 {e.allowedClasses.length > 0
                   ? e.allowedClasses.map((c) => c.class.code).join(", ")
                   : "Theo HS / Chưa gán"}
               </td>
-              <td className="py-3 pr-4 text-xs">
+              <td className="py-3 pr-4 text-xs whitespace-nowrap">
                 {e._count.questions} câu · {e._count.attempts} lượt
               </td>
-              <td className="py-3 pr-4 text-xs font-semibold">
+              <td className="py-3 pr-4 text-xs font-semibold whitespace-nowrap">
                 {e.status === "PUBLISHED" ? (
-                  <span className="text-emerald-700">Đã xuất bản</span>
+                  <span className="inline-block whitespace-nowrap text-emerald-700">Đã xuất bản</span>
                 ) : e.status === "DRAFT" ? (
-                  <span className="text-amber-700">Nháp</span>
+                  <span className="inline-block whitespace-nowrap text-amber-700">Nháp</span>
                 ) : (
-                  <span className="text-slate-600">Đã đóng</span>
+                  <span className="inline-block whitespace-nowrap text-slate-600">Đã đóng</span>
                 )}
               </td>
-              <td className="py-3 text-right">
-                <div className="inline-flex flex-wrap justify-end gap-1.5">
+              <td className="py-3 text-right whitespace-nowrap">
+                <div className="inline-flex flex-nowrap justify-end gap-1.5">
                   <button
                     type="button"
                     onClick={() => openShareModal(e)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                    className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
                   >
-                    <UserPlus className="h-3.5 w-3.5" />
-                    Chia sẻ GV
+                    <UserPlus className="h-3.5 w-3.5 shrink-0" />
+                    <span>Chia sẻ GV</span>
                   </button>
                   <Link
                     href={`/teacher/exams/${e.id}/edit`}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                    className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
                   >
-                    <Edit className="h-3.5 w-3.5" />
-                    Sửa
+                    <Edit className="h-3.5 w-3.5 shrink-0" />
+                    <span>Sửa</span>
                   </Link>
                   <Link
                     href={`/teacher/exams/${e.id}/results`}
-                    className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                    className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
                   >
-                    <BarChart3 className="h-3.5 w-3.5" />
-                    Kết quả
+                    <BarChart3 className="h-3.5 w-3.5 shrink-0" />
+                    <span>Kết quả</span>
                   </Link>
                 </div>
               </td>
@@ -196,17 +197,22 @@ export function AdminExamsClient(props: {
         </tbody>
       </table>
 
-      {activeExam && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between">
+      <AnimatedModal
+        open={Boolean(activeExam)}
+        onClose={() => setActiveExam(null)}
+        maxWidthClass="max-w-md"
+        panelClassName="p-6 space-y-4"
+      >
+        {activeExam && (
+          <>
+            <div className="flex items-center justify-between gap-2">
               <h3 className="text-base font-bold text-slate-900">
                 Cấp quyền giáo viên khác xem/sửa bài
               </h3>
               <button
                 type="button"
                 onClick={() => setActiveExam(null)}
-                className="text-slate-400 hover:text-slate-700"
+                className="shrink-0 text-slate-400 hover:text-slate-700"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -266,9 +272,9 @@ export function AdminExamsClient(props: {
                   {activeExam.collaborators.map((c) => (
                     <div
                       key={c.id}
-                      className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs"
+                      className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs"
                     >
-                      <span>
+                      <span className="min-w-0">
                         <strong>{c.teacher.fullName}</strong> ({c.teacher.username}) —{" "}
                         {c.canEdit ? "Xem & Sửa" : "Chỉ xem kết quả"}
                       </span>
@@ -277,7 +283,7 @@ export function AdminExamsClient(props: {
                         onClick={() =>
                           handleRemoveCollaborator(activeExam.id, c.teacherId)
                         }
-                        className="text-red-600 hover:underline font-medium"
+                        className="shrink-0 whitespace-nowrap text-red-600 hover:underline font-medium"
                       >
                         Thu hồi
                       </button>
@@ -286,9 +292,9 @@ export function AdminExamsClient(props: {
                 </div>
               </div>
             )}
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AnimatedModal>
     </div>
   );
 }

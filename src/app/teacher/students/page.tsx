@@ -68,7 +68,9 @@ export default async function TeacherStudentsPage({
       },
       select: {
         studentId: true,
+        examId: true,
         score: true,
+        essayGradingStatus: true,
         submittedAt: true,
       },
     }),
@@ -78,8 +80,7 @@ export default async function TeacherStudentsPage({
     string,
     {
       attemptCount: number;
-      scoredCount: number;
-      scoreSum: number;
+      bestByExam: Map<string, number>;
       bestScore: number | null;
       lastSubmittedAt: Date | null;
     }
@@ -88,15 +89,18 @@ export default async function TeacherStudentsPage({
   for (const a of submittedAttempts) {
     const cur = rawAgg.get(a.studentId) || {
       attemptCount: 0,
-      scoredCount: 0,
-      scoreSum: 0,
+      bestByExam: new Map<string, number>(),
       bestScore: null,
       lastSubmittedAt: null,
     };
     cur.attemptCount += 1;
-    if (a.score !== null) {
-      cur.scoredCount += 1;
-      cur.scoreSum += a.score;
+    const isFinalized =
+      !a.essayGradingStatus || a.essayGradingStatus === "TEACHER_FINALIZED";
+    if (isFinalized && a.score !== null) {
+      const prevExamBest = cur.bestByExam.get(a.examId);
+      if (prevExamBest === undefined || a.score > prevExamBest) {
+        cur.bestByExam.set(a.examId, a.score);
+      }
       cur.bestScore =
         cur.bestScore === null ? a.score : Math.max(cur.bestScore, a.score);
     }
@@ -111,11 +115,16 @@ export default async function TeacherStudentsPage({
 
   const statsMap = new Map<string, TeacherStudentStats>();
   for (const [studentId, agg] of rawAgg.entries()) {
+    const examScores = Array.from(agg.bestByExam.values());
     statsMap.set(studentId, {
       attemptCount: agg.attemptCount,
       avgScore:
-        agg.scoredCount > 0
-          ? Number((agg.scoreSum / agg.scoredCount).toFixed(2))
+        examScores.length > 0
+          ? Number(
+              (
+                examScores.reduce((sum, s) => sum + s, 0) / examScores.length
+              ).toFixed(2)
+            )
           : null,
       bestScore:
         agg.bestScore !== null ? Number(agg.bestScore.toFixed(2)) : null,

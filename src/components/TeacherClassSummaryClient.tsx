@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { Download, Flame, Sparkles, Users } from "lucide-react";
 import type { ClassSummaryStudentRow } from "@/lib/class-summary";
+import { CountUpNumber, PageFadeIn, StaggerCard, StaggerRow } from "./MotionPrimitives";
 
 interface Props {
   classes: Array<{ id: string; code: string; name: string }>;
@@ -46,14 +47,14 @@ export function TeacherClassSummaryClient(props: Props) {
       : "Tất cả";
 
   return (
-    <div className="space-y-6">
+    <PageFadeIn className="space-y-6">
       {/* Bộ lọc & nút xuất Excel */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
           <select
             value={props.selectedClassId}
             onChange={(e) => applyFilter(e.target.value, props.selectedPeriod)}
-            className="rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold outline-none"
+            className="w-full sm:w-auto max-w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold outline-none"
           >
             <option value="">Tất cả lớp</option>
             {props.classes.map((c) => (
@@ -66,7 +67,7 @@ export function TeacherClassSummaryClient(props: Props) {
           <select
             value={props.selectedPeriod}
             onChange={(e) => applyFilter(props.selectedClassId, e.target.value)}
-            className="rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold outline-none"
+            className="w-full sm:w-auto max-w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold outline-none"
           >
             <option value="month">Tháng này</option>
             <option value="week">7 ngày qua</option>
@@ -90,7 +91,7 @@ export function TeacherClassSummaryClient(props: Props) {
             Bài tập của lớp
           </div>
           <div className="mt-1 text-2xl font-extrabold text-slate-900">
-            {props.totalAssignedExams} bài
+            <CountUpNumber value={props.totalAssignedExams} durationMs={500} /> bài
           </div>
           <div className="text-[11px] text-slate-500">Đang mở / Đã giao</div>
         </div>
@@ -100,7 +101,7 @@ export function TeacherClassSummaryClient(props: Props) {
             Tổng Điểm Chăm lớp
           </div>
           <div className="mt-1 text-2xl font-extrabold text-blue-900">
-            {props.totalClassPoints}đ
+            <CountUpNumber value={props.totalClassPoints} durationMs={600} suffix="đ" />
           </div>
           <div className="text-[11px] text-blue-700">Tổng điểm các sinh viên</div>
         </div>
@@ -110,7 +111,7 @@ export function TeacherClassSummaryClient(props: Props) {
             Trung bình mỗi bạn
           </div>
           <div className="mt-1 text-2xl font-extrabold text-emerald-900">
-            {props.avgPoints}đ
+            <CountUpNumber value={props.avgPoints} decimals={1} durationMs={550} suffix="đ" />
           </div>
           <div className="text-[11px] text-emerald-700">Điểm Chăm TB / sinh viên</div>
         </div>
@@ -120,7 +121,8 @@ export function TeacherClassSummaryClient(props: Props) {
             Số bạn có điểm
           </div>
           <div className="mt-1 text-2xl font-extrabold text-amber-950">
-            {props.activeWithPoints} / {props.totalStudents}
+            <CountUpNumber value={props.activeWithPoints} durationMs={500} /> /{" "}
+            {props.totalStudents}
           </div>
           <div className="text-[11px] text-amber-800">Sinh viên tích cực</div>
         </div>
@@ -137,22 +139,23 @@ export function TeacherClassSummaryClient(props: Props) {
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             {props.hardestWorking7d.map((s, idx) => (
-              <div
+              <StaggerCard
                 key={s.userId}
+                index={idx}
                 className="rounded-xl border border-amber-200 bg-white p-3.5 flex items-center justify-between gap-2"
               >
-                <div>
-                  <div className="text-xs font-bold text-amber-700">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-amber-700 whitespace-nowrap">
                     Top {idx + 1} {hardestBadge}
                   </div>
-                  <div className="text-sm font-bold text-slate-900">
+                  <div className="text-sm font-bold text-slate-900 truncate">
                     {s.fullName}
                   </div>
                   <div className="text-[11px] font-mono text-slate-500">
                     {s.username}
                   </div>
                 </div>
-                <div className="text-right">
+                <div className="text-right shrink-0 whitespace-nowrap">
                   <div className="text-base font-extrabold text-blue-700">
                     +{s.breakdown.total}đ
                   </div>
@@ -160,7 +163,7 @@ export function TeacherClassSummaryClient(props: Props) {
                     🔥 {s.currentStreak}d
                   </div>
                 </div>
-              </div>
+              </StaggerCard>
             ))}
           </div>
         </section>
@@ -207,14 +210,17 @@ export function TeacherClassSummaryClient(props: Props) {
                   </td>
                 </tr>
               ) : (
-                props.students.map((s) => (
-                  <tr key={s.userId} className="hover:bg-slate-50">
-                    <td className="py-3 pr-3 font-bold">#{s.rank}</td>
-                    <td className="py-3 pr-3 font-mono text-xs">{s.username}</td>
-                    <td className="py-3 pr-4 font-semibold text-slate-900">
+                props.students.map((s, rowIdx) => (
+                  <StaggerRow key={s.userId} index={rowIdx} delayStepMs={24} className="hover:bg-slate-50">
+                    <td className="py-3 pr-3 font-bold whitespace-nowrap">#{s.rank}</td>
+                    <td className="py-3 pr-3 font-mono text-xs whitespace-nowrap">{s.username}</td>
+                    <td className="py-3 pr-4 font-semibold text-slate-900 whitespace-nowrap">
                       {s.fullName}
                     </td>
-                    <td className="py-3 pr-3 text-xs text-slate-600">
+                    <td
+                      className="py-3 pr-3 max-w-[160px] truncate text-xs text-slate-600 whitespace-nowrap"
+                      title={s.classes.join(", ") || undefined}
+                    >
                       {s.classes.join(", ") || "—"}
                     </td>
                     <td className="py-3 pr-3 font-semibold text-slate-800 whitespace-nowrap">
@@ -224,26 +230,26 @@ export function TeacherClassSummaryClient(props: Props) {
                       {s.examAvgScore !== null ? `${s.examAvgScore}/10` : "—"}
                     </td>
                     <td className="py-3 pr-3 text-xs font-bold text-orange-600 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-0.5">
-                        <Flame className="h-3.5 w-3.5" />
+                      <span className="inline-flex whitespace-nowrap items-center gap-0.5">
+                        <Flame className="h-3.5 w-3.5 shrink-0" />
                         {s.currentStreak}d
                       </span>
                     </td>
-                    <td className="py-3 pr-3">{s.breakdown.practice}</td>
-                    <td className="py-3 pr-3">{s.breakdown.exam}</td>
-                    <td className="py-3 pr-3">{s.breakdown.review}</td>
-                    <td className="py-3 pr-3">{s.breakdown.onTime}</td>
-                    <td className="py-3 pr-3">{s.breakdown.bug}</td>
-                    <td className="py-3 text-right font-extrabold text-blue-700">
+                    <td className="py-3 pr-3 whitespace-nowrap">{s.breakdown.practice}</td>
+                    <td className="py-3 pr-3 whitespace-nowrap">{s.breakdown.exam}</td>
+                    <td className="py-3 pr-3 whitespace-nowrap">{s.breakdown.review}</td>
+                    <td className="py-3 pr-3 whitespace-nowrap">{s.breakdown.onTime}</td>
+                    <td className="py-3 pr-3 whitespace-nowrap">{s.breakdown.bug}</td>
+                    <td className="py-3 text-right font-extrabold text-blue-700 whitespace-nowrap">
                       {s.breakdown.total}đ
                     </td>
-                  </tr>
+                  </StaggerRow>
                 ))
               )}
             </tbody>
           </table>
         </div>
       </section>
-    </div>
+    </PageFadeIn>
   );
 }

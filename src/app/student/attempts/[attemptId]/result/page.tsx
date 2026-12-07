@@ -354,12 +354,12 @@ export default async function StudentResultPage({
                         <span className="text-sm font-bold text-slate-900">
                           Câu {idx + 1} (Matching): {q.content}
                         </span>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <span className="whitespace-nowrap rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
                             {`Đúng ${matchRes.matchedPairs}/${matchRes.totalPairs} cặp`}
                           </span>
                           {matchMaxPts > 0 && (
-                            <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-900">
+                            <span className="whitespace-nowrap rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-900">
                               {`Điểm: ${matchEarnedPts}/${matchMaxPts}đ`}
                             </span>
                           )}
@@ -381,16 +381,16 @@ export default async function StudentResultPage({
                                   : "border-red-200 bg-red-50 text-red-950"
                               }`}
                             >
-                              <div className="font-semibold">
+                              <div className="min-w-0 font-semibold break-words">
                                 {pIdx + 1}. {p.left}
                               </div>
-                              <div>
+                              <div className="min-w-0 break-words">
                                 Bạn chọn: <strong>{picked || "(Chưa chọn)"}</strong>
                               </div>
-                              <div>
+                              <div className="min-w-0 break-words">
                                 Đáp án đúng: <strong>{p.right}</strong>
                               </div>
-                              <div className="text-right font-bold">
+                              <div className="whitespace-nowrap sm:text-right font-bold">
                                 {ok ? "✓ Đúng" : "✗ Sai"}
                               </div>
                             </div>

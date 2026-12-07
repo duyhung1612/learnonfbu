@@ -3,6 +3,7 @@ import { FeedbackCategory, FeedbackStatus, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
+import { canStudentAccessExam } from "@/lib/exam-access";
 import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 
 const createFeedbackSchema = z.object({
@@ -94,22 +95,71 @@ export async function POST(request: Request) {
 
   const d = parsed.data;
   let snapshot: Prisma.InputJsonValue | undefined;
+  let effectiveExamId = d.examId || undefined;
+  let q = null;
 
   if (d.questionId) {
-    const q = await prisma.question.findUnique({
+    q = await prisma.question.findUnique({
       where: { id: d.questionId },
       include: { choices: { orderBy: { orderIndex: "asc" } } },
     });
+    if (!q) {
+      return NextResponse.json(
+        { error: "Không tìm thấy câu hỏi cần báo lỗi." },
+        { status: 400 }
+      );
+    }
+    if (effectiveExamId && q.examId !== effectiveExamId) {
+      return NextResponse.json(
+        { error: "Câu hỏi không thuộc bài kiểm tra đã chọn." },
+        { status: 400 }
+      );
+    }
+    effectiveExamId = q.examId;
+  }
+
+  if (effectiveExamId && guard.user.role === "STUDENT") {
+    const access = await canStudentAccessExam({
+      studentId: guard.user.id,
+      examId: effectiveExamId,
+    });
+    if (!access.allowed) {
+      return NextResponse.json(
+        { error: "Bạn không có quyền báo lỗi cho bài kiểm tra này." },
+        { status: 403 }
+      );
+    }
+  }
+
+  if (d.attemptId) {
+    const attemptMeta = await prisma.attempt.findUnique({
+      where: { id: d.attemptId },
+      select: { studentId: true, examId: true },
+    });
+    if (
+      !attemptMeta ||
+      (guard.user.role === "STUDENT" && attemptMeta.studentId !== guard.user.id) ||
+      (effectiveExamId && attemptMeta.examId !== effectiveExamId)
+    ) {
+      return NextResponse.json(
+        { error: "Lượt làm bài không hợp lệ hoặc không thuộc quyền của bạn." },
+        { status: 403 }
+      );
+    }
+    effectiveExamId = attemptMeta.examId;
+  }
+
+  if (q) {
 
     let studentAnswerText = d.studentAnswerSummary || "";
     let systemGraded: string | null = null;
 
-    if (d.attemptId) {
+    if (d.attemptId && q) {
       const attAns = await prisma.attemptAnswer.findFirst({
         where: {
           attemptId: d.attemptId,
           questionId: d.questionId,
-          attempt: { studentId: guard.user.id },
+          attempt: { studentId: guard.user.id, examId: q.examId },
         },
         include: { selectedChoice: true },
       });
@@ -127,22 +177,20 @@ export async function POST(request: Request) {
       }
     }
 
-    if (q) {
-      snapshot = {
-        questionOrder: q.orderIndex,
-        questionType: q.questionType,
-        content: q.content,
-        expectedAnswer:
-          q.questionType === "ESSAY"
-            ? q.essaySampleAnswer || ""
-            : q.questionType === "MATCHING"
-            ? JSON.stringify(q.matchingPairs || [])
-            : q.correctOptionLabel || "",
-        choices: q.choices.map((c) => `${c.label}. ${c.content}`),
-        studentAnswer: studentAnswerText || "(Chưa trả lời)",
-        systemGraded,
-      } as Prisma.InputJsonValue;
-    }
+    snapshot = {
+      questionOrder: q.orderIndex,
+      questionType: q.questionType,
+      content: q.content,
+      expectedAnswer:
+        q.questionType === "ESSAY"
+          ? q.essaySampleAnswer || ""
+          : q.questionType === "MATCHING"
+          ? JSON.stringify(q.matchingPairs || [])
+          : q.correctOptionLabel || "",
+      choices: q.choices.map((c) => `${c.label}. ${c.content}`),
+      studentAnswer: studentAnswerText || "(Chưa trả lời)",
+      systemGraded,
+    } as Prisma.InputJsonValue;
   }
 
   const created = await prisma.feedbackReport.create({
@@ -153,7 +201,7 @@ export async function POST(request: Request) {
       pageUrl: d.pageUrl || null,
       title: d.title,
       description: d.description,
-      examId: d.examId || null,
+      examId: effectiveExamId || null,
       questionId: d.questionId || null,
       attemptId: d.attemptId || null,
       questionSnapshot: snapshot ?? Prisma.JsonNull,
@@ -171,7 +219,7 @@ export async function POST(request: Request) {
     userId: guard.user.id,
     username: guard.user.username,
     action: d.category === "QUESTION_BUG" ? "REPORT_QUESTION_BUG" : "SUBMIT_FEEDBACK",
-    examId: d.examId || undefined,
+    examId: effectiveExamId,
     detail: `${d.title}`,
     ipAddress: extractClientIp(request),
   });

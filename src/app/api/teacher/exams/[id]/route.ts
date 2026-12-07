@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageExam } from "@/lib/exam-access";
+import { deleteUploadedStorageFile } from "@/lib/storage";
 import {
   buildQuestionCreateData,
   questionInputSchema,
@@ -357,6 +358,33 @@ export async function PATCH(
       },
     });
   });
+
+  if (d.questions) {
+    const oldKeys = Array.from(
+      new Set(
+        existing.questions
+          .map((q) => q.audioFileKey)
+          .filter((k): k is string => Boolean(k))
+      )
+    );
+    const nextKeySet = new Set(
+      d.questions
+        .map((q) => q.audioFileKey)
+        .filter((k): k is string => Boolean(k))
+    );
+    for (const key of oldKeys.filter((k) => !nextKeySet.has(k))) {
+      const refCount = await prisma.question.count({
+        where: { audioFileKey: key },
+      });
+      if (refCount === 0) {
+        try {
+          await deleteUploadedStorageFile(key);
+        } catch {
+          // Best-effort orphan audio cleanup
+        }
+      }
+    }
+  }
 
   return NextResponse.json({ exam: updated });
 }

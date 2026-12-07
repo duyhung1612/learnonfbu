@@ -883,13 +883,13 @@ export function TeacherClassesClient(props: {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
                 <tr>
-                  <th className="py-2.5 pr-4">STT</th>
-                  <th className="py-2.5 pr-4">Mã lớp</th>
-                  <th className="py-2.5 pr-4">Tên lớp học phần</th>
-                  <th className="py-2.5 pr-4">Sĩ số</th>
-                  <th className="py-2.5 pr-4">Trạng thái</th>
-                  <th className="py-2.5 pr-4">Bài giao</th>
-                  <th className="py-2.5 text-center">Thao tác</th>
+                  <th className="py-2.5 pr-4 whitespace-nowrap">STT</th>
+                  <th className="py-2.5 pr-4 whitespace-nowrap">Mã lớp</th>
+                  <th className="py-2.5 pr-4 whitespace-nowrap">Tên lớp học phần</th>
+                  <th className="py-2.5 pr-4 whitespace-nowrap">Sĩ số</th>
+                  <th className="py-2.5 pr-4 whitespace-nowrap">Trạng thái</th>
+                  <th className="py-2.5 pr-4 whitespace-nowrap">Bài giao</th>
+                  <th className="py-2.5 text-center whitespace-nowrap">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -932,13 +932,13 @@ export function TeacherClassesClient(props: {
                           isJustCreated ? "bg-blue-50" : "hover:bg-slate-50/70"
                         }`}
                       >
-                        <td className="py-3 pr-4 text-xs font-semibold text-slate-500">
+                        <td className="py-3 pr-4 text-xs font-semibold text-slate-500 whitespace-nowrap">
                           {idx + 1}
                         </td>
-                        <td className="py-3 pr-4 font-mono text-xs font-bold text-blue-700">
+                        <td className="py-3 pr-4 font-mono text-xs font-bold text-blue-700 whitespace-nowrap">
                           {cls.code}
                         </td>
-                        <td className="py-3 pr-4">
+                        <td className="py-3 pr-4 min-w-[200px]">
                           <div className="font-medium text-slate-900">
                             {cls.name}
                           </div>
@@ -949,7 +949,7 @@ export function TeacherClassesClient(props: {
                               : "Chưa gán"}
                           </div>
                         </td>
-                        <td className="py-3 pr-4 text-xs font-semibold">
+                        <td className="py-3 pr-4 text-xs font-semibold whitespace-nowrap">
                           <span
                             className={
                               isFull ? "text-red-700" : "text-slate-800"
@@ -958,14 +958,14 @@ export function TeacherClassesClient(props: {
                             {cls.students.length} / {cls.maxCapacity}
                           </span>
                           {isFull && (
-                            <span className="ml-1.5 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">
+                            <span className="ml-1.5 inline-block whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">
                               Đủ sĩ số
                             </span>
                           )}
                         </td>
-                        <td className="py-3 pr-4 text-xs font-semibold">
+                        <td className="py-3 pr-4 text-xs font-semibold whitespace-nowrap">
                           <span
-                            className={`inline-block rounded-full px-2.5 py-0.5 transition-colors duration-200 ${
+                            className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 transition-colors duration-200 ${
                               cls.isOpen
                                 ? "bg-emerald-100 text-emerald-800"
                                 : "bg-slate-200 text-slate-700"
@@ -974,7 +974,7 @@ export function TeacherClassesClient(props: {
                             {cls.isOpen ? "Đang mở" : "Đã đóng"}
                           </span>
                         </td>
-                        <td className="py-3 pr-4 text-xs text-slate-600">
+                        <td className="py-3 pr-4 text-xs text-slate-600 whitespace-nowrap">
                           {cls.examCount} bài
                         </td>
                         <td className="py-3 text-center">
@@ -1039,7 +1039,7 @@ export function TeacherClassesClient(props: {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={prefersReduced ? undefined : { opacity: 0, scale: 0.94, y: 4 }}
               transition={{ duration: 0.2, ease: UX_SPRING }}
-              className="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-xl"
+              className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2 text-slate-900">
@@ -1208,7 +1208,7 @@ export function TeacherClassesClient(props: {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={prefersReduced ? undefined : { opacity: 0, scale: 0.94, y: 4 }}
               transition={{ duration: 0.2, ease: UX_SPRING }}
-              className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+              className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2 text-red-700">
@@ -1404,16 +1404,16 @@ export function TeacherClassesClient(props: {
               </div>
 
               {/* Danh sách học sinh hiện có trong lớp */}
-              <div className="mt-4 flex-1 overflow-y-auto rounded-xl border border-slate-200">
+              <div className="mt-4 flex-1 overflow-x-auto overflow-y-auto rounded-xl border border-slate-200">
                 <table className="w-full text-left text-sm">
                   <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
                     <tr>
-                      <th className="px-3 py-2.5">STT</th>
-                      <th className="px-3 py-2.5">MSSV</th>
-                      <th className="px-3 py-2.5">Họ và tên</th>
-                      <th className="px-3 py-2.5">Trạng thái</th>
-                      <th className="px-3 py-2.5">Chuyển sang lớp khác</th>
-                      <th className="px-3 py-2.5 text-right">Xóa</th>
+                      <th className="px-3 py-2.5 whitespace-nowrap">STT</th>
+                      <th className="px-3 py-2.5 whitespace-nowrap">MSSV</th>
+                      <th className="px-3 py-2.5 whitespace-nowrap">Họ và tên</th>
+                      <th className="px-3 py-2.5 whitespace-nowrap">Trạng thái</th>
+                      <th className="px-3 py-2.5 whitespace-nowrap">Chuyển sang lớp khác</th>
+                      <th className="px-3 py-2.5 text-right whitespace-nowrap">Xóa</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -1470,20 +1470,20 @@ export function TeacherClassesClient(props: {
                                 onError={(errText) => setModalErr(errText)}
                               />
                             </td>
-                            <td className="px-3 py-2.5 font-mono text-xs font-semibold text-slate-900">
+                            <td className="px-3 py-2.5 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
                               {st.username}
                             </td>
-                            <td className="px-3 py-2.5 text-xs font-medium text-slate-800">
+                            <td className="px-3 py-2.5 text-xs font-medium text-slate-800 whitespace-nowrap">
                               {st.fullName}
                             </td>
-                            <td className="px-3 py-2.5 text-xs font-semibold">
+                            <td className="px-3 py-2.5 text-xs font-semibold whitespace-nowrap">
                               <span
-                                className={`inline-flex rounded-full px-2 py-0.5 text-[11px] ${stBadge.cls}`}
+                                className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] ${stBadge.cls}`}
                               >
                                 {stBadge.label}
                               </span>
                             </td>
-                            <td className="px-3 py-2.5">
+                            <td className="px-3 py-2.5 whitespace-nowrap">
                               <div className="flex items-center gap-1.5">
                                 <select
                                   value={transferTargets[st.id] || ""}
@@ -1493,7 +1493,7 @@ export function TeacherClassesClient(props: {
                                       [st.id]: e.target.value,
                                     }))
                                   }
-                                  className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-blue-600"
+                                  className="max-w-[170px] rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-blue-600"
                                 >
                                   <option value="">-- Chọn lớp --</option>
                                   {targetClassesForModal.map((tc) => (
@@ -1517,23 +1517,23 @@ export function TeacherClassesClient(props: {
                                       targetClassCode: tCls.code,
                                     });
                                   }}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 transition-all duration-150 hover:bg-blue-100 active:scale-[0.97] disabled:opacity-50"
+                                  className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 transition-all duration-150 hover:bg-blue-100 active:scale-[0.97] disabled:opacity-50"
                                 >
-                                  <ArrowRightLeft className="h-3 w-3" />
+                                  <ArrowRightLeft className="h-3 w-3 shrink-0" />
                                   <span>
                                     {busyTransfer ? "Đang chuyển..." : "Chuyển"}
                                   </span>
                                 </button>
                               </div>
                             </td>
-                            <td className="px-3 py-2.5 text-right">
+                            <td className="px-3 py-2.5 text-right whitespace-nowrap">
                               <button
                                 type="button"
                                 disabled={busyRemove}
                                 onClick={() => handleRemoveStudent(st)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 transition-all duration-150 hover:bg-red-50 active:scale-[0.97] disabled:opacity-50"
+                                className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 transition-all duration-150 hover:bg-red-50 active:scale-[0.97] disabled:opacity-50"
                               >
-                                <UserMinus className="h-3.5 w-3.5" />
+                                <UserMinus className="h-3.5 w-3.5 shrink-0" />
                                 <span>
                                   {busyRemove ? "Đang xóa..." : "Xóa khỏi lớp"}
                                 </span>

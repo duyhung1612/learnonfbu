@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { Gender } from "@prisma/client";
+import { motion, useReducedMotion } from "framer-motion";
 import { Award, Crown, Flame, Loader2, Medal, Settings2, Trophy } from "lucide-react";
 import { getInitials } from "@/lib/auth/password";
 import { AvatarCharacter } from "./AvatarCharacter";
+import { CountUpNumber, StaggerRow, UX_SPRING } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 
 type LeaderboardPeriod = "month" | "week" | "all";
@@ -109,6 +111,7 @@ function AvatarCircle({
 
 export function LeaderboardClient(props: Props) {
   const { showToast } = useToast();
+  const prefersReduced = useReducedMotion();
   const [period, setPeriod] = useState<LeaderboardPeriod>(props.initialPeriod);
   const [sortBy, setSortBy] = useState<LeaderboardSortBy>(props.initialSortBy);
   const [classId, setClassId] = useState("");
@@ -178,7 +181,7 @@ export function LeaderboardClient(props: Props) {
       const res = await fetch("/api/leaderboard", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ period, sortBy, classId }),
+        body: JSON.stringify({ period: "month", sortBy: "diligencePoints" }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -220,7 +223,7 @@ export function LeaderboardClient(props: Props) {
           </div>
 
           {mine && (
-            <div className="rounded-2xl border border-amber-300 bg-white px-5 py-3.5 text-right shadow-xs">
+            <div className="w-full sm:w-auto rounded-2xl border border-amber-300 bg-white px-5 py-3.5 text-left sm:text-right shadow-xs">
               <div className="text-[11px] font-bold uppercase text-slate-500">
                 Thứ hạng của bạn ({periodLabel})
               </div>
@@ -249,12 +252,23 @@ export function LeaderboardClient(props: Props) {
               setPeriod("month");
               void refreshBoard("month", sortBy, classId);
             }}
-            className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+            className={`relative isolate rounded-xl px-3.5 py-2 text-xs font-bold transition ${
               period === "month"
-                ? "bg-blue-700 text-white shadow-xs"
+                ? "text-white"
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200"
             }`}
           >
+            {period === "month" && (
+              <motion.span
+                layoutId="leaderboard-period-pill"
+                transition={
+                  prefersReduced
+                    ? { duration: 0 }
+                    : { type: "spring", stiffness: 420, damping: 32 }
+                }
+                className="absolute inset-0 -z-10 rounded-xl bg-blue-700 shadow-xs"
+              />
+            )}
             Tháng này ({props.monthKey})
           </button>
           <button
@@ -263,12 +277,23 @@ export function LeaderboardClient(props: Props) {
               setPeriod("week");
               void refreshBoard("week", sortBy, classId);
             }}
-            className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+            className={`relative isolate rounded-xl px-3.5 py-2 text-xs font-bold transition ${
               period === "week"
-                ? "bg-blue-700 text-white shadow-xs"
+                ? "text-white"
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200"
             }`}
           >
+            {period === "week" && (
+              <motion.span
+                layoutId="leaderboard-period-pill"
+                transition={
+                  prefersReduced
+                    ? { duration: 0 }
+                    : { type: "spring", stiffness: 420, damping: 32 }
+                }
+                className="absolute inset-0 -z-10 rounded-xl bg-blue-700 shadow-xs"
+              />
+            )}
             Tuần này (7 ngày qua)
           </button>
           <button
@@ -277,17 +302,28 @@ export function LeaderboardClient(props: Props) {
               setPeriod("all");
               void refreshBoard("all", sortBy, classId);
             }}
-            className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+            className={`relative isolate rounded-xl px-3.5 py-2 text-xs font-bold transition ${
               period === "all"
-                ? "bg-blue-700 text-white shadow-xs"
+                ? "text-white"
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200"
             }`}
           >
+            {period === "all" && (
+              <motion.span
+                layoutId="leaderboard-period-pill"
+                transition={
+                  prefersReduced
+                    ? { duration: 0 }
+                    : { type: "spring", stiffness: 420, damping: 32 }
+                }
+                className="absolute inset-0 -z-10 rounded-xl bg-blue-700 shadow-xs"
+              />
+            )}
             Tất cả thời gian
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <select
             aria-label="Tiêu chí xếp hạng"
             value={sortBy}
@@ -296,7 +332,7 @@ export function LeaderboardClient(props: Props) {
               setSortBy(nextSort);
               void refreshBoard(period, nextSort, classId);
             }}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold outline-none"
+            className="max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold outline-none"
           >
             <option value="avg">Xếp theo Điểm TB (thang 10)</option>
             <option value="diligence">Xếp theo Điểm Chăm</option>
@@ -308,7 +344,7 @@ export function LeaderboardClient(props: Props) {
               setClassId(v);
               void refreshBoard(period, sortBy, v);
             }}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold outline-none"
+            className="max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold outline-none"
           >
             <option value="">Toàn trường (Tất cả lớp)</option>
             {props.classes.map((c) => (
@@ -351,10 +387,6 @@ export function LeaderboardClient(props: Props) {
                 ? "h-8 bg-gradient-to-r from-slate-400 via-slate-300 to-slate-400 text-slate-900"
                 : "h-6 bg-gradient-to-r from-orange-500 via-orange-400 to-orange-500 text-white";
 
-            const primaryMetric =
-              sortBy === "diligence"
-                ? `${item.diligencePoints} Điểm Chăm`
-                : `${item.examAvgScore} / 10`;
             const subMetric =
               sortBy === "diligence"
                 ? `Điểm TB: ${item.examAvgScore}/10 · ${item.completedExamsCount} bài (${item.submittedAttemptsCount} lượt)`
@@ -362,36 +394,50 @@ export function LeaderboardClient(props: Props) {
                 ? `Cao nhất ${item.bestExamScore}/10 · ${item.completedExamsCount} bài (${item.submittedAttemptsCount} lượt) · ${item.accuracyPercent}% đúng`
                 : "Chưa có bài kiểm tra";
 
+            const podiumDelay = rank === 3 ? 0.04 : rank === 2 ? 0.12 : 0.2;
+
             return (
-              <div key={item.userId} className={`flex flex-col ${orderClass}`}>
+              <motion.div
+                key={`${period}-${sortBy}-${classId}-${item.userId}`}
+                initial={prefersReduced ? false : { opacity: 0, y: 20, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={
+                  prefersReduced
+                    ? { duration: 0 }
+                    : { duration: 0.34, delay: podiumDelay, ease: UX_SPRING }
+                }
+                className={`flex flex-col ${orderClass}`}
+              >
                 <div
                   className={`rounded-t-2xl border-2 border-b-0 p-5 text-center space-y-2 ${ringStyle}`}
                 >
                   <div className="flex items-center justify-center gap-1.5">
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${badgeStyle}`}
+                      className={`inline-flex whitespace-nowrap items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${badgeStyle}`}
                     >
                       {rank === 1 ? (
-                        <Crown className="h-3.5 w-3.5" />
+                        <Crown className="h-3.5 w-3.5 shrink-0" />
                       ) : (
-                        <Trophy className="h-3.5 w-3.5" />
+                        <Trophy className="h-3.5 w-3.5 shrink-0" />
                       )}
                       Hạng {rank} · +{item.bonusPoints}đ cộng
                     </span>
                   </div>
 
-                  <div className="relative flex justify-center pt-1">
-                    <AvatarCharacter
-                      gender={item.gender}
-                      equipped={item.equippedCharacter}
-                      size={rank === 1 ? "lg" : "md"}
-                    />
-                    <div className="absolute -bottom-1 right-[calc(50%-3.2rem)]">
-                      <AvatarCircle
-                        fullName={item.fullName}
-                        avatarUrl={item.avatarUrl}
-                        size="sm"
+                  <div className="flex justify-center pt-1 pb-1.5">
+                    <div className="relative inline-block">
+                      <AvatarCharacter
+                        gender={item.gender}
+                        equipped={item.equippedCharacter}
+                        size={rank === 1 ? "lg" : "md"}
                       />
+                      <div className="absolute -bottom-1 -right-1 z-10 rounded-full ring-2 ring-white">
+                        <AvatarCircle
+                          fullName={item.fullName}
+                          avatarUrl={item.avatarUrl}
+                          size="sm"
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -402,18 +448,31 @@ export function LeaderboardClient(props: Props) {
                     {item.username}{" "}
                     {item.classes.length > 0 ? `· ${item.classes.join(", ")}` : ""}
                   </div>
-                  <div className="pt-1 text-xl font-extrabold text-blue-700">
-                    {primaryMetric}
+                  <div className="pt-1 whitespace-nowrap text-xl font-extrabold text-blue-700 tabular-nums">
+                    {sortBy === "diligence" ? (
+                      <>
+                        <CountUpNumber value={item.diligencePoints} durationMs={550} /> Điểm Chăm
+                      </>
+                    ) : (
+                      <>
+                        <CountUpNumber
+                          value={item.examAvgScore}
+                          decimals={2}
+                          durationMs={550}
+                        />{" "}
+                        / 10
+                      </>
+                    )}
                   </div>
                   <div className="text-xs font-medium text-slate-600">
                     {subMetric}
                   </div>
                   <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-800">
-                      <Flame className="h-3.5 w-3.5 text-orange-600" />
+                    <span className="inline-flex whitespace-nowrap items-center gap-1 rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-800">
+                      <Flame className="h-3.5 w-3.5 shrink-0 text-orange-600" />
                       Chuỗi {item.currentStreak} ngày
                     </span>
-                    <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-800">
+                    <span className="inline-flex whitespace-nowrap items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-800">
                       {item.diligencePoints} Điểm Chăm
                     </span>
                   </div>
@@ -425,7 +484,7 @@ export function LeaderboardClient(props: Props) {
                 >
                   TOP {rank}
                 </div>
-              </div>
+              </motion.div>
             );
           })}
         </div>
@@ -471,17 +530,32 @@ export function LeaderboardClient(props: Props) {
       {props.canConfigure && (
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Settings2 className="h-5 w-5 text-blue-700" />
-              <h2 className="text-base font-bold text-slate-900">
-                Cấu hình Điểm cộng Top 3 &amp; Chốt Bằng khen tháng
-              </h2>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Settings2 className="h-5 w-5 shrink-0 text-blue-700" />
+                <h2 className="text-base font-bold text-slate-900">
+                  Cấu hình Điểm cộng Top 3 &amp; Chốt Bằng khen tháng
+                </h2>
+              </div>
+              <p className="mt-1 text-xs text-slate-600">
+                Bằng khen tháng áp dụng cho <strong className="text-slate-800">Toàn trường tháng {props.monthKey}</strong> theo Điểm Chăm.
+                {(classId !== "" || period !== "month") && (
+                  <span className="ml-1 font-semibold text-amber-700">
+                    (Hãy chọn &ldquo;Tháng này&rdquo; &amp; &ldquo;Toàn trường&rdquo; để chốt đúng bảng Top 3.)
+                  </span>
+                )}
+              </p>
             </div>
             <button
               type="button"
-              disabled={awarding}
+              disabled={awarding || classId !== "" || period !== "month"}
+              title={
+                classId !== "" || period !== "month"
+                  ? "Chuyển bộ lọc về Toàn trường · Tháng này để chốt Bằng khen"
+                  : undefined
+              }
               onClick={() => void handleAwardMonthly()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {awarding ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -569,11 +643,13 @@ export function LeaderboardClient(props: Props) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {ranked.map((r) => {
+              {ranked.map((r, rowIdx) => {
                 const isMe = r.userId === props.currentUserId;
                 return (
-                  <tr
+                  <StaggerRow
                     key={r.userId}
+                    index={rowIdx}
+                    delayStepMs={22}
                     className={
                       isMe
                         ? "bg-blue-50/70 font-semibold"
@@ -598,7 +674,10 @@ export function LeaderboardClient(props: Props) {
                         </div>
                       </div>
                     </td>
-                    <td className="py-3 pr-3 text-xs text-slate-600 whitespace-nowrap">
+                    <td
+                      className="py-3 pr-3 max-w-[160px] truncate text-xs text-slate-600 whitespace-nowrap"
+                      title={r.classes.join(", ") || undefined}
+                    >
                       {r.classes.join(", ") || "—"}
                     </td>
                     <td className="py-3 pr-3 whitespace-nowrap">
@@ -636,7 +715,7 @@ export function LeaderboardClient(props: Props) {
                     >
                       {r.diligencePoints}đ
                     </td>
-                  </tr>
+                  </StaggerRow>
                 );
               })}
             </tbody>

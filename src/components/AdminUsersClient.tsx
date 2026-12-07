@@ -20,7 +20,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { PageFadeIn, StaggerRow } from "./MotionPrimitives";
+import { AnimatedModal, PageFadeIn, StaggerRow } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 
 export interface AdminUserRow {
@@ -571,12 +571,12 @@ export function AdminUsersClient(props: {
                       className="h-4 w-4 accent-amber-600"
                     />
                   </th>
-                  <th className="px-4 py-2.5">STT</th>
-                  <th className="px-4 py-2.5">MSSV</th>
-                  <th className="px-4 py-2.5">Họ tên</th>
-                  <th className="px-4 py-2.5">Lớp đăng ký</th>
-                  <th className="px-4 py-2.5">Thời gian đăng ký</th>
-                  <th className="px-4 py-2.5 text-right">Phê duyệt</th>
+                  <th className="px-4 py-2.5 whitespace-nowrap">STT</th>
+                  <th className="px-4 py-2.5 whitespace-nowrap">MSSV</th>
+                  <th className="px-4 py-2.5 whitespace-nowrap">Họ tên</th>
+                  <th className="px-4 py-2.5 whitespace-nowrap">Lớp đăng ký</th>
+                  <th className="px-4 py-2.5 whitespace-nowrap">Thời gian đăng ký</th>
+                  <th className="px-4 py-2.5 text-right whitespace-nowrap">Phê duyệt</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -601,42 +601,42 @@ export function AdminUsersClient(props: {
                         className="h-4 w-4 accent-amber-600"
                       />
                     </td>
-                    <td className="px-4 py-2.5 text-xs font-semibold text-slate-500">
+                    <td className="px-4 py-2.5 text-xs font-semibold text-slate-500 whitespace-nowrap">
                       {idx + 1}
                     </td>
-                    <td className="px-4 py-2.5 font-mono text-xs font-bold text-slate-900">
+                    <td className="px-4 py-2.5 font-mono text-xs font-bold text-slate-900 whitespace-nowrap">
                       {pu.username}
                     </td>
-                    <td className="px-4 py-2.5 text-sm font-medium text-slate-800">
+                    <td className="px-4 py-2.5 text-sm font-medium text-slate-800 whitespace-nowrap">
                       {pu.fullName}
                     </td>
-                    <td className="px-4 py-2.5 text-xs text-slate-600">
+                    <td className="px-4 py-2.5 text-xs text-slate-600 max-w-[160px] truncate whitespace-nowrap" title={pu.enrollments.map(formatEnrollmentLabel).join(", ")}>
                       {pu.enrollments.length > 0
                         ? pu.enrollments.map(formatEnrollmentLabel).join(", ")
                         : "Chưa chọn lớp"}
                     </td>
-                    <td className="px-4 py-2.5 text-xs text-slate-500">
+                    <td className="px-4 py-2.5 text-xs text-slate-500 whitespace-nowrap">
                       {new Date(pu.createdAt).toLocaleString("vi-VN")}
                     </td>
-                    <td className="px-4 py-2.5 text-right">
-                      <div className="inline-flex items-center gap-2">
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                      <div className="inline-flex flex-nowrap items-center gap-2">
                         <button
                           type="button"
                           disabled={busyUserId === pu.id}
                           onClick={() => handleApproveUser(pu)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700 active:scale-[0.97] disabled:opacity-50"
+                          className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700 active:scale-[0.97] disabled:opacity-50"
                         >
-                          <Check className="h-3.5 w-3.5" />
-                          {busyUserId === pu.id ? "Đang xử lý..." : "Duyệt"}
+                          <Check className="h-3.5 w-3.5 shrink-0" />
+                          <span>{busyUserId === pu.id ? "Đang xử lý..." : "Duyệt"}</span>
                         </button>
                         <button
                           type="button"
                           disabled={busyUserId === pu.id}
                           onClick={() => handleRejectPendingUser(pu)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 active:scale-[0.97] disabled:opacity-50"
+                          className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 active:scale-[0.97] disabled:opacity-50"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          Từ chối
+                          <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                          <span>Từ chối</span>
                         </button>
                       </div>
                     </td>
@@ -924,13 +924,13 @@ export function AdminUsersClient(props: {
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
               <tr>
-                <th className="py-2.5 pr-4">STT</th>
-                <th className="py-2.5 pr-4">MSSV / Tên ĐN</th>
-                <th className="py-2.5 pr-4">Họ tên</th>
-                <th className="py-2.5 pr-4">Vai trò</th>
-                <th className="py-2.5 pr-4">Lớp</th>
-                <th className="py-2.5 pr-4">Trạng thái</th>
-                <th className="py-2.5 pl-4 text-center">Thao tác</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">STT</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">MSSV / Tên ĐN</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Họ tên</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Vai trò</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Lớp</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Trạng thái</th>
+                <th className="py-2.5 pl-4 text-center whitespace-nowrap">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -940,39 +940,39 @@ export function AdminUsersClient(props: {
                   index={idx}
                   className="transition-colors duration-150 hover:bg-blue-50/40"
                 >
-                  <td className="py-3 pr-4 text-xs font-semibold text-slate-500">
+                  <td className="py-3 pr-4 text-xs font-semibold text-slate-500 whitespace-nowrap">
                     {idx + 1}
                   </td>
-                  <td className="py-3 pr-4 font-mono text-xs font-semibold text-slate-900">
+                  <td className="py-3 pr-4 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
                     {u.username}
                   </td>
-                  <td className="py-3 pr-4 text-sm text-slate-800">
+                  <td className="py-3 pr-4 text-sm text-slate-800 whitespace-nowrap">
                     {u.fullName}
                     {u.isDefaultPassword && (
-                      <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                      <span className="ml-2 inline-block whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
                         MK mặc định
                       </span>
                     )}
                   </td>
-                  <td className="py-3 pr-4 text-xs font-medium text-slate-700">
+                  <td className="py-3 pr-4 text-xs font-medium text-slate-700 whitespace-nowrap">
                     {ROLE_LABEL[u.role]}
                   </td>
-                  <td className="py-3 pr-4 text-xs text-slate-600">
+                  <td className="py-3 pr-4 max-w-[160px] truncate text-xs text-slate-600 whitespace-nowrap" title={u.enrollments.map(formatEnrollmentLabel).join(", ")}>
                     {u.enrollments.length > 0
                       ? u.enrollments.map(formatEnrollmentLabel).join(", ")
                       : "—"}
                   </td>
-                  <td className="py-3 pr-4">
+                  <td className="py-3 pr-4 whitespace-nowrap">
                     {u.status === "ACTIVE" ? (
-                      <span className="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                      <span className="inline-flex whitespace-nowrap items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
                         Hoạt động
                       </span>
                     ) : u.status === "PENDING" ? (
-                      <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                      <span className="inline-flex whitespace-nowrap items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
                         Chờ duyệt
                       </span>
                     ) : (
-                      <span className="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">
+                      <span className="inline-flex whitespace-nowrap items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">
                         Đã khóa
                       </span>
                     )}
@@ -1073,13 +1073,13 @@ export function AdminUsersClient(props: {
         </div>
       </section>
 
-      {resetConfirmUser && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+      <AnimatedModal
+        open={Boolean(resetConfirmUser)}
+        onClose={() => setResetConfirmUser(null)}
+        maxWidthClass="max-w-md"
+      >
+        {resetConfirmUser && (
+          <>
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-base font-bold text-slate-900">
                 Xác nhận đặt lại mật khẩu
@@ -1087,7 +1087,7 @@ export function AdminUsersClient(props: {
               <button
                 type="button"
                 onClick={() => setResetConfirmUser(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1107,7 +1107,7 @@ export function AdminUsersClient(props: {
               <button
                 type="button"
                 onClick={() => setResetConfirmUser(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="whitespace-nowrap rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Hủy
               </button>
@@ -1115,31 +1115,32 @@ export function AdminUsersClient(props: {
                 type="button"
                 disabled={busyUserId === resetConfirmUser.id}
                 onClick={() => void handleResetPassword(resetConfirmUser)}
-                className="rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                className="whitespace-nowrap rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
               >
                 Xác nhận sinh mật khẩu tạm
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AnimatedModal>
 
-      {deleteConfirmUser && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-6 shadow-xl">
+      <AnimatedModal
+        open={Boolean(deleteConfirmUser)}
+        onClose={() => setDeleteConfirmUser(null)}
+        maxWidthClass="max-w-md"
+        panelClassName="p-6 border-red-200"
+      >
+        {deleteConfirmUser && (
+          <>
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-base font-bold text-red-700 flex items-center gap-2">
-                <Trash2 className="h-4 w-4" />
+                <Trash2 className="h-4 w-4 shrink-0" />
                 Xác nhận xóa vĩnh viễn tài khoản
               </h3>
               <button
                 type="button"
                 onClick={() => setDeleteConfirmUser(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1158,7 +1159,7 @@ export function AdminUsersClient(props: {
               <button
                 type="button"
                 onClick={() => setDeleteConfirmUser(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="whitespace-nowrap rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Hủy
               </button>
@@ -1166,24 +1167,24 @@ export function AdminUsersClient(props: {
                 type="button"
                 disabled={busyUserId === deleteConfirmUser.id}
                 onClick={() => void handleDeleteUser(deleteConfirmUser)}
-                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                className="whitespace-nowrap rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
               >
                 {busyUserId === deleteConfirmUser.id
                   ? "Đang xóa..."
                   : "Xác nhận xóa vĩnh viễn"}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AnimatedModal>
 
-      {batchRejectModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+      <AnimatedModal
+        open={Boolean(batchRejectModal)}
+        onClose={() => setBatchRejectModal(null)}
+        maxWidthClass="max-w-md"
+      >
+        {batchRejectModal && (
+          <>
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-base font-bold text-slate-900">
                 Từ chối {batchRejectModal.ids.length} yêu cầu chờ duyệt
@@ -1191,7 +1192,7 @@ export function AdminUsersClient(props: {
               <button
                 type="button"
                 onClick={() => setBatchRejectModal(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1212,7 +1213,7 @@ export function AdminUsersClient(props: {
               <button
                 type="button"
                 onClick={() => setBatchRejectModal(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="whitespace-nowrap rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Hủy
               </button>
@@ -1230,14 +1231,14 @@ export function AdminUsersClient(props: {
                   }
                   void handleBatchPending("REJECT", batchRejectModal.ids, reason);
                 }}
-                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                className="whitespace-nowrap rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
               >
                 {batchPendingBusy ? "Đang xử lý..." : "Xác nhận từ chối"}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AnimatedModal>
     </PageFadeIn>
   );
 }

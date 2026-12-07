@@ -3,7 +3,7 @@ import { ArrowLeft, CheckCircle2, Clock3, ExternalLink, Search } from "lucide-re
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { Navbar } from "@/components/Navbar";
-import { PageFadeIn } from "@/components/MotionPrimitives";
+import { PageFadeIn, StaggerRow } from "@/components/MotionPrimitives";
 import {
   getTodayVietnamDateKey,
   shiftVietnamDateKey,
@@ -97,6 +97,7 @@ export default async function TeacherSubmissionsPage({
             id: true,
             status: true,
             score: true,
+            essayGradingStatus: true,
             correctCount: true,
             totalQuestions: true,
             startedAt: true,
@@ -235,30 +236,30 @@ export default async function TeacherSubmissionsPage({
                 <table className="w-full text-left text-sm">
                   <thead>
                     <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                      <th className="py-2.5 pr-3">STT</th>
-                      <th className="py-2.5 pr-3">MSSV</th>
-                      <th className="py-2.5 pr-3">Sinh viên</th>
-                      <th className="py-2.5 pr-3">Bài kiểm tra</th>
-                      <th className="py-2.5 pr-3">Điểm</th>
-                      <th className="py-2.5 pr-3">Đúng</th>
-                      <th className="py-2.5 pr-3">Thời gian</th>
-                      <th className="py-2.5 pr-3">Nộp lúc</th>
-                      <th className="py-2.5 text-right">Bài làm</th>
+                      <th className="py-2.5 pr-3 whitespace-nowrap">STT</th>
+                      <th className="py-2.5 pr-3 whitespace-nowrap">MSSV</th>
+                      <th className="py-2.5 pr-3 whitespace-nowrap">Sinh viên</th>
+                      <th className="py-2.5 pr-3 whitespace-nowrap">Bài kiểm tra</th>
+                      <th className="py-2.5 pr-3 whitespace-nowrap">Điểm</th>
+                      <th className="py-2.5 pr-3 whitespace-nowrap">Đúng</th>
+                      <th className="py-2.5 pr-3 whitespace-nowrap">Thời gian</th>
+                      <th className="py-2.5 pr-3 whitespace-nowrap">Nộp lúc</th>
+                      <th className="py-2.5 text-right whitespace-nowrap">Bài làm</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {attempts.map((a, idx) => (
-                      <tr key={a.id} className="hover:bg-slate-50/80">
-                        <td className="py-2.5 pr-3 text-xs font-semibold text-slate-500">
+                      <StaggerRow key={a.id} index={idx} delayStepMs={22} className="hover:bg-slate-50/80">
+                        <td className="py-2.5 pr-3 text-xs font-semibold text-slate-500 whitespace-nowrap">
                           {idx + 1}
                         </td>
-                        <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-slate-900">
+                        <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
                           {a.student.username}
                         </td>
                         <td className="py-2.5 pr-3 font-medium text-slate-800 whitespace-nowrap">
                           {a.student.fullName}
                         </td>
-                        <td className="py-2.5 pr-3">
+                        <td className="py-2.5 pr-3 min-w-[200px]">
                           <Link
                             href={`/teacher/exams/${a.exam.id}/results`}
                             className="font-medium text-slate-900 hover:text-blue-700 hover:underline"
@@ -272,8 +273,17 @@ export default async function TeacherSubmissionsPage({
                               : "Kiểm tra"}
                           </div>
                         </td>
-                        <td className="py-2.5 pr-3 font-bold text-blue-700">
-                          {a.score !== null ? a.score.toFixed(2) : "—"}
+                        <td className="py-2.5 pr-3 font-bold text-blue-700 whitespace-nowrap">
+                          {a.essayGradingStatus &&
+                          a.essayGradingStatus !== "TEACHER_FINALIZED" ? (
+                            <span className="inline-block whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                              Chờ chốt TL
+                            </span>
+                          ) : a.score !== null ? (
+                            a.score.toFixed(2)
+                          ) : (
+                            "—"
+                          )}
                         </td>
                         <td className="py-2.5 pr-3 text-xs text-slate-700 whitespace-nowrap">
                           {a.correctCount}/{a.totalQuestions}
@@ -299,10 +309,10 @@ export default async function TeacherSubmissionsPage({
                             className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
                           >
                             <span>Chi tiết</span>
-                            <ExternalLink className="h-3 w-3" />
+                            <ExternalLink className="h-3 w-3 shrink-0" />
                           </Link>
                         </td>
-                      </tr>
+                      </StaggerRow>
                     ))}
                   </tbody>
                 </table>

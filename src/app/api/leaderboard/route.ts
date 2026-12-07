@@ -55,7 +55,8 @@ export async function POST(request: Request) {
 
   const period: LeaderboardPeriod = "month";
   const sortBy = parseSortBy(body?.sortBy || "avg");
-  const classId = body?.classId?.trim() || undefined;
+  // Khóa chốt Bằng khen tháng ở phạm vi Toàn trường (tránh ghi đè chéo khi lọc lớp)
+  const classId = undefined;
 
   const data = await getLeaderboardData({ period, sortBy, classId });
   const top3 = data.ranked
@@ -123,6 +124,8 @@ export async function POST(request: Request) {
   const refreshed = await getLeaderboardData({ period, sortBy, classId });
   return NextResponse.json({
     awards: refreshed.awards,
-    message: `Đã chốt Top ${awards.length} Bảng Phong Thần và cấp Bằng khen online tháng ${data.monthKey}!`,
+    message: `Đã chốt Top ${awards.length} Bảng Phong Thần Toàn trường (${
+      sortBy === "diligence" ? "theo Điểm Chăm" : "theo Điểm TB"
+    }) và cấp Bằng khen online tháng ${data.monthKey}!`,
   });
 }

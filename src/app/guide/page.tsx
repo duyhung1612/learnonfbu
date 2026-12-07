@@ -193,13 +193,13 @@ C. the way you classify, structure, and interlink content on your site.
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-100 text-slate-700">
                     <tr>
-                      <th className="px-3 py-2 font-semibold">Câu hỏi *</th>
-                      <th className="px-3 py-2 font-semibold">A *</th>
-                      <th className="px-3 py-2 font-semibold">B *</th>
-                      <th className="px-3 py-2 font-semibold">C</th>
-                      <th className="px-3 py-2 font-semibold">D</th>
-                      <th className="px-3 py-2 font-semibold">Đáp án đúng *</th>
-                      <th className="px-3 py-2 font-semibold">Giải thích</th>
+                      <th className="px-3 py-2 font-semibold whitespace-nowrap">Câu hỏi *</th>
+                      <th className="px-3 py-2 font-semibold whitespace-nowrap">A *</th>
+                      <th className="px-3 py-2 font-semibold whitespace-nowrap">B *</th>
+                      <th className="px-3 py-2 font-semibold whitespace-nowrap">C</th>
+                      <th className="px-3 py-2 font-semibold whitespace-nowrap">D</th>
+                      <th className="px-3 py-2 font-semibold whitespace-nowrap">Đáp án đúng *</th>
+                      <th className="px-3 py-2 font-semibold whitespace-nowrap">Giải thích</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 text-slate-700">

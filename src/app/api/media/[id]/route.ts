@@ -110,7 +110,7 @@ export async function PATCH(
   });
 
   let awardedPoints = 0;
-  const sentenceQualified = hasQuiz || nextSentence.trim().length >= 8;
+  const sentenceQualified = nextSentence.trim().length >= 8;
   if (
     steps.length === 4 &&
     effectiveQuizPassed &&

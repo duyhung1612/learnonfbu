@@ -68,13 +68,13 @@ export function AdminLogsClient({ logs }: { logs: LogRow[] }) {
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
             <tr>
-              <th className="py-2.5 pr-4">Thời gian</th>
-              <th className="py-2.5 pr-4">Tài khoản</th>
-              <th className="py-2.5 pr-4">Họ tên</th>
-              <th className="py-2.5 pr-4">Hành động</th>
-              <th className="py-2.5 pr-4">Bài thi</th>
-              <th className="py-2.5 pr-4">Chi tiết</th>
-              <th className="py-2.5">IP</th>
+              <th className="py-2.5 pr-4 whitespace-nowrap">Thời gian</th>
+              <th className="py-2.5 pr-4 whitespace-nowrap">Tài khoản</th>
+              <th className="py-2.5 pr-4 whitespace-nowrap">Họ tên</th>
+              <th className="py-2.5 pr-4 whitespace-nowrap">Hành động</th>
+              <th className="py-2.5 pr-4 whitespace-nowrap">Bài thi</th>
+              <th className="py-2.5 pr-4 whitespace-nowrap">Chi tiết</th>
+              <th className="py-2.5 whitespace-nowrap">IP</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -90,22 +90,22 @@ export function AdminLogsClient({ logs }: { logs: LogRow[] }) {
                   <td className="py-2.5 pr-4 whitespace-nowrap text-xs text-slate-500">
                     {new Date(l.createdAt).toLocaleString("vi-VN")}
                   </td>
-                  <td className="py-2.5 pr-4 font-mono text-xs font-semibold">
+                  <td className="py-2.5 pr-4 font-mono text-xs font-semibold whitespace-nowrap">
                     {l.username}
                   </td>
-                  <td className="py-2.5 pr-4 text-xs text-slate-700">
+                  <td className="py-2.5 pr-4 text-xs text-slate-700 whitespace-nowrap">
                     {l.fullName || "—"}
                   </td>
-                  <td className="py-2.5 pr-4 text-xs font-semibold text-blue-700">
+                  <td className="py-2.5 pr-4 text-xs font-semibold text-blue-700 whitespace-nowrap">
                     {l.action}
                   </td>
-                  <td className="py-2.5 pr-4 text-xs text-slate-600">
+                  <td className="py-2.5 pr-4 text-xs text-slate-600 max-w-[180px] truncate whitespace-nowrap" title={l.examTitle || undefined}>
                     {l.examTitle || "—"}
                   </td>
-                  <td className="py-2.5 pr-4 text-xs text-slate-600">
+                  <td className="py-2.5 pr-4 text-xs text-slate-600 min-w-[180px]">
                     {l.detail || "—"}
                   </td>
-                  <td className="py-2.5 font-mono text-[11px] text-slate-400">
+                  <td className="py-2.5 font-mono text-[11px] text-slate-400 whitespace-nowrap">
                     {l.ipAddress || "—"}
                   </td>
                 </tr>

@@ -552,7 +552,7 @@ export function TeacherUploadWizard({
     setStep4Confirmed(true);
     setSections((cur) => {
       const synced = syncSectionsWithQuestions(questions, cur);
-      return synced.length > 0 && Math.abs(sumSectionPoints(synced) - 10) > 0.01
+      return synced.length > 0 && Math.abs(sumSectionPoints(synced) - 10) > 0.001
         ? rebalanceSectionsTo10(synced)
         : synced;
     });
@@ -572,8 +572,8 @@ export function TeacherUploadWizard({
     }
 
     const totalPoints = sumSectionPoints(sections);
-    if (Math.abs(totalPoints - 10) > 0.01) {
-      const over = totalPoints > 10.01;
+    if (Math.abs(totalPoints - 10) > 0.001) {
+      const over = totalPoints > 10.001;
       const msg = `Tổng điểm các phần phải bằng đúng 10 điểm (hiện tại: ${totalPoints} điểm). Vui lòng điều chỉnh lại.`;
       setErrorBanner(msg);
       showToast(msg, "warn", over ? "Vượt quá 10 điểm" : "Chưa đủ 10 điểm");
@@ -801,6 +801,7 @@ export function TeacherUploadWizard({
 
   const stepConfigs: Array<{
     num: WizardStep;
+    shortLabel: string;
     label: string;
     accessible: boolean;
     completed: boolean;
@@ -808,6 +809,7 @@ export function TeacherUploadWizard({
   }> = [
     {
       num: 1,
+      shortLabel: "1–2. Upload",
       label: "1–2. Upload & Đọc file",
       accessible: true,
       completed: isStep1Done,
@@ -815,6 +817,7 @@ export function TeacherUploadWizard({
     },
     {
       num: 3,
+      shortLabel: "3. Xem & Audio",
       label: "3. Xem trước & Audio",
       accessible: isStep1Done,
       completed: isStep3Done,
@@ -822,6 +825,7 @@ export function TeacherUploadWizard({
     },
     {
       num: 4,
+      shortLabel: "4–5. Cài đặt",
       label: "4–5. Cài đặt & Giao lớp",
       accessible: isStep3Done,
       completed: isStep4Done,
@@ -829,6 +833,7 @@ export function TeacherUploadWizard({
     },
     {
       num: 6,
+      shortLabel: "6. Chỉnh điểm",
       label: "6. Chỉnh điểm & Xuất bản",
       accessible: isStep4Done,
       completed: isStep6Done,
@@ -880,7 +885,8 @@ export function TeacherUploadWizard({
                   ) : (
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                   )}
-                  <span className="truncate">{s.label}</span>
+                  <span className="truncate sm:hidden">{s.shortLabel}</span>
+                  <span className="hidden truncate sm:inline">{s.label}</span>
                 </button>
               </motion.div>
             );
@@ -1329,16 +1335,16 @@ export function TeacherUploadWizard({
             transition={{ duration: 0.2, ease: "easeOut" }}
             className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 space-y-5"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-bold text-slate-900">
                 Bước 4: Cài đặt bài kiểm tra ({questions.length} câu hỏi hợp lệ)
               </h2>
               <button
                 type="button"
                 onClick={() => goToStep(3)}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900"
+                className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
+                <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
                 Quay lại Xem trước
               </button>
             </div>
@@ -1637,7 +1643,7 @@ export function TeacherUploadWizard({
               sections={sections}
               onChange={(nextSec) => {
                 setSections(nextSec);
-                if (Math.abs(sumSectionPoints(nextSec) - 10) <= 0.01) {
+                if (Math.abs(sumSectionPoints(nextSec) - 10) <= 0.001) {
                   setErrorBanner("");
                 }
               }}
@@ -1734,7 +1740,7 @@ export function TeacherUploadWizard({
                     type="text"
                     readOnly
                     value={shareUrl}
-                    className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-700"
+                    className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-700"
                   />
                   <button
                     type="button"
@@ -1744,10 +1750,10 @@ export function TeacherUploadWizard({
                       showToast("Đã sao chép liên kết bài kiểm tra.", "ok");
                       setTimeout(() => setCopied(false), 2000);
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
+                    className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
                   >
-                    <Copy className="h-3.5 w-3.5" />
-                    {copied ? "Đã chép" : "Sao chép"}
+                    <Copy className="h-3.5 w-3.5 shrink-0" />
+                    <span>{copied ? "Đã chép" : "Sao chép"}</span>
                   </button>
                 </div>
               </div>

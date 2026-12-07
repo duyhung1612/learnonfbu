@@ -147,7 +147,8 @@ export function extractInlineChoices(line: string): ParsedChoice[] | null {
     return null;
   }
 
-  const markerRe = /(?:^|\s)([A-D])\s*[.)]\s+/gi;
+  // Chỉ match nhãn đáp án A./B./C./D. viết HOA để không cắt nhầm "a. m." hay "d. c." trong câu
+  const markerRe = /(?:^|\s)([A-D])\s*[.)]\s+/g;
   const matches: Array<{
     label: ChoiceLabel;
     start: number;

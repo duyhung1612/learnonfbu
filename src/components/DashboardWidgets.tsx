@@ -248,6 +248,15 @@ export function DashboardAnalyticsCharts(props: {
   const router = useRouter();
   const mounted = useIsMounted();
   const prefersReduced = useReducedMotion();
+  const [isNarrow, setIsNarrow] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639px)");
+    const sync = () => setIsNarrow(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   const effectiveTodayKey =
     props.todayKey ||
@@ -621,6 +630,7 @@ export function DashboardAnalyticsCharts(props: {
                   />
                   <YAxis
                     allowDecimals={false}
+                    width={isNarrow ? 28 : 36}
                     tick={{ fontSize: 11, fill: "#64748b" }}
                     tickLine={false}
                     axisLine={false}
@@ -695,7 +705,7 @@ export function DashboardAnalyticsCharts(props: {
                 <BarChart
                   layout="vertical"
                   data={props.latestExams}
-                  margin={{ top: 6, right: 24, left: 8, bottom: 0 }}
+                  margin={{ top: 6, right: 16, left: 4, bottom: 0 }}
                 >
                   <CartesianGrid
                     strokeDasharray="3 3"
@@ -712,7 +722,7 @@ export function DashboardAnalyticsCharts(props: {
                   <YAxis
                     type="category"
                     dataKey="shortTitle"
-                    width={175}
+                    width={isNarrow ? 115 : 165}
                     tick={{ fontSize: 11, fill: "#334155", fontWeight: 500 }}
                     tickLine={false}
                     axisLine={false}

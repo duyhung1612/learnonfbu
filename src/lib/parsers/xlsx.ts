@@ -377,6 +377,16 @@ function parseTableRows(
       }
     });
 
+    if (pairs.length > MAX_QUESTIONS_PER_FILE) {
+      return {
+        success: false,
+        fileType,
+        questions: [],
+        warnings: [],
+        fatalError: `Phần Matching có ${pairs.length} cặp, vượt quá giới hạn tối đa ${MAX_QUESTIONS_PER_FILE}.`,
+      };
+    }
+
     const q = validateParsedQuestion({
       index: (options?.startIndex ?? 0) + 1,
       sourceLabel: options?.sheetName || "Phần Matching",
@@ -393,6 +403,15 @@ function parseTableRows(
   // Trường hợp Sheet chuyên Tự luận
   if (hasEssayCols) {
     const dataRows = rows.slice(1);
+    if (dataRows.length > MAX_QUESTIONS_PER_FILE) {
+      return {
+        success: false,
+        fileType,
+        questions: [],
+        warnings: [],
+        fatalError: `File chứa ${dataRows.length} câu hỏi, vượt quá giới hạn tối đa ${MAX_QUESTIONS_PER_FILE} câu mỗi đề.`,
+      };
+    }
     const questions = dataRows.map((cells, idx) => {
       const rowNum = idx + 2;
       const prefix = options?.sheetName ? `${options.sheetName} - ` : "";
@@ -641,7 +660,7 @@ export async function parseSpreadsheetBuffer(
     for (const sheet of workbook.worksheets) {
       const rows: string[][] = [];
       sheet.eachRow({ includeEmpty: false }, (row) => {
-        const maxCol = Math.max(row.cellCount, 12);
+        const maxCol = Math.max(row.cellCount, 14);
         const rowValues: string[] = [];
         for (let col = 1; col <= maxCol; col++) {
           rowValues.push(getCellString(row.getCell(col).value));

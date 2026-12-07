@@ -79,7 +79,7 @@ export function SectionPointsEditor(props: {
   }
 
   const totalPoints = sumSectionPoints(props.sections);
-  const isTotalValid = Math.abs(totalPoints - 10) <= 0.01;
+  const isTotalValid = Math.abs(totalPoints - 10) <= 0.001;
   const activeSummary = props.sections
     .map((s) => `${SECTION_LABELS[s.type].replace("Phần ", "")}: ${s.points}đ`)
     .join(" · ");
@@ -156,13 +156,13 @@ export function SectionPointsEditor(props: {
               key={sec.type}
               className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs space-y-2.5"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
                   {SECTION_LABELS[sec.type]}
                 </span>
                 <span
                   title="Điểm thật mỗi câu tính theo tỷ lệ chính xác, không làm tròn mất phần lẻ"
-                  className="text-xs font-semibold text-blue-700"
+                  className="whitespace-nowrap text-xs font-semibold text-blue-700"
                 >
                   {qCount} câu ({perQuestionStr}đ/câu)
                 </span>

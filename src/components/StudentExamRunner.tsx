@@ -197,22 +197,108 @@ export function StudentExamRunner({
     null
   );
 
-  const flushQuestionTiming = useCallback((nextQuestionId?: string) => {
-    const now = Date.now();
-    const cur = activeFocusRef.current;
-    if (cur && typeof document !== "undefined" && !document.hidden) {
-      const deltaSec = Math.max(0, Math.round((now - cur.sinceMs) / 1000));
-      if (deltaSec > 0) {
-        spentSecondsMapRef.current[cur.questionId] =
-          (spentSecondsMapRef.current[cur.questionId] || 0) + deltaSec;
+  const readOfflineMap = useCallback((): Record<
+    string,
+    {
+      choiceId?: string;
+      textAnswer?: string;
+      matchingAnswers?: Record<string, string>;
+      timeSpentSeconds?: number;
+    }
+  > => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      const out: Record<
+        string,
+        {
+          choiceId?: string;
+          textAnswer?: string;
+          matchingAnswers?: Record<string, string>;
+          timeSpentSeconds?: number;
+        }
+      > = {};
+      for (const [qId, val] of Object.entries(parsed)) {
+        if (typeof val === "string") {
+          out[qId] = { choiceId: val };
+        } else if (val && typeof val === "object") {
+          out[qId] = val as {
+            choiceId?: string;
+            textAnswer?: string;
+            matchingAnswers?: Record<string, string>;
+            timeSpentSeconds?: number;
+          };
+        }
       }
+      return out;
+    } catch {
+      return {};
     }
-    if (nextQuestionId) {
-      activeFocusRef.current = { questionId: nextQuestionId, sinceMs: now };
-    } else if (cur) {
-      activeFocusRef.current = { questionId: cur.questionId, sinceMs: now };
-    }
-  }, []);
+  }, [storageKey]);
+
+  const saveOfflinePending = useCallback(
+    (
+      questionId: string,
+      patch: {
+        choiceId?: string;
+        textAnswer?: string;
+        matchingAnswers?: Record<string, string>;
+        timeSpentSeconds?: number;
+      }
+    ) => {
+      try {
+        const map = readOfflineMap();
+        map[questionId] = { ...(map[questionId] || {}), ...patch };
+        localStorage.setItem(storageKey, JSON.stringify(map));
+      } catch {
+        // ignore storage quota errors
+      }
+    },
+    [readOfflineMap, storageKey]
+  );
+
+  const clearOfflinePending = useCallback(
+    (questionId: string) => {
+      try {
+        const map = readOfflineMap();
+        if (!(questionId in map)) return;
+        delete map[questionId];
+        if (Object.keys(map).length === 0) {
+          localStorage.removeItem(storageKey);
+        } else {
+          localStorage.setItem(storageKey, JSON.stringify(map));
+        }
+      } catch {
+        // ignore
+      }
+    },
+    [readOfflineMap, storageKey]
+  );
+
+  const flushQuestionTiming = useCallback(
+    (nextQuestionId?: string, forceOnHide = false) => {
+      const now = Date.now();
+      const cur = activeFocusRef.current;
+      if (
+        cur &&
+        typeof document !== "undefined" &&
+        (!document.hidden || forceOnHide)
+      ) {
+        const deltaSec = Math.max(0, Math.round((now - cur.sinceMs) / 1000));
+        if (deltaSec > 0) {
+          spentSecondsMapRef.current[cur.questionId] =
+            (spentSecondsMapRef.current[cur.questionId] || 0) + deltaSec;
+        }
+      }
+      if (nextQuestionId) {
+        activeFocusRef.current = { questionId: nextQuestionId, sinceMs: now };
+      } else if (cur) {
+        activeFocusRef.current = { questionId: cur.questionId, sinceMs: now };
+      }
+    },
+    []
+  );
 
   const persistAnswerPayload = useCallback(
     async (
@@ -226,6 +312,15 @@ export function StudentExamRunner({
       }
       flushQuestionTiming(questionId);
       const timeSpentSeconds = spentSecondsMapRef.current[questionId] ?? 0;
+
+      saveOfflinePending(questionId, {
+        ...(payload as {
+          choiceId?: string;
+          textAnswer?: string;
+          matchingAnswers?: Record<string, string>;
+        }),
+        timeSpentSeconds,
+      });
 
       try {
         const res = await fetch(
@@ -253,6 +348,7 @@ export function StudentExamRunner({
           return null;
         }
 
+        clearOfflinePending(questionId);
         return data;
       } catch {
         setSaveError(
@@ -265,8 +361,84 @@ export function StudentExamRunner({
         }
       }
     },
-    [flushQuestionTiming, initialAttempt.id, router]
+    [
+      clearOfflinePending,
+      flushQuestionTiming,
+      initialAttempt.id,
+      router,
+      saveOfflinePending,
+    ]
   );
+
+  const syncPendingAnswers = useCallback(async () => {
+    try {
+      const pending = readOfflineMap();
+      const entries = Object.entries(pending);
+      if (entries.length === 0) return;
+
+      const remaining = { ...pending };
+      for (const [questionId, payload] of entries) {
+        try {
+          const res = await fetch(
+            `/api/student/attempts/${initialAttempt.id}/answer`,
+            {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                questionId,
+                timeSpentSeconds:
+                  payload.timeSpentSeconds ??
+                  spentSecondsMapRef.current[questionId] ??
+                  0,
+                ...(payload.choiceId ? { choiceId: payload.choiceId } : {}),
+                ...(payload.textAnswer !== undefined
+                  ? { textAnswer: payload.textAnswer }
+                  : {}),
+                ...(payload.matchingAnswers
+                  ? { matchingAnswers: payload.matchingAnswers }
+                  : {}),
+              }),
+            }
+          );
+          if (res.ok) {
+            delete remaining[questionId];
+            setQuestions((prev) =>
+              prev.map((q) =>
+                q.id === questionId
+                  ? {
+                      ...q,
+                      ...(payload.choiceId
+                        ? { selectedChoiceId: payload.choiceId }
+                        : {}),
+                      ...(payload.textAnswer !== undefined
+                        ? { textAnswer: payload.textAnswer }
+                        : {}),
+                      ...(payload.matchingAnswers
+                        ? { matchingAnswers: payload.matchingAnswers }
+                        : {}),
+                    }
+                  : q
+              )
+            );
+          } else if (res.status === 409) {
+            autoSubmittedRef.current = true;
+            localStorage.removeItem(storageKey);
+            return;
+          }
+        } catch {
+          // Giữ lại trong hàng đợi offline cho lần thử tiếp theo
+        }
+      }
+
+      if (Object.keys(remaining).length === 0) {
+        localStorage.removeItem(storageKey);
+      } else {
+        localStorage.setItem(storageKey, JSON.stringify(remaining));
+      }
+    } catch {
+      // ignore
+    }
+  }, [initialAttempt.id, readOfflineMap, storageKey]);
 
   const submitExam = useCallback(
     async (isAuto: boolean) => {
@@ -284,7 +456,8 @@ export function StudentExamRunner({
       setSubmitting(true);
       setSaveError("");
 
-      // Đảm bảo lưu lại các bài Tự luận đang gõ dở trước khi chốt nộp
+      // Đảm bảo đồng bộ hàng đợi offline + bài Tự luận đang gõ dở trước khi chốt nộp
+      await syncPendingAnswers();
       Object.values(essayTimersRef.current).forEach((t) => window.clearTimeout(t));
       essayTimersRef.current = {};
 
@@ -316,6 +489,12 @@ export function StudentExamRunner({
         );
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
+          if (res.status === 409 && (data.expired || data.finished)) {
+            autoSubmittedRef.current = true;
+            router.replace(`/student/attempts/${initialAttempt.id}/result`);
+            return;
+          }
+          autoSubmittedRef.current = false;
           setSaveError(data.error || "Không thể nộp bài. Vui lòng thử lại.");
           setSubmitting(false);
           return;
@@ -327,35 +506,23 @@ export function StudentExamRunner({
         }
         router.replace(`/student/attempts/${initialAttempt.id}/result`);
       } catch {
+        autoSubmittedRef.current = false;
         setSaveError(
           "Mất kết nối khi nộp bài. Hệ thống sẽ thử lại khi có mạng."
         );
         setSubmitting(false);
       }
     },
-    [flushQuestionTiming, initialAttempt.id, questions, router, storageKey, submitting]
+    [
+      flushQuestionTiming,
+      initialAttempt.id,
+      questions,
+      router,
+      storageKey,
+      submitting,
+      syncPendingAnswers,
+    ]
   );
-
-  const syncPendingAnswers = useCallback(async () => {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (!raw) return;
-      const pending = JSON.parse(raw) as Record<string, string>;
-      const entries = Object.entries(pending);
-      if (entries.length === 0) return;
-
-      for (const [questionId, choiceId] of entries) {
-        await fetch(`/api/student/attempts/${initialAttempt.id}/answer`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ questionId, choiceId }),
-        });
-      }
-      localStorage.removeItem(storageKey);
-    } catch {
-      // ignore
-    }
-  }, [initialAttempt.id, storageKey]);
 
   const currentVisibleQId =
     initialAttempt.exam.displayMode === "ONE_BY_ONE"
@@ -415,7 +582,7 @@ export function StudentExamRunner({
 
     const handleVisibility = () => {
       if (document.hidden) {
-        flushQuestionTiming();
+        flushQuestionTiming(undefined, true);
         reportTabLeave("Chuyển sang tab khác / thu nhỏ trình duyệt");
       } else if (activeFocusRef.current) {
         activeFocusRef.current.sinceMs = Date.now();
@@ -442,11 +609,15 @@ export function StudentExamRunner({
   ]);
 
   useEffect(() => {
+    const syncTimer = window.setTimeout(() => {
+      void syncPendingAnswers();
+    }, 0);
     const onOnline = () => {
       void syncPendingAnswers();
     };
     window.addEventListener("online", onOnline);
     return () => {
+      window.clearTimeout(syncTimer);
       window.removeEventListener("online", onOnline);
     };
   }, [syncPendingAnswers]);
@@ -511,28 +682,8 @@ export function StudentExamRunner({
       )
     );
 
-    try {
-      const raw = localStorage.getItem(storageKey);
-      const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
-      map[questionId] = choiceId;
-      localStorage.setItem(storageKey, JSON.stringify(map));
-    } catch {
-      // ignore
-    }
-
     const data = await persistAnswerPayload(questionId, { choiceId });
     if (data) {
-      try {
-        const raw = localStorage.getItem(storageKey);
-        if (raw) {
-          const map = JSON.parse(raw) as Record<string, string>;
-          delete map[questionId];
-          localStorage.setItem(storageKey, JSON.stringify(map));
-        }
-      } catch {
-        // ignore
-      }
-
       if (data.feedback) {
         setQuestions((prev) =>
           prev.map((q) =>
@@ -549,6 +700,7 @@ export function StudentExamRunner({
         q.id === questionId ? { ...q, textAnswer: nextValue } : q
       )
     );
+    saveOfflinePending(questionId, { textAnswer: nextValue });
 
     if (essayTimersRef.current[questionId]) {
       window.clearTimeout(essayTimersRef.current[questionId]);
@@ -636,9 +788,6 @@ export function StudentExamRunner({
   const hasIncompleteMatching = incompleteMatchingDetails.length > 0;
   const isPractice = initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE";
   const isOneByOne = initialAttempt.exam.displayMode === "ONE_BY_ONE";
-  const visibleQuestions = isOneByOne
-    ? [questions[currentIdx]].filter(Boolean)
-    : questions;
 
   const timerUrgent = remainingSeconds <= 60;
   const timerWarning = remainingSeconds > 60 && remainingSeconds <= 180;
@@ -708,7 +857,7 @@ export function StudentExamRunner({
                     onChange={(e) =>
                       void handleMatchingChange(q.id, leftItem.id, e.target.value)
                     }
-                    className={`w-28 shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-bold outline-none focus:border-blue-600 ${
+                    className={`w-24 sm:w-32 shrink-0 rounded-lg border px-2 py-1.5 text-xs font-bold outline-none focus:border-blue-600 ${
                       selectedLetter
                         ? "border-amber-400 bg-amber-50 text-amber-950"
                         : "border-slate-300 bg-white text-slate-700"
@@ -764,7 +913,7 @@ export function StudentExamRunner({
                     <span className="pt-0.5">{optText}</span>
                   </div>
                   {matchedNum && (
-                    <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                    <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
                       Từ #{matchedNum}
                     </span>
                   )}
@@ -800,7 +949,7 @@ export function StudentExamRunner({
         onFocusCapture={() => {
           if (!isOneByOne) flushQuestionTiming(q.id);
         }}
-        className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+        className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -1018,7 +1167,7 @@ export function StudentExamRunner({
     >
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white shadow-sm">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <Image
               src="/images/learn-english-logo.jpg"
               alt="Learn on FBU"
@@ -1027,7 +1176,7 @@ export function StudentExamRunner({
               className="h-9 w-9 shrink-0 rounded-full object-cover shadow-xs ring-1 ring-slate-200"
             />
             <div className="min-w-0">
-              <div className="text-xs font-bold text-blue-700">
+              <div className="text-xs font-bold text-blue-700 whitespace-nowrap">
                 Learn on FBU
               </div>
               <h1 className="truncate text-sm font-bold text-slate-900 sm:text-base">
@@ -1036,12 +1185,12 @@ export function StudentExamRunner({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            <span className="hidden rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 sm:inline-block">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <span className="hidden whitespace-nowrap rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 sm:inline-block">
               {answeredCount}/{questions.length} câu
             </span>
             <div
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-mono text-sm font-bold transition-colors duration-200 ${
+              className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl border px-3 py-2 font-mono text-sm font-bold transition-colors duration-200 ${
                 timerUrgent
                   ? "border-red-400 bg-red-50 text-red-700 fbu-timer-urgent"
                   : timerWarning
@@ -1049,7 +1198,7 @@ export function StudentExamRunner({
                   : "border-slate-200 bg-slate-100 text-slate-900"
               }`}
             >
-              <Clock className="h-4 w-4" />
+              <Clock className="h-4 w-4 shrink-0" />
               <span>{formatDuration(remainingSeconds)}</span>
             </div>
 
@@ -1057,12 +1206,12 @@ export function StudentExamRunner({
               type="button"
               onClick={() => setConfirmOpen(true)}
               disabled={submitting}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
+              className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
             >
               {submitting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin shrink-0" />
               ) : (
-                <Send className="h-4 w-4" />
+                <Send className="h-4 w-4 shrink-0" />
               )}
               <span>{submitting ? "Đang nộp..." : "Nộp bài"}</span>
             </button>
@@ -1071,41 +1220,68 @@ export function StudentExamRunner({
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
-        {!isOnline && (
-          <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-900">
-            <WifiOff className="h-4 w-4 shrink-0 text-amber-700" />
-            <span>
-              Đang mất kết nối mạng. Các đáp án bạn chọn được lưu tạm trên trình
-              duyệt và sẽ tự động gửi lên khi có mạng trở lại.
-            </span>
-          </div>
-        )}
-
-        {antiCheatWarning && (
-          <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-red-300 bg-red-50 p-3.5 text-xs font-semibold text-red-900">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-red-700" />
-              <span>{antiCheatWarning}</span>
-            </div>
-            {tabSwitchCount > 0 && (
-              <span className="shrink-0 rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-bold text-red-800">
-                Chuyển tab: {tabSwitchCount} lần
+        <AnimatePresence initial={false}>
+          {!isOnline && (
+            <motion.div
+              key="offline-banner"
+              initial={prefersReduced ? false : { opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              transition={{ duration: 0.2 }}
+              className="mb-4 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-900"
+            >
+              <WifiOff className="h-4 w-4 shrink-0 text-amber-700" />
+              <span>
+                Đang mất kết nối mạng. Các đáp án bạn chọn được lưu tạm trên trình
+                duyệt và sẽ tự động gửi lên khi có mạng trở lại.
               </span>
-            )}
-          </div>
-        )}
+            </motion.div>
+          )}
 
-        {saveError && (
-          <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
-            <span>{saveError}</span>
-          </div>
-        )}
+          {antiCheatWarning && (
+            <motion.div
+              key="anticheat-banner"
+              initial={prefersReduced ? false : { opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              transition={{ duration: 0.2 }}
+              className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-300 bg-red-50 p-3.5 text-xs font-semibold text-red-900"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-red-700" />
+                <span>{antiCheatWarning}</span>
+              </div>
+              {tabSwitchCount > 0 && (
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-bold text-red-800">
+                  Chuyển tab: {tabSwitchCount} lần
+                </span>
+              )}
+            </motion.div>
+          )}
+
+          {saveError && (
+            <motion.div
+              key="save-error-banner"
+              initial={prefersReduced ? false : { opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              transition={{ duration: 0.2 }}
+              className="mb-4 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
+              <span>{saveError}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
-          <div className="space-y-5">
-            {visibleQuestions.map((q, vIdx) => {
-              const prevQ = vIdx > 0 ? visibleQuestions[vIdx - 1] : null;
+          <div className="min-w-0 space-y-5">
+            {questions.map((q, idx) => {
+              const prevQ = isOneByOne
+                ? null
+                : idx > 0
+                ? questions[idx - 1]
+                : null;
               const isNewSection =
                 !prevQ || prevQ.questionType !== q.questionType;
               const secInfo = sectionMetaMap.get(q.questionType);
@@ -1114,9 +1290,24 @@ export function StudentExamRunner({
                 (!prevQ ||
                   prevQ.questionType !== "ESSAY" ||
                   prevQ.essaySubtype !== q.essaySubtype);
+              const isHiddenCard = isOneByOne && idx !== currentIdx;
 
               return (
-                <div key={`wrap-${q.id}`} className="space-y-3">
+                <motion.div
+                  key={`wrap-${q.id}`}
+                  aria-hidden={isHiddenCard || undefined}
+                  initial={false}
+                  animate={
+                    prefersReduced || !isOneByOne
+                      ? undefined
+                      : {
+                          opacity: isHiddenCard ? 0 : 1,
+                          y: isHiddenCard ? 8 : 0,
+                        }
+                  }
+                  transition={{ duration: 0.18, ease: "easeOut" }}
+                  className={isHiddenCard ? "hidden" : "space-y-3"}
+                >
                   {isNewSection && (
                     <div
                       className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-3 ${
@@ -1141,20 +1332,20 @@ export function StudentExamRunner({
                   )}
 
                   {renderQuestionCard(q)}
-                </div>
+                </motion.div>
               );
             })}
 
             {isOneByOne && (
-              <div className="flex items-center justify-between pt-2">
+              <div className="flex items-center justify-between gap-2 pt-2">
                 <button
                   type="button"
                   disabled={currentIdx === 0}
                   onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                  className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
                 >
-                  <ChevronLeft className="h-4 w-4" />
-                  Câu trước
+                  <ChevronLeft className="h-4 w-4 shrink-0" />
+                  <span>Câu trước</span>
                 </button>
                 <button
                   type="button"
@@ -1162,17 +1353,17 @@ export function StudentExamRunner({
                   onClick={() =>
                     setCurrentIdx((i) => Math.min(questions.length - 1, i + 1))
                   }
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-40"
+                  className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-40"
                 >
-                  Câu tiếp theo
-                  <ChevronRight className="h-4 w-4" />
+                  <span>Câu tiếp theo</span>
+                  <ChevronRight className="h-4 w-4 shrink-0" />
                 </button>
               </div>
             )}
           </div>
 
           <aside className="space-y-4">
-            <div className="sticky top-20 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="lg:sticky lg:top-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="text-sm font-bold text-slate-900">
                 Tiến độ làm bài
               </div>
@@ -1278,7 +1469,7 @@ export function StudentExamRunner({
               animate={{ opacity: 1, scale: 1 }}
               exit={prefersReduced ? undefined : { opacity: 0, scale: 0.95 }}
               transition={{ duration: 0.18, ease: "easeOut" }}
-              className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+              className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
             >
               <h2 className="text-lg font-bold text-slate-900">
                 {hasIncompleteMatching

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { UX_EASE } from "./MotionPrimitives";
 import {
   Headphones,
   Loader2,
@@ -156,7 +157,15 @@ export function QuestionListEditor(props: {
     props.onChange(
       props.questions
         .filter((_, i) => i !== idx)
-        .map((q, newIdx) => revalidateAt(newIdx, q))
+        .map((q, newIdx) => {
+          const prevLabel = q.sourceLabel || "";
+          return revalidateAt(newIdx, {
+            ...q,
+            sourceLabel: /^Câu\s+\d+/.test(prevLabel)
+              ? prevLabel.replace(/^Câu\s+\d+/, `Câu ${newIdx + 1}`)
+              : prevLabel,
+          });
+        })
     );
   }
 
@@ -377,31 +386,31 @@ export function QuestionListEditor(props: {
                 ease: "easeOut",
               }}
               id={`preview-q-${qIdx + 1}`}
-              className={`rounded-2xl border bg-white p-5 shadow-sm transition-shadow ${
+              className={`scroll-mt-24 rounded-2xl border bg-white p-5 shadow-sm transition-shadow ${
                 hasErr ? "border-red-300 ring-2 ring-red-100" : "border-slate-200"
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white">
                     Câu {qIdx + 1}
                   </span>
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${typeBadge.cls}`}
+                    className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${typeBadge.cls}`}
                   >
                     {typeBadge.label}
                   </span>
                   {q.sourceLabel && (
-                    <span className="text-xs text-slate-500">
+                    <span className="whitespace-nowrap text-xs text-slate-500">
                       ({q.sourceLabel})
                     </span>
                   )}
                   {hasErr ? (
-                    <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">
+                    <span className="whitespace-nowrap rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">
                       Lỗi cần sửa
                     </span>
                   ) : (
-                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                    <span className="whitespace-nowrap rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
                       Hợp lệ
                     </span>
                   )}
@@ -876,8 +885,16 @@ export function QuestionListEditor(props: {
         })}
       </AnimatePresence>
 
-      {!props.disabled && draftNewQ && (
-        <div className="rounded-2xl border-2 border-indigo-200 bg-indigo-50/30 p-5 space-y-4 shadow-sm">
+      <AnimatePresence initial={false}>
+        {!props.disabled && draftNewQ && (
+          <motion.div
+            key="builder-drawer"
+            initial={prefersReduced ? false : { opacity: 0, y: -10, scale: 0.99 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
+            transition={{ duration: 0.2, ease: UX_EASE }}
+            className="rounded-2xl border-2 border-indigo-200 bg-indigo-50/30 p-5 space-y-4 shadow-sm"
+          >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="rounded-lg bg-indigo-700 px-2.5 py-1 text-xs font-bold text-white">
@@ -1116,8 +1133,9 @@ export function QuestionListEditor(props: {
               Lưu thêm câu vào đề
             </button>
           </div>
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {!props.disabled && !draftNewQ && (
         <div className="flex flex-wrap gap-2">

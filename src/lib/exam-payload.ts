@@ -171,7 +171,7 @@ export function resolveValidatedSections(params: {
   });
 
   const sum = sumSectionPoints(ordered);
-  if (Math.abs(sum - 10) > 0.01) {
+  if (Math.abs(sum - 10) > 0.001) {
     return {
       ok: false,
       error: `Tổng điểm các phần phải bằng đúng 10 điểm (hiện tại: ${sum} điểm).`,

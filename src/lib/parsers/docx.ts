@@ -29,21 +29,49 @@ function stripHtmlTags(html: string): string {
  * Chuyển HTML từ mammoth thành các dòng văn bản, đồng thời bảo toàn danh sách
  * đánh số tự động của Word (<ol><li>...</li></ol>) cho các lựa chọn A/B/C/D.
  */
+function splitTopLevelBlocks(
+  html: string
+): Array<{ tag: string; attrs: string; inner: string }> {
+  const out: Array<{ tag: string; attrs: string; inner: string }> = [];
+  const tokenRe = /<(\/?)(p|h[1-6]|ol|ul|tr)\b([^>]*)>/gi;
+  const stack: Array<{ tag: string; attrs: string; innerStart: number }> = [];
+  let m: RegExpExecArray | null;
+
+  while ((m = tokenRe.exec(html)) !== null) {
+    const isClose = m[1] === "/";
+    const tag = m[2].toLowerCase();
+    const attrs = m[3] || "";
+    if (!isClose) {
+      stack.push({ tag, attrs, innerStart: m.index + m[0].length });
+    } else {
+      for (let i = stack.length - 1; i >= 0; i--) {
+        if (stack[i].tag === tag) {
+          const entry = stack.splice(i, 1)[0];
+          if (i === 0) {
+            out.push({
+              tag: entry.tag,
+              attrs: entry.attrs,
+              inner: html.slice(entry.innerStart, m.index),
+            });
+          }
+          break;
+        }
+      }
+    }
+  }
+  return out;
+}
+
 function htmlToStructuredLines(html: string): string[] {
   const lines: string[] = [];
-  // Tách theo các thẻ block chính (<p>, <h1>..<h6>, <ol>, <ul>, <tr>)
-  const blockRe =
-    /<(p|h[1-6]|ol|ul|tr)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
+  const blocks = splitTopLevelBlocks(html);
 
   let lastWasQuestionStem = false;
   let inMatchingSection = false;
   let matchingOlIndex = 0;
-  let match: RegExpExecArray | null;
 
-  while ((match = blockRe.exec(html)) !== null) {
-    const tag = match[1].toLowerCase();
-    const attrs = match[2] || "";
-    const inner = match[3];
+  for (const blk of blocks) {
+    const { tag, attrs, inner } = blk;
 
     if (tag === "ol" || tag === "ul") {
       const liItems: string[] = [];
@@ -94,6 +122,11 @@ function htmlToStructuredLines(html: string): string[] {
             const clean = sub.trim();
             if (clean) {
               lines.push(clean);
+              const secDir = detectSectionDirective(clean);
+              if (secDir?.questionType) {
+                inMatchingSection = secDir.questionType === "MATCHING";
+                matchingOlIndex = 0;
+              }
               lastWasQuestionStem = /^(?:câu|question)\s*\d+/i.test(clean);
             }
           }

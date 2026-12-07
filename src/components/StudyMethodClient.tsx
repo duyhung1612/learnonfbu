@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { BookOpen, Edit3, Heart, Loader2, Save } from "lucide-react";
+import { PageFadeIn, StaggerCard } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 
 const NINE_HABITS = [
@@ -83,7 +84,7 @@ export function StudyMethodClient(props: {
   }
 
   return (
-    <div className="space-y-6">
+    <PageFadeIn className="space-y-6">
       <section className="rounded-2xl border border-rose-200 bg-gradient-to-br from-rose-50 via-white to-amber-50 p-6 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-2 text-base font-extrabold text-rose-900">
@@ -141,10 +142,12 @@ export function StudyMethodClient(props: {
       </section>
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {NINE_HABITS.map((h) => (
-          <div
+        {NINE_HABITS.map((h, idx) => (
+          <StaggerCard
             key={h.num}
-            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-2"
+            index={idx}
+            delayStepMs={40}
+            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-2 transition-shadow hover:shadow-sm"
           >
             <div className="flex items-center gap-2">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-700 text-xs font-extrabold text-white">
@@ -154,9 +157,9 @@ export function StudyMethodClient(props: {
             </div>
             <h2 className="text-sm font-bold text-slate-900">{h.title}</h2>
             <p className="text-xs leading-relaxed text-slate-600">{h.desc}</p>
-          </div>
+          </StaggerCard>
         ))}
       </section>
-    </div>
+    </PageFadeIn>
   );
 }

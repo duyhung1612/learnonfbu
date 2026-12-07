@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Headphones, Loader2, Lock, Pause, Play, Volume2 } from "lucide-react";
 
 const MAX_LISTENS = 2;
@@ -23,6 +24,7 @@ export function AudioListeningPlayer(props: {
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const playbackStartedRef = useRef(false);
+  const prefersReduced = useReducedMotion();
   const [isPlaying, setIsPlaying] = useState(false);
   const [inActiveListen, setInActiveListen] = useState(false);
   const [streamReady, setStreamReady] = useState(false);
@@ -175,15 +177,35 @@ export function AudioListeningPlayer(props: {
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-bold text-indigo-950">
+        <div className="flex min-w-0 flex-1 items-center gap-2 text-xs font-bold text-indigo-950">
           <Headphones className="h-4 w-4 text-indigo-700 shrink-0" />
-          <span className="truncate max-w-[260px] sm:max-w-sm">
+          <span className="truncate">
             {props.audioFileName || "Bài nghe Tiếng Anh"}
           </span>
+          {isPlaying && !prefersReduced && (
+            <span
+              aria-hidden="true"
+              className="inline-flex h-3.5 items-end gap-0.5 shrink-0"
+            >
+              {[0, 1, 2, 3].map((bar) => (
+                <motion.span
+                  key={bar}
+                  animate={{ height: ["4px", "14px", "6px", "12px", "4px"] }}
+                  transition={{
+                    duration: 0.8 + bar * 0.12,
+                    repeat: Infinity,
+                    ease: "easeInOut",
+                    delay: bar * 0.1,
+                  }}
+                  className="w-0.5 rounded-full bg-indigo-600"
+                />
+              ))}
+            </span>
+          )}
         </div>
 
         <span
-          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+          className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
             exhausted
               ? "bg-red-100 text-red-800"
               : inActiveListen && remaining === 0
@@ -195,12 +217,12 @@ export function AudioListeningPlayer(props: {
         >
           {exhausted ? (
             <>
-              <Lock className="h-3 w-3" />
+          <Lock className="h-3 w-3 shrink-0" />
               Đã hết lượt nghe
             </>
           ) : inActiveListen && remaining === 0 ? (
             <>
-              <Volume2 className="h-3 w-3" />
+              <Volume2 className="h-3 w-3 shrink-0" />
               Đang phát lượt cuối (2/2)
             </>
           ) : (
@@ -214,7 +236,7 @@ export function AudioListeningPlayer(props: {
           type="button"
           disabled={requesting || exhausted}
           onClick={() => void handleTogglePlay()}
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white shadow-xs transition active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-55 ${
+          className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white shadow-xs transition active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-55 ${
             exhausted
               ? "bg-slate-400"
               : isPlaying
@@ -222,15 +244,53 @@ export function AudioListeningPlayer(props: {
               : "bg-indigo-700 hover:bg-indigo-800"
           }`}
         >
-          {requesting ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : exhausted ? (
-            <Lock className="h-3.5 w-3.5" />
-          ) : isPlaying ? (
-            <Pause className="h-3.5 w-3.5" />
-          ) : (
-            <Play className="h-3.5 w-3.5" />
-          )}
+          <AnimatePresence mode="wait" initial={false}>
+            {requesting ? (
+              <motion.span
+                key="loading"
+                initial={prefersReduced ? false : { opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.8 }}
+                transition={{ duration: 0.12 }}
+                className="inline-flex"
+              >
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              </motion.span>
+            ) : exhausted ? (
+              <motion.span
+                key="lock"
+                initial={prefersReduced ? false : { opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.8 }}
+                transition={{ duration: 0.12 }}
+                className="inline-flex"
+              >
+                <Lock className="h-3.5 w-3.5" />
+              </motion.span>
+            ) : isPlaying ? (
+              <motion.span
+                key="pause"
+                initial={prefersReduced ? false : { opacity: 0, scale: 0.75 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.75 }}
+                transition={{ duration: 0.12 }}
+                className="inline-flex"
+              >
+                <Pause className="h-3.5 w-3.5" />
+              </motion.span>
+            ) : (
+              <motion.span
+                key="play"
+                initial={prefersReduced ? false : { opacity: 0, scale: 0.75 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.75 }}
+                transition={{ duration: 0.12 }}
+                className="inline-flex"
+              >
+                <Play className="h-3.5 w-3.5" />
+              </motion.span>
+            )}
+          </AnimatePresence>
           <span>
             {exhausted
               ? "Đã hết lượt nghe"

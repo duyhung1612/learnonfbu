@@ -9,35 +9,36 @@ const forgotPasswordSchema = z.object({
   note: z.string().trim().max(240).optional(),
 });
 
-// Giới hạn theo IP bền vững qua AccessLog (dùng được trên mọi serverless instance)
+// Giới hạn theo (username + IP) và trần IP tổng rộng hơn để tránh khóa nhầm Wi-Fi trường
 const WINDOW_MS = 10 * 60 * 1000;
-const MAX_ATTEMPTS = 8;
+const MAX_ATTEMPTS_PER_USER_IP = 5;
+const MAX_ATTEMPTS_PER_IP = 30;
 
-async function isRateLimitedByDb(ip: string): Promise<boolean> {
+async function isRateLimitedByDb(ip: string, username: string): Promise<boolean> {
   if (!ip || ip === "unknown") return false;
   const since = new Date(Date.now() - WINDOW_MS);
-  const recentCount = await prisma.accessLog.count({
-    where: {
-      action: "PASSWORD_RESET_REQUEST",
-      ipAddress: ip,
-      createdAt: { gte: since },
-    },
-  });
-  return recentCount >= MAX_ATTEMPTS;
+  const [perUserIpCount, perIpCount] = await Promise.all([
+    prisma.accessLog.count({
+      where: {
+        action: "PASSWORD_RESET_REQUEST",
+        ipAddress: ip,
+        username,
+        createdAt: { gte: since },
+      },
+    }),
+    prisma.accessLog.count({
+      where: {
+        action: "PASSWORD_RESET_REQUEST",
+        ipAddress: ip,
+        createdAt: { gte: since },
+      },
+    }),
+  ]);
+  return perUserIpCount >= MAX_ATTEMPTS_PER_USER_IP || perIpCount >= MAX_ATTEMPTS_PER_IP;
 }
 
 export async function POST(request: Request) {
   const ip = extractClientIp(request) || "unknown";
-  if (await isRateLimitedByDb(ip)) {
-    return NextResponse.json(
-      {
-        error:
-          "Bạn đã gửi quá nhiều yêu cầu trong thời gian ngắn. Vui lòng thử lại sau ít phút.",
-      },
-      { status: 429 }
-    );
-  }
-
   const body = await request.json().catch(() => null);
   const parsed = forgotPasswordSchema.safeParse(body);
   if (!parsed.success) {
@@ -52,6 +53,15 @@ export async function POST(request: Request) {
   }
 
   const normalized = normalizeUsername(parsed.data.username);
+  if (await isRateLimitedByDb(ip, normalized)) {
+    return NextResponse.json(
+      {
+        error:
+          "Bạn đã gửi quá nhiều yêu cầu trong thời gian ngắn. Vui lòng thử lại sau ít phút.",
+      },
+      { status: 429 }
+    );
+  }
   const note = parsed.data.note?.trim();
 
   const user = await prisma.user.findUnique({

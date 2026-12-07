@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
-import { awardDiligencePoints } from "@/lib/gamification";
+import {
+  awardDiligencePoints,
+  buildVisibleReviewCardWhere,
+} from "@/lib/gamification";
 import { getTodayVietnamDateKey } from "@/lib/dashboard-analytics";
 
 const reviewSubmitSchema = z.object({
@@ -20,10 +23,13 @@ export async function GET(request: Request) {
   const includeAll = searchParams.get("all") === "true";
   const now = new Date();
 
+  const visibleWhere = buildVisibleReviewCardWhere(guard.user.id, now);
+  const dueWhere = { ...visibleWhere, nextReviewAt: { lte: now } };
+
   const [cards, dueCount] = await Promise.all([
     prisma.reviewCard.findMany({
       where: {
-        userId: guard.user.id,
+        ...visibleWhere,
         ...(language ? { language } : {}),
         ...(includeAll ? {} : { nextReviewAt: { lte: now } }),
       },
@@ -37,7 +43,7 @@ export async function GET(request: Request) {
       },
     }),
     prisma.reviewCard.count({
-      where: { userId: guard.user.id, nextReviewAt: { lte: now } },
+      where: dueWhere,
     }),
   ]);
 
@@ -60,6 +66,9 @@ export async function POST(request: Request) {
   const card = await prisma.reviewCard.findUnique({
     where: { id: parsed.data.cardId },
     include: {
+      exam: {
+        select: { status: true, revealMode: true, closeAt: true },
+      },
       question: {
         include: { choices: true },
       },
@@ -73,6 +82,17 @@ export async function POST(request: Request) {
   }
 
   const now = new Date();
+  if (
+    card.exam.status === "DRAFT" ||
+    (card.exam.revealMode === "EXAM_AFTER_CLOSE" &&
+      card.exam.closeAt &&
+      card.exam.closeAt > now)
+  ) {
+    return NextResponse.json(
+      { error: "Bài kiểm tra này chưa mở đáp án nên thẻ ôn tạm khóa." },
+      { status: 403 }
+    );
+  }
   const isDue = card.nextReviewAt.getTime() <= now.getTime() + 60_000;
 
   let effectiveRemembered = parsed.data.remembered;

@@ -64,14 +64,14 @@ export function ChristmasThemeLayer() {
       {/* Dải màu Noel nhẹ trên cùng — pointer-events-none */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 z-50 h-1 bg-gradient-to-r from-red-600 via-emerald-600 to-amber-400 opacity-85"
+        className="pointer-events-none fixed inset-x-0 top-0 z-20 h-1 bg-gradient-to-r from-red-600 via-emerald-600 to-amber-400 opacity-85"
       />
 
       {/* Tuyết rơi nhẹ không cản thao tác click */}
       {!prefersReduced && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-40 overflow-hidden select-none"
+          className="pointer-events-none fixed inset-0 z-[5] overflow-hidden select-none"
         >
           {SNOWFLAKES.map((f) => (
             <span

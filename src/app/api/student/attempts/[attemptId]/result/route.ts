@@ -138,8 +138,14 @@ export async function GET(
         return {
           id: q.id,
           displayNumber: idx + 1,
+          questionType: q.questionType,
           content: q.content,
           selectedChoiceId: ans?.selectedChoiceId ?? null,
+          textAnswer: ans?.textAnswer ?? null,
+          matchingAnswers: ans?.matchingAnswers ?? null,
+          essaySubtype: q.essaySubtype,
+          essaySampleAnswer: canReveal ? q.essaySampleAnswer : null,
+          matchingPairs: canReveal ? q.matchingPairs : null,
           isCorrect: canReveal ? Boolean(ans?.isCorrect) : null,
           correctChoiceId: canReveal
             ? orderedChoices.find((c) => c.isCorrect)?.id ?? null

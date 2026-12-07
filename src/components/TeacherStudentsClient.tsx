@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { ClassCheckboxGroup } from "./ClassCheckboxGroup";
 import { InlineStudentOrderCell } from "./InlineStudentOrderCell";
-import { PageFadeIn, StaggerRow } from "./MotionPrimitives";
+import { AnimatedModal, PageFadeIn, StaggerRow } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 import { withDisplayOrders } from "@/lib/student-order";
 
@@ -793,7 +793,7 @@ export function TeacherStudentsClient(props: {
                             </td>
                             <td className="py-2.5 pr-3 text-xs font-semibold whitespace-nowrap">
                               <span
-                                className={`inline-flex items-center rounded-full px-2.5 py-0.5 ${statusInfo.badgeClass}`}
+                                className={`inline-flex whitespace-nowrap items-center rounded-full px-2.5 py-0.5 ${statusInfo.badgeClass}`}
                               >
                                 {statusInfo.label}
                               </span>
@@ -990,7 +990,7 @@ export function TeacherStudentsClient(props: {
                             </td>
                             <td className="py-2.5 pr-3 text-xs whitespace-nowrap">
                               <span
-                                className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-semibold ${statusInfo.badgeClass}`}
+                                className={`inline-flex whitespace-nowrap items-center rounded-full px-2.5 py-0.5 font-semibold ${statusInfo.badgeClass}`}
                               >
                                 {statusInfo.label}
                               </span>
@@ -1009,9 +1009,9 @@ export function TeacherStudentsClient(props: {
                                         targetClassId: "",
                                       })
                                     }
-                                    className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+                                    className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
                                   >
-                                    <ArrowRightLeft className="h-3.5 w-3.5" />
+                                    <ArrowRightLeft className="h-3.5 w-3.5 shrink-0" />
                                     <span>Xếp vào lớp</span>
                                   </button>
                                 )}
@@ -1028,13 +1028,13 @@ export function TeacherStudentsClient(props: {
           );
         })()}
 
-      {rejectModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+      <AnimatedModal
+        open={Boolean(rejectModal)}
+        onClose={() => setRejectModal(null)}
+        maxWidthClass="max-w-md"
+      >
+        {rejectModal && (
+          <>
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-base font-bold text-slate-900">
                 {rejectModal.title}
@@ -1042,7 +1042,7 @@ export function TeacherStudentsClient(props: {
               <button
                 type="button"
                 onClick={() => setRejectModal(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1063,7 +1063,7 @@ export function TeacherStudentsClient(props: {
               <button
                 type="button"
                 onClick={() => setRejectModal(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="whitespace-nowrap rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Hủy
               </button>
@@ -1071,22 +1071,22 @@ export function TeacherStudentsClient(props: {
                 type="button"
                 disabled={batchBusy}
                 onClick={() => void submitRejectModal()}
-                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                className="whitespace-nowrap rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
               >
                 {batchBusy ? "Đang xử lý..." : "Xác nhận từ chối"}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AnimatedModal>
 
-      {transferModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+      <AnimatedModal
+        open={Boolean(transferModal)}
+        onClose={() => setTransferModal(null)}
+        maxWidthClass="max-w-md"
+      >
+        {transferModal && (
+          <>
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-base font-bold text-slate-900">
                 Chuyển lớp cho sinh viên
@@ -1094,7 +1094,7 @@ export function TeacherStudentsClient(props: {
               <button
                 type="button"
                 onClick={() => setTransferModal(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1132,7 +1132,7 @@ export function TeacherStudentsClient(props: {
               <button
                 type="button"
                 onClick={() => setTransferModal(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="whitespace-nowrap rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Hủy
               </button>
@@ -1140,14 +1140,14 @@ export function TeacherStudentsClient(props: {
                 type="button"
                 disabled={batchBusy || !transferModal.targetClassId}
                 onClick={() => void submitTransferModal()}
-                className="rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                className="whitespace-nowrap rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
               >
                 {batchBusy ? "Đang chuyển..." : "Xác nhận chuyển lớp"}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AnimatedModal>
     </PageFadeIn>
   );
 }

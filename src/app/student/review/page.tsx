@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildVisibleReviewCardWhere } from "@/lib/gamification";
 import { Navbar } from "@/components/Navbar";
 import {
   ReviewCardItem,
@@ -12,9 +13,12 @@ export default async function StudentReviewPage() {
   const user = await requireRole(["STUDENT"]);
   const now = new Date();
 
-  const [dueCards, totalCount] = await Promise.all([
+  const visibleWhere = buildVisibleReviewCardWhere(user.id, now);
+  const dueWhere = { ...visibleWhere, nextReviewAt: { lte: now } };
+
+  const [dueCards, dueCount, totalCount] = await Promise.all([
     prisma.reviewCard.findMany({
-      where: { userId: user.id, nextReviewAt: { lte: now } },
+      where: dueWhere,
       orderBy: { nextReviewAt: "asc" },
       take: 40,
       include: {
@@ -24,7 +28,8 @@ export default async function StudentReviewPage() {
         },
       },
     }),
-    prisma.reviewCard.count({ where: { userId: user.id } }),
+    prisma.reviewCard.count({ where: dueWhere }),
+    prisma.reviewCard.count({ where: visibleWhere }),
   ]);
 
   const initialCards: ReviewCardItem[] = dueCards.map((c) => ({
@@ -71,6 +76,7 @@ export default async function StudentReviewPage() {
 
         <StudentReviewClient
           initialCards={initialCards}
+          initialDueCount={dueCount}
           totalCardsCount={totalCount}
         />
       </main>

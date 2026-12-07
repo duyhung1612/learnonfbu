@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Check,
   CheckCircle2,
@@ -14,6 +15,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
+import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 
 export interface MediaResourceItem {
@@ -65,6 +67,7 @@ export function MediaLibraryClient(props: {
   isStaff: boolean;
 }) {
   const { showToast } = useToast();
+  const prefersReduced = useReducedMotion();
   const [items, setItems] = useState(props.initialItems);
   const [kindFilter, setKindFilter] = useState("");
   const [levelFilter, setLevelFilter] = useState("");
@@ -265,11 +268,17 @@ export function MediaLibraryClient(props: {
           </button>
         </div>
 
-        {showForm && (
-          <form
-            onSubmit={handleAddLink}
-            className="mt-3 rounded-xl border border-indigo-200 bg-white p-4 space-y-3"
-          >
+        <AnimatePresence initial={false}>
+          {showForm && (
+            <motion.form
+              key="media-add-form"
+              initial={prefersReduced ? false : { opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
+              transition={{ duration: 0.2, ease: UX_EASE }}
+              onSubmit={handleAddLink}
+              className="mt-3 rounded-xl border border-indigo-200 bg-white p-4 space-y-3"
+            >
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
@@ -379,8 +388,9 @@ export function MediaLibraryClient(props: {
                 <span>{props.isStaff ? "Đăng ngay" : "Gửi chờ duyệt"}</span>
               </button>
             </div>
-          </form>
+          </motion.form>
         )}
+        </AnimatePresence>
       </div>
 
       {/* Hàng đợi duyệt cho giáo viên */}
@@ -395,38 +405,38 @@ export function MediaLibraryClient(props: {
                 key={p.id}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-white p-3 text-xs"
               >
-                <div>
+                <div className="min-w-0 flex-1">
                   <div className="font-bold text-slate-900">{p.title}</div>
-                  <div className="text-slate-500">
+                  <div className="text-slate-500 break-words">
                     {p.creator.fullName} ({p.creator.username}) ·{" "}
                     <a
                       href={p.externalUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-blue-700 underline"
+                      className="break-all text-blue-700 underline"
                     >
                       {p.externalUrl}
                     </a>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2">
                   <button
                     type="button"
                     disabled={busyId === p.id}
                     onClick={() => void handleModerate(p.id, "APPROVED")}
-                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700"
+                    className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700"
                   >
-                    <Check className="h-3.5 w-3.5" />
-                    Duyệt
+                    <Check className="h-3.5 w-3.5 shrink-0" />
+                    <span>Duyệt</span>
                   </button>
                   <button
                     type="button"
                     disabled={busyId === p.id}
                     onClick={() => void handleModerate(p.id, "REJECTED")}
-                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 font-bold text-red-700 hover:bg-red-50"
+                    className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 font-bold text-red-700 hover:bg-red-50"
                   >
-                    <XCircle className="h-3.5 w-3.5" />
-                    Từ chối
+                    <XCircle className="h-3.5 w-3.5 shrink-0" />
+                    <span>Từ chối</span>
                   </button>
                 </div>
               </div>
@@ -551,7 +561,7 @@ export function MediaLibraryClient(props: {
                   href={item.externalUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-800"
+                  className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-xl bg-blue-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-800"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span>Mở đường dẫn học ngay</span>
@@ -574,12 +584,18 @@ export function MediaLibraryClient(props: {
                     return (
                       <label
                         key={st.num}
-                        className="flex items-start gap-2 text-xs text-slate-800 cursor-pointer"
+                        className={`flex items-start gap-2 text-xs text-slate-800 ${
+                          busyId === item.id
+                            ? "opacity-60 cursor-wait"
+                            : "cursor-pointer"
+                        }`}
                       >
                         <input
                           type="checkbox"
                           checked={checked}
+                          disabled={busyId === item.id}
                           onChange={(e) => {
+                            if (busyId === item.id) return;
                             const nextSteps = e.target.checked
                               ? Array.from(new Set([...item.myCompletedSteps, st.num]))
                               : item.myCompletedSteps.filter((n) => n !== st.num);
@@ -589,7 +605,7 @@ export function MediaLibraryClient(props: {
                               item.myOwnSentence
                             );
                           }}
-                          className="mt-0.5 h-3.5 w-3.5 accent-emerald-600"
+                          className="mt-0.5 h-3.5 w-3.5 accent-emerald-600 disabled:cursor-not-allowed"
                         />
                         <span>{st.label}</span>
                       </label>
@@ -608,23 +624,32 @@ export function MediaLibraryClient(props: {
                           )
                         );
                       }}
-                      placeholder="Bước 4: Tự đặt 1 câu tiếng Anh của riêng bạn..."
-                      className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-emerald-600"
+                      placeholder="Bước 4: Tự đặt 1 câu tiếng Anh (>= 8 ký tự)..."
+                      className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-emerald-600"
                     />
                     <button
                       type="button"
                       disabled={busyId === item.id}
                       onClick={() => {
-                        const nextSteps = item.myOwnSentence.trim()
-                          ? Array.from(new Set([...item.myCompletedSteps, 4]))
-                          : item.myCompletedSteps;
+                        const trimmed = item.myOwnSentence.trim();
+                        if (trimmed.length > 0 && trimmed.length < 8) {
+                          showToast(
+                            "Bước 4 cần viết một câu tiếng Anh hoàn chỉnh (tối thiểu 8 ký tự).",
+                            "warn"
+                          );
+                          return;
+                        }
+                        const nextSteps =
+                          trimmed.length >= 8
+                            ? Array.from(new Set([...item.myCompletedSteps, 4]))
+                            : item.myCompletedSteps.filter((n) => n !== 4);
                         void handleSavePractice(
                           item,
                           nextSteps,
                           item.myOwnSentence
                         );
                       }}
-                      className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+                      className="shrink-0 whitespace-nowrap rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
                     >
                       Lưu câu
                     </button>
@@ -639,10 +664,15 @@ export function MediaLibraryClient(props: {
                             Mini Quiz kiểm tra hiểu bài (+5 Điểm Chăm):
                           </span>
                           {item.myQuizPassed && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
-                              <CheckCircle2 className="h-3 w-3" />
+                            <motion.span
+                              initial={prefersReduced ? false : { scale: 0.75, opacity: 0 }}
+                              animate={{ scale: 1, opacity: 1 }}
+                              transition={{ duration: 0.22, ease: UX_SPRING }}
+                              className="inline-flex whitespace-nowrap items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800"
+                            >
+                              <CheckCircle2 className="h-3 w-3 shrink-0" />
                               Đã vượt qua
-                            </span>
+                            </motion.span>
                           )}
                         </div>
                         <p className="text-xs font-semibold text-slate-900">

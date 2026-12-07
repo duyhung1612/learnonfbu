@@ -164,7 +164,7 @@ export default async function AdminDashboardPage() {
               </div>
               <Link
                 href="/admin/logs"
-                className="text-xs font-semibold text-blue-700 hover:underline"
+                className="shrink-0 whitespace-nowrap text-xs font-semibold text-blue-700 hover:underline"
               >
                 Xem toàn bộ nhật ký →
               </Link>
@@ -174,10 +174,10 @@ export default async function AdminDashboardPage() {
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
                   <tr>
-                    <th className="py-2.5 pr-4">Thời gian</th>
-                    <th className="py-2.5 pr-4">Tài khoản</th>
-                    <th className="py-2.5 pr-4">Hành động</th>
-                    <th className="py-2.5">Chi tiết</th>
+                    <th className="py-2.5 pr-4 whitespace-nowrap">Thời gian</th>
+                    <th className="py-2.5 pr-4 whitespace-nowrap">Tài khoản</th>
+                    <th className="py-2.5 pr-4 whitespace-nowrap">Hành động</th>
+                    <th className="py-2.5 whitespace-nowrap">Chi tiết</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -197,13 +197,13 @@ export default async function AdminDashboardPage() {
                         <td className="py-2.5 pr-4 whitespace-nowrap text-xs text-slate-500">
                           {new Date(log.createdAt).toLocaleString("vi-VN")}
                         </td>
-                        <td className="py-2.5 pr-4 font-mono text-xs font-semibold text-slate-800">
+                        <td className="py-2.5 pr-4 font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">
                           {log.username}
                         </td>
-                        <td className="py-2.5 pr-4 text-xs font-medium text-blue-700">
+                        <td className="py-2.5 pr-4 text-xs font-medium text-blue-700 whitespace-nowrap">
                           {log.action}
                         </td>
-                        <td className="py-2.5 text-xs text-slate-600">
+                        <td className="py-2.5 text-xs text-slate-600 min-w-[200px]">
                           {log.detail || "—"}
                         </td>
                       </StaggerRow>

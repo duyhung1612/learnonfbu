@@ -33,6 +33,7 @@ export async function buildAvatarShopState(userId: string) {
       where: { id: userId },
       select: {
         id: true,
+        role: true,
         gender: true,
         spentVirtualCoins: true,
         equippedCharacter: true,
@@ -53,14 +54,18 @@ export async function buildAvatarShopState(userId: string) {
   const freeKeys = AVATAR_SHOP_CATALOG.filter((i) => i.priceCoins === 0).map(
     (i) => i.key
   );
-  const unlockedKeys = Array.from(
-    new Set([...freeKeys, ...purchases.map((p) => p.itemId)])
-  );
+  const isStaff = user.role !== "STUDENT";
+  const unlockedKeys = isStaff
+    ? AVATAR_SHOP_CATALOG.map((i) => i.key)
+    : Array.from(
+        new Set([...freeKeys, ...purchases.map((p) => p.itemId)])
+      );
 
   return {
     totalEarnedCoins,
     spentCoins: user.spentVirtualCoins,
     availableCoins,
+    staffFreeUnlock: isStaff,
     gender: user.gender,
     equippedCharacter: normalizeEquippedCharacter(
       user.equippedCharacter,
@@ -133,12 +138,13 @@ export async function POST(request: Request) {
   }
 
   if (d.action === "EQUIP") {
+    const isStaff = guard.user.role !== "STUDENT";
     const [user, owned] = await Promise.all([
       prisma.user.findUniqueOrThrow({
         where: { id: guard.user.id },
         select: { gender: true, equippedCharacter: true },
       }),
-      item.priceCoins === 0
+      isStaff || item.priceCoins === 0
         ? Promise.resolve({ id: "free" })
         : prisma.userAvatarPurchase.findUnique({
             where: {
@@ -175,7 +181,25 @@ export async function POST(request: Request) {
     });
   }
 
-  // BUY bằng Xu Chăm (100% điểm ảo từ Điểm Chăm, tuyệt đối không thu tiền thật)
+  // BUY bằng Xu Chăm (100% điểm ảo từ Điểm Chăm; GV/Admin mở khóa miễn phí)
+  if (guard.user.role !== "STUDENT") {
+    const u = await prisma.user.findUniqueOrThrow({
+      where: { id: guard.user.id },
+      select: { gender: true, equippedCharacter: true },
+    });
+    const cur = normalizeEquippedCharacter(u.equippedCharacter, u.gender);
+    const nextEq: EquippedCharacter = { ...cur, [item.slot]: item.key };
+    await prisma.user.update({
+      where: { id: guard.user.id },
+      data: { equippedCharacter: nextEq as unknown as Prisma.InputJsonValue },
+    });
+    const state = await buildAvatarShopState(guard.user.id);
+    return NextResponse.json({
+      ...state,
+      message: `Đã mở khóa miễn phí & trang bị "${item.name}"!`,
+    });
+  }
+
   try {
     const buyOutcome = await prisma.$transaction(async (tx) => {
       const existing = await tx.userAvatarPurchase.findUnique({

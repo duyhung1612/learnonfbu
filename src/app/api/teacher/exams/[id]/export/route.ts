@@ -139,6 +139,11 @@ export async function GET(
       const latestSubmitted = sAttempts.find((a) => a.status !== "IN_PROGRESS");
       const hasInProgress = sAttempts.some((a) => a.status === "IN_PROGRESS");
       const bestScore = sAttempts
+        .filter(
+          (a) =>
+            !a.essayGradingStatus ||
+            a.essayGradingStatus === "TEACHER_FINALIZED"
+        )
         .map((a) => a.score)
         .filter((x): x is number => x !== null)
         .reduce<number | null>(
@@ -273,7 +278,9 @@ export async function GET(
               secScores.find((item) => item.type === s.type)?.earnedPoints ?? ""
           )
         : []),
-      a.score ?? "",
+      a.essayGradingStatus && a.essayGradingStatus !== "TEACHER_FINALIZED"
+        ? "Chờ chốt TL"
+        : a.score ?? "",
       ...(hasEssay
         ? [
             a.essayGradingStatus === "TEACHER_FINALIZED"

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
+import { getEffectiveStreak } from "./gamification";
 import {
   getTodayVietnamDateKey,
   shiftVietnamDateKey,
@@ -33,7 +34,7 @@ export async function buildTeacherClassSummary(params: {
   const monthKey = todayKey.slice(0, 7);
   const sevenDaysAgoKey = shiftVietnamDateKey(todayKey, -6);
 
-  const [classes, students, assignedExams, attempts, logs, logs7d] =
+  const [classes, students, assignedExams, attempts, logs] =
     await Promise.all([
       prisma.class.findMany({
         orderBy: { code: "asc" },
@@ -52,6 +53,7 @@ export async function buildTeacherClassSummary(params: {
           username: true,
           fullName: true,
           currentStreak: true,
+          lastStudyDate: true,
           enrollments: {
             select: { classId: true, class: { select: { code: true } } },
           },
@@ -88,10 +90,6 @@ export async function buildTeacherClassSummary(params: {
             : undefined,
         select: { userId: true, source: true, points: true },
       }),
-      prisma.diligenceLog.findMany({
-        where: { dateKey: { gte: sevenDaysAgoKey, lte: todayKey } },
-        select: { userId: true, points: true },
-      }),
     ]);
 
   const pointsMap = new Map<
@@ -124,14 +122,14 @@ export async function buildTeacherClassSummary(params: {
     pointsMap.set(log.userId, cur);
   }
 
-  const points7dMap = new Map<string, number>();
-  for (const l of logs7d) {
-    points7dMap.set(l.userId, (points7dMap.get(l.userId) || 0) + l.points);
-  }
-
   const doneExamsByStudent = new Map<string, Set<string>>();
   const bestScoreByStudentExam = new Map<string, Map<string, number>>();
   for (const att of attempts) {
+    const isFinalized =
+      !att.essayGradingStatus ||
+      att.essayGradingStatus === "TEACHER_FINALIZED";
+    if (!isFinalized) continue;
+
     let set = doneExamsByStudent.get(att.studentId);
     if (!set) {
       set = new Set();
@@ -139,14 +137,7 @@ export async function buildTeacherClassSummary(params: {
     }
     set.add(att.examId);
 
-    const isFinalized =
-      !att.essayGradingStatus ||
-      att.essayGradingStatus === "TEACHER_FINALIZED";
-    if (
-      isFinalized &&
-      typeof att.score === "number" &&
-      Number.isFinite(att.score)
-    ) {
+    if (typeof att.score === "number" && Number.isFinite(att.score)) {
       let scoreMap = bestScoreByStudentExam.get(att.studentId);
       if (!scoreMap) {
         scoreMap = new Map();
@@ -174,7 +165,14 @@ export async function buildTeacherClassSummary(params: {
     });
 
     const studentBestMap = bestScoreByStudentExam.get(s.id);
-    const scoreValues = studentBestMap ? Array.from(studentBestMap.values()) : [];
+    const scoreValues: number[] = [];
+    if (studentBestMap) {
+      for (const [eid, sc] of studentBestMap.entries()) {
+        if (!params.classId || assignedSet.has(eid)) {
+          scoreValues.push(sc);
+        }
+      }
+    }
     const examAvgScore =
       scoreValues.length > 0
         ? Math.round(
@@ -200,8 +198,8 @@ export async function buildTeacherClassSummary(params: {
       completedExamsCount: doneInScope,
       assignedExamsCount: assignedSet.size,
       examAvgScore,
-      currentStreak: s.currentStreak,
-      points7d: points7dMap.get(s.id) || 0,
+      currentStreak: getEffectiveStreak(s.currentStreak, s.lastStudyDate, todayKey),
+      points7d: br.total,
       breakdown: br,
     };
   });

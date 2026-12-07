@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/prisma";
 import { requireUser } from "@/lib/auth/session";
 import {
   buildStudentProgressSummary,
+  getEffectiveStreak,
   getLeaderboardData,
 } from "@/lib/gamification";
 import { buildAvatarShopState } from "@/app/api/avatar/shop/route";
@@ -25,6 +26,7 @@ export async function UnifiedProfileView() {
           avatarUrl: true,
           currentStreak: true,
           longestStreak: true,
+          lastStudyDate: true,
           enrollments: {
             select: { class: { select: { code: true } } },
           },
@@ -87,7 +89,10 @@ export async function UnifiedProfileView() {
             role: dbUser.role,
             gender: dbUser.gender,
             avatarUrl: dbUser.avatarUrl,
-            currentStreak: dbUser.currentStreak,
+            currentStreak: getEffectiveStreak(
+              dbUser.currentStreak,
+              dbUser.lastStudyDate
+            ),
             longestStreak: dbUser.longestStreak,
             classes: dbUser.enrollments.map((e) => e.class.code),
           }}

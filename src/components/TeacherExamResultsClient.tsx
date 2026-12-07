@@ -332,14 +332,14 @@ export function TeacherExamResultsClient(props: {
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
               <tr>
-                <th className="py-2.5 pr-4">MSSV</th>
-                <th className="py-2.5 pr-4">Họ tên</th>
-                <th className="py-2.5 pr-4">Lớp</th>
-                <th className="py-2.5 pr-4">Trạng thái</th>
-                <th className="py-2.5 pr-4">Số lần làm</th>
-                <th className="py-2.5 pr-4">Điểm cao nhất</th>
-                <th className="py-2.5 pr-4">Thời gian làm gần nhất</th>
-                <th className="py-2.5 text-right">Chi tiết</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">MSSV</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Họ tên</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Lớp</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Trạng thái</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Số lần làm</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Điểm cao nhất</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Thời gian làm gần nhất</th>
+                <th className="py-2.5 text-right whitespace-nowrap">Chi tiết</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -410,23 +410,23 @@ export function TeacherExamResultsClient(props: {
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
               <tr>
-                <th className="py-2.5 pr-4">Học sinh</th>
-                <th className="py-2.5 pr-4">Lần thứ</th>
-                <th className="py-2.5 pr-4">Bắt đầu</th>
-                <th className="py-2.5 pr-4">Nộp bài</th>
-                <th className="py-2.5 pr-4">Thời gian làm</th>
-                <th className="py-2.5 pr-4">Số câu đúng</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Học sinh</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Lần thứ</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Bắt đầu</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Nộp bài</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Thời gian làm</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Số câu đúng</th>
                 {props.exam.sections && props.exam.sections.length > 1 &&
                   props.exam.sections.map((sec) => (
                     <th key={sec.type} className="py-2.5 pr-3 whitespace-nowrap">
                       {sec.title.replace("Phần ", "")} (/{sec.points})
                     </th>
                   ))}
-                <th className="py-2.5 pr-4">Tổng điểm</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Tổng điểm</th>
                 {props.exam.sections?.some((s) => s.type === "ESSAY") && (
-                  <th className="py-2.5 pr-4">Tự luận</th>
+                  <th className="py-2.5 pr-4 whitespace-nowrap">Tự luận</th>
                 )}
-                <th className="py-2.5 text-right">Xem bài</th>
+                <th className="py-2.5 text-right whitespace-nowrap">Xem bài</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -454,12 +454,12 @@ export function TeacherExamResultsClient(props: {
                     index={idx}
                     className="transition-colors duration-150 hover:bg-slate-50/90"
                   >
-                    <td className="py-3 pr-4">
+                    <td className="py-3 pr-4 min-w-[200px]">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-semibold text-slate-900">
+                        <span className="font-semibold text-slate-900 whitespace-nowrap">
                           {a.studentName}
                         </span>
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                        <span className="whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
                           MSSV: {a.studentUsername}
                         </span>
                       </div>
@@ -470,33 +470,33 @@ export function TeacherExamResultsClient(props: {
                         (a.antiCheatFlags && a.antiCheatFlags.length > 0)) && (
                         <div className="mt-1 flex flex-wrap gap-1">
                           {(a.tabSwitchCount ?? 0) > 0 && (
-                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                            <span className="whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
                               Chuyển tab: {a.tabSwitchCount}
                             </span>
                           )}
                           {a.antiCheatFlags?.some((f) => f.code === "SPEED_TOO_FAST") && (
-                            <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-800">
+                            <span className="whitespace-nowrap rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-800">
                               🚨 Làm quá nhanh
                             </span>
                           )}
                         </div>
                       )}
                     </td>
-                    <td className="py-3 pr-4 text-xs">Lần {a.attemptNumber}</td>
-                    <td className="py-3 pr-4 text-xs text-slate-600">
+                    <td className="py-3 pr-4 text-xs whitespace-nowrap">Lần {a.attemptNumber}</td>
+                    <td className="py-3 pr-4 text-xs text-slate-600 whitespace-nowrap">
                       {new Date(a.startedAt).toLocaleString("vi-VN")}
                     </td>
-                    <td className="py-3 pr-4 text-xs text-slate-600">
+                    <td className="py-3 pr-4 text-xs text-slate-600 whitespace-nowrap">
                       {a.submittedAt
                         ? new Date(a.submittedAt).toLocaleString("vi-VN")
                         : "Đang làm"}
                     </td>
-                    <td className="py-3 pr-4 font-mono text-xs">
+                    <td className="py-3 pr-4 font-mono text-xs whitespace-nowrap">
                       {a.durationSeconds !== null
                         ? formatDuration(a.durationSeconds)
                         : "—"}
                     </td>
-                    <td className="py-3 pr-4 text-xs">
+                    <td className="py-3 pr-4 text-xs whitespace-nowrap">
                       {a.correctCount !== null
                         ? `${a.correctCount}/${a.totalQuestions}`
                         : "—"}
@@ -516,7 +516,16 @@ export function TeacherExamResultsClient(props: {
                         );
                       })}
                     <td className="py-3 pr-4 font-bold text-blue-700">
-                      {a.score !== null ? `${a.score}/10` : "—"}
+                      {a.score !== null ? (
+                        `${a.score}/10`
+                      ) : a.essayGradingStatus &&
+                        a.essayGradingStatus !== "TEACHER_FINALIZED" ? (
+                        <span className="inline-block whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                          Chờ chốt TL
+                        </span>
+                      ) : (
+                        "—"
+                      )}
                     </td>
                     {props.exam.sections?.some((s) => s.type === "ESSAY") && (
                       <td className="py-3 pr-4 text-xs whitespace-nowrap">

@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Gender, Role } from "@prisma/client";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   Award,
   Camera,
@@ -26,12 +27,14 @@ import {
   EquippedCharacter,
 } from "@/lib/avatar-shop";
 import { AvatarCharacter } from "./AvatarCharacter";
+import { CountUpNumber, StaggerCard, UX_SPRING } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 
 interface ShopState {
   totalEarnedCoins: number;
   spentCoins: number;
   availableCoins: number;
+  staffFreeUnlock?: boolean;
   gender: Gender;
   equippedCharacter: EquippedCharacter;
   unlockedKeys: string[];
@@ -81,6 +84,7 @@ const SLOT_ORDER: AvatarSlot[] = ["hat", "hair", "face", "outfit", "shoes", "pet
 export function StudentProfileClient(props: ProfileProps) {
   const router = useRouter();
   const { showToast } = useToast();
+  const prefersReduced = useReducedMotion();
   const isStudent = props.user.role === "STUDENT";
 
   const [fullName, setFullName] = useState(props.user.fullName);
@@ -180,6 +184,7 @@ export function StudentProfileClient(props: ProfileProps) {
         totalEarnedCoins: data.totalEarnedCoins,
         spentCoins: data.spentCoins,
         availableCoins: data.availableCoins,
+        staffFreeUnlock: Boolean(data.staffFreeUnlock),
         gender: data.gender,
         equippedCharacter: data.equippedCharacter,
         unlockedKeys: data.unlockedKeys,
@@ -200,6 +205,8 @@ export function StudentProfileClient(props: ProfileProps) {
   const slotItems = (shop.catalog || AVATAR_SHOP_CATALOG).filter(
     (item) => item.slot === activeSlot
   );
+  const isStaffFreeShop = !isStudent || Boolean(shop.staffFreeUnlock);
+  const effectiveShopGender = shop.gender === "FEMALE" ? "FEMALE" : "MALE";
 
   return (
     <div className="space-y-6">
@@ -212,7 +219,7 @@ export function StudentProfileClient(props: ProfileProps) {
               Chuỗi ngày học
             </div>
             <div className="mt-1 text-2xl font-extrabold text-orange-950">
-              {props.user.currentStreak} ngày
+              <CountUpNumber value={props.user.currentStreak} durationMs={500} /> ngày
             </div>
             <div className="text-[11px] text-orange-800">
               Kỷ lục: {props.user.longestStreak} ngày liên tiếp
@@ -224,7 +231,7 @@ export function StudentProfileClient(props: ProfileProps) {
               Xu Chăm khả dụng (ảo)
             </div>
             <div className="mt-1 text-2xl font-extrabold text-blue-950">
-              {shop.availableCoins} Xu
+              <CountUpNumber value={shop.availableCoins} durationMs={550} /> Xu
             </div>
             <div className="text-[11px] text-blue-800">
               Tổng tích lũy: {shop.totalEarnedCoins}đ · Hôm nay:{" "}
@@ -300,13 +307,13 @@ export function StudentProfileClient(props: ProfileProps) {
           </div>
           <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
             <div className="text-xs font-bold text-amber-800 uppercase">
-              Xu Chăm nhân vật (ảo)
+              Kho phụ kiện nhân vật
             </div>
             <div className="mt-1 text-xl font-extrabold text-amber-950">
-              {shop.availableCoins} Xu
+              Mở khóa 100% (Miễn phí)
             </div>
             <div className="text-[11px] text-amber-800">
-              Miễn phí — Dùng trang trí nhân vật hiển thị trên hệ thống
+              Quyền ưu tiên Giảng viên / Admin — dùng trang trí nhân vật hiển thị trên hệ thống
             </div>
           </div>
         </div>
@@ -321,10 +328,12 @@ export function StudentProfileClient(props: ProfileProps) {
               Nhân vật hoạt họa cá nhân &amp; Cửa hàng Xu Chăm (100% miễn phí)
             </div>
             <h2 className="mt-1.5 text-lg font-bold text-slate-900">
-              Tùy chỉnh nhân vật {shop.gender === "FEMALE" ? "Nữ" : "Nam"} &amp; Đổi phụ kiện
+              Tùy chỉnh nhân vật {effectiveShopGender === "FEMALE" ? "Nữ" : "Nam"} &amp; Đổi phụ kiện
             </h2>
             <p className="text-xs text-slate-600">
-              Nhân vật của bạn sẽ xuất hiện nổi bật trên Bục vinh danh Top 3 Bảng Phong Thần. Chỉ dùng Xu Chăm tích được từ học tập (tuyệt đối không thu tiền thật).
+              {isStudent
+                ? "Nhân vật của bạn sẽ xuất hiện nổi bật trên Bục vinh danh Top 3 Bảng Phong Thần. Chỉ dùng Xu Chăm tích được từ học tập (tuyệt đối không thu tiền thật)."
+                : "Giảng viên và Quản trị viên được mở khóa miễn phí toàn bộ phụ kiện nhân vật để hiển thị đại diện trên hồ sơ cá nhân."}
             </p>
           </div>
 
@@ -332,10 +341,10 @@ export function StudentProfileClient(props: ProfileProps) {
             <Coins className="h-5 w-5 text-amber-600" />
             <div>
               <div className="text-[11px] font-bold uppercase text-amber-800">
-                Xu Chăm hiện có
+                {isStaffFreeShop ? "Đặc quyền tài khoản" : "Xu Chăm hiện có"}
               </div>
               <div className="text-lg font-extrabold text-amber-950">
-                {shop.availableCoins} Xu
+                {isStaffFreeShop ? "Mở khóa miễn phí" : `${shop.availableCoins} Xu`}
               </div>
             </div>
           </div>
@@ -345,16 +354,27 @@ export function StudentProfileClient(props: ProfileProps) {
           {/* Xem trước nhân vật + Chọn giới tính */}
           <div className="flex flex-col items-center justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
             <div className="flex flex-col items-center">
-              <AvatarCharacter
-                gender={shop.gender}
-                equipped={shop.equippedCharacter}
-                size="xl"
-              />
+              <motion.div
+                key={`${effectiveShopGender}-${JSON.stringify(shop.equippedCharacter)}`}
+                initial={prefersReduced ? false : { scale: 0.9, opacity: 0.7 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ duration: 0.25, ease: UX_SPRING }}
+              >
+                <AvatarCharacter
+                  gender={effectiveShopGender}
+                  equipped={shop.equippedCharacter}
+                  size="xl"
+                />
+              </motion.div>
               <div className="mt-2 text-sm font-bold text-slate-900">
                 {fullName || props.user.fullName}
               </div>
               <div className="text-xs text-slate-500">
-                {shop.gender === "FEMALE" ? "Nhân vật Nữ" : "Nhân vật Nam"}
+                {shop.gender === "FEMALE"
+                  ? "Nhân vật Nữ"
+                  : shop.gender === "UNSPECIFIED"
+                  ? "Mẫu Nam (chưa chọn)"
+                  : "Nhân vật Nam"}
               </div>
             </div>
 
@@ -370,7 +390,7 @@ export function StudentProfileClient(props: ProfileProps) {
                     void handleShopAction({ action: "SET_GENDER", gender: "MALE" })
                   }
                   className={`rounded-xl px-3 py-2 text-xs font-bold transition ${
-                    shop.gender === "MALE"
+                    shop.gender === "MALE" || shop.gender === "UNSPECIFIED"
                       ? "bg-blue-700 text-white shadow-2xs"
                       : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                   }`}
@@ -406,19 +426,30 @@ export function StudentProfileClient(props: ProfileProps) {
                   key={slot}
                   type="button"
                   onClick={() => setActiveSlot(slot)}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                  className={`relative isolate whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                     activeSlot === slot
-                      ? "bg-indigo-700 text-white shadow-2xs"
+                      ? "text-white"
                       : "border border-slate-200 bg-white text-slate-700 hover:bg-indigo-50"
                   }`}
                 >
+                  {activeSlot === slot && (
+                    <motion.span
+                      layoutId="avatar-shop-tab"
+                      transition={
+                        prefersReduced
+                          ? { duration: 0 }
+                          : { type: "spring", stiffness: 440, damping: 32 }
+                      }
+                      className="absolute inset-0 -z-10 rounded-xl bg-indigo-700 shadow-2xs"
+                    />
+                  )}
                   {AVATAR_SLOT_LABELS[slot]}
                 </button>
               ))}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              {slotItems.map((item) => {
+              {slotItems.map((item, idx) => {
                 const isEquipped = shop.equippedCharacter[item.slot] === item.key;
                 const isUnlocked =
                   item.priceCoins === 0 || shop.unlockedKeys.includes(item.key);
@@ -426,12 +457,14 @@ export function StudentProfileClient(props: ProfileProps) {
                 const isBusy = shopBusyKey === item.key;
 
                 return (
-                  <div
-                    key={item.key}
+                  <StaggerCard
+                    key={`${activeSlot}-${item.key}`}
+                    index={idx}
+                    delayStepMs={35}
                     className={`flex flex-col justify-between rounded-xl border p-4 transition ${
                       isEquipped
                         ? "border-emerald-400 bg-emerald-50/70"
-                        : "border-slate-200 bg-white"
+                        : "border-slate-200 bg-white hover:shadow-sm"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -451,12 +484,16 @@ export function StudentProfileClient(props: ProfileProps) {
                       </div>
                       <span
                         className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                          item.priceCoins === 0
+                          isStaffFreeShop
+                            ? "bg-indigo-100 text-indigo-800"
+                            : item.priceCoins === 0
                             ? "bg-slate-100 text-slate-700"
                             : "bg-amber-100 text-amber-900"
                         }`}
                       >
-                        {item.priceCoins === 0
+                        {isStaffFreeShop
+                          ? "Miễn phí"
+                          : item.priceCoins === 0
                           ? "Mặc định"
                           : `${item.priceCoins} Xu`}
                       </span>
@@ -509,7 +546,7 @@ export function StudentProfileClient(props: ProfileProps) {
                         </button>
                       )}
                     </div>
-                  </div>
+                  </StaggerCard>
                 );
               })}
             </div>
@@ -678,7 +715,7 @@ export function StudentProfileClient(props: ProfileProps) {
             </h2>
             <Link
               href="/student/history"
-              className="text-xs font-semibold text-blue-700 hover:underline"
+              className="shrink-0 whitespace-nowrap text-xs font-semibold text-blue-700 hover:underline"
             >
               Xem đầy đủ →
             </Link>
@@ -692,7 +729,7 @@ export function StudentProfileClient(props: ProfileProps) {
                   key={a.id}
                   className="flex flex-wrap items-center justify-between gap-2 py-2.5"
                 >
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <div className="font-semibold text-slate-900">
                       {a.examTitle}
                     </div>
@@ -703,8 +740,8 @@ export function StudentProfileClient(props: ProfileProps) {
                         : ""}
                     </div>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <span className="font-bold text-blue-700">
+                  <div className="flex shrink-0 items-center gap-3">
+                    <span className="whitespace-nowrap font-bold text-blue-700">
                       {a.waitingEssayFinalization
                         ? "Chờ chốt Tự luận"
                         : a.score !== null
@@ -713,7 +750,7 @@ export function StudentProfileClient(props: ProfileProps) {
                     </span>
                     <Link
                       href={`/student/attempts/${a.id}/result`}
-                      className="rounded-lg bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                      className="whitespace-nowrap rounded-lg bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200"
                     >
                       Kết quả
                     </Link>

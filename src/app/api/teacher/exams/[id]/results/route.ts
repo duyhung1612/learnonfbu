@@ -133,7 +133,10 @@ export async function GET(
   const submittedAttempts = exam.attempts.filter(
     (a) => a.status !== "IN_PROGRESS"
   );
-  const scores = submittedAttempts
+  const finalizedSubmitted = submittedAttempts.filter(
+    (a) => !a.essayGradingStatus || a.essayGradingStatus === "TEACHER_FINALIZED"
+  );
+  const scores = finalizedSubmitted
     .map((a) => a.score)
     .filter((s): s is number => s !== null);
 
@@ -212,6 +215,11 @@ export async function GET(
         attemptCount: studentAttempts.length,
         latestAttemptId: (latestSubmitted || studentAttempts[0])?.id || null,
         bestScore: studentAttempts
+          .filter(
+            (a) =>
+              !a.essayGradingStatus ||
+              a.essayGradingStatus === "TEACHER_FINALIZED"
+          )
           .map((a) => a.score)
           .filter((x): x is number => x !== null)
           .reduce<number | null>((max, cur) => (max === null || cur > max ? cur : max), null),
@@ -235,7 +243,11 @@ export async function GET(
       startedAt: a.startedAt,
       submittedAt: a.submittedAt,
       durationSeconds: a.durationSeconds,
-      score: a.score,
+      score:
+        a.essayGradingStatus && a.essayGradingStatus !== "TEACHER_FINALIZED"
+          ? null
+          : a.score,
+      essayGradingStatus: a.essayGradingStatus,
       correctCount: a.correctCount,
       totalQuestions: a.totalQuestions,
       status: a.status,

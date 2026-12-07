@@ -132,11 +132,11 @@ export function TeacherExamEditClient({
 
     if (canEditQuestions) {
       const totalPts = sumSectionPoints(sections);
-      if (Math.abs(totalPts - 10) > 0.01) {
+      if (Math.abs(totalPts - 10) > 0.001) {
         setMsg({
           type: "err",
           text:
-            totalPts > 10.01
+            totalPts > 10.001
               ? `Vượt quá 10 điểm (hiện tại: ${totalPts}đ). Vui lòng giảm bớt điểm các phần về đúng 10 điểm.`
               : `Chưa đủ 10 điểm (hiện tại: ${totalPts}đ). Tổng điểm các phần phải bằng đúng 10 điểm.`,
         });

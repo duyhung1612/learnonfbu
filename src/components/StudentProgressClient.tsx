@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { motion, useReducedMotion } from "framer-motion";
 import { Award, BookOpenCheck, Flame, Layers, RotateCcw } from "lucide-react";
 import { STREAK_MILESTONES } from "@/lib/gamification";
+import { CountUpNumber, UX_EASE } from "./MotionPrimitives";
 
 interface ProgressProps {
   currentStreak: number;
@@ -91,6 +93,7 @@ function KnowledgeTreeIllustration({
 }
 
 export function StudentProgressClient(props: ProgressProps) {
+  const prefersReduced = useReducedMotion();
   const weeks: Array<ProgressProps["heatmapDays"]> = [];
   for (let i = 0; i < props.heatmapDays.length; i += 7) {
     weeks.push(props.heatmapDays.slice(i, i + 7));
@@ -109,15 +112,30 @@ export function StudentProgressClient(props: ProgressProps) {
       <section className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-teal-50 p-6 shadow-sm">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
           <div className="flex justify-center">
-            <KnowledgeTreeIllustration stage={props.treeStage} />
+            <motion.div
+              animate={
+                prefersReduced
+                  ? undefined
+                  : { rotate: [-1.2, 1.2, -1.2], y: [0, -2, 0] }
+              }
+              transition={
+                prefersReduced
+                  ? undefined
+                  : { duration: 4.5, repeat: Infinity, ease: "easeInOut" }
+              }
+              className="origin-bottom"
+            >
+              <KnowledgeTreeIllustration stage={props.treeStage} />
+            </motion.div>
           </div>
 
-          <div className="flex-1 space-y-3">
+          <div className="flex-1 min-w-0 space-y-3">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900">
               Cây Tri Thức · {props.treeLabel}
             </div>
             <h2 className="text-xl font-extrabold text-slate-900">
-              Tiến độ hoàn thành bài học: {props.treePercent}%
+              Tiến độ hoàn thành bài học:{" "}
+              <CountUpNumber value={props.treePercent} durationMs={650} suffix="%" />
             </h2>
             <p className="text-xs leading-relaxed text-slate-600">
               {props.treeDescription}
@@ -125,9 +143,11 @@ export function StudentProgressClient(props: ProgressProps) {
 
             <div className="space-y-1">
               <div className="h-3 w-full overflow-hidden rounded-full bg-emerald-100">
-                <div
-                  className="h-full rounded-full bg-emerald-600 transition-all duration-500"
-                  style={{ width: `${props.treePercent}%` }}
+                <motion.div
+                  initial={prefersReduced ? false : { width: "0%" }}
+                  animate={{ width: `${props.treePercent}%` }}
+                  transition={{ duration: 0.7, ease: UX_EASE }}
+                  className="h-full rounded-full bg-emerald-600"
                 />
               </div>
               <div className="flex justify-between text-[11px] font-semibold text-slate-500">
@@ -149,7 +169,7 @@ export function StudentProgressClient(props: ProgressProps) {
             Chuỗi ngày học
           </div>
           <div className="mt-1 text-2xl font-extrabold text-slate-900">
-            {props.currentStreak} ngày
+            <CountUpNumber value={props.currentStreak} durationMs={500} /> ngày
           </div>
           <div className="mt-1.5 flex flex-wrap gap-1">
             {STREAK_MILESTONES.map((m) => (
@@ -173,7 +193,7 @@ export function StudentProgressClient(props: ProgressProps) {
             Câu / Thẻ đã học
           </div>
           <div className="mt-1 text-2xl font-extrabold text-slate-900">
-            {props.learnedItemsCount}
+            <CountUpNumber value={props.learnedItemsCount} durationMs={550} />
           </div>
           <div className="text-[11px] text-slate-500">
             Đã hoàn thành {props.completedExamsCount}/{props.assignedExamsCount} bài
@@ -189,7 +209,7 @@ export function StudentProgressClient(props: ProgressProps) {
             Thẻ cần ôn hôm nay
           </div>
           <div className="mt-1 text-2xl font-extrabold text-amber-900">
-            {props.dueReviewCount}
+            <CountUpNumber value={props.dueReviewCount} durationMs={500} />
           </div>
           <div className="text-[11px] font-semibold text-amber-800">
             Bấm vào để ôn ngay →
@@ -202,17 +222,20 @@ export function StudentProgressClient(props: ProgressProps) {
             Lượt luyện tập &amp; Điểm Chăm
           </div>
           <div className="mt-1 text-2xl font-extrabold text-slate-900">
-            {props.completedAttemptsCount} lượt
+            <CountUpNumber value={props.completedAttemptsCount} durationMs={500} /> lượt
           </div>
           <div className="text-[11px] text-slate-500">
-            Tổng Điểm Chăm: <strong>{props.totalDiligencePoints}đ</strong>
+            Tổng Điểm Chăm:{" "}
+            <strong>
+              <CountUpNumber value={props.totalDiligencePoints} durationMs={600} suffix="đ" />
+            </strong>
           </div>
         </div>
       </div>
 
       {/* Heatmap 16 tuần + Vòng tròn tỉ lệ nhớ 7 ngày */}
       <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+        <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-bold text-slate-900">
@@ -235,7 +258,17 @@ export function StudentProgressClient(props: ProgressProps) {
           <div className="overflow-x-auto pb-1">
             <div className="inline-flex gap-1.5">
               {weeks.map((wk, wIdx) => (
-                <div key={wIdx} className="flex flex-col gap-1.5">
+                <motion.div
+                  key={wIdx}
+                  initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.22,
+                    delay: prefersReduced ? 0 : Math.min(wIdx * 0.025, 0.35),
+                    ease: UX_EASE,
+                  }}
+                  className="flex flex-col gap-1.5"
+                >
                   {wk.map((day) => {
                     const tone =
                       day.points === 0
@@ -254,7 +287,7 @@ export function StudentProgressClient(props: ProgressProps) {
                       />
                     );
                   })}
-                </div>
+                </motion.div>
               ))}
             </div>
           </div>
@@ -276,7 +309,7 @@ export function StudentProgressClient(props: ProgressProps) {
                 strokeWidth="10"
                 fill="none"
               />
-              <circle
+              <motion.circle
                 cx="48"
                 cy="48"
                 r={radius}
@@ -285,11 +318,23 @@ export function StudentProgressClient(props: ProgressProps) {
                 strokeLinecap="round"
                 fill="none"
                 strokeDasharray={circumference}
-                strokeDashoffset={offset}
+                initial={
+                  prefersReduced ? false : { strokeDashoffset: circumference }
+                }
+                animate={{ strokeDashoffset: offset }}
+                transition={{ duration: 0.75, ease: UX_EASE }}
               />
             </svg>
             <span className="absolute text-center text-lg font-extrabold text-blue-700 leading-tight">
-              {props.retentionRate7d !== null ? `${props.retentionRate7d}%` : "Chưa có"}
+              {props.retentionRate7d !== null ? (
+                <CountUpNumber
+                  value={props.retentionRate7d}
+                  durationMs={650}
+                  suffix="%"
+                />
+              ) : (
+                "Chưa có"
+              )}
             </span>
           </div>
 

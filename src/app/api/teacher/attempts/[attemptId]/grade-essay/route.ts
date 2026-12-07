@@ -138,9 +138,13 @@ export async function POST(
     for (const eq of essayQuestions) {
       const existing = answerByQ.get(eq.id);
       const input = gradesByQ.get(eq.id);
+      const roundedMax2 = Math.round(maxPerQuestion * 100) / 100;
       const nextRatio = input
         ? maxPerQuestion > 0
-          ? Math.max(0, Math.min(1, input.scorePoints / maxPerQuestion))
+          ? input.scorePoints >= roundedMax2 - 0.001 &&
+            Math.abs(maxPerQuestion - roundedMax2) <= 0.01
+            ? 1
+            : Math.max(0, Math.min(1, input.scorePoints / maxPerQuestion))
           : 0
         : existing?.manualScoreRatio ?? existing?.autoScoreRatio ?? 0;
 

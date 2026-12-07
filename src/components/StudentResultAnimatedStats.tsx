@@ -16,7 +16,7 @@ export function StudentResultStatsGrid(props: {
   const dashOffset = circumference * (1 - Math.min(100, Math.max(0, props.percent)) / 100);
 
   return (
-    <div className="mt-6 grid gap-4 sm:grid-cols-4">
+    <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4">
         <div className="text-xs font-semibold text-blue-800 uppercase">
           Tổng điểm

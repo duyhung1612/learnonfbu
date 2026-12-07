@@ -12,6 +12,36 @@ export const MONTHLY_BUG_REPORT_LIMIT = 5;
 export const BUG_REPORT_BONUS_POINTS = 10;
 export const STREAK_MILESTONES = [7, 30, 100] as const;
 
+export function getEffectiveStreak(
+  currentStreak: number,
+  lastStudyDate: string | null,
+  todayKey = getTodayVietnamDateKey()
+): number {
+  if (!currentStreak || !lastStudyDate) return 0;
+  const yesterdayKey = shiftVietnamDateKey(todayKey, -1);
+  if (lastStudyDate === todayKey || lastStudyDate === yesterdayKey) {
+    return currentStreak;
+  }
+  return 0;
+}
+
+export function buildVisibleReviewCardWhere(
+  userId: string,
+  now = new Date()
+): Prisma.ReviewCardWhereInput {
+  return {
+    userId,
+    exam: {
+      status: { in: ["PUBLISHED", "CLOSED"] },
+      OR: [
+        { revealMode: { not: "EXAM_AFTER_CLOSE" } },
+        { closeAt: null },
+        { closeAt: { lte: now } },
+      ],
+    },
+  };
+}
+
 export const DILIGENCE_SOURCE_LABELS: Record<DiligenceSource, string> = {
   PRACTICE: "Ôn tập",
   EXAM: "Kiểm tra",
@@ -556,12 +586,11 @@ export async function getLeaderboardData(params: {
           : 0;
 
       const dateSet = activityDatesByUser.get(s.id) || new Set<string>();
-      const computedStreak = computeStreakFromDates(
+      const effectiveStreak = computeStreakFromDates(
         dateSet,
         todayKey,
         yesterdayKey
       );
-      const effectiveStreak = Math.max(s.currentStreak, computedStreak);
 
       return {
         userId: s.id,
@@ -693,11 +722,14 @@ export async function buildStudentProgressSummary(userId: string) {
       select: { dateKey: true, points: true },
     }),
     prisma.reviewCard.findMany({
-      where: { userId },
+      where: buildVisibleReviewCardWhere(userId, now),
       select: { id: true, lastResultCorrect: true, lastReviewedAt: true },
     }),
     prisma.reviewCard.count({
-      where: { userId, nextReviewAt: { lte: now } },
+      where: {
+        ...buildVisibleReviewCardWhere(userId, now),
+        nextReviewAt: { lte: now },
+      },
     }),
     prisma.attemptAnswer.findMany({
       where: {
@@ -782,7 +814,11 @@ export async function buildStudentProgressSummary(userId: string) {
     retentionTotal > 0 ? Math.round((retentionNumerator / retentionTotal) * 100) : null;
 
   return {
-    currentStreak: user?.currentStreak ?? 0,
+    currentStreak: getEffectiveStreak(
+      user?.currentStreak ?? 0,
+      user?.lastStudyDate ?? null,
+      todayKey
+    ),
     longestStreak: user?.longestStreak ?? 0,
     todayDiligencePoints: todayPointsAgg._sum.points ?? 0,
     totalDiligencePoints: allTimePointsAgg._sum.points ?? 0,
