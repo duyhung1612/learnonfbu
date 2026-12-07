@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { normalizeUsername } from "@/lib/auth/password";
 import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
 
 const forgotPasswordSchema = z.object({
   username: z.string().trim().min(2, "Vui lòng nhập mã đăng nhập."),
@@ -39,6 +40,19 @@ async function isRateLimitedByDb(ip: string, username: string): Promise<boolean>
 
 export async function POST(request: Request) {
   const ip = extractClientIp(request) || "unknown";
+  if (ip !== "unknown") {
+    const burst = consumeBurstRateLimit({
+      key: `forgot_ip:${ip}`,
+      maxRequests: 30,
+      windowMs: 60_000,
+    });
+    if (!burst.allowed) {
+      return burstRateLimitResponse(
+        "Quá nhiều yêu cầu trong thời gian ngắn. Vui lòng thử lại sau ít giây.",
+        burst.retryAfterSeconds
+      );
+    }
+  }
   const body = await request.json().catch(() => null);
   const parsed = forgotPasswordSchema.safeParse(body);
   if (!parsed.success) {

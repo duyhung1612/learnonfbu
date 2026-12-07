@@ -450,6 +450,14 @@ export function StudentExamRunner({
           return null;
         }
 
+        if (typeof data?.serverRemainingSeconds === "number") {
+          setRemainingSeconds((prev) =>
+            Math.abs(prev - data.serverRemainingSeconds) >= 2
+              ? data.serverRemainingSeconds
+              : prev
+          );
+        }
+
         clearOfflinePending(questionId);
         return data;
       } catch {

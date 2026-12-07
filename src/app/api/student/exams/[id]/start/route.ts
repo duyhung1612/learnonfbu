@@ -8,6 +8,7 @@ import { shuffleArray } from "@/lib/grading";
 import { SECTION_ORDER } from "@/lib/exam-sections";
 import { MatchingPairItem } from "@/lib/parsers/types";
 import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
 
 export async function POST(
   request: Request,
@@ -15,6 +16,18 @@ export async function POST(
 ) {
   const guard = await guardApi(["STUDENT"]);
   if (!guard.ok) return guard.response;
+
+  const burst = consumeBurstRateLimit({
+    key: `exam_start:${guard.user.id}`,
+    maxRequests: 25,
+    windowMs: 60_000,
+  });
+  if (!burst.allowed) {
+    return burstRateLimitResponse(
+      "Bạn gửi yêu cầu bắt đầu làm bài quá nhanh. Vui lòng thử lại sau ít giây.",
+      burst.retryAfterSeconds
+    );
+  }
 
   const { id } = await context.params;
   const access = await canStudentAccessExam({

@@ -11,6 +11,7 @@ import {
   normalizeEquippedCharacter,
 } from "@/lib/avatar-shop";
 import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
 
 const shopActionSchema = z.discriminatedUnion("action", [
   z.object({
@@ -87,6 +88,18 @@ export async function GET() {
 export async function POST(request: Request) {
   const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
   if (!guard.ok) return guard.response;
+
+  const burst = consumeBurstRateLimit({
+    key: `avatar_shop:${guard.user.id}`,
+    maxRequests: 45,
+    windowMs: 60_000,
+  });
+  if (!burst.allowed) {
+    return burstRateLimitResponse(
+      "Thao tác cửa hàng Xu Chăm quá nhanh. Vui lòng đợi ít giây.",
+      burst.retryAfterSeconds
+    );
+  }
 
   const body = await request.json().catch(() => null);
   const parsed = shopActionSchema.safeParse(body);

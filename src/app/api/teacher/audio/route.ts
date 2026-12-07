@@ -5,6 +5,45 @@ import {
   deleteUploadedStorageFile,
   saveUploadedAudioFile,
 } from "@/lib/storage";
+import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
+
+function hasValidAudioSignature(buffer: Buffer, mimeType: string): boolean {
+  if (buffer.length < 4) return false;
+  const b0 = buffer[0];
+  const b1 = buffer[1];
+  const b2 = buffer[2];
+  const b3 = buffer[3];
+
+  // WAV: "RIFF" ... "WAVE"
+  if (b0 === 0x52 && b1 === 0x49 && b2 === 0x46 && b3 === 0x46) {
+    return (
+      buffer.length >= 12 &&
+      buffer.subarray(8, 12).toString("ascii") === "WAVE"
+    );
+  }
+  // MP3: "ID3" tag hoặc MPEG audio frame sync (0xFF + top 3 bits 111)
+  if (
+    (b0 === 0x49 && b1 === 0x44 && b2 === 0x33) ||
+    (b0 === 0xff && (b1 & 0xe0) === 0xe0)
+  ) {
+    return true;
+  }
+  // M4A / MP4 / AAC ISO Base Media: bytes 4..7 === "ftyp", hoặc ADTS AAC (0xFF 0xF0)
+  if (
+    (buffer.length >= 8 && buffer.subarray(4, 8).toString("ascii") === "ftyp") ||
+    (b0 === 0xff && (b1 & 0xf0) === 0xf0)
+  ) {
+    return true;
+  }
+  // Ogg / FLAC dự phòng
+  if (
+    buffer.subarray(0, 4).toString("ascii") === "OggS" ||
+    buffer.subarray(0, 4).toString("ascii") === "fLaC"
+  ) {
+    return mimeType.includes("ogg") || mimeType.includes("flac");
+  }
+  return false;
+}
 
 const ALLOWED_AUDIO_EXTENSIONS: Record<string, string> = {
   ".mp3": "audio/mpeg",
@@ -39,6 +78,18 @@ function resolveAudioMimeType(fileName: string, rawType: string): string | null 
 export async function POST(request: Request) {
   const guard = await guardApi(["TEACHER", "ADMIN"]);
   if (!guard.ok) return guard.response;
+
+  const burst = consumeBurstRateLimit({
+    key: `audio_upload:${guard.user.id}`,
+    maxRequests: 30,
+    windowMs: 60_000,
+  });
+  if (!burst.allowed) {
+    return burstRateLimitResponse(
+      "Bạn tải file nghe quá nhanh. Vui lòng thử lại sau ít giây.",
+      burst.retryAfterSeconds
+    );
+  }
 
   try {
     const formData = await request.formData();
@@ -81,6 +132,15 @@ export async function POST(request: Request) {
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
+    if (!hasValidAudioSignature(buffer, mimeType)) {
+      return NextResponse.json(
+        {
+          error:
+            "Nội dung tệp không khớp định dạng âm thanh .mp3, .wav hoặc .m4a hợp lệ.",
+        },
+        { status: 400 }
+      );
+    }
     const audioFileKey = await saveUploadedAudioFile({
       scopeId: guard.user.id,
       originalName: file.name,

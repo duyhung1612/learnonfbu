@@ -7,6 +7,7 @@ import {
   buildVisibleReviewCardWhere,
 } from "@/lib/gamification";
 import { getTodayVietnamDateKey } from "@/lib/dashboard-analytics";
+import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
 
 const reviewSubmitSchema = z.object({
   cardId: z.string().min(1),
@@ -65,6 +66,18 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const guard = await guardApi(["STUDENT"]);
   if (!guard.ok) return guard.response;
+
+  const burst = consumeBurstRateLimit({
+    key: `review_post:${guard.user.id}`,
+    maxRequests: 60,
+    windowMs: 60_000,
+  });
+  if (!burst.allowed) {
+    return burstRateLimitResponse(
+      "Bạn ôn thẻ quá nhanh. Vui lòng đợi vài giây rồi tiếp tục.",
+      burst.retryAfterSeconds
+    );
+  }
 
   const body = await request.json().catch(() => null);
   const parsed = reviewSubmitSchema.safeParse(body);

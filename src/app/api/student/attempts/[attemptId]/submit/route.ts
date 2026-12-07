@@ -33,6 +33,7 @@ export async function POST(
       id: true,
       studentId: true,
       examId: true,
+      startedAt: true,
       expiresAt: true,
       status: true,
       exam: { select: { title: true, closeAt: true } },
@@ -121,8 +122,26 @@ export async function POST(
     }
   }
 
+  const maxElapsedSeconds = Math.max(
+    1,
+    Math.round(
+      (Math.min(now.getTime(), attempt.expiresAt.getTime()) -
+        attempt.startedAt.getTime()) /
+        1000
+    )
+  );
+  const clampedTimings =
+    questionTimings && wasInProgress
+      ? Object.fromEntries(
+          Object.entries(questionTimings).map(([k, v]) => [
+            k,
+            Math.min(maxElapsedSeconds, Math.max(0, Math.round(v))),
+          ])
+        )
+      : undefined;
+
   const finalized = await finalizeAttempt(attempt.id, targetStatus, {
-    questionTimings: wasInProgress ? questionTimings : undefined,
+    questionTimings: clampedTimings,
   });
 
   if (wasInProgress && finalized) {

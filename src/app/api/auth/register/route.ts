@@ -15,6 +15,7 @@ import {
   validateAndCheckStudentOrder,
 } from "@/lib/class-service";
 import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
 
 const registerSchema = z
   .object({
@@ -52,6 +53,19 @@ const registerSchema = z
 export async function POST(request: Request) {
   try {
     const ipAddress = extractClientIp(request);
+    if (ipAddress && ipAddress !== "unknown") {
+      const burst = consumeBurstRateLimit({
+        key: `register_ip:${ipAddress}`,
+        maxRequests: 30,
+        windowMs: 60_000,
+      });
+      if (!burst.allowed) {
+        return burstRateLimitResponse(
+          "Quá nhiều yêu cầu đăng ký từ địa chỉ mạng này. Vui lòng thử lại sau ít giây.",
+          burst.retryAfterSeconds
+        );
+      }
+    }
     if (ipAddress && ipAddress !== "unknown") {
       const windowStart = new Date(Date.now() - 10 * 60 * 1000);
       const recentRegistrations = await prisma.accessLog.count({

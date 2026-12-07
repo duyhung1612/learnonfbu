@@ -8,6 +8,7 @@ import {
   recordAccessLog,
   recordAccessLogAsync,
 } from "@/lib/access-log";
+import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
 
 const loginSchema = z.object({
   username: z.string().trim().min(1, "Vui lòng nhập MSSV hoặc tên đăng nhập."),
@@ -27,6 +28,19 @@ export async function POST(request: Request) {
 
     const username = normalizeUsername(parsed.data.username);
     const ipAddress = extractClientIp(request);
+    if (ipAddress && ipAddress !== "unknown") {
+      const burst = consumeBurstRateLimit({
+        key: `login_ip:${ipAddress}`,
+        maxRequests: 60,
+        windowMs: 60_000,
+      });
+      if (!burst.allowed) {
+        return burstRateLimitResponse(
+          "Quá nhiều yêu cầu đăng nhập trong thời gian ngắn. Vui lòng thử lại sau ít giây.",
+          burst.retryAfterSeconds
+        );
+      }
+    }
 
     const windowStart = new Date(Date.now() - 10 * 60 * 1000);
     const [recentFailures, recentIpFailures] = await Promise.all([

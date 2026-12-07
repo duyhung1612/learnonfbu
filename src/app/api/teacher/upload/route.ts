@@ -9,10 +9,23 @@ import {
 } from "@/lib/parsers";
 import { saveUploadedSourceFile } from "@/lib/storage";
 import { sweepExpiredDraftFiles } from "@/lib/storage/cleanup";
+import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
   const guard = await guardApi(["TEACHER", "ADMIN"]);
   if (!guard.ok) return guard.response;
+
+  const burst = consumeBurstRateLimit({
+    key: `upload_user:${guard.user.id}`,
+    maxRequests: 30,
+    windowMs: 60_000,
+  });
+  if (!burst.allowed) {
+    return burstRateLimitResponse(
+      "Bạn thao tác tải đề quá nhanh. Vui lòng đợi vài giây rồi thử lại.",
+      burst.retryAfterSeconds
+    );
+  }
 
   try {
     const settings = await getAppSettings();

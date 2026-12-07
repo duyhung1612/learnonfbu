@@ -153,10 +153,23 @@ export async function PATCH(
     },
   });
 
-  const resolvedTimeSpentSeconds =
+  const elapsedFromStartSeconds = Math.max(
+    0,
+    Math.round((now.getTime() - attempt.startedAt.getTime()) / 1000)
+  );
+  const clampedReportedSeconds =
     parsed.data.timeSpentSeconds !== undefined
-      ? Math.max(existing?.timeSpentSeconds ?? 0, parsed.data.timeSpentSeconds)
-      : existing?.timeSpentSeconds ?? 0;
+      ? Math.min(elapsedFromStartSeconds, Math.max(0, parsed.data.timeSpentSeconds))
+      : undefined;
+  const resolvedTimeSpentSeconds =
+    clampedReportedSeconds !== undefined
+      ? Math.min(
+          elapsedFromStartSeconds,
+          Math.max(existing?.timeSpentSeconds ?? 0, clampedReportedSeconds)
+        )
+      : Math.min(elapsedFromStartSeconds, existing?.timeSpentSeconds ?? 0);
+  const getServerRemainingSeconds = () =>
+    Math.max(0, Math.floor((attempt.expiresAt.getTime() - Date.now()) / 1000));
 
   if (question.questionType === "ESSAY") {
     if (
@@ -224,6 +237,7 @@ export async function PATCH(
 
     return NextResponse.json({
       saved: true,
+      serverRemainingSeconds: getServerRemainingSeconds(),
       feedback: shouldLockPractice
         ? {
             isCorrect: Boolean(autoMatched),
@@ -336,6 +350,7 @@ export async function PATCH(
 
     return NextResponse.json({
       saved: true,
+      serverRemainingSeconds: getServerRemainingSeconds(),
       feedback: matchRes
         ? {
             isCorrect: Boolean(isMatchAllCorrect),
@@ -419,6 +434,7 @@ export async function PATCH(
 
     return NextResponse.json({
       saved: true,
+      serverRemainingSeconds: getServerRemainingSeconds(),
       feedback: {
         isCorrect: chosen.isCorrect,
         correctChoiceId: orderedChoices.find((c) => c.isCorrect)?.id ?? null,
@@ -431,5 +447,9 @@ export async function PATCH(
     });
   }
 
-  return NextResponse.json({ saved: true, feedback: null });
+  return NextResponse.json({
+    saved: true,
+    serverRemainingSeconds: getServerRemainingSeconds(),
+    feedback: null,
+  });
 }

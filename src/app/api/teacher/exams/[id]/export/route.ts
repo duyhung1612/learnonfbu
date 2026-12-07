@@ -5,6 +5,7 @@ import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageExam } from "@/lib/exam-access";
 import { formatDuration } from "@/lib/grading";
 import { sanitizeExcelRow } from "@/lib/excel-safe";
+import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
 
 export async function GET(
   request: Request,
@@ -12,6 +13,18 @@ export async function GET(
 ) {
   const guard = await guardApi(["TEACHER", "ADMIN"]);
   if (!guard.ok) return guard.response;
+
+  const burst = consumeBurstRateLimit({
+    key: `export_exam:${guard.user.id}`,
+    maxRequests: 20,
+    windowMs: 60_000,
+  });
+  if (!burst.allowed) {
+    return burstRateLimitResponse(
+      "Bạn xuất file kết quả quá nhanh. Vui lòng thử lại sau ít giây.",
+      burst.retryAfterSeconds
+    );
+  }
 
   const { id } = await context.params;
   const access = await canTeacherManageExam({

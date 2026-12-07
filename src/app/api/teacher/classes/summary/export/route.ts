@@ -3,10 +3,23 @@ import ExcelJS from "exceljs";
 import { guardApi } from "@/lib/auth/api-guard";
 import { buildTeacherClassSummary } from "@/lib/class-summary";
 import { sanitizeExcelRecord } from "@/lib/excel-safe";
+import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
 
 export async function GET(request: Request) {
   const guard = await guardApi(["TEACHER", "ADMIN"]);
   if (!guard.ok) return guard.response;
+
+  const burst = consumeBurstRateLimit({
+    key: `export_summary:${guard.user.id}`,
+    maxRequests: 20,
+    windowMs: 60_000,
+  });
+  if (!burst.allowed) {
+    return burstRateLimitResponse(
+      "Bạn xuất báo cáo Excel quá nhanh. Vui lòng thử lại sau ít giây.",
+      burst.retryAfterSeconds
+    );
+  }
 
   const { searchParams } = new URL(request.url);
   const classId = searchParams.get("classId")?.trim() || undefined;
