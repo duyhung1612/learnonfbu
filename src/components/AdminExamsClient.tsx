@@ -115,18 +115,18 @@ export function AdminExamsClient(props: {
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[1060px] text-center text-sm">
+        <table className="w-full min-w-[720px] lg:min-w-0 text-center text-sm">
           <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
             <tr>
-              <th className="py-2.5 px-3 text-center whitespace-nowrap">Tên bài</th>
-              <th className="py-2.5 px-3 text-center whitespace-nowrap">Giáo viên tạo</th>
-              <th className="py-2.5 px-3 text-center whitespace-nowrap">GV được chia sẻ</th>
-              <th className="py-2.5 px-3 text-center whitespace-nowrap">Lớp áp dụng</th>
-              <th className="py-2.5 px-3 text-center whitespace-nowrap">Câu / Lượt</th>
-              <th className="py-2.5 px-3 text-center whitespace-nowrap">Trạng thái</th>
-              <th className="py-2.5 px-3 text-center whitespace-nowrap">Thao tác</th>
+              <th className="py-2.5 px-2 text-center whitespace-nowrap">Tên bài</th>
+              <th className="py-2.5 px-2 text-center whitespace-nowrap">Giáo viên tạo</th>
+              <th className="py-2.5 px-2 text-center whitespace-nowrap">GV được chia sẻ</th>
+              <th className="py-2.5 px-2 text-center whitespace-nowrap">Lớp áp dụng</th>
+              <th className="py-2.5 px-2 text-center whitespace-nowrap">Câu / Lượt</th>
+              <th className="py-2.5 px-2 text-center whitespace-nowrap">Trạng thái</th>
+              <th className="py-2.5 px-2 text-center whitespace-nowrap">Thao tác</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -139,16 +139,27 @@ export function AdminExamsClient(props: {
             ) : (
               exams.map((e) => (
                 <tr key={e.id} className="hover:bg-slate-50/70">
-                  <td className="py-3 px-3 text-center font-semibold text-slate-900 min-w-[230px]">
-                    <div>{e.title}</div>
-                    <div className="text-xs font-normal text-slate-500 whitespace-nowrap">
+                  <td
+                    className="py-3 px-2 text-center font-semibold text-slate-900 max-w-[190px] xl:max-w-[250px]"
+                    title={`${e.title} (${e.subject} · Mã: ${e.shareCode})`}
+                  >
+                    <div className="truncate">{e.title}</div>
+                    <div className="truncate text-[11px] font-normal text-slate-500">
                       {e.subject} · Mã: {e.shareCode}
                     </div>
                   </td>
-                  <td className="py-3 px-3 text-center text-xs text-slate-700 whitespace-nowrap">
-                    {e.creator.fullName} ({e.creator.username})
+                  <td
+                    className="py-3 px-2 text-center text-xs text-slate-700 max-w-[130px] xl:max-w-[170px]"
+                    title={`${e.creator.fullName} (${e.creator.username})`}
+                  >
+                    <div className="truncate font-medium text-slate-800">
+                      {e.creator.fullName}
+                    </div>
+                    <div className="truncate text-[11px] font-mono text-slate-500">
+                      {e.creator.username}
+                    </div>
                   </td>
-                  <td className="py-3 px-3 text-center text-xs text-slate-600">
+                  <td className="py-3 px-2 text-center text-xs text-slate-600">
                     {e.collaborators.length > 0 ? (
                       <div className="flex flex-wrap justify-center gap-1">
                         {e.collaborators.map((c) => (
@@ -165,17 +176,17 @@ export function AdminExamsClient(props: {
                     )}
                   </td>
                   <td
-                    className="py-3 px-3 text-center max-w-[170px] truncate text-xs text-slate-600 whitespace-nowrap"
+                    className="py-3 px-2 text-center max-w-[110px] xl:max-w-[155px] truncate text-xs text-slate-600 whitespace-nowrap"
                     title={e.allowedClasses.map((c) => c.class.code).join(", ")}
                   >
                     {e.allowedClasses.length > 0
                       ? e.allowedClasses.map((c) => c.class.code).join(", ")
                       : "Theo HS / Chưa gán"}
                   </td>
-                  <td className="py-3 px-3 text-center text-xs whitespace-nowrap">
+                  <td className="py-3 px-2 text-center text-xs whitespace-nowrap">
                     {e._count.questions} câu · {e._count.attempts} lượt
                   </td>
-                  <td className="py-3 px-3 text-center text-xs font-semibold whitespace-nowrap">
+                  <td className="py-3 px-2 text-center text-xs font-semibold whitespace-nowrap">
                     {e.status === "PUBLISHED" ? (
                       <span className="inline-block whitespace-nowrap text-emerald-700">
                         Đã xuất bản
@@ -190,28 +201,29 @@ export function AdminExamsClient(props: {
                       </span>
                     )}
                   </td>
-                  <td className="py-3 px-3 text-center whitespace-nowrap">
-                    <div className="inline-flex flex-nowrap justify-center gap-1.5">
+                  <td className="py-3 px-2 text-center whitespace-nowrap">
+                    <div className="inline-flex flex-nowrap justify-center gap-1">
                       <button
                         type="button"
                         onClick={() => openShareModal(e)}
-                        className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                        title="Chia sẻ quyền xem/sửa cho giáo viên khác"
+                        className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
                       >
-                        <UserPlus className="h-3.5 w-3.5 shrink-0" />
-                        <span>Chia sẻ GV</span>
+                        <UserPlus className="h-3 w-3 shrink-0" />
+                        <span>Chia sẻ</span>
                       </button>
                       <Link
                         href={`/teacher/exams/${e.id}/edit`}
-                        className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                        className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
                       >
-                        <Edit className="h-3.5 w-3.5 shrink-0" />
+                        <Edit className="h-3 w-3 shrink-0" />
                         <span>Sửa</span>
                       </Link>
                       <Link
                         href={`/teacher/exams/${e.id}/results`}
-                        className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                        className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
                       >
-                        <BarChart3 className="h-3.5 w-3.5 shrink-0" />
+                        <BarChart3 className="h-3 w-3 shrink-0" />
                         <span>Kết quả</span>
                       </Link>
                     </div>

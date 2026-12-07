@@ -62,7 +62,9 @@ interface MonthlyAwardItem {
 interface Props {
   initialPeriod: LeaderboardPeriod;
   initialSortBy: LeaderboardSortBy;
+  initialClassId: string;
   monthKey: string;
+  topThree: LeaderboardEntry[];
   ranked: LeaderboardEntry[];
   mine: LeaderboardEntry | null;
   awards: MonthlyAwardItem[];
@@ -74,7 +76,10 @@ interface Props {
   };
   canConfigure: boolean;
   currentUserId: string;
-  initialPage?: number;
+  page: number;
+  totalPages: number;
+  totalCount: number;
+  pageSize: number;
 }
 
 function AvatarCircle({
@@ -119,8 +124,11 @@ export function LeaderboardClient(props: Props) {
   const prefersReduced = useReducedMotion();
   const [period, setPeriod] = useState<LeaderboardPeriod>(props.initialPeriod);
   const [sortBy, setSortBy] = useState<LeaderboardSortBy>(props.initialSortBy);
-  const [classId, setClassId] = useState("");
-  const [page, setPage] = useState(props.initialPage || 1);
+  const [classId, setClassId] = useState(props.initialClassId || "");
+  const [page, setPage] = useState(props.page || 1);
+  const [totalPages, setTotalPages] = useState(props.totalPages || 1);
+  const [totalCount, setTotalCount] = useState(props.totalCount || 0);
+  const [topThree, setTopThree] = useState<LeaderboardEntry[]>(props.topThree);
   const [ranked, setRanked] = useState<LeaderboardEntry[]>(props.ranked);
   const [mine, setMine] = useState<LeaderboardEntry | null>(props.mine);
   const [awards, setAwards] = useState<MonthlyAwardItem[]>(props.awards);
@@ -132,10 +140,28 @@ export function LeaderboardClient(props: Props) {
   const [top3, setTop3] = useState(props.settings.top3BonusPoints);
   const [savingBonus, setSavingBonus] = useState(false);
 
+  function syncLeaderboardUrl(
+    nextPeriod: LeaderboardPeriod,
+    nextSortBy: LeaderboardSortBy,
+    nextClassId: string,
+    nextPage: number
+  ) {
+    const sp = new URLSearchParams();
+    if (nextPeriod !== "month") sp.set("period", nextPeriod);
+    if (nextSortBy !== "avg") sp.set("sortBy", nextSortBy);
+    if (nextClassId) sp.set("classId", nextClassId);
+    if (nextPage > 1) sp.set("page", String(nextPage));
+    const qs = sp.toString();
+    router.replace(qs ? `/leaderboard?${qs}` : "/leaderboard", {
+      scroll: false,
+    });
+  }
+
   async function refreshBoard(
     nextPeriod: LeaderboardPeriod,
     nextSortBy: LeaderboardSortBy,
-    nextClassId: string
+    nextClassId: string,
+    nextPage = 1
   ) {
     setLoading(true);
     try {
@@ -143,13 +169,26 @@ export function LeaderboardClient(props: Props) {
       sp.set("period", nextPeriod);
       sp.set("sortBy", nextSortBy);
       if (nextClassId) sp.set("classId", nextClassId);
-      const res = await fetch(`/api/leaderboard?${sp.toString()}`);
+      sp.set("page", String(nextPage));
+      sp.set("pageSize", String(props.pageSize));
+      const res = await fetch(`/api/leaderboard?${sp.toString()}`, {
+        cache: "no-store",
+      });
       const data = await res.json();
       if (res.ok) {
+        setTopThree(data.topThree || (data.ranked || []).slice(0, 3));
         setRanked(data.ranked || []);
+        setTotalCount(data.totalCount ?? (data.ranked || []).length);
+        setTotalPages(data.totalPages ?? 1);
+        setPage(data.page ?? nextPage);
         setMine(data.mine || null);
         setAwards(data.awards || []);
-        setPage(1);
+        syncLeaderboardUrl(
+          nextPeriod,
+          nextSortBy,
+          nextClassId,
+          data.page ?? nextPage
+        );
       }
     } finally {
       setLoading(false);
@@ -209,24 +248,7 @@ export function LeaderboardClient(props: Props) {
       ? "7 ngày qua"
       : "Tất cả thời gian";
 
-  const topThree = ranked.slice(0, 3);
-  const LEADERBOARD_PAGE_SIZE = 30;
-  const totalLeaderboardPages = Math.max(
-    1,
-    Math.ceil(ranked.length / LEADERBOARD_PAGE_SIZE)
-  );
-  const safeLeaderboardPage = Math.min(Math.max(1, page), totalLeaderboardPages);
-  const pagedRanked = ranked.slice(
-    (safeLeaderboardPage - 1) * LEADERBOARD_PAGE_SIZE,
-    safeLeaderboardPage * LEADERBOARD_PAGE_SIZE
-  );
-
-  function syncLeaderboardPageUrl(nextPage: number) {
-    router.replace(
-      nextPage > 1 ? `/leaderboard?page=${nextPage}` : "/leaderboard",
-      { scroll: false }
-    );
-  }
+  const safeLeaderboardPage = Math.min(Math.max(1, page), Math.max(1, totalPages));
 
   return (
     <div className="space-y-6">
@@ -652,7 +674,7 @@ export function LeaderboardClient(props: Props) {
       {/* Bảng xếp hạng đầy đủ */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="text-base font-bold text-slate-900 mb-3">
-          Bảng xếp hạng toàn bộ sinh viên ({ranked.length}{" "}bạn)
+          Bảng xếp hạng toàn bộ sinh viên ({totalCount}{" "}bạn)
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs sm:text-sm">
@@ -670,7 +692,7 @@ export function LeaderboardClient(props: Props) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {pagedRanked.map((r, rowIdx) => {
+              {ranked.map((r, rowIdx) => {
                 const isMe = r.userId === props.currentUserId;
                 return (
                   <StaggerRow
@@ -751,13 +773,12 @@ export function LeaderboardClient(props: Props) {
 
         <PaginationBar
           page={safeLeaderboardPage}
-          totalPages={totalLeaderboardPages}
-          totalItems={ranked.length}
-          pageSize={LEADERBOARD_PAGE_SIZE}
+          totalPages={totalPages}
+          totalItems={totalCount}
+          pageSize={props.pageSize}
           itemLabel="sinh viên"
           onPageChange={(nextPage) => {
-            setPage(nextPage);
-            syncLeaderboardPageUrl(nextPage);
+            void refreshBoard(period, sortBy, classId, nextPage);
           }}
         />
       </section>

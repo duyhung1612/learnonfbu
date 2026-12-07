@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
-import { Role } from "@prisma/client";
+import { Prisma, Role } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
@@ -33,49 +33,97 @@ export async function GET(request: Request) {
   const status = searchParams.get("status")?.trim() || "";
   const classId = searchParams.get("classId")?.trim() || "";
 
+  const where: Prisma.UserWhereInput = {
+    ...(q
+      ? {
+          OR: [
+            { fullName: { contains: q, mode: "insensitive" } },
+            { username: { contains: q, mode: "insensitive" } },
+            {
+              enrollments: {
+                some: { class: { code: { contains: q, mode: "insensitive" } } },
+              },
+            },
+          ],
+        }
+      : {}),
+    ...(role && Object.values(Role).includes(role as Role)
+      ? { role: role as Role }
+      : {}),
+    ...(status === "PENDING" || status === "ACTIVE" || status === "LOCKED"
+      ? { status }
+      : {}),
+    ...(classId ? { enrollments: { some: { classId } } } : {}),
+  };
+
+  const userSelect = {
+    id: true,
+    fullName: true,
+    username: true,
+    role: true,
+    status: true,
+    isDefaultPassword: true,
+    isPremium: true,
+    createdAt: true,
+    enrollments: {
+      select: {
+        studentOrder: true,
+        class: { select: { id: true, code: true, name: true } },
+      },
+    },
+    _count: {
+      select: { attempts: true, createdExams: true },
+    },
+  } as const;
+
+  const wantsPagination =
+    searchParams.has("page") || searchParams.has("pageSize");
+
+  if (!wantsPagination) {
+    const users = await prisma.user.findMany({
+      where,
+      orderBy: [{ role: "asc" }, { createdAt: "desc" }],
+      select: userSelect,
+    });
+    return NextResponse.json({ users });
+  }
+
+  const rawPage = Number(searchParams.get("page"));
+  const requestedPage =
+    Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+  const rawPageSize = Number(searchParams.get("pageSize"));
+  const pageSize =
+    Number.isFinite(rawPageSize) && rawPageSize >= 1
+      ? Math.min(100, Math.floor(rawPageSize))
+      : 25;
+
+  const [totalCount, pendingUsers] = await Promise.all([
+    prisma.user.count({ where }),
+    prisma.user.findMany({
+      where: { status: "PENDING" },
+      orderBy: { createdAt: "desc" },
+      select: userSelect,
+    }),
+  ]);
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const safePage = Math.min(requestedPage, totalPages);
+
   const users = await prisma.user.findMany({
-    where: {
-      ...(q
-        ? {
-            OR: [
-              { fullName: { contains: q, mode: "insensitive" } },
-              { username: { contains: q, mode: "insensitive" } },
-            ],
-          }
-        : {}),
-      ...(role && Object.values(Role).includes(role as Role)
-        ? { role: role as Role }
-        : {}),
-      ...(status === "PENDING" || status === "ACTIVE" || status === "LOCKED"
-        ? { status }
-        : {}),
-      ...(classId
-        ? { enrollments: { some: { classId } } }
-        : {}),
-    },
+    where,
     orderBy: [{ role: "asc" }, { createdAt: "desc" }],
-    select: {
-      id: true,
-      fullName: true,
-      username: true,
-      role: true,
-      status: true,
-      isDefaultPassword: true,
-      isPremium: true,
-      createdAt: true,
-      enrollments: {
-        select: {
-          studentOrder: true,
-          class: { select: { id: true, code: true, name: true } },
-        },
-      },
-      _count: {
-        select: { attempts: true, createdExams: true },
-      },
-    },
+    skip: (safePage - 1) * pageSize,
+    take: pageSize,
+    select: userSelect,
   });
 
-  return NextResponse.json({ users });
+  return NextResponse.json({
+    users,
+    pendingUsers,
+    totalCount,
+    page: safePage,
+    totalPages,
+    pageSize,
+  });
 }
 
 export async function POST(request: Request) {

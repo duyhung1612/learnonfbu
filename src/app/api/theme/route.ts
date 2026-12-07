@@ -28,7 +28,7 @@ export async function GET() {
     : null;
   const userDbTheme = user ? normalizeColorTheme(user.colorTheme) : null;
   const resolvedTheme: ColorThemeMode | null = settings.colorThemeEnabled
-    ? userDbTheme || cookieTheme
+    ? cookieTheme || userDbTheme
     : "LIGHT";
 
   return NextResponse.json(

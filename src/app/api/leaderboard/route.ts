@@ -19,6 +19,8 @@ function parseSortBy(raw: string | null): LeaderboardSortBy {
   return "avg";
 }
 
+const LEADERBOARD_PAGE_SIZE = 30;
+
 export async function GET(request: Request) {
   const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
   if (!guard.ok) return guard.response;
@@ -27,6 +29,14 @@ export async function GET(request: Request) {
   const period = parsePeriod(searchParams.get("period"));
   const sortBy = parseSortBy(searchParams.get("sortBy"));
   const classId = searchParams.get("classId")?.trim() || undefined;
+  const rawPage = Number(searchParams.get("page"));
+  const requestedPage =
+    Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+  const rawPageSize = Number(searchParams.get("pageSize"));
+  const pageSize =
+    Number.isFinite(rawPageSize) && rawPageSize >= 1
+      ? Math.min(100, Math.floor(rawPageSize))
+      : LEADERBOARD_PAGE_SIZE;
 
   const [data, classes] = await Promise.all([
     getLeaderboardData({
@@ -41,7 +51,25 @@ export async function GET(request: Request) {
     }),
   ]);
 
-  return NextResponse.json({ ...data, classes });
+  const totalCount = data.ranked.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const safePage = Math.min(requestedPage, totalPages);
+  const topThree = data.ranked.slice(0, 3);
+  const rankedPage = data.ranked.slice(
+    (safePage - 1) * pageSize,
+    safePage * pageSize
+  );
+
+  return NextResponse.json({
+    ...data,
+    topThree,
+    ranked: rankedPage,
+    totalCount,
+    page: safePage,
+    totalPages,
+    pageSize,
+    classes,
+  });
 }
 
 export async function POST(request: Request) {

@@ -30,34 +30,26 @@ export function TeacherExamsClient(props: {
   exams: TeacherExamRowItem[];
   closing72hFilter: boolean;
   closing72hCount: number;
-  initialPage?: number;
+  initialLangFilter: string;
+  page: number;
+  totalPages: number;
+  totalCount: number;
+  pageSize: number;
 }) {
   const router = useRouter();
-  const [langFilter, setLangFilter] = useState("");
-  const [page, setPage] = useState(props.initialPage || 1);
-  const visibleExams = langFilter
-    ? props.exams.filter((e) => (e.language || e.subject) === langFilter)
-    : props.exams;
+  const [langFilter, setLangFilter] = useState(props.initialLangFilter);
 
-  const EXAMS_PAGE_SIZE = 20;
-  const totalExamPages = Math.max(
-    1,
-    Math.ceil(visibleExams.length / EXAMS_PAGE_SIZE)
-  );
-  const safeExamPage = Math.min(Math.max(1, page), totalExamPages);
-  const pagedExams = visibleExams.slice(
-    (safeExamPage - 1) * EXAMS_PAGE_SIZE,
-    safeExamPage * EXAMS_PAGE_SIZE
-  );
-
-  function syncExamPageUrl(nextPage: number) {
+  function buildExamUrl(nextPage: number, nextLang = langFilter, nextFilter = props.closing72hFilter) {
     const sp = new URLSearchParams();
-    if (props.closing72hFilter) sp.set("filter", "closing72h");
+    if (nextFilter) sp.set("filter", "closing72h");
+    if (nextLang.trim()) sp.set("lang", nextLang.trim());
     if (nextPage > 1) sp.set("page", String(nextPage));
     const qs = sp.toString();
-    router.replace(qs ? `/teacher/exams?${qs}` : "/teacher/exams", {
-      scroll: false,
-    });
+    return qs ? `/teacher/exams?${qs}` : "/teacher/exams";
+  }
+
+  function navigateExams(nextPage: number, nextLang = langFilter) {
+    router.push(buildExamUrl(nextPage, nextLang));
   }
 
   return (
@@ -68,7 +60,7 @@ export function TeacherExamsClient(props: {
             <>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-900">
                 <Clock className="h-3.5 w-3.5" />
-                Đang lọc: Bài sắp đóng trong 72 giờ tới ({visibleExams.length})
+                Đang lọc: Bài sắp đóng trong 72 giờ tới ({props.totalCount})
               </span>
               <span className="text-slate-500">
                 Bấm vào tên bài để mở trang cài đặt / chỉnh sửa hạn đóng bài.
@@ -76,7 +68,7 @@ export function TeacherExamsClient(props: {
             </>
           ) : (
             <span className="text-slate-600 font-medium">
-              Hiển thị <strong>{visibleExams.length}</strong> bài kiểm tra
+              Hiển thị <strong>{props.totalCount}</strong> bài kiểm tra
             </span>
           )}
         </div>
@@ -85,9 +77,9 @@ export function TeacherExamsClient(props: {
           <select
             value={langFilter}
             onChange={(e) => {
-              setLangFilter(e.target.value);
-              setPage(1);
-              syncExamPageUrl(1);
+              const v = e.target.value;
+              setLangFilter(v);
+              navigateExams(1, v);
             }}
             className="w-full sm:w-auto rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none"
           >
@@ -101,7 +93,7 @@ export function TeacherExamsClient(props: {
 
           {props.closing72hFilter ? (
             <Link
-              href="/teacher/exams"
+              href={langFilter ? `/teacher/exams?lang=${encodeURIComponent(langFilter)}` : "/teacher/exams"}
               className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100"
             >
               <FilterX className="h-3.5 w-3.5" />
@@ -109,7 +101,11 @@ export function TeacherExamsClient(props: {
             </Link>
           ) : (
             <Link
-              href="/teacher/exams?filter=closing72h"
+              href={
+                langFilter
+                  ? `/teacher/exams?filter=closing72h&lang=${encodeURIComponent(langFilter)}`
+                  : "/teacher/exams?filter=closing72h"
+              }
               className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100"
             >
               <Clock className="h-3.5 w-3.5" />
@@ -135,7 +131,7 @@ export function TeacherExamsClient(props: {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {pagedExams.length === 0 ? (
+            {props.exams.length === 0 ? (
               <tr>
                 <td colSpan={8} className="py-8 text-center text-slate-500">
                   {props.closing72hFilter
@@ -144,7 +140,7 @@ export function TeacherExamsClient(props: {
                 </td>
               </tr>
             ) : (
-              pagedExams.map((e, idx) => (
+              props.exams.map((e, idx) => (
                 <StaggerRow
                   key={e.id}
                   index={idx}
@@ -258,15 +254,12 @@ export function TeacherExamsClient(props: {
         </div>
 
         <PaginationBar
-          page={safeExamPage}
-          totalPages={totalExamPages}
-          totalItems={visibleExams.length}
-          pageSize={EXAMS_PAGE_SIZE}
+          page={props.page}
+          totalPages={props.totalPages}
+          totalItems={props.totalCount}
+          pageSize={props.pageSize}
           itemLabel="bài kiểm tra"
-          onPageChange={(nextPage) => {
-            setPage(nextPage);
-            syncExamPageUrl(nextPage);
-          }}
+          onPageChange={(nextPage) => navigateExams(nextPage)}
         />
       </div>
     </PageFadeIn>

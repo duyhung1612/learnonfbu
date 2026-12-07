@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { FileUp } from "lucide-react";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { Navbar } from "@/components/Navbar";
@@ -7,27 +8,73 @@ import { TeacherExamsClient } from "@/components/TeacherExamsClient";
 
 export const dynamic = "force-dynamic";
 
+const EXAMS_PAGE_SIZE = 20;
+
 export default async function TeacherExamsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ filter?: string; page?: string }>;
+  searchParams: Promise<{ filter?: string; lang?: string; page?: string }>;
 }) {
   const [user, resolvedParams] = await Promise.all([
     requireRole(["TEACHER", "ADMIN"]),
     searchParams,
   ]);
   const isAdmin = user.role === "ADMIN";
+  const closing72hFilter = resolvedParams.filter === "closing72h";
+  const langFilter = (resolvedParams.lang || "").trim();
+  const rawPage = Number(resolvedParams.page);
+  const requestedPage =
+    Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+
+  const baseWhere: Prisma.ExamWhereInput = isAdmin
+    ? {}
+    : {
+        OR: [
+          { creatorId: user.id },
+          { collaborators: { some: { teacherId: user.id } } },
+        ],
+      };
+
+  const now = new Date();
+  const in72h = new Date(now.getTime() + 1000 * 60 * 60 * 72);
+  const closing72hWhere: Prisma.ExamWhereInput = {
+    AND: [
+      baseWhere,
+      {
+        status: "PUBLISHED",
+        closeAt: { gt: now, lte: in72h },
+      },
+    ],
+  };
+
+  const whereParts: Prisma.ExamWhereInput[] = [baseWhere];
+  if (closing72hFilter) {
+    whereParts.push({
+      status: "PUBLISHED",
+      closeAt: { gt: now, lte: in72h },
+    });
+  }
+  if (langFilter) {
+    whereParts.push({
+      OR: [{ language: langFilter }, { subject: langFilter }],
+    });
+  }
+  const listWhere: Prisma.ExamWhereInput =
+    whereParts.length === 1 ? baseWhere : { AND: whereParts };
+
+  const [totalCount, closing72hCount] = await Promise.all([
+    prisma.exam.count({ where: listWhere }),
+    prisma.exam.count({ where: closing72hWhere }),
+  ]);
+
+  const totalPages = Math.max(1, Math.ceil(totalCount / EXAMS_PAGE_SIZE));
+  const safePage = Math.min(requestedPage, totalPages);
 
   const exams = await prisma.exam.findMany({
-    where: isAdmin
-      ? undefined
-      : {
-          OR: [
-            { creatorId: user.id },
-            { collaborators: { some: { teacherId: user.id } } },
-          ],
-        },
+    where: listWhere,
     orderBy: { createdAt: "desc" },
+    skip: (safePage - 1) * EXAMS_PAGE_SIZE,
+    take: EXAMS_PAGE_SIZE,
     include: {
       allowedClasses: { include: { class: { select: { code: true } } } },
       sections: { orderBy: { orderIndex: "asc" }, select: { points: true } },
@@ -35,28 +82,7 @@ export default async function TeacherExamsPage({
     },
   });
 
-  const now = new Date();
-  const closing72hIds = new Set(
-    exams
-      .filter(
-        (e) =>
-          e.status === "PUBLISHED" &&
-          e.closeAt &&
-          e.closeAt > now &&
-          e.closeAt.getTime() - now.getTime() <= 1000 * 60 * 60 * 72
-      )
-      .map((e) => e.id)
-  );
-
-  const closing72hFilter = resolvedParams.filter === "closing72h";
-  const rawPage = Number(resolvedParams.page);
-  const initialPage =
-    Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
-  const displayedExams = closing72hFilter
-    ? exams.filter((e) => closing72hIds.has(e.id))
-    : exams;
-
-  const formatted = displayedExams.map((e) => {
+  const formatted = exams.map((e) => {
     const rawPts = e.sections.reduce((acc, s) => acc + s.points, 0);
     return {
       id: e.id,
@@ -103,8 +129,12 @@ export default async function TeacherExamsPage({
         <TeacherExamsClient
           exams={formatted}
           closing72hFilter={closing72hFilter}
-          closing72hCount={closing72hIds.size}
-          initialPage={initialPage}
+          closing72hCount={closing72hCount}
+          initialLangFilter={langFilter}
+          page={safePage}
+          totalPages={totalPages}
+          totalCount={totalCount}
+          pageSize={EXAMS_PAGE_SIZE}
         />
       </main>
     </div>

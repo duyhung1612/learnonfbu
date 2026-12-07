@@ -10,22 +10,7 @@ Không sử dụng đăng nhập Google/Gmail:
 
 ---
 
-## 1. Tài khoản mẫu để kiểm tra
-
-> ⚠️ **Lưu ý bảo mật**: Sau khi triển khai thật, hãy đổi ngay mật khẩu Admin (`SEED_ADMIN_PASSWORD` trên Vercel / `.env`) hoặc đổi trực tiếp trên trang **Đổi mật khẩu** (`/account/password`).
-
-| Vai trò | Tên đăng nhập (MSSV / Mã) | Mật khẩu mặc định | Ghi chú |
-|---|---|---|---|
-| **Admin** | `ADMIN01` *(theo `.env`)* | `AdminFbu@2026` *(local)* / biến môi trường deploy | Duyệt tài khoản chờ, tạo/import HS, quản lý lớp, chia sẻ quyền GV, xem nhật ký |
-| **Giáo viên** | `GV001` | `NguyenThuHa` | Upload 4 định dạng, xem trước & sửa lỗi, xuất bản, xem & xuất Excel kết quả |
-| **Học sinh 1** | `SV2026001` | `NguyenVanAn` | Thuộc lớp `DTA204904` |
-| **Học sinh 2** | `SV2026002` | `TranThiBinh` | Thuộc lớp `DTA204904` |
-| **Học sinh 3** | `SV2026003` | `LeHoangMinhDat` | Thuộc lớp `DTA204904` |
-| **Học sinh 4** | `SV2026004` | `PhamNgocMai` | Thuộc lớp `DTA204904` |
-
----
-
-## 2. Định dạng file upload & Giới hạn hệ thống
+## 1. Định dạng file upload & Giới hạn hệ thống
 
 - **Dung lượng tối đa**: `4 MB / file`
 - **Số câu hỏi tối đa**: `200 câu / file`
@@ -44,7 +29,7 @@ Tất cả file mẫu chuẩn có trong `public/templates/` và tải trực ti�
 
 ---
 
-## 3. Hướng dẫn cài đặt & chạy trên máy mới (Local)
+## 2. Hướng dẫn cài đặt & chạy trên máy mới (Local)
 
 ### Bước 1: Clone mã nguồn
 ```bash
@@ -88,7 +73,7 @@ npm run lint && npm run build      # Kiểm tra ESLint, TypeScript và build pro
 
 ---
 
-## 4. Cách đẩy code lên GitHub & Deploy lên mạng (Vercel + Supabase)
+## 3. Cách đẩy code lên GitHub & Deploy lên mạng (Vercel + Supabase)
 
 ### Bước A: Cấu hình Supabase (Cloud PostgreSQL + Storage)
 1. Tạo Project mới trên [Supabase](https://supabase.com/).

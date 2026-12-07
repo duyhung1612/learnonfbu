@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Role, UserStatus } from "@prisma/client";
 import {
@@ -68,28 +68,39 @@ export interface PasswordResetRequestLog {
   username: string;
   detail: string;
   createdAt: string;
+  matchedUser?: AdminUserRow | null;
 }
 
 export function AdminUsersClient(props: {
   initialUsers: AdminUserRow[];
+  pendingUsers: AdminUserRow[];
   classes: AdminClassOption[];
   currentAdminId?: string;
   initialRoleFilter?: string;
   initialStatusFilter?: string;
-  initialPage?: number;
+  initialSearch?: string;
+  page: number;
+  totalPages: number;
+  totalUsersCount: number;
+  pageSize: number;
   recentResetRequests?: PasswordResetRequestLog[];
 }) {
   const router = useRouter();
   const { showToast } = useToast();
-  const [users, setUsers] = useState<AdminUserRow[]>(props.initialUsers);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(props.initialSearch || "");
   const [roleFilter, setRoleFilter] = useState<string>(
     props.initialRoleFilter || ""
   );
   const [statusFilter, setStatusFilter] = useState<string>(
     props.initialStatusFilter || ""
   );
-  const [page, setPage] = useState<number>(props.initialPage || 1);
+  const [overrideData, setOverrideData] = useState<{
+    key: string;
+    users: AdminUserRow[];
+    pendingUsers: AdminUserRow[];
+    totalCount: number;
+    totalPages: number;
+  } | null>(null);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [selectedPendingIds, setSelectedPendingIds] = useState<string[]>([]);
   const [batchPendingBusy, setBatchPendingBusy] = useState(false);
@@ -134,11 +145,74 @@ export function AdminUsersClient(props: {
     errors: Array<{ row: number; reason: string }>;
   } | null>(null);
 
+  const propsKey = `${props.page}::${props.totalUsersCount}::${
+    props.initialSearch || ""
+  }::${props.initialRoleFilter || ""}::${props.initialStatusFilter || ""}::${
+    props.pendingUsers.length
+  }`;
+
+  function buildUsersUrl(next: {
+    page?: number;
+    role?: string;
+    status?: string;
+    q?: string;
+  }) {
+    const sp = new URLSearchParams();
+    const qVal = (next.q ?? search).trim();
+    const rVal = (next.role ?? roleFilter).trim();
+    const sVal = (next.status ?? statusFilter).trim();
+    const pVal = next.page ?? 1;
+    if (rVal) sp.set("role", rVal);
+    if (sVal) sp.set("status", sVal);
+    if (qVal) sp.set("q", qVal);
+    if (pVal > 1) sp.set("page", String(pVal));
+    const qs = sp.toString();
+    return qs ? `/admin/users?${qs}` : "/admin/users";
+  }
+
+  function navigateUsers(next: {
+    page?: number;
+    role?: string;
+    status?: string;
+    q?: string;
+  }) {
+    router.push(buildUsersUrl(next));
+  }
+
+  useEffect(() => {
+    if (search.trim() === (props.initialSearch || "")) return;
+    const t = window.setTimeout(() => {
+      navigateUsers({
+        page: 1,
+        q: search,
+        role: roleFilter,
+        status: statusFilter,
+      });
+    }, 350);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
+
   async function refreshUsers() {
-    const res = await fetch("/api/admin/users");
+    const sp = new URLSearchParams();
+    sp.set("page", String(props.page));
+    sp.set("pageSize", String(props.pageSize));
+    if (props.initialRoleFilter) sp.set("role", props.initialRoleFilter);
+    if (props.initialStatusFilter) sp.set("status", props.initialStatusFilter);
+    if (props.initialSearch) sp.set("q", props.initialSearch);
+    const res = await fetch(`/api/admin/users?${sp.toString()}`, {
+      cache: "no-store",
+    });
     if (res.ok) {
       const data = await res.json();
-      setUsers(data.users);
+      setOverrideData({
+        key: propsKey,
+        users: data.users,
+        pendingUsers: data.pendingUsers,
+        totalCount: data.totalCount,
+        totalPages: data.totalPages,
+      });
+      router.refresh();
     }
   }
 
@@ -442,36 +516,19 @@ export function AdminUsersClient(props: {
     URL.revokeObjectURL(url);
   }
 
-  const pendingUsers = users.filter((u) => u.status === "PENDING");
-
-  const filteredUsers = users.filter((u) => {
-    const matchRole = !roleFilter || u.role === roleFilter;
-    const matchStatus = !statusFilter || u.status === statusFilter;
-    const q = search.trim().toLowerCase();
-    const matchQ =
-      !q ||
-      u.fullName.toLowerCase().includes(q) ||
-      u.username.toLowerCase().includes(q) ||
-      u.enrollments.some((e) => e.class.code.toLowerCase().includes(q));
-    return matchRole && matchStatus && matchQ;
-  });
-
-  const USERS_PAGE_SIZE = 25;
-  const totalUserPages = Math.max(1, Math.ceil(filteredUsers.length / USERS_PAGE_SIZE));
-  const safeUserPage = Math.min(Math.max(1, page), totalUserPages);
-  const pagedUsers = filteredUsers.slice(
-    (safeUserPage - 1) * USERS_PAGE_SIZE,
-    safeUserPage * USERS_PAGE_SIZE
-  );
-
-  function syncUsersUrl(nextPage: number, nextRole = roleFilter, nextStatus = statusFilter) {
-    const sp = new URLSearchParams();
-    if (nextRole) sp.set("role", nextRole);
-    if (nextStatus) sp.set("status", nextStatus);
-    if (nextPage > 1) sp.set("page", String(nextPage));
-    const qs = sp.toString();
-    router.replace(qs ? `/admin/users?${qs}` : "/admin/users", { scroll: false });
-  }
+  const activeOverride =
+    overrideData && overrideData.key === propsKey ? overrideData : null;
+  const users = activeOverride ? activeOverride.users : props.initialUsers;
+  const pendingUsers = activeOverride
+    ? activeOverride.pendingUsers
+    : props.pendingUsers;
+  const displayedTotalCount = activeOverride
+    ? activeOverride.totalCount
+    : props.totalUsersCount;
+  const displayedTotalPages = activeOverride
+    ? activeOverride.totalPages
+    : props.totalPages;
+  const safeUserPage = Math.min(Math.max(1, props.page), displayedTotalPages);
 
   return (
     <PageFadeIn className="space-y-6">
@@ -490,9 +547,11 @@ export function AdminUsersClient(props: {
           </div>
           <div className="space-y-2 max-h-48 overflow-y-auto">
             {props.recentResetRequests.map((reqLog) => {
-              const matchedUser = reqLog.userId
-                ? users.find((u) => u.id === reqLog.userId)
-                : users.find((u) => u.username === reqLog.username);
+              const matchedUser =
+                reqLog.matchedUser ||
+                (reqLog.userId
+                  ? users.find((u) => u.id === reqLog.userId)
+                  : users.find((u) => u.username === reqLog.username));
               return (
                 <div
                   key={reqLog.id}
@@ -903,31 +962,38 @@ export function AdminUsersClient(props: {
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-bold text-slate-900">
-            Danh sách tài khoản ({filteredUsers.length})
+            Danh sách tài khoản ({displayedTotalCount})
           </h2>
 
           <div className="flex flex-wrap gap-2">
-            <div className="relative">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                navigateUsers({
+                  page: 1,
+                  q: search,
+                  role: roleFilter,
+                  status: statusFilter,
+                });
+              }}
+              className="relative"
+            >
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
+                onChange={(e) => setSearch(e.target.value)}
                 placeholder="Tìm tên, MSSV, lớp..."
                 className="rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-xs outline-none focus:border-blue-600"
               />
-            </div>
+            </form>
 
             <select
               value={roleFilter}
               onChange={(e) => {
                 const v = e.target.value;
                 setRoleFilter(v);
-                setPage(1);
-                syncUsersUrl(1, v, statusFilter);
+                navigateUsers({ page: 1, role: v, status: statusFilter, q: search });
               }}
               className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600"
             >
@@ -942,8 +1008,7 @@ export function AdminUsersClient(props: {
               onChange={(e) => {
                 const v = e.target.value;
                 setStatusFilter(v);
-                setPage(1);
-                syncUsersUrl(1, roleFilter, v);
+                navigateUsers({ page: 1, role: roleFilter, status: v, q: search });
               }}
               className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600"
             >
@@ -969,14 +1034,21 @@ export function AdminUsersClient(props: {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {pagedUsers.map((u, idx) => (
+              {users.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-sm text-slate-500">
+                    Không có tài khoản nào khớp bộ lọc.
+                  </td>
+                </tr>
+              ) : (
+                users.map((u, idx) => (
                 <StaggerRow
                   key={u.id}
                   index={idx}
                   className="transition-colors duration-150 hover:bg-blue-50/40"
                 >
                   <td className="py-3 pr-4 text-xs font-semibold text-slate-500 whitespace-nowrap">
-                    {(safeUserPage - 1) * USERS_PAGE_SIZE + idx + 1}
+                    {(safeUserPage - 1) * props.pageSize + idx + 1}
                   </td>
                   <td className="py-3 pr-4 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
                     {u.username}
@@ -1102,21 +1174,19 @@ export function AdminUsersClient(props: {
                     </div>
                   </td>
                 </StaggerRow>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>
 
         <PaginationBar
           page={safeUserPage}
-          totalPages={totalUserPages}
-          totalItems={filteredUsers.length}
-          pageSize={USERS_PAGE_SIZE}
+          totalPages={displayedTotalPages}
+          totalItems={displayedTotalCount}
+          pageSize={props.pageSize}
           itemLabel="tài khoản"
-          onPageChange={(nextPage) => {
-            setPage(nextPage);
-            syncUsersUrl(nextPage);
-          }}
+          onPageChange={(nextPage) => navigateUsers({ page: nextPage })}
         />
       </section>
 

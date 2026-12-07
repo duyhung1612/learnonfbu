@@ -8,9 +8,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Eye, Moon, Sun } from "lucide-react";
 import {
+  COLOR_THEME_COOKIE,
   COLOR_THEME_META,
   COLOR_THEME_STORAGE_KEY,
   ColorThemeMode,
@@ -47,47 +49,68 @@ function applyThemeToDocument(mode: ColorThemeMode) {
   }
 }
 
+function writeClientThemeCookie(mode: ColorThemeMode) {
+  if (typeof document === "undefined") return;
+  try {
+    document.cookie = `${COLOR_THEME_COOKIE}=${mode}; path=/; max-age=${
+      60 * 60 * 24 * 365
+    }; SameSite=Lax`;
+  } catch {
+    // ignore cookie errors
+  }
+}
+
 export function ColorThemeProvider({
   initialTheme,
   hasExplicitPreference,
+  hasCookiePreference = false,
   initialEnabled,
   children,
 }: {
   initialTheme: ColorThemeMode;
   hasExplicitPreference: boolean;
+  hasCookiePreference?: boolean;
   initialEnabled: boolean;
   children: React.ReactNode;
 }) {
   const prefersReduced = useReducedMotion();
+  const router = useRouter();
   const [theme, setThemeState] = useState<ColorThemeMode>(
     initialEnabled ? initialTheme : "LIGHT"
   );
   const [colorThemeEnabled, setColorThemeEnabled] = useState(initialEnabled);
   const syncedInitialRef = useRef(false);
 
-  const persistThemePreference = useCallback(async (nextMode: ColorThemeMode) => {
-    try {
-      window.localStorage.setItem(COLOR_THEME_STORAGE_KEY, nextMode);
-    } catch {
-      // ignore storage errors
-    }
-
-    try {
-      const res = await fetch("/api/theme", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ colorTheme: nextMode }),
-      });
-      const data = await res.json().catch(() => null);
-      if (data?.disabled) {
-        setColorThemeEnabled(false);
-        setThemeState("LIGHT");
-        applyThemeToDocument("LIGHT");
+  const persistThemePreference = useCallback(
+    async (nextMode: ColorThemeMode) => {
+      try {
+        window.localStorage.setItem(COLOR_THEME_STORAGE_KEY, nextMode);
+      } catch {
+        // ignore storage errors
       }
-    } catch {
-      // Giữ trạng thái cục bộ nếu mất mạng; sẽ đồng bộ lại sau
-    }
-  }, []);
+      writeClientThemeCookie(nextMode);
+
+      try {
+        const res = await fetch("/api/theme", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ colorTheme: nextMode }),
+          keepalive: true,
+        });
+        const data = await res.json().catch(() => null);
+        if (data?.disabled) {
+          setColorThemeEnabled(false);
+          setThemeState("LIGHT");
+          applyThemeToDocument("LIGHT");
+        } else if (res.ok) {
+          router.refresh();
+        }
+      } catch {
+        // Giữ trạng thái cục bộ nếu mất mạng; sẽ đồng bộ lại sau
+      }
+    },
+    [router]
+  );
 
   const runCircularReveal = useCallback(
     (nextMode: ColorThemeMode, origin?: { x: number; y: number }) => {
@@ -146,7 +169,12 @@ export function ColorThemeProvider({
     [prefersReduced]
   );
 
-  // Đồng bộ lần đầu trên client (kiểm tra localStorage / prefers-color-scheme nếu user chưa từng chọn)
+  // Luôn giữ DOM đồng bộ với state theme ngay cả khi Next.js RSC cập nhật lại RootLayout
+  useEffect(() => {
+    applyThemeToDocument(colorThemeEnabled ? theme : "LIGHT");
+  }, [theme, colorThemeEnabled]);
+
+  // Đồng bộ lần đầu trên client (ưu tiên cookie > localStorage > DB/mặc định)
   useEffect(() => {
     if (syncedInitialRef.current) return;
     syncedInitialRef.current = true;
@@ -156,7 +184,7 @@ export function ColorThemeProvider({
       return;
     }
 
-    if (hasExplicitPreference) {
+    if (hasCookiePreference) {
       applyThemeToDocument(initialTheme);
       try {
         window.localStorage.setItem(COLOR_THEME_STORAGE_KEY, initialTheme);
@@ -173,13 +201,27 @@ export function ColorThemeProvider({
       );
       if (savedLocal) {
         applyThemeToDocument(savedLocal);
+        writeClientThemeCookie(savedLocal);
         syncTimer = window.setTimeout(() => setThemeState(savedLocal), 0);
+        void fetch("/api/theme", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ colorTheme: savedLocal }),
+          keepalive: true,
+        }).catch(() => {});
         return () => {
           if (syncTimer !== null) window.clearTimeout(syncTimer);
         };
       }
+      if (hasExplicitPreference) {
+        applyThemeToDocument(initialTheme);
+        writeClientThemeCookie(initialTheme);
+        window.localStorage.setItem(COLOR_THEME_STORAGE_KEY, initialTheme);
+        return;
+      }
       if (window.matchMedia?.("(prefers-color-scheme: dark)").matches) {
         applyThemeToDocument("DARK");
+        writeClientThemeCookie("DARK");
         syncTimer = window.setTimeout(() => setThemeState("DARK"), 0);
         return () => {
           if (syncTimer !== null) window.clearTimeout(syncTimer);
@@ -193,7 +235,7 @@ export function ColorThemeProvider({
     return () => {
       if (syncTimer !== null) window.clearTimeout(syncTimer);
     };
-  }, [colorThemeEnabled, hasExplicitPreference, initialTheme]);
+  }, [colorThemeEnabled, hasCookiePreference, hasExplicitPreference, initialTheme]);
 
   // Lắng nghe thay đổi cấu hình hệ thống (Admin/GV bật tắt tính năng đổi màu)
   useEffect(() => {
@@ -288,11 +330,11 @@ export function ThemeModeSwitcher(props: {
           e.clientY > 0 ? e.clientY : rect.top + rect.height / 2;
         cycleTheme({ x, y });
       }}
-      whileHover={prefersReduced ? undefined : { scale: 1.03 }}
-      whileTap={prefersReduced ? undefined : { scale: 0.94 }}
-      className={`fbu-theme-btn relative inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-semibold shadow-2xs transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${badgeTone} ${
-        props.className || ""
-      }`}
+      whileHover={prefersReduced ? undefined : { scale: 1.06 }}
+      whileTap={prefersReduced ? undefined : { scale: 0.92 }}
+      className={`fbu-theme-btn relative inline-flex shrink-0 items-center justify-center rounded-full border p-0 shadow-2xs transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+        props.compact ? "h-8 w-8" : "h-9 w-9"
+      } ${badgeTone} ${props.className || ""}`}
     >
       <span className="relative flex h-4 w-4 items-center justify-center overflow-hidden">
         <AnimatePresence mode="wait" initial={false}>
@@ -313,23 +355,14 @@ export function ThemeModeSwitcher(props: {
             className="flex items-center justify-center"
           >
             {theme === "DARK" ? (
-              <Moon className="h-3.5 w-3.5 text-amber-300" />
+              <Moon className="h-4 w-4 text-amber-300" />
             ) : theme === "EYE_CARE" ? (
-              <Eye className="h-3.5 w-3.5 text-amber-700" />
+              <Eye className="h-4 w-4 text-amber-700" />
             ) : (
-              <Sun className="h-3.5 w-3.5 text-amber-500" />
+              <Sun className="h-4 w-4 text-amber-500" />
             )}
           </motion.span>
         </AnimatePresence>
-      </span>
-      <span
-        className={
-          props.compact
-            ? "hidden whitespace-nowrap sm:inline"
-            : "whitespace-nowrap"
-        }
-      >
-        {meta.shortLabel}
       </span>
     </motion.button>
   );

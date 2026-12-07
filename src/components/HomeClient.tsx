@@ -17,7 +17,6 @@ import {
   UploadCloud,
 } from "lucide-react";
 import { UX_EASE } from "./MotionPrimitives";
-import { AccountDropdownButton } from "./AccountDropdownButton";
 import { AvatarCharacter } from "./AvatarCharacter";
 
 export interface HeroTopThreeItem {
@@ -250,7 +249,7 @@ export function HomeClient({
             </div>
 
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              {targetHref ? (
+              {targetHref && (
                 <Link
                   href={targetHref}
                   className="ux-sheen-btn group inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-950/20 transition-all hover:bg-amber-300 active:scale-[0.97]"
@@ -259,8 +258,6 @@ export function HomeClient({
                   <span>Vào khu vực làm việc của tôi</span>
                   <ArrowRight className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-1" />
                 </Link>
-              ) : (
-                <AccountDropdownButton variant="hero" />
               )}
 
               <Link

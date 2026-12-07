@@ -8,9 +8,12 @@ import { recordAccessLogAsync } from "@/lib/access-log";
 
 async function isAuthorizedCron(request: Request): Promise<boolean> {
   const cronSecret = process.env.CRON_SECRET?.trim();
-  const authHeader = request.headers.get("authorization") || "";
-  if (cronSecret && authHeader === `Bearer ${cronSecret}`) {
-    return true;
+  const authHeader = (request.headers.get("authorization") || "").trim();
+  if (cronSecret) {
+    const expected = `bearer ${cronSecret}`;
+    if (authHeader.toLowerCase() === expected.toLowerCase() && authHeader.slice(7) === cronSecret) {
+      return true;
+    }
   }
 
   // Cho phép Vercel Scheduled Cron chạy khi triển khai trên Vercel mà chưa cấu hình CRON_SECRET

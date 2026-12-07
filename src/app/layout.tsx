@@ -58,9 +58,10 @@ export default async function RootLayout({
   const cookieTheme = cookieStore
     ? normalizeColorTheme(cookieStore.get(COLOR_THEME_COOKIE)?.value)
     : null;
-  const hasExplicitPreference = Boolean(userDbTheme || cookieTheme);
+  const hasCookiePreference = Boolean(cookieTheme);
+  const hasExplicitPreference = Boolean(cookieTheme || userDbTheme);
   const initialTheme: ColorThemeMode = colorThemeEnabled
-    ? userDbTheme || cookieTheme || "LIGHT"
+    ? cookieTheme || userDbTheme || "LIGHT"
     : "LIGHT";
 
   return (
@@ -77,6 +78,7 @@ export default async function RootLayout({
             <ColorThemeProvider
               initialTheme={initialTheme}
               hasExplicitPreference={hasExplicitPreference}
+              hasCookiePreference={hasCookiePreference}
               initialEnabled={colorThemeEnabled}
             >
               <ChristmasThemeLayer />

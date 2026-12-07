@@ -1,28 +1,52 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireUser } from "@/lib/auth/session";
-import { getLeaderboardData } from "@/lib/gamification";
+import {
+  getLeaderboardData,
+  LeaderboardPeriod,
+  LeaderboardSortBy,
+} from "@/lib/gamification";
 import { Navbar } from "@/components/Navbar";
 import { LeaderboardClient } from "@/components/LeaderboardClient";
 
 export const dynamic = "force-dynamic";
 
+const LEADERBOARD_PAGE_SIZE = 30;
+
 export default async function LeaderboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{
+    period?: string;
+    sortBy?: string;
+    classId?: string;
+    page?: string;
+  }>;
 }) {
   const [user, resolvedParams] = await Promise.all([
     requireUser(),
     searchParams,
   ]);
   const rawPage = Number(resolvedParams.page);
-  const initialPage =
+  const requestedPage =
     Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
 
-  const [monthData, classes] = await Promise.all([
+  const explicitPeriod: LeaderboardPeriod | null =
+    resolvedParams.period === "week" ||
+    resolvedParams.period === "all" ||
+    resolvedParams.period === "month"
+      ? resolvedParams.period
+      : null;
+  const sortBy: LeaderboardSortBy =
+    resolvedParams.sortBy === "diligence" ? "diligence" : "avg";
+  const classId = resolvedParams.classId?.trim() || undefined;
+
+  const initialPeriod: LeaderboardPeriod = explicitPeriod || "month";
+
+  const [initialData, classes] = await Promise.all([
     getLeaderboardData({
-      period: "month",
-      sortBy: "avg",
+      period: initialPeriod,
+      sortBy,
+      classId,
       currentUserId: user.id,
     }),
     prisma.class.findMany({
@@ -31,16 +55,27 @@ export default async function LeaderboardPage({
     }),
   ]);
 
-  const hasMonthActivity = monthData.ranked.some(
+  const hasMonthActivity = initialData.ranked.some(
     (r) => r.completedExamsCount > 0 || r.diligencePoints > 0
   );
-  const data = hasMonthActivity
-    ? monthData
-    : await getLeaderboardData({
-        period: "all",
-        sortBy: "avg",
-        currentUserId: user.id,
-      });
+  const data =
+    explicitPeriod || hasMonthActivity
+      ? initialData
+      : await getLeaderboardData({
+          period: "all",
+          sortBy,
+          classId,
+          currentUserId: user.id,
+        });
+
+  const totalCount = data.ranked.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / LEADERBOARD_PAGE_SIZE));
+  const safePage = Math.min(requestedPage, totalPages);
+  const topThree = data.ranked.slice(0, 3);
+  const pagedRanked = data.ranked.slice(
+    (safePage - 1) * LEADERBOARD_PAGE_SIZE,
+    safePage * LEADERBOARD_PAGE_SIZE
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -49,8 +84,10 @@ export default async function LeaderboardPage({
         <LeaderboardClient
           initialPeriod={data.period}
           initialSortBy={data.sortBy}
+          initialClassId={classId || ""}
           monthKey={data.monthKey}
-          ranked={data.ranked}
+          topThree={topThree}
+          ranked={pagedRanked}
           mine={data.mine}
           awards={data.awards}
           classes={classes}
@@ -61,7 +98,10 @@ export default async function LeaderboardPage({
           }}
           canConfigure={user.role === "ADMIN" || user.role === "TEACHER"}
           currentUserId={user.id}
-          initialPage={initialPage}
+          page={safePage}
+          totalPages={totalPages}
+          totalCount={totalCount}
+          pageSize={LEADERBOARD_PAGE_SIZE}
         />
       </main>
     </div>
