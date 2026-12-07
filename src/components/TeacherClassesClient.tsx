@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { UserStatus } from "@prisma/client";
+import { ExamStatus, RevealMode, UserStatus } from "@prisma/client";
 import {
   AnimatePresence,
   motion,
@@ -11,10 +11,14 @@ import {
 import {
   AlertCircle,
   ArrowRightLeft,
+  BarChart3,
+  BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   Clock,
+  FileText,
   GraduationCap,
   Loader2,
   Lock,
@@ -52,6 +56,35 @@ export interface ClassDepartureItem {
   leftAt: string;
 }
 
+export interface ClassAssignedExam {
+  id: string;
+  title: string;
+  subject: string;
+  shareCode: string;
+  status: ExamStatus;
+  revealMode: RevealMode;
+  displayMode: "ONE_BY_ONE" | "ALL_IN_ONE";
+  durationMinutes: number;
+  maxAttempts: number;
+  openAt: string | null;
+  closeAt: string | null;
+  createdAt: string;
+  questionCount: number;
+  attemptCount: number;
+  creator: { id: string; fullName: string; username: string };
+  canOpen: boolean;
+  canEdit: boolean;
+}
+
+export interface AvailableExamOption {
+  id: string;
+  title: string;
+  shareCode: string;
+  status: ExamStatus;
+  durationMinutes: number;
+  questionCount: number;
+}
+
 export interface CourseClassItem {
   id: string;
   code: string;
@@ -61,8 +94,39 @@ export interface CourseClassItem {
   isOpen: boolean;
   teacher: { id: string; fullName: string; username: string } | null;
   examCount: number;
+  exams: ClassAssignedExam[];
   students: ClassStudentSummary[];
   departures?: ClassDepartureItem[];
+}
+
+const EXAM_STATUS_META: Record<ExamStatus, { label: string; cls: string }> = {
+  PUBLISHED: {
+    label: "Đang mở",
+    cls: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  },
+  DRAFT: {
+    label: "Bản nháp",
+    cls: "border-amber-200 bg-amber-50 text-amber-800",
+  },
+  CLOSED: {
+    label: "Đã đóng",
+    cls: "border-slate-200 bg-slate-100 text-slate-700",
+  },
+};
+
+function formatDateTimeVi(iso: string | null): string {
+  if (!iso) return "Không giới hạn";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Ho_Chi_Minh",
+  });
 }
 
 type ClassFieldKey = "code" | "name" | "maxCapacity";
@@ -167,9 +231,103 @@ function SlideErrorText({ message }: { message?: string }) {
   );
 }
 
+function StudentApprovalTogglePill({
+  student,
+  canEdit,
+  busy,
+  pulsing,
+  testId,
+  onToggle,
+}: {
+  student: ClassStudentSummary;
+  canEdit: boolean;
+  busy: boolean;
+  pulsing: boolean;
+  testId?: string;
+  onToggle: () => void;
+}) {
+  const stBadge = STUDENT_STATUS_BADGE[student.status];
+  const isApproved = student.status === "ACTIVE";
+  const isPending = student.status === "PENDING";
+  const isLocked = student.status === "LOCKED";
+
+  return (
+    <motion.button
+      type="button"
+      data-testid={testId}
+      disabled={busy || !canEdit}
+      onClick={onToggle}
+      whileHover={busy ? undefined : { scale: 1.04 }}
+      whileTap={busy ? undefined : { scale: 0.92 }}
+      animate={pulsing ? { scale: [1, 1.09, 1] } : { scale: 1 }}
+      transition={{ duration: 0.24, ease: "easeOut" }}
+      title={
+        isPending
+          ? "Nhấn 1 lần để duyệt thành Đã duyệt"
+          : isApproved
+          ? "Nhấn 1 lần để chuyển về Chờ duyệt"
+          : "Tài khoản đang khóa — nhấn để mở khóa thành Đã duyệt"
+      }
+      aria-label={`${student.fullName} — ${stBadge.label}. Nhấn để đổi trạng thái`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[11px] font-semibold transition-colors duration-200 cursor-pointer disabled:cursor-wait disabled:opacity-70 ${
+        stBadge.cls
+      } ${
+        isPending
+          ? "hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-800"
+          : isApproved
+          ? "hover:border-amber-400 hover:bg-amber-50 hover:text-amber-800"
+          : "hover:border-emerald-400"
+      }`}
+    >
+      {!isLocked && (
+        <span
+          aria-hidden="true"
+          className={`flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 ${
+            isApproved
+              ? "justify-end bg-emerald-500"
+              : "justify-start bg-amber-400"
+          }`}
+        >
+          <motion.span
+            layout
+            transition={{
+              type: "spring",
+              stiffness: 520,
+              damping: 30,
+            }}
+            className="h-3 w-3 rounded-full bg-white shadow-xs"
+          />
+        </span>
+      )}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={busy ? "loading" : student.status}
+          initial={{ opacity: 0, y: 4, scale: 0.9 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -4, scale: 0.9 }}
+          transition={{ duration: 0.16, ease: UX_EASE }}
+          className="inline-flex items-center gap-1"
+        >
+          {busy ? (
+            <Loader2 className="h-3 w-3 animate-spin" />
+          ) : isApproved ? (
+            <Check className="h-3 w-3 stroke-[2.5]" />
+          ) : isPending ? (
+            <Clock className="h-3 w-3" />
+          ) : (
+            <Lock className="h-3 w-3" />
+          )}
+          <span>{busy ? "Đang lưu..." : stBadge.label}</span>
+        </motion.span>
+      </AnimatePresence>
+    </motion.button>
+  );
+}
+
 export function TeacherClassesClient(props: {
   initialClasses: CourseClassItem[];
   allStudents: AvailableStudentOption[];
+  availableExams: AvailableExamOption[];
   currentUserId: string;
   isAdmin: boolean;
 }) {
@@ -232,11 +390,20 @@ export function TeacherClassesClient(props: {
     useState<CourseClassItem | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  // Quản lý học sinh trong lớp (mở bằng modal theo classId)
+  // Quản lý học sinh & bài giao trong lớp (mở bằng modal theo classId)
   const [managingClassId, setManagingClassId] = useState<string | null>(null);
+  const [modalSectionMode, setModalSectionMode] = useState<
+    "all" | "students" | "exams"
+  >("all");
   const [studentSearch, setStudentSearch] = useState("");
   const [selectedStudentIdToAdd, setSelectedStudentIdToAdd] = useState("");
   const [addStudentOrder, setAddStudentOrder] = useState("");
+  const [examSearch, setExamSearch] = useState("");
+  const [selectedExamIdToAdd, setSelectedExamIdToAdd] = useState("");
+  const [expandedExamId, setExpandedExamId] = useState<string | null>(null);
+  const [confirmRemoveExam, setConfirmRemoveExam] =
+    useState<ClassAssignedExam | null>(null);
+  const [batchApprovingPending, setBatchApprovingPending] = useState(false);
   const [transferTargets, setTransferTargets] = useState<Record<string, string>>({});
   const [confirmTransfer, setConfirmTransfer] = useState<{
     student: ClassStudentSummary;
@@ -341,6 +508,7 @@ export function TeacherClassesClient(props: {
         isOpen: data.class.isOpen,
         teacher: data.class.teacher,
         examCount: data.class._count?.examAssignments ?? 0,
+        exams: [],
         students: [],
       };
       setClasses((prev) =>
@@ -447,7 +615,8 @@ export function TeacherClassesClient(props: {
         maxCapacity: data.class.maxCapacity,
         isOpen: data.class.isOpen,
         teacher: data.class.teacher,
-        examCount: data.class._count?.examAssignments ?? editingClass.examCount,
+        examCount: editingClass.exams.length,
+        exams: editingClass.exams,
         students: data.class.students ?? editingClass.students,
       };
       setClasses((prev) =>
@@ -510,12 +679,30 @@ export function TeacherClassesClient(props: {
     }
   }
 
-  function openStudentManager(cls: CourseClassItem) {
+  function openClassWorkspace(
+    cls: CourseClassItem,
+    mode: "all" | "students" | "exams" = "all"
+  ) {
     setManagingClassId(cls.id);
+    setModalSectionMode(mode);
     setStudentSearch("");
     setSelectedStudentIdToAdd("");
     setAddStudentOrder("");
+    setExamSearch("");
+    setSelectedExamIdToAdd("");
+    setExpandedExamId(cls.exams[0]?.id ?? null);
+    setConfirmRemoveExam(null);
+    setConfirmRemoveStudent(null);
+    setConfirmTransfer(null);
     setModalErr("");
+  }
+
+  function openStudentManager(cls: CourseClassItem) {
+    openClassWorkspace(cls, "students");
+  }
+
+  function openExamManager(cls: CourseClassItem) {
+    openClassWorkspace(cls, "exams");
   }
 
   async function handleAddStudent() {
@@ -741,6 +928,128 @@ export function TeacherClassesClient(props: {
     }
   }
 
+  async function handleBatchApprovePendingInClass(pendingIds: string[]) {
+    if (!managingClass || pendingIds.length === 0 || batchApprovingPending) return;
+    setModalErr("");
+    setBatchApprovingPending(true);
+    try {
+      const res = await fetch("/api/teacher/students/batch-review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "APPROVE", studentIds: pendingIds }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const errText = data.error || "Không thể duyệt hàng loạt.";
+        setModalErr(errText);
+        showToast(errText, "err");
+        return;
+      }
+      const approvedSet = new Set(pendingIds);
+      setClasses((prev) =>
+        prev.map((cls) => ({
+          ...cls,
+          students: cls.students.map((st) =>
+            approvedSet.has(st.id) ? { ...st, status: "ACTIVE" } : st
+          ),
+        }))
+      );
+      setAllStudentsList((prev) =>
+        prev.map((st) =>
+          approvedSet.has(st.id) ? { ...st, status: "ACTIVE" } : st
+        )
+      );
+      const okMsg =
+        data.message || `Đã duyệt ${pendingIds.length} sinh viên xin vào lớp.`;
+      setBanner({ type: "ok", text: okMsg });
+      showToast(okMsg, "ok");
+    } catch {
+      setModalErr("Lỗi kết nối máy chủ.");
+    } finally {
+      setBatchApprovingPending(false);
+    }
+  }
+
+  async function handleAssignExamToClass() {
+    if (!managingClass || !selectedExamIdToAdd || busyStudentAction) return;
+    setModalErr("");
+    setBusyStudentAction("assign-exam");
+    try {
+      const res = await fetch(`/api/teacher/classes/${managingClass.id}/exams`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ examId: selectedExamIdToAdd }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const errText = data.error || "Không thể giao bài cho lớp.";
+        setModalErr(errText);
+        showToast(errText, "err");
+        return;
+      }
+      const assigned = data.exam as ClassAssignedExam;
+      setClasses((prev) =>
+        prev.map((cls) => {
+          if (cls.id !== managingClass.id) return cls;
+          const nextExams = cls.exams.some((e) => e.id === assigned.id)
+            ? cls.exams
+            : [assigned, ...cls.exams];
+          return {
+            ...cls,
+            exams: nextExams,
+            examCount: nextExams.length,
+          };
+        })
+      );
+      setSelectedExamIdToAdd("");
+      setExpandedExamId(assigned.id);
+      setBanner({ type: "ok", text: data.message });
+      showToast(data.message, "ok");
+    } catch {
+      setModalErr("Lỗi kết nối máy chủ.");
+    } finally {
+      setBusyStudentAction(null);
+    }
+  }
+
+  async function handleUnassignExamFromClass(exam: ClassAssignedExam) {
+    if (!managingClass || busyStudentAction) return;
+    setModalErr("");
+    setBusyStudentAction(`unassign-exam:${exam.id}`);
+    try {
+      const res = await fetch(`/api/teacher/classes/${managingClass.id}/exams`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ examId: exam.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const errText = data.error || "Không thể gỡ bài khỏi lớp.";
+        setModalErr(errText);
+        showToast(errText, "err");
+        return;
+      }
+      setClasses((prev) =>
+        prev.map((cls) => {
+          if (cls.id !== managingClass.id) return cls;
+          const nextExams = cls.exams.filter((e) => e.id !== exam.id);
+          return {
+            ...cls,
+            exams: nextExams,
+            examCount: nextExams.length,
+          };
+        })
+      );
+      if (expandedExamId === exam.id) setExpandedExamId(null);
+      setBanner({ type: "ok", text: data.message });
+      showToast(data.message, "ok");
+    } catch {
+      setModalErr("Lỗi kết nối máy chủ.");
+    } finally {
+      setBusyStudentAction(null);
+    }
+  }
+
   const enrolledIdsInModal = new Set(
     managingClass?.students.map((st) => st.id) || []
   );
@@ -782,6 +1091,27 @@ export function TeacherClassesClient(props: {
   const targetClassesForModal = managingClass
     ? classes.filter((c) => c.id !== managingClass.id && canManage(c))
     : [];
+
+  const pendingStudentsInModal = managingClass
+    ? withDisplayOrders(managingClass.students).filter(
+        (st) => st.status === "PENDING"
+      )
+    : [];
+
+  const examSearchNorm = examSearch.trim().toLowerCase();
+  const filteredModalExams = managingClass
+    ? managingClass.exams.filter(
+        (ex) =>
+          !examSearchNorm ||
+          ex.title.toLowerCase().includes(examSearchNorm) ||
+          ex.shareCode.toLowerCase().includes(examSearchNorm)
+      )
+    : [];
+
+  const assignedExamIdSet = new Set(managingClass?.exams.map((e) => e.id) || []);
+  const assignableExamsForModal = props.availableExams.filter(
+    (ex) => !assignedExamIdSet.has(ex.id)
+  );
 
   return (
     <div className="space-y-6">
@@ -962,7 +1292,7 @@ export function TeacherClassesClient(props: {
               </h2>
             </div>
             <p className="mt-0.5 text-xs text-slate-500">
-              Nhấn trực tiếp vào một lớp bất kỳ để mở bảng quản lý học sinh.
+              Nhấn trực tiếp vào lớp bất kỳ để xem sinh viên xin vào lớp &amp; các bài tập tiếng Anh đã giao.
             </p>
           </div>
           <Link
@@ -1030,14 +1360,16 @@ export function TeacherClassesClient(props: {
                           ease: "easeOut",
                         }}
                         onClick={
-                          editable ? () => openStudentManager(cls) : undefined
+                          editable
+                            ? () => openClassWorkspace(cls, "all")
+                            : undefined
                         }
                         onKeyDown={
                           editable
                             ? (e) => {
                                 if (e.key === "Enter" || e.key === " ") {
                                   e.preventDefault();
-                                  openStudentManager(cls);
+                                  openClassWorkspace(cls, "all");
                                 }
                               }
                             : undefined
@@ -1045,7 +1377,7 @@ export function TeacherClassesClient(props: {
                         tabIndex={editable ? 0 : undefined}
                         aria-label={
                           editable
-                            ? `Mở quản lý học sinh lớp ${cls.code} — ${cls.name}`
+                            ? `Mở quản lý sinh viên và bài giao lớp ${cls.code} — ${cls.name}`
                             : undefined
                         }
                         data-testid={`class-row-${cls.code}`}
@@ -1114,7 +1446,22 @@ export function TeacherClassesClient(props: {
                           </span>
                         </td>
                         <td className="py-3 pr-4 text-xs text-slate-600 whitespace-nowrap">
-                          {cls.examCount} bài
+                          {editable ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openExamManager(cls);
+                              }}
+                              title="Nhấn để xem các bài tập đã giao cho lớp"
+                              className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-700 transition hover:bg-indigo-100"
+                            >
+                              <BookOpen className="h-3 w-3" />
+                              <span>{cls.exams.length} bài</span>
+                            </button>
+                          ) : (
+                            <span>{cls.exams.length} bài</span>
+                          )}
                         </td>
                         <td className="py-3 text-center">
                           {!editable ? (
@@ -1122,17 +1469,30 @@ export function TeacherClassesClient(props: {
                               Chỉ GV phụ trách
                             </span>
                           ) : (
-                            <div className="inline-flex flex-nowrap items-center justify-center gap-1.5">
+                            <div className="inline-flex flex-wrap xl:flex-nowrap items-center justify-center gap-1">
                               <button
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   openStudentManager(cls);
                                 }}
-                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 transition-all duration-150 hover:bg-blue-100 hover:brightness-105 active:scale-[0.97]"
+                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700 transition-all duration-150 hover:bg-blue-100 hover:brightness-105 active:scale-[0.97]"
                               >
                                 <Users className="h-3.5 w-3.5" />
                                 <span>Học sinh</span>
+                              </button>
+                              <button
+                                type="button"
+                                data-testid={`class-exams-btn-${cls.code}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openExamManager(cls);
+                                }}
+                                title="Xem và quản lý các bài tập đã giao cho lớp này"
+                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-700 transition-all duration-150 hover:bg-indigo-100 hover:brightness-105 active:scale-[0.97]"
+                              >
+                                <BookOpen className="h-3.5 w-3.5" />
+                                <span>Quản lý bài giao</span>
                               </button>
                               <button
                                 type="button"
@@ -1140,7 +1500,7 @@ export function TeacherClassesClient(props: {
                                   e.stopPropagation();
                                   openEditModal(cls);
                                 }}
-                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-all duration-150 hover:bg-slate-100 hover:brightness-105 active:scale-[0.97]"
+                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition-all duration-150 hover:bg-slate-100 hover:brightness-105 active:scale-[0.97]"
                               >
                                 <Pencil className="h-3.5 w-3.5" />
                                 <span>Sửa</span>
@@ -1151,7 +1511,7 @@ export function TeacherClassesClient(props: {
                                   e.stopPropagation();
                                   handleRequestDelete(cls);
                                 }}
-                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition-all duration-150 hover:bg-red-50 hover:brightness-105 active:scale-[0.97]"
+                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-red-200 bg-white px-2 py-1 text-[11px] font-medium text-red-700 transition-all duration-150 hover:bg-red-50 hover:brightness-105 active:scale-[0.97]"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                                 <span>Xóa</span>
@@ -1413,7 +1773,7 @@ export function TeacherClassesClient(props: {
         )}
       </AnimatePresence>
 
-      {/* Modal quản lý học sinh trong lớp */}
+      {/* Modal quản lý lớp học phần: Phần 1 (Sinh viên xin vào lớp & danh sách) + Phần 2 (Bài tập tiếng Anh đã giao) */}
       <AnimatePresence>
         {managingClass && (
           <motion.div
@@ -1429,479 +1789,845 @@ export function TeacherClassesClient(props: {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.94, y: 4 }}
               transition={{ duration: 0.2, ease: UX_SPRING }}
-              className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-2xl bg-white p-6 shadow-xl"
+              className="flex max-h-[90vh] w-full max-w-5xl flex-col rounded-2xl bg-white p-6 shadow-xl"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-4">
-                <div>
-                  <h3 className="text-lg font-bold text-slate-900">
-                    Học sinh lớp {managingClass.code} — {managingClass.name}
-                  </h3>
-                  <p className="text-xs text-slate-600">
-                    Sĩ số:{" "}
-                    <strong
-                      className={
-                        managingClass.students.length >= managingClass.maxCapacity
-                          ? "text-red-700"
-                          : "text-slate-900"
-                      }
-                    >
-                      {managingClass.students.length} /{" "}
-                      {managingClass.maxCapacity}
-                    </strong>{" "}
-                    · Trạng thái:{" "}
-                    <strong>
-                      {managingClass.isOpen ? "Đang mở" : "Đã đóng"}
-                    </strong>{" "}
-                    · Đã duyệt:{" "}
-                    <strong className="text-emerald-700">
-                      {
-                        managingClass.students.filter(
-                          (s) => s.status === "ACTIVE"
-                        ).length
-                      }
-                    </strong>{" "}
-                    · Chờ duyệt:{" "}
-                    <strong className="text-amber-700">
-                      {
-                        managingClass.students.filter(
-                          (s) => s.status === "PENDING"
-                        ).length
-                      }
-                    </strong>
-                    <span className="ml-2 text-[11px] text-slate-500">
-                      (Nhấn vào trạng thái để duyệt / hoàn tác nhanh)
-                    </span>
-                  </p>
+              <div className="shrink-0 space-y-3 border-b border-slate-200 pb-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-900">
+                      {modalSectionMode === "exams"
+                        ? `Quản lý bài giao lớp ${managingClass.code} — ${managingClass.name}`
+                        : modalSectionMode === "students"
+                        ? `Học sinh lớp ${managingClass.code} — ${managingClass.name}`
+                        : `Lớp ${managingClass.code} — ${managingClass.name}`}
+                    </h3>
+                    <p className="text-xs text-slate-600">
+                      Sĩ số:{" "}
+                      <strong
+                        className={
+                          managingClass.students.length >=
+                          managingClass.maxCapacity
+                            ? "text-red-700"
+                            : "text-slate-900"
+                        }
+                      >
+                        {managingClass.students.length} /{" "}
+                        {managingClass.maxCapacity}
+                      </strong>{" "}
+                      · Trạng thái:{" "}
+                      <strong>
+                        {managingClass.isOpen ? "Đang mở" : "Đã đóng"}
+                      </strong>{" "}
+                      · Đã duyệt:{" "}
+                      <strong className="text-emerald-700">
+                        {
+                          managingClass.students.filter(
+                            (s) => s.status === "ACTIVE"
+                          ).length
+                        }
+                      </strong>{" "}
+                      · Chờ duyệt:{" "}
+                      <strong className="text-amber-700">
+                        {pendingStudentsInModal.length}
+                      </strong>{" "}
+                      · Bài đã giao:{" "}
+                      <strong className="text-indigo-700">
+                        {managingClass.exams.length} bài
+                      </strong>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setManagingClassId(null)}
+                    className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setManagingClassId(null)}
-                  className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
-                >
-                  <X className="h-5 w-5" />
-                </button>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModalSectionMode("all")}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                      modalSectionMode === "all"
+                        ? "bg-slate-900 text-white shadow-xs"
+                        : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    Tất cả (2 phần)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModalSectionMode("students")}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                      modalSectionMode === "students"
+                        ? "bg-blue-700 text-white shadow-xs"
+                        : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    <span>
+                      Phần 1 · Sinh viên ({managingClass.students.length})
+                    </span>
+                    {pendingStudentsInModal.length > 0 && (
+                      <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                        {pendingStudentsInModal.length} chờ
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModalSectionMode("exams")}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                      modalSectionMode === "exams"
+                        ? "bg-indigo-700 text-white shadow-xs"
+                        : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    <BookOpen className="h-3.5 w-3.5" />
+                    <span>
+                      Phần 2 · Bài tập đã giao ({managingClass.exams.length})
+                    </span>
+                  </button>
+                </div>
               </div>
 
               {modalErr && (
                 <div
                   role="alert"
-                  className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900"
+                  className="mt-4 shrink-0 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
                   <span>{modalErr}</span>
                 </div>
               )}
 
-              {/* Thêm học sinh vào lớp */}
-              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                    <UserPlus className="h-4 w-4 text-blue-700" />
-                    Thêm học sinh vào lớp {managingClass.code}
-                  </span>
-                  {managingClass.students.length >= managingClass.maxCapacity && (
-                    <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-semibold text-red-700">
-                      Lớp đã đủ sĩ số
-                    </span>
-                  )}
-                </div>
+              <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1 space-y-6 fbu-palette-scroll">
+                {(modalSectionMode === "all" ||
+                  modalSectionMode === "students") && (
+                  <section className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                        <Users className="h-4 w-4 text-blue-700" />
+                        <span>
+                          Phần 1 · Sinh viên xin vào lớp &amp; danh sách học tập
+                        </span>
+                      </h4>
+                      <span className="text-[11px] text-slate-500">
+                        Nhấn vào trạng thái để duyệt / hoàn tác nhanh
+                      </span>
+                    </div>
 
-                <div className="grid gap-2 sm:grid-cols-12">
-                  <div className="relative sm:col-span-4">
-                    <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="text"
-                      value={studentSearch}
-                      onChange={(e) => setStudentSearch(e.target.value)}
-                      placeholder="Lọc theo MSSV hoặc họ tên..."
-                      className="w-full rounded-xl border border-slate-300 bg-white pl-8 pr-3 py-2 text-xs outline-none focus:border-blue-600"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-4">
-                    <select
-                      value={selectedStudentIdToAdd}
-                      onChange={(e) => setSelectedStudentIdToAdd(e.target.value)}
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
-                    >
-                      <option value="">
-                        -- Chọn học sinh cần thêm ({candidateStudents.length} phù
-                        hợp) --
-                      </option>
-                      {candidateStudents.map((st) => {
-                        const curClasses = classCodesByStudentId.get(st.id) || [];
-                        return (
-                          <option key={st.id} value={st.id}>
-                            {st.username} — {st.fullName} (
-                            {curClasses.length === 0
-                              ? "Chưa xếp lớp"
-                              : `Đang ở ${curClasses.join(", ")}`}
-                            )
-                          </option>
-                        );
-                      })}
-                    </select>
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <input
-                      type="number"
-                      min={1}
-                      max={managingClass.maxCapacity}
-                      value={addStudentOrder}
-                      onChange={(e) => setAddStudentOrder(e.target.value)}
-                      placeholder="STT (tùy chọn)"
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <button
-                      type="button"
-                      disabled={
-                        !selectedStudentIdToAdd || busyStudentAction === "add"
-                      }
-                      onClick={handleAddStudent}
-                      className="w-full rounded-xl bg-blue-700 px-3 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-600 active:scale-[0.97] disabled:opacity-50"
-                    >
-                      {busyStudentAction === "add" ? "Đang thêm..." : "+ Thêm"}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Danh sách học sinh hiện có trong lớp */}
-              <div className="mt-4 flex-1 overflow-x-auto overflow-y-auto rounded-xl border border-slate-200">
-                <table className="w-full text-left text-sm">
-                  <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-                    <tr>
-                      <th className="px-3 py-2.5 whitespace-nowrap">STT</th>
-                      <th className="px-3 py-2.5 whitespace-nowrap">MSSV</th>
-                      <th className="px-3 py-2.5 whitespace-nowrap">Họ và tên</th>
-                      <th className="px-3 py-2.5 whitespace-nowrap">Trạng thái</th>
-                      <th className="px-3 py-2.5 whitespace-nowrap">Chuyển sang lớp khác</th>
-                      <th className="px-3 py-2.5 text-right whitespace-nowrap">Xóa</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredModalEnrolledStudents.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={6}
-                          className="px-4 py-6 text-center text-xs text-slate-500"
-                        >
-                          {managingClass.students.length === 0
-                            ? "Lớp học phần này chưa có học sinh nào."
-                            : "Không có học sinh nào trong lớp khớp từ khóa tìm kiếm."}
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredModalEnrolledStudents.map((st) => {
-                        const stBadge = STUDENT_STATUS_BADGE[st.status];
-                        const isApproved = st.status === "ACTIVE";
-                        const isPending = st.status === "PENDING";
-                        const isLocked = st.status === "LOCKED";
-                        const busyStatus = Boolean(busyStatusMap[st.id]);
-                        const busyTransfer =
-                          busyStudentAction === `transfer:${st.id}`;
-                        const busyRemove =
-                          busyStudentAction === `remove:${st.id}`;
-                        return (
-                          <tr key={st.id}>
-                            <td className="px-3 py-2.5 text-xs">
-                              <InlineStudentOrderCell
-                                classId={managingClass.id}
-                                studentId={st.id}
-                                studentOrder={st.studentOrder}
-                                displayOrder={st.displayOrder}
-                                maxCapacity={managingClass.maxCapacity}
-                                canEdit={canManage(managingClass)}
-                                onSaved={(newOrder, message) => {
-                                  setClasses((prev) =>
-                                    prev.map((cls) =>
-                                      cls.id === managingClass.id
-                                        ? {
-                                            ...cls,
-                                            students: cls.students.map((item) =>
-                                              item.id === st.id
-                                                ? {
-                                                    ...item,
-                                                    studentOrder: newOrder,
-                                                  }
-                                                : item
-                                            ),
-                                          }
-                                        : cls
-                                    )
-                                  );
-                                  setModalErr("");
-                                  setBanner({ type: "ok", text: message });
-                                  showToast(message, "ok");
-                                }}
-                                onError={(errText) => setModalErr(errText)}
-                              />
-                            </td>
-                            <td className="px-3 py-2.5 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
-                              {st.username}
-                            </td>
-                            <td className="px-3 py-2.5 text-xs font-medium text-slate-800 whitespace-nowrap">
-                              {st.fullName}
-                            </td>
-                            <td className="px-3 py-2.5 text-xs font-semibold whitespace-nowrap">
-                              <motion.button
-                                type="button"
-                                data-testid={`student-status-toggle-${st.username}`}
-                                disabled={busyStatus || !canManage(managingClass)}
-                                onClick={() =>
-                                  void handleToggleStudentApproval(st)
-                                }
-                                whileHover={
-                                  busyStatus ? undefined : { scale: 1.04 }
-                                }
-                                whileTap={
-                                  busyStatus ? undefined : { scale: 0.92 }
-                                }
-                                animate={
-                                  lastToggledStatusId === st.id
-                                    ? { scale: [1, 1.09, 1] }
-                                    : { scale: 1 }
-                                }
-                                transition={{ duration: 0.24, ease: "easeOut" }}
-                                title={
-                                  isPending
-                                    ? "Nhấn 1 lần để duyệt thành Đã duyệt"
-                                    : isApproved
-                                    ? "Nhấn 1 lần để chuyển về Chờ duyệt"
-                                    : "Tài khoản đang khóa — nhấn để mở khóa thành Đã duyệt"
-                                }
-                                aria-label={`${st.fullName} — ${stBadge.label}. Nhấn để đổi trạng thái`}
-                                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[11px] font-semibold transition-colors duration-200 cursor-pointer disabled:cursor-wait disabled:opacity-70 ${
-                                  stBadge.cls
-                                } ${
-                                  isPending
-                                    ? "hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-800"
-                                    : isApproved
-                                    ? "hover:border-amber-400 hover:bg-amber-50 hover:text-amber-800"
-                                    : "hover:border-emerald-400"
-                                }`}
-                              >
-                                {!isLocked && (
-                                  <span
-                                    aria-hidden="true"
-                                    className={`flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 ${
-                                      isApproved
-                                        ? "justify-end bg-emerald-500"
-                                        : "justify-start bg-amber-400"
-                                    }`}
-                                  >
-                                    <motion.span
-                                      layout
-                                      transition={{
-                                        type: "spring",
-                                        stiffness: 520,
-                                        damping: 30,
-                                      }}
-                                      className="h-3 w-3 rounded-full bg-white shadow-xs"
-                                    />
-                                  </span>
-                                )}
-                                <AnimatePresence mode="wait" initial={false}>
-                                  <motion.span
-                                    key={busyStatus ? "loading" : st.status}
-                                    initial={{ opacity: 0, y: 4, scale: 0.9 }}
-                                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                                    exit={{ opacity: 0, y: -4, scale: 0.9 }}
-                                    transition={{
-                                      duration: 0.16,
-                                      ease: UX_EASE,
-                                    }}
-                                    className="inline-flex items-center gap-1"
-                                  >
-                                    {busyStatus ? (
-                                      <Loader2 className="h-3 w-3 animate-spin" />
-                                    ) : isApproved ? (
-                                      <Check className="h-3 w-3 stroke-[2.5]" />
-                                    ) : isPending ? (
-                                      <Clock className="h-3 w-3" />
-                                    ) : (
-                                      <Lock className="h-3 w-3" />
-                                    )}
-                                    <span>
-                                      {busyStatus
-                                        ? "Đang lưu..."
-                                        : stBadge.label}
-                                    </span>
-                                  </motion.span>
-                                </AnimatePresence>
-                              </motion.button>
-                            </td>
-                            <td className="px-3 py-2.5 whitespace-nowrap">
-                              <div className="flex items-center gap-1.5">
-                                <select
-                                  value={transferTargets[st.id] || ""}
-                                  onChange={(e) =>
-                                    setTransferTargets((prev) => ({
-                                      ...prev,
-                                      [st.id]: e.target.value,
-                                    }))
-                                  }
-                                  className="max-w-[170px] rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-blue-600"
-                                >
-                                  <option value="">-- Chọn lớp --</option>
-                                  {targetClassesForModal.map((tc) => (
-                                    <option key={tc.id} value={tc.id}>
-                                      {tc.code} ({tc.students.length}/
-                                      {tc.maxCapacity}
-                                      {!tc.isOpen ? " · Đóng" : ""})
-                                    </option>
-                                  ))}
-                                </select>
-                                <button
-                                  type="button"
-                                  disabled={!transferTargets[st.id] || busyTransfer}
-                                  onClick={() => {
-                                    const tid = transferTargets[st.id];
-                                    const tCls = targetClassesForModal.find((c) => c.id === tid);
-                                    if (!tCls) return;
-                                    setConfirmTransfer({
-                                      student: st,
-                                      targetClassId: tCls.id,
-                                      targetClassCode: tCls.code,
-                                    });
-                                  }}
-                                  className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 transition-all duration-150 hover:bg-blue-100 active:scale-[0.97] disabled:opacity-50"
-                                >
-                                  <ArrowRightLeft className="h-3 w-3 shrink-0" />
-                                  <span>
-                                    {busyTransfer ? "Đang chuyển..." : "Chuyển"}
-                                  </span>
-                                </button>
-                              </div>
-                            </td>
-                            <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                              <button
-                                type="button"
-                                disabled={busyRemove}
-                                onClick={() => setConfirmRemoveStudent(st)}
-                                className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 transition-all duration-150 hover:bg-red-50 active:scale-[0.97] disabled:opacity-50"
-                              >
-                                <UserMinus className="h-3.5 w-3.5 shrink-0" />
-                                <span>
-                                  {busyRemove ? "Đang xóa..." : "Xóa khỏi lớp"}
-                                </span>
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              {confirmRemoveStudent && (
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 p-3.5 text-xs text-red-950">
-                  <span>
-                    Cảnh báo: Bạn chắc chắn muốn xóa sinh viên{" "}
-                    <strong>
-                      {confirmRemoveStudent.fullName} ({confirmRemoveStudent.username})
-                    </strong>{" "}
-                    khỏi lớp <strong>{managingClass.code}</strong>? Hệ thống sẽ đánh dấu{" "}
-                    <strong>Đã rời lớp</strong> (các bài kiểm tra đã nộp trước đó vẫn giữ nguyên điểm &amp; lịch sử).
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmRemoveStudent(null)}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50"
-                    >
-                      Hủy
-                    </button>
-                    <button
-                      type="button"
-                      disabled={Boolean(busyStudentAction)}
-                      onClick={async () => {
-                        const target = confirmRemoveStudent;
-                        setConfirmRemoveStudent(null);
-                        await handleRemoveStudent(target);
-                      }}
-                      className="rounded-lg bg-red-700 px-3 py-1 font-semibold text-white hover:bg-red-800 disabled:opacity-50"
-                    >
-                      Xác nhận xóa khỏi lớp
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {(managingClass.departures?.length ?? 0) > 0 && (
-                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs">
-                  <div className="font-bold text-slate-700 mb-2">
-                    Lịch sử sinh viên đã rời lớp ({managingClass.departures?.length})
-                  </div>
-                  <div className="space-y-1.5 max-h-36 overflow-y-auto">
-                    {managingClass.departures?.map((dep) => (
-                      <div
-                        key={dep.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-1.5 border border-slate-200/80"
-                      >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                            Đã rời lớp
-                          </span>
-                          <span className="font-semibold text-slate-900">
-                            {dep.fullName}
-                          </span>
-                          <span className="font-mono text-slate-500">
-                            ({dep.username})
-                          </span>
-                          {dep.attemptsCount > 0 && (
-                            <span className="text-[11px] text-amber-800">
-                              · giữ {dep.attemptsCount} bài làm cũ
+                    {/* Khối riêng: những sinh viên đang muốn xin vào lớp (PENDING) */}
+                    {pendingStudentsInModal.length > 0 ? (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
+                            <Clock className="h-4 w-4 text-amber-700" />
+                            <span>
+                              Sinh viên muốn xin vào lớp {managingClass.code} (
+                              {pendingStudentsInModal.length} chờ duyệt)
                             </span>
+                          </div>
+                          {canManage(managingClass) && (
+                            <button
+                              type="button"
+                              disabled={batchApprovingPending}
+                              onClick={() =>
+                                void handleBatchApprovePendingInClass(
+                                  pendingStudentsInModal.map((p) => p.id)
+                                )
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700 active:scale-[0.97] disabled:opacity-50"
+                            >
+                              {batchApprovingPending ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Check className="h-3.5 w-3.5" />
+                              )}
+                              <span>
+                                {batchApprovingPending
+                                  ? "Đang duyệt..."
+                                  : `Duyệt tất cả (${pendingStudentsInModal.length})`}
+                              </span>
+                            </button>
                           )}
                         </div>
-                        <span className="text-[11px] text-slate-500">
-                          {new Date(dep.leftAt).toLocaleString("vi-VN")}
-                        </span>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {pendingStudentsInModal.map((st) => (
+                            <div
+                              key={`pending-req-${st.id}`}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white px-3 py-2 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <div className="truncate font-semibold text-slate-900">
+                                  {st.fullName}
+                                </div>
+                                <div className="font-mono text-[11px] text-slate-500">
+                                  MSSV: {st.username}
+                                </div>
+                              </div>
+                              <StudentApprovalTogglePill
+                                student={st}
+                                canEdit={canManage(managingClass)}
+                                busy={Boolean(busyStatusMap[st.id])}
+                                pulsing={lastToggledStatusId === st.id}
+                                onToggle={() =>
+                                  void handleToggleStudentApproval(st)
+                                }
+                              />
+                            </div>
+                          ))}
+                        </div>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+                    ) : (
+                      <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs text-slate-600">
+                        Yêu cầu xin vào lớp: hiện không có sinh viên mới đang ở trạng thái Chờ duyệt.
+                      </div>
+                    )}
 
-              {confirmTransfer && (
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-300 bg-blue-50 p-3.5 text-xs text-blue-950">
-                  <span>
-                    Xác nhận chuyển{" "}
-                    <strong>
-                      {confirmTransfer.student.fullName} ({confirmTransfer.student.username})
-                    </strong>{" "}
-                    từ <strong>{managingClass.code}</strong> sang{" "}
-                    <strong>{confirmTransfer.targetClassCode}</strong>?
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmTransfer(null)}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50"
-                    >
-                      Hủy
-                    </button>
-                    <button
-                      type="button"
-                      disabled={Boolean(busyStudentAction)}
-                      onClick={async () => {
-                        const pending = confirmTransfer.student;
-                        setConfirmTransfer(null);
-                        await handleTransferStudent(pending);
-                      }}
-                      className="rounded-lg bg-blue-700 px-3 py-1 font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
-                    >
-                      Xác nhận chuyển
-                    </button>
-                  </div>
-                </div>
-              )}
+                    {/* Thêm học sinh vào lớp */}
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                          <UserPlus className="h-4 w-4 text-blue-700" />
+                          Thêm học sinh vào lớp {managingClass.code}
+                        </span>
+                        {managingClass.students.length >=
+                          managingClass.maxCapacity && (
+                          <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-semibold text-red-700">
+                            Lớp đã đủ sĩ số
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid gap-2 sm:grid-cols-12">
+                        <div className="relative sm:col-span-4">
+                          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                          <input
+                            type="text"
+                            value={studentSearch}
+                            onChange={(e) => setStudentSearch(e.target.value)}
+                            placeholder="Lọc theo MSSV hoặc họ tên..."
+                            className="w-full rounded-xl border border-slate-300 bg-white pl-8 pr-3 py-2 text-xs outline-none focus:border-blue-600"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-4">
+                          <select
+                            value={selectedStudentIdToAdd}
+                            onChange={(e) =>
+                              setSelectedStudentIdToAdd(e.target.value)
+                            }
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                          >
+                            <option value="">
+                              -- Chọn học sinh cần thêm (
+                              {candidateStudents.length} phù hợp) --
+                            </option>
+                            {candidateStudents.map((st) => {
+                              const curClasses =
+                                classCodesByStudentId.get(st.id) || [];
+                              return (
+                                <option key={st.id} value={st.id}>
+                                  {st.username} — {st.fullName} (
+                                  {curClasses.length === 0
+                                    ? "Chưa xếp lớp"
+                                    : `Đang ở ${curClasses.join(", ")}`}
+                                  )
+                                </option>
+                              );
+                            })}
+                          </select>
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <input
+                            type="number"
+                            min={1}
+                            max={managingClass.maxCapacity}
+                            value={addStudentOrder}
+                            onChange={(e) => setAddStudentOrder(e.target.value)}
+                            placeholder="STT (tùy chọn)"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <button
+                            type="button"
+                            disabled={
+                              !selectedStudentIdToAdd ||
+                              busyStudentAction === "add"
+                            }
+                            onClick={handleAddStudent}
+                            className="w-full rounded-xl bg-blue-700 px-3 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-600 active:scale-[0.97] disabled:opacity-50"
+                          >
+                            {busyStudentAction === "add"
+                              ? "Đang thêm..."
+                              : "+ Thêm"}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Danh sách học sinh hiện có trong lớp */}
+                    <div className="max-h-[340px] overflow-x-auto overflow-y-auto rounded-xl border border-slate-200 fbu-palette-scroll">
+                      <table className="w-full text-left text-sm">
+                        <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
+                          <tr>
+                            <th className="px-3 py-2.5 whitespace-nowrap">STT</th>
+                            <th className="px-3 py-2.5 whitespace-nowrap">MSSV</th>
+                            <th className="px-3 py-2.5 whitespace-nowrap">Họ và tên</th>
+                            <th className="px-3 py-2.5 whitespace-nowrap">Trạng thái</th>
+                            <th className="px-3 py-2.5 whitespace-nowrap">Chuyển sang lớp khác</th>
+                            <th className="px-3 py-2.5 text-right whitespace-nowrap">Xóa</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {filteredModalEnrolledStudents.length === 0 ? (
+                            <tr>
+                              <td
+                                colSpan={6}
+                                className="px-4 py-6 text-center text-xs text-slate-500"
+                              >
+                                {managingClass.students.length === 0
+                                  ? "Lớp học phần này chưa có học sinh nào."
+                                  : "Không có học sinh nào trong lớp khớp từ khóa tìm kiếm."}
+                              </td>
+                            </tr>
+                          ) : (
+                            filteredModalEnrolledStudents.map((st) => {
+                              const busyStatus = Boolean(busyStatusMap[st.id]);
+                              const busyTransfer =
+                                busyStudentAction === `transfer:${st.id}`;
+                              const busyRemove =
+                                busyStudentAction === `remove:${st.id}`;
+                              return (
+                                <tr key={st.id}>
+                                  <td className="px-3 py-2.5 text-xs">
+                                    <InlineStudentOrderCell
+                                      classId={managingClass.id}
+                                      studentId={st.id}
+                                      studentOrder={st.studentOrder}
+                                      displayOrder={st.displayOrder}
+                                      maxCapacity={managingClass.maxCapacity}
+                                      canEdit={canManage(managingClass)}
+                                      onSaved={(newOrder, message) => {
+                                        setClasses((prev) =>
+                                          prev.map((cls) =>
+                                            cls.id === managingClass.id
+                                              ? {
+                                                  ...cls,
+                                                  students: cls.students.map(
+                                                    (item) =>
+                                                      item.id === st.id
+                                                        ? {
+                                                            ...item,
+                                                            studentOrder:
+                                                              newOrder,
+                                                          }
+                                                        : item
+                                                  ),
+                                                }
+                                              : cls
+                                          )
+                                        );
+                                        setModalErr("");
+                                        setBanner({ type: "ok", text: message });
+                                        showToast(message, "ok");
+                                      }}
+                                      onError={(errText) =>
+                                        setModalErr(errText)
+                                      }
+                                    />
+                                  </td>
+                                  <td className="px-3 py-2.5 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
+                                    {st.username}
+                                  </td>
+                                  <td className="px-3 py-2.5 text-xs font-medium text-slate-800 whitespace-nowrap">
+                                    {st.fullName}
+                                  </td>
+                                  <td className="px-3 py-2.5 text-xs font-semibold whitespace-nowrap">
+                                    <StudentApprovalTogglePill
+                                      student={st}
+                                      canEdit={canManage(managingClass)}
+                                      busy={busyStatus}
+                                      pulsing={lastToggledStatusId === st.id}
+                                      testId={`student-status-toggle-${st.username}`}
+                                      onToggle={() =>
+                                        void handleToggleStudentApproval(st)
+                                      }
+                                    />
+                                  </td>
+                                  <td className="px-3 py-2.5 whitespace-nowrap">
+                                    <div className="flex items-center gap-1.5">
+                                      <select
+                                        value={transferTargets[st.id] || ""}
+                                        onChange={(e) =>
+                                          setTransferTargets((prev) => ({
+                                            ...prev,
+                                            [st.id]: e.target.value,
+                                          }))
+                                        }
+                                        className="max-w-[170px] rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-blue-600"
+                                      >
+                                        <option value="">-- Chọn lớp --</option>
+                                        {targetClassesForModal.map((tc) => (
+                                          <option key={tc.id} value={tc.id}>
+                                            {tc.code} ({tc.students.length}/
+                                            {tc.maxCapacity}
+                                            {!tc.isOpen ? " · Đóng" : ""})
+                                          </option>
+                                        ))}
+                                      </select>
+                                      <button
+                                        type="button"
+                                        disabled={
+                                          !transferTargets[st.id] ||
+                                          busyTransfer
+                                        }
+                                        onClick={() => {
+                                          const tid = transferTargets[st.id];
+                                          const tCls =
+                                            targetClassesForModal.find(
+                                              (c) => c.id === tid
+                                            );
+                                          if (!tCls) return;
+                                          setConfirmTransfer({
+                                            student: st,
+                                            targetClassId: tCls.id,
+                                            targetClassCode: tCls.code,
+                                          });
+                                        }}
+                                        className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 transition-all duration-150 hover:bg-blue-100 active:scale-[0.97] disabled:opacity-50"
+                                      >
+                                        <ArrowRightLeft className="h-3 w-3 shrink-0" />
+                                        <span>
+                                          {busyTransfer
+                                            ? "Đang chuyển..."
+                                            : "Chuyển"}
+                                        </span>
+                                      </button>
+                                    </div>
+                                  </td>
+                                  <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                                    <button
+                                      type="button"
+                                      disabled={busyRemove}
+                                      onClick={() => setConfirmRemoveStudent(st)}
+                                      className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 transition-all duration-150 hover:bg-red-50 active:scale-[0.97] disabled:opacity-50"
+                                    >
+                                      <UserMinus className="h-3.5 w-3.5 shrink-0" />
+                                      <span>
+                                        {busyRemove
+                                          ? "Đang xóa..."
+                                          : "Xóa khỏi lớp"}
+                                      </span>
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {confirmRemoveStudent && (
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 p-3.5 text-xs text-red-950">
+                        <span>
+                          Cảnh báo: Bạn chắc chắn muốn xóa sinh viên{" "}
+                          <strong>
+                            {confirmRemoveStudent.fullName} (
+                            {confirmRemoveStudent.username})
+                          </strong>{" "}
+                          khỏi lớp <strong>{managingClass.code}</strong>? Hệ thống sẽ đánh dấu{" "}
+                          <strong>Đã rời lớp</strong> (các bài kiểm tra đã nộp trước đó vẫn giữ nguyên điểm &amp; lịch sử).
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmRemoveStudent(null)}
+                            className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(busyStudentAction)}
+                            onClick={async () => {
+                              const target = confirmRemoveStudent;
+                              setConfirmRemoveStudent(null);
+                              await handleRemoveStudent(target);
+                            }}
+                            className="rounded-lg bg-red-700 px-3 py-1 font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                          >
+                            Xác nhận xóa khỏi lớp
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {(managingClass.departures?.length ?? 0) > 0 && (
+                      <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs">
+                        <div className="mb-2 font-bold text-slate-700">
+                          Lịch sử sinh viên đã rời lớp (
+                          {managingClass.departures?.length})
+                        </div>
+                        <div className="max-h-36 space-y-1.5 overflow-y-auto">
+                          {managingClass.departures?.map((dep) => (
+                            <div
+                              key={dep.id}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-white px-3 py-1.5"
+                            >
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                                  Đã rời lớp
+                                </span>
+                                <span className="font-semibold text-slate-900">
+                                  {dep.fullName}
+                                </span>
+                                <span className="font-mono text-slate-500">
+                                  ({dep.username})
+                                </span>
+                                {dep.attemptsCount > 0 && (
+                                  <span className="text-[11px] text-amber-800">
+                                    · giữ {dep.attemptsCount} bài làm cũ
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[11px] text-slate-500">
+                                {new Date(dep.leftAt).toLocaleString("vi-VN")}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {confirmTransfer && (
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-300 bg-blue-50 p-3.5 text-xs text-blue-950">
+                        <span>
+                          Xác nhận chuyển{" "}
+                          <strong>
+                            {confirmTransfer.student.fullName} (
+                            {confirmTransfer.student.username})
+                          </strong>{" "}
+                          từ <strong>{managingClass.code}</strong> sang{" "}
+                          <strong>{confirmTransfer.targetClassCode}</strong>?
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmTransfer(null)}
+                            className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(busyStudentAction)}
+                            onClick={async () => {
+                              const pending = confirmTransfer.student;
+                              setConfirmTransfer(null);
+                              await handleTransferStudent(pending);
+                            }}
+                            className="rounded-lg bg-blue-700 px-3 py-1 font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                          >
+                            Xác nhận chuyển
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {/* PHẦN 2: Bài tập tiếng Anh đã được giao trong lớp */}
+                {(modalSectionMode === "all" ||
+                  modalSectionMode === "exams") && (
+                  <section
+                    data-testid="class-assigned-exams-section"
+                    className={`space-y-3.5 ${
+                      modalSectionMode === "all"
+                        ? "border-t border-slate-200 pt-5"
+                        : ""
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                        <BookOpen className="h-4 w-4 text-indigo-700" />
+                        <span>
+                          Phần 2 · Bài tập tiếng Anh đã giao cho lớp{" "}
+                          {managingClass.code} ({managingClass.exams.length} bài)
+                        </span>
+                      </h4>
+                      <span className="text-[11px] text-slate-500">
+                        Nhấn vào từng bài để xem chi tiết, câu hỏi và kết quả làm bài
+                      </span>
+                    </div>
+
+                    {/* Tìm kiếm & Giao thêm bài cho lớp */}
+                    <div className="grid gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 sm:grid-cols-12">
+                      <div className="relative sm:col-span-5">
+                        <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          value={examSearch}
+                          onChange={(e) => setExamSearch(e.target.value)}
+                          placeholder="Tìm bài đã giao theo tên hoặc mã đề..."
+                          className="w-full rounded-xl border border-slate-300 bg-white pl-8 pr-3 py-2 text-xs outline-none focus:border-indigo-600"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-5">
+                        <select
+                          value={selectedExamIdToAdd}
+                          onChange={(e) =>
+                            setSelectedExamIdToAdd(e.target.value)
+                          }
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-600"
+                        >
+                          <option value="">
+                            {assignableExamsForModal.length > 0
+                              ? `-- Chọn bài kiểm tra để giao thêm (${assignableExamsForModal.length} khả dụng) --`
+                              : "-- Toàn bộ bài của bạn đã được giao cho lớp này --"}
+                          </option>
+                          {assignableExamsForModal.map((ex) => (
+                            <option key={ex.id} value={ex.id}>
+                              [{ex.shareCode}] {ex.title} ({ex.questionCount} câu)
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <button
+                          type="button"
+                          disabled={
+                            !selectedExamIdToAdd ||
+                            busyStudentAction === "assign-exam"
+                          }
+                          onClick={() => void handleAssignExamToClass()}
+                          className="w-full rounded-xl bg-indigo-700 px-3 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-indigo-600 active:scale-[0.97] disabled:opacity-50"
+                        >
+                          {busyStudentAction === "assign-exam"
+                            ? "Đang giao..."
+                            : "+ Giao bài"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {filteredModalExams.length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">
+                        {managingClass.exams.length === 0
+                          ? `Lớp ${managingClass.code} chưa được giao bài tập / đề kiểm tra tiếng Anh nào.`
+                          : "Không có bài tập nào khớp từ khóa tìm kiếm."}
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {filteredModalExams.map((ex, eIdx) => {
+                          const statusMeta = EXAM_STATUS_META[ex.status];
+                          const isExpanded = expandedExamId === ex.id;
+                          const isPracticeMode =
+                            ex.revealMode === "PRACTICE_IMMEDIATE";
+                          const busyUnassign =
+                            busyStudentAction === `unassign-exam:${ex.id}`;
+                          return (
+                            <div
+                              key={ex.id}
+                              data-testid={`class-exam-card-${ex.shareCode}`}
+                              className={`overflow-hidden rounded-xl border bg-white transition-colors ${
+                                isExpanded
+                                  ? "border-indigo-300 ring-2 ring-indigo-500/10"
+                                  : "border-slate-200 hover:border-indigo-200"
+                              }`}
+                            >
+                              <div
+                                role="button"
+                                tabIndex={0}
+                                onClick={() =>
+                                  setExpandedExamId(isExpanded ? null : ex.id)
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    setExpandedExamId(isExpanded ? null : ex.id);
+                                  }
+                                }}
+                                className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 cursor-pointer transition-colors hover:bg-slate-50/70"
+                              >
+                                <div className="min-w-0 flex-1 space-y-1">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-xs font-bold text-slate-400">
+                                      #{eIdx + 1}
+                                    </span>
+                                    <span className="font-mono text-[11px] font-bold text-indigo-700 rounded bg-indigo-50 px-1.5 py-0.5 border border-indigo-200">
+                                      {ex.shareCode}
+                                    </span>
+                                    <span className="text-sm font-bold text-slate-900">
+                                      {ex.title}
+                                    </span>
+                                    <span
+                                      className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusMeta.cls}`}
+                                    >
+                                      {statusMeta.label}
+                                    </span>
+                                    <span
+                                      className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                        isPracticeMode
+                                          ? "border-purple-200 bg-purple-50 text-purple-800"
+                                          : "border-blue-200 bg-blue-50 text-blue-800"
+                                      }`}
+                                    >
+                                      {isPracticeMode ? "Ôn tập" : "Kiểm tra"}
+                                    </span>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                                    <span>{ex.questionCount} câu hỏi</span>
+                                    <span>· {ex.durationMinutes} phút</span>
+                                    <span>· {ex.attemptCount} lượt làm</span>
+                                    <span>
+                                      · GV tạo: {ex.creator.fullName} (
+                                      {ex.creator.username})
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-2 shrink-0">
+                                  {ex.canOpen && (
+                                    <Link
+                                      href={`/teacher/exams/${ex.id}/results`}
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+                                    >
+                                      <BarChart3 className="h-3.5 w-3.5" />
+                                      <span>Xem kết quả</span>
+                                    </Link>
+                                  )}
+                                  {ex.canEdit && (
+                                    <Link
+                                      href={`/teacher/exams/${ex.id}/edit`}
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
+                                    >
+                                      <FileText className="h-3.5 w-3.5" />
+                                      <span>Xem đề &amp; Sửa</span>
+                                    </Link>
+                                  )}
+                                  <ChevronDown
+                                    className={`h-4 w-4 text-slate-400 transition-transform duration-200 ${
+                                      isExpanded ? "rotate-180 text-indigo-600" : ""
+                                    }`}
+                                  />
+                                </div>
+                              </div>
+
+                              <AnimatePresence initial={false}>
+                                {isExpanded && (
+                                  <motion.div
+                                    initial={{ opacity: 0, height: 0 }}
+                                    animate={{ opacity: 1, height: "auto" }}
+                                    exit={{ opacity: 0, height: 0 }}
+                                    transition={{
+                                      duration: 0.18,
+                                      ease: UX_EASE,
+                                    }}
+                                    className="overflow-hidden border-t border-slate-100 bg-slate-50/70"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs text-slate-600">
+                                      <div className="flex flex-wrap gap-x-4 gap-y-1">
+                                        <span>
+                                          <strong>Môn:</strong> {ex.subject}
+                                        </span>
+                                        <span>
+                                          <strong>Hiển thị:</strong>{" "}
+                                          {ex.displayMode === "ONE_BY_ONE"
+                                            ? "Từng câu một"
+                                            : "Tất cả cùng lúc"}
+                                        </span>
+                                        <span>
+                                          <strong>Số lượt tối đa:</strong>{" "}
+                                          {ex.maxAttempts} lượt
+                                        </span>
+                                        <span>
+                                          <strong>Mở đề:</strong>{" "}
+                                          {formatDateTimeVi(ex.openAt)}
+                                        </span>
+                                        <span>
+                                          <strong>Đóng đề:</strong>{" "}
+                                          {formatDateTimeVi(ex.closeAt)}
+                                        </span>
+                                      </div>
+
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        {!ex.canOpen && (
+                                          <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
+                                            Bài của GV khác (chưa chia sẻ quyền sửa)
+                                          </span>
+                                        )}
+                                        {ex.canEdit && (
+                                          <button
+                                            type="button"
+                                            disabled={busyUnassign}
+                                            onClick={() =>
+                                              setConfirmRemoveExam(ex)
+                                            }
+                                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition hover:bg-red-50 disabled:opacity-50"
+                                          >
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                            <span>
+                                              {busyUnassign
+                                                ? "Đang gỡ..."
+                                                : "Gỡ khỏi lớp"}
+                                            </span>
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </motion.div>
+                                )}
+                              </AnimatePresence>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {confirmRemoveExam && (
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 p-3.5 text-xs text-red-950">
+                        <span>
+                          Bạn muốn gỡ bài{" "}
+                          <strong>{confirmRemoveExam.title}</strong> khỏi danh sách bài giao của lớp{" "}
+                          <strong>{managingClass.code}</strong>? (Các lượt làm bài trước đó của học sinh vẫn được giữ nguyên).
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmRemoveExam(null)}
+                            className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(busyStudentAction)}
+                            onClick={async () => {
+                              const target = confirmRemoveExam;
+                              setConfirmRemoveExam(null);
+                              await handleUnassignExamFromClass(target);
+                            }}
+                            className="rounded-lg bg-red-700 px-3 py-1 font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                          >
+                            Xác nhận gỡ khỏi lớp
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                )}
+              </div>
             </motion.div>
           </motion.div>
         )}

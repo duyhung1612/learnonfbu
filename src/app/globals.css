@@ -396,6 +396,14 @@ body {
   background-color: rgba(37, 99, 235, 0.22) !important;
 }
 
+[data-color-theme="DARK"] .hover\:bg-blue-100:hover {
+  background-color: rgba(37, 99, 235, 0.34) !important;
+}
+
+[data-color-theme="DARK"] .hover\:bg-indigo-100:hover {
+  background-color: rgba(99, 102, 241, 0.34) !important;
+}
+
 [data-color-theme="DARK"] .hover\:bg-emerald-50:hover {
   background-color: rgba(16, 185, 129, 0.24) !important;
 }

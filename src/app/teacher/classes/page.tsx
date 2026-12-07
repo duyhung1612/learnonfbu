@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export default async function TeacherClassesPage() {
   const user = await requireRole(["TEACHER", "ADMIN"]);
 
-  const [classes, allStudents] = await Promise.all([
+  const [classes, allStudents, availableExamsRaw] = await Promise.all([
     prisma.class.findMany({
       orderBy: { code: "asc" },
       include: {
@@ -50,8 +50,45 @@ export default async function TeacherClassesPage() {
             },
           },
         },
+        examAssignments: {
+          where: { exam: { deletedAt: null } },
+          orderBy: { exam: { createdAt: "desc" } },
+          select: {
+            exam: {
+              select: {
+                id: true,
+                title: true,
+                subject: true,
+                shareCode: true,
+                status: true,
+                revealMode: true,
+                displayMode: true,
+                durationMinutes: true,
+                maxAttempts: true,
+                openAt: true,
+                closeAt: true,
+                createdAt: true,
+                creatorId: true,
+                creator: { select: { id: true, fullName: true, username: true } },
+                collaborators: {
+                  where: { teacherId: user.id },
+                  select: { canEdit: true },
+                },
+                _count: {
+                  select: {
+                    questions: true,
+                    attempts: { where: { student: { isTestAccount: false } } },
+                  },
+                },
+              },
+            },
+          },
+        },
         _count: {
-          select: { ...VISIBLE_ENROLLMENT_COUNT_SELECT, examAssignments: true },
+          select: {
+            ...VISIBLE_ENROLLMENT_COUNT_SELECT,
+            examAssignments: { where: { exam: { deletedAt: null } } },
+          },
         },
       },
     }),
@@ -60,10 +97,59 @@ export default async function TeacherClassesPage() {
       orderBy: { username: "asc" },
       select: { id: true, fullName: true, username: true, status: true },
     }),
+    prisma.exam.findMany({
+      where: {
+        deletedAt: null,
+        ...(user.role === "ADMIN"
+          ? {}
+          : {
+              OR: [
+                { creatorId: user.id },
+                { collaborators: { some: { teacherId: user.id, canEdit: true } } },
+              ],
+            }),
+      },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        title: true,
+        shareCode: true,
+        status: true,
+        durationMinutes: true,
+        _count: { select: { questions: true } },
+      },
+    }),
   ]);
 
   const formattedClasses = classes.map((cls) => {
     const students = mapAndSortClassStudents(cls.enrollments);
+    const exams = cls.examAssignments.map(({ exam }) => {
+      const canEdit =
+        user.role === "ADMIN" ||
+        exam.creatorId === user.id ||
+        exam.collaborators.some((c) => c.canEdit);
+      const canOpen =
+        canEdit || exam.collaborators.length > 0;
+      return {
+        id: exam.id,
+        title: exam.title,
+        subject: exam.subject,
+        shareCode: exam.shareCode,
+        status: exam.status,
+        revealMode: exam.revealMode,
+        displayMode: exam.displayMode,
+        durationMinutes: exam.durationMinutes,
+        maxAttempts: exam.maxAttempts,
+        openAt: exam.openAt ? exam.openAt.toISOString() : null,
+        closeAt: exam.closeAt ? exam.closeAt.toISOString() : null,
+        createdAt: exam.createdAt.toISOString(),
+        questionCount: exam._count.questions,
+        attemptCount: exam._count.attempts,
+        creator: exam.creator,
+        canOpen,
+        canEdit,
+      };
+    });
 
     return {
       id: cls.id,
@@ -73,7 +159,8 @@ export default async function TeacherClassesPage() {
       maxCapacity: cls.maxCapacity,
       isOpen: cls.isOpen,
       teacher: cls.teacher,
-      examCount: cls._count.examAssignments,
+      examCount: exams.length,
+      exams,
       students,
       departures: cls.departureLogs.map((d) => ({
         id: d.id,
@@ -85,6 +172,15 @@ export default async function TeacherClassesPage() {
       })),
     };
   });
+
+  const availableExams = availableExamsRaw.map((ex) => ({
+    id: ex.id,
+    title: ex.title,
+    shareCode: ex.shareCode,
+    status: ex.status,
+    durationMinutes: ex.durationMinutes,
+    questionCount: ex._count.questions,
+  }));
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -104,6 +200,7 @@ export default async function TeacherClassesPage() {
         <TeacherClassesClient
           initialClasses={formattedClasses}
           allStudents={allStudents}
+          availableExams={availableExams}
           currentUserId={user.id}
           isAdmin={user.role === "ADMIN"}
         />
