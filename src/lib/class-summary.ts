@@ -46,6 +46,7 @@ export async function buildTeacherClassSummary(params: {
         where: {
           role: "STUDENT",
           status: "ACTIVE",
+          isTestAccount: false,
           ...(params.classId
             ? { enrollments: { some: { classId: params.classId } } }
             : {}),
@@ -76,7 +77,10 @@ export async function buildTeacherClassSummary(params: {
         },
       }),
       prisma.attempt.findMany({
-        where: { status: { not: "IN_PROGRESS" } },
+        where: {
+          status: { not: "IN_PROGRESS" },
+          student: { isTestAccount: false },
+        },
         select: {
           studentId: true,
           examId: true,

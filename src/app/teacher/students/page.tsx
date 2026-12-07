@@ -24,6 +24,7 @@ export default async function TeacherStudentsPage({
       include: {
         teacher: { select: { fullName: true, username: true } },
         enrollments: {
+          where: { student: { isTestAccount: false } },
           select: {
             studentOrder: true,
             student: {
@@ -33,6 +34,7 @@ export default async function TeacherStudentsPage({
                 username: true,
                 status: true,
                 role: true,
+                isTestAccount: true,
               },
             },
           },
@@ -42,6 +44,7 @@ export default async function TeacherStudentsPage({
     prisma.user.findMany({
       where: {
         role: "STUDENT",
+        isTestAccount: false,
         enrollments: { none: {} },
       },
       orderBy: { username: "asc" },
@@ -55,6 +58,7 @@ export default async function TeacherStudentsPage({
     prisma.attempt.findMany({
       where: {
         status: { not: "IN_PROGRESS" },
+        student: { isTestAccount: false },
         ...(isAdmin
           ? {}
           : {

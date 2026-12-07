@@ -33,6 +33,7 @@ export default async function TeacherExamResultsPage({
           class: {
             include: {
               enrollments: {
+                where: { student: { isTestAccount: false } },
                 include: {
                   student: {
                     select: { id: true, fullName: true, username: true },
@@ -44,6 +45,7 @@ export default async function TeacherExamResultsPage({
         },
       },
       allowedStudents: {
+        where: { student: { isTestAccount: false } },
         include: {
           student: { select: { id: true, fullName: true, username: true } },
         },
@@ -68,6 +70,7 @@ export default async function TeacherExamResultsPage({
         },
       },
       attempts: {
+        where: { student: { isTestAccount: false } },
         orderBy: { startedAt: "desc" },
         include: {
           student: {

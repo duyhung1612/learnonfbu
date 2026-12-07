@@ -73,7 +73,12 @@ export async function GET() {
         include: { class: { select: { id: true, code: true, name: true } } },
       },
       sections: { orderBy: { orderIndex: "asc" } },
-      _count: { select: { questions: true, attempts: true } },
+      _count: {
+        select: {
+          questions: true,
+          attempts: { where: { student: { isTestAccount: false } } },
+        },
+      },
     },
   });
 

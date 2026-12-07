@@ -66,7 +66,12 @@ export async function PATCH(
   const existing = await prisma.class.findUnique({
     where: { id },
     include: {
-      _count: { select: { enrollments: true, examAssignments: true } },
+      _count: {
+        select: {
+          enrollments: { where: { student: { isTestAccount: false } } },
+          examAssignments: true,
+        },
+      },
     },
   });
 
@@ -128,6 +133,7 @@ export async function PATCH(
     include: {
       teacher: { select: { id: true, fullName: true, username: true } },
       enrollments: {
+        where: { student: { isTestAccount: false } },
         select: {
           studentOrder: true,
           student: {
@@ -137,11 +143,17 @@ export async function PATCH(
               username: true,
               status: true,
               role: true,
+              isTestAccount: true,
             },
           },
         },
       },
-      _count: { select: { enrollments: true, examAssignments: true } },
+      _count: {
+        select: {
+          enrollments: { where: { student: { isTestAccount: false } } },
+          examAssignments: true,
+        },
+      },
     },
   });
 

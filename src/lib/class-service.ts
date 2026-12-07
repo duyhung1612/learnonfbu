@@ -3,6 +3,18 @@ import { sortClassStudents } from "./student-order";
 
 export { sortClassStudents, withDisplayOrders } from "./student-order";
 
+export const VISIBLE_STUDENT_WHERE = {
+  role: Role.STUDENT,
+  status: UserStatus.ACTIVE,
+  isTestAccount: false,
+} as const;
+
+export const VISIBLE_ENROLLMENT_COUNT_SELECT = {
+  enrollments: {
+    where: { student: { isTestAccount: false } },
+  },
+} as const;
+
 export function normalizeClassCode(raw: string): string {
   return raw.trim().replace(/\s+/g, "").toUpperCase();
 }
@@ -47,7 +59,7 @@ export async function getClassWithEnrollmentCount(
       teacherId: true,
       maxCapacity: true,
       isOpen: true,
-      _count: { select: { enrollments: true } },
+      _count: { select: VISIBLE_ENROLLMENT_COUNT_SELECT },
     },
   });
 }
@@ -111,12 +123,13 @@ export function mapAndSortClassStudents<
     username: string;
     status: UserStatus;
     role: Role;
+    isTestAccount?: boolean;
   }
 >(
   enrollments: Array<{ studentOrder: number | null; student: S }>
 ) {
   const onlyStudents = enrollments
-    .filter((e) => e.student.role === Role.STUDENT)
+    .filter((e) => e.student.role === Role.STUDENT && !e.student.isTestAccount)
     .map((e) => ({
       id: e.student.id,
       fullName: e.student.fullName,

@@ -33,6 +33,7 @@ export interface AdminUserRow {
   status: UserStatus;
   isDefaultPassword: boolean;
   isPremium?: boolean;
+  isTestAccount?: boolean;
   createdAt: string;
   enrollments: Array<{
     studentOrder?: number | null;
@@ -413,6 +414,30 @@ export function AdminUsersClient(props: {
         nextVal
           ? `Đã bật nhãn Premium cho ${user.username}.`
           : `Đã chuyển ${user.username} về tài khoản thường.`,
+        "ok"
+      );
+      await refreshUsers();
+    });
+  }
+
+  async function handleToggleTestAccount(user: AdminUserRow) {
+    await runUserAction(user.id, async () => {
+      const nextVal = !user.isTestAccount;
+      const res = await fetch(`/api/admin/users/${user.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isTestAccount: nextVal }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg = data.error || "Không thể đổi trạng thái tài khoản test.";
+        showToast(msg, "err");
+        return;
+      }
+      showToast(
+        nextVal
+          ? `Đã ẩn ${user.username} khỏi danh sách lớp, tổng kết và Bảng Phong Thần.`
+          : `Đã hiện lại ${user.username} trong lớp và Bảng Phong Thần.`,
         "ok"
       );
       await refreshUsers();
@@ -1055,6 +1080,11 @@ export function AdminUsersClient(props: {
                   </td>
                   <td className="py-3 pr-4 text-sm text-slate-800 whitespace-nowrap">
                     {u.fullName}
+                    {u.isTestAccount && (
+                      <span className="ml-2 inline-block whitespace-nowrap rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-semibold text-purple-800">
+                        Ẩn lớp (Test)
+                      </span>
+                    )}
                     {u.isDefaultPassword && (
                       <span className="ml-2 inline-block whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
                         MK mặc định
@@ -1122,6 +1152,22 @@ export function AdminUsersClient(props: {
                           >
                             <span>{u.isPremium ? "★ Premium" : "☆ Free"}</span>
                           </button>
+
+                          {u.role === "STUDENT" && (
+                            <button
+                              type="button"
+                              disabled={busyUserId === u.id}
+                              onClick={() => void handleToggleTestAccount(u)}
+                              title="Ẩn / hiện tài khoản test khỏi danh sách lớp, bảng điểm, tổng kết và Bảng Phong Thần"
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition active:scale-[0.97] disabled:opacity-50 ${
+                                u.isTestAccount
+                                  ? "border-purple-300 bg-purple-50 text-purple-800 hover:bg-purple-100"
+                                  : "border-slate-200 text-slate-600 hover:bg-slate-100"
+                              }`}
+                            >
+                              <span>{u.isTestAccount ? "Ẩn lớp" : "HS thật"}</span>
+                            </button>
+                          )}
 
                           <button
                             type="button"

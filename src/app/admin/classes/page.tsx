@@ -14,11 +14,17 @@ export default async function AdminClassesPage() {
       include: {
         teacher: { select: { id: true, fullName: true, username: true } },
         enrollments: {
+          where: { student: { isTestAccount: false } },
           include: {
             student: { select: { id: true, fullName: true, username: true } },
           },
         },
-        _count: { select: { enrollments: true, examAssignments: true } },
+        _count: {
+          select: {
+            enrollments: { where: { student: { isTestAccount: false } } },
+            examAssignments: true,
+          },
+        },
       },
     }),
     prisma.user.findMany({
@@ -27,7 +33,7 @@ export default async function AdminClassesPage() {
       select: { id: true, fullName: true, username: true },
     }),
     prisma.user.findMany({
-      where: { role: "STUDENT", status: "ACTIVE" },
+      where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
       orderBy: { username: "asc" },
       select: { id: true, fullName: true, username: true },
     }),

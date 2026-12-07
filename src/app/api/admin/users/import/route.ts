@@ -209,7 +209,13 @@ export async function POST(request: Request) {
               await tx.$queryRaw`SELECT id FROM "Class" WHERE id = ${cls.id} FOR UPDATE`;
               const freshCls = await tx.class.findUniqueOrThrow({
                 where: { id: cls.id },
-                include: { _count: { select: { enrollments: true } } },
+                include: {
+                  _count: {
+                    select: {
+                      enrollments: { where: { student: { isTestAccount: false } } },
+                    },
+                  },
+                },
               });
               if (parsedRole === Role.STUDENT) {
                 const joinErr = checkClassJoinError({

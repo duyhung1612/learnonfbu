@@ -50,6 +50,7 @@ export async function GET() {
     include: {
       teacher: { select: { id: true, fullName: true, username: true } },
       enrollments: {
+        where: { student: { isTestAccount: false } },
         select: {
           studentOrder: true,
           student: {
@@ -59,11 +60,17 @@ export async function GET() {
               username: true,
               status: true,
               role: true,
+              isTestAccount: true,
             },
           },
         },
       },
-      _count: { select: { enrollments: true, examAssignments: true } },
+      _count: {
+        select: {
+          enrollments: { where: { student: { isTestAccount: false } } },
+          examAssignments: true,
+        },
+      },
     },
   });
 

@@ -14,10 +14,17 @@ export default async function HomePage() {
   const [user, studentCount, teacherCount, examCount, submittedAttemptCount, monthBoard] =
     await Promise.all([
       getCurrentUser(),
-      prisma.user.count({ where: { role: "STUDENT", status: "ACTIVE" } }),
+      prisma.user.count({
+        where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
+      }),
       prisma.user.count({ where: { role: "TEACHER" } }),
       prisma.exam.count({ where: { deletedAt: null } }),
-      prisma.attempt.count({ where: { status: { not: "IN_PROGRESS" } } }),
+      prisma.attempt.count({
+        where: {
+          status: { not: "IN_PROGRESS" },
+          student: { isTestAccount: false },
+        },
+      }),
       // Lấy Top 3 Bảng Phong Thần thật cho hình minh họa Hero (chỉ truyền Hạng + Họ tên + Avatar, không lộ điểm/lớp/MSSV)
       getLeaderboardData({
         period: "month",

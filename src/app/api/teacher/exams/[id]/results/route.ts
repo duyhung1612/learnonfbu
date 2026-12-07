@@ -31,6 +31,7 @@ export async function GET(
           class: {
             include: {
               enrollments: {
+                where: { student: { isTestAccount: false } },
                 include: {
                   student: {
                     select: {
@@ -47,6 +48,7 @@ export async function GET(
         },
       },
       allowedStudents: {
+        where: { student: { isTestAccount: false } },
         include: {
           student: {
             select: { id: true, fullName: true, username: true, status: true },
@@ -63,6 +65,7 @@ export async function GET(
         },
       },
       attempts: {
+        where: { student: { isTestAccount: false } },
         orderBy: [{ startedAt: "desc" }],
         include: {
           student: {

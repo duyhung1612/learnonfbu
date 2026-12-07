@@ -48,13 +48,19 @@ export default async function TeacherDashboardPage() {
       where: examWhere,
       orderBy: { createdAt: "desc" },
       include: {
-        _count: { select: { questions: true, attempts: true } },
+        _count: {
+          select: {
+            questions: true,
+            attempts: { where: { student: { isTestAccount: false } } },
+          },
+        },
       },
     }),
     prisma.attempt.findMany({
       where: {
         status: { not: "IN_PROGRESS" },
         submittedAt: { gte: thirtyDaysAgo },
+        student: { isTestAccount: false },
         ...(isAdmin
           ? {}
           : {
@@ -68,7 +74,9 @@ export default async function TeacherDashboardPage() {
       },
       select: { submittedAt: true },
     }),
-    prisma.user.count({ where: { role: "STUDENT", status: "ACTIVE" } }),
+    prisma.user.count({
+      where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
+    }),
   ]);
 
   const now = new Date();

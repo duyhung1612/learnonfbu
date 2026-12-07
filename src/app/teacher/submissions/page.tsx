@@ -66,6 +66,7 @@ export default async function TeacherSubmissionsPage({
       : await prisma.attempt.findMany({
           where: {
             status: { not: "IN_PROGRESS" },
+            student: { isTestAccount: false },
             examId:
               examId && allowedExamIds.includes(examId)
                 ? examId

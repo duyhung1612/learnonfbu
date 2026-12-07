@@ -106,7 +106,12 @@ export default async function TeacherExamsPage({
     include: {
       allowedClasses: { include: { class: { select: { code: true } } } },
       sections: { orderBy: { orderIndex: "asc" }, select: { points: true } },
-      _count: { select: { questions: true, attempts: true } },
+      _count: {
+        select: {
+          questions: true,
+          attempts: { where: { student: { isTestAccount: false } } },
+        },
+      },
     },
   });
 

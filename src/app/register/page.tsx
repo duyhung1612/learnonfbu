@@ -17,11 +17,15 @@ const getCachedClasses = unstable_cache(
         maxCapacity: true,
         isOpen: true,
         enrollments: {
-          where: { studentOrder: { not: null } },
+          where: { studentOrder: { not: null }, student: { isTestAccount: false } },
           select: { studentOrder: true },
           orderBy: { studentOrder: "asc" },
         },
-        _count: { select: { enrollments: true } },
+        _count: {
+          select: {
+            enrollments: { where: { student: { isTestAccount: false } } },
+          },
+        },
       },
     });
     return classes.map((c) => ({

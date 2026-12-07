@@ -19,6 +19,7 @@ const createUserSchema = z.object({
   fullName: z.string().trim().min(2, "Họ tên phải có ít nhất 2 ký tự."),
   username: z.string().trim().min(2, "MSSV / Tên đăng nhập phải có ít nhất 2 ký tự."),
   role: z.nativeEnum(Role).default(Role.STUDENT),
+  isTestAccount: z.boolean().optional().default(false),
   classCodes: z.array(z.string().trim().min(1)).optional(),
   customPassword: z.string().optional(),
 });
@@ -64,6 +65,7 @@ export async function GET(request: Request) {
     status: true,
     isDefaultPassword: true,
     isPremium: true,
+    isTestAccount: true,
     createdAt: true,
     enrollments: {
       select: {
@@ -180,6 +182,7 @@ export async function POST(request: Request) {
           passwordHash,
           role: parsed.data.role,
           status: "ACTIVE",
+          isTestAccount: parsed.data.isTestAccount,
           isDefaultPassword,
           mustChangePassword,
         },
@@ -190,6 +193,7 @@ export async function POST(request: Request) {
           role: true,
           status: true,
           isDefaultPassword: true,
+          isTestAccount: true,
           createdAt: true,
         },
       });
@@ -204,9 +208,15 @@ export async function POST(request: Request) {
         await tx.$queryRaw`SELECT id FROM "Class" WHERE id = ${cls.id} FOR UPDATE`;
         const freshCls = await tx.class.findUniqueOrThrow({
           where: { id: cls.id },
-          include: { _count: { select: { enrollments: true } } },
+          include: {
+            _count: {
+              select: {
+                enrollments: { where: { student: { isTestAccount: false } } },
+              },
+            },
+          },
         });
-        if (parsed.data.role === Role.STUDENT) {
+        if (parsed.data.role === Role.STUDENT && !parsed.data.isTestAccount) {
           const joinErr = checkClassJoinError({
             code: freshCls.code,
             isOpen: freshCls.isOpen,

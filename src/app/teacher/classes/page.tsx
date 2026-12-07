@@ -5,7 +5,11 @@ import { requireRole } from "@/lib/auth/session";
 import { Navbar } from "@/components/Navbar";
 import { TeacherClassesClient } from "@/components/TeacherClassesClient";
 import { TeacherClassesHeader } from "@/components/TeacherClassesHeader";
-import { mapAndSortClassStudents } from "@/lib/class-service";
+import {
+  mapAndSortClassStudents,
+  VISIBLE_ENROLLMENT_COUNT_SELECT,
+  VISIBLE_STUDENT_WHERE,
+} from "@/lib/class-service";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +22,7 @@ export default async function TeacherClassesPage() {
       include: {
         teacher: { select: { id: true, fullName: true, username: true } },
         enrollments: {
+          where: { student: { isTestAccount: false } },
           select: {
             studentOrder: true,
             student: {
@@ -27,6 +32,7 @@ export default async function TeacherClassesPage() {
                 username: true,
                 status: true,
                 role: true,
+                isTestAccount: true,
               },
             },
           },
@@ -44,11 +50,13 @@ export default async function TeacherClassesPage() {
             },
           },
         },
-        _count: { select: { enrollments: true, examAssignments: true } },
+        _count: {
+          select: { ...VISIBLE_ENROLLMENT_COUNT_SELECT, examAssignments: true },
+        },
       },
     }),
     prisma.user.findMany({
-      where: { role: "STUDENT", status: "ACTIVE" },
+      where: VISIBLE_STUDENT_WHERE,
       orderBy: { username: "asc" },
       select: { id: true, fullName: true, username: true, status: true },
     }),

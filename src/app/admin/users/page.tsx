@@ -21,6 +21,7 @@ const USER_ROW_SELECT = {
   status: true,
   isDefaultPassword: true,
   isPremium: true,
+  isTestAccount: true,
   createdAt: true,
   enrollments: {
     select: {

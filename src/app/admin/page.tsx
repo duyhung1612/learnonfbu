@@ -33,11 +33,18 @@ export default async function AdminDashboardPage() {
     latestExams,
   ] = await Promise.all([
     prisma.user.count({ where: { status: "PENDING" } }),
-    prisma.user.count({ where: { role: "STUDENT", status: "ACTIVE" } }),
+    prisma.user.count({
+      where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
+    }),
     prisma.user.count({ where: { role: "TEACHER" } }),
     prisma.class.count(),
     prisma.exam.count({ where: { deletedAt: null } }),
-    prisma.attempt.count({ where: { status: { not: "IN_PROGRESS" } } }),
+    prisma.attempt.count({
+      where: {
+        status: { not: "IN_PROGRESS" },
+        student: { isTestAccount: false },
+      },
+    }),
     prisma.accessLog.findMany({
       orderBy: { createdAt: "desc" },
       take: 10,
@@ -46,6 +53,7 @@ export default async function AdminDashboardPage() {
       where: {
         status: { not: "IN_PROGRESS" },
         submittedAt: { gte: thirtyDaysAgo },
+        student: { isTestAccount: false },
       },
       select: { submittedAt: true },
     }),
@@ -54,7 +62,12 @@ export default async function AdminDashboardPage() {
       orderBy: { createdAt: "desc" },
       take: 5,
       include: {
-        _count: { select: { questions: true, attempts: true } },
+        _count: {
+          select: {
+            questions: true,
+            attempts: { where: { student: { isTestAccount: false } } },
+          },
+        },
       },
     }),
   ]);

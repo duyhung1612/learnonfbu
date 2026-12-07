@@ -24,6 +24,7 @@ const patchUserSchema = z.object({
   fullName: z.string().trim().min(2).optional(),
   role: z.nativeEnum(Role).optional(),
   isPremium: z.boolean().optional(),
+  isTestAccount: z.boolean().optional(),
   classIds: z.array(z.string()).optional(),
 });
 
@@ -109,6 +110,9 @@ export async function PATCH(
           ...(parsed.data.isPremium !== undefined
             ? { isPremium: parsed.data.isPremium }
             : {}),
+          ...(parsed.data.isTestAccount !== undefined
+            ? { isTestAccount: parsed.data.isTestAccount }
+            : {}),
           ...(passwordHashUpdate ? { passwordHash: passwordHashUpdate } : {}),
           ...(isDefaultPasswordUpdate !== undefined
             ? { isDefaultPassword: isDefaultPasswordUpdate }
@@ -127,8 +131,16 @@ export async function PATCH(
           isDefaultPassword: true,
           mustChangePassword: true,
           isPremium: true,
+          isTestAccount: true,
         },
       });
+
+      if (parsed.data.isTestAccount === true) {
+        await tx.classEnrollment.updateMany({
+          where: { studentId: id, studentOrder: { not: null } },
+          data: { studentOrder: null },
+        });
+      }
 
       if (parsed.data.classIds) {
         const existingEnrs = await tx.classEnrollment.findMany({
@@ -163,11 +175,15 @@ export async function PATCH(
               id: true,
               code: true,
               maxCapacity: true,
-              enrollments: { select: { studentOrder: true } },
+              enrollments: {
+                where: { student: { isTestAccount: false } },
+                select: { studentOrder: true },
+              },
             },
           });
           if (!cls) throw new Error("CLASS_NOT_FOUND");
-          if (cls.enrollments.length >= cls.maxCapacity) {
+          const effectiveTest = parsed.data.isTestAccount ?? target.isTestAccount;
+          if (!effectiveTest && cls.enrollments.length >= cls.maxCapacity) {
             throw new Error(`CLASS_FULL:${cls.code}:${cls.maxCapacity}`);
           }
           const usedOrders = new Set(
@@ -176,7 +192,9 @@ export async function PATCH(
               .filter((o): o is number => o !== null)
           );
           const preferred =
-            oldOrderByClass.get(classId) ?? removedFallbackOrder ?? null;
+            effectiveTest
+              ? null
+              : oldOrderByClass.get(classId) ?? removedFallbackOrder ?? null;
           let nextOrder: number | null = null;
           if (preferred && preferred >= 1 && preferred <= cls.maxCapacity && !usedOrders.has(preferred)) {
             nextOrder = preferred;
@@ -199,11 +217,19 @@ export async function PATCH(
           : "ADMIN_UPDATE_USER",
       detail: `Cập nhật ${updated.username}: ${
         parsed.data.status ? `status=${parsed.data.status} ` : ""
+      }${
+        parsed.data.isTestAccount !== undefined
+          ? `isTestAccount=${parsed.data.isTestAccount} `
+          : ""
       }${newPlainPassword ? "cấp lại mật khẩu tạm" : ""}`.trim(),
       ipAddress: extractClientIp(request),
     });
 
-    if (parsed.data.classIds || parsed.data.status) {
+    if (
+      parsed.data.classIds ||
+      parsed.data.status ||
+      parsed.data.isTestAccount !== undefined
+    ) {
       revalidateTag("classes", { expire: 0 });
     }
 

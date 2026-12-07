@@ -31,7 +31,13 @@ export async function PATCH(
 
   const existing = await prisma.class.findUnique({
     where: { id },
-    include: { _count: { select: { enrollments: true } } },
+    include: {
+      _count: {
+        select: {
+          enrollments: { where: { student: { isTestAccount: false } } },
+        },
+      },
+    },
   });
   if (!existing) {
     return NextResponse.json({ error: "Không tìm thấy lớp học." }, { status: 404 });
@@ -72,7 +78,9 @@ export async function PATCH(
 
   const updated = await prisma.$transaction(async (tx) => {
     if (uniqueStudentIds) {
-      await tx.classEnrollment.deleteMany({ where: { classId: id } });
+      await tx.classEnrollment.deleteMany({
+        where: { classId: id, student: { isTestAccount: false } },
+      });
       if (uniqueStudentIds.length > 0) {
         await tx.classEnrollment.createMany({
           data: uniqueStudentIds.map((studentId) => ({
@@ -101,11 +109,17 @@ export async function PATCH(
       include: {
         teacher: { select: { id: true, fullName: true, username: true } },
         enrollments: {
+          where: { student: { isTestAccount: false } },
           include: {
             student: { select: { id: true, fullName: true, username: true } },
           },
         },
-        _count: { select: { enrollments: true, examAssignments: true } },
+        _count: {
+          select: {
+            enrollments: { where: { student: { isTestAccount: false } } },
+            examAssignments: true,
+          },
+        },
       },
     });
   });
@@ -124,7 +138,13 @@ export async function DELETE(
   const { id } = await context.params;
   const existing = await prisma.class.findUnique({
     where: { id },
-    include: { _count: { select: { enrollments: true } } },
+    include: {
+      _count: {
+        select: {
+          enrollments: { where: { student: { isTestAccount: false } } },
+        },
+      },
+    },
   });
   if (!existing) {
     return NextResponse.json({ error: "Không tìm thấy lớp học." }, { status: 404 });

@@ -28,7 +28,12 @@ export async function GET() {
     orderBy: { code: "asc" },
     include: {
       teacher: { select: { id: true, fullName: true, username: true } },
-      _count: { select: { enrollments: true, examAssignments: true } },
+      _count: {
+        select: {
+          enrollments: { where: { student: { isTestAccount: false } } },
+          examAssignments: true,
+        },
+      },
     },
   });
 
@@ -67,7 +72,12 @@ export async function POST(request: Request) {
     },
     include: {
       teacher: { select: { id: true, fullName: true, username: true } },
-      _count: { select: { enrollments: true, examAssignments: true } },
+      _count: {
+        select: {
+          enrollments: { where: { student: { isTestAccount: false } } },
+          examAssignments: true,
+        },
+      },
     },
   });
 

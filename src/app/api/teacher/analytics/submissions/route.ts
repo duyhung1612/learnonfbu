@@ -50,6 +50,7 @@ export async function GET(request: Request) {
     where: {
       status: { not: "IN_PROGRESS" },
       submittedAt: { gte: startUtc, lte: endUtc },
+      student: { isTestAccount: false },
       ...(isAdmin
         ? {}
         : {

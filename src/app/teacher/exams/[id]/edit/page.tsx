@@ -46,10 +46,16 @@ export default async function TeacherExamEditPage({
     }),
     prisma.class.findMany({
       orderBy: { code: "asc" },
-      include: { _count: { select: { enrollments: true } } },
+      include: {
+        _count: {
+          select: {
+            enrollments: { where: { student: { isTestAccount: false } } },
+          },
+        },
+      },
     }),
     prisma.user.findMany({
-      where: { role: "STUDENT", status: "ACTIVE" },
+      where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
       orderBy: { username: "asc" },
       select: { id: true, fullName: true, username: true },
     }),

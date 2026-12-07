@@ -369,6 +369,7 @@ export async function getLeaderboardData(params: {
       where: {
         role: "STUDENT",
         status: "ACTIVE",
+        isTestAccount: false,
         ...(params.classId
           ? { enrollments: { some: { classId: params.classId } } }
           : {}),

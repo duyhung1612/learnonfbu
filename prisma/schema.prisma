@@ -124,6 +124,7 @@ model User {
   spentVirtualCoins Int        @default(0)
   equippedCharacter Json?
   isPremium         Boolean    @default(false)
+  isTestAccount     Boolean    @default(false)
   currentStreak     Int        @default(0)
   longestStreak     Int        @default(0)
   lastStudyDate     String?
@@ -148,6 +149,8 @@ model User {
   avatarPurchases    UserAvatarPurchase[]
   studentDepartures  ClassDepartureLog[]  @relation("StudentDepartures")
   removedDepartures  ClassDepartureLog[]  @relation("ActorDepartures")
+
+  @@index([role, status, isTestAccount])
 }
 
 model Class {

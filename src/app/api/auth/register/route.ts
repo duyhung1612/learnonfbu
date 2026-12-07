@@ -77,7 +77,11 @@ export async function POST(request: Request) {
               code: true,
               isOpen: true,
               maxCapacity: true,
-              _count: { select: { enrollments: true } },
+              _count: {
+                select: {
+                  enrollments: { where: { student: { isTestAccount: false } } },
+                },
+              },
             },
           })
         : Promise.resolve(null),
@@ -144,7 +148,11 @@ export async function POST(request: Request) {
             code: true,
             isOpen: true,
             maxCapacity: true,
-            _count: { select: { enrollments: true } },
+            _count: {
+              select: {
+                enrollments: { where: { student: { isTestAccount: false } } },
+              },
+            },
           },
         });
         if (!freshCls) {
