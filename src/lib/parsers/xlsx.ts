@@ -322,7 +322,7 @@ function parseTableRows(
     colMap.B !== undefined &&
     (colMap.correct !== undefined || colMap.sampleAnswer !== undefined);
 
-  // Fallback: file Excel / CSV viết dạng dòng văn bản (PART 1..., Câu 1..., PART 5. MATCHING...)
+  // Fallback: file Excel / CSV viết dạng dòng văn bản (PART 1..., Câu 1..., PART 4. MATCHING...)
   if (!hasMatchingCols && !hasEssayCols && !hasMixedOrMcqCols && rowsLookLikeTextExam(rows)) {
     const textLines = rows
       .map((r) => r.filter(Boolean).join("   ").trim())

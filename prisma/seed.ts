@@ -1,8 +1,6 @@
+import crypto from "node:crypto";
 import { PrismaClient, Role } from "@prisma/client";
-import {
-  generateDefaultPassword,
-  hashPassword,
-} from "../src/lib/auth/password";
+import { hashPassword } from "../src/lib/auth/password";
 
 const prisma = new PrismaClient();
 
@@ -11,14 +9,13 @@ async function main() {
   const adminFullName = (process.env.SEED_ADMIN_FULLNAME || "Quản Trị Viên FBU").trim();
   const adminPlainPassword = process.env.SEED_ADMIN_PASSWORD?.trim();
 
-  if (!adminPlainPassword) {
-    console.warn(
-      "[CẢNH BÁO SEED] Chưa đặt SEED_ADMIN_PASSWORD trong .env — đang dùng mật khẩu mẫu cho môi trường thử nghiệm. Hãy đổi ngay khi lên production!"
+  if (!adminPlainPassword || adminPlainPassword.length < 8) {
+    throw new Error(
+      "Thiếu biến môi trường SEED_ADMIN_PASSWORD (tối thiểu 8 ký tự). Vui lòng tự cấu hình mật khẩu quản trị mạnh trước khi chạy seed."
     );
   }
-  const effectiveAdminPassword = adminPlainPassword || "AdminFbu@2026";
 
-  const adminPasswordHash = await hashPassword(effectiveAdminPassword);
+  const adminPasswordHash = await hashPassword(adminPlainPassword);
   const admin = await prisma.user.upsert({
     where: { username: adminUsername },
     update: {},
@@ -32,20 +29,32 @@ async function main() {
     },
   });
 
-  // 1 Giáo viên mẫu
-  const teacherName = "Nguyễn Thu Hà";
-  const teacher = await prisma.user.upsert({
-    where: { username: "GV001" },
-    update: {},
-    create: {
-      username: "GV001",
-      fullName: teacherName,
-      passwordHash: await hashPassword(generateDefaultPassword(teacherName)),
-      role: Role.TEACHER,
-      status: "ACTIVE",
-      isDefaultPassword: true,
-    },
-  });
+  const seedDemo =
+    process.env.SEED_DEMO_ACCOUNTS === "1" ||
+    process.env.SEED_DEMO_ACCOUNTS === "true";
+  const demoPlainPassword = process.env.SEED_DEMO_PASSWORD?.trim();
+
+  const resolveDemoPassword = () =>
+    demoPlainPassword && demoPlainPassword.length >= 8
+      ? demoPlainPassword
+      : crypto.randomBytes(12).toString("base64url");
+
+  let teacher: { id: string; username: string } | null = null;
+  if (seedDemo) {
+    const teacherName = "Nguyễn Thu Hà";
+    teacher = await prisma.user.upsert({
+      where: { username: "GV001" },
+      update: {},
+      create: {
+        username: "GV001",
+        fullName: teacherName,
+        passwordHash: await hashPassword(resolveDemoPassword()),
+        role: Role.TEACHER,
+        status: "ACTIVE",
+        isDefaultPassword: true,
+      },
+    });
+  }
 
   // 3 Lớp học phần mặc định của giảng viên
   const courseClasses = [
@@ -75,11 +84,11 @@ async function main() {
   for (const c of courseClasses) {
     const cls = await prisma.class.upsert({
       where: { code: c.code },
-      update: { teacherId: teacher.id },
+      update: teacher ? { teacherId: teacher.id } : {},
       create: {
         code: c.code,
         name: c.name,
-        teacherId: teacher.id,
+        teacherId: teacher?.id ?? null,
         maxCapacity: c.maxCapacity,
         isOpen: true,
       },
@@ -88,74 +97,76 @@ async function main() {
   }
   const sampleClass = seededClasses[1];
 
-  // 4 Học sinh mẫu (tối thiểu 3 học sinh theo đặc tả)
-  const sampleStudents = [
-    { username: "SV2026001", fullName: "Nguyễn Văn An" },
-    { username: "SV2026002", fullName: "Trần Thị Bình" },
-    { username: "SV2026003", fullName: "Lê Hoàng Minh Đạt" },
-    { username: "SV2026004", fullName: "Phạm Ngọc Mai" },
-  ];
+  const seededDemoStudents: string[] = [];
+  if (seedDemo && teacher) {
+    const sampleStudents = [
+      { username: "SV2026001", fullName: "Nguyễn Văn An" },
+      { username: "SV2026002", fullName: "Trần Thị Bình" },
+      { username: "SV2026003", fullName: "Lê Hoàng Minh Đạt" },
+      { username: "SV2026004", fullName: "Phạm Ngọc Mai" },
+    ];
 
-  for (const s of sampleStudents) {
-    const user = await prisma.user.upsert({
-      where: { username: s.username },
-      update: {},
-      create: {
-        username: s.username,
-        fullName: s.fullName,
-        passwordHash: await hashPassword(generateDefaultPassword(s.fullName)),
-        role: Role.STUDENT,
-        status: "ACTIVE",
-        isDefaultPassword: true,
-      },
-    });
+    for (const s of sampleStudents) {
+      const user = await prisma.user.upsert({
+        where: { username: s.username },
+        update: {},
+        create: {
+          username: s.username,
+          fullName: s.fullName,
+          passwordHash: await hashPassword(resolveDemoPassword()),
+          role: Role.STUDENT,
+          status: "ACTIVE",
+          isDefaultPassword: true,
+        },
+      });
+      seededDemoStudents.push(user.username);
 
-    await prisma.classEnrollment.upsert({
-      where: {
-        classId_studentId: {
+      await prisma.classEnrollment.upsert({
+        where: {
+          classId_studentId: {
+            classId: sampleClass.id,
+            studentId: user.id,
+          },
+        },
+        update: {},
+        create: {
           classId: sampleClass.id,
           studentId: user.id,
         },
-      },
-      update: {},
-      create: {
-        classId: sampleClass.id,
-        studentId: user.id,
-      },
-    });
-  }
+      });
+    }
 
-  // Bài kiểm tra mẫu 1 (Chế độ Kiểm tra)
-  const existingExam = await prisma.exam.findUnique({
-    where: { shareCode: "FBUUNIT1" },
-    include: { _count: { select: { allowedClasses: true } } },
-  });
-
-  if (existingExam && existingExam._count.allowedClasses === 0) {
-    await prisma.examClass.create({
-      data: { examId: existingExam.id, classId: sampleClass.id },
+    // Bài kiểm tra mẫu 1 (Chế độ Kiểm tra)
+    const existingExam = await prisma.exam.findUnique({
+      where: { shareCode: "FBUUNIT1" },
+      include: { _count: { select: { allowedClasses: true } } },
     });
-  } else if (!existingExam) {
-    await prisma.exam.create({
-      data: {
-        title: "Bài kiểm tra mẫu: Ngữ pháp & Từ vựng Unit 1",
-        subject: "Tiếng Anh Tổng Quát",
-        description:
-          "Bài kiểm tra mẫu khởi tạo sẵn để giáo viên và học sinh kiểm tra toàn bộ quy trình làm bài, chấm điểm và xem giải thích.",
-        creatorId: teacher.id,
-        durationMinutes: 15,
-        maxAttempts: 3,
-        displayMode: "ALL_IN_ONE",
-        revealMode: "EXAM_AFTER_SUBMIT",
-        shuffleQuestions: false,
-        shuffleChoices: false,
-        status: "PUBLISHED",
-        shareCode: "FBUUNIT1",
-        allowedClasses: {
-          create: [{ classId: sampleClass.id }],
-        },
-        questions: {
-          create: [
+
+    if (existingExam && existingExam._count.allowedClasses === 0) {
+      await prisma.examClass.create({
+        data: { examId: existingExam.id, classId: sampleClass.id },
+      });
+    } else if (!existingExam) {
+      await prisma.exam.create({
+        data: {
+          title: "Bài kiểm tra mẫu: Ngữ pháp & Từ vựng Unit 1",
+          subject: "Tiếng Anh Tổng Quát",
+          description:
+            "Bài kiểm tra mẫu khởi tạo sẵn để giáo viên và học sinh kiểm tra toàn bộ quy trình làm bài, chấm điểm và xem giải thích.",
+          creatorId: teacher.id,
+          durationMinutes: 15,
+          maxAttempts: 3,
+          displayMode: "ALL_IN_ONE",
+          revealMode: "EXAM_AFTER_SUBMIT",
+          shuffleQuestions: false,
+          shuffleChoices: false,
+          status: "PUBLISHED",
+          shareCode: "FBUUNIT1",
+          allowedClasses: {
+            create: [{ classId: sampleClass.id }],
+          },
+          questions: {
+            create: [
             {
               orderIndex: 1,
               content: 'What is the synonym of "happy"?',
@@ -320,6 +331,7 @@ async function main() {
       },
     });
   }
+  }
 
   await prisma.appSetting.upsert({
     where: { id: "default" },
@@ -338,8 +350,8 @@ async function main() {
     },
   });
 
-  const existingMediaCount = await prisma.mediaResource.count();
-  if (existingMediaCount === 0) {
+  const existingMediaCount = seedDemo ? await prisma.mediaResource.count() : -1;
+  if (seedDemo && teacher && existingMediaCount === 0) {
     await prisma.mediaResource.createMany({
       data: [
         {
@@ -406,11 +418,11 @@ async function main() {
     });
   }
 
-  console.log("Seed dữ liệu mẫu Learn on FBU hoàn tất:", {
+  console.log("Seed dữ liệu hệ thống Learn on FBU hoàn tất:", {
     admin: admin.username,
-    teacher: teacher.username,
-    classCode: sampleClass.code,
-    students: sampleStudents.map((s) => s.username),
+    seedDemo,
+    teacher: teacher?.username ?? null,
+    studentsCount: seededDemoStudents.length,
   });
 }
 

@@ -284,7 +284,7 @@ export async function parsePptxBuffer(buffer: Buffer): Promise<ParseResult> {
         continue;
       }
 
-      // Nếu slide chỉ là trang phân chia phần (vd: "PART 5. MATCHING") thì cập nhật trạng thái phần rồi bỏ qua slide tiêu đề
+      // Nếu slide chỉ là trang phân chia phần (vd: "PART 4. MATCHING") thì cập nhật trạng thái phần rồi bỏ qua slide tiêu đề
       const primaryLines = slideLines.length > 0 ? slideLines : notesLines;
       const isPureBannerSlide =
         primaryLines.length > 0 &&

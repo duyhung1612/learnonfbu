@@ -8,7 +8,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Eye, Moon, Sun } from "lucide-react";
 import {
@@ -74,7 +73,6 @@ export function ColorThemeProvider({
   children: React.ReactNode;
 }) {
   const prefersReduced = useReducedMotion();
-  const router = useRouter();
   const [theme, setThemeState] = useState<ColorThemeMode>(
     initialEnabled ? initialTheme : "LIGHT"
   );
@@ -102,14 +100,12 @@ export function ColorThemeProvider({
           setColorThemeEnabled(false);
           setThemeState("LIGHT");
           applyThemeToDocument("LIGHT");
-        } else if (res.ok) {
-          router.refresh();
         }
       } catch {
         // Giữ trạng thái cục bộ nếu mất mạng; sẽ đồng bộ lại sau
       }
     },
-    [router]
+    []
   );
 
   const runCircularReveal = useCallback(

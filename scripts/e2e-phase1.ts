@@ -62,10 +62,26 @@ async function run() {
   console.log("✓ Chặn tài khoản không tồn tại & sai mật khẩu");
 
   // 3b. Học sinh tự đăng ký bằng MSSV + tự đặt mật khẩu -> trạng thái chờ duyệt -> Admin duyệt mới vào được
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD?.trim();
+  if (!adminPassword) {
+    throw new Error("Thiếu biến môi trường SEED_ADMIN_PASSWORD để chạy E2E.");
+  }
+  const teacherUsername = (process.env.E2E_TEACHER_USERNAME || "GV001").trim();
+  const teacherPassword = process.env.E2E_TEACHER_PASSWORD?.trim();
+  const studentAUsername = (process.env.E2E_STUDENT_A_USERNAME || "SV2026001").trim();
+  const studentAPassword = process.env.E2E_STUDENT_A_PASSWORD?.trim();
+  const studentBUsername = (process.env.E2E_STUDENT_B_USERNAME || "SV2026002").trim();
+  const studentBPassword = process.env.E2E_STUDENT_B_PASSWORD?.trim();
+  if (!teacherPassword || !studentAPassword || !studentBPassword) {
+    throw new Error(
+      "Thiếu biến môi trường E2E_TEACHER_PASSWORD / E2E_STUDENT_A_PASSWORD / E2E_STUDENT_B_PASSWORD để chạy E2E."
+    );
+  }
+
   const admin = new SessionClient();
   const adminLogin = await admin.login(
     process.env.SEED_ADMIN_USERNAME || "ADMIN01",
-    process.env.SEED_ADMIN_PASSWORD || "AdminFbu@2026"
+    adminPassword
   );
   assert.equal(adminLogin.status, 200);
 
@@ -221,7 +237,7 @@ async function run() {
 
   // 5. Giáo viên upload file Word mẫu -> xem trước -> xuất bản
   const teacher = new SessionClient();
-  const tLogin = await teacher.login("GV001", "NguyenThuHa");
+  const tLogin = await teacher.login(teacherUsername, teacherPassword);
   assert.equal(tLogin.status, 200);
 
   const docxBuf = await fs.readFile(
@@ -291,9 +307,9 @@ async function run() {
   assert.equal(dlFile.status, 200);
   console.log("✓ Giáo viên upload .docx, xuất bản bài thi & tải lại file gốc");
 
-  // 6. Học sinh SV2026001 làm bài chế độ Kiểm tra & kiểm tra bảo mật
+  // 6. Học sinh làm bài chế độ Kiểm tra & kiểm tra bảo mật
   const studentA = new SessionClient();
-  const sALogin = await studentA.login("SV2026001", "NguyenVanAn");
+  const sALogin = await studentA.login(studentAUsername, studentAPassword);
   assert.equal(sALogin.status, 200);
 
   const startRes = await studentA.fetch(
@@ -344,7 +360,7 @@ async function run() {
 
   // Học sinh B không xem được kết quả của Học sinh A
   const studentB = new SessionClient();
-  const sBLogin = await studentB.login("SV2026002", "TranThiBinh");
+  const sBLogin = await studentB.login(studentBUsername, studentBPassword);
   assert.equal(sBLogin.status, 200);
   const snoopRes = await studentB.fetch(`/api/student/attempts/${attemptId}/result`);
   assert.equal(snoopRes.status, 403);

@@ -5,7 +5,11 @@ import { XMLParser } from "fast-xml-parser";
 import ExcelJS from "exceljs";
 import { parseCsvRows } from "./xlsx";
 import {
+  ACCEPTABLE_ANSWERS_LINE_RE,
+  ANSWER_LINE_RE,
   detectSectionDirective,
+  EXPLANATION_LINE_RE,
+  HINT_LINE_RE,
   parseQuestionTextLines,
   QUESTION_HEADER_RE,
   stripAudioTagsFromText,
@@ -509,6 +513,8 @@ function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
   let currentQNum = 0;
   let matchingBlockCreated = false;
   let detectedRawQuestionLines = 0;
+  let inEmptyMetaHeaderBlock = false;
+  let justSawBlankLine = false;
   const sectionCounters: Record<QuestionKind, number> = {
     MULTIPLE_CHOICE: 0,
     ESSAY: 0,
@@ -538,6 +544,7 @@ function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
     }
     boldCandidatesForCurrentQ = [];
     changesForCurrentQ.clear();
+    inEmptyMetaHeaderBlock = false;
   };
 
   const pushChoiceOrTextLines = (rawText: string) => {
@@ -603,7 +610,10 @@ function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
 
   for (let i = 0; i < bodyLines.length; i++) {
     const line = bodyLines[i].trim();
-    if (!line) continue;
+    if (!line) {
+      justSawBlankLine = true;
+      continue;
+    }
 
     // 1. Tiêu đề phần tiếng Việt/Anh chuẩn & mở rộng ("Phần 1", "PHẦN II – TỰ LUẬN", "3. Nghe (2 điểm)", "Matching (2 điểm)")
     const looseSection = detectSectionDirective(line);
@@ -664,7 +674,8 @@ function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
         flushCurrentQHint();
         currentSection = "MATCHING";
         matchingBlockCreated = false;
-        normalizedLines.push("PART 5. MATCHING");
+        inEmptyMetaHeaderBlock = false;
+        normalizedLines.push("PART 4. MATCHING");
         continue;
       }
     }
@@ -725,6 +736,17 @@ function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
       continue;
     }
 
+    const metaHeaderMatch =
+      line.match(ANSWER_LINE_RE) ||
+      line.match(ACCEPTABLE_ANSWERS_LINE_RE) ||
+      line.match(HINT_LINE_RE) ||
+      line.match(EXPLANATION_LINE_RE);
+    if (metaHeaderMatch) {
+      inEmptyMetaHeaderBlock = (metaHeaderMatch[1] || "").trim().length === 0;
+      pushChoiceOrTextLines(line);
+      continue;
+    }
+
     // 4. Phát hiện câu hỏi chuẩn ("Câu 6:") lẫn biến thể ("1.", "2)", "(1)", "5,", "Q1.", "Bài 1.")
     const nextLookahead = bodyLines
       .slice(i + 1, i + 4)
@@ -734,24 +756,33 @@ function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
       `${line} ${nextLookahead}`
     );
 
-    const stdMatch = line.match(QUESTION_HEADER_RE);
-    const looseQMatch = !stdMatch
-      ? line.match(/^(?:bài)\s*(\d+)\s*[:.)\-–]\s*(.+)$/i) ||
-        line.match(/^\((\d+)\)\s*(.+)$/) ||
-        line.match(/^(\d+)\)\s*(.+)$/) ||
-        (hasUpcomingChoices ||
-        currentSection === "ESSAY" ||
-        currentSection === "LISTENING" ||
-        /___/.test(line)
-          ? line.match(/^(\d+)\s*[.,]\s+(.+)$/)
-          : null)
-      : null;
+    const strictHeaderMatched =
+      /^(?:câu(?:\s+hỏi)?|question|q)\s*(\d+)\s*[:.)\-–]/i.test(line);
+    const stdMatch =
+      !inEmptyMetaHeaderBlock || strictHeaderMatched
+        ? line.match(QUESTION_HEADER_RE)
+        : null;
+    const blockSubBulletsInMeta = inEmptyMetaHeaderBlock && !justSawBlankLine;
+    const looseQMatch =
+      !stdMatch && !blockSubBulletsInMeta
+        ? line.match(/^(?:bài)\s*(\d+)\s*[:.)\-–]\s*(.+)$/i) ||
+          line.match(/^\((\d+)\)\s*(.+)$/) ||
+          line.match(/^(\d+)\)\s*(.+)$/) ||
+          (hasUpcomingChoices ||
+          currentSection === "ESSAY" ||
+          currentSection === "LISTENING" ||
+          /___/.test(line)
+            ? line.match(/^(\d+)\s*[.,]\s+(.+)$/)
+            : null)
+        : null;
 
     const qMatch = stdMatch || looseQMatch;
     if (
       qMatch &&
       !/^\d+\s*[–\-]\s*[A-Z]\b/.test(line)
     ) {
+      inEmptyMetaHeaderBlock = false;
+      justSawBlankLine = false;
       flushCurrentQHint();
       currentQNum++;
       detectedRawQuestionLines++;
@@ -816,6 +847,7 @@ function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
     }
 
     // 5. Dòng phương án / đáp án / giải thích / thân câu hỏi thông thường
+    justSawBlankLine = false;
     pushChoiceOrTextLines(line);
   }
 

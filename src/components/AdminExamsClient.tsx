@@ -117,16 +117,16 @@ export function AdminExamsClient(props: {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] lg:min-w-0 text-center text-sm">
+        <table className="w-full min-w-[720px] lg:min-w-0 lg:table-fixed text-center text-sm">
           <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
             <tr>
-              <th className="py-2.5 px-2 text-center whitespace-nowrap">Tên bài</th>
-              <th className="py-2.5 px-2 text-center whitespace-nowrap">Giáo viên tạo</th>
-              <th className="py-2.5 px-2 text-center whitespace-nowrap">GV được chia sẻ</th>
-              <th className="py-2.5 px-2 text-center whitespace-nowrap">Lớp áp dụng</th>
-              <th className="py-2.5 px-2 text-center whitespace-nowrap">Câu / Lượt</th>
-              <th className="py-2.5 px-2 text-center whitespace-nowrap">Trạng thái</th>
-              <th className="py-2.5 px-2 text-center whitespace-nowrap">Thao tác</th>
+              <th className="w-[21%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Tên bài</th>
+              <th className="w-[15%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Giáo viên tạo</th>
+              <th className="w-[13%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">GV được chia sẻ</th>
+              <th className="w-[12%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Lớp áp dụng</th>
+              <th className="w-[11%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Câu / Lượt</th>
+              <th className="w-[10%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Trạng thái</th>
+              <th className="w-[18%] py-2.5 px-1.5 xl:px-2 text-center whitespace-nowrap">Thao tác</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -140,7 +140,7 @@ export function AdminExamsClient(props: {
               exams.map((e) => (
                 <tr key={e.id} className="hover:bg-slate-50/70">
                   <td
-                    className="py-3 px-2 text-center font-semibold text-slate-900 max-w-[190px] xl:max-w-[250px]"
+                    className="py-3 px-1.5 xl:px-2 text-center font-semibold text-slate-900 overflow-hidden"
                     title={`${e.title} (${e.subject} · Mã: ${e.shareCode})`}
                   >
                     <div className="truncate">{e.title}</div>
@@ -149,7 +149,7 @@ export function AdminExamsClient(props: {
                     </div>
                   </td>
                   <td
-                    className="py-3 px-2 text-center text-xs text-slate-700 max-w-[130px] xl:max-w-[170px]"
+                    className="py-3 px-1.5 xl:px-2 text-center text-xs text-slate-700 overflow-hidden"
                     title={`${e.creator.fullName} (${e.creator.username})`}
                   >
                     <div className="truncate font-medium text-slate-800">
@@ -159,13 +159,14 @@ export function AdminExamsClient(props: {
                       {e.creator.username}
                     </div>
                   </td>
-                  <td className="py-3 px-2 text-center text-xs text-slate-600">
+                  <td className="py-3 px-1.5 xl:px-2 text-center text-xs text-slate-600 overflow-hidden">
                     {e.collaborators.length > 0 ? (
                       <div className="flex flex-wrap justify-center gap-1">
                         {e.collaborators.map((c) => (
                           <span
                             key={c.id}
-                            className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                            className="max-w-full truncate rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                            title={`${c.teacher.username} (${c.canEdit ? "Sửa" : "Xem"})`}
                           >
                             {c.teacher.username} ({c.canEdit ? "Sửa" : "Xem"})
                           </span>
@@ -176,17 +177,17 @@ export function AdminExamsClient(props: {
                     )}
                   </td>
                   <td
-                    className="py-3 px-2 text-center max-w-[110px] xl:max-w-[155px] truncate text-xs text-slate-600 whitespace-nowrap"
+                    className="py-3 px-1.5 xl:px-2 text-center truncate text-xs text-slate-600 overflow-hidden"
                     title={e.allowedClasses.map((c) => c.class.code).join(", ")}
                   >
                     {e.allowedClasses.length > 0
                       ? e.allowedClasses.map((c) => c.class.code).join(", ")
                       : "Theo HS / Chưa gán"}
                   </td>
-                  <td className="py-3 px-2 text-center text-xs whitespace-nowrap">
+                  <td className="py-3 px-1.5 xl:px-2 text-center text-xs lg:whitespace-normal xl:whitespace-nowrap">
                     {e._count.questions} câu · {e._count.attempts} lượt
                   </td>
-                  <td className="py-3 px-2 text-center text-xs font-semibold whitespace-nowrap">
+                  <td className="py-3 px-1.5 xl:px-2 text-center text-xs font-semibold whitespace-nowrap">
                     {e.status === "PUBLISHED" ? (
                       <span className="inline-block whitespace-nowrap text-emerald-700">
                         Đã xuất bản
@@ -201,8 +202,8 @@ export function AdminExamsClient(props: {
                       </span>
                     )}
                   </td>
-                  <td className="py-3 px-2 text-center whitespace-nowrap">
-                    <div className="inline-flex flex-nowrap justify-center gap-1">
+                  <td className="py-3 px-1.5 xl:px-2 text-center">
+                    <div className="flex flex-wrap xl:flex-nowrap items-center justify-center gap-1">
                       <button
                         type="button"
                         onClick={() => openShareModal(e)}
