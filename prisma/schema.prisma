@@ -209,6 +209,7 @@ model Exam {
   subject          String     @default("Tiếng Anh")
   language         String     @default("Tiếng Anh")
   description      String?
+  coverImageUrl    String?
   creatorId        String
   durationMinutes  Int        @default(30)
   maxAttempts      Int        @default(1)

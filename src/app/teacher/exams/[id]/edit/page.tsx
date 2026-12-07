@@ -127,6 +127,7 @@ export default async function TeacherExamEditPage({
             subject: exam.subject,
             language: exam.language,
             description: exam.description || "",
+            coverImageUrl: exam.coverImageUrl || null,
             durationMinutes: exam.durationMinutes,
             maxAttempts: exam.maxAttempts,
             displayMode: exam.displayMode,

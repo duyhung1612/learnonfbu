@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400" fill="none">
+  <defs>
+    <linearGradient id="bg-en" x1="0" y1="0" x2="800" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1d4ed8"/>
+      <stop offset="55%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#0ea5e9"/>
+    </linearGradient>
+    <radialGradient id="glow-en" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(650 85) rotate(135) scale(280)">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="400" fill="url(#bg-en)"/>
+  <rect width="800" height="400" fill="url(#glow-en)"/>
+  <circle cx="115" cy="335" r="140" fill="#ffffff" fill-opacity="0.06"/>
+  <circle cx="715" cy="320" r="95" fill="#38bdf8" fill-opacity="0.22"/>
+  <g transform="translate(525 105)" stroke="#ffffff" stroke-opacity="0.26" stroke-width="4" fill="#ffffff" fill-opacity="0.1">
+    <rect x="0" y="20" width="160" height="190" rx="18"/>
+    <path d="M32 72H128M32 106H112M32 140H96" stroke-linecap="round"/>
+    <circle cx="145" cy="40" r="32" fill="#facc15" fill-opacity="0.9" stroke="none"/>
+    <path d="M134 40L142 48L158 31" stroke="#1e3a8a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

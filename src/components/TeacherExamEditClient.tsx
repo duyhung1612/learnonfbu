@@ -17,6 +17,7 @@ import {
   AudienceStudentOption,
   ExamAudiencePicker,
 } from "./ExamAudiencePicker";
+import { ExamCoverPicker } from "./ExamCoverPicker";
 
 interface EditExamProps {
   exam: {
@@ -25,6 +26,7 @@ interface EditExamProps {
     subject: string;
     language: string;
     description: string;
+    coverImageUrl: string | null;
     durationMinutes: number;
     maxAttempts: number;
     displayMode: "ALL_IN_ONE" | "ONE_BY_ONE";
@@ -72,6 +74,9 @@ export function TeacherExamEditClient({
   const [subject, setSubject] = useState(exam.subject);
   const [language, setLanguage] = useState(exam.language || "Tiếng Anh");
   const [description, setDescription] = useState(exam.description);
+  const [coverImageUrl, setCoverImageUrl] = useState<string | null>(
+    exam.coverImageUrl
+  );
   const [durationMinutes, setDurationMinutes] = useState(exam.durationMinutes);
   const [maxAttempts, setMaxAttempts] = useState(exam.maxAttempts);
   const [displayMode, setDisplayMode] = useState(exam.displayMode);
@@ -152,6 +157,7 @@ export function TeacherExamEditClient({
         subject,
         language,
         description,
+        coverImageUrl,
         durationMinutes,
         maxAttempts,
         isMiniTest,
@@ -335,6 +341,15 @@ export function TeacherExamEditClient({
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-600"
             />
           </div>
+          <ExamCoverPicker
+            value={coverImageUrl}
+            onChange={setCoverImageUrl}
+            title={title}
+            subject={subject}
+            revealMode={revealMode}
+            isMiniTest={isMiniTest}
+            disabled={!canEdit}
+          />
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               Thời gian làm (phút)

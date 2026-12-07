@@ -8,6 +8,7 @@ import { getAppSettings, getStartOfTodayVietnamUtc } from "@/lib/app-settings";
 import { extractClientIp, recordAccessLog } from "@/lib/access-log";
 import { buildQuestionCreateData, questionInputSchema, resolveValidatedSections, sectionInputSchema } from "@/lib/exam-payload";
 import { ChoiceLabel, validateParsedQuestion } from "@/lib/parsers/types";
+import { sanitizeExamCoverInput } from "@/lib/exam-cover";
 
 const createExamSchema = z
   .object({
@@ -15,6 +16,7 @@ const createExamSchema = z
     subject: z.string().trim().min(1).default("Tiếng Anh"),
     language: z.string().trim().min(1).optional(),
     description: z.string().optional().default(""),
+    coverImageUrl: z.string().max(600000).nullable().optional(),
     durationMinutes: z.number().int().min(1).max(300).default(30),
     maxAttempts: z.number().int().min(1).max(50).default(1),
     displayMode: z.nativeEnum(DisplayMode).default(DisplayMode.ALL_IN_ONE),
@@ -104,6 +106,13 @@ export async function POST(request: Request) {
     }
 
     const d = parsed.data;
+    const coverCheck = sanitizeExamCoverInput(d.coverImageUrl);
+    if (!coverCheck.valid) {
+      return NextResponse.json(
+        { error: "Ảnh bìa bài kiểm tra không hợp lệ. Chỉ chấp nhận PNG, JPG, WebP hoặc mẫu có sẵn." },
+        { status: 400 }
+      );
+    }
     const settings = await getAppSettings();
     if (
       settings.premiumEnabled &&
@@ -231,6 +240,7 @@ export async function POST(request: Request) {
           subject: d.subject,
           language: d.language || d.subject || "Tiếng Anh",
           description: d.description || null,
+          coverImageUrl: coverCheck.value ?? null,
           creatorId: guard.user.id,
           durationMinutes: d.durationMinutes,
           maxAttempts: d.maxAttempts,

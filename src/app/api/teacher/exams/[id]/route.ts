@@ -13,12 +13,14 @@ import {
   sectionInputSchema,
 } from "@/lib/exam-payload";
 import { ChoiceLabel, validateParsedQuestion } from "@/lib/parsers/types";
+import { sanitizeExamCoverInput } from "@/lib/exam-cover";
 
 const updateExamSchema = z.object({
   title: z.string().trim().min(2).optional(),
   subject: z.string().trim().min(1).optional(),
   language: z.string().trim().min(1).optional(),
   description: z.string().nullable().optional(),
+  coverImageUrl: z.string().max(600000).nullable().optional(),
   durationMinutes: z.number().int().min(1).max(300).optional(),
   maxAttempts: z.number().int().min(1).max(50).optional(),
   displayMode: z.nativeEnum(DisplayMode).optional(),
@@ -123,6 +125,13 @@ export async function PATCH(
   }
 
   const d = parsed.data;
+  const coverCheck = sanitizeExamCoverInput(d.coverImageUrl);
+  if (!coverCheck.valid) {
+    return NextResponse.json(
+      { error: "Ảnh bìa bài kiểm tra không hợp lệ. Chỉ chấp nhận PNG, JPG, WebP hoặc mẫu có sẵn." },
+      { status: 400 }
+    );
+  }
   const existing = await prisma.exam.findUnique({
     where: { id },
     include: {
@@ -422,6 +431,9 @@ export async function PATCH(
         ...(d.subject !== undefined ? { subject: d.subject } : {}),
         ...(d.language !== undefined ? { language: d.language } : {}),
         ...(d.description !== undefined ? { description: d.description } : {}),
+        ...(coverCheck.value !== undefined
+          ? { coverImageUrl: coverCheck.value }
+          : {}),
         ...(d.durationMinutes !== undefined
           ? { durationMinutes: d.durationMinutes }
           : {}),

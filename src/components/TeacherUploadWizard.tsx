@@ -48,6 +48,7 @@ import {
   AudienceStudentOption,
   ExamAudiencePicker,
 } from "./ExamAudiencePicker";
+import { ExamCoverPicker } from "./ExamCoverPicker";
 
 type WizardStep = 1 | 3 | 4 | 6 | 5;
 
@@ -227,6 +228,7 @@ export function TeacherUploadWizard({
   const [subject, setSubject] = useState("Tiếng Anh");
   const [language, setLanguage] = useState("Tiếng Anh");
   const [description, setDescription] = useState("");
+  const [coverImageUrl, setCoverImageUrl] = useState<string | null>(null);
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [durationMinutes, setDurationMinutes] = useState(30);
@@ -287,6 +289,9 @@ export function TeacherUploadWizard({
         setDescription(
           typeof saved.description === "string" ? saved.description : ""
         );
+        if (typeof saved.coverImageUrl === "string" || saved.coverImageUrl === null) {
+          setCoverImageUrl(saved.coverImageUrl);
+        }
         if (Array.isArray(saved.selectedClassIds)) {
           setSelectedClassIds(saved.selectedClassIds);
         }
@@ -369,6 +374,10 @@ export function TeacherUploadWizard({
           subject,
           language,
           description,
+          coverImageUrl:
+            coverImageUrl && coverImageUrl.length <= 120_000
+              ? coverImageUrl
+              : null,
           selectedClassIds,
           selectedStudentIds,
           durationMinutes,
@@ -401,6 +410,7 @@ export function TeacherUploadWizard({
     subject,
     language,
     description,
+    coverImageUrl,
     selectedClassIds,
     selectedStudentIds,
     durationMinutes,
@@ -642,6 +652,7 @@ export function TeacherUploadWizard({
         subject,
         language,
         description,
+        coverImageUrl,
         durationMinutes,
         maxAttempts,
         isMiniTest,
@@ -1501,6 +1512,15 @@ export function TeacherUploadWizard({
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-600"
                 />
               </div>
+
+              <ExamCoverPicker
+                value={coverImageUrl}
+                onChange={setCoverImageUrl}
+                title={title}
+                subject={subject}
+                revealMode={revealMode}
+                isMiniTest={isMiniTest}
+              />
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">

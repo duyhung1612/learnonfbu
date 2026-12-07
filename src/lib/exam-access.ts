@@ -42,13 +42,18 @@ export async function canStudentAccessExam(params: {
     id: string;
     title: string;
     subject: string;
+    language: string;
     description: string | null;
+    coverImageUrl: string | null;
     durationMinutes: number;
     maxAttempts: number;
     displayMode: "ONE_BY_ONE" | "ALL_IN_ONE";
     revealMode: "PRACTICE_IMMEDIATE" | "EXAM_AFTER_SUBMIT" | "EXAM_AFTER_CLOSE";
     shuffleQuestions: boolean;
     shuffleChoices: boolean;
+    antiCheatMode: string;
+    blockCopyPaste: boolean;
+    isMiniTest: boolean;
     openAt: Date | null;
     closeAt: Date | null;
     status: ExamStatus;
@@ -66,13 +71,18 @@ export async function canStudentAccessExam(params: {
         id: true,
         title: true,
         subject: true,
+        language: true,
         description: true,
+        coverImageUrl: true,
         durationMinutes: true,
         maxAttempts: true,
         displayMode: true,
         revealMode: true,
         shuffleQuestions: true,
         shuffleChoices: true,
+        antiCheatMode: true,
+        blockCopyPaste: true,
+        isMiniTest: true,
         openAt: true,
         closeAt: true,
         status: true,

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { finalizeAttempt } from "@/lib/attempt-service";
+import { resolveExamCoverUrl } from "@/lib/exam-cover";
 
 export async function GET() {
   const guard = await guardApi(["STUDENT"]);
@@ -28,6 +29,9 @@ export async function GET() {
     orderBy: { createdAt: "desc" },
     include: {
       creator: { select: { fullName: true } },
+      allowedClasses: {
+        select: { class: { select: { id: true, code: true, name: true } } },
+      },
       _count: { select: { questions: true } },
       attempts: {
         where: { studentId },
@@ -77,12 +81,20 @@ export async function GET() {
         id: exam.id,
         title: exam.title,
         subject: exam.subject,
+        language: exam.language,
         description: exam.description,
+        coverImageUrl: resolveExamCoverUrl(exam),
         creatorName: exam.creator.fullName,
+        classNames: exam.allowedClasses.map((ac) => ac.class.code),
         durationMinutes: exam.durationMinutes,
         maxAttempts: exam.maxAttempts,
         displayMode: exam.displayMode,
         revealMode: exam.revealMode,
+        antiCheatMode: exam.antiCheatMode,
+        blockCopyPaste: exam.blockCopyPaste,
+        shuffleQuestions: exam.shuffleQuestions,
+        shuffleChoices: exam.shuffleChoices,
+        isMiniTest: exam.isMiniTest,
         openAt: exam.openAt,
         closeAt: exam.closeAt,
         status: exam.status,

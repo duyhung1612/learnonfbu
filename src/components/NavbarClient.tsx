@@ -197,6 +197,7 @@ export function NavbarClient({
         ]
       : [
           { href: "/student", label: "Bài kiểm tra", icon: "studentExams" },
+          { href: "/student/classes", label: "Lớp", icon: "classes" },
           {
             href: "/student/review",
             label: "Ôn tập",

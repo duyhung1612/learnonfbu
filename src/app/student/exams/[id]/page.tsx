@@ -1,17 +1,42 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { BookOpenCheck, Clock, ShieldCheck } from "lucide-react";
+import {
+  BookOpenCheck,
+  CalendarClock,
+  CheckCircle2,
+  Clock,
+  Eye,
+  FileCode2,
+  GraduationCap,
+  Lock,
+  ShieldAlert,
+  ShieldCheck,
+  Shuffle,
+  UserCheck,
+  Zap,
+} from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { canStudentAccessExam } from "@/lib/exam-access";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { formatDuration } from "@/lib/grading";
+import { resolveExamCoverUrl } from "@/lib/exam-cover";
+import {
+  getAntiCheatModeLabel,
+  getExamPublishStatusLabel,
+  getRevealModeMeta,
+} from "@/lib/exam-meta";
 import {
   buildDefaultSectionsForTypes,
   rebalanceSectionsTo10,
 } from "@/lib/exam-sections";
 import { Navbar } from "@/components/Navbar";
 import { StudentExamStartButton } from "@/components/StudentExamStartButton";
+import {
+  StudentClassmatesProgress,
+  type ClassmateProgressRow,
+  type ExamClassParticipationGroup,
+} from "@/components/StudentClassmatesProgress";
 
 export const dynamic = "force-dynamic";
 
@@ -33,24 +58,82 @@ export default async function StudentExamDetailPage({
   }
 
   const exam = access.exam;
-  const [questionCount, examSections, questionTypesRaw, rawAttempts] =
-    await Promise.all([
-      prisma.question.count({ where: { examId: exam.id } }),
-      prisma.examSection.findMany({
-        where: { examId: exam.id },
-        orderBy: { orderIndex: "asc" },
-        select: { id: true, type: true, title: true, points: true },
-      }),
-      prisma.question.findMany({
-        where: { examId: exam.id },
-        select: { questionType: true },
-        distinct: ["questionType"],
-      }),
-      prisma.attempt.findMany({
-        where: { studentId: user.id, examId: exam.id },
-        orderBy: { attemptNumber: "desc" },
-      }),
-    ]);
+  const [
+    examMeta,
+    questionCount,
+    examSections,
+    questionTypesRaw,
+    rawAttempts,
+    myEnrollments,
+  ] = await Promise.all([
+    prisma.exam.findUnique({
+      where: { id: exam.id },
+      select: {
+        creator: { select: { fullName: true } },
+        allowedClasses: {
+          select: { class: { select: { id: true, code: true, name: true } } },
+          orderBy: { class: { code: "asc" } },
+        },
+        allowedStudents: {
+          select: { studentId: true },
+        },
+      },
+    }),
+    prisma.question.count({ where: { examId: exam.id } }),
+    prisma.examSection.findMany({
+      where: { examId: exam.id },
+      orderBy: { orderIndex: "asc" },
+      select: { id: true, type: true, title: true, points: true },
+    }),
+    prisma.question.findMany({
+      where: { examId: exam.id },
+      select: { questionType: true },
+      distinct: ["questionType"],
+    }),
+    prisma.attempt.findMany({
+      where: { studentId: user.id, examId: exam.id },
+      orderBy: { attemptNumber: "desc" },
+    }),
+    prisma.classEnrollment.findMany({
+      where: { studentId: user.id },
+      orderBy: { class: { code: "asc" } },
+      select: {
+        classId: true,
+        class: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            teacher: { select: { fullName: true } },
+            enrollments: {
+              where: {
+                student: {
+                  role: "STUDENT",
+                  status: "ACTIVE",
+                  isTestAccount: false,
+                },
+              },
+              select: {
+                studentOrder: true,
+                student: {
+                  select: {
+                    id: true,
+                    fullName: true,
+                    username: true,
+                    avatarUrl: true,
+                  },
+                },
+              },
+              orderBy: [
+                { studentOrder: "asc" },
+                { student: { fullName: "asc" } },
+              ],
+            },
+          },
+        },
+      },
+    }),
+  ]);
 
   const resolvedSections =
     examSections.length > 0
@@ -80,9 +163,23 @@ export default async function StudentExamDetailPage({
   const activeAttempt = attempts.find((a) => a.status === "IN_PROGRESS");
   const submittedAttempts = attempts.filter((a) => a.status !== "IN_PROGRESS");
 
-  const isUpcoming = Boolean(exam.openAt && now < exam.openAt);
-  const isClosed =
-    exam.status === "CLOSED" || Boolean(exam.closeAt && now >= exam.closeAt);
+  const publishMeta = getExamPublishStatusLabel({
+    status: exam.status,
+    openAt: exam.openAt,
+    closeAt: exam.closeAt,
+    now,
+  });
+  const revealMeta = getRevealModeMeta(exam.revealMode);
+  const coverUrl = resolveExamCoverUrl({
+    coverImageUrl: exam.coverImageUrl,
+    title: exam.title,
+    subject: exam.subject,
+    revealMode: exam.revealMode,
+    isMiniTest: exam.isMiniTest,
+  });
+
+  const isUpcoming = publishMeta.isUpcoming;
+  const isClosed = publishMeta.isClosed;
   const exhausted =
     submittedAttempts.length >= exam.maxAttempts && !activeAttempt;
 
@@ -98,102 +195,479 @@ export default async function StudentExamDetailPage({
     disabledReason = `Bạn đã dùng hết ${exam.maxAttempts} lượt làm bài cho phép.`;
   }
 
+  // Xây dựng thống kê các bạn cùng lớp của sinh viên
+  const examAssignedClassIds = new Set(
+    (examMeta?.allowedClasses || []).map((c) => c.class.id)
+  );
+  const directTargetIds = new Set(
+    (examMeta?.allowedStudents || []).map((s) => s.studentId)
+  );
+
+  const relevantEnrollments = myEnrollments.filter((enr) => {
+    if (examAssignedClassIds.size > 0) {
+      return examAssignedClassIds.has(enr.classId);
+    }
+    return enr.class.enrollments.some((m) =>
+      directTargetIds.has(m.student.id)
+    );
+  });
+
+  const relevantClassmateIds = Array.from(
+    new Set(
+      relevantEnrollments.flatMap((enr) =>
+        enr.class.enrollments
+          .filter(
+            (m) =>
+              examAssignedClassIds.size > 0 ||
+              directTargetIds.has(m.student.id)
+          )
+          .map((m) => m.student.id)
+      )
+    )
+  );
+
+  const peerAttempts =
+    relevantClassmateIds.length > 0
+      ? await prisma.attempt.findMany({
+          where: {
+            examId: exam.id,
+            studentId: { in: relevantClassmateIds },
+          },
+          select: {
+            studentId: true,
+            status: true,
+            expiresAt: true,
+            score: true,
+            essayGradingStatus: true,
+            submittedAt: true,
+          },
+          orderBy: { submittedAt: "desc" },
+        })
+      : [];
+
+  const peerStatsByStudent = new Map<
+    string,
+    {
+      submittedCount: number;
+      hasInProgress: boolean;
+      hasExpiredInProgress: boolean;
+      hasPendingEssay: boolean;
+      bestScore: number | null;
+      latestSubmittedAt: string | null;
+    }
+  >();
+
+  for (const att of peerAttempts) {
+    let cur = peerStatsByStudent.get(att.studentId);
+    if (!cur) {
+      cur = {
+        submittedCount: 0,
+        hasInProgress: false,
+        hasExpiredInProgress: false,
+        hasPendingEssay: false,
+        bestScore: null,
+        latestSubmittedAt: null,
+      };
+      peerStatsByStudent.set(att.studentId, cur);
+    }
+    if (att.status === "IN_PROGRESS") {
+      if (now < att.expiresAt) cur.hasInProgress = true;
+      else cur.hasExpiredInProgress = true;
+      continue;
+    }
+
+    cur.submittedCount += 1;
+    if (!cur.latestSubmittedAt && att.submittedAt) {
+      cur.latestSubmittedAt = att.submittedAt.toISOString();
+    }
+    const waitingEssay =
+      Boolean(att.essayGradingStatus) &&
+      att.essayGradingStatus !== "TEACHER_FINALIZED";
+    if (waitingEssay) {
+      cur.hasPendingEssay = true;
+    } else if (typeof att.score === "number") {
+      cur.bestScore =
+        cur.bestScore === null ? att.score : Math.max(cur.bestScore, att.score);
+    }
+  }
+
+  const classGroups: ExamClassParticipationGroup[] = relevantEnrollments.map(
+    (enr) => {
+      const membersRaw = enr.class.enrollments.filter(
+        (m) =>
+          examAssignedClassIds.size > 0 || directTargetIds.has(m.student.id)
+      );
+      const members: ClassmateProgressRow[] = membersRaw
+        .map((m) => {
+          const st = peerStatsByStudent.get(m.student.id);
+          return {
+            studentId: m.student.id,
+            fullName: m.student.fullName,
+            username: m.student.username,
+            avatarUrl: m.student.avatarUrl,
+            studentOrder: m.studentOrder,
+            isCurrentUser: m.student.id === user.id,
+            submittedCount: st?.submittedCount ?? 0,
+            hasInProgress: st?.hasInProgress ?? false,
+            hasExpiredInProgress: st?.hasExpiredInProgress ?? false,
+            hasPendingEssay: st?.hasPendingEssay ?? false,
+            bestScore: st?.bestScore ?? null,
+            latestSubmittedAt: st?.latestSubmittedAt ?? null,
+          };
+        })
+        .sort((a, b) => {
+          if (a.bestScore !== null && b.bestScore !== null) {
+            if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
+          } else if (a.bestScore !== null) return -1;
+          else if (b.bestScore !== null) return 1;
+          if (b.submittedCount !== a.submittedCount) {
+            return b.submittedCount - a.submittedCount;
+          }
+          const ordA = a.studentOrder ?? Number.MAX_SAFE_INTEGER;
+          const ordB = b.studentOrder ?? Number.MAX_SAFE_INTEGER;
+          if (ordA !== ordB) return ordA - ordB;
+          return a.fullName.localeCompare(b.fullName, "vi");
+        });
+
+      return {
+        classId: enr.class.id,
+        classCode: enr.class.code,
+        className: enr.class.name,
+        teacherName: enr.class.teacher?.fullName ?? null,
+        totalStudents: members.length,
+        completedStudents: members.filter((m) => m.submittedCount > 0).length,
+        members,
+      };
+    }
+  );
+
+  const assignedClassList = examMeta?.allowedClasses.map((c) => c.class) || [];
+  const personalStatusLabel = activeAttempt
+    ? "Đang làm dở"
+    : submittedAttempts.length > 0
+    ? `Đã làm ${submittedAttempts.length}/${exam.maxAttempts} lượt`
+    : "Chưa làm";
+
+  const advancedFeatures = [
+    {
+      label: "Xáo trộn câu hỏi",
+      enabled: exam.shuffleQuestions,
+      enabledText: "Có bật",
+      disabledText: "Không",
+      icon: Shuffle,
+    },
+    {
+      label: "Xáo trộn đáp án",
+      enabled: exam.shuffleChoices,
+      enabledText: "Có bật",
+      disabledText: "Không",
+      icon: Shuffle,
+    },
+    {
+      label: "Tắt Copy/Paste & chuột phải lúc thi",
+      enabled: exam.blockCopyPaste,
+      enabledText: "Đang bật",
+      disabledText: "Không tắt",
+      icon: Lock,
+    },
+    {
+      label: "Đánh dấu Mini Test (tích chuỗi nhanh)",
+      enabled: exam.isMiniTest,
+      enabledText: "Có (Tích chuỗi nhanh)",
+      disabledText: "Không",
+      icon: Zap,
+    },
+  ];
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
 
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6 space-y-6">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="whitespace-nowrap rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
-              {exam.subject}
-            </span>
-            <Link
-              href="/student"
-              className="whitespace-nowrap text-xs font-semibold text-slate-600 hover:underline"
-            >
-              ← Quay lại danh sách bài
-            </Link>
-          </div>
-
-          <h1 className="mt-4 text-2xl font-bold text-slate-900">
-            {exam.title}
-          </h1>
-          {exam.description && (
-            <p className="mt-2 text-sm text-slate-600">{exam.description}</p>
-          )}
-
-          <div className="mt-6 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-              <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                <BookOpenCheck className="h-4 w-4 text-blue-600" />
-                <span>Số lượng câu</span>
-              </div>
-              <div className="mt-1 text-lg font-bold text-slate-900">
-                {questionCount} câu hỏi
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-              <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                <Clock className="h-4 w-4 text-amber-600" />
-                <span>Thời gian làm bài</span>
-              </div>
-              <div className="mt-1 text-lg font-bold text-slate-900">
-                {exam.durationMinutes} phút
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-              <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                <span>Số lượt làm</span>
-              </div>
-              <div className="mt-1 text-lg font-bold text-slate-900">
-                {submittedAttempts.length} / {exam.maxAttempts} lượt
-              </div>
-            </div>
-          </div>
-
-          {resolvedSections.length > 0 && (
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold text-slate-600">
-                Cấu trúc bài:
-              </span>
-              {resolvedSections.map((sec) => (
-                <span
-                  key={sec.id}
-                  className="whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700"
-                >
-                  {sec.title}: <strong>{sec.points}đ</strong>
-                </span>
-              ))}
-            </div>
-          )}
-
-          <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50/60 p-3.5 text-xs text-blue-950">
-            <strong>Chế độ bài:</strong>{" "}
-            {exam.revealMode === "PRACTICE_IMMEDIATE"
-              ? "Ôn tập — Chọn xong 1 câu sẽ hiện ngay Đúng/Sai và giải thích (và khóa đáp án câu đó)."
-              : exam.revealMode === "EXAM_AFTER_CLOSE"
-              ? "Kiểm tra chặt — Nộp xong biết điểm; đáp án và giải thích mở sau khi hết hạn đóng bài."
-              : "Kiểm tra — Đồng hồ đếm ngược, nộp xong mới hiển thị đáp án đúng và giải thích."}
-          </div>
-
-          <div className="mt-6">
-            <StudentExamStartButton
-              examId={exam.id}
-              hasActiveAttempt={Boolean(activeAttempt)}
-              canStart={canStart}
-              disabledReason={disabledReason}
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 space-y-6">
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          {/* Banner Ảnh bìa bài kiểm tra */}
+          <div className="relative h-48 sm:h-56 w-full overflow-hidden bg-slate-100">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={coverUrl}
+              alt={`Ảnh bìa: ${exam.title}`}
+              className="h-full w-full object-cover"
             />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/35 to-slate-950/40" />
+
+            <div className="absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-slate-900">
+                  {exam.subject}
+                </span>
+                {exam.language !== exam.subject && (
+                  <span className="rounded-full bg-slate-900/75 px-3 py-1 text-xs font-semibold text-white">
+                    {exam.language}
+                  </span>
+                )}
+                {exam.isMiniTest && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/60 bg-slate-900/85 px-3 py-1 text-xs font-extrabold text-amber-300">
+                    <Zap className="h-3.5 w-3.5" />
+                    Mini Test
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href="/student/classes"
+                  className="rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-white"
+                >
+                  ← Lớp học
+                </Link>
+                <Link
+                  href="/student"
+                  className="rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-white"
+                >
+                  ← Quay lại danh sách bài
+                </Link>
+              </div>
+            </div>
+
+            <div className="absolute bottom-4 left-4 right-4 sm:left-6 sm:right-6">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-200 mb-1.5">
+                <span className="inline-flex items-center gap-1 rounded-md bg-slate-900/80 px-2.5 py-0.5 font-mono font-bold text-sky-300">
+                  <FileCode2 className="h-3.5 w-3.5" />
+                  Mã bài: {exam.shareCode}
+                </span>
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${publishMeta.tone}`}
+                >
+                  {publishMeta.label}
+                </span>
+                {examMeta?.creator?.fullName && (
+                  <span className="text-slate-100">
+                    Giảng viên: <strong>{examMeta.creator.fullName}</strong>
+                  </span>
+                )}
+              </div>
+              <h1 className="text-xl font-bold text-white sm:text-2xl">
+                {exam.title}
+              </h1>
+            </div>
+          </div>
+
+          <div className="p-6 sm:p-8 space-y-6">
+            {/* Thuộc lớp & Mô tả */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-1.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600">
+                  <GraduationCap className="h-4 w-4 text-blue-600" />
+                  <span>Bài thuộc lớp học phần</span>
+                </div>
+                {assignedClassList.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {assignedClassList.map((c) => (
+                      <span
+                        key={c.id}
+                        className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800"
+                      >
+                        <strong>{c.code}</strong> — {c.name}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs font-semibold text-slate-700">
+                    Giao trực tiếp cho danh sách sinh viên được chỉ định
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-1.5">
+                <div className="text-xs font-bold text-slate-600">
+                  Mô tả bài kiểm tra
+                </div>
+                <p className="text-sm text-slate-700">
+                  {exam.description && exam.description.trim()
+                    ? exam.description
+                    : "Không có mô tả thêm từ giảng viên."}
+                </p>
+              </div>
+            </div>
+
+            {/* Các chỉ số chính */}
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                  <BookOpenCheck className="h-4 w-4 text-blue-600" />
+                  <span>Số lượng câu hỏi</span>
+                </div>
+                <div className="mt-1 text-lg font-bold text-slate-900">
+                  {questionCount} câu hỏi
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                  <Clock className="h-4 w-4 text-amber-600" />
+                  <span>Thời gian làm bài</span>
+                </div>
+                <div className="mt-1 text-lg font-bold text-slate-900">
+                  {exam.durationMinutes} phút
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                  <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                  <span>Số lần làm bài</span>
+                </div>
+                <div className="mt-1 text-lg font-bold text-slate-900">
+                  {submittedAttempts.length} / {exam.maxAttempts} lượt
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                  <UserCheck className="h-4 w-4 text-indigo-600" />
+                  <span>Trạng thái của bạn</span>
+                </div>
+                <div className="mt-1 text-base font-bold text-slate-900">
+                  {personalStatusLabel}
+                </div>
+              </div>
+            </div>
+
+            {/* Chi tiết cấu hình: Chế độ đáp án, Chống chuyển tab, Trạng thái bài, Giờ mở/đóng */}
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-xs">
+              <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-1">
+                <div className="flex items-center gap-1.5 font-bold text-slate-500">
+                  <Eye className="h-3.5 w-3.5 text-blue-600" />
+                  <span>Chế độ hiện đáp án</span>
+                </div>
+                <div className="font-bold text-slate-900">
+                  {revealMeta.fullLabel}
+                </div>
+                <div className="text-[11px] text-slate-600">
+                  {revealMeta.description}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-1">
+                <div className="flex items-center gap-1.5 font-bold text-slate-500">
+                  <ShieldAlert className="h-3.5 w-3.5 text-rose-600" />
+                  <span>Chống chuyển tab khi làm bài</span>
+                </div>
+                <div className="font-bold text-slate-900">
+                  {getAntiCheatModeLabel(exam.antiCheatMode)}
+                </div>
+                <div className="text-[11px] text-slate-600">
+                  Cách hiển thị:{" "}
+                  <strong>
+                    {exam.displayMode === "ONE_BY_ONE"
+                      ? "Từng câu một"
+                      : "Toàn bộ câu hỏi"}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-1">
+                <div className="flex items-center gap-1.5 font-bold text-slate-500">
+                  <CalendarClock className="h-3.5 w-3.5 text-indigo-600" />
+                  <span>Lịch mở &amp; đóng bài</span>
+                </div>
+                <div className="text-slate-700">
+                  <strong>Giờ mở:</strong>{" "}
+                  {exam.openAt
+                    ? new Date(exam.openAt).toLocaleString("vi-VN")
+                    : "Mở ngay (không giới hạn bắt đầu)"}
+                </div>
+                <div className="text-slate-700">
+                  <strong>Giờ đóng:</strong>{" "}
+                  {exam.closeAt
+                    ? new Date(exam.closeAt).toLocaleString("vi-VN")
+                    : "Không giới hạn thời gian đóng"}
+                </div>
+              </div>
+            </div>
+
+            {/* Cấu trúc bài & Tính năng nâng cao */}
+            {resolvedSections.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-slate-600">
+                  Cấu trúc bài:
+                </span>
+                {resolvedSections.map((sec) => (
+                  <span
+                    key={sec.id}
+                    className="whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700"
+                  >
+                    {sec.title}: <strong>{sec.points}đ</strong>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5">
+              <div className="text-xs font-bold uppercase tracking-wide text-slate-600">
+                Các tính năng nâng cao được sử dụng trong bài
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {advancedFeatures.map((feat) => {
+                  const IconComp = feat.icon;
+                  return (
+                    <div
+                      key={feat.label}
+                      className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                        feat.enabled
+                          ? "border-blue-200 bg-blue-50/70 text-blue-950"
+                          : "border-slate-200 bg-white text-slate-600"
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <IconComp
+                          className={`h-3.5 w-3.5 shrink-0 ${
+                            feat.enabled ? "text-blue-600" : "text-slate-400"
+                          }`}
+                        />
+                        <span>{feat.label}</span>
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          feat.enabled
+                            ? "bg-blue-700 text-white"
+                            : "bg-slate-200 text-slate-700"
+                        }`}
+                      >
+                        {feat.enabled ? feat.enabledText : feat.disabledText}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3.5 text-xs text-blue-950">
+              <strong>Chế độ bài:</strong> {revealMeta.fullLabel} —{" "}
+              {revealMeta.description}
+            </div>
+
+            <div className="pt-1">
+              <StudentExamStartButton
+                examId={exam.id}
+                hasActiveAttempt={Boolean(activeAttempt)}
+                canStart={canStart}
+                disabledReason={disabledReason}
+              />
+            </div>
           </div>
         </div>
 
+        {/* Tiến độ & Điểm của các bạn trong lớp */}
+        {classGroups.length > 0 && (
+          <StudentClassmatesProgress groups={classGroups} />
+        )}
+
         {submittedAttempts.length > 0 && (
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-base font-bold text-slate-900 mb-3">
-              Các lượt làm trước của bạn
+            <h2 className="text-base font-bold text-slate-900 mb-3 flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              <span>Các lượt làm trước của bạn</span>
             </h2>
             <div className="divide-y divide-slate-100">
               {submittedAttempts.map((att) => (
@@ -219,7 +693,8 @@ export default async function StudentExamDetailPage({
                       )}
                     </div>
                     <div className="text-xs text-slate-500">
-                      Thời gian làm: {formatDuration(att.durationSeconds)} · Nộp lúc:{" "}
+                      Thời gian làm: {formatDuration(att.durationSeconds)} · Nộp
+                      lúc:{" "}
                       {att.submittedAt
                         ? new Date(att.submittedAt).toLocaleString("vi-VN")
                         : "—"}
@@ -229,7 +704,7 @@ export default async function StudentExamDetailPage({
                     href={`/student/attempts/${att.id}/result`}
                     className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                   >
-                    Xem chi tiết & giải thích
+                    Xem chi tiết &amp; giải thích
                   </Link>
                 </div>
               ))}
