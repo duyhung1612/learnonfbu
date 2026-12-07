@@ -14,6 +14,7 @@ import { MatchingPairItem } from "@/lib/parsers/types";
 import { SECTION_LABELS } from "@/lib/exam-sections";
 import { Navbar } from "@/components/Navbar";
 import {
+  EssayGradingHistoryEntry,
   EssayGradingRow,
   TeacherEssayGraderClient,
 } from "@/components/TeacherEssayGraderClient";
@@ -186,7 +187,13 @@ export default async function TeacherAttemptDetailPage({
               Tổng điểm
             </div>
             <div className="mt-1 text-2xl font-bold text-blue-700">
-              {full.score ?? breakdown.totalScore}/10
+              {full.score !== null ? (
+                `${full.score}/10`
+              ) : (
+                <span className="text-lg text-amber-700">
+                  Chờ chốt (tạm {breakdown.totalScore}/10)
+                </span>
+              )}
             </div>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -299,6 +306,12 @@ export default async function TeacherAttemptDetailPage({
           <TeacherEssayGraderClient
             attemptId={full.id}
             essayGradingStatus={full.essayGradingStatus}
+            userRole={user.role}
+            essayGradingHistory={
+              Array.isArray(full.essayGradingHistory)
+                ? (full.essayGradingHistory as unknown as EssayGradingHistoryEntry[])
+                : []
+            }
             rows={essayRows}
           />
         )}
@@ -336,10 +349,15 @@ export default async function TeacherAttemptDetailPage({
               ).length;
               const matchMaxPts =
                 matchSec && matchQsCount > 0
-                  ? Math.round((matchSec.maxPoints / matchQsCount) * 100) / 100
+                  ? Number((matchSec.maxPoints / matchQsCount).toFixed(4))
                   : 0;
-              const matchEarnedPts =
-                Math.round(matchRes.ratio * matchMaxPts * 100) / 100;
+              const matchEarnedPts = Number(
+                (matchRes.ratio * matchMaxPts).toFixed(4)
+              );
+              const perPairPts =
+                pairs.length > 0
+                  ? Number((matchMaxPts / pairs.length).toFixed(4))
+                  : 0;
               const isAllCorrect =
                 matchRes.totalPairs > 0 &&
                 matchRes.matchedPairs === matchRes.totalPairs;
@@ -361,7 +379,9 @@ export default async function TeacherAttemptDetailPage({
                       </span>
                       {matchMaxPts > 0 && (
                         <span className="rounded-full bg-blue-100 px-3 py-0.5 text-xs font-bold text-blue-900">
-                          {`Điểm: ${matchEarnedPts}/${matchMaxPts}đ`}
+                          {`Điểm: ${matchEarnedPts}/${matchMaxPts}đ${
+                            perPairPts > 0 ? ` (${perPairPts}đ/cặp)` : ""
+                          }`}
                         </span>
                       )}
                     </div>

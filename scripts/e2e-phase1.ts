@@ -164,25 +164,27 @@ async function run() {
   });
   assert.equal(createRes.status, 201);
   const createdJson = await createRes.json();
-  assert.equal(createdJson.initialPassword, "HoangThiThuThuy");
+  const tempPassword: string = createdJson.initialPassword;
+  assert.ok(typeof tempPassword === "string" && tempPassword.length >= 8);
+  assert.notEqual(tempPassword, "HoangThiThuThuy");
 
-  // Học sinh mới đăng nhập bằng mật khẩu mặc định rồi tự đổi mật khẩu
+  // Học sinh mới đăng nhập bằng mật khẩu tạm ngẫu nhiên rồi tự đổi mật khẩu
   const newStudent = new SessionClient();
-  const stLogin = await newStudent.login(uniqueMssv, "HoangThiThuThuy");
+  const stLogin = await newStudent.login(uniqueMssv, tempPassword);
   assert.equal(stLogin.status, 200);
 
   const chgPw = await newStudent.fetch("/api/auth/change-password", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      currentPassword: "HoangThiThuThuy",
+      currentPassword: tempPassword,
       newPassword: "NewStudentPass@2026",
       confirmPassword: "NewStudentPass@2026",
     }),
   });
   assert.equal(chgPw.status, 200);
 
-  const reloginOld = await new SessionClient().login(uniqueMssv, "HoangThiThuThuy");
+  const reloginOld = await new SessionClient().login(uniqueMssv, tempPassword);
   assert.equal(reloginOld.status, 401);
   const reloginNew = await new SessionClient().login(uniqueMssv, "NewStudentPass@2026");
   assert.equal(reloginNew.status, 200);
@@ -451,6 +453,7 @@ async function run() {
 
   // 10. Cô lập giáo viên khác & Admin cấp quyền đồng giáo viên
   const teacher2Mssv = `GV2_${Date.now().toString().slice(-4)}`;
+  const t2Password = "Teacher2Pass@2026";
   const t2Create = await admin.fetch("/api/admin/users", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -458,13 +461,14 @@ async function run() {
       fullName: "Thầy Trần Minh Tuấn",
       username: teacher2Mssv,
       role: "TEACHER",
+      customPassword: t2Password,
     }),
   });
   assert.equal(t2Create.status, 201);
   const t2User = (await t2Create.json()).user;
 
   const teacher2 = new SessionClient();
-  assert.equal((await teacher2.login(teacher2Mssv, "ThayTranMinhTuan")).status, 200);
+  assert.equal((await teacher2.login(teacher2Mssv, t2Password)).status, 200);
   const t2Blocked = await teacher2.fetch(`/api/teacher/exams/${publishedExam.id}/results`);
   assert.equal(t2Blocked.status, 403);
 

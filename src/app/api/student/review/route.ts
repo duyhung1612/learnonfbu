@@ -94,6 +94,15 @@ export async function POST(request: Request) {
     );
   }
   const isDue = card.nextReviewAt.getTime() <= now.getTime() + 60_000;
+  if (!isDue) {
+    return NextResponse.json(
+      {
+        error:
+          "Thẻ ôn tập này chưa đến hạn ôn lại. Vui lòng quay lại đúng lịch nhắc để giữ chuẩn Spaced Repetition.",
+      },
+      { status: 400 }
+    );
+  }
 
   let effectiveRemembered = parsed.data.remembered;
   if (

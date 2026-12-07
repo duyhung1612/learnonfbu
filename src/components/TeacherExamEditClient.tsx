@@ -100,6 +100,7 @@ export function TeacherExamEditClient({
   );
 
   const canEditQuestions = canEdit && exam.attemptCount === 0;
+  const settingsLockedByAttempts = !canEdit || exam.attemptCount > 0;
   const errorQuestions = questions.filter((q) => q.errors.length > 0);
   const missingAudioQuestions = questions.filter(
     (q) => q.questionType === "LISTENING" && !q.audioFileKey
@@ -225,7 +226,15 @@ export function TeacherExamEditClient({
 
   return (
     <form onSubmit={handleSave} className="space-y-6">
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-5">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-5">
+        {exam.attemptCount > 0 && (
+          <div className="flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs font-medium text-blue-950">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
+            <span>
+              Bài kiểm tra này đã có <strong>{exam.attemptCount} lượt làm bài</strong>. Hệ thống tự động khóa các cài đặt ảnh hưởng tính công bằng (thời gian làm, số lượt tối đa, giờ mở/đóng, chế độ hiện đáp án và cài đặt trộn câu/đáp án). Bạn vẫn có thể sửa tên bài, trạng thái đóng/mở hoặc danh sách lớp.
+            </span>
+          </div>
+        )}
         {msg && (
           <div
             className={`flex items-center gap-2 rounded-xl border p-3.5 text-sm ${
@@ -334,10 +343,10 @@ export function TeacherExamEditClient({
               type="number"
               min={1}
               max={300}
-              disabled={!canEdit}
+              disabled={settingsLockedByAttempts}
               value={durationMinutes}
               onChange={(e) => setDurationMinutes(Number(e.target.value) || 15)}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500"
             />
           </div>
           <div>
@@ -348,10 +357,10 @@ export function TeacherExamEditClient({
               type="number"
               min={1}
               max={50}
-              disabled={!canEdit}
+              disabled={settingsLockedByAttempts}
               value={maxAttempts}
               onChange={(e) => setMaxAttempts(Number(e.target.value) || 1)}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500"
             />
           </div>
           <div>
@@ -359,10 +368,10 @@ export function TeacherExamEditClient({
               Chế độ hiện đáp án
             </label>
             <select
-              disabled={!canEdit}
+              disabled={settingsLockedByAttempts}
               value={revealMode}
               onChange={(e) => setRevealMode(e.target.value as typeof revealMode)}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500"
             >
               <option value="EXAM_AFTER_SUBMIT">Kiểm tra — Sau khi nộp bài</option>
               <option value="PRACTICE_IMMEDIATE">Ôn tập — Hiện ngay từng câu</option>
@@ -392,10 +401,10 @@ export function TeacherExamEditClient({
             </label>
             <input
               type="datetime-local"
-              disabled={!canEdit}
+              disabled={settingsLockedByAttempts}
               value={openAt}
               onChange={(e) => setOpenAt(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500"
             />
           </div>
           <div>
@@ -404,10 +413,10 @@ export function TeacherExamEditClient({
             </label>
             <input
               type="datetime-local"
-              disabled={!canEdit}
+              disabled={settingsLockedByAttempts}
               value={closeAt}
               onChange={(e) => setCloseAt(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500"
             />
           </div>
         </div>
@@ -416,7 +425,7 @@ export function TeacherExamEditClient({
           <label className="inline-flex items-center gap-2 text-sm text-slate-700">
             <input
               type="checkbox"
-              disabled={!canEdit}
+              disabled={settingsLockedByAttempts}
               checked={shuffleQuestions}
               onChange={(e) => setShuffleQuestions(e.target.checked)}
               className="h-4 w-4 accent-blue-700"
@@ -426,7 +435,7 @@ export function TeacherExamEditClient({
           <label className="inline-flex items-center gap-2 text-sm text-slate-700">
             <input
               type="checkbox"
-              disabled={!canEdit}
+              disabled={settingsLockedByAttempts}
               checked={shuffleChoices}
               onChange={(e) => setShuffleChoices(e.target.checked)}
               className="h-4 w-4 accent-blue-700"
@@ -454,10 +463,10 @@ export function TeacherExamEditClient({
             <span>Đánh dấu Mini Test (tích chuỗi nhanh)</span>
           </label>
           <select
-            disabled={!canEdit}
+            disabled={settingsLockedByAttempts}
             value={displayMode}
             onChange={(e) => setDisplayMode(e.target.value as typeof displayMode)}
-            className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs outline-none"
+            className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs outline-none disabled:bg-slate-100 disabled:text-slate-500"
           >
             <option value="ALL_IN_ONE">Hiển thị cả trang</option>
             <option value="ONE_BY_ONE">Hiển thị từng câu</option>

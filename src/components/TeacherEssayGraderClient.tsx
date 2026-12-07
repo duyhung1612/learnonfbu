@@ -25,15 +25,35 @@ export interface EssayGradingRow {
   timeSpentSeconds: number;
 }
 
+export interface EssayGradingHistoryEntry {
+  at: string;
+  byUserId?: string;
+  byUsername?: string;
+  byName?: string;
+  role?: string;
+  action: string;
+  previousStatus?: string | null;
+  nextStatus?: string | null;
+  previousScore?: number | null;
+  nextScore?: number | null;
+  provisionalScore?: number | null;
+}
+
 export function TeacherEssayGraderClient(props: {
   attemptId: string;
   essayGradingStatus: string | null;
+  userRole: string;
+  essayGradingHistory?: EssayGradingHistoryEntry[];
   rows: EssayGradingRow[];
 }) {
   const router = useRouter();
   const { showToast } = useToast();
   const [items, setItems] = useState(props.rows);
   const [saving, setSaving] = useState(false);
+
+  const isFinalized = props.essayGradingStatus === "TEACHER_FINALIZED";
+  const isLockedForTeacher = isFinalized && props.userRole !== "ADMIN";
+  const historyList = props.essayGradingHistory || [];
 
   function updateItem(
     questionId: string,
@@ -97,19 +117,29 @@ export function TeacherEssayGraderClient(props: {
             </h2>
             <span
               className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                props.essayGradingStatus === "TEACHER_FINALIZED"
+                isFinalized
                   ? "bg-emerald-100 text-emerald-800"
                   : "bg-amber-100 text-amber-800"
               }`}
             >
-              {props.essayGradingStatus === "TEACHER_FINALIZED"
-                ? "Đã chốt điểm"
+              {isFinalized
+                ? isLockedForTeacher
+                  ? "Đã chốt điểm · Đã khóa sửa"
+                  : "Đã chốt điểm chính thức"
                 : "Chờ giáo viên xem & chốt điểm"}
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-600">
-            Web đã đối chiếu sơ bộ (không phân biệt hoa/thường & khoảng trắng thừa). Giáo viên có thể sửa lại điểm bất kỳ câu nào trước khi bấm{" "}
-            <strong>Chốt điểm Tự luận</strong>.
+            {isLockedForTeacher ? (
+              <>
+                Điểm Tự luận đã được chốt chính thức và khóa chỉnh sửa. Nếu cần điều chỉnh, vui lòng liên hệ Quản trị viên (ADMIN) để cập nhật kèm nhật ký kiểm toán.
+              </>
+            ) : (
+              <>
+                Web đã đối chiếu sơ bộ (không phân biệt hoa/thường &amp; khoảng trắng thừa). Giáo viên có thể sửa lại điểm bất kỳ câu nào trước khi bấm{" "}
+                <strong>Chốt điểm Tự luận</strong> (điểm tạm chưa công bố hay ghi vào điểm chính thức cho đến khi chốt).
+              </>
+            )}
           </p>
         </div>
         <div className="rounded-xl border border-purple-200 bg-purple-50 px-3.5 py-2 text-xs font-bold text-purple-950">
@@ -205,6 +235,7 @@ export function TeacherEssayGraderClient(props: {
                     step="0.05"
                     min={0}
                     max={item.maxPoints}
+                    disabled={isLockedForTeacher}
                     value={item.initialPoints}
                     onChange={(e) => {
                       const val = Number.parseFloat(e.target.value);
@@ -212,25 +243,27 @@ export function TeacherEssayGraderClient(props: {
                         initialPoints: Number.isFinite(val) ? val : 0,
                       });
                     }}
-                    className="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-bold text-blue-700 outline-none focus:border-blue-600"
+                    className="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-bold text-blue-700 outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500"
                   />
                   <button
                     type="button"
+                    disabled={isLockedForTeacher}
                     onClick={() =>
                       updateItem(item.questionId, {
                         initialPoints: Number(item.maxPoints.toFixed(2)),
                       })
                     }
-                    className="whitespace-nowrap rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                    className="whitespace-nowrap rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
                   >
                     Đúng (Max)
                   </button>
                   <button
                     type="button"
+                    disabled={isLockedForTeacher}
                     onClick={() =>
                       updateItem(item.questionId, { initialPoints: 0 })
                     }
-                    className="whitespace-nowrap rounded-lg border border-red-200 bg-red-50 px-2 py-1.5 text-[11px] font-semibold text-red-700 hover:bg-red-100"
+                    className="whitespace-nowrap rounded-lg border border-red-200 bg-red-50 px-2 py-1.5 text-[11px] font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
                   >
                     0đ
                   </button>
@@ -243,6 +276,7 @@ export function TeacherEssayGraderClient(props: {
                 </label>
                 <input
                   type="text"
+                  disabled={isLockedForTeacher}
                   value={item.initialFeedback}
                   onChange={(e) =>
                     updateItem(item.questionId, {
@@ -250,7 +284,7 @@ export function TeacherEssayGraderClient(props: {
                     })
                   }
                   placeholder="Ví dụ: Đúng ý chính, cần chú ý chia động từ..."
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-blue-600"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500"
                 />
               </div>
             </div>
@@ -258,37 +292,80 @@ export function TeacherEssayGraderClient(props: {
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 pt-4">
-        <button
-          type="button"
-          disabled={saving}
-          onClick={() => void submitGrading(false)}
-          className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-        >
-          <Save className="h-3.5 w-3.5 shrink-0" />
-          <span>Lưu chấm tạm</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={saving}
-          onClick={() => void submitGrading(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-800 disabled:opacity-50"
-        >
-          {saving ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : props.essayGradingStatus === "TEACHER_FINALIZED" ? (
-            <CheckCircle2 className="h-4 w-4" />
-          ) : (
-            <ShieldCheck className="h-4 w-4" />
+      {!isLockedForTeacher && (
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 pt-4">
+          {!isFinalized && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void submitGrading(false)}
+              className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <Save className="h-3.5 w-3.5 shrink-0" />
+              <span>Lưu chấm tạm</span>
+            </button>
           )}
-          <span>
-            {props.essayGradingStatus === "TEACHER_FINALIZED"
-              ? "Cập nhật & Chốt lại điểm"
-              : "Chốt điểm Tự luận"}
-          </span>
-        </button>
-      </div>
+
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void submitGrading(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-800 disabled:opacity-50"
+          >
+            {saving ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : isFinalized ? (
+              <CheckCircle2 className="h-4 w-4" />
+            ) : (
+              <ShieldCheck className="h-4 w-4" />
+            )}
+            <span>
+              {isFinalized
+                ? "Quản trị viên cập nhật lại điểm (ghi lịch sử)"
+                : "Chốt điểm Tự luận"}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {historyList.length > 0 && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs space-y-2">
+          <div className="font-bold text-slate-700">
+            Lịch sử kiểm toán chấm &amp; chốt điểm Tự luận ({historyList.length})
+          </div>
+          <div className="space-y-1.5 max-h-40 overflow-y-auto">
+            {[...historyList].reverse().map((h, idx) => (
+              <div
+                key={`${h.at}-${idx}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-1.5 border border-slate-200/80"
+              >
+                <div className="text-slate-700">
+                  <strong className="font-semibold text-slate-900">
+                    {h.byName || h.byUsername || "Giáo viên"}
+                  </strong>{" "}
+                  ({h.role || "TEACHER"}) ·{" "}
+                  <span className="font-semibold text-blue-700">
+                    {h.action === "SAVE_DRAFT"
+                      ? "Lưu chấm tạm"
+                      : h.action === "ADMIN_OVERRIDE_FINALIZE"
+                      ? "ADMIN điều chỉnh điểm đã chốt"
+                      : "Chốt điểm chính thức"}
+                  </span>{" "}
+                  ·{" "}
+                  {h.nextScore !== null && h.nextScore !== undefined
+                    ? `${h.previousScore !== null && h.previousScore !== undefined ? `${h.previousScore}đ → ` : ""}${h.nextScore}/10`
+                    : h.provisionalScore !== null && h.provisionalScore !== undefined
+                    ? `Tạm tính ${h.provisionalScore}/10`
+                    : "Đã lưu"}
+                </div>
+                <div className="text-[11px] font-mono text-slate-500">
+                  {new Date(h.at).toLocaleString("vi-VN")}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

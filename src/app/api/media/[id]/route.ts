@@ -64,7 +64,12 @@ export async function PATCH(
 
   const existingPractice = await prisma.mediaPracticeLog.findUnique({
     where: { userId_mediaId: { userId: guard.user.id, mediaId: id } },
-    select: { quizPassed: true, ownSentence: true },
+    select: {
+      quizPassed: true,
+      ownSentence: true,
+      quizAttempts: true,
+      lastQuizAttemptAt: true,
+    },
   });
 
   const quizOpts = Array.isArray(media.quizOptions) ? media.quizOptions : [];
@@ -74,12 +79,34 @@ export async function PATCH(
       typeof media.quizCorrectIndex === "number"
   );
 
+  const now = new Date();
+  const windowActive =
+    existingPractice?.lastQuizAttemptAt &&
+    now.getTime() - existingPractice.lastQuizAttemptAt.getTime() < 15 * 60 * 1000;
+  const activeWrongAttempts = windowActive
+    ? existingPractice?.quizAttempts ?? 0
+    : 0;
+
   let quizCorrectThisCall: boolean | null = null;
   let effectiveQuizPassed = Boolean(existingPractice?.quizPassed);
+  let nextQuizAttempts = activeWrongAttempts;
+  let nextLastQuizAt = existingPractice?.lastQuizAttemptAt ?? null;
+
   if (hasQuiz) {
-    if (typeof d.quizAnswerIndex === "number") {
+    if (typeof d.quizAnswerIndex === "number" && !effectiveQuizPassed) {
+      if (activeWrongAttempts >= 3) {
+        return NextResponse.json(
+          {
+            error:
+              "Bạn đã thử sai quá 3 lần cho câu kiểm tra hiểu này. Vui lòng xem lại nội dung và thử lại sau 15 phút.",
+          },
+          { status: 429 }
+        );
+      }
       quizCorrectThisCall = d.quizAnswerIndex === media.quizCorrectIndex;
-      effectiveQuizPassed = effectiveQuizPassed || quizCorrectThisCall;
+      effectiveQuizPassed = quizCorrectThisCall;
+      nextQuizAttempts = quizCorrectThisCall ? 0 : activeWrongAttempts + 1;
+      nextLastQuizAt = now;
     }
   } else {
     effectiveQuizPassed = true;
@@ -98,6 +125,8 @@ export async function PATCH(
     update: {
       completedSteps: steps as unknown as Prisma.InputJsonValue,
       quizPassed: effectiveQuizPassed,
+      quizAttempts: nextQuizAttempts,
+      ...(nextLastQuizAt ? { lastQuizAttemptAt: nextLastQuizAt } : {}),
       ...(d.ownSentence !== undefined ? { ownSentence: d.ownSentence } : {}),
     },
     create: {
@@ -106,6 +135,8 @@ export async function PATCH(
       completedSteps: steps as unknown as Prisma.InputJsonValue,
       ownSentence: d.ownSentence || null,
       quizPassed: effectiveQuizPassed,
+      quizAttempts: nextQuizAttempts,
+      lastQuizAttemptAt: nextLastQuizAt,
     },
   });
 

@@ -4,12 +4,15 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { finalizeAttempt } from "@/lib/attempt-service";
+import { computeMatchingRatio, isEssayAutoMatch } from "@/lib/grading";
+import { MatchingPairItem } from "@/lib/parsers/types";
 
 const saveAnswerSchema = z.object({
   questionId: z.string().min(1),
   choiceId: z.string().optional(),
   textAnswer: z.string().optional(),
   matchingAnswers: z.record(z.string(), z.string()).optional(),
+  lockPractice: z.boolean().optional(),
   timeSpentSeconds: z.number().int().min(0).max(86400).optional(),
 });
 
@@ -96,7 +99,37 @@ export async function PATCH(
       : existing?.timeSpentSeconds ?? 0;
 
   if (question.questionType === "ESSAY") {
-    const textVal = parsed.data.textAnswer ?? "";
+    if (
+      attempt.exam.revealMode === "PRACTICE_IMMEDIATE" &&
+      (existing?.essayStatus !== null && existing?.essayStatus !== undefined ||
+        (existing?.isCorrect !== null && existing?.isCorrect !== undefined))
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Ở chế độ Ôn tập, đáp án câu Tự luận này đã được kiểm tra và khóa trong lượt làm hiện tại.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const textVal = parsed.data.textAnswer ?? existing?.textAnswer ?? "";
+    const shouldLockPractice =
+      attempt.exam.revealMode === "PRACTICE_IMMEDIATE" &&
+      Boolean(parsed.data.lockPractice);
+
+    let autoMatched: boolean | null = null;
+    if (shouldLockPractice) {
+      const acceptable = Array.isArray(question.essayAcceptableAnswers)
+        ? (question.essayAcceptableAnswers as string[])
+        : [];
+      autoMatched = isEssayAutoMatch(
+        textVal,
+        question.essaySampleAnswer,
+        acceptable
+      );
+    }
+
     await prisma.attemptAnswer.upsert({
       where: {
         attemptId_questionId: {
@@ -108,6 +141,13 @@ export async function PATCH(
         textAnswer: textVal,
         timeSpentSeconds: resolvedTimeSpentSeconds,
         answeredAt: now,
+        ...(shouldLockPractice
+          ? {
+              isCorrect: autoMatched,
+              autoScoreRatio: autoMatched ? 1 : 0,
+              essayStatus: "AUTO_GRADED",
+            }
+          : {}),
       },
       create: {
         attemptId: attempt.id,
@@ -115,24 +155,57 @@ export async function PATCH(
         textAnswer: textVal,
         timeSpentSeconds: resolvedTimeSpentSeconds,
         answeredAt: now,
+        ...(shouldLockPractice
+          ? {
+              isCorrect: autoMatched,
+              autoScoreRatio: autoMatched ? 1 : 0,
+              essayStatus: "AUTO_GRADED",
+            }
+          : {}),
       },
     });
-    return NextResponse.json({ saved: true, feedback: null });
+
+    return NextResponse.json({
+      saved: true,
+      feedback: shouldLockPractice
+        ? {
+            isCorrect: Boolean(autoMatched),
+            correctChoiceId: null,
+            correctDisplayLabel: question.essaySampleAnswer || "Đáp án mẫu",
+            explanation: question.explanation || "",
+          }
+        : null,
+    });
   }
 
   if (question.questionType === "MATCHING") {
+    if (
+      attempt.exam.revealMode === "PRACTICE_IMMEDIATE" &&
+      existing?.isCorrect !== null &&
+      existing?.isCorrect !== undefined
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Ở chế độ Ôn tập, đáp án câu Matching này đã được kiểm tra và khóa trong lượt làm hiện tại.",
+        },
+        { status: 400 }
+      );
+    }
+
     const pairs = Array.isArray(question.matchingPairs)
-      ? (question.matchingPairs as unknown as Array<{
-          id: string;
-          left: string;
-          right: string;
-        }>)
+      ? (question.matchingPairs as unknown as MatchingPairItem[])
       : [];
     const validLeftIds = new Set(pairs.map((p) => p.id));
+    const sourceMap =
+      parsed.data.matchingAnswers ??
+      (existing?.matchingAnswers && typeof existing.matchingAnswers === "object"
+        ? (existing.matchingAnswers as Record<string, string>)
+        : {});
     const cleanedMap: Record<string, string> = {};
     const usedRightNorms = new Map<string, string>();
 
-    for (const [k, rawVal] of Object.entries(parsed.data.matchingAnswers || {})) {
+    for (const [k, rawVal] of Object.entries(sourceMap)) {
       if (validLeftIds.size > 0 && !validLeftIds.has(k)) continue;
       const trimmed = (rawVal || "").trim();
       if (!trimmed) continue;
@@ -150,6 +223,27 @@ export async function PATCH(
       cleanedMap[k] = trimmed;
     }
 
+    const shouldLockPractice =
+      attempt.exam.revealMode === "PRACTICE_IMMEDIATE" &&
+      Boolean(parsed.data.lockPractice);
+
+    if (shouldLockPractice && Object.keys(cleanedMap).length < pairs.length) {
+      return NextResponse.json(
+        {
+          error:
+            "Vui lòng nối đủ tất cả các cặp trước khi kiểm tra & khóa đáp án Matching.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const matchRes = shouldLockPractice
+      ? computeMatchingRatio(cleanedMap, pairs)
+      : null;
+    const isMatchAllCorrect = matchRes
+      ? matchRes.totalPairs > 0 && matchRes.matchedPairs === matchRes.totalPairs
+      : null;
+
     await prisma.attemptAnswer.upsert({
       where: {
         attemptId_questionId: {
@@ -161,6 +255,12 @@ export async function PATCH(
         matchingAnswers: cleanedMap as Prisma.InputJsonValue,
         timeSpentSeconds: resolvedTimeSpentSeconds,
         answeredAt: now,
+        ...(matchRes
+          ? {
+              isCorrect: isMatchAllCorrect,
+              autoScoreRatio: matchRes.ratio,
+            }
+          : {}),
       },
       create: {
         attemptId: attempt.id,
@@ -168,9 +268,26 @@ export async function PATCH(
         matchingAnswers: cleanedMap as Prisma.InputJsonValue,
         timeSpentSeconds: resolvedTimeSpentSeconds,
         answeredAt: now,
+        ...(matchRes
+          ? {
+              isCorrect: isMatchAllCorrect,
+              autoScoreRatio: matchRes.ratio,
+            }
+          : {}),
       },
     });
-    return NextResponse.json({ saved: true, feedback: null });
+
+    return NextResponse.json({
+      saved: true,
+      feedback: matchRes
+        ? {
+            isCorrect: Boolean(isMatchAllCorrect),
+            correctChoiceId: null,
+            correctDisplayLabel: `Đúng ${matchRes.matchedPairs}/${matchRes.totalPairs} cặp`,
+            explanation: question.explanation || "",
+          }
+        : null,
+    });
   }
 
   // MULTIPLE_CHOICE hoặc LISTENING

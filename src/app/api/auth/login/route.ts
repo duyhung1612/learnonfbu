@@ -3,7 +3,11 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { normalizeUsername, verifyPassword } from "@/lib/auth/password";
 import { getHomePathForRole, setSessionCookie } from "@/lib/auth/session";
-import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import {
+  extractClientIp,
+  recordAccessLog,
+  recordAccessLogAsync,
+} from "@/lib/access-log";
 
 const loginSchema = z.object({
   username: z.string().trim().min(1, "Vui lòng nhập MSSV hoặc tên đăng nhập."),
@@ -24,18 +28,32 @@ export async function POST(request: Request) {
     const username = normalizeUsername(parsed.data.username);
     const ipAddress = extractClientIp(request);
 
-    const recentFailures = await prisma.accessLog.count({
-      where: {
-        action: "LOGIN_FAILED",
-        username,
-        createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) },
-      },
-    });
-    if (recentFailures >= 15) {
+    const windowStart = new Date(Date.now() - 10 * 60 * 1000);
+    const [recentFailures, recentIpFailures] = await Promise.all([
+      prisma.accessLog.count({
+        where: {
+          action: "LOGIN_FAILED",
+          username,
+          createdAt: { gte: windowStart },
+        },
+      }),
+      ipAddress && ipAddress !== "unknown"
+        ? prisma.accessLog.count({
+            where: {
+              action: "LOGIN_FAILED",
+              ipAddress,
+              createdAt: { gte: windowStart },
+            },
+          })
+        : Promise.resolve(0),
+    ]);
+    if (recentFailures >= 15 || recentIpFailures >= 30) {
       return NextResponse.json(
         {
           error:
-            "Tài khoản tạm bị giới hạn do nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau 10 phút.",
+            recentIpFailures >= 30
+              ? "Địa chỉ mạng tạm bị giới hạn do đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 10 phút."
+              : "Tài khoản tạm bị giới hạn do nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau 10 phút.",
         },
         { status: 429 }
       );
@@ -57,7 +75,7 @@ export async function POST(request: Request) {
     });
 
     if (!user) {
-      recordAccessLogAsync({
+      await recordAccessLog({
         username,
         action: "LOGIN_FAILED",
         detail: "Đăng nhập thất bại",
@@ -71,7 +89,7 @@ export async function POST(request: Request) {
 
     const validPassword = await verifyPassword(parsed.data.password, user.passwordHash);
     if (!validPassword) {
-      recordAccessLogAsync({
+      await recordAccessLog({
         userId: user.id,
         username: user.username,
         action: "LOGIN_FAILED",
@@ -121,6 +139,7 @@ export async function POST(request: Request) {
     await setSessionCookie({
       userId: user.id,
       tokenVersion: user.tokenVersion,
+      role: user.role,
     });
 
     recordAccessLogAsync({

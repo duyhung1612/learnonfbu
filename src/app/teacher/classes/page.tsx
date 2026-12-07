@@ -31,11 +31,24 @@ export default async function TeacherClassesPage() {
             },
           },
         },
+        departureLogs: {
+          orderBy: { leftAt: "desc" },
+          take: 15,
+          select: {
+            id: true,
+            studentId: true,
+            attemptsCount: true,
+            leftAt: true,
+            student: {
+              select: { fullName: true, username: true },
+            },
+          },
+        },
         _count: { select: { enrollments: true, examAssignments: true } },
       },
     }),
     prisma.user.findMany({
-      where: { role: "STUDENT", status: { in: ["ACTIVE", "PENDING"] } },
+      where: { role: "STUDENT", status: "ACTIVE" },
       orderBy: { username: "asc" },
       select: { id: true, fullName: true, username: true, status: true },
     }),
@@ -54,6 +67,14 @@ export default async function TeacherClassesPage() {
       teacher: cls.teacher,
       examCount: cls._count.examAssignments,
       students,
+      departures: cls.departureLogs.map((d) => ({
+        id: d.id,
+        studentId: d.studentId,
+        fullName: d.student.fullName,
+        username: d.student.username,
+        attemptsCount: d.attemptsCount,
+        leftAt: d.leftAt.toISOString(),
+      })),
     };
   });
 

@@ -6,7 +6,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Award, Crown, Flame, Loader2, Medal, Settings2, Trophy } from "lucide-react";
 import { getInitials } from "@/lib/auth/password";
 import { AvatarCharacter } from "./AvatarCharacter";
-import { CountUpNumber, StaggerRow, UX_SPRING } from "./MotionPrimitives";
+import { StaggerRow, UX_SPRING } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 
 type LeaderboardPeriod = "month" | "week" | "all";
@@ -218,7 +218,15 @@ export function LeaderboardClient(props: Props) {
               Bảng Phong Thần — Kết quả Kiểm tra &amp; Điểm Chăm
             </h1>
             <p className="text-xs leading-relaxed text-slate-700 max-w-2xl">
-              Công thức xếp hạng: <strong>Điểm TB (thang 10)</strong> = trung bình điểm cao nhất của mỗi bài kiểm tra đã chốt điểm; đồng hạng ưu tiên số bài làm nhiều hơn, cao nhất và Điểm Chăm (tối đa 100đ/ngày). Top 3 nhận Bằng khen online + điểm cộng học phần (<strong>+{top1}đ / +{top2}đ / +{top3}đ</strong>).
+              {sortBy === "diligence" ? (
+                <>
+                  Công thức xếp hạng hiện tại: <strong>Tổng Điểm Chăm</strong> (tối đa 100đ/ngày từ làm bài, ôn thẻ, đúng hạn &amp; báo lỗi); đồng hạng ưu tiên Điểm TB và số bài làm. Bằng khen tháng chính thức chốt 1 lần/tháng theo Điểm TB Kiểm tra (+<strong>{top1}đ / +{top2}đ / +{top3}đ</strong>).
+                </>
+              ) : (
+                <>
+                  Công thức xếp hạng: <strong>Điểm TB (thang 10)</strong> = trung bình điểm cao nhất của mỗi bài kiểm tra đã chốt điểm; đồng hạng ưu tiên số bài làm nhiều hơn, cao nhất và Điểm Chăm (tối đa 100đ/ngày). Top 3 nhận Bằng khen online + điểm cộng học phần (<strong>+{top1}đ / +{top2}đ / +{top3}đ</strong>).
+                </>
+              )}
             </p>
           </div>
 
@@ -449,20 +457,9 @@ export function LeaderboardClient(props: Props) {
                     {item.classes.length > 0 ? `· ${item.classes.join(", ")}` : ""}
                   </div>
                   <div className="pt-1 whitespace-nowrap text-xl font-extrabold text-blue-700 tabular-nums">
-                    {sortBy === "diligence" ? (
-                      <>
-                        <CountUpNumber value={item.diligencePoints} durationMs={550} /> Điểm Chăm
-                      </>
-                    ) : (
-                      <>
-                        <CountUpNumber
-                          value={item.examAvgScore}
-                          decimals={2}
-                          durationMs={550}
-                        />{" "}
-                        / 10
-                      </>
-                    )}
+                    {sortBy === "diligence"
+                      ? `${item.diligencePoints} Điểm Chăm`
+                      : `${Number(item.examAvgScore.toFixed(2))} / 10`}
                   </div>
                   <div className="text-xs font-medium text-slate-600">
                     {subMetric}
@@ -538,19 +535,21 @@ export function LeaderboardClient(props: Props) {
                 </h2>
               </div>
               <p className="mt-1 text-xs text-slate-600">
-                Bằng khen tháng áp dụng cho <strong className="text-slate-800">Toàn trường tháng {props.monthKey}</strong> theo Điểm Chăm.
+                Bằng khen tháng áp dụng cho <strong className="text-slate-800">Toàn trường tháng {props.monthKey}</strong> theo Điểm TB kiểm tra (mỗi tháng chỉ chốt chính thức 1 lần, không ghi đè).
                 {(classId !== "" || period !== "month") && (
                   <span className="ml-1 font-semibold text-amber-700">
-                    (Hãy chọn &ldquo;Tháng này&rdquo; &amp; &ldquo;Toàn trường&rdquo; để chốt đúng bảng Top 3.)
+                    (Hãy chọn &ldquo;Tháng này&rdquo; &amp; &ldquo;Toàn trường&rdquo; để xem đúng bảng Top 3.)
                   </span>
                 )}
               </p>
             </div>
             <button
               type="button"
-              disabled={awarding || classId !== "" || period !== "month"}
+              disabled={awarding || awards.length > 0 || classId !== "" || period !== "month"}
               title={
-                classId !== "" || period !== "month"
+                awards.length > 0
+                  ? `Tháng ${props.monthKey} đã chốt Bằng khen chính thức`
+                  : classId !== "" || period !== "month"
                   ? "Chuyển bộ lọc về Toàn trường · Tháng này để chốt Bằng khen"
                   : undefined
               }
@@ -562,7 +561,11 @@ export function LeaderboardClient(props: Props) {
               ) : (
                 <Medal className="h-3.5 w-3.5" />
               )}
-              <span>Chốt &amp; Trao Bằng khen tháng {props.monthKey}</span>
+              <span>
+                {awards.length > 0
+                  ? `Đã chốt tháng ${props.monthKey}`
+                  : `Chốt & Trao Bằng khen tháng ${props.monthKey}`}
+              </span>
             </button>
           </div>
 
@@ -625,7 +628,7 @@ export function LeaderboardClient(props: Props) {
       {/* Bảng xếp hạng đầy đủ */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="text-base font-bold text-slate-900 mb-3">
-          Bảng xếp hạng toàn bộ sinh viên ({ranked.length} bạn)
+          Bảng xếp hạng toàn bộ sinh viên ({ranked.length}{" "}bạn)
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs sm:text-sm">

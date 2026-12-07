@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { Download, Flame, Sparkles, Users } from "lucide-react";
 import type { ClassSummaryStudentRow } from "@/lib/class-summary";
-import { CountUpNumber, PageFadeIn, StaggerCard, StaggerRow } from "./MotionPrimitives";
+import { PageFadeIn, StaggerCard, StaggerRow } from "./MotionPrimitives";
 
 interface Props {
   classes: Array<{ id: string; code: string; name: string }>;
@@ -90,8 +90,8 @@ export function TeacherClassSummaryClient(props: Props) {
           <div className="text-xs font-semibold text-slate-500 uppercase">
             Bài tập của lớp
           </div>
-          <div className="mt-1 text-2xl font-extrabold text-slate-900">
-            <CountUpNumber value={props.totalAssignedExams} durationMs={500} /> bài
+          <div className="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">
+            {props.totalAssignedExams} bài
           </div>
           <div className="text-[11px] text-slate-500">Đang mở / Đã giao</div>
         </div>
@@ -100,8 +100,8 @@ export function TeacherClassSummaryClient(props: Props) {
           <div className="text-xs font-semibold text-blue-700 uppercase">
             Tổng Điểm Chăm lớp
           </div>
-          <div className="mt-1 text-2xl font-extrabold text-blue-900">
-            <CountUpNumber value={props.totalClassPoints} durationMs={600} suffix="đ" />
+          <div className="mt-1 text-2xl font-extrabold text-blue-900 tabular-nums">
+            {props.totalClassPoints}đ
           </div>
           <div className="text-[11px] text-blue-700">Tổng điểm các sinh viên</div>
         </div>
@@ -110,8 +110,8 @@ export function TeacherClassSummaryClient(props: Props) {
           <div className="text-xs font-semibold text-emerald-700 uppercase">
             Trung bình mỗi bạn
           </div>
-          <div className="mt-1 text-2xl font-extrabold text-emerald-900">
-            <CountUpNumber value={props.avgPoints} decimals={1} durationMs={550} suffix="đ" />
+          <div className="mt-1 text-2xl font-extrabold text-emerald-900 tabular-nums">
+            {Number(props.avgPoints.toFixed(1))}đ
           </div>
           <div className="text-[11px] text-emerald-700">Điểm Chăm TB / sinh viên</div>
         </div>
@@ -120,9 +120,8 @@ export function TeacherClassSummaryClient(props: Props) {
           <div className="text-xs font-semibold text-amber-800 uppercase">
             Số bạn có điểm
           </div>
-          <div className="mt-1 text-2xl font-extrabold text-amber-950">
-            <CountUpNumber value={props.activeWithPoints} durationMs={500} /> /{" "}
-            {props.totalStudents}
+          <div className="mt-1 text-2xl font-extrabold text-amber-950 tabular-nums">
+            {props.activeWithPoints} / {props.totalStudents}
           </div>
           <div className="text-[11px] text-amber-800">Sinh viên tích cực</div>
         </div>
@@ -219,9 +218,15 @@ export function TeacherClassSummaryClient(props: Props) {
                     </td>
                     <td
                       className="py-3 pr-3 max-w-[160px] truncate text-xs text-slate-600 whitespace-nowrap"
-                      title={s.classes.join(", ") || undefined}
+                      title={s.classes.join(", ") || "Chưa xếp lớp"}
                     >
-                      {s.classes.join(", ") || "—"}
+                      {s.classes.length > 0 ? (
+                        s.classes.join(", ")
+                      ) : (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                          Chưa xếp lớp
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 pr-3 font-semibold text-slate-800 whitespace-nowrap">
                       {s.completedExamsCount}/{s.assignedExamsCount} bài

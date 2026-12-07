@@ -422,7 +422,7 @@ export function AdminUsersClient(props: {
   function downloadImportedAccountsCsv() {
     if (!importResult?.createdAccounts.length) return;
     const lines = [
-      "\uFEFFHọ tên,Tên đăng nhập (MSSV),Mật khẩu mặc định,Lớp,Vai trò",
+      "\uFEFFHọ tên,Tên đăng nhập (MSSV),Mật khẩu tạm (bắt buộc đổi),Lớp,Vai trò",
       ...importResult.createdAccounts.map(
         (a) =>
           `"${a.fullName.replace(/"/g, '""')}","${a.username}","${a.defaultPassword}","${a.classCode}","${ROLE_LABEL[a.role]}"`
@@ -463,7 +463,7 @@ export function AdminUsersClient(props: {
               </h2>
             </div>
             <span className="text-xs text-blue-800">
-              Kiểm tra mã đăng nhập và bấm Đặt lại MK (123456) nếu hợp lệ.
+              Kiểm tra mã đăng nhập và bấm Sinh mật khẩu tạm ngẫu nhiên nếu hợp lệ.
             </span>
           </div>
           <div className="space-y-2 max-h-48 overflow-y-auto">
@@ -494,7 +494,7 @@ export function AdminUsersClient(props: {
                       className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
                     >
                       <RotateCcw className="h-3 w-3" />
-                      <span>Đặt lại MK (123456)</span>
+                      <span>Cấp mật khẩu tạm</span>
                     </button>
                   )}
                 </div>
@@ -672,7 +672,7 @@ export function AdminUsersClient(props: {
             <h2 className="text-base font-bold">Cách 1: Tạo từng tài khoản</h2>
           </div>
           <p className="mt-1 text-xs text-slate-600">
-            Mật khẩu mặc định tự động tạo từ họ tên viết liền không dấu, không cách.
+            Hệ thống tự sinh mật khẩu tạm ngẫu nhiên an toàn (hiển thị một lần sau khi tạo) và yêu cầu đổi ở lần đăng nhập đầu tiên.
           </p>
 
           <form onSubmit={handleCreateUser} className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -749,7 +749,7 @@ export function AdminUsersClient(props: {
               <div className="mt-1">
                 Họ tên: <strong>{createdSingleInfo.fullName}</strong> · Tên đăng nhập:{" "}
                 <code className="font-mono font-bold">{createdSingleInfo.username}</code>{" "}
-                · Mật khẩu mặc định:{" "}
+                · Mật khẩu tạm cấp 1 lần:{" "}
                 <code className="font-mono font-bold">{createdSingleInfo.password}</code>
               </div>
             </div>
@@ -788,7 +788,7 @@ export function AdminUsersClient(props: {
           <p className="mt-1 text-xs text-slate-600">
             Cột chuẩn: <strong>Họ tên</strong>, <strong>MSSV</strong>,{" "}
             <strong>Lớp</strong>, <strong>Vai trò</strong>. Hệ thống tự tạo tên
-            đăng nhập = MSSV và mật khẩu mặc định = họ tên viết liền không dấu.
+            đăng nhập = MSSV và sinh mật khẩu tạm ngẫu nhiên riêng cho từng tài khoản (tải CSV ngay sau khi import để phát cho người dùng).
           </p>
 
           <form onSubmit={handleImportFile} className="mt-4 space-y-3">
@@ -838,7 +838,7 @@ export function AdminUsersClient(props: {
                       <tr>
                         <th className="px-2.5 py-1.5">MSSV</th>
                         <th className="px-2.5 py-1.5">Họ tên</th>
-                        <th className="px-2.5 py-1.5">Mật khẩu mặc định</th>
+                        <th className="px-2.5 py-1.5">Mật khẩu tạm</th>
                         <th className="px-2.5 py-1.5">Lớp</th>
                       </tr>
                     </thead>

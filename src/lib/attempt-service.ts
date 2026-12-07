@@ -193,6 +193,9 @@ export async function finalizeAttempt(
       settings.premiumEnabled && !attempt.student.isPremium
         ? Math.min(breakdown.totalScore, settings.freeStudentMaxScore)
         : breakdown.totalScore;
+    const isAwaitingEssayReview =
+      breakdown.essayGradingStatus !== null &&
+      breakdown.essayGradingStatus !== "TEACHER_FINALIZED";
 
     const flags = computeAttemptAntiCheatFlags({
       durationSeconds,
@@ -209,11 +212,12 @@ export async function finalizeAttempt(
         status: targetStatus,
         submittedAt: clampedSubmitTime,
         durationSeconds,
-        correctCount: breakdown.correctCount,
+        correctCount: isAwaitingEssayReview ? null : breakdown.correctCount,
         totalQuestions: breakdown.totalQuestions,
-        score: effectiveScore,
-        sectionScores:
-          breakdown.sectionBreakdown as unknown as Prisma.InputJsonValue,
+        score: isAwaitingEssayReview ? null : effectiveScore,
+        sectionScores: isAwaitingEssayReview
+          ? Prisma.JsonNull
+          : (breakdown.sectionBreakdown as unknown as Prisma.InputJsonValue),
         essayGradingStatus: breakdown.essayGradingStatus,
         antiCheatFlags: flags as unknown as Prisma.InputJsonValue,
       },
@@ -246,6 +250,7 @@ export async function finalizeAttempt(
                 attempt.exam.language || attempt.exam.subject || "Tiếng Anh",
               isPractice: attempt.exam.revealMode === "PRACTICE_IMMEDIATE",
               isOnTime:
+                !isAwaitingEssayReview &&
                 (!attempt.exam.closeAt ||
                   clampedSubmitTime <= attempt.exam.closeAt) &&
                 targetStatus === "SUBMITTED" &&
@@ -375,14 +380,6 @@ export async function buildActiveAttemptRunnerData(
           .filter((c): c is NonNullable<typeof c> => Boolean(c))
       : q.choices;
 
-    const showPracticeFeedback =
-      isPractice &&
-      (q.questionType === "MULTIPLE_CHOICE" ||
-        q.questionType === "LISTENING") &&
-      Boolean(savedAns?.selectedChoiceId);
-
-    const correctIdx = orderedChoices.findIndex((c) => c.isCorrect);
-
     const pairs = Array.isArray(q.matchingPairs)
       ? (q.matchingPairs as unknown as MatchingPairItem[])
       : [];
@@ -390,6 +387,33 @@ export async function buildActiveAttemptRunnerData(
     const matchingRightOptions = Array.isArray(savedMatchOrder)
       ? savedMatchOrder
       : pairs.map((p) => p.right);
+
+    const correctIdx = orderedChoices.findIndex((c) => c.isCorrect);
+
+    const showMcqPracticeFeedback =
+      isPractice &&
+      (q.questionType === "MULTIPLE_CHOICE" ||
+        q.questionType === "LISTENING") &&
+      Boolean(savedAns?.selectedChoiceId);
+
+    const showEssayPracticeFeedback =
+      isPractice &&
+      q.questionType === "ESSAY" &&
+      (savedAns?.essayStatus === "AUTO_GRADED" ||
+        (savedAns?.isCorrect !== null && savedAns?.isCorrect !== undefined));
+
+    const savedMatchMap =
+      savedAns?.matchingAnswers && typeof savedAns.matchingAnswers === "object"
+        ? (savedAns.matchingAnswers as Record<string, string>)
+        : {};
+    const showMatchingPracticeFeedback =
+      isPractice &&
+      q.questionType === "MATCHING" &&
+      savedAns?.isCorrect !== null &&
+      savedAns?.isCorrect !== undefined;
+    const savedMatchRes = showMatchingPracticeFeedback
+      ? computeMatchingRatio(savedMatchMap, pairs)
+      : null;
 
     return {
       id: q.id,
@@ -400,11 +424,7 @@ export async function buildActiveAttemptRunnerData(
       content: q.content,
       selectedChoiceId: savedAns?.selectedChoiceId ?? null,
       textAnswer: savedAns?.textAnswer ?? "",
-      matchingAnswers:
-        savedAns?.matchingAnswers &&
-        typeof savedAns.matchingAnswers === "object"
-          ? (savedAns.matchingAnswers as Record<string, string>)
-          : {},
+      matchingAnswers: savedMatchMap,
       matchingLeftItems: pairs.map((p) => ({ id: p.id, left: p.left })),
       matchingRightOptions,
       audioKey: q.audioFileKey || null,
@@ -420,7 +440,7 @@ export async function buildActiveAttemptRunnerData(
         displayLabel: displayLabels[cIdx] || c.label,
         content: c.content,
       })),
-      feedback: showPracticeFeedback
+      feedback: showMcqPracticeFeedback
         ? {
             isCorrect: Boolean(savedAns?.isCorrect),
             correctChoiceId:
@@ -429,6 +449,20 @@ export async function buildActiveAttemptRunnerData(
               correctIdx >= 0
                 ? displayLabels[correctIdx]
                 : q.correctOptionLabel || "",
+            explanation: q.explanation || "",
+          }
+        : showEssayPracticeFeedback
+        ? {
+            isCorrect: Boolean(savedAns?.isCorrect),
+            correctChoiceId: null,
+            correctDisplayLabel: q.essaySampleAnswer || "Đáp án mẫu",
+            explanation: q.explanation || "",
+          }
+        : showMatchingPracticeFeedback && savedMatchRes
+        ? {
+            isCorrect: Boolean(savedAns?.isCorrect),
+            correctChoiceId: null,
+            correctDisplayLabel: `Đúng ${savedMatchRes.matchedPairs}/${savedMatchRes.totalPairs} cặp`,
             explanation: q.explanation || "",
           }
         : null,

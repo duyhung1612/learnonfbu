@@ -40,6 +40,15 @@ export interface ClassStudentSummary extends AvailableStudentOption {
   studentOrder: number | null;
 }
 
+export interface ClassDepartureItem {
+  id: string;
+  studentId: string;
+  fullName: string;
+  username: string;
+  attemptsCount: number;
+  leftAt: string;
+}
+
 export interface CourseClassItem {
   id: string;
   code: string;
@@ -50,6 +59,7 @@ export interface CourseClassItem {
   teacher: { id: string; fullName: string; username: string } | null;
   examCount: number;
   students: ClassStudentSummary[];
+  departures?: ClassDepartureItem[];
 }
 
 type ClassFieldKey = "code" | "name" | "maxCapacity";
@@ -216,6 +226,8 @@ export function TeacherClassesClient(props: {
     targetClassId: string;
     targetClassCode: string;
   } | null>(null);
+  const [confirmRemoveStudent, setConfirmRemoveStudent] =
+    useState<ClassStudentSummary | null>(null);
   const [busyStudentAction, setBusyStudentAction] = useState<string | null>(null);
   const [modalErr, setModalErr] = useState("");
 
@@ -559,6 +571,9 @@ export function TeacherClassesClient(props: {
             ? {
                 ...cls,
                 students: cls.students.filter((st) => st.id !== student.id),
+                departures: data.departure
+                  ? [data.departure, ...(cls.departures || [])].slice(0, 15)
+                  : cls.departures,
               }
             : cls
         )
@@ -1530,7 +1545,7 @@ export function TeacherClassesClient(props: {
                               <button
                                 type="button"
                                 disabled={busyRemove}
-                                onClick={() => handleRemoveStudent(st)}
+                                onClick={() => setConfirmRemoveStudent(st)}
                                 className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 transition-all duration-150 hover:bg-red-50 active:scale-[0.97] disabled:opacity-50"
                               >
                                 <UserMinus className="h-3.5 w-3.5 shrink-0" />
@@ -1546,6 +1561,76 @@ export function TeacherClassesClient(props: {
                   </tbody>
                 </table>
               </div>
+
+              {confirmRemoveStudent && (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 p-3.5 text-xs text-red-950">
+                  <span>
+                    Cảnh báo: Bạn chắc chắn muốn xóa sinh viên{" "}
+                    <strong>
+                      {confirmRemoveStudent.fullName} ({confirmRemoveStudent.username})
+                    </strong>{" "}
+                    khỏi lớp <strong>{managingClass.code}</strong>? Hệ thống sẽ đánh dấu{" "}
+                    <strong>Đã rời lớp</strong> (các bài kiểm tra đã nộp trước đó vẫn giữ nguyên điểm &amp; lịch sử).
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmRemoveStudent(null)}
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      Hủy
+                    </button>
+                    <button
+                      type="button"
+                      disabled={Boolean(busyStudentAction)}
+                      onClick={async () => {
+                        const target = confirmRemoveStudent;
+                        setConfirmRemoveStudent(null);
+                        await handleRemoveStudent(target);
+                      }}
+                      className="rounded-lg bg-red-700 px-3 py-1 font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                    >
+                      Xác nhận xóa khỏi lớp
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {(managingClass.departures?.length ?? 0) > 0 && (
+                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs">
+                  <div className="font-bold text-slate-700 mb-2">
+                    Lịch sử sinh viên đã rời lớp ({managingClass.departures?.length})
+                  </div>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                    {managingClass.departures?.map((dep) => (
+                      <div
+                        key={dep.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-1.5 border border-slate-200/80"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                            Đã rời lớp
+                          </span>
+                          <span className="font-semibold text-slate-900">
+                            {dep.fullName}
+                          </span>
+                          <span className="font-mono text-slate-500">
+                            ({dep.username})
+                          </span>
+                          {dep.attemptsCount > 0 && (
+                            <span className="text-[11px] text-amber-800">
+                              · giữ {dep.attemptsCount} bài làm cũ
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-slate-500">
+                          {new Date(dep.leftAt).toLocaleString("vi-VN")}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {confirmTransfer && (
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-300 bg-blue-50 p-3.5 text-xs text-blue-950">

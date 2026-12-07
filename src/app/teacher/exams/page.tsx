@@ -30,6 +30,7 @@ export default async function TeacherExamsPage({
     orderBy: { createdAt: "desc" },
     include: {
       allowedClasses: { include: { class: { select: { code: true } } } },
+      sections: { orderBy: { orderIndex: "asc" }, select: { points: true } },
       _count: { select: { questions: true, attempts: true } },
     },
   });
@@ -52,21 +53,26 @@ export default async function TeacherExamsPage({
     ? exams.filter((e) => closing72hIds.has(e.id))
     : exams;
 
-  const formatted = displayedExams.map((e) => ({
-    id: e.id,
-    title: e.title,
-    subject: e.subject,
-    language: e.language,
-    shareCode: e.shareCode,
-    revealMode: e.revealMode,
-    status: e.status,
-    durationMinutes: e.durationMinutes,
-    closeAt: e.closeAt ? e.closeAt.toISOString() : null,
-    sourceFileKey: e.sourceFileKey,
-    allowedClassCodes: e.allowedClasses.map((c) => c.class.code),
-    questionCount: e._count.questions,
-    attemptCount: e._count.attempts,
-  }));
+  const formatted = displayedExams.map((e) => {
+    const rawPts = e.sections.reduce((acc, s) => acc + s.points, 0);
+    return {
+      id: e.id,
+      title: e.title,
+      subject: e.subject,
+      language: e.language,
+      shareCode: e.shareCode,
+      revealMode: e.revealMode,
+      status: e.status,
+      durationMinutes: e.durationMinutes,
+      closeAt: e.closeAt ? e.closeAt.toISOString() : null,
+      sourceFileKey: e.sourceFileKey,
+      allowedClassCodes: e.allowedClasses.map((c) => c.class.code),
+      questionCount: e._count.questions,
+      sectionCount: e.sections.length,
+      totalPoints: e.sections.length > 0 ? Math.round(rawPts * 100) / 100 : 10,
+      attemptCount: e._count.attempts,
+    };
+  });
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">

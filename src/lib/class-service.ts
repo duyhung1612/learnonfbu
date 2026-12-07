@@ -37,6 +37,7 @@ export async function getClassWithEnrollmentCount(
   tx: Prisma.TransactionClient,
   classId: string
 ) {
+  await tx.$queryRaw`SELECT id FROM "Class" WHERE id = ${classId} FOR UPDATE`;
   return tx.class.findUnique({
     where: { id: classId },
     select: {

@@ -122,6 +122,19 @@ export default async function TeacherExamResultsPage({
       });
     }
   }
+  for (const att of exam.attempts) {
+    if (!studentMap.has(att.studentId)) {
+      studentMap.set(att.studentId, {
+        id: att.student.id,
+        fullName: att.student.fullName,
+        username: att.student.username,
+        classNames:
+          att.student.enrollments.length > 0
+            ? att.student.enrollments.map((e) => e.class.code)
+            : ["Ngoài danh sách lớp"],
+      });
+    }
+  }
 
   const submittedAttempts = exam.attempts.filter(
     (a) => a.status !== "IN_PROGRESS"

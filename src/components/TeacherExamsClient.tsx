@@ -20,6 +20,8 @@ export interface TeacherExamRowItem {
   sourceFileKey: string | null;
   allowedClassCodes: string[];
   questionCount: number;
+  sectionCount?: number;
+  totalPoints?: number;
   attemptCount: number;
 }
 
@@ -97,6 +99,7 @@ export function TeacherExamsClient(props: {
               <th className="py-2.5 pr-3 xl:pr-4 whitespace-nowrap">Chế độ</th>
               <th className="py-2.5 pr-3 xl:pr-4 whitespace-nowrap">Lớp giao</th>
               <th className="py-2.5 pr-3 xl:pr-4 whitespace-nowrap">Câu / Phút</th>
+              <th className="py-2.5 pr-3 xl:pr-4 whitespace-nowrap">Tổng điểm</th>
               <th className="py-2.5 pr-3 xl:pr-4 whitespace-nowrap">Lượt làm</th>
               <th className="py-2.5 pr-3 xl:pr-4 whitespace-nowrap">Trạng thái</th>
               <th className="py-2.5 pl-3 xl:pl-4 text-center whitespace-nowrap">Thao tác</th>
@@ -105,7 +108,7 @@ export function TeacherExamsClient(props: {
           <tbody className="divide-y divide-slate-100">
             {visibleExams.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-8 text-center text-slate-500">
+                <td colSpan={8} className="py-8 text-center text-slate-500">
                   {props.closing72hFilter
                     ? "Không có bài kiểm tra nào sắp đóng trong 72 giờ tới."
                     : "Chưa có bài kiểm tra nào."}
@@ -163,6 +166,14 @@ export function TeacherExamsClient(props: {
                   </td>
                   <td className="py-3 pr-3 xl:pr-4 text-xs whitespace-nowrap">
                     {e.questionCount} câu / {e.durationMinutes}p
+                  </td>
+                  <td className="py-3 pr-3 xl:pr-4 text-xs font-bold text-blue-700 whitespace-nowrap">
+                    {e.totalPoints ?? 10}đ
+                    {e.sectionCount && e.sectionCount > 1 ? (
+                      <span className="ml-1 font-normal text-slate-500">
+                        ({e.sectionCount} phần)
+                      </span>
+                    ) : null}
                   </td>
                   <td className="py-3 pr-3 xl:pr-4 text-xs font-semibold whitespace-nowrap">
                     {e.attemptCount}

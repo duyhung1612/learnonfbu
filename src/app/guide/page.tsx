@@ -110,8 +110,9 @@ export default async function GuidePage() {
               <p className="mt-1 text-xs text-slate-600">
                 Giáo viên chỉ cần upload <strong>1 file duy nhất</strong> chứa các phần{" "}
                 <code>PART 1. MULTIPLE CHOICE</code>, <code>PART 2. ESSAY</code>,{" "}
-                <code>PART 3. LISTENING</code>, <code>PART 5. MATCHING</code> (hoặc tiêu đề{" "}
-                <code>[PHẦN ...]</code> tương đương). Nếu đề chỉ có 1 hoặc 2–3 phần, hệ thống tự tạo đúng các phần có trong file. Với <strong>Matching</strong>, đặt từ đánh số <code>1..N</code> và định nghĩa <code>A..Z</code> kèm dòng <code>Đáp án: 1–G; 2–C; ...</code> (không cần thêm <code>Câu X:</code> trước danh sách).
+                <code>PART 3. LISTENING</code>, <code>PART 4. MATCHING</code> (hoặc tiêu đề{" "}
+                <code>[PHẦN ...]</code> tương đương; hệ thống vẫn hiểu nếu file cũ ghi{" "}
+                <code>PART 5. MATCHING</code>). Nếu đề chỉ có 1 hoặc 2–3 phần, hệ thống tự tạo đúng các phần có trong file. Với <strong>Matching</strong>, đặt từ đánh số <code>1..N</code> và định nghĩa <code>A..Z</code> kèm dòng <code>Đáp án: 1–G; 2–C; ...</code> (không cần thêm <code>Câu X:</code> trước danh sách).
               </p>
               <pre className="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-white p-4 font-mono text-xs leading-relaxed text-slate-800">
 {`PART 1. MULTIPLE CHOICE
@@ -142,7 +143,7 @@ A. Go swimming   B. Visit his aunt   C. Study English   D. Stay home
 Đáp án đúng: C
 Giải thích: (Upload file mp3/wav/m4a ở Bước 4-5 sau khi đọc file)
 
-PART 5. MATCHING
+PART 4. MATCHING
 Match each term with the correct definition.
 1. milestone
 2. website architecture
@@ -173,7 +174,7 @@ C. the way you classify, structure, and interlink content on your site.
               <p className="mt-1 text-xs text-slate-600">
                 Hỗ trợ cả 2 cách: (1) Chia slide tiêu đề phần (vd <code>PART 1. MULTIPLE CHOICE</code>,{" "}
                 <code>PART 2. ESSAY</code>, <code>PART 3. LISTENING</code>,{" "}
-                <code>PART 5. MATCHING</code>) xen kẽ các slide nội dung và đặt{" "}
+                <code>PART 4. MATCHING</code>) xen kẽ các slide nội dung và đặt{" "}
                 <code>Đáp án: ...</code> trên slide hoặc trong{" "}
                 <strong>Speaker Notes</strong>; (2) Mỗi slide 1 câu hỏi A/B/C/D truyền thống.
               </p>

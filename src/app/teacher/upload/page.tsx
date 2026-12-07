@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function TeacherUploadPage() {
   const user = await requireRole(["TEACHER", "ADMIN"]);
 
-  const [classes, students] = await Promise.all([
+  const [classes, students, existingExams] = await Promise.all([
     prisma.class.findMany({
       orderBy: { code: "asc" },
       include: {
@@ -19,6 +19,10 @@ export default async function TeacherUploadPage() {
       where: { role: "STUDENT", status: "ACTIVE" },
       orderBy: { username: "asc" },
       select: { id: true, fullName: true, username: true },
+    }),
+    prisma.exam.findMany({
+      where: user.role === "ADMIN" ? undefined : { creatorId: user.id },
+      select: { title: true },
     }),
   ]);
 
@@ -44,7 +48,11 @@ export default async function TeacherUploadPage() {
           </p>
         </div>
 
-        <TeacherUploadWizard classes={formattedClasses} allStudents={students} />
+        <TeacherUploadWizard
+          classes={formattedClasses}
+          allStudents={students}
+          existingExamTitles={existingExams.map((e) => e.title)}
+        />
       </main>
     </div>
   );

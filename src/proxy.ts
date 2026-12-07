@@ -12,6 +12,23 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
+  const { pathname } = request.nextUrl;
+  if (session.role) {
+    if (pathname.startsWith("/admin") && session.role !== "ADMIN") {
+      return NextResponse.redirect(new URL("/forbidden", request.url));
+    }
+    if (
+      pathname.startsWith("/teacher") &&
+      session.role !== "TEACHER" &&
+      session.role !== "ADMIN"
+    ) {
+      return NextResponse.redirect(new URL("/forbidden", request.url));
+    }
+    if (pathname.startsWith("/student") && session.role !== "STUDENT") {
+      return NextResponse.redirect(new URL("/forbidden", request.url));
+    }
+  }
+
   return NextResponse.next();
 }
 

@@ -11,6 +11,7 @@ import {
   resolveValidatedSections,
   sectionInputSchema,
 } from "@/lib/exam-payload";
+import { ChoiceLabel, validateParsedQuestion } from "@/lib/parsers/types";
 
 const updateExamSchema = z.object({
   title: z.string().trim().min(2).optional(),
@@ -159,10 +160,35 @@ export async function PATCH(
     return NextResponse.json(
       {
         error:
-          "Bài kiểm tra đã có học sinh làm bài, không thể thay đổi danh sách câu hỏi hoặc thang điểm phần để tránh sai lệch kết quả cũ. Bạn vẫn có thể sửa cài đặt hoặc nhân bản bài mới.",
+          "Bài kiểm tra đã có học sinh làm bài, không thể thay đổi danh sách câu hỏi hoặc thang điểm phần để tránh sai lệch kết quả cũ. Bạn vẫn có thể sửa thông tin cơ bản hoặc nhân bản bài mới.",
       },
       { status: 400 }
     );
+  }
+
+  if (existing._count.attempts > 0) {
+    const reqOpenAt =
+      d.openAt !== undefined ? (d.openAt ? new Date(d.openAt).getTime() : null) : existing.openAt?.getTime() ?? null;
+    const reqCloseAt =
+      d.closeAt !== undefined ? (d.closeAt ? new Date(d.closeAt).getTime() : null) : existing.closeAt?.getTime() ?? null;
+    const lockedSettingChanged =
+      (d.durationMinutes !== undefined && d.durationMinutes !== existing.durationMinutes) ||
+      (d.maxAttempts !== undefined && d.maxAttempts !== existing.maxAttempts) ||
+      (d.displayMode !== undefined && d.displayMode !== existing.displayMode) ||
+      (d.revealMode !== undefined && d.revealMode !== existing.revealMode) ||
+      (d.shuffleQuestions !== undefined && d.shuffleQuestions !== existing.shuffleQuestions) ||
+      (d.shuffleChoices !== undefined && d.shuffleChoices !== existing.shuffleChoices) ||
+      reqOpenAt !== (existing.openAt?.getTime() ?? null) ||
+      reqCloseAt !== (existing.closeAt?.getTime() ?? null);
+    if (lockedSettingChanged) {
+      return NextResponse.json(
+        {
+          error:
+            "Bài kiểm tra đã có lượt làm bài của sinh viên, đã khóa chỉnh sửa thời gian làm, số lượt tối đa, giờ mở/đóng, chế độ hiện đáp án và cài đặt trộn câu/đáp án để đảm bảo công bằng giữa các sinh viên.",
+        },
+        { status: 400 }
+      );
+    }
   }
 
   const nextClasses =
@@ -180,6 +206,67 @@ export async function PATCH(
       { error: "Bài kiểm tra xuất bản cần giao cho ít nhất 1 lớp hoặc học sinh." },
       { status: 400 }
     );
+  }
+
+  if (nextStatus === "PUBLISHED") {
+    const [activeTargetedStudents, activeClassStudents] = await Promise.all([
+      nextStudents.length > 0
+        ? prisma.user.count({
+            where: {
+              id: { in: nextStudents },
+              role: "STUDENT",
+              status: "ACTIVE",
+            },
+          })
+        : Promise.resolve(0),
+      nextClasses.length > 0
+        ? prisma.classEnrollment.count({
+            where: {
+              classId: { in: nextClasses },
+              student: { role: "STUDENT", status: "ACTIVE" },
+            },
+          })
+        : Promise.resolve(0),
+    ]);
+    if (activeTargetedStudents + activeClassStudents === 0) {
+      return NextResponse.json(
+        {
+          error:
+            "Các lớp hoặc danh sách học sinh được chọn hiện chưa có sinh viên nào đang hoạt động (ACTIVE). Không thể xuất bản bài kiểm tra cho lớp rỗng.",
+        },
+        { status: 400 }
+      );
+    }
+  }
+
+  if (d.questions) {
+    for (let i = 0; i < d.questions.length; i++) {
+      const q = d.questions[i];
+      const semantic = validateParsedQuestion({
+        index: i + 1,
+        questionType: q.questionType,
+        content: q.content,
+        choices: q.choices.map((c) => ({
+          label: c.label as ChoiceLabel,
+          content: c.content,
+        })),
+        correctOption: (q.correctOption as ChoiceLabel | null) ?? null,
+        essaySubtype: q.essaySubtype ?? null,
+        essayPromptHint: q.essayPromptHint ?? undefined,
+        essaySampleAnswer: q.essaySampleAnswer ?? undefined,
+        essayAcceptableAnswers: q.essayAcceptableAnswers || [],
+        matchingPairs: q.matchingPairs || [],
+        audioFileKey: q.audioFileKey || null,
+        audioFileName: q.audioFileName || null,
+        explanation: q.explanation || "",
+      });
+      if (semantic.errors.length > 0) {
+        return NextResponse.json(
+          { error: semantic.errors[0] },
+          { status: 400 }
+        );
+      }
+    }
   }
 
   let validatedSectionsResult: ReturnType<typeof resolveValidatedSections> | null =
@@ -414,6 +501,8 @@ export async function DELETE(
     select: {
       id: true,
       title: true,
+      sourceFileKey: true,
+      questions: { select: { audioFileKey: true } },
       _count: { select: { attempts: true } },
     },
   });
@@ -428,5 +517,31 @@ export async function DELETE(
   }
 
   await prisma.exam.delete({ where: { id } });
+
+  if (examMeta) {
+    if (examMeta.sourceFileKey) {
+      const refCount = await prisma.exam.count({
+        where: { sourceFileKey: examMeta.sourceFileKey },
+      });
+      if (refCount === 0) {
+        await deleteUploadedStorageFile(examMeta.sourceFileKey).catch(() => {});
+      }
+    }
+    const audioKeys = Array.from(
+      new Set(
+        examMeta.questions
+          .map((q) => q.audioFileKey)
+          .filter((k): k is string => Boolean(k))
+      )
+    );
+    for (const aKey of audioKeys) {
+      const refCount = await prisma.question.count({
+        where: { audioFileKey: aKey },
+      });
+      if (refCount === 0) {
+        await deleteUploadedStorageFile(aKey).catch(() => {});
+      }
+    }
+  }
   return NextResponse.json({ ok: true });
 }

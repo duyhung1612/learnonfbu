@@ -89,8 +89,8 @@ export function ChangePasswordForm(props: {
         props.isDefaultPassword &&
         !success && (
           <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
-            Bạn đang sử dụng mật khẩu mặc định do hệ thống cấp. Vui lòng đổi sang
-            mật khẩu riêng để bảo mật tài khoản.
+            Bạn đang sử dụng mật khẩu tạm / cấp lần đầu do hệ thống tạo. Vui lòng đổi sang
+            mật khẩu cá nhân riêng (tối thiểu 8 ký tự gồm chữ cái và chữ số) để bảo mật tài khoản.
           </div>
         )
       )}
@@ -125,12 +125,12 @@ export function ChangePasswordForm(props: {
 
         <div>
           <label className="block text-sm font-semibold text-slate-700 mb-1.5">
-            Mật khẩu mới (tối thiểu 6 ký tự)
+            Mật khẩu mới (tối thiểu 8 ký tự, gồm chữ &amp; số)
           </label>
           <input
             type="password"
             required
-            minLength={6}
+            minLength={8}
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
@@ -144,7 +144,7 @@ export function ChangePasswordForm(props: {
           <input
             type="password"
             required
-            minLength={6}
+            minLength={8}
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"

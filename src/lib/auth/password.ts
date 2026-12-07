@@ -38,17 +38,32 @@ export function getInitials(fullName: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
+export const STRONG_PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,100}$/;
+export const STRONG_PASSWORD_MESSAGE =
+  "Mật khẩu phải có ít nhất 8 ký tự, bao gồm cả chữ cái và chữ số.";
+
+export function isStrongPassword(password: string): boolean {
+  return STRONG_PASSWORD_REGEX.test(password);
+}
+
 /**
- * Sinh mật khẩu tạm ngẫu nhiên an toàn (tránh ký tự dễ nhầm 0/O/1/I/l) mỗi khi admin reset.
+ * Sinh mật khẩu tạm ngẫu nhiên an toàn (luôn >= 10 ký tự gồm chữ hoa, chữ thường, số;
+ * tránh ký tự dễ nhầm 0/O/1/I/l) mỗi khi tạo mới hoặc admin cấp lại mật khẩu.
  */
-export function generateRandomTempPassword(length = 8): string {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-  const bytes = crypto.randomBytes(length);
-  let out = "";
-  for (let i = 0; i < length; i++) {
-    out += alphabet[bytes[i] % alphabet.length];
+export function generateRandomTempPassword(length = 10): string {
+  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz";
+  const digits = "23456789";
+  const letterCount = Math.max(4, length - 6);
+  const bytes = crypto.randomBytes(letterCount + 3);
+  let letterPart = "";
+  for (let i = 0; i < letterCount; i++) {
+    letterPart += letters[bytes[i] % letters.length];
   }
-  return `Fbu@${out.slice(0, Math.max(4, length - 4))}`;
+  let digitPart = "";
+  for (let i = 0; i < 3; i++) {
+    digitPart += digits[bytes[letterCount + i] % digits.length];
+  }
+  return `Fbu@${letterPart}${digitPart}`;
 }
 
 /**

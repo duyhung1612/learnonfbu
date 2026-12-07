@@ -5,7 +5,7 @@ import ExcelJS from "exceljs";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import {
-  generateDefaultPassword,
+  generateRandomTempPassword,
   hashPassword,
   normalizeUsername,
   normalizeVietnameseFullName,
@@ -177,7 +177,7 @@ export async function POST(request: Request) {
         continue;
       }
 
-      const defaultPassword = generateDefaultPassword(fullName);
+      const defaultPassword = generateRandomTempPassword(10);
       const passwordHash = await hashPassword(defaultPassword);
 
       try {
@@ -190,6 +190,7 @@ export async function POST(request: Request) {
               role: parsedRole,
               status: "ACTIVE",
               isDefaultPassword: true,
+              mustChangePassword: true,
             },
           });
 
@@ -203,14 +204,19 @@ export async function POST(request: Request) {
                 where: { code },
                 update: {},
                 create: { code, name: `Lớp ${code}` },
+                select: { id: true },
+              });
+              await tx.$queryRaw`SELECT id FROM "Class" WHERE id = ${cls.id} FOR UPDATE`;
+              const freshCls = await tx.class.findUniqueOrThrow({
+                where: { id: cls.id },
                 include: { _count: { select: { enrollments: true } } },
               });
               if (parsedRole === Role.STUDENT) {
                 const joinErr = checkClassJoinError({
-                  code: cls.code,
-                  isOpen: cls.isOpen,
-                  maxCapacity: cls.maxCapacity,
-                  currentCount: cls._count.enrollments,
+                  code: freshCls.code,
+                  isOpen: freshCls.isOpen,
+                  maxCapacity: freshCls.maxCapacity,
+                  currentCount: freshCls._count.enrollments,
                 });
                 if (joinErr) {
                   throw new Error(`CLASS_CAPACITY:${joinErr}`);
@@ -218,10 +224,10 @@ export async function POST(request: Request) {
               }
               await tx.classEnrollment.upsert({
                 where: {
-                  classId_studentId: { classId: cls.id, studentId: user.id },
+                  classId_studentId: { classId: freshCls.id, studentId: user.id },
                 },
                 update: {},
-                create: { classId: cls.id, studentId: user.id },
+                create: { classId: freshCls.id, studentId: user.id },
               });
             }
           }

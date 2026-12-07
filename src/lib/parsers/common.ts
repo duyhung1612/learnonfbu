@@ -43,18 +43,30 @@ function detectSectionDirective(line: string): {
   isTopBanner?: boolean;
 } | null {
   const clean = line.trim();
-  const isSectionBanner =
-    /^\[?(?:phần|phan|part|mục|muc|section)(?:\s+(?:[IVX\d]+|\w+))?\b/i.test(
-      clean
-    ) ||
-    /^(?:[IVX]+|\d+)\s*[.)\-–:]\s*(?:trắc\s*nghiệm|trac\s*nghiem|multiple\s*choice|tự\s*luận|tu\s*luan|essay|writing|nghe|listening|matching|nối\s*(?:từ|cặp)|noi\s*(?:tu|cap)|ghép\s*nối)/i.test(
+  if (!clean || clean.length > 95 || /[?]$/.test(clean)) {
+    return null;
+  }
+
+  const looksLikeExplicitPartBanner =
+    /^\[?(?:phần|phan|part|mục|muc|section)(?:\s+(?:[IVX\d]+|[A-Z]))?(?:\s*[.:–\-]|\s|$)/i.test(
       clean
     ) ||
     /^\[(?:trắc\s*nghiệm|tự\s*luận|nghe|listening|matching|nối\s*(?:từ|cặp)|english|vietnamese).*\]$/i.test(
       clean
     );
 
-  if (isSectionBanner) {
+  // Chỉ nhận dạng "1. Trắc nghiệm" / "II. Listening" khi dòng đủ ngắn và thuần tiêu đề mục (tránh tách nhầm thân câu văn "2. Listening comprehension helps...")
+  const looksLikeNumberedPureHeader =
+    clean.length <= 55 &&
+    !/[,;]/.test(clean) &&
+    !/\b(?:is|are|was|were|can|could|will|would|should|has|have|had|helps?|makes?|means?|does|do|là|được|có\s+thể|giúp)\b/i.test(
+      clean
+    ) &&
+    /^(?:[IVX]+|\d+)\s*[.)\-–:]\s*(?:phần\s*)?(?:trắc\s*nghiệm|trac\s*nghiem|multiple\s*choice|tự\s*luận|tu\s*luan|essay|writing|bài\s*nghe|nghe(?:\s*\(\s*listening\s*\))?|listening(?:\s+section|\s+part)?|matching|nối\s*(?:từ|cặp)|noi\s*(?:tu|cap)|ghép\s*nối)(?:\s*[:–\-]\s*.*|\s*\([^)]{0,25}\))?$/i.test(
+      clean
+    );
+
+  if (looksLikeExplicitPartBanner || looksLikeNumberedPureHeader) {
     if (/(?:nghe|listening)/i.test(clean)) {
       return { questionType: "LISTENING", isTopBanner: true };
     }
@@ -79,13 +91,28 @@ function detectSectionDirective(line: string): {
   }
 
   // Sub-heading ngay bên trong Phần Tự luận: "a. English -> Vietnamese..." hoặc "b. Vietnamese -> English..."
-  if (/^(?:[ab12]\s*[.)]\s*)?(?:english|tiếng\s*anh)\s*(?:->|→|-|sang)\s*(?:vietnamese|tiếng\s*việt)/i.test(clean)) {
+  if (
+    clean.length <= 80 &&
+    /^(?:[ab12]\s*[.)]\s*)?(?:english|tiếng\s*anh)\s*(?:->|→|-|sang)\s*(?:vietnamese|tiếng\s*việt)(?:\s*[:–\-].*)?$/i.test(
+      clean
+    )
+  ) {
     return { questionType: "ESSAY", essaySubtype: "EN_TO_VI" };
   }
-  if (/^(?:[ab12]\s*[.)]\s*)?(?:vietnamese|tiếng\s*việt)\s*(?:->|→|-|sang)\s*(?:english|tiếng\s*anh)/i.test(clean)) {
+  if (
+    clean.length <= 80 &&
+    /^(?:[ab12]\s*[.)]\s*)?(?:vietnamese|tiếng\s*việt)\s*(?:->|→|-|sang)\s*(?:english|tiếng\s*anh)(?:\s*[:–\-].*)?$/i.test(
+      clean
+    )
+  ) {
     return { questionType: "ESSAY", essaySubtype: "VI_TO_EN" };
   }
-  if (/^(?:[abc123]\s*[.)]\s*)?(?:dạng\s*)?viết\s*lại\s*câu/i.test(clean)) {
+  if (
+    clean.length <= 80 &&
+    /^(?:[abc123]\s*[.)]\s*)?(?:dạng\s*)?viết\s*lại\s*câu(?:\s*\([^)]{0,30}\))?(?:\s*[:–\-].*)?$/i.test(
+      clean
+    )
+  ) {
     return { questionType: "ESSAY", essaySubtype: "SENTENCE_REWRITE" };
   }
 

@@ -171,6 +171,37 @@ export async function POST(request: Request) {
       );
     }
 
+    if (d.status === "PUBLISHED") {
+      const [activeTargetedStudents, activeClassStudents] = await Promise.all([
+        d.allowedStudentIds.length > 0
+          ? prisma.user.count({
+              where: {
+                id: { in: d.allowedStudentIds },
+                role: "STUDENT",
+                status: "ACTIVE",
+              },
+            })
+          : Promise.resolve(0),
+        d.allowedClassIds.length > 0
+          ? prisma.classEnrollment.count({
+              where: {
+                classId: { in: d.allowedClassIds },
+                student: { role: "STUDENT", status: "ACTIVE" },
+              },
+            })
+          : Promise.resolve(0),
+      ]);
+      if (activeTargetedStudents + activeClassStudents === 0) {
+        return NextResponse.json(
+          {
+            error:
+              "Các lớp hoặc danh sách học sinh được chọn hiện chưa có sinh viên nào đang hoạt động (ACTIVE). Không thể xuất bản bài kiểm tra cho lớp rỗng.",
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     let shareCode = generateShareCode(8);
     let shareCodeFree = false;
     for (let i = 0; i < 20; i++) {

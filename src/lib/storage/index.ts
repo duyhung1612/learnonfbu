@@ -122,6 +122,68 @@ export async function deleteUploadedStorageFile(fileKey: string): Promise<void> 
   }
 }
 
+export async function listDraftStorageEntries(): Promise<
+  Array<{ fileKey: string; updatedAtMs: number }>
+> {
+  const sb = getSupabaseConfig();
+  if (sb) {
+    const client = createClient(sb.url, sb.key, {
+      auth: { persistSession: false },
+    });
+    const { data: folders, error } = await client.storage
+      .from(sb.bucket)
+      .list("exams", { limit: 200 });
+    if (error || !folders) return [];
+
+    const out: Array<{ fileKey: string; updatedAtMs: number }> = [];
+    for (const folder of folders) {
+      if (!folder.name.startsWith("draft-")) continue;
+      const { data: files } = await client.storage
+        .from(sb.bucket)
+        .list(`exams/${folder.name}`, { limit: 50 });
+      for (const f of files || []) {
+        if (!f.name || f.id === null) continue;
+        const tsFromName = Number(f.name.split("-")[0]);
+        const updatedAtMs =
+          f.updated_at && !Number.isNaN(Date.parse(f.updated_at))
+            ? Date.parse(f.updated_at)
+            : Number.isFinite(tsFromName) && tsFromName > 1_000_000_000_000
+            ? tsFromName
+            : Date.now();
+        out.push({
+          fileKey: `supabase://${sb.bucket}/exams/${folder.name}/${f.name}`,
+          updatedAtMs,
+        });
+      }
+    }
+    return out;
+  }
+
+  const examsDir = path.join(LOCAL_UPLOAD_DIR, "exams");
+  const out: Array<{ fileKey: string; updatedAtMs: number }> = [];
+  let dirEntries: Array<{ name: string; isDirectory: () => boolean }> = [];
+  try {
+    dirEntries = await fs.readdir(examsDir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  for (const entry of dirEntries) {
+    if (!entry.isDirectory() || !entry.name.startsWith("draft-")) continue;
+    const draftDir = path.join(examsDir, entry.name);
+    const files = await fs.readdir(draftDir).catch(() => [] as string[]);
+    for (const fileName of files) {
+      const fullPath = path.join(draftDir, fileName);
+      const stat = await fs.stat(fullPath).catch(() => null);
+      if (!stat || !stat.isFile()) continue;
+      out.push({
+        fileKey: `local://exams/${entry.name}/${fileName}`,
+        updatedAtMs: stat.mtimeMs,
+      });
+    }
+  }
+  return out;
+}
+
 export async function readUploadedSourceFile(fileKey: string): Promise<Buffer> {
   if (fileKey.startsWith("supabase://")) {
     const sb = getSupabaseConfig();

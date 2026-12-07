@@ -190,13 +190,18 @@ export async function buildTeacherClassSummary(params: {
       total: 0,
     };
 
+    const completedExamsCount = params.classId ? doneInScope : doneSet.size;
+    const assignedExamsCount = params.classId
+      ? assignedSet.size
+      : Math.max(assignedSet.size, doneSet.size);
+
     return {
       userId: s.id,
       username: s.username,
       fullName: s.fullName,
       classes: s.enrollments.map((e) => e.class.code),
-      completedExamsCount: doneInScope,
-      assignedExamsCount: assignedSet.size,
+      completedExamsCount,
+      assignedExamsCount,
       examAvgScore,
       currentStreak: getEffectiveStreak(s.currentStreak, s.lastStudyDate, todayKey),
       points7d: br.total,
@@ -229,8 +234,9 @@ export async function buildTeacherClassSummary(params: {
     .sort(
       (a, b) =>
         b.breakdown.total - a.breakdown.total ||
-        b.currentStreak - a.currentStreak ||
-        b.completedExamsCount - a.completedExamsCount
+        b.completedExamsCount - a.completedExamsCount ||
+        (b.examAvgScore ?? -1) - (a.examAvgScore ?? -1) ||
+        b.currentStreak - a.currentStreak
     )
     .slice(0, 3);
 

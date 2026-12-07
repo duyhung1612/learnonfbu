@@ -168,6 +168,9 @@ export async function awardDiligencePoints(
   }
 
   if (params.source === "BUG_REPORT") {
+    if ("$queryRaw" in db) {
+      await db.$queryRaw`SELECT id FROM "User" WHERE id = ${params.userId} FOR UPDATE`;
+    }
     const monthlyCount = await db.diligenceLog.count({
       where: {
         userId: params.userId,
@@ -763,27 +766,51 @@ export async function buildStudentProgressSummary(userId: string) {
   });
 
   const completedUniqueExamIds = new Set(attempts.map((a) => a.examId));
-  const denominator = Math.max(assignedExamsCount, completedUniqueExamIds.size, 1);
-  const treePercent = Math.min(
-    100,
-    Math.round((completedUniqueExamIds.size / denominator) * 100)
-  );
+  const completedAssignedIds = Array.from(completedUniqueExamIds);
+  const completedInAssignedCount =
+    assignedExamsCount > 0 && completedAssignedIds.length > 0
+      ? await prisma.exam.count({
+          where: {
+            id: { in: completedAssignedIds },
+            status: { in: ["PUBLISHED", "CLOSED"] },
+            OR: [
+              ...(classIds.length > 0
+                ? [{ allowedClasses: { some: { classId: { in: classIds } } } }]
+                : []),
+              { allowedStudents: { some: { studentId: userId } } },
+            ],
+          },
+        })
+      : 0;
+  const treePercent =
+    assignedExamsCount > 0
+      ? Math.min(
+          100,
+          Math.round((completedInAssignedCount / assignedExamsCount) * 100)
+        )
+      : 0;
 
   let treeStage: "SEED" | "LEAVES" | "BUD" | "BLOOM" = "SEED";
   let treeLabel = "Hạt mầm · Mới khởi động";
-  let treeDescription = "Làm bài đầu tiên để Cây Tri Thức mọc những chiếc lá xanh đầu tiên!";
-  if (treePercent >= 90) {
+  let treeDescription =
+    assignedExamsCount === 0
+      ? "Bạn chưa có bài kiểm tra nào được giao trong lớp. Hoàn thành bài được giao để Cây Tri Thức phát triển!"
+      : "Làm bài đầu tiên để Cây Tri Thức mọc những chiếc lá xanh đầu tiên!";
+  if (assignedExamsCount > 0 && treePercent >= 90) {
     treeStage = "BLOOM";
     treeLabel = "Nở hoa rực rỡ · Hoàn thành xuất sắc";
     treeDescription = "Bạn đã chinh phục gần như toàn bộ bài tập & Mini Test được giao!";
-  } else if (treePercent >= 60) {
+  } else if (assignedExamsCount > 0 && treePercent >= 60) {
     treeStage = "BUD";
     treeLabel = "Đơm nụ · Tăng tốc về đích";
-    treeDescription = `Đã hoàn thành ${completedUniqueExamIds.size}/${assignedExamsCount} bài. Cố thêm chút nữa để cây nở hoa!`;
-  } else if (treePercent >= 25 || completedUniqueExamIds.size >= 1) {
+    treeDescription = `Đã hoàn thành ${completedInAssignedCount}/${assignedExamsCount} bài được giao. Cố thêm chút nữa để cây nở hoa!`;
+  } else if (
+    assignedExamsCount > 0 &&
+    (treePercent >= 25 || completedInAssignedCount >= 1)
+  ) {
     treeStage = "LEAVES";
     treeLabel = "Đang ra lá · Duy trì đều đặn";
-    treeDescription = `Đã hoàn thành ${completedUniqueExamIds.size}/${Math.max(assignedExamsCount, completedUniqueExamIds.size)} bài. Tiếp tục giữ nhịp mỗi ngày nhé!`;
+    treeDescription = `Đã hoàn thành ${completedInAssignedCount}/${assignedExamsCount} bài được giao. Tiếp tục giữ nhịp mỗi ngày nhé!`;
   }
 
   // Heatmap 112 ngày

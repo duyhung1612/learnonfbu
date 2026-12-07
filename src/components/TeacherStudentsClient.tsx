@@ -467,7 +467,7 @@ export function TeacherStudentsClient(props: {
                   className="h-4 w-4 accent-amber-600"
                 />
                 <span>
-                  Hiển thị danh sách sinh viên chưa xếp lớp ({unenrolledStudents.length} bạn)
+                  Hiển thị danh sách sinh viên chưa xếp lớp ({unenrolledStudents.length}{" "}bạn)
                 </span>
               </label>
             </div>
@@ -944,7 +944,7 @@ export function TeacherStudentsClient(props: {
                   </p>
                 </div>
                 <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900 whitespace-nowrap">
-                  {filteredUnenrolled.length} / {unenrolledStudents.length} sinh viên
+                  {filteredUnenrolled.length} / {unenrolledStudents.length}{" "}sinh viên
                 </span>
               </div>
 

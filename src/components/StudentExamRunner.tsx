@@ -695,6 +695,14 @@ export function StudentExamRunner({
   }
 
   function handleEssayChange(questionId: string, nextValue: string) {
+    const targetQ = questions.find((q) => q.id === questionId);
+    if (
+      targetQ &&
+      initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE" &&
+      targetQ.feedback
+    ) {
+      return;
+    }
     setQuestions((prev) =>
       prev.map((q) =>
         q.id === questionId ? { ...q, textAnswer: nextValue } : q
@@ -711,6 +719,14 @@ export function StudentExamRunner({
   }
 
   function handleEssayBlur(questionId: string, nextValue: string) {
+    const targetQ = questions.find((q) => q.id === questionId);
+    if (
+      targetQ &&
+      initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE" &&
+      targetQ.feedback
+    ) {
+      return;
+    }
     if (essayTimersRef.current[questionId]) {
       window.clearTimeout(essayTimersRef.current[questionId]);
       delete essayTimersRef.current[questionId];
@@ -720,6 +736,39 @@ export function StudentExamRunner({
     });
   }
 
+  async function handleLockPracticeAnswer(questionId: string) {
+    const targetQ = questions.find((q) => q.id === questionId);
+    if (
+      !targetQ ||
+      initialAttempt.exam.revealMode !== "PRACTICE_IMMEDIATE" ||
+      targetQ.feedback
+    ) {
+      return;
+    }
+
+    if (essayTimersRef.current[questionId]) {
+      window.clearTimeout(essayTimersRef.current[questionId]);
+      delete essayTimersRef.current[questionId];
+    }
+
+    const payload =
+      targetQ.questionType === "ESSAY"
+        ? { textAnswer: targetQ.textAnswer || "", lockPractice: true }
+        : {
+            matchingAnswers: targetQ.matchingAnswers || {},
+            lockPractice: true,
+          };
+
+    const data = await persistAnswerPayload(questionId, payload);
+    if (data?.feedback) {
+      setQuestions((prev) =>
+        prev.map((q) =>
+          q.id === questionId ? { ...q, feedback: data.feedback } : q
+        )
+      );
+    }
+  }
+
   async function handleMatchingChange(
     questionId: string,
     leftId: string,
@@ -727,6 +776,12 @@ export function StudentExamRunner({
   ) {
     const targetQ = questions.find((q) => q.id === questionId);
     if (!targetQ) return;
+    if (
+      initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE" &&
+      targetQ.feedback
+    ) {
+      return;
+    }
     const currentMap = targetQ.matchingAnswers || {};
 
     if (pickedRight.trim()) {
@@ -853,11 +908,12 @@ export function StudentExamRunner({
 
                   <select
                     aria-label={`Chọn định nghĩa cho từ ${idx + 1}: ${leftItem.left}`}
+                    disabled={isPractice && Boolean(q.feedback)}
                     value={selectedRight}
                     onChange={(e) =>
                       void handleMatchingChange(q.id, leftItem.id, e.target.value)
                     }
-                    className={`w-24 sm:w-32 shrink-0 rounded-lg border px-2 py-1.5 text-xs font-bold outline-none focus:border-blue-600 ${
+                    className={`w-24 sm:w-32 shrink-0 rounded-lg border px-2 py-1.5 text-xs font-bold outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-600 ${
                       selectedLetter
                         ? "border-amber-400 bg-amber-50 text-amber-950"
                         : "border-slate-300 bg-white text-slate-700"
@@ -927,10 +983,7 @@ export function StudentExamRunner({
   }
 
   function renderQuestionCard(q: RunnerQuestion) {
-    const lockedInPractice =
-      isPractice &&
-      (q.questionType === "MULTIPLE_CHOICE" || q.questionType === "LISTENING") &&
-      Boolean(q.feedback);
+    const lockedInPractice = isPractice && Boolean(q.feedback);
 
     const answered = isQuestionAnswered(q);
     const qElapsedSeconds =
@@ -1016,6 +1069,7 @@ export function StudentExamRunner({
               </label>
               <textarea
                 rows={3}
+                disabled={lockedInPractice}
                 value={q.textAnswer || ""}
                 onChange={(e) => handleEssayChange(q.id, e.target.value)}
                 onBlur={(e) => handleEssayBlur(q.id, e.target.value)}
@@ -1026,8 +1080,23 @@ export function StudentExamRunner({
                     ? "Nhập bản dịch tiếng Việt hoàn chỉnh..."
                     : "Viết lại câu hoàn chỉnh..."
                 }
-                className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-100"
+                className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-100 disabled:bg-slate-100 disabled:text-slate-600"
               />
+              {isPractice && !lockedInPractice && (
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-slate-500">
+                    Chế độ Ôn tập: sau khi bấm kiểm tra sẽ khóa đáp án câu này.
+                  </span>
+                  <button
+                    type="button"
+                    disabled={!(q.textAnswer || "").trim() || savingQuestionId === q.id}
+                    onClick={() => void handleLockPracticeAnswer(q.id)}
+                    className="rounded-lg bg-purple-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-purple-800 disabled:opacity-50"
+                  >
+                    Kiểm tra &amp; Khóa đáp án
+                  </button>
+                </div>
+              )}
               <p className="mt-1 text-[11px] text-slate-500">
                 Hệ thống tự động lưu khi bạn gõ. Giáo viên sẽ kiểm tra và chốt điểm Tự luận sau khi nộp bài.
               </p>
@@ -1036,7 +1105,30 @@ export function StudentExamRunner({
         )}
 
         {/* Phần Matching: 2 cột tách biệt — cột trái từ đánh số + dropdown chọn A..Z, cột phải định nghĩa A..Z đã xáo trộn */}
-        {q.questionType === "MATCHING" && renderMatchingBlock(q)}
+        {q.questionType === "MATCHING" && (
+          <>
+            {renderMatchingBlock(q)}
+            {isPractice && !lockedInPractice && (
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-500">
+                  Chọn đủ toàn bộ các cặp rồi bấm kiểm tra để xem &amp; khóa đáp án.
+                </span>
+                <button
+                  type="button"
+                  disabled={
+                    (q.matchingLeftItems || []).some(
+                      (li) => !(q.matchingAnswers || {})[li.id]?.trim()
+                    ) || savingQuestionId === q.id
+                  }
+                  onClick={() => void handleLockPracticeAnswer(q.id)}
+                  className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                >
+                  Kiểm tra &amp; Khóa đáp án
+                </button>
+              </div>
+            )}
+          </>
+        )}
 
         {/* Phần Trắc nghiệm & Phần Nghe (chọn A/B/C/D) */}
         {(q.questionType === "MULTIPLE_CHOICE" ||
@@ -1117,7 +1209,11 @@ export function StudentExamRunner({
                   <>
                     <XCircle className="h-5 w-5 text-red-600" />
                     <span>
-                      Sai — Đáp án đúng là {q.feedback.correctDisplayLabel}
+                      {q.questionType === "ESSAY"
+                        ? `Tham khảo đáp án mẫu: ${q.feedback.correctDisplayLabel}`
+                        : q.questionType === "MATCHING"
+                        ? q.feedback.correctDisplayLabel
+                        : `Sai — Đáp án đúng là ${q.feedback.correctDisplayLabel}`}
                     </span>
                   </>
                 )}

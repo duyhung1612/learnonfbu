@@ -90,6 +90,14 @@ export async function POST(
           { status: 400 }
         );
       }
+      if (student.status === "PENDING") {
+        return NextResponse.json(
+          {
+            error: `Tài khoản ${student.username} (${student.fullName}) đang chờ duyệt. Vui lòng duyệt tài khoản trước khi thêm vào lớp học phần.`,
+          },
+          { status: 400 }
+        );
+      }
 
       const result = await prisma.$transaction(async (tx) => {
         const cls = await getClassWithEnrollmentCount(tx, classId);
@@ -327,18 +335,42 @@ export async function DELETE(
     );
   }
 
-  const submittedCount = await prisma.attempt.count({
-    where: {
-      studentId,
-      status: { not: "IN_PROGRESS" },
-    },
+  const result = await prisma.$transaction(async (tx) => {
+    const existingEnr = await tx.classEnrollment.findUnique({
+      where: { classId_studentId: { classId, studentId } },
+      select: { studentOrder: true },
+    });
+    if (!existingEnr) return null;
+
+    const submittedCount = await tx.attempt.count({
+      where: {
+        studentId,
+        status: { not: "IN_PROGRESS" },
+      },
+    });
+
+    await tx.classEnrollment.deleteMany({
+      where: { classId, studentId },
+    });
+
+    const departure = await tx.classDepartureLog.create({
+      data: {
+        classId,
+        studentId,
+        studentOrder: existingEnr.studentOrder,
+        attemptsCount: submittedCount,
+        reason: "Xóa khỏi danh sách lớp học phần",
+        removedById: guard.user.id,
+      },
+      include: {
+        student: { select: { fullName: true, username: true } },
+      },
+    });
+
+    return { submittedCount, departure };
   });
 
-  const deleted = await prisma.classEnrollment.deleteMany({
-    where: { classId, studentId },
-  });
-
-  if (deleted.count === 0) {
+  if (!result) {
     return NextResponse.json(
       { error: "Học sinh không nằm trong lớp này." },
       { status: 404 }
@@ -350,16 +382,26 @@ export async function DELETE(
     userId: guard.user.id,
     username: guard.user.username,
     action: "TEACHER_REMOVE_STUDENT_CLASS",
-    detail: `Xóa studentId=${studentId} khỏi lớp ${cls.code}`,
+    detail: `Xóa studentId=${studentId} khỏi lớp ${cls.code} (đã rời lớp, ${result.submittedCount} bài làm)`,
     ipAddress: extractClientIp(request),
   });
 
   return NextResponse.json({
     ok: true,
+    submittedCount: result.submittedCount,
+    leftStatusLabel: "Đã rời lớp",
+    departure: {
+      id: result.departure.id,
+      studentId: result.departure.studentId,
+      fullName: result.departure.student.fullName,
+      username: result.departure.student.username,
+      attemptsCount: result.departure.attemptsCount,
+      leftAt: result.departure.leftAt.toISOString(),
+    },
     message:
-      submittedCount > 0
-        ? `Đã xóa học sinh khỏi lớp ${cls.code}. Lưu ý: ${submittedCount} lượt làm bài lịch sử của sinh viên vẫn được giữ nguyên trên Bảng Phong Thần.`
-        : `Đã xóa học sinh khỏi lớp ${cls.code}.`,
+      result.submittedCount > 0
+        ? `Đã xóa học sinh khỏi lớp ${cls.code} (trạng thái: Đã rời lớp). Lưu ý: ${result.submittedCount} lượt làm bài lịch sử của sinh viên vẫn được giữ nguyên trên Bảng Phong Thần.`
+        : `Đã xóa học sinh khỏi lớp ${cls.code} (trạng thái: Đã rời lớp).`,
   });
 }
 

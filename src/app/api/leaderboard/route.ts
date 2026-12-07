@@ -47,18 +47,26 @@ export async function POST(request: Request) {
   const guard = await guardApi(["ADMIN", "TEACHER"]);
   if (!guard.ok) return guard.response;
 
-  const body = (await request.json().catch(() => null)) as {
-    period?: string;
-    sortBy?: string;
-    classId?: string;
-  } | null;
+  await request.json().catch(() => null);
 
+  // Khóa kỳ, tiêu chí chính thức và phạm vi ở server để chống thao túng từ client
   const period: LeaderboardPeriod = "month";
-  const sortBy = parseSortBy(body?.sortBy || "avg");
-  // Khóa chốt Bằng khen tháng ở phạm vi Toàn trường (tránh ghi đè chéo khi lọc lớp)
+  const sortBy: LeaderboardSortBy = "avg";
   const classId = undefined;
 
   const data = await getLeaderboardData({ period, sortBy, classId });
+  const existingMonthCount = await prisma.monthlyAward.count({
+    where: { monthKey: data.monthKey },
+  });
+  if (existingMonthCount > 0) {
+    return NextResponse.json(
+      {
+        error: `Bảng Phong Thần tháng ${data.monthKey} đã được chốt chính thức trước đó và không thể ghi đè.`,
+      },
+      { status: 409 }
+    );
+  }
+
   const top3 = data.ranked
     .slice(0, 3)
     .filter(
@@ -77,41 +85,52 @@ export async function POST(request: Request) {
     );
   }
 
-  const awards = await prisma.$transaction(async (tx) => {
-    const out = [];
-    for (let i = 0; i < top3.length; i++) {
-      const item = top3[i];
-      const rank = i + 1;
-      const bonus =
-        rank === 1
-          ? data.settings.top1BonusPoints
-          : rank === 2
-          ? data.settings.top2BonusPoints
-          : data.settings.top3BonusPoints;
-
-      const row = await tx.monthlyAward.upsert({
-        where: {
-          monthKey_rank: { monthKey: data.monthKey, rank },
-        },
-        update: {
-          userId: item.userId,
-          diligencePoints: item.diligencePoints,
-          bonusPoints: bonus,
-          awardedById: guard.user.id,
-        },
-        create: {
-          monthKey: data.monthKey,
-          rank,
-          userId: item.userId,
-          diligencePoints: item.diligencePoints,
-          bonusPoints: bonus,
-          awardedById: guard.user.id,
-        },
+  let awards;
+  try {
+    awards = await prisma.$transaction(async (tx) => {
+      const lockedCheck = await tx.monthlyAward.count({
+        where: { monthKey: data.monthKey },
       });
-      out.push(row);
+      if (lockedCheck > 0) {
+        throw new Error("ALREADY_FINALIZED");
+      }
+
+      const out = [];
+      for (let i = 0; i < top3.length; i++) {
+        const item = top3[i];
+        const rank = i + 1;
+        const bonus =
+          rank === 1
+            ? data.settings.top1BonusPoints
+            : rank === 2
+            ? data.settings.top2BonusPoints
+            : data.settings.top3BonusPoints;
+
+        const row = await tx.monthlyAward.create({
+          data: {
+            monthKey: data.monthKey,
+            rank,
+            userId: item.userId,
+            diligencePoints: item.diligencePoints,
+            bonusPoints: bonus,
+            awardedById: guard.user.id,
+          },
+        });
+        out.push(row);
+      }
+      return out;
+    });
+  } catch (err) {
+    if (err instanceof Error && err.message === "ALREADY_FINALIZED") {
+      return NextResponse.json(
+        {
+          error: `Bảng Phong Thần tháng ${data.monthKey} đã được chốt chính thức trước đó và không thể ghi đè.`,
+        },
+        { status: 409 }
+      );
     }
-    return out;
-  });
+    throw err;
+  }
 
   await recordAccessLog({
     userId: guard.user.id,
@@ -124,8 +143,6 @@ export async function POST(request: Request) {
   const refreshed = await getLeaderboardData({ period, sortBy, classId });
   return NextResponse.json({
     awards: refreshed.awards,
-    message: `Đã chốt Top ${awards.length} Bảng Phong Thần Toàn trường (${
-      sortBy === "diligence" ? "theo Điểm Chăm" : "theo Điểm TB"
-    }) và cấp Bằng khen online tháng ${data.monthKey}!`,
+    message: `Đã chốt Top ${awards.length} Bảng Phong Thần Toàn trường (theo Điểm TB kiểm tra) và cấp Bằng khen online tháng ${data.monthKey}!`,
   });
 }

@@ -289,8 +289,8 @@ export default async function StudentHomePage({
             <div className="flex items-center gap-2">
               <KeyRound className="h-4 w-4 text-amber-700 shrink-0" />
               <span>
-                Bạn đang dùng mật khẩu mặc định (họ tên viết liền không dấu).
-                Hãy đổi mật khẩu cá nhân để bảo mật tài khoản.
+                Bạn đang dùng mật khẩu tạm / cấp lần đầu. Hãy đổi mật khẩu cá nhân
+                (tối thiểu 8 ký tự gồm chữ &amp; số) để bảo mật tài khoản.
               </span>
             </div>
             <Link

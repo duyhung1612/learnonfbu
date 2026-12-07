@@ -5,10 +5,12 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import {
-  generateDefaultPassword,
+  generateRandomTempPassword,
   hashPassword,
+  isStrongPassword,
   normalizeUsername,
   normalizeVietnameseFullName,
+  STRONG_PASSWORD_MESSAGE,
 } from "@/lib/auth/password";
 import { checkClassJoinError } from "@/lib/class-service";
 import { extractClientIp, recordAccessLog } from "@/lib/access-log";
@@ -99,14 +101,20 @@ export async function POST(request: Request) {
       );
     }
 
+    const customPw = parsed.data.customPassword?.trim() || "";
+    if (customPw && !isStrongPassword(customPw)) {
+      return NextResponse.json(
+        { error: STRONG_PASSWORD_MESSAGE },
+        { status: 400 }
+      );
+    }
+
     const normalizedFullName = normalizeVietnameseFullName(parsed.data.fullName);
-    const initialPassword =
-      parsed.data.customPassword && parsed.data.customPassword.trim().length >= 4
-        ? parsed.data.customPassword.trim()
-        : generateDefaultPassword(normalizedFullName);
+    const initialPassword = customPw || generateRandomTempPassword(10);
 
     const passwordHash = await hashPassword(initialPassword);
-    const isDefaultPassword = !parsed.data.customPassword?.trim();
+    const isDefaultPassword = !customPw;
+    const mustChangePassword = !customPw;
 
     const classCodes = Array.from(
       new Set(
@@ -125,6 +133,7 @@ export async function POST(request: Request) {
           role: parsed.data.role,
           status: "ACTIVE",
           isDefaultPassword,
+          mustChangePassword,
         },
         select: {
           id: true,
@@ -142,21 +151,26 @@ export async function POST(request: Request) {
           where: { code },
           update: {},
           create: { code, name: `Lớp ${code}` },
+          select: { id: true },
+        });
+        await tx.$queryRaw`SELECT id FROM "Class" WHERE id = ${cls.id} FOR UPDATE`;
+        const freshCls = await tx.class.findUniqueOrThrow({
+          where: { id: cls.id },
           include: { _count: { select: { enrollments: true } } },
         });
         if (parsed.data.role === Role.STUDENT) {
           const joinErr = checkClassJoinError({
-            code: cls.code,
-            isOpen: cls.isOpen,
-            maxCapacity: cls.maxCapacity,
-            currentCount: cls._count.enrollments,
+            code: freshCls.code,
+            isOpen: freshCls.isOpen,
+            maxCapacity: freshCls.maxCapacity,
+            currentCount: freshCls._count.enrollments,
           });
           if (joinErr) {
             throw new Error(`CLASS_CAPACITY:${joinErr}`);
           }
         }
         await tx.classEnrollment.create({
-          data: { classId: cls.id, studentId: created.id },
+          data: { classId: freshCls.id, studentId: created.id },
         });
       }
 

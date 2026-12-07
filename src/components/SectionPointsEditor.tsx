@@ -47,7 +47,7 @@ export function syncSectionsWithQuestions(
     ];
   }
 
-  return presentTypes.map((type, idx) => {
+  const mapped = presentTypes.map((type, idx) => {
     const existing = currentByType.get(type);
     if (existing) {
       return {
@@ -62,6 +62,16 @@ export function syncSectionsWithQuestions(
       points: DEFAULT_SECTION_POINTS[type],
     };
   });
+
+  const prevTypes = currentSections.map((s) => s.type);
+  const structureChanged =
+    prevTypes.length !== presentTypes.length ||
+    presentTypes.some((t, idx) => prevTypes[idx] !== t);
+
+  if (structureChanged && Math.abs(sumSectionPoints(mapped) - 10) > 0.001) {
+    return rebalanceSectionsTo10(mapped);
+  }
+  return mapped;
 }
 
 export function SectionPointsEditor(props: {
@@ -80,9 +90,6 @@ export function SectionPointsEditor(props: {
 
   const totalPoints = sumSectionPoints(props.sections);
   const isTotalValid = Math.abs(totalPoints - 10) <= 0.001;
-  const activeSummary = props.sections
-    .map((s) => `${SECTION_LABELS[s.type].replace("Phần ", "")}: ${s.points}đ`)
-    .join(" · ");
 
   function handlePointChange(type: QuestionKind, raw: string) {
     const num = Number.parseFloat(raw);
@@ -112,10 +119,22 @@ export function SectionPointsEditor(props: {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-xs text-blue-950">
         <div>
-          <div className="font-bold">
-            Phân bổ điểm theo từng phần ({activeSummary || "Chưa có phần nào"})
-          </div>
-          <p className="mt-0.5 text-blue-800">
+          <div className="font-bold">Phân bổ điểm theo từng phần</div>
+          {props.sections.length > 0 ? (
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              {props.sections.map((s) => (
+                <span
+                  key={s.type}
+                  className="rounded-md border border-blue-200 bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-blue-900"
+                >
+                  {SECTION_LABELS[s.type].replace("Phần ", "")}: {s.points}đ
+                </span>
+              ))}
+            </div>
+          ) : (
+            <div className="mt-0.5 text-blue-800">Chưa có phần nào</div>
+          )}
+          <p className="mt-1.5 text-blue-800">
             Mặc định đủ 4 phần là 4/2/2/2. Bạn có thể tự chỉnh điểm từng phần bên dưới sao cho tổng đúng <strong>10 điểm</strong> (điểm thật tính theo tỷ lệ chính xác, không làm tròn mất phần lẻ).
           </p>
         </div>

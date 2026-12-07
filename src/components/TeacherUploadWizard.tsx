@@ -176,9 +176,11 @@ function renderFileKindIcon(
 export function TeacherUploadWizard({
   classes,
   allStudents,
+  existingExamTitles = [],
 }: {
   classes: AudienceClassOption[];
   allStudents: AudienceStudentOption[];
+  existingExamTitles?: string[];
 }) {
   const prefersReduced = useReducedMotion();
   const { showToast } = useToast();
@@ -549,6 +551,13 @@ export function TeacherUploadWizard({
       showToast(msg, "warn", "Thiếu tên bài");
       return;
     }
+    if (selectedClassIds.length === 0 && selectedStudentIds.length === 0) {
+      const msg =
+        "Vui lòng chọn ít nhất 1 lớp học phần hoặc 1 sinh viên được giao bài (*) trước khi sang Bước 6.";
+      setErrorBanner(msg);
+      showToast(msg, "warn", "Chưa chọn lớp / sinh viên");
+      return;
+    }
     setStep4Confirmed(true);
     setSections((cur) => {
       const synced = syncSectionsWithQuestions(questions, cur);
@@ -581,12 +590,11 @@ export function TeacherUploadWizard({
     }
 
     if (
-      status === "PUBLISHED" &&
       selectedClassIds.length === 0 &&
       selectedStudentIds.length === 0
     ) {
       const msg =
-        "Vui lòng chọn ít nhất 1 lớp hoặc 1 học sinh được phép làm bài trước khi xuất bản.";
+        "Vui lòng chọn ít nhất 1 lớp hoặc 1 sinh viên được phép làm bài trước khi lưu hoặc xuất bản.";
       setErrorBanner(msg);
       showToast(msg, "warn", "Thiếu đối tượng làm bài");
       return;
@@ -1361,6 +1369,17 @@ export function TeacherUploadWizard({
                   onChange={(e) => setTitle(e.target.value)}
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
                 />
+                {title.trim() &&
+                  existingExamTitles.some(
+                    (t) => t.trim().toLowerCase() === title.trim().toLowerCase()
+                  ) && (
+                    <p className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-amber-700">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        Tên bài này trùng với một đề bạn đã tạo trước đó. Nên thêm số lần hoặc ngày để dễ phân biệt.
+                      </span>
+                    </p>
+                  )}
               </div>
 
               <div>

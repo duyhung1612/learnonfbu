@@ -88,6 +88,26 @@ export async function POST(
     );
   }
 
+  const wasFinalized = attempt.essayGradingStatus === "TEACHER_FINALIZED";
+  if (wasFinalized && !parsed.data.finalize) {
+    return NextResponse.json(
+      {
+        error:
+          "Bài tự luận đã được chốt điểm chính thức, không thể hạ về trạng thái chấm tạm.",
+      },
+      { status: 409 }
+    );
+  }
+  if (wasFinalized && guard.user.role !== "ADMIN") {
+    return NextResponse.json(
+      {
+        error:
+          "Điểm Tự luận đã được chốt chính thức và khóa sửa. Liên hệ Quản trị viên (ADMIN) nếu cần điều chỉnh kèm nhật ký kiểm toán.",
+      },
+      { status: 409 }
+    );
+  }
+
   const essayQuestions = attempt.exam.questions.filter(
     (q) => q.questionType === "ESSAY"
   );
@@ -196,14 +216,40 @@ export async function POST(
         ? Math.min(breakdown.totalScore, settings.freeStudentMaxScore)
         : breakdown.totalScore;
 
+    const existingHistory = Array.isArray(attempt.essayGradingHistory)
+      ? (attempt.essayGradingHistory as Array<Record<string, unknown>>)
+      : [];
+    const historyEntry = {
+      at: now.toISOString(),
+      byUserId: guard.user.id,
+      byUsername: guard.user.username,
+      byName: guard.user.fullName,
+      role: guard.user.role,
+      action: parsed.data.finalize
+        ? wasFinalized
+          ? "ADMIN_OVERRIDE_FINALIZE"
+          : "FINALIZE"
+        : "SAVE_DRAFT",
+      previousStatus: attempt.essayGradingStatus,
+      nextStatus: targetEssayStatus,
+      previousScore,
+      nextScore: parsed.data.finalize ? effectiveScore : null,
+      provisionalScore: effectiveScore,
+    };
+
     await tx.attempt.update({
       where: { id: attempt.id },
       data: {
-        score: effectiveScore,
-        correctCount: breakdown.correctCount,
-        sectionScores:
-          breakdown.sectionBreakdown as unknown as Prisma.InputJsonValue,
+        score: parsed.data.finalize ? effectiveScore : null,
+        correctCount: parsed.data.finalize ? breakdown.correctCount : null,
+        sectionScores: parsed.data.finalize
+          ? (breakdown.sectionBreakdown as unknown as Prisma.InputJsonValue)
+          : Prisma.JsonNull,
         essayGradingStatus: targetEssayStatus,
+        essayGradingHistory: [
+          ...existingHistory,
+          historyEntry,
+        ] as unknown as Prisma.InputJsonValue,
       },
     });
 

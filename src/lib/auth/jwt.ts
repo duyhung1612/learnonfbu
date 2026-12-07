@@ -19,15 +19,19 @@ function getSecretKey(): Uint8Array {
   return new TextEncoder().encode(devFallbackSecret);
 }
 
+export type SessionRole = "ADMIN" | "TEACHER" | "STUDENT";
+
 export interface SessionPayload {
   userId: string;
   tokenVersion: number;
+  role?: SessionRole;
 }
 
 export async function createSessionToken(payload: SessionPayload): Promise<string> {
   return new SignJWT({
     userId: payload.userId,
     tokenVersion: payload.tokenVersion,
+    ...(payload.role ? { role: payload.role } : {}),
   })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
@@ -44,9 +48,16 @@ export async function verifySessionToken(
       typeof payload.userId === "string" &&
       typeof payload.tokenVersion === "number"
     ) {
+      const role =
+        payload.role === "ADMIN" ||
+        payload.role === "TEACHER" ||
+        payload.role === "STUDENT"
+          ? payload.role
+          : undefined;
       return {
         userId: payload.userId,
         tokenVersion: payload.tokenVersion,
+        ...(role ? { role } : {}),
       };
     }
     return null;

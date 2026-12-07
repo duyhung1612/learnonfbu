@@ -2,7 +2,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
-import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import {
+  hashPassword,
+  STRONG_PASSWORD_MESSAGE,
+  STRONG_PASSWORD_REGEX,
+  verifyPassword,
+} from "@/lib/auth/password";
 import { setSessionCookie } from "@/lib/auth/session";
 import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 
@@ -11,8 +16,9 @@ const changePasswordSchema = z
     currentPassword: z.string().min(1, "Vui lòng nhập mật khẩu hiện tại."),
     newPassword: z
       .string()
-      .min(6, "Mật khẩu mới phải có ít nhất 6 ký tự.")
-      .max(100, "Mật khẩu mới quá dài."),
+      .min(8, STRONG_PASSWORD_MESSAGE)
+      .max(100, "Mật khẩu mới quá dài.")
+      .regex(STRONG_PASSWORD_REGEX, STRONG_PASSWORD_MESSAGE),
     confirmPassword: z.string().min(1, "Vui lòng xác nhận mật khẩu mới."),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {
@@ -82,6 +88,7 @@ export async function POST(request: Request) {
     await setSessionCookie({
       userId: updated.id,
       tokenVersion: updated.tokenVersion,
+      role: dbUser.role,
     });
 
     recordAccessLogAsync({

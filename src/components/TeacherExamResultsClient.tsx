@@ -5,7 +5,7 @@ import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import { Download, Loader2, Printer, Search } from "lucide-react";
 import { formatDuration } from "@/lib/grading";
-import { CountUpNumber, StaggerRow } from "./MotionPrimitives";
+import { StaggerRow } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 
 interface SectionScoreItem {
@@ -176,74 +176,46 @@ export function TeacherExamResultsClient(props: {
           <div className="text-xs font-semibold text-slate-500 uppercase">
             Đã làm / Tổng HS
           </div>
-          <div className="mt-1.5 text-2xl font-bold text-slate-900">
-            <CountUpNumber
-              value={props.summary.completedStudentsCount}
-              durationMs={400}
-            />{" "}
-            / {props.summary.assignedCount}
+          <div className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">
+            {props.summary.completedStudentsCount} / {props.summary.assignedCount}
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="text-xs font-semibold text-slate-500 uppercase">
             Chưa làm
           </div>
-          <div className="mt-1.5 text-2xl font-bold text-amber-700">
-            <CountUpNumber
-              value={props.summary.notStartedCount}
-              durationMs={400}
-            />
+          <div className="mt-1.5 text-2xl font-bold text-amber-700 tabular-nums">
+            {props.summary.notStartedCount}
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="text-xs font-semibold text-slate-500 uppercase">
             Điểm trung bình
           </div>
-          <div className="mt-1.5 text-2xl font-bold text-blue-700">
-            {props.summary.averageScore !== null ? (
-              <CountUpNumber
-                value={props.summary.averageScore}
-                decimals={2}
-                durationMs={400}
-                suffix="/10"
-              />
-            ) : (
-              "—"
-            )}
+          <div className="mt-1.5 text-2xl font-bold text-blue-700 tabular-nums">
+            {props.summary.averageScore !== null
+              ? `${Number(props.summary.averageScore.toFixed(2))}/10`
+              : "—"}
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="text-xs font-semibold text-slate-500 uppercase">
             Điểm cao nhất
           </div>
-          <div className="mt-1.5 text-2xl font-bold text-emerald-700">
-            {props.summary.highestScore !== null ? (
-              <CountUpNumber
-                value={props.summary.highestScore}
-                decimals={2}
-                durationMs={400}
-                suffix="/10"
-              />
-            ) : (
-              "—"
-            )}
+          <div className="mt-1.5 text-2xl font-bold text-emerald-700 tabular-nums">
+            {props.summary.highestScore !== null
+              ? `${Number(props.summary.highestScore.toFixed(2))}/10`
+              : "—"}
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="text-xs font-semibold text-slate-500 uppercase">
             Điểm thấp nhất
           </div>
-          <div className="mt-1.5 text-2xl font-bold text-red-700">
-            {props.summary.lowestScore !== null ? (
-              <CountUpNumber
-                value={props.summary.lowestScore}
-                decimals={2}
-                durationMs={400}
-                suffix="/10"
-              />
-            ) : (
-              "—"
-            )}
+          <div className="mt-1.5 text-2xl font-bold text-red-700 tabular-nums">
+            {props.summary.lowestScore !== null
+              ? `${Number(props.summary.lowestScore.toFixed(2))}/10`
+              : "—"}
           </div>
         </div>
       </div>

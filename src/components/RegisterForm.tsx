@@ -84,6 +84,12 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
       }
     }
 
+    if (!/^(?=.*[A-Za-z])(?=.*\d).{8,100}$/.test(password)) {
+      setError("Mật khẩu phải có ít nhất 8 ký tự, bao gồm cả chữ cái và chữ số.");
+      setShakeTick((k) => k + 1);
+      return;
+    }
+
     if (password !== confirmPassword) {
       setError("Mật khẩu xác nhận không khớp.");
       setShakeTick((k) => k + 1);
@@ -308,17 +314,17 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   htmlFor="reg-password"
                   className="block text-sm font-semibold text-slate-800 mb-1.5"
                 >
-                  Tự đặt mật khẩu (tối thiểu 6 ký tự) *
+                  Tự đặt mật khẩu (tối thiểu 8 ký tự gồm chữ &amp; số) *
                 </label>
                 <div className="relative">
                   <input
                     id="reg-password"
                     type={showPassword ? "text" : "password"}
                     required
-                    minLength={6}
+                    minLength={8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Nhập mật khẩu bạn muốn đặt"
+                    placeholder="Ví dụ: English2026"
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 pr-11 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                   />
                   <button
@@ -358,7 +364,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   id="reg-confirm"
                   type={showPassword ? "text" : "password"}
                   required
-                  minLength={6}
+                  minLength={8}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Nhập lại mật khẩu"

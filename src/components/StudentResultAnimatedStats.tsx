@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { CountUpNumber, UX_EASE } from "./MotionPrimitives";
+import { UX_EASE } from "./MotionPrimitives";
 
 export function StudentResultStatsGrid(props: {
   score: number;
@@ -21,8 +21,8 @@ export function StudentResultStatsGrid(props: {
         <div className="text-xs font-semibold text-blue-800 uppercase">
           Tổng điểm
         </div>
-        <div className="mt-1 text-3xl font-bold text-blue-700">
-          <CountUpNumber value={props.score} decimals={2} durationMs={650} /> / 10
+        <div className="mt-1 text-3xl font-bold text-blue-700 tabular-nums">
+          {Number(props.score.toFixed(2))} / 10
         </div>
       </div>
 
@@ -30,9 +30,8 @@ export function StudentResultStatsGrid(props: {
         <div className="text-xs font-semibold text-slate-500 uppercase">
           Số câu đúng
         </div>
-        <div className="mt-1 text-2xl font-bold text-slate-900">
-          <CountUpNumber value={props.correctCount} durationMs={600} /> /{" "}
-          {props.totalQuestions}
+        <div className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">
+          {props.correctCount} / {props.totalQuestions}
         </div>
       </div>
 
@@ -41,8 +40,8 @@ export function StudentResultStatsGrid(props: {
           <div className="text-xs font-semibold text-slate-500 uppercase">
             Tỉ lệ đúng
           </div>
-          <div className="mt-1 text-2xl font-bold text-slate-900">
-            <CountUpNumber value={props.percent} durationMs={650} suffix="%" />
+          <div className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">
+            {props.percent}%
           </div>
         </div>
         <svg

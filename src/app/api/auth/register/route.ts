@@ -7,6 +7,8 @@ import {
   hashPassword,
   normalizeUsername,
   normalizeVietnameseFullName,
+  STRONG_PASSWORD_MESSAGE,
+  STRONG_PASSWORD_REGEX,
 } from "@/lib/auth/password";
 import {
   checkClassJoinError,
@@ -36,8 +38,9 @@ const registerSchema = z
       .optional(),
     password: z
       .string()
-      .min(6, "Mật khẩu phải có ít nhất 6 ký tự.")
-      .max(100, "Mật khẩu quá dài."),
+      .min(8, STRONG_PASSWORD_MESSAGE)
+      .max(100, "Mật khẩu quá dài.")
+      .regex(STRONG_PASSWORD_REGEX, STRONG_PASSWORD_MESSAGE),
     confirmPassword: z.string().min(1, "Vui lòng nhập lại mật khẩu xác nhận."),
   })
   .refine((data) => data.password === data.confirmPassword, {
@@ -133,6 +136,7 @@ export async function POST(request: Request) {
 
     const created = await prisma.$transaction(async (tx) => {
       if (cls) {
+        await tx.$queryRaw`SELECT id FROM "Class" WHERE id = ${cls.id} FOR UPDATE`;
         const freshCls = await tx.class.findUnique({
           where: { id: cls.id },
           select: {

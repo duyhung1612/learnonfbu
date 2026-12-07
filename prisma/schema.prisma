@@ -145,6 +145,8 @@ model User {
   approvedMedia      MediaResource[]      @relation("MediaApprover")
   mediaPracticeLogs  MediaPracticeLog[]
   avatarPurchases    UserAvatarPurchase[]
+  studentDepartures  ClassDepartureLog[]  @relation("StudentDepartures")
+  removedDepartures  ClassDepartureLog[]  @relation("ActorDepartures")
 }
 
 model Class {
@@ -157,9 +159,10 @@ model Class {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  teacher         User?             @relation("ClassTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
+  teacher         User?               @relation("ClassTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
   enrollments     ClassEnrollment[]
   examAssignments ExamClass[]
+  departureLogs   ClassDepartureLog[]
 }
 
 model ClassEnrollment {
@@ -175,6 +178,24 @@ model ClassEnrollment {
   @@unique([classId, studentId])
   @@unique([classId, studentOrder])
   @@index([studentId])
+}
+
+model ClassDepartureLog {
+  id            String   @id @default(cuid())
+  classId       String
+  studentId     String
+  studentOrder  Int?
+  attemptsCount Int      @default(0)
+  reason        String?
+  removedById   String?
+  leftAt        DateTime @default(now())
+
+  class     Class @relation(fields: [classId], references: [id], onDelete: Cascade)
+  student   User  @relation("StudentDepartures", fields: [studentId], references: [id], onDelete: Cascade)
+  removedBy User? @relation("ActorDepartures", fields: [removedById], references: [id], onDelete: SetNull)
+
+  @@index([classId, leftAt])
+  @@index([studentId, leftAt])
 }
 
 model Exam {
@@ -332,8 +353,9 @@ model Attempt {
   submittedAt        DateTime?
   durationSeconds    Int?
   score              Float?
-  sectionScores      Json?
-  essayGradingStatus EssayGradingStatus?
+  sectionScores       Json?
+  essayGradingStatus  EssayGradingStatus?
+  essayGradingHistory Json?
   correctCount       Int?
   totalQuestions     Int
   status             AttemptStatus       @default(IN_PROGRESS)
@@ -421,6 +443,7 @@ model DiligenceLog {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([userId, source, refId])
   @@index([userId, dateKey])
   @@index([userId, monthKey, source])
   @@index([dateKey])
@@ -539,9 +562,11 @@ model MediaPracticeLog {
   userId         String
   mediaId        String
   completedSteps Json?
-  ownSentence    String?
-  quizPassed     Boolean  @default(false)
-  updatedAt      DateTime @updatedAt
+  ownSentence       String?
+  quizPassed        Boolean   @default(false)
+  quizAttempts      Int       @default(0)
+  lastQuizAttemptAt DateTime?
+  updatedAt         DateTime  @updatedAt
 
   user  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   media MediaResource @relation(fields: [mediaId], references: [id], onDelete: Cascade)

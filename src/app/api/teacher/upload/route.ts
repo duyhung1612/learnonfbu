@@ -8,6 +8,7 @@ import {
   parseUploadedExamFile,
 } from "@/lib/parsers";
 import { saveUploadedSourceFile } from "@/lib/storage";
+import { sweepExpiredDraftFiles } from "@/lib/storage/cleanup";
 
 export async function POST(request: Request) {
   const guard = await guardApi(["TEACHER", "ADMIN"]);
@@ -84,6 +85,7 @@ export async function POST(request: Request) {
       buffer,
       contentType: file.type || "application/octet-stream",
     });
+    void sweepExpiredDraftFiles().catch(() => {});
 
     // Giữ nguyên dấu gạch ngang (-) trong tên file (P1-6 / R11.2)
     const baseTitle = file.name.replace(/\.[^.]+$/, "").replace(/_+/g, " ").trim();

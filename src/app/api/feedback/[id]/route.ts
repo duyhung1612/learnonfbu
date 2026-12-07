@@ -3,6 +3,7 @@ import { FeedbackStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
+import { canTeacherManageExam } from "@/lib/exam-access";
 import {
   awardDiligencePoints,
   BUG_REPORT_BONUS_POINTS,
@@ -41,6 +42,43 @@ export async function PATCH(
       { error: "Không tìm thấy góp ý/báo lỗi." },
       { status: 404 }
     );
+  }
+
+  if (guard.user.role === "TEACHER") {
+    if (existing.examId) {
+      const access = await canTeacherManageExam({
+        userId: guard.user.id,
+        role: guard.user.role,
+        examId: existing.examId,
+      });
+      if (!access.allowed) {
+        return NextResponse.json(
+          {
+            error:
+              "Bạn không có quyền xử lý báo lỗi của bài kiểm tra không thuộc phạm vi phụ trách.",
+          },
+          { status: 403 }
+        );
+      }
+    } else {
+      const teachesAuthor = await prisma.classEnrollment.count({
+        where: {
+          studentId: existing.userId,
+          class: {
+            OR: [{ teacherId: guard.user.id }, { teacherId: null }],
+          },
+        },
+      });
+      if (teachesAuthor === 0) {
+        return NextResponse.json(
+          {
+            error:
+              "Bạn chỉ được xử lý góp ý từ sinh viên thuộc lớp học phần bạn phụ trách.",
+          },
+          { status: 403 }
+        );
+      }
+    }
   }
 
   const d = parsed.data;

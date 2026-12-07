@@ -8,13 +8,19 @@ import {
   generateRandomTempPassword,
   hashPassword,
   normalizeVietnameseFullName,
+  STRONG_PASSWORD_MESSAGE,
+  STRONG_PASSWORD_REGEX,
 } from "@/lib/auth/password";
 import { extractClientIp, recordAccessLog } from "@/lib/access-log";
 
 const patchUserSchema = z.object({
   status: z.nativeEnum(UserStatus).optional(),
   resetToDefaultPassword: z.boolean().optional(),
-  customPassword: z.string().min(6, "Mật khẩu đặt tay phải tối thiểu 6 ký tự.").optional(),
+  customPassword: z
+    .string()
+    .min(8, STRONG_PASSWORD_MESSAGE)
+    .regex(STRONG_PASSWORD_REGEX, STRONG_PASSWORD_MESSAGE)
+    .optional(),
   fullName: z.string().trim().min(2).optional(),
   role: z.nativeEnum(Role).optional(),
   isPremium: z.boolean().optional(),
@@ -138,6 +144,10 @@ export async function PATCH(
         const toRemove = existingEnrs
           .map((e) => e.classId)
           .filter((cid) => !nextSet.has(cid));
+        const removedFallbackOrder =
+          existingEnrs.find(
+            (e) => !nextSet.has(e.classId) && e.studentOrder !== null
+          )?.studentOrder ?? null;
         if (toRemove.length > 0) {
           await tx.classEnrollment.deleteMany({
             where: { studentId: id, classId: { in: toRemove } },
@@ -146,6 +156,7 @@ export async function PATCH(
 
         const toAdd = parsed.data.classIds.filter((cid) => !existingSet.has(cid));
         for (const classId of toAdd) {
+          await tx.$queryRaw`SELECT id FROM "Class" WHERE id = ${classId} FOR UPDATE`;
           const cls = await tx.class.findUnique({
             where: { id: classId },
             select: {
@@ -164,7 +175,8 @@ export async function PATCH(
               .map((e) => e.studentOrder)
               .filter((o): o is number => o !== null)
           );
-          const preferred = oldOrderByClass.get(classId) ?? null;
+          const preferred =
+            oldOrderByClass.get(classId) ?? removedFallbackOrder ?? null;
           let nextOrder: number | null = null;
           if (preferred && preferred >= 1 && preferred <= cls.maxCapacity && !usedOrders.has(preferred)) {
             nextOrder = preferred;
