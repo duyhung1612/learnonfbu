@@ -4,8 +4,8 @@ import crypto from "crypto";
 const BCRYPT_ROUNDS = 10;
 
 /**
- * Chuẩn hóa họ tên tiếng Việt: bỏ khoảng trắng thừa và viết hoa chữ cái đầu mỗi từ (Title Case).
- * Ví dụ: "  lê   gia  huy " -> "Lê Gia Huy"
+ * Chuẩn hóa họ tên tiếng Việt: bỏ khoảng trắng thừa, viết hoa chữ cái đầu mỗi từ,
+ * đồng thời giữ nguyên các từ viết hoa toàn bộ chủ đích (ví dụ "QA", "FBU").
  */
 export function normalizeVietnameseFullName(fullName: string): string {
   return fullName
@@ -14,10 +14,41 @@ export function normalizeVietnameseFullName(fullName: string): string {
     .split(" ")
     .filter(Boolean)
     .map((word) => {
+      if (
+        word.length >= 2 &&
+        word === word.toLocaleUpperCase("vi-VN") &&
+        /[A-ZĐÀ-Ỹ]/i.test(word)
+      ) {
+        return word;
+      }
       const lower = word.toLocaleLowerCase("vi-VN");
       return lower.charAt(0).toLocaleUpperCase("vi-VN") + lower.slice(1);
     })
     .join(" ");
+}
+
+/**
+ * Lấy 2 chữ cái viết tắt từ họ và tên (chữ đầu từ đầu tiên + chữ đầu từ cuối cùng).
+ * Ví dụ: "Test QA" -> "TQ", "Nguyễn Duy Hưng" -> "NH".
+ */
+export function getInitials(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "U";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+/**
+ * Sinh mật khẩu tạm ngẫu nhiên an toàn (tránh ký tự dễ nhầm 0/O/1/I/l) mỗi khi admin reset.
+ */
+export function generateRandomTempPassword(length = 8): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+  const bytes = crypto.randomBytes(length);
+  let out = "";
+  for (let i = 0; i < length; i++) {
+    out += alphabet[bytes[i] % alphabet.length];
+  }
+  return `Fbu@${out.slice(0, Math.max(4, length - 4))}`;
 }
 
 /**

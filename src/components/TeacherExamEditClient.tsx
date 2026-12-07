@@ -36,6 +36,8 @@ interface EditExamProps {
     openAt: string;
     closeAt: string;
     status: "DRAFT" | "PUBLISHED" | "CLOSED";
+    isMiniTest: boolean;
+    updatedAt: string;
     allowedClassIds: string[];
     allowedStudentIds: string[];
     attemptCount: number;
@@ -81,6 +83,9 @@ export function TeacherExamEditClient({
   const [openAt, setOpenAt] = useState(() => isoToLocalInput(exam.openAt));
   const [closeAt, setCloseAt] = useState(() => isoToLocalInput(exam.closeAt));
   const [status, setStatus] = useState(exam.status);
+  const [isMiniTest, setIsMiniTest] = useState(Boolean(exam.isMiniTest));
+  const [expectedUpdatedAt, setExpectedUpdatedAt] = useState(exam.updatedAt);
+  const [conflictDetected, setConflictDetected] = useState(false);
   const [allowedClassIds, setAllowedClassIds] = useState<string[]>(
     exam.allowedClassIds
   );
@@ -96,11 +101,15 @@ export function TeacherExamEditClient({
 
   const canEditQuestions = canEdit && exam.attemptCount === 0;
   const errorQuestions = questions.filter((q) => q.errors.length > 0);
+  const missingAudioQuestions = questions.filter(
+    (q) => q.questionType === "LISTENING" && !q.audioFileKey
+  );
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!canEdit) return;
     setMsg(null);
+    setConflictDetected(false);
 
     if (canEditQuestions && errorQuestions.length > 0) {
       setMsg({
@@ -110,12 +119,26 @@ export function TeacherExamEditClient({
       return;
     }
 
+    if (canEditQuestions && missingAudioQuestions.length > 0) {
+      const labels = missingAudioQuestions
+        .map((q) => `Câu ${q.index}`)
+        .join(", ");
+      setMsg({
+        type: "err",
+        text: `Còn ${missingAudioQuestions.length} câu Nghe chưa có file âm thanh (${labels}). Vui lòng tải file nghe lên trước khi lưu.`,
+      });
+      return;
+    }
+
     if (canEditQuestions) {
       const totalPts = sumSectionPoints(sections);
       if (Math.abs(totalPts - 10) > 0.01) {
         setMsg({
           type: "err",
-          text: `Tổng điểm các phần phải bằng đúng 10 điểm (hiện tại: ${totalPts}đ).`,
+          text:
+            totalPts > 10.01
+              ? `Vượt quá 10 điểm (hiện tại: ${totalPts}đ). Vui lòng giảm bớt điểm các phần về đúng 10 điểm.`
+              : `Chưa đủ 10 điểm (hiện tại: ${totalPts}đ). Tổng điểm các phần phải bằng đúng 10 điểm.`,
         });
         return;
       }
@@ -130,6 +153,7 @@ export function TeacherExamEditClient({
         description,
         durationMinutes,
         maxAttempts,
+        isMiniTest,
         displayMode,
         revealMode,
         shuffleQuestions,
@@ -141,6 +165,7 @@ export function TeacherExamEditClient({
         status,
         allowedClassIds,
         allowedStudentIds,
+        expectedUpdatedAt,
       };
 
       if (canEditQuestions) {
@@ -177,11 +202,17 @@ export function TeacherExamEditClient({
       });
       const data = await res.json();
       if (!res.ok) {
+        if (res.status === 409) {
+          setConflictDetected(true);
+        }
         setMsg({
           type: "err",
           text: data.error || "Không thể cập nhật bài kiểm tra.",
         });
         return;
+      }
+      if (data.exam?.updatedAt) {
+        setExpectedUpdatedAt(data.exam.updatedAt);
       }
       setMsg({ type: "ok", text: "Đã lưu thay đổi bài kiểm tra!" });
       router.refresh();
@@ -209,6 +240,15 @@ export function TeacherExamEditClient({
               <AlertCircle className="h-4 w-4 text-red-600" />
             )}
             <span>{msg.text}</span>
+            {conflictDetected && (
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="ml-auto rounded-lg bg-red-700 px-3 py-1 text-xs font-semibold text-white hover:bg-red-800"
+              >
+                Tải lại trang
+              </button>
+            )}
           </div>
         )}
 
@@ -402,6 +442,16 @@ export function TeacherExamEditClient({
               className="h-4 w-4 accent-blue-700"
             />
             <span>Tắt Copy/Paste & chuột phải lúc thi</span>
+          </label>
+          <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              disabled={!canEdit}
+              checked={isMiniTest}
+              onChange={(e) => setIsMiniTest(e.target.checked)}
+              className="h-4 w-4 accent-amber-600"
+            />
+            <span>Đánh dấu Mini Test (tích chuỗi nhanh)</span>
           </label>
           <select
             disabled={!canEdit}

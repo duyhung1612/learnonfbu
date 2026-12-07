@@ -24,6 +24,23 @@ export async function POST(request: Request) {
     const username = normalizeUsername(parsed.data.username);
     const ipAddress = extractClientIp(request);
 
+    const recentFailures = await prisma.accessLog.count({
+      where: {
+        action: "LOGIN_FAILED",
+        username,
+        createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) },
+      },
+    });
+    if (recentFailures >= 15) {
+      return NextResponse.json(
+        {
+          error:
+            "Tài khoản tạm bị giới hạn do nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau 10 phút.",
+        },
+        { status: 429 }
+      );
+    }
+
     const user = await prisma.user.findUnique({
       where: { username },
       select: {
@@ -34,6 +51,7 @@ export async function POST(request: Request) {
         role: true,
         status: true,
         isDefaultPassword: true,
+        mustChangePassword: true,
         tokenVersion: true,
       },
     });
@@ -42,14 +60,11 @@ export async function POST(request: Request) {
       recordAccessLogAsync({
         username,
         action: "LOGIN_FAILED",
-        detail: "Tài khoản không tồn tại",
+        detail: "Đăng nhập thất bại",
         ipAddress,
       });
       return NextResponse.json(
-        {
-          error:
-            "Tài khoản không tồn tại trong hệ thống. Vui lòng kiểm tra lại mã sinh viên hoặc đăng ký tài khoản mới.",
-        },
+        { error: "Sai mã đăng nhập hoặc mật khẩu. Vui lòng kiểm tra lại." },
         { status: 401 }
       );
     }
@@ -64,7 +79,7 @@ export async function POST(request: Request) {
         ipAddress,
       });
       return NextResponse.json(
-        { error: "Sai mật khẩu. Vui lòng kiểm tra lại." },
+        { error: "Sai mã đăng nhập hoặc mật khẩu. Vui lòng kiểm tra lại." },
         { status: 401 }
       );
     }
@@ -123,8 +138,11 @@ export async function POST(request: Request) {
         username: user.username,
         role: user.role,
         isDefaultPassword: user.isDefaultPassword,
+        mustChangePassword: user.mustChangePassword,
       },
-      redirectTo: getHomePathForRole(user.role),
+      redirectTo: user.mustChangePassword
+        ? "/account/password?force=1"
+        : getHomePathForRole(user.role),
     });
   } catch (err) {
     console.error("Login error:", err);

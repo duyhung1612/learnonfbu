@@ -25,7 +25,7 @@ export default async function MediaLibraryPage() {
       },
       practices: {
         where: { userId: user.id },
-        select: { completedSteps: true, ownSentence: true },
+        select: { completedSteps: true, ownSentence: true, quizPassed: true },
       },
     },
   });
@@ -41,6 +41,8 @@ export default async function MediaLibraryPage() {
       externalUrl: r.externalUrl,
       description: r.description,
       lyricsOrNotes: r.lyricsOrNotes,
+      quizQuestion: r.quizQuestion,
+      quizOptions: Array.isArray(r.quizOptions) ? (r.quizOptions as string[]) : [],
       approvalStatus: r.approvalStatus,
       createdById: r.createdById,
       creator: r.creator,
@@ -49,6 +51,7 @@ export default async function MediaLibraryPage() {
           ? (p.completedSteps as number[])
           : [],
       myOwnSentence: p?.ownSentence || "",
+      myQuizPassed: Boolean(p?.quizPassed),
     };
   });
 

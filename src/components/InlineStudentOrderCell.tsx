@@ -77,22 +77,14 @@ export function InlineStudentOrderCell(props: {
       <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
         <span
           title={
-            props.studentOrder !== null
-              ? `Thứ tự danh sách: ${props.displayOrder} · STT đã đăng ký: ${props.studentOrder}`
-              : "Đánh số thứ tự liên tục trong lớp"
+            props.studentOrder !== null && props.studentOrder !== props.displayOrder
+              ? `STT hiển thị: ${props.displayOrder} (STT lúc đăng ký: #${props.studentOrder})`
+              : `STT trong lớp: ${props.displayOrder}`
           }
           className="font-semibold text-slate-800"
         >
           {props.displayOrder}
         </span>
-        {props.studentOrder !== null && (
-          <span
-            title={`STT tự đăng ký: #${props.studentOrder}`}
-            className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700"
-          >
-            ĐK #{props.studentOrder}
-          </span>
-        )}
         {props.canEdit && (
           <button
             type="button"

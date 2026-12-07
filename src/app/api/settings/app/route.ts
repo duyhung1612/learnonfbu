@@ -11,6 +11,7 @@ const updateSettingsSchema = z.object({
   top3BonusPoints: z.number().min(0).max(20).optional(),
   teacherNote: z.string().trim().max(2000).optional(),
   premiumEnabled: z.boolean().optional(),
+  christmasThemeEnabled: z.boolean().optional(),
   freeStudentMaxScore: z.number().min(1).max(10).optional(),
   freeTeacherMaxUploadsPerDay: z.number().int().min(1).max(100).optional(),
 });
@@ -45,6 +46,9 @@ export async function PATCH(request: Request) {
       ...(d.top3BonusPoints !== undefined ? { top3BonusPoints: d.top3BonusPoints } : {}),
       ...(d.teacherNote !== undefined ? { teacherNote: d.teacherNote } : {}),
       ...(d.premiumEnabled !== undefined ? { premiumEnabled: d.premiumEnabled } : {}),
+      ...(d.christmasThemeEnabled !== undefined
+        ? { christmasThemeEnabled: d.christmasThemeEnabled }
+        : {}),
       ...(d.freeStudentMaxScore !== undefined
         ? { freeStudentMaxScore: d.freeStudentMaxScore }
         : {}),
@@ -59,6 +63,8 @@ export async function PATCH(request: Request) {
       top3BonusPoints: d.top3BonusPoints ?? cur.top3BonusPoints,
       teacherNote: d.teacherNote ?? cur.teacherNote,
       premiumEnabled: d.premiumEnabled ?? cur.premiumEnabled,
+      christmasThemeEnabled:
+        d.christmasThemeEnabled ?? cur.christmasThemeEnabled,
       freeStudentMaxScore: d.freeStudentMaxScore ?? cur.freeStudentMaxScore,
       freeTeacherMaxUploadsPerDay:
         d.freeTeacherMaxUploadsPerDay ?? cur.freeTeacherMaxUploadsPerDay,

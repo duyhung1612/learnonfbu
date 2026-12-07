@@ -5,6 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import {
+  generateRandomTempPassword,
   hashPassword,
   normalizeVietnameseFullName,
 } from "@/lib/auth/password";
@@ -13,7 +14,7 @@ import { extractClientIp, recordAccessLog } from "@/lib/access-log";
 const patchUserSchema = z.object({
   status: z.nativeEnum(UserStatus).optional(),
   resetToDefaultPassword: z.boolean().optional(),
-  customPassword: z.string().min(4).optional(),
+  customPassword: z.string().min(6, "Mật khẩu đặt tay phải tối thiểu 6 ký tự.").optional(),
   fullName: z.string().trim().min(2).optional(),
   role: z.nativeEnum(Role).optional(),
   isPremium: z.boolean().optional(),
@@ -32,7 +33,7 @@ export async function PATCH(
   const parsed = patchUserSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Dữ liệu cập nhật tài khoản không hợp lệ." },
+      { error: parsed.error.issues[0]?.message || "Dữ liệu cập nhật tài khoản không hợp lệ." },
       { status: 400 }
     );
   }
@@ -52,9 +53,21 @@ export async function PATCH(
     );
   }
 
+  if (
+    target.id === guard.user.id &&
+    parsed.data.role &&
+    parsed.data.role !== target.role
+  ) {
+    return NextResponse.json(
+      { error: "Không thể tự thay đổi vai trò của chính tài khoản Quản trị viên đang đăng nhập." },
+      { status: 400 }
+    );
+  }
+
   let newPlainPassword: string | undefined;
   let passwordHashUpdate: string | undefined;
   let isDefaultPasswordUpdate: boolean | undefined;
+  let mustChangePasswordUpdate: boolean | undefined;
   let bumpTokenVersion = false;
 
   const normalizedFullName = parsed.data.fullName
@@ -62,14 +75,16 @@ export async function PATCH(
     : undefined;
 
   if (parsed.data.resetToDefaultPassword) {
-    newPlainPassword = "123456";
+    newPlainPassword = generateRandomTempPassword(8);
     passwordHashUpdate = await hashPassword(newPlainPassword);
     isDefaultPasswordUpdate = true;
+    mustChangePasswordUpdate = true;
     bumpTokenVersion = true;
   } else if (parsed.data.customPassword) {
     newPlainPassword = parsed.data.customPassword.trim();
     passwordHashUpdate = await hashPassword(newPlainPassword);
     isDefaultPasswordUpdate = false;
+    mustChangePasswordUpdate = false;
     bumpTokenVersion = true;
   }
 
@@ -77,74 +92,135 @@ export async function PATCH(
     bumpTokenVersion = true;
   }
 
-  const updated = await prisma.$transaction(async (tx) => {
-    const u = await tx.user.update({
-      where: { id },
-      data: {
-        ...(normalizedFullName ? { fullName: normalizedFullName } : {}),
-        ...(parsed.data.role ? { role: parsed.data.role } : {}),
-        ...(parsed.data.status ? { status: parsed.data.status } : {}),
-        ...(parsed.data.isPremium !== undefined
-          ? { isPremium: parsed.data.isPremium }
-          : {}),
-        ...(passwordHashUpdate ? { passwordHash: passwordHashUpdate } : {}),
-        ...(isDefaultPasswordUpdate !== undefined
-          ? { isDefaultPassword: isDefaultPasswordUpdate }
-          : {}),
-        ...(bumpTokenVersion ? { tokenVersion: { increment: 1 } } : {}),
-      },
-      select: {
-        id: true,
-        fullName: true,
-        username: true,
-        role: true,
-        status: true,
-        isDefaultPassword: true,
-        isPremium: true,
-      },
+  try {
+    const updated = await prisma.$transaction(async (tx) => {
+      const u = await tx.user.update({
+        where: { id },
+        data: {
+          ...(normalizedFullName ? { fullName: normalizedFullName } : {}),
+          ...(parsed.data.role ? { role: parsed.data.role } : {}),
+          ...(parsed.data.status ? { status: parsed.data.status } : {}),
+          ...(parsed.data.isPremium !== undefined
+            ? { isPremium: parsed.data.isPremium }
+            : {}),
+          ...(passwordHashUpdate ? { passwordHash: passwordHashUpdate } : {}),
+          ...(isDefaultPasswordUpdate !== undefined
+            ? { isDefaultPassword: isDefaultPasswordUpdate }
+            : {}),
+          ...(mustChangePasswordUpdate !== undefined
+            ? { mustChangePassword: mustChangePasswordUpdate }
+            : {}),
+          ...(bumpTokenVersion ? { tokenVersion: { increment: 1 } } : {}),
+        },
+        select: {
+          id: true,
+          fullName: true,
+          username: true,
+          role: true,
+          status: true,
+          isDefaultPassword: true,
+          mustChangePassword: true,
+          isPremium: true,
+        },
+      });
+
+      if (parsed.data.classIds) {
+        const existingEnrs = await tx.classEnrollment.findMany({
+          where: { studentId: id },
+          select: { classId: true, studentOrder: true },
+        });
+        const oldOrderByClass = new Map(
+          existingEnrs.map((e) => [e.classId, e.studentOrder])
+        );
+        const existingSet = new Set(existingEnrs.map((e) => e.classId));
+        const nextSet = new Set(parsed.data.classIds);
+
+        const toRemove = existingEnrs
+          .map((e) => e.classId)
+          .filter((cid) => !nextSet.has(cid));
+        if (toRemove.length > 0) {
+          await tx.classEnrollment.deleteMany({
+            where: { studentId: id, classId: { in: toRemove } },
+          });
+        }
+
+        const toAdd = parsed.data.classIds.filter((cid) => !existingSet.has(cid));
+        for (const classId of toAdd) {
+          const cls = await tx.class.findUnique({
+            where: { id: classId },
+            select: {
+              id: true,
+              code: true,
+              maxCapacity: true,
+              enrollments: { select: { studentOrder: true } },
+            },
+          });
+          if (!cls) throw new Error("CLASS_NOT_FOUND");
+          if (cls.enrollments.length >= cls.maxCapacity) {
+            throw new Error(`CLASS_FULL:${cls.code}:${cls.maxCapacity}`);
+          }
+          const usedOrders = new Set(
+            cls.enrollments
+              .map((e) => e.studentOrder)
+              .filter((o): o is number => o !== null)
+          );
+          const preferred = oldOrderByClass.get(classId) ?? null;
+          let nextOrder: number | null = null;
+          if (preferred && preferred >= 1 && preferred <= cls.maxCapacity && !usedOrders.has(preferred)) {
+            nextOrder = preferred;
+          }
+          await tx.classEnrollment.create({
+            data: { classId, studentId: id, studentOrder: nextOrder },
+          });
+        }
+      }
+
+      return u;
     });
 
-    if (parsed.data.classIds) {
-      await tx.classEnrollment.deleteMany({ where: { studentId: id } });
-      if (parsed.data.classIds.length > 0) {
-        await tx.classEnrollment.createMany({
-          data: parsed.data.classIds.map((classId) => ({
-            classId,
-            studentId: id,
-          })),
-          skipDuplicates: true,
-        });
-      }
+    await recordAccessLog({
+      userId: guard.user.id,
+      username: guard.user.username,
+      action:
+        target.status === "PENDING" && updated.status === "ACTIVE"
+          ? "ADMIN_APPROVE_USER"
+          : "ADMIN_UPDATE_USER",
+      detail: `Cập nhật ${updated.username}: ${
+        parsed.data.status ? `status=${parsed.data.status} ` : ""
+      }${newPlainPassword ? "cấp lại mật khẩu tạm" : ""}`.trim(),
+      ipAddress: extractClientIp(request),
+    });
+
+    if (parsed.data.classIds || parsed.data.status) {
+      revalidateTag("classes", { expire: 0 });
     }
 
-    return u;
-  });
-
-  await recordAccessLog({
-    userId: guard.user.id,
-    username: guard.user.username,
-    action:
-      target.status === "PENDING" && updated.status === "ACTIVE"
-        ? "ADMIN_APPROVE_USER"
-        : "ADMIN_UPDATE_USER",
-    detail: `Cập nhật ${updated.username}: ${
-      parsed.data.status ? `status=${parsed.data.status} ` : ""
-    }${newPlainPassword ? "đặt lại mật khẩu" : ""}`.trim(),
-    ipAddress: extractClientIp(request),
-  });
-
-  if (parsed.data.classIds || parsed.data.status) {
-    revalidateTag("classes", { expire: 0 });
+    return NextResponse.json({
+      user: updated,
+      resetPassword: newPlainPassword,
+      message:
+        target.status === "PENDING" && updated.status === "ACTIVE"
+          ? `Đã duyệt tài khoản ${updated.username} thành công.`
+          : "Cập nhật tài khoản thành công.",
+    });
+  } catch (err) {
+    if (err instanceof Error) {
+      if (err.message === "CLASS_NOT_FOUND") {
+        return NextResponse.json(
+          { error: "Một trong các lớp được chọn không tồn tại." },
+          { status: 400 }
+        );
+      }
+      if (err.message.startsWith("CLASS_FULL:")) {
+        const [, code, cap] = err.message.split(":");
+        return NextResponse.json(
+          { error: `Lớp ${code} đã đạt sĩ số tối đa (${cap} học sinh).` },
+          { status: 409 }
+        );
+      }
+    }
+    throw err;
   }
-
-  return NextResponse.json({
-    user: updated,
-    resetPassword: newPlainPassword,
-    message:
-      target.status === "PENDING" && updated.status === "ACTIVE"
-        ? `Đã duyệt tài khoản ${updated.username} thành công.`
-        : "Cập nhật tài khoản thành công.",
-  });
 }
 
 export async function DELETE(
@@ -155,9 +231,23 @@ export async function DELETE(
   if (!guard.ok) return guard.response;
 
   const { id } = await context.params;
+  if (id === guard.user.id) {
+    return NextResponse.json(
+      { error: "Không thể tự xóa tài khoản Quản trị viên đang đăng nhập." },
+      { status: 400 }
+    );
+  }
+
   const target = await prisma.user.findUnique({
     where: { id },
-    select: { id: true, username: true, fullName: true, status: true },
+    select: {
+      id: true,
+      username: true,
+      fullName: true,
+      role: true,
+      status: true,
+      _count: { select: { attempts: true, createdExams: true } },
+    },
   });
 
   if (!target) {
@@ -167,11 +257,10 @@ export async function DELETE(
     );
   }
 
-  if (target.status !== "PENDING") {
+  if (target._count.createdExams > 0) {
     return NextResponse.json(
       {
-        error:
-          "Chỉ có thể xóa yêu cầu đăng ký đang ở trạng thái chờ duyệt. Với tài khoản đã duyệt, vui lòng dùng chức năng Khóa.",
+        error: `Tài khoản ${target.username} đã tạo ${target._count.createdExams} đề kiểm tra nên chưa thể xóa trực tiếp. Hãy xóa hoặc chuyển quyền các đề đó trước.`,
       },
       { status: 400 }
     );
@@ -183,13 +272,23 @@ export async function DELETE(
   await recordAccessLog({
     userId: guard.user.id,
     username: guard.user.username,
-    action: "ADMIN_REJECT_USER",
-    detail: `Từ chối và xóa yêu cầu đăng ký chờ duyệt: ${target.username} (${target.fullName})`,
+    action: target.status === "PENDING" ? "ADMIN_REJECT_USER" : "ADMIN_DELETE_USER",
+    detail:
+      target.status === "PENDING"
+        ? `Từ chối và xóa yêu cầu đăng ký chờ duyệt: ${target.username} (${target.fullName})`
+        : `Xóa tài khoản ${target.username} (${target.fullName}, ${target.role}, ${target._count.attempts} lượt làm bài)`,
     ipAddress: extractClientIp(request),
   });
 
   return NextResponse.json({
     ok: true,
-    message: `Đã từ chối yêu cầu đăng ký của ${target.username}.`,
+    message:
+      target.status === "PENDING"
+        ? `Đã từ chối yêu cầu đăng ký của ${target.username}.`
+        : `Đã xóa vĩnh viễn tài khoản ${target.username} (${target.fullName})${
+            target._count.attempts > 0
+              ? ` cùng ${target._count.attempts} lượt làm bài liên quan`
+              : ""
+          }.`,
   });
 }

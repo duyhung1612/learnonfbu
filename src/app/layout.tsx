@@ -3,6 +3,7 @@ import { Be_Vietnam_Pro, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { MotionProvider } from "@/components/MotionPrimitives";
 import { ToastProvider } from "@/components/ToastProvider";
+import { ChristmasThemeLayer } from "@/components/ChristmasThemeLayer";
 
 const beVietnam = Be_Vietnam_Pro({
   variable: "--font-be-vietnam",
@@ -41,7 +42,10 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col bg-slate-50 text-slate-900">
         <MotionProvider>
-          <ToastProvider>{children}</ToastProvider>
+          <ToastProvider>
+            <ChristmasThemeLayer />
+            {children}
+          </ToastProvider>
         </MotionProvider>
       </body>
     </html>

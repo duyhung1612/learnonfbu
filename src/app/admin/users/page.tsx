@@ -109,6 +109,7 @@ export default async function AdminUsersPage({
         <AdminUsersClient
           initialUsers={serializedUsers}
           classes={classes}
+          currentAdminId={user.id}
           initialRoleFilter={initialRoleFilter}
           initialStatusFilter={initialStatusFilter}
           recentResetRequests={serializedResetRequests}

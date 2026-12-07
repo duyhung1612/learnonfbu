@@ -18,7 +18,7 @@ export default async function TeacherStudentsPage({
   const isAdmin = user.role === "ADMIN";
   const resolvedSearchParams = await searchParams;
 
-  const [classes, submittedAttempts] = await Promise.all([
+  const [classes, unenrolledRaw, submittedAttempts] = await Promise.all([
     prisma.class.findMany({
       orderBy: { code: "asc" },
       include: {
@@ -37,6 +37,19 @@ export default async function TeacherStudentsPage({
             },
           },
         },
+      },
+    }),
+    prisma.user.findMany({
+      where: {
+        role: "STUDENT",
+        enrollments: { none: {} },
+      },
+      orderBy: { username: "asc" },
+      select: {
+        id: true,
+        fullName: true,
+        username: true,
+        status: true,
       },
     }),
     prisma.attempt.findMany({
@@ -133,6 +146,12 @@ export default async function TeacherStudentsPage({
     })),
   }));
 
+  const formattedUnenrolled = unenrolledRaw.map((st) => ({
+    ...st,
+    studentOrder: null,
+    stats: statsMap.get(st.id) || emptyStats,
+  }));
+
   const requestedClassId = resolvedSearchParams.classId;
   const initialSelectedClassIds =
     requestedClassId &&
@@ -155,6 +174,7 @@ export default async function TeacherStudentsPage({
 
         <TeacherStudentsClient
           initialClasses={formattedClasses}
+          initialUnenrolledStudents={formattedUnenrolled}
           initialSelectedClassIds={initialSelectedClassIds}
           currentUserId={user.id}
           isAdmin={user.role === "ADMIN"}

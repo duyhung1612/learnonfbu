@@ -71,9 +71,14 @@ export default async function TeacherAttemptDetailPage({
   if (!full) notFound();
 
   const answerMap = new Map(full.answers.map((a) => [a.questionId, a]));
-  const audioPlayMap = new Map(
-    full.audioPlays.map((p) => [p.audioKey, p.playCount])
-  );
+  const audioPlayMap = new Map<string, number>();
+  for (const p of full.audioPlays) {
+    if (p.questionKey) {
+      audioPlayMap.set(`${p.audioKey}:${p.questionKey}`, p.playCount);
+    } else {
+      audioPlayMap.set(p.audioKey, p.playCount);
+    }
+  }
 
   const breakdown = computeAttemptBreakdown({
     sections: full.exam.sections,
@@ -98,6 +103,8 @@ export default async function TeacherAttemptDetailPage({
           answeredWithTiming.reduce((sum, a) => sum + a.timeSpentSeconds, 0) /
             answeredWithTiming.length
         )
+      : full.durationSeconds && full.totalQuestions > 0
+      ? Math.max(1, Math.round(full.durationSeconds / full.totalQuestions))
       : null;
 
   const essayQuestions = full.exam.questions.filter(
@@ -304,7 +311,9 @@ export default async function TeacherAttemptDetailPage({
             const isFastGuess =
               Boolean(ans?.selectedChoiceId) && spent > 0 && spent <= 5;
             const listenCount = q.audioFileKey
-              ? audioPlayMap.get(q.audioFileKey) ?? 0
+              ? audioPlayMap.get(`${q.audioFileKey}:${q.id}`) ??
+                audioPlayMap.get(q.audioFileKey) ??
+                0
               : null;
 
             if (q.questionType === "MATCHING") {

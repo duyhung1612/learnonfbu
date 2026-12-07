@@ -57,7 +57,26 @@ export async function GET(request: Request) {
     },
   });
 
-  return NextResponse.json({ reports });
+  const safeReports =
+    guard.user.role === "STUDENT"
+      ? reports.map((r) => {
+          if (
+            r.questionSnapshot &&
+            typeof r.questionSnapshot === "object" &&
+            r.status !== "RESOLVED" &&
+            r.status !== "EXPLAINED"
+          ) {
+            const snap = {
+              ...(r.questionSnapshot as Record<string, unknown>),
+            };
+            delete snap.expectedAnswer;
+            return { ...r, questionSnapshot: snap };
+          }
+          return r;
+        })
+      : reports;
+
+  return NextResponse.json({ reports: safeReports });
 }
 
 export async function POST(request: Request) {

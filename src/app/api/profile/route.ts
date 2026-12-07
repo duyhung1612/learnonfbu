@@ -1,0 +1,250 @@
+import { NextResponse } from "next/server";
+import { Gender, Prisma } from "@prisma/client";
+import { z } from "zod";
+import { prisma } from "@/lib/db/prisma";
+import { guardApi } from "@/lib/auth/api-guard";
+import {
+  hashPassword,
+  normalizeUsername,
+  normalizeVietnameseFullName,
+  verifyPassword,
+} from "@/lib/auth/password";
+import { setSessionCookie } from "@/lib/auth/session";
+import {
+  buildStudentProgressSummary,
+  getLeaderboardData,
+} from "@/lib/gamification";
+import { buildAvatarShopState } from "@/app/api/avatar/shop/route";
+import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+
+const updateProfileSchema = z.object({
+  fullName: z.string().trim().min(2, "Họ tên phải có ít nhất 2 ký tự.").max(100),
+  username: z.string().trim().min(2, "Mã tài khoản phải có ít nhất 2 ký tự.").max(50),
+  gender: z.nativeEnum(Gender).optional(),
+  avatarUrl: z.string().max(450000).nullable().optional(),
+  currentPassword: z.string().optional(),
+  newPassword: z.string().optional(),
+});
+
+export async function GET() {
+  const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
+  if (!guard.ok) return guard.response;
+
+  const isStudent = guard.user.role === "STUDENT";
+  const [profileUser, shopState, progress, leaderboard, awards, recentAttempts] =
+    await Promise.all([
+      prisma.user.findUnique({
+        where: { id: guard.user.id },
+        select: {
+          id: true,
+          fullName: true,
+          username: true,
+          role: true,
+          gender: true,
+          avatarUrl: true,
+          currentStreak: true,
+          longestStreak: true,
+          lastStudyDate: true,
+          isPremium: true,
+          enrollments: {
+            select: { class: { select: { id: true, code: true, name: true } } },
+          },
+        },
+      }),
+      buildAvatarShopState(guard.user.id),
+      isStudent
+        ? buildStudentProgressSummary(guard.user.id)
+        : Promise.resolve({
+            todayDiligencePoints: 0,
+            totalDiligencePoints: 0,
+            completedAttemptsCount: 0,
+          }),
+      isStudent
+        ? getLeaderboardData({ period: "month", currentUserId: guard.user.id })
+        : Promise.resolve({ mine: null }),
+      isStudent
+        ? prisma.monthlyAward.findMany({
+            where: { userId: guard.user.id },
+            orderBy: { monthKey: "desc" },
+          })
+        : Promise.resolve([]),
+      isStudent
+        ? prisma.attempt.findMany({
+            where: { studentId: guard.user.id, status: { not: "IN_PROGRESS" } },
+            orderBy: { submittedAt: "desc" },
+            take: 15,
+            include: {
+              exam: { select: { id: true, title: true, language: true } },
+            },
+          })
+        : Promise.resolve([]),
+    ]);
+
+  return NextResponse.json({
+    user: profileUser,
+    shop: shopState,
+    progress,
+    myRank: leaderboard.mine?.rank ?? null,
+    awards,
+    recentAttempts,
+  });
+}
+
+export async function PATCH(request: Request) {
+  const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
+  if (!guard.ok) return guard.response;
+
+  const body = await request.json().catch(() => null);
+  const parsed = updateProfileSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      {
+        error:
+          parsed.error.issues[0]?.message || "Thông tin cá nhân không hợp lệ.",
+      },
+      { status: 400 }
+    );
+  }
+
+  const d = parsed.data;
+  const cleanName = normalizeVietnameseFullName(d.fullName);
+  const nextUsername =
+    guard.user.role === "STUDENT"
+      ? normalizeUsername(d.username)
+      : guard.user.username;
+
+  if (nextUsername.length < 2) {
+    return NextResponse.json(
+      { error: "MSSV sau chuẩn hóa cần ít nhất 2 ký tự." },
+      { status: 400 }
+    );
+  }
+
+  if (nextUsername !== guard.user.username) {
+    const conflict = await prisma.user.findUnique({
+      where: { username: nextUsername },
+      select: { id: true },
+    });
+    if (conflict && conflict.id !== guard.user.id) {
+      return NextResponse.json(
+        { error: `MSSV "${nextUsername}" đã thuộc về tài khoản khác.` },
+        { status: 409 }
+      );
+    }
+  }
+
+  const dbUser = await prisma.user.findUnique({
+    where: { id: guard.user.id },
+  });
+  if (!dbUser) {
+    return NextResponse.json(
+      { error: "Không tìm thấy tài khoản." },
+      { status: 404 }
+    );
+  }
+
+  let nextPasswordHash = dbUser.passwordHash;
+  let nextIsDefaultPw = dbUser.isDefaultPassword;
+  let nextMustChangePw = dbUser.mustChangePassword;
+  let nextTokenVersion = dbUser.tokenVersion;
+
+  if (d.newPassword && d.newPassword.trim().length > 0) {
+    if (!d.currentPassword) {
+      return NextResponse.json(
+        { error: "Vui lòng nhập mật khẩu hiện tại để đổi mật khẩu mới." },
+        { status: 400 }
+      );
+    }
+    if (d.newPassword.trim().length < 6) {
+      return NextResponse.json(
+        { error: "Mật khẩu mới cần ít nhất 6 ký tự." },
+        { status: 400 }
+      );
+    }
+    const okOld = await verifyPassword(d.currentPassword, dbUser.passwordHash);
+    if (!okOld) {
+      return NextResponse.json(
+        { error: "Mật khẩu hiện tại không đúng." },
+        { status: 400 }
+      );
+    }
+    const sameAsCurrent = await verifyPassword(
+      d.newPassword.trim(),
+      dbUser.passwordHash
+    );
+    if (sameAsCurrent) {
+      return NextResponse.json(
+        { error: "Mật khẩu mới phải khác mật khẩu hiện tại." },
+        { status: 400 }
+      );
+    }
+    nextPasswordHash = await hashPassword(d.newPassword.trim());
+    nextIsDefaultPw = false;
+    nextMustChangePw = false;
+    nextTokenVersion += 1;
+  }
+
+  const safeAvatar =
+    d.avatarUrl === null || d.avatarUrl === ""
+      ? null
+      : d.avatarUrl &&
+        (d.avatarUrl.startsWith("data:image/") ||
+          d.avatarUrl.startsWith("/") ||
+          d.avatarUrl.startsWith("https://"))
+      ? d.avatarUrl
+      : dbUser.avatarUrl;
+
+  try {
+    const updated = await prisma.user.update({
+      where: { id: dbUser.id },
+      data: {
+        fullName: cleanName,
+        username: nextUsername,
+        ...(d.gender ? { gender: d.gender } : {}),
+        avatarUrl: safeAvatar,
+        passwordHash: nextPasswordHash,
+        isDefaultPassword: nextIsDefaultPw,
+        mustChangePassword: nextMustChangePw,
+        tokenVersion: nextTokenVersion,
+      },
+      select: {
+        id: true,
+        fullName: true,
+        username: true,
+        role: true,
+        gender: true,
+        avatarUrl: true,
+        tokenVersion: true,
+      },
+    });
+
+    await setSessionCookie({
+      userId: updated.id,
+      tokenVersion: updated.tokenVersion,
+    });
+
+    await recordAccessLog({
+      userId: updated.id,
+      username: updated.username,
+      action: "UPDATE_PROFILE",
+      detail: `Cập nhật hồ sơ cá nhân (${updated.fullName} · ${updated.username})`,
+      ipAddress: extractClientIp(request),
+    });
+
+    return NextResponse.json({
+      user: updated,
+      message: "Đã cập nhật hồ sơ cá nhân thành công!",
+    });
+  } catch (err) {
+    if (
+      err instanceof Prisma.PrismaClientKnownRequestError &&
+      err.code === "P2002"
+    ) {
+      return NextResponse.json(
+        { error: `Mã tài khoản "${nextUsername}" đã tồn tại.` },
+        { status: 409 }
+      );
+    }
+    throw err;
+  }
+}

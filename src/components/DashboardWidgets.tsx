@@ -27,7 +27,7 @@ import {
   UserCheck,
   Users,
 } from "lucide-react";
-import { CountUpNumber, UX_EASE, UX_SPRING } from "./MotionPrimitives";
+import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import {
   type DailySubmissionPoint,
   diffInclusiveDays,
@@ -123,7 +123,7 @@ export function DashboardStatCard(props: {
               {props.title}
             </span>
             <div className="mt-2 text-3xl font-bold text-slate-900">
-              <CountUpNumber value={props.value} durationMs={450} />
+              {props.value}
             </div>
           </div>
           <motion.span

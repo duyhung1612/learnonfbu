@@ -159,6 +159,17 @@ export function StudentExamRunner({
     Record<string, string>
   >({});
   const [savingQuestionId, setSavingQuestionId] = useState<string | null>(null);
+  const [questionSecondsMap, setQuestionSecondsMap] = useState<
+    Record<string, number>
+  >(() =>
+    Object.fromEntries(
+      initialAttempt.questions
+        .filter(
+          (q) => typeof q.timeSpentSeconds === "number" && q.timeSpentSeconds > 0
+        )
+        .map((q) => [q.id, q.timeSpentSeconds as number])
+    )
+  );
 
   const [remainingSeconds, setRemainingSeconds] = useState<number>(() =>
     Math.max(
@@ -462,6 +473,17 @@ export function StudentExamRunner({
         Math.floor((expiresMs - (Date.now() + serverOffsetMs)) / 1000)
       );
       setRemainingSeconds(left);
+      const nextSnap: Record<string, number> = { ...spentSecondsMapRef.current };
+      const curFocus = activeFocusRef.current;
+      if (curFocus && (typeof document === "undefined" || !document.hidden)) {
+        const extra = Math.max(
+          0,
+          Math.floor((Date.now() - curFocus.sinceMs) / 1000)
+        );
+        nextSnap[curFocus.questionId] =
+          (nextSnap[curFocus.questionId] || 0) + extra;
+      }
+      setQuestionSecondsMap(nextSnap);
       if (left <= 0 && !autoSubmittedRef.current) {
         autoSubmittedRef.current = true;
         clearInterval(timer);
@@ -762,7 +784,11 @@ export function StudentExamRunner({
       Boolean(q.feedback);
 
     const answered = isQuestionAnswered(q);
-    const audioPlayCount = q.audioKey ? audioPlayMap[q.audioKey] || 0 : 0;
+    const qElapsedSeconds =
+      questionSecondsMap[q.id] ?? q.timeSpentSeconds ?? 0;
+    const audioPlayCount = q.audioKey
+      ? (audioPlayMap[`${q.audioKey}:${q.id}`] ?? audioPlayMap[q.audioKey] ?? 0)
+      : 0;
 
     return (
       <div
@@ -788,26 +814,36 @@ export function StudentExamRunner({
             )}
           </div>
 
-          {savingQuestionId === q.id ? (
-            <span className="text-xs text-slate-400">Đang lưu...</span>
-          ) : answered ? (
-            <span className="text-xs font-semibold text-blue-700">
-              Đã hoàn thành
+          <div className="flex items-center gap-2">
+            <span
+              title="Thời gian làm câu này"
+              className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600"
+            >
+              <Clock className="h-3 w-3 text-slate-500" />
+              {formatDuration(qElapsedSeconds)}
             </span>
-          ) : (
-            <span className="text-xs text-slate-400">Chưa làm</span>
-          )}
+            {savingQuestionId === q.id ? (
+              <span className="text-xs text-slate-400">Đang lưu...</span>
+            ) : answered ? (
+              <span className="text-xs font-semibold text-blue-700">
+                Đã hoàn thành
+              </span>
+            ) : (
+              <span className="text-xs text-slate-400">Chưa làm</span>
+            )}
+          </div>
         </div>
 
         {q.questionType === "LISTENING" && q.audioKey && q.audioUrl && (
           <AudioListeningPlayer
             attemptId={initialAttempt.id}
+            questionId={q.id}
             audioKey={q.audioKey}
             audioUrl={q.audioUrl}
             audioFileName={q.audioFileName || null}
             playCount={audioPlayCount}
             onPlayCountChange={(key, count) =>
-              setAudioPlayMap((prev) => ({ ...prev, [key]: count }))
+              setAudioPlayMap((prev) => ({ ...prev, [`${key}:${q.id}`]: count }))
             }
           />
         )}

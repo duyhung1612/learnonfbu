@@ -160,6 +160,15 @@ export default async function StudentResultPage({
                   durationFormatted={formatDuration(full.durationSeconds)}
                 />
 
+                {full.score !== null &&
+                  full.score < breakdown.totalScore - 0.01 && (
+                    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                      Điểm chính thức hiển thị (<strong>{full.score}/10</strong>) áp dụng
+                      giới hạn tối đa hiện hành của gói tài khoản; tổng điểm gốc các phần là{" "}
+                      <strong>{breakdown.totalScore}/10</strong>.
+                    </div>
+                  )}
+
                 {(breakdown.sectionBreakdown.length > 1 ||
                   breakdown.sectionBreakdown.some(
                     (s) => s.type !== "MULTIPLE_CHOICE"

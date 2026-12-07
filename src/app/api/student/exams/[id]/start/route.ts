@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canStudentAccessExam } from "@/lib/exam-access";
@@ -134,19 +135,76 @@ export async function POST(
     expiresAt = exam.closeAt;
   }
 
-  const created = await prisma.attempt.create({
-    data: {
-      studentId: guard.user.id,
-      examId: exam.id,
-      attemptNumber: refreshedCount + 1,
-      questionOrder: orderedQuestionIds,
-      choiceOrders,
-      startedAt: now,
-      expiresAt,
-      totalQuestions: questions.length,
-      status: "IN_PROGRESS",
-    },
-  });
+  let created: { id: string; attemptNumber: number };
+  try {
+    created = await prisma.$transaction(async (tx) => {
+      const concurrentInProgress = await tx.attempt.findFirst({
+        where: {
+          studentId: guard.user.id,
+          examId: exam.id,
+          status: "IN_PROGRESS",
+          expiresAt: { gt: now },
+        },
+        select: { id: true, attemptNumber: true },
+      });
+      if (concurrentInProgress) {
+        return concurrentInProgress;
+      }
+
+      const currentCount = await tx.attempt.count({
+        where: { studentId: guard.user.id, examId: exam.id },
+      });
+      if (currentCount >= exam.maxAttempts) {
+        throw new Error("MAX_ATTEMPTS_REACHED");
+      }
+
+      return tx.attempt.create({
+        data: {
+          studentId: guard.user.id,
+          examId: exam.id,
+          attemptNumber: currentCount + 1,
+          questionOrder: orderedQuestionIds,
+          choiceOrders,
+          startedAt: now,
+          expiresAt,
+          totalQuestions: questions.length,
+          status: "IN_PROGRESS",
+        },
+        select: { id: true, attemptNumber: true },
+      });
+    });
+  } catch (err) {
+    if (err instanceof Error && err.message === "MAX_ATTEMPTS_REACHED") {
+      return NextResponse.json(
+        {
+          error: `Bạn đã hết số lần làm bài cho phép (tối đa ${exam.maxAttempts} lần).`,
+        },
+        { status: 400 }
+      );
+    }
+    if (
+      err instanceof Prisma.PrismaClientKnownRequestError &&
+      err.code === "P2002"
+    ) {
+      const concurrent = await prisma.attempt.findFirst({
+        where: {
+          studentId: guard.user.id,
+          examId: exam.id,
+          status: "IN_PROGRESS",
+        },
+        orderBy: { startedAt: "desc" },
+        select: { id: true },
+      });
+      if (concurrent) {
+        return NextResponse.json({ attemptId: concurrent.id, resumed: true });
+      }
+      return NextResponse.json(
+        { error: "Hệ thống vừa ghi nhận một lượt làm bài song song. Vui lòng thử lại." },
+        { status: 409 }
+      );
+    }
+    throw err;
+  }
 
   recordAccessLogAsync({
     userId: guard.user.id,

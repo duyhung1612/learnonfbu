@@ -51,7 +51,9 @@ export const getCurrentUser = cache(async () => {
       username: true,
       role: true,
       status: true,
+      gender: true,
       isDefaultPassword: true,
+      mustChangePassword: true,
       tokenVersion: true,
       avatarUrl: true,
       isPremium: true,
@@ -70,16 +72,24 @@ export const getCurrentUser = cache(async () => {
 
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 
-export async function requireUser(): Promise<CurrentUser> {
+export async function requireUser(options?: {
+  allowForcePasswordChange?: boolean;
+}): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) {
     redirect("/login?reason=auth_required");
   }
+  if (user.mustChangePassword && !options?.allowForcePasswordChange) {
+    redirect("/account/password?force=1");
+  }
   return user;
 }
 
-export async function requireRole(allowedRoles: Role[]): Promise<CurrentUser> {
-  const user = await requireUser();
+export async function requireRole(
+  allowedRoles: Role[],
+  options?: { allowForcePasswordChange?: boolean }
+): Promise<CurrentUser> {
+  const user = await requireUser(options);
   if (!allowedRoles.includes(user.role)) {
     redirect("/forbidden");
   }

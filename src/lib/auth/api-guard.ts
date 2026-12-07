@@ -6,7 +6,10 @@ export type ApiGuardResult =
   | { ok: true; user: CurrentUser }
   | { ok: false; response: NextResponse };
 
-export async function guardApi(allowedRoles?: Role[]): Promise<ApiGuardResult> {
+export async function guardApi(
+  allowedRoles?: Role[],
+  options?: { allowForcePasswordChange?: boolean }
+): Promise<ApiGuardResult> {
   const user = await getCurrentUser();
   if (!user) {
     return {
@@ -17,6 +20,20 @@ export async function guardApi(allowedRoles?: Role[]): Promise<ApiGuardResult> {
             "Bạn chưa đăng nhập hoặc tài khoản đã bị khóa. Vui lòng đăng nhập lại.",
         },
         { status: 401 }
+      ),
+    };
+  }
+
+  if (user.mustChangePassword && !options?.allowForcePasswordChange) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          error:
+            "Tài khoản đang dùng mật khẩu tạm sau khi được cấp lại. Bạn bắt buộc phải đổi mật khẩu mới trước khi sử dụng hệ thống.",
+          code: "FORCE_PASSWORD_CHANGE",
+        },
+        { status: 403 }
       ),
     };
   }

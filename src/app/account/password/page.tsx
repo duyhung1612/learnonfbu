@@ -5,7 +5,7 @@ import { ChangePasswordForm } from "@/components/ChangePasswordForm";
 export const dynamic = "force-dynamic";
 
 export default async function ChangePasswordPage() {
-  const user = await requireUser();
+  const user = await requireUser({ allowForcePasswordChange: true });
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -14,7 +14,9 @@ export default async function ChangePasswordPage() {
         <ChangePasswordForm
           username={user.username}
           fullName={user.fullName}
+          role={user.role}
           isDefaultPassword={user.isDefaultPassword}
+          mustChangePassword={user.mustChangePassword}
         />
       </main>
     </div>

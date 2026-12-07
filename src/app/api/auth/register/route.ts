@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import {
@@ -212,6 +213,15 @@ export async function POST(request: Request) {
       { status: 201 }
     );
   } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return NextResponse.json(
+        {
+          error:
+            "Mã sinh viên hoặc số thứ tự (STT) trong lớp đã có người đăng ký. Vui lòng kiểm tra lại.",
+        },
+        { status: 409 }
+      );
+    }
     if (err instanceof Error) {
       if (err.message === "CLASS_NOT_FOUND") {
         return NextResponse.json(

@@ -33,7 +33,7 @@ export async function PATCH(
   const attempt = await prisma.attempt.findUnique({
     where: { id: attemptId },
     include: {
-      exam: { select: { id: true, revealMode: true } },
+      exam: { select: { id: true, revealMode: true, closeAt: true } },
     },
   });
 
@@ -59,7 +59,9 @@ export async function PATCH(
   }
 
   const now = new Date();
-  if (now >= new Date(attempt.expiresAt.getTime() + 5000)) {
+  const isPastClose =
+    attempt.exam.closeAt && now >= new Date(attempt.exam.closeAt.getTime() + 5000);
+  if (now >= new Date(attempt.expiresAt.getTime() + 5000) || isPastClose) {
     await finalizeAttempt(attempt.id, "AUTO_SUBMITTED");
     return NextResponse.json(
       { error: "Đã hết giờ làm bài, hệ thống tự động nộp bài.", expired: true },

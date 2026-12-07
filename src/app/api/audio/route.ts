@@ -71,6 +71,29 @@ export async function GET(request: Request) {
     if (!question?.audioFileKey) {
       return NextResponse.json({ error: "Câu hỏi không có file nghe." }, { status: 404 });
     }
+
+    if (user.role === "STUDENT" && attempt.status === "IN_PROGRESS") {
+      const now = new Date();
+      const activeGrant = await prisma.attemptAudioPlay.findFirst({
+        where: {
+          attemptId: attempt.id,
+          audioKey: question.audioFileKey,
+          questionKey: { in: [questionId, ""] },
+          activePlayExpiresAt: { gt: now },
+        },
+        select: { id: true },
+      });
+      if (!activeGrant) {
+        return NextResponse.json(
+          {
+            error:
+              "Vui lòng nhấn nút Phát nghe trên màn hình làm bài (giới hạn 2 lượt nghe cho mỗi câu).",
+          },
+          { status: 403 }
+        );
+      }
+    }
+
     fileKey = question.audioFileKey;
     fileName = question.audioFileName;
     mimeType = question.audioMimeType;

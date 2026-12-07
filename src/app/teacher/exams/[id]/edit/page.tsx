@@ -131,6 +131,8 @@ export default async function TeacherExamEditPage({
             openAt: exam.openAt ? exam.openAt.toISOString() : "",
             closeAt: exam.closeAt ? exam.closeAt.toISOString() : "",
             status: exam.status,
+            isMiniTest: exam.isMiniTest,
+            updatedAt: exam.updatedAt.toISOString(),
             allowedClassIds: exam.allowedClasses.map((c) => c.classId),
             allowedStudentIds: exam.allowedStudents.map((s) => s.studentId),
             attemptCount: exam._count.attempts,

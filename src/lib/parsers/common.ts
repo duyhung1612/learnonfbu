@@ -13,7 +13,7 @@ export const QUESTION_HEADER_RE =
   /^(?:câu(?:\s+hỏi)?|question|q)\s*(\d+)\s*[:.)\-–]?\s*(.*)$/i;
 
 export const ANSWER_LINE_RE =
-  /^(?:đáp\s*án(?:\s*(?:đúng|mẫu))?|dap\s*an(?:\s*(?:dung|mau))?|correct\s*answer|sample\s*answer|answer|key)\s*[:.\-–]?\s*(.*)$/i;
+  /^(?:đáp\s*án(?:\s*(?:đúng|mẫu))?|dap\s*an(?:\s*(?:dung|mau))?|correct\s*answer|sample\s*answer|answer|key)\s*(?:[:.=–\-]\s*(.*)|(?=\s+[A-D](?:\s*$|[.):\-\s]))\s+(.*))$/i;
 
 export const ACCEPTABLE_ANSWERS_LINE_RE =
   /^(?:(?:các\s+)?đáp\s*án\s*chấp\s*nhận(?:\s*được)?|chấp\s*nhận(?:\s*thêm)?|acceptable(?:\s*answers?)?|alternatives?)\s*[:.\-–]?\s*(.*)$/i;
@@ -614,6 +614,25 @@ export function parseQuestionTextLines(
     warnings.push(
       `Có ${orphanLinesBeforeFirstQuestion.length} dòng nằm trước câu hỏi đầu tiên (có thể là tiêu đề tài liệu) đã được bỏ qua.`
     );
+  }
+
+  // Cảnh báo nếu đánh số Câu bị trùng hoặc không tăng dần (R11.5)
+  const seenLabels = new Map<string, number>();
+  let prevNum = 0;
+  for (let i = 0; i < blocks.length; i++) {
+    const lbl = blocks[i].sourceLabel;
+    const numMatch = lbl.match(/^(?:Câu|Question)\s+(\d+)/i);
+    if (numMatch) {
+      const n = Number(numMatch[1]);
+      const prevIdx = seenLabels.get(lbl.toLowerCase());
+      if (prevIdx !== undefined) {
+        warnings.push(`Nhãn "${lbl}" bị trùng lặp trong file (vị trí câu ${prevIdx + 1} và ${i + 1}).`);
+      } else if (n < prevNum) {
+        warnings.push(`Thứ tự đánh số không tăng dần tại "${lbl}" (đứng sau Câu ${prevNum}).`);
+      }
+      seenLabels.set(lbl.toLowerCase(), i);
+      prevNum = n;
+    }
   }
 
   if (blocks.length > MAX_QUESTIONS_PER_FILE) {

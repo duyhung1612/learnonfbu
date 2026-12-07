@@ -21,7 +21,7 @@ const changePasswordSchema = z
   });
 
 export async function POST(request: Request) {
-  const guard = await guardApi();
+  const guard = await guardApi(undefined, { allowForcePasswordChange: true });
   if (!guard.ok) return guard.response;
 
   try {
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
 
     const dbUser = await prisma.user.findUnique({
       where: { id: guard.user.id },
-      select: { id: true, username: true, passwordHash: true, tokenVersion: true },
+      select: { id: true, username: true, role: true, passwordHash: true, tokenVersion: true },
     });
     if (!dbUser) {
       return NextResponse.json(
@@ -56,12 +56,24 @@ export async function POST(request: Request) {
       );
     }
 
+    const sameAsCurrent = await verifyPassword(
+      parsed.data.newPassword,
+      dbUser.passwordHash
+    );
+    if (sameAsCurrent) {
+      return NextResponse.json(
+        { error: "Mật khẩu mới phải khác với mật khẩu tạm / hiện tại." },
+        { status: 400 }
+      );
+    }
+
     const newHash = await hashPassword(parsed.data.newPassword);
     const updated = await prisma.user.update({
       where: { id: dbUser.id },
       data: {
         passwordHash: newHash,
         isDefaultPassword: false,
+        mustChangePassword: false,
         tokenVersion: { increment: 1 },
       },
       select: { id: true, tokenVersion: true },

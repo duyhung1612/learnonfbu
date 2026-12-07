@@ -51,26 +51,31 @@ export function QuestionListEditor(props: {
   const [uploadingAudioIdx, setUploadingAudioIdx] = useState<number | null>(
     null
   );
+  const [draftNewQ, setDraftNewQ] = useState<ParsedQuestion | null>(null);
+  const [uploadingDraftAudio, setUploadingDraftAudio] = useState(false);
 
   function revalidateAt(idx: number, next: ParsedQuestion): ParsedQuestion {
-    return validateParsedQuestion({
-      index: idx + 1,
-      sourceLabel: next.sourceLabel || `Câu ${idx + 1}`,
-      questionType: next.questionType,
-      content: next.content,
-      choices: next.choices,
-      correctOption: next.correctOption,
-      essaySubtype: next.essaySubtype,
-      essayPromptHint: next.essayPromptHint,
-      essaySampleAnswer: next.essaySampleAnswer,
-      essayAcceptableAnswers: next.essayAcceptableAnswers,
-      matchingPairs: next.matchingPairs,
-      audioFileName: next.audioFileName,
-      audioFileKey: next.audioFileKey,
-      audioFileSize: next.audioFileSize,
-      audioMimeType: next.audioMimeType,
-      explanation: next.explanation,
-    });
+    return validateParsedQuestion(
+      {
+        index: idx + 1,
+        sourceLabel: next.sourceLabel || `Câu ${idx + 1}`,
+        questionType: next.questionType,
+        content: next.content,
+        choices: next.choices,
+        correctOption: next.correctOption,
+        essaySubtype: next.essaySubtype,
+        essayPromptHint: next.essayPromptHint,
+        essaySampleAnswer: next.essaySampleAnswer,
+        essayAcceptableAnswers: next.essayAcceptableAnswers,
+        matchingPairs: next.matchingPairs,
+        audioFileName: next.audioFileName,
+        audioFileKey: next.audioFileKey,
+        audioFileSize: next.audioFileSize,
+        audioMimeType: next.audioMimeType,
+        explanation: next.explanation,
+      },
+      { requireListeningAudio: true }
+    );
   }
 
   function updateQuestion(
@@ -155,9 +160,9 @@ export function QuestionListEditor(props: {
     );
   }
 
-  function addBlankQuestion(kind: QuestionKind) {
+  function openNewQuestionDraft(kind: QuestionKind) {
     const nextIdx = props.questions.length;
-    const base = {
+    setDraftNewQ({
       index: nextIdx + 1,
       sourceLabel: `Câu ${nextIdx + 1} (thêm mới)`,
       questionType: kind,
@@ -187,9 +192,55 @@ export function QuestionListEditor(props: {
           : undefined,
       explanation: "",
       errors: [],
-    };
-    const validated = revalidateAt(nextIdx, base);
+    });
+  }
+
+  function handleCommitDraftQuestion() {
+    if (!draftNewQ) return;
+    const validated = revalidateAt(props.questions.length, draftNewQ);
+    if (validated.errors.length > 0) {
+      setDraftNewQ(validated);
+      showToast(validated.errors[0], "warn", "Chưa đủ thông tin câu mới");
+      return;
+    }
     props.onChange([...props.questions, validated]);
+    setDraftNewQ(null);
+    showToast(`Đã thêm Câu ${validated.index} vào đề.`, "ok");
+  }
+
+  async function handleDraftAudioUpload(file: File | null) {
+    if (!file || uploadingDraftAudio || !draftNewQ) return;
+    setUploadingDraftAudio(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/teacher/audio", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Không thể tải file nghe lên.", "err");
+        return;
+      }
+      setDraftNewQ((cur) =>
+        cur
+          ? {
+              ...cur,
+              audioFileKey: data.audioFileKey,
+              audioFileName: data.audioFileName,
+              audioFileSize: data.audioFileSize,
+              audioMimeType: data.audioMimeType,
+              errors: [],
+            }
+          : cur
+      );
+      showToast(`Đã tải file nghe "${data.audioFileName}" thành công.`, "ok");
+    } catch {
+      showToast("Lỗi kết nối khi tải file nghe lên.", "err");
+    } finally {
+      setUploadingDraftAudio(false);
+    }
   }
 
   async function handleAudioUpload(qIdx: number, file: File | null) {
@@ -295,7 +346,16 @@ export function QuestionListEditor(props: {
     <div className="space-y-4">
       <AnimatePresence initial={false}>
         {props.questions.map((q, qIdx) => {
-          const hasErr = q.errors.length > 0;
+          const missingListeningAudio =
+            q.questionType === "LISTENING" && !q.audioFileKey?.trim();
+          const effectiveErrors = [
+            ...q.errors,
+            ...(missingListeningAudio &&
+            !q.errors.some((e) => e.includes("chưa gắn file âm thanh"))
+              ? ["Câu Nghe chưa gắn file âm thanh (.mp3 / .wav / .m4a)."]
+              : []),
+          ];
+          const hasErr = effectiveErrors.length > 0;
           const cardKey = `${q.sourceLabel || "question"}-${qIdx}`;
           const isManualNew = (q.sourceLabel || "").includes("thêm mới");
           const typeBadge = TYPE_BADGE[q.questionType];
@@ -381,7 +441,7 @@ export function QuestionListEditor(props: {
 
               {hasErr && (
                 <div className="mb-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
-                  {q.errors.map((err, i) => (
+                  {effectiveErrors.map((err, i) => (
                     <div key={i}>• {err}</div>
                   ))}
                 </div>
@@ -816,11 +876,254 @@ export function QuestionListEditor(props: {
         })}
       </AnimatePresence>
 
-      {!props.disabled && (
+      {!props.disabled && draftNewQ && (
+        <div className="rounded-2xl border-2 border-indigo-200 bg-indigo-50/30 p-5 space-y-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="rounded-lg bg-indigo-700 px-2.5 py-1 text-xs font-bold text-white">
+                Soạn câu mới · {TYPE_BADGE[draftNewQ.questionType].label}
+              </span>
+              <span className="text-xs text-slate-500">
+                (Bấm &quot;Hủy bỏ&quot; nếu bạn chưa muốn thêm câu này — không ảnh hưởng bài hiện tại)
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDraftNewQ(null)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+            >
+              Hủy bỏ
+            </button>
+          </div>
+
+          {draftNewQ.errors.length > 0 && (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+              {draftNewQ.errors.map((err, i) => (
+                <div key={i}>• {err}</div>
+              ))}
+            </div>
+          )}
+
+          {draftNewQ.questionType === "LISTENING" && (
+            <div className="rounded-xl border border-indigo-200 bg-white p-3.5 space-y-2">
+              <div className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
+                <Headphones className="h-4 w-4 text-indigo-700" />
+                File nghe bắt buộc (.mp3, .wav, .m4a · tối đa 15 MB)
+              </div>
+              {draftNewQ.audioFileKey ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-900">
+                  <span className="font-mono font-bold">{draftNewQ.audioFileName}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraftNewQ({
+                        ...draftNewQ,
+                        audioFileKey: null,
+                        audioFileName: null,
+                      })
+                    }
+                    className="rounded-lg border border-red-200 px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50"
+                  >
+                    Bỏ file
+                  </button>
+                </div>
+              ) : (
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-indigo-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-800">
+                  {uploadingDraftAudio ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {uploadingDraftAudio
+                      ? "Đang tải lên..."
+                      : "Chọn file nghe (.mp3 / .wav / .m4a)"}
+                  </span>
+                  <input
+                    type="file"
+                    accept=".mp3,.wav,.m4a,audio/*"
+                    className="hidden"
+                    onChange={(e) =>
+                      void handleDraftAudioUpload(e.target.files?.[0] || null)
+                    }
+                  />
+                </label>
+              )}
+            </div>
+          )}
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Nội dung câu hỏi *
+            </label>
+            <textarea
+              rows={2}
+              value={draftNewQ.content}
+              onChange={(e) =>
+                setDraftNewQ({ ...draftNewQ, content: e.target.value, errors: [] })
+              }
+              placeholder="Nhập nội dung câu hỏi..."
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600"
+            />
+          </div>
+
+          {draftNewQ.questionType === "ESSAY" ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Dạng Tự luận
+                </label>
+                <select
+                  value={draftNewQ.essaySubtype || "EN_TO_VI"}
+                  onChange={(e) =>
+                    setDraftNewQ({
+                      ...draftNewQ,
+                      essaySubtype: e.target.value as EssaySubtypeKind,
+                    })
+                  }
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
+                >
+                  {(Object.keys(ESSAY_SUBTYPE_LABELS) as EssaySubtypeKind[]).map(
+                    (k) => (
+                      <option key={k} value={k}>
+                        {ESSAY_SUBTYPE_LABELS[k]}
+                      </option>
+                    )
+                  )}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Đáp án mẫu *
+                </label>
+                <input
+                  type="text"
+                  value={draftNewQ.essaySampleAnswer || ""}
+                  onChange={(e) =>
+                    setDraftNewQ({
+                      ...draftNewQ,
+                      essaySampleAnswer: e.target.value,
+                      errors: [],
+                    })
+                  }
+                  placeholder="Nhập câu đáp án chuẩn..."
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
+          ) : draftNewQ.questionType === "MATCHING" ? (
+            <div className="space-y-2">
+              {(draftNewQ.matchingPairs || []).map((pair, pIdx) => (
+                <div key={pair.id} className="grid gap-2 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    value={pair.left}
+                    onChange={(e) => {
+                      const nextPairs = [...(draftNewQ.matchingPairs || [])];
+                      nextPairs[pIdx] = { ...pair, left: e.target.value };
+                      setDraftNewQ({ ...draftNewQ, matchingPairs: nextPairs, errors: [] });
+                    }}
+                    placeholder={`Từ #${pIdx + 1} (cột trái)`}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={pair.right}
+                    onChange={(e) => {
+                      const nextPairs = [...(draftNewQ.matchingPairs || [])];
+                      nextPairs[pIdx] = { ...pair, right: e.target.value };
+                      setDraftNewQ({ ...draftNewQ, matchingPairs: nextPairs, errors: [] });
+                    }}
+                    placeholder={`Định nghĩa #${pIdx + 1} (cột phải)`}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                  />
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  const pairs = draftNewQ.matchingPairs || [];
+                  setDraftNewQ({
+                    ...draftNewQ,
+                    matchingPairs: [
+                      ...pairs,
+                      { id: `p${pairs.length + 1}`, left: "", right: "" },
+                    ],
+                  });
+                }}
+                className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+              >
+                + Thêm cặp nối
+              </button>
+            </div>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {CHOICE_LABELS.map((label) => {
+                const cObj = draftNewQ.choices.find((c) => c.label === label);
+                return (
+                  <div
+                    key={label}
+                    className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2"
+                  >
+                    <input
+                      type="radio"
+                      name="draft-correct"
+                      checked={draftNewQ.correctOption === label}
+                      onChange={() =>
+                        setDraftNewQ({ ...draftNewQ, correctOption: label, errors: [] })
+                      }
+                      className="h-4 w-4 accent-emerald-600"
+                    />
+                    <span className="text-xs font-bold">{label}.</span>
+                    <input
+                      type="text"
+                      value={cObj?.content ?? ""}
+                      placeholder={`Lựa chọn ${label}${
+                        label === "C" || label === "D" ? " (tùy chọn)" : ""
+                      }`}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const exists = draftNewQ.choices.some((c) => c.label === label);
+                        const nextChoices = exists
+                          ? draftNewQ.choices.map((c) =>
+                              c.label === label ? { ...c, content: val } : c
+                            )
+                          : [...draftNewQ.choices, { label, content: val }];
+                        setDraftNewQ({ ...draftNewQ, choices: nextChoices, errors: [] });
+                      }}
+                      className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setDraftNewQ(null)}
+              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Hủy bỏ
+            </button>
+            <button
+              type="button"
+              onClick={handleCommitDraftQuestion}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Lưu thêm câu vào đề
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!props.disabled && !draftNewQ && (
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => addBlankQuestion("MULTIPLE_CHOICE")}
+            onClick={() => openNewQuestionDraft("MULTIPLE_CHOICE")}
             className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-800 transition-all duration-150 hover:bg-blue-100 active:scale-[0.97]"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -828,7 +1131,7 @@ export function QuestionListEditor(props: {
           </button>
           <button
             type="button"
-            onClick={() => addBlankQuestion("LISTENING")}
+            onClick={() => openNewQuestionDraft("LISTENING")}
             className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-800 transition-all duration-150 hover:bg-indigo-100 active:scale-[0.97]"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -836,7 +1139,7 @@ export function QuestionListEditor(props: {
           </button>
           <button
             type="button"
-            onClick={() => addBlankQuestion("ESSAY")}
+            onClick={() => openNewQuestionDraft("ESSAY")}
             className="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 bg-purple-50 px-3.5 py-2 text-xs font-semibold text-purple-800 transition-all duration-150 hover:bg-purple-100 active:scale-[0.97]"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -844,7 +1147,7 @@ export function QuestionListEditor(props: {
           </button>
           <button
             type="button"
-            onClick={() => addBlankQuestion("MATCHING")}
+            onClick={() => openNewQuestionDraft("MATCHING")}
             className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 transition-all duration-150 hover:bg-amber-100 active:scale-[0.97]"
           >
             <Plus className="h-3.5 w-3.5" />

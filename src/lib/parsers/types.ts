@@ -51,7 +51,8 @@ export interface ParseResult {
 export function validateParsedQuestion(
   q: Omit<ParsedQuestion, "errors" | "questionType"> & {
     questionType?: QuestionKind;
-  }
+  },
+  options?: { requireListeningAudio?: boolean }
 ): ParsedQuestion {
   const questionType: QuestionKind = q.questionType || "MULTIPLE_CHOICE";
   const errors: string[] = [];
@@ -77,37 +78,51 @@ export function validateParsedQuestion(
     if (pairs.length < 2) {
       errors.push(`${prefix}Câu Matching cần ít nhất 2 cặp nối trái – phải.`);
     }
+    const rightSeen = new Set<string>();
     pairs.forEach((pair, pIdx) => {
       if (!pair.left.trim() || !pair.right.trim()) {
         errors.push(`${prefix}Cặp nối #${pIdx + 1} đang bị thiếu vế trái hoặc vế phải.`);
+      } else {
+        const rightNorm = pair.right.trim().toLowerCase();
+        if (rightSeen.has(rightNorm)) {
+          errors.push(
+            `${prefix}Cặp nối #${pIdx + 1} có nội dung định nghĩa cột phải trùng với cặp trước ("${pair.right.trim()}").`
+          );
+        }
+        rightSeen.add(rightNorm);
       }
     });
   } else {
-    // MULTIPLE_CHOICE & LISTENING đều dùng lựa chọn A/B/C/D
-    const validChoices = q.choices.filter((c) => c.content.trim().length > 0);
-    if (validChoices.length < 2) {
+    // MULTIPLE_CHOICE & LISTENING: A/B bắt buộc, C/D tùy chọn (bỏ trống C/D không bị coi là lỗi)
+    const nonEmptyChoices = q.choices.filter((c) => c.content.trim().length > 0);
+    if (nonEmptyChoices.length < 2) {
       errors.push(
-        `${prefix}Cần ít nhất 2 lựa chọn hợp lệ (hiện chỉ đọc được ${validChoices.length} lựa chọn).`
+        `${prefix}Cần ít nhất 2 lựa chọn hợp lệ (hiện chỉ đọc được ${nonEmptyChoices.length} lựa chọn).`
       );
     }
 
     const labelSet = new Set<string>();
-    for (const choice of q.choices) {
+    for (const choice of nonEmptyChoices) {
       if (labelSet.has(choice.label)) {
         errors.push(`${prefix}Lựa chọn ${choice.label} bị trùng lặp.`);
       }
       labelSet.add(choice.label);
-      if (!choice.content.trim()) {
-        errors.push(`${prefix}Nội dung lựa chọn ${choice.label} đang bị trống.`);
-      }
     }
 
     if (!q.correctOption) {
       errors.push(`${prefix}Thiếu dòng "Đáp án đúng: A/B/C/D".`);
-    } else if (!validChoices.some((c) => c.label === q.correctOption)) {
+    } else if (!nonEmptyChoices.some((c) => c.label === q.correctOption)) {
       errors.push(
-        `${prefix}Đáp án đúng là ${q.correctOption} nhưng không tìm thấy lựa chọn ${q.correctOption}.`
+        `${prefix}Đáp án đúng là ${q.correctOption} nhưng lựa chọn ${q.correctOption} đang trống.`
       );
+    }
+
+    if (
+      questionType === "LISTENING" &&
+      options?.requireListeningAudio &&
+      !q.audioFileKey?.trim()
+    ) {
+      errors.push(`${prefix}Câu Nghe chưa gắn file âm thanh (.mp3 / .wav / .m4a).`);
     }
   }
 

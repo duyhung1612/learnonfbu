@@ -60,6 +60,19 @@ export const questionInputSchema = z
           code: z.ZodIssueCode.custom,
           message: "Câu Matching cần ít nhất 2 cặp nối.",
         });
+      } else {
+        const seenRight = new Set<string>();
+        for (const pair of q.matchingPairs) {
+          const norm = pair.right.trim().toLowerCase();
+          if (seenRight.has(norm)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: `Câu Matching bị trùng nội dung định nghĩa ở cột phải ("${pair.right.trim()}").`,
+            });
+            break;
+          }
+          seenRight.add(norm);
+        }
       }
       return;
     }

@@ -14,7 +14,7 @@ interface ProgressProps {
   completedAttemptsCount: number;
   learnedItemsCount: number;
   dueReviewCount: number;
-  retentionRate7d: number;
+  retentionRate7d: number | null;
   retentionSampleCount: number;
   treePercent: number;
   treeStage: "SEED" | "LEAVES" | "BUD" | "BLOOM";
@@ -98,7 +98,10 @@ export function StudentProgressClient(props: ProgressProps) {
 
   const radius = 36;
   const circumference = 2 * Math.PI * radius;
-  const offset = circumference - (props.retentionRate7d / 100) * circumference;
+  const offset =
+    props.retentionRate7d !== null
+      ? circumference - (props.retentionRate7d / 100) * circumference
+      : circumference;
 
   return (
     <div className="space-y-6">
@@ -285,13 +288,20 @@ export function StudentProgressClient(props: ProgressProps) {
                 strokeDashoffset={offset}
               />
             </svg>
-            <span className="absolute text-xl font-extrabold text-blue-700">
-              {props.retentionRate7d}%
+            <span className="absolute text-center text-lg font-extrabold text-blue-700 leading-tight">
+              {props.retentionRate7d !== null ? `${props.retentionRate7d}%` : "Chưa có"}
             </span>
           </div>
 
           <p className="text-xs text-slate-500">
-            Tính trên <strong>{props.retentionSampleCount}</strong> câu hỏi &amp; thẻ ôn trong 7 ngày gần nhất
+            {props.retentionRate7d !== null ? (
+              <>
+                Tính trên <strong>{props.retentionSampleCount}</strong> câu hỏi
+                &amp; thẻ ôn trong 7 ngày gần nhất
+              </>
+            ) : (
+              "Chưa có dữ liệu câu hỏi hoặc thẻ ôn trong 7 ngày gần nhất."
+            )}
           </p>
         </section>
       </div>

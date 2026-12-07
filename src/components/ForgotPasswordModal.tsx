@@ -87,7 +87,7 @@ export function ForgotPasswordTrigger({
                   Yêu cầu cấp lại mật khẩu
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Hệ thống không gửi email tự động. Yêu cầu của bạn sẽ được ghi nhận vào nhật ký Quản trị viên (ADMIN) để đặt lại về mật khẩu tạm <strong className="font-mono text-slate-800">123456</strong>.
+                  Hệ thống không gửi email tự động. Yêu cầu của bạn sẽ được ghi nhận vào nhật ký để Quản trị viên (ADMIN) liên hệ và cấp lại mật khẩu tạm mới cho bạn.
                 </p>
               </div>
               <button

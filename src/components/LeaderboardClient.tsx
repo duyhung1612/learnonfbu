@@ -1,7 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { Gender } from "@prisma/client";
 import { Award, Crown, Flame, Loader2, Medal, Settings2, Trophy } from "lucide-react";
+import { getInitials } from "@/lib/auth/password";
+import { AvatarCharacter } from "./AvatarCharacter";
 import { useToast } from "./ToastProvider";
 
 type LeaderboardPeriod = "month" | "week" | "all";
@@ -12,6 +15,8 @@ interface LeaderboardEntry {
   fullName: string;
   username: string;
   avatarUrl: string | null;
+  gender?: Gender;
+  equippedCharacter?: Record<string, string> | null;
   classes: string[];
   currentStreak: number;
   longestStreak: number;
@@ -81,13 +86,7 @@ function AvatarCircle({
       : size === "sm"
       ? "h-8 w-8 text-xs"
       : "h-10 w-10 text-xs";
-  const initials = fullName
-    .trim()
-    .split(/\s+/)
-    .slice(-2)
-    .map((p) => p[0] || "")
-    .join("")
-    .toUpperCase();
+  const initials = getInitials(fullName);
 
   if (avatarUrl) {
     return (
@@ -216,7 +215,7 @@ export function LeaderboardClient(props: Props) {
               Bảng Phong Thần — Kết quả Kiểm tra &amp; Điểm Chăm
             </h1>
             <p className="text-xs leading-relaxed text-slate-700 max-w-2xl">
-              Tính theo <strong>Điểm trung bình (thang 10)</strong> các bài kiểm tra &amp; ôn tập đã nộp (mỗi bài lấy điểm cao nhất của sinh viên) kết hợp Điểm Chăm (tối đa 100đ/ngày). Top 3 nhận Bằng khen online + điểm cộng học phần (<strong>+{top1}đ / +{top2}đ / +{top3}đ</strong>).
+              Công thức xếp hạng: <strong>Điểm TB (thang 10)</strong> = trung bình điểm cao nhất của mỗi bài kiểm tra đã chốt điểm; đồng hạng ưu tiên số bài làm nhiều hơn, cao nhất và Điểm Chăm (tối đa 100đ/ngày). Top 3 nhận Bằng khen online + điểm cộng học phần (<strong>+{top1}đ / +{top2}đ / +{top3}đ</strong>).
             </p>
           </div>
 
@@ -322,14 +321,20 @@ export function LeaderboardClient(props: Props) {
         </div>
       </div>
 
-      {/* Bục vinh danh Top 3 hiện tại */}
+      {/* Bục vinh danh Olympic 2 - 1 - 3 với Nhân vật hoạt họa */}
       {topThree.length > 0 && (
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-3 md:items-end pt-2">
           {topThree.map((item, idx) => {
             const rank = idx + 1;
+            const orderClass =
+              rank === 1
+                ? "order-1 md:order-2 md:pb-3"
+                : rank === 2
+                ? "order-2 md:order-1"
+                : "order-3 md:order-3";
             const ringStyle =
               rank === 1
-                ? "border-amber-400 bg-gradient-to-b from-amber-50 to-white"
+                ? "border-amber-400 bg-gradient-to-b from-amber-50 via-yellow-50/40 to-white shadow-md"
                 : rank === 2
                 ? "border-slate-300 bg-gradient-to-b from-slate-50 to-white"
                 : "border-orange-300 bg-gradient-to-b from-orange-50 to-white";
@@ -337,8 +342,14 @@ export function LeaderboardClient(props: Props) {
               rank === 1
                 ? "bg-amber-500 text-white"
                 : rank === 2
-                ? "bg-slate-500 text-white"
+                ? "bg-slate-600 text-white"
                 : "bg-orange-600 text-white";
+            const pedestalStyle =
+              rank === 1
+                ? "h-12 bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-amber-950"
+                : rank === 2
+                ? "h-8 bg-gradient-to-r from-slate-400 via-slate-300 to-slate-400 text-slate-900"
+                : "h-6 bg-gradient-to-r from-orange-500 via-orange-400 to-orange-500 text-white";
 
             const primaryMetric =
               sortBy === "diligence"
@@ -352,46 +363,67 @@ export function LeaderboardClient(props: Props) {
                 : "Chưa có bài kiểm tra";
 
             return (
-              <div
-                key={item.userId}
-                className={`rounded-2xl border-2 p-5 shadow-sm text-center space-y-2 ${ringStyle}`}
-              >
-                <div className="flex items-center justify-center">
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${badgeStyle}`}
-                  >
-                    <Trophy className="h-3.5 w-3.5" />
-                    Hạng {rank} · +{item.bonusPoints}đ cộng
-                  </span>
+              <div key={item.userId} className={`flex flex-col ${orderClass}`}>
+                <div
+                  className={`rounded-t-2xl border-2 border-b-0 p-5 text-center space-y-2 ${ringStyle}`}
+                >
+                  <div className="flex items-center justify-center gap-1.5">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${badgeStyle}`}
+                    >
+                      {rank === 1 ? (
+                        <Crown className="h-3.5 w-3.5" />
+                      ) : (
+                        <Trophy className="h-3.5 w-3.5" />
+                      )}
+                      Hạng {rank} · +{item.bonusPoints}đ cộng
+                    </span>
+                  </div>
+
+                  <div className="relative flex justify-center pt-1">
+                    <AvatarCharacter
+                      gender={item.gender}
+                      equipped={item.equippedCharacter}
+                      size={rank === 1 ? "lg" : "md"}
+                    />
+                    <div className="absolute -bottom-1 right-[calc(50%-3.2rem)]">
+                      <AvatarCircle
+                        fullName={item.fullName}
+                        avatarUrl={item.avatarUrl}
+                        size="sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="text-base font-bold text-slate-900 pt-1">
+                    {item.fullName}
+                  </div>
+                  <div className="text-xs font-mono text-slate-500">
+                    {item.username}{" "}
+                    {item.classes.length > 0 ? `· ${item.classes.join(", ")}` : ""}
+                  </div>
+                  <div className="pt-1 text-xl font-extrabold text-blue-700">
+                    {primaryMetric}
+                  </div>
+                  <div className="text-xs font-medium text-slate-600">
+                    {subMetric}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-800">
+                      <Flame className="h-3.5 w-3.5 text-orange-600" />
+                      Chuỗi {item.currentStreak} ngày
+                    </span>
+                    <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-800">
+                      {item.diligencePoints} Điểm Chăm
+                    </span>
+                  </div>
                 </div>
-                <div className="flex justify-center pt-1">
-                  <AvatarCircle
-                    fullName={item.fullName}
-                    avatarUrl={item.avatarUrl}
-                    size="lg"
-                  />
-                </div>
-                <div className="text-base font-bold text-slate-900">
-                  {item.fullName}
-                </div>
-                <div className="text-xs font-mono text-slate-500">
-                  {item.username}{" "}
-                  {item.classes.length > 0 ? `· ${item.classes.join(", ")}` : ""}
-                </div>
-                <div className="pt-1 text-xl font-extrabold text-blue-700">
-                  {primaryMetric}
-                </div>
-                <div className="text-xs font-medium text-slate-600">
-                  {subMetric}
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-800">
-                    <Flame className="h-3.5 w-3.5 text-orange-600" />
-                    Chuỗi {item.currentStreak} ngày
-                  </span>
-                  <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-800">
-                    {item.diligencePoints} Điểm Chăm
-                  </span>
+
+                {/* Bục bước Olympic */}
+                <div
+                  className={`flex items-center justify-center rounded-b-2xl text-sm font-black tracking-wide shadow-sm ${pedestalStyle}`}
+                >
+                  TOP {rank}
                 </div>
               </div>
             );

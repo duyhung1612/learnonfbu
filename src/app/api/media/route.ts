@@ -20,6 +20,9 @@ const createMediaSchema = z.object({
     ),
   description: z.string().trim().max(1000).optional(),
   lyricsOrNotes: z.string().trim().max(4000).optional(),
+  quizQuestion: z.string().trim().max(400).optional(),
+  quizOptions: z.array(z.string().trim().min(1).max(200)).max(6).optional(),
+  quizCorrectIndex: z.number().int().min(0).max(5).optional(),
 });
 
 export async function GET(request: Request) {
@@ -57,12 +60,17 @@ export async function GET(request: Request) {
       creator: { select: { id: true, fullName: true, username: true, role: true } },
       practices: {
         where: { userId: guard.user.id },
-        select: { completedSteps: true, ownSentence: true },
+        select: { completedSteps: true, ownSentence: true, quizPassed: true },
       },
     },
   });
 
-  return NextResponse.json({ items });
+  const safeItems = items.map((item) => ({
+    ...item,
+    quizCorrectIndex: isStaff ? item.quizCorrectIndex : null,
+  }));
+
+  return NextResponse.json({ items: safeItems });
 }
 
 export async function POST(request: Request) {
@@ -91,6 +99,15 @@ export async function POST(request: Request) {
       externalUrl: d.externalUrl,
       description: d.description || null,
       lyricsOrNotes: d.lyricsOrNotes || null,
+      quizQuestion: isStaff && d.quizQuestion ? d.quizQuestion : null,
+      quizOptions:
+        isStaff && d.quizOptions && d.quizOptions.length >= 2
+          ? d.quizOptions
+          : undefined,
+      quizCorrectIndex:
+        isStaff && typeof d.quizCorrectIndex === "number"
+          ? d.quizCorrectIndex
+          : null,
       createdById: guard.user.id,
       approvalStatus: isStaff ? "APPROVED" : "PENDING",
       approvedById: isStaff ? guard.user.id : null,

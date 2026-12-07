@@ -7,6 +7,7 @@ const MAX_AUDIO_PLAYS = 2;
 
 const audioPlaySchema = z.object({
   audioKey: z.string().trim().min(1),
+  questionId: z.string().trim().optional(),
 });
 
 export async function POST(
@@ -56,8 +57,10 @@ export async function POST(
     );
   }
 
+  const questionKey = parsed.data.questionId || "";
   const validQuestion = await prisma.question.findFirst({
     where: {
+      ...(questionKey ? { id: questionKey } : {}),
       examId: attempt.examId,
       questionType: "LISTENING",
       audioFileKey: parsed.data.audioKey,
@@ -72,12 +75,15 @@ export async function POST(
     );
   }
 
+  const activeUntil = new Date(Date.now() + 15 * 60 * 1000);
+
   const result = await prisma.$transaction(async (tx) => {
     const existing = await tx.attemptAudioPlay.findUnique({
       where: {
-        attemptId_audioKey: {
+        attemptId_audioKey_questionKey: {
           attemptId: attempt.id,
           audioKey: parsed.data.audioKey,
+          questionKey,
         },
       },
     });
@@ -89,13 +95,18 @@ export async function POST(
     const updated = existing
       ? await tx.attemptAudioPlay.update({
           where: { id: existing.id },
-          data: { playCount: { increment: 1 } },
+          data: {
+            playCount: { increment: 1 },
+            activePlayExpiresAt: activeUntil,
+          },
         })
       : await tx.attemptAudioPlay.create({
           data: {
             attemptId: attempt.id,
             audioKey: parsed.data.audioKey,
+            questionKey,
             playCount: 1,
+            activePlayExpiresAt: activeUntil,
           },
         });
 
@@ -117,5 +128,103 @@ export async function POST(
     ok: true,
     playCount: result.playCount,
     remainingPlays: Math.max(0, MAX_AUDIO_PLAYS - result.playCount),
+  });
+}
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ attemptId: string }> }
+) {
+  const guard = await guardApi(["STUDENT"]);
+  if (!guard.ok) return guard.response;
+
+  const { attemptId } = await context.params;
+  const body = await request.json().catch(() => null);
+  const parsed = audioPlaySchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Dữ liệu không hợp lệ." }, { status: 400 });
+  }
+
+  const attempt = await prisma.attempt.findUnique({
+    where: { id: attemptId },
+    select: { studentId: true },
+  });
+  if (!attempt || attempt.studentId !== guard.user.id) {
+    return NextResponse.json({ error: "Không có quyền." }, { status: 403 });
+  }
+
+  const questionKey = parsed.data.questionId || "";
+  await prisma.attemptAudioPlay.updateMany({
+    where: {
+      attemptId,
+      audioKey: parsed.data.audioKey,
+      questionKey,
+    },
+    data: { activePlayExpiresAt: null },
+  });
+
+  return NextResponse.json({ ok: true });
+}
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ attemptId: string }> }
+) {
+  const guard = await guardApi(["STUDENT"]);
+  if (!guard.ok) return guard.response;
+
+  const { attemptId } = await context.params;
+  const body = await request.json().catch(() => null);
+  const parsed = audioPlaySchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Dữ liệu không hợp lệ." }, { status: 400 });
+  }
+
+  const attempt = await prisma.attempt.findUnique({
+    where: { id: attemptId },
+    select: { id: true, studentId: true, status: true },
+  });
+  if (!attempt || attempt.studentId !== guard.user.id) {
+    return NextResponse.json({ error: "Không có quyền." }, { status: 403 });
+  }
+  if (attempt.status !== "IN_PROGRESS") {
+    return NextResponse.json({ error: "Lượt làm bài đã kết thúc." }, { status: 409 });
+  }
+
+  const questionKey = parsed.data.questionId || "";
+  const now = new Date();
+  const refunded = await prisma.$transaction(async (tx) => {
+    const existing = await tx.attemptAudioPlay.findUnique({
+      where: {
+        attemptId_audioKey_questionKey: {
+          attemptId: attempt.id,
+          audioKey: parsed.data.audioKey,
+          questionKey,
+        },
+      },
+    });
+    if (
+      !existing ||
+      existing.playCount <= 0 ||
+      !existing.activePlayExpiresAt ||
+      existing.activePlayExpiresAt <= now
+    ) {
+      return existing?.playCount ?? 0;
+    }
+
+    const updated = await tx.attemptAudioPlay.update({
+      where: { id: existing.id },
+      data: {
+        playCount: { decrement: 1 },
+        activePlayExpiresAt: null,
+      },
+    });
+    return updated.playCount;
+  });
+
+  return NextResponse.json({
+    ok: true,
+    playCount: refunded,
+    remainingPlays: Math.max(0, MAX_AUDIO_PLAYS - refunded),
   });
 }

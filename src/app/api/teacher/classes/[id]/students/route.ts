@@ -82,6 +82,14 @@ export async function POST(
           { status: 404 }
         );
       }
+      if (student.status === "LOCKED") {
+        return NextResponse.json(
+          {
+            error: `Tài khoản ${student.username} đang bị khóa. Vui lòng mở khóa trước khi xếp vào lớp.`,
+          },
+          { status: 400 }
+        );
+      }
 
       const result = await prisma.$transaction(async (tx) => {
         const cls = await getClassWithEnrollmentCount(tx, classId);
@@ -194,6 +202,8 @@ export async function POST(
         where: { classId_studentId: { classId: targetClassId, studentId } },
       });
 
+      let assignedOrder: number | null = existingTarget?.studentOrder ?? null;
+
       if (!existingTarget) {
         const joinError = checkClassJoinError({
           code: targetCls.code,
@@ -203,8 +213,39 @@ export async function POST(
         });
         if (joinError) throw new DomainError(409, joinError);
 
+        const existingTargetOrders = await tx.classEnrollment.findMany({
+          where: { classId: targetClassId, studentOrder: { not: null } },
+          select: { studentOrder: true },
+        });
+        const usedTargetOrders = new Set(
+          existingTargetOrders
+            .map((e) => e.studentOrder)
+            .filter((o): o is number => o !== null)
+        );
+
+        const prevOrder = existingSource.studentOrder;
+        if (
+          prevOrder !== null &&
+          prevOrder >= 1 &&
+          prevOrder <= targetCls.maxCapacity &&
+          !usedTargetOrders.has(prevOrder)
+        ) {
+          assignedOrder = prevOrder;
+        } else if (prevOrder !== null) {
+          for (let candidate = 1; candidate <= targetCls.maxCapacity; candidate++) {
+            if (!usedTargetOrders.has(candidate)) {
+              assignedOrder = candidate;
+              break;
+            }
+          }
+        }
+
         await tx.classEnrollment.create({
-          data: { classId: targetClassId, studentId },
+          data: {
+            classId: targetClassId,
+            studentId,
+            studentOrder: assignedOrder,
+          },
         });
       }
 
@@ -212,7 +253,11 @@ export async function POST(
         where: { classId_studentId: { classId, studentId } },
       });
 
-      return { sourceCls, targetCls, student };
+      return {
+        sourceCls,
+        targetCls,
+        student: { ...student, studentOrder: assignedOrder },
+      };
     });
 
     revalidateTag("classes", { expire: 0 });
@@ -282,6 +327,13 @@ export async function DELETE(
     );
   }
 
+  const submittedCount = await prisma.attempt.count({
+    where: {
+      studentId,
+      status: { not: "IN_PROGRESS" },
+    },
+  });
+
   const deleted = await prisma.classEnrollment.deleteMany({
     where: { classId, studentId },
   });
@@ -304,7 +356,10 @@ export async function DELETE(
 
   return NextResponse.json({
     ok: true,
-    message: `Đã xóa học sinh khỏi lớp ${cls.code}.`,
+    message:
+      submittedCount > 0
+        ? `Đã xóa học sinh khỏi lớp ${cls.code}. Lưu ý: ${submittedCount} lượt làm bài lịch sử của sinh viên vẫn được giữ nguyên trên Bảng Phong Thần.`
+        : `Đã xóa học sinh khỏi lớp ${cls.code}.`,
   });
 }
 

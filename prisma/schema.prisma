@@ -102,16 +102,26 @@ enum MediaApprovalStatus {
   REJECTED
 }
 
+enum Gender {
+  UNSPECIFIED
+  MALE
+  FEMALE
+}
+
 model User {
   id                String     @id @default(cuid())
   fullName          String
   username          String     @unique
   passwordHash      String
   role              Role       @default(STUDENT)
-  status            UserStatus @default(PENDING)
-  isDefaultPassword Boolean    @default(false)
-  tokenVersion      Int        @default(0)
+  status             UserStatus @default(PENDING)
+  isDefaultPassword  Boolean    @default(false)
+  mustChangePassword Boolean    @default(false)
+  tokenVersion       Int        @default(0)
   avatarUrl         String?
+  gender            Gender     @default(UNSPECIFIED)
+  spentVirtualCoins Int        @default(0)
+  equippedCharacter Json?
   isPremium         Boolean    @default(false)
   currentStreak     Int        @default(0)
   longestStreak     Int        @default(0)
@@ -119,21 +129,22 @@ model User {
   createdAt         DateTime   @default(now())
   updatedAt         DateTime   @updatedAt
 
-  managedClasses     Class[]            @relation("ClassTeacher")
+  managedClasses     Class[]              @relation("ClassTeacher")
   enrollments        ClassEnrollment[]
-  createdExams       Exam[]             @relation("ExamCreator")
+  createdExams       Exam[]               @relation("ExamCreator")
   examAssignments    ExamStudent[]
   collaborations     ExamCollaborator[]
   attempts           Attempt[]
   accessLogs         AccessLog[]
   diligenceLogs      DiligenceLog[]
   monthlyAwards      MonthlyAward[]
-  feedbackReports    FeedbackReport[]   @relation("FeedbackAuthor")
-  repliedFeedbacks   FeedbackReport[]   @relation("FeedbackReplier")
+  feedbackReports    FeedbackReport[]     @relation("FeedbackAuthor")
+  repliedFeedbacks   FeedbackReport[]     @relation("FeedbackReplier")
   reviewCards        ReviewCard[]
-  createdMedia       MediaResource[]    @relation("MediaCreator")
-  approvedMedia      MediaResource[]    @relation("MediaApprover")
+  createdMedia       MediaResource[]      @relation("MediaCreator")
+  approvedMedia      MediaResource[]      @relation("MediaApprover")
   mediaPracticeLogs  MediaPracticeLog[]
+  avatarPurchases    UserAvatarPurchase[]
 }
 
 model Class {
@@ -181,6 +192,7 @@ model Exam {
   shuffleChoices   Boolean    @default(false)
   antiCheatMode    String     @default("WARN_ONLY")
   blockCopyPaste   Boolean    @default(true)
+  isMiniTest       Boolean    @default(false)
   openAt           DateTime?
   closeAt          DateTime?
   status           ExamStatus @default(DRAFT)
@@ -335,20 +347,23 @@ model Attempt {
   audioPlays AttemptAudioPlay[]
   feedbacks  FeedbackReport[]
 
+  @@unique([examId, studentId, attemptNumber])
   @@index([studentId, examId])
   @@index([examId, status])
 }
 
 model AttemptAudioPlay {
-  id        String   @id @default(cuid())
-  attemptId String
-  audioKey  String
-  playCount Int      @default(0)
-  updatedAt DateTime @updatedAt
+  id                  String    @id @default(cuid())
+  attemptId           String
+  audioKey            String
+  questionKey         String    @default("")
+  playCount           Int       @default(0)
+  activePlayExpiresAt DateTime?
+  updatedAt           DateTime  @updatedAt
 
   attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
 
-  @@unique([attemptId, audioKey])
+  @@unique([attemptId, audioKey, questionKey])
   @@index([attemptId])
 }
 
@@ -412,15 +427,16 @@ model DiligenceLog {
 }
 
 model AppSetting {
-  id                         String   @id @default("default")
-  top1BonusPoints            Float    @default(5)
-  top2BonusPoints            Float    @default(3)
-  top3BonusPoints            Float    @default(2)
-  teacherNote                String?
-  premiumEnabled             Boolean  @default(false)
-  freeStudentMaxScore        Float    @default(8)
-  freeTeacherMaxUploadsPerDay Int     @default(5)
-  updatedAt                  DateTime @updatedAt
+  id                          String   @id @default("default")
+  top1BonusPoints             Float    @default(5)
+  top2BonusPoints             Float    @default(3)
+  top3BonusPoints             Float    @default(2)
+  teacherNote                 String?
+  premiumEnabled              Boolean  @default(false)
+  christmasThemeEnabled       Boolean  @default(true)
+  freeStudentMaxScore         Float    @default(8)
+  freeTeacherMaxUploadsPerDay Int      @default(5)
+  updatedAt                   DateTime @updatedAt
 }
 
 model MonthlyAward {
@@ -493,19 +509,22 @@ model ReviewCard {
 }
 
 model MediaResource {
-  id             String              @id @default(cuid())
-  title          String
-  kind           MediaKind           @default(SONG)
-  level          MediaLevel          @default(BEGINNER)
-  language       String              @default("Tiếng Anh")
-  externalUrl    String
-  description    String?
-  lyricsOrNotes  String?
-  createdById    String
-  approvalStatus MediaApprovalStatus @default(PENDING)
-  approvedById   String?
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
+  id               String              @id @default(cuid())
+  title            String
+  kind             MediaKind           @default(SONG)
+  level            MediaLevel          @default(BEGINNER)
+  language         String              @default("Tiếng Anh")
+  externalUrl      String
+  description      String?
+  lyricsOrNotes    String?
+  quizQuestion     String?
+  quizOptions      Json?
+  quizCorrectIndex Int?
+  createdById      String
+  approvalStatus   MediaApprovalStatus @default(PENDING)
+  approvedById     String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
 
   creator   User               @relation("MediaCreator", fields: [createdById], references: [id], onDelete: Cascade)
   approver  User?              @relation("MediaApprover", fields: [approvedById], references: [id], onDelete: SetNull)
@@ -521,10 +540,24 @@ model MediaPracticeLog {
   mediaId        String
   completedSteps Json?
   ownSentence    String?
+  quizPassed     Boolean  @default(false)
   updatedAt      DateTime @updatedAt
 
   user  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   media MediaResource @relation(fields: [mediaId], references: [id], onDelete: Cascade)
 
   @@unique([userId, mediaId])
+}
+
+model UserAvatarPurchase {
+  id        String   @id @default(cuid())
+  userId    String
+  itemId    String
+  pricePaid Int      @default(0)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, itemId])
+  @@index([userId])
 }

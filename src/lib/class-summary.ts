@@ -11,6 +11,7 @@ export interface ClassSummaryStudentRow {
   classes: string[];
   completedExamsCount: number;
   assignedExamsCount: number;
+  examAvgScore: number | null;
   currentStreak: number;
   points7d: number;
   breakdown: {
@@ -71,7 +72,12 @@ export async function buildTeacherClassSummary(params: {
       }),
       prisma.attempt.findMany({
         where: { status: { not: "IN_PROGRESS" } },
-        select: { studentId: true, examId: true },
+        select: {
+          studentId: true,
+          examId: true,
+          score: true,
+          essayGradingStatus: true,
+        },
       }),
       prisma.diligenceLog.findMany({
         where:
@@ -124,6 +130,7 @@ export async function buildTeacherClassSummary(params: {
   }
 
   const doneExamsByStudent = new Map<string, Set<string>>();
+  const bestScoreByStudentExam = new Map<string, Map<string, number>>();
   for (const att of attempts) {
     let set = doneExamsByStudent.get(att.studentId);
     if (!set) {
@@ -131,6 +138,25 @@ export async function buildTeacherClassSummary(params: {
       doneExamsByStudent.set(att.studentId, set);
     }
     set.add(att.examId);
+
+    const isFinalized =
+      !att.essayGradingStatus ||
+      att.essayGradingStatus === "TEACHER_FINALIZED";
+    if (
+      isFinalized &&
+      typeof att.score === "number" &&
+      Number.isFinite(att.score)
+    ) {
+      let scoreMap = bestScoreByStudentExam.get(att.studentId);
+      if (!scoreMap) {
+        scoreMap = new Map();
+        bestScoreByStudentExam.set(att.studentId, scoreMap);
+      }
+      const prev = scoreMap.get(att.examId);
+      if (prev === undefined || att.score > prev) {
+        scoreMap.set(att.examId, att.score);
+      }
+    }
   }
 
   const rowsRaw = students.map((s) => {
@@ -146,6 +172,16 @@ export async function buildTeacherClassSummary(params: {
     doneSet.forEach((eid) => {
       if (assignedSet.has(eid)) doneInScope++;
     });
+
+    const studentBestMap = bestScoreByStudentExam.get(s.id);
+    const scoreValues = studentBestMap ? Array.from(studentBestMap.values()) : [];
+    const examAvgScore =
+      scoreValues.length > 0
+        ? Math.round(
+            (scoreValues.reduce((acc, v) => acc + v, 0) / scoreValues.length) *
+              100
+          ) / 100
+        : null;
 
     const br = pointsMap.get(s.id) || {
       practice: 0,
@@ -163,6 +199,7 @@ export async function buildTeacherClassSummary(params: {
       classes: s.enrollments.map((e) => e.class.code),
       completedExamsCount: doneInScope,
       assignedExamsCount: assignedSet.size,
+      examAvgScore,
       currentStreak: s.currentStreak,
       points7d: points7dMap.get(s.id) || 0,
       breakdown: br,
@@ -177,6 +214,9 @@ export async function buildTeacherClassSummary(params: {
       if (b.completedExamsCount !== a.completedExamsCount) {
         return b.completedExamsCount - a.completedExamsCount;
       }
+      if ((b.examAvgScore ?? -1) !== (a.examAvgScore ?? -1)) {
+        return (b.examAvgScore ?? -1) - (a.examAvgScore ?? -1);
+      }
       return a.username.localeCompare(b.username);
     })
     .map((r, idx) => ({ ...r, rank: idx + 1 }));
@@ -186,8 +226,14 @@ export async function buildTeacherClassSummary(params: {
   const avgPoints =
     sorted.length > 0 ? Math.round((totalClassPoints / sorted.length) * 10) / 10 : 0;
 
-  const hardestWorking7d = [...sorted]
-    .sort((a, b) => b.points7d - a.points7d || b.currentStreak - a.currentStreak)
+  const hardestWorking = [...sorted]
+    .filter((r) => r.breakdown.total > 0)
+    .sort(
+      (a, b) =>
+        b.breakdown.total - a.breakdown.total ||
+        b.currentStreak - a.currentStreak ||
+        b.completedExamsCount - a.completedExamsCount
+    )
     .slice(0, 3);
 
   return {
@@ -197,7 +243,7 @@ export async function buildTeacherClassSummary(params: {
     avgPoints,
     activeWithPoints,
     totalStudents: sorted.length,
-    hardestWorking7d,
+    hardestWorking7d: hardestWorking,
     students: sorted,
   };
 }

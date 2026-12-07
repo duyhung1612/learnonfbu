@@ -33,6 +33,7 @@ export function StudentReviewClient(props: {
   const [cards, setCards] = useState(props.initialCards);
   const [langFilter, setLangFilter] = useState("");
   const [revealed, setRevealed] = useState(false);
+  const [pickedChoiceLabel, setPickedChoiceLabel] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const visibleCards = langFilter
@@ -40,14 +41,25 @@ export function StudentReviewClient(props: {
     : cards;
   const current = visibleCards[0] || null;
 
+  const pickedChoiceObj =
+    current && pickedChoiceLabel
+      ? current.question.choices.find((c) => c.label === pickedChoiceLabel) || null
+      : null;
+  const answeredWrongByPick = Boolean(pickedChoiceObj && !pickedChoiceObj.isCorrect);
+
   async function submitDecision(remembered: boolean) {
     if (!current || submitting) return;
+    const effectiveRemembered = answeredWrongByPick ? false : remembered;
     setSubmitting(true);
     try {
       const res = await fetch("/api/student/review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cardId: current.id, remembered }),
+        body: JSON.stringify({
+          cardId: current.id,
+          remembered: effectiveRemembered,
+          selectedChoiceLabel: pickedChoiceLabel || undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -56,15 +68,14 @@ export function StudentReviewClient(props: {
       }
       setCards((prev) => prev.filter((c) => c.id !== current.id));
       setRevealed(false);
+      setPickedChoiceLabel(null);
       showToast(
-        remembered
+        effectiveRemembered
           ? `Đã nhớ! Hẹn ôn lại sau ${data.nextIntervalDays} ngày${
               data.awardedPoints > 0 ? ` (+${data.awardedPoints} Điểm Chăm)` : ""
             }.`
-          : `Đã đánh dấu cần ôn kỹ hơn — sẽ nhắc lại sớm${
-              data.awardedPoints > 0 ? ` (+${data.awardedPoints} Điểm Chăm)` : ""
-            }.`,
-        "ok"
+          : "Đã đánh dấu chưa nhớ — Ôn lại sớm (+0 Điểm Chăm).",
+        effectiveRemembered ? "ok" : "warn"
       );
     } finally {
       setSubmitting(false);
@@ -85,6 +96,7 @@ export function StudentReviewClient(props: {
           onChange={(e) => {
             setLangFilter(e.target.value);
             setRevealed(false);
+            setPickedChoiceLabel(null);
           }}
           className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold outline-none"
         >
@@ -142,18 +154,31 @@ export function StudentReviewClient(props: {
 
             {current.question.choices.length > 0 && (
               <div className="grid gap-2 sm:grid-cols-2 text-xs">
-                {current.question.choices.map((c) => (
-                  <div
-                    key={c.label}
-                    className={`rounded-lg border px-3 py-2 ${
-                      revealed && c.isCorrect
-                        ? "border-emerald-400 bg-emerald-50 font-bold text-emerald-950"
-                        : "border-slate-200 bg-white text-slate-800"
-                    }`}
-                  >
-                    {c.label}. {c.content}
-                  </div>
-                ))}
+                {current.question.choices.map((c) => {
+                  const isPicked = pickedChoiceLabel === c.label;
+                  return (
+                    <button
+                      key={c.label}
+                      type="button"
+                      disabled={revealed}
+                      onClick={() => {
+                        setPickedChoiceLabel(c.label);
+                        setRevealed(true);
+                      }}
+                      className={`rounded-lg border px-3 py-2.5 text-left transition ${
+                        revealed && c.isCorrect
+                          ? "border-emerald-400 bg-emerald-50 font-bold text-emerald-950"
+                          : revealed && isPicked && !c.isCorrect
+                          ? "border-red-400 bg-red-50 font-bold text-red-900"
+                          : isPicked
+                          ? "border-blue-500 bg-blue-50 font-semibold text-blue-950"
+                          : "border-slate-200 bg-white text-slate-800 hover:border-blue-400 hover:bg-blue-50/40"
+                      }`}
+                    >
+                      {c.label}. {c.content}
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -208,7 +233,11 @@ export function StudentReviewClient(props: {
                 )}
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div
+                className={`grid gap-3 ${
+                  answeredWrongByPick ? "sm:grid-cols-1" : "sm:grid-cols-2"
+                }`}
+              >
                 <button
                   type="button"
                   disabled={submitting}
@@ -220,21 +249,31 @@ export function StudentReviewClient(props: {
                   ) : (
                     <XCircle className="h-4 w-4" />
                   )}
-                  <span>Chưa nhớ — Ôn lại sớm</span>
+                  <span>
+                    {answeredWrongByPick
+                      ? "Chọn sai — Ôn lại sớm (+0đ)"
+                      : "Chưa nhớ — Ôn lại sớm (+0đ)"}
+                  </span>
                 </button>
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => void submitDecision(true)}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
-                >
-                  {submitting ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <RotateCcw className="h-4 w-4" />
-                  )}
-                  <span>Đã nhớ (+5 Điểm Chăm)</span>
-                </button>
+                {!answeredWrongByPick && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void submitDecision(true)}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+                  >
+                    {submitting ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <RotateCcw className="h-4 w-4" />
+                    )}
+                    <span>
+                      {pickedChoiceObj?.isCorrect
+                        ? "Chọn đúng! Tiếp tục (+5 Điểm Chăm)"
+                        : "Đã nhớ (+5 Điểm Chăm)"}
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
           )}

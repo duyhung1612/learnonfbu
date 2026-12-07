@@ -8,6 +8,7 @@ import { getTodayVietnamDateKey } from "@/lib/dashboard-analytics";
 const reviewSubmitSchema = z.object({
   cardId: z.string().min(1),
   remembered: z.boolean(),
+  selectedChoiceLabel: z.string().trim().optional(),
 });
 
 export async function GET(request: Request) {
@@ -58,6 +59,11 @@ export async function POST(request: Request) {
 
   const card = await prisma.reviewCard.findUnique({
     where: { id: parsed.data.cardId },
+    include: {
+      question: {
+        include: { choices: true },
+      },
+    },
   });
   if (!card || card.userId !== guard.user.id) {
     return NextResponse.json(
@@ -67,8 +73,25 @@ export async function POST(request: Request) {
   }
 
   const now = new Date();
-  const nextRep = parsed.data.remembered ? card.repetition + 1 : 0;
-  const nextIntervalDays = !parsed.data.remembered
+  const isDue = card.nextReviewAt.getTime() <= now.getTime() + 60_000;
+
+  let effectiveRemembered = parsed.data.remembered;
+  if (
+    parsed.data.selectedChoiceLabel &&
+    card.question.choices.length > 0
+  ) {
+    const picked = card.question.choices.find(
+      (c) =>
+        c.label.toUpperCase() ===
+        parsed.data.selectedChoiceLabel!.toUpperCase()
+    );
+    if (!picked || !picked.isCorrect) {
+      effectiveRemembered = false;
+    }
+  }
+
+  const nextRep = effectiveRemembered ? card.repetition + 1 : 0;
+  const nextIntervalDays = !effectiveRemembered
     ? 1
     : nextRep === 1
     ? 1
@@ -94,25 +117,29 @@ export async function POST(request: Request) {
         intervalDays: nextIntervalDays,
         nextReviewAt,
         lastReviewedAt: now,
-        lastResultCorrect: parsed.data.remembered,
+        lastResultCorrect: effectiveRemembered,
         reviewCount: { increment: 1 },
       },
     });
 
-    const award = await awardDiligencePoints(tx, {
-      userId: guard.user.id,
-      source: "REVIEW",
-      points: 5,
-      refId: `${card.id}_${todayKey}`,
-      note: "Ôn tập thẻ chống quên hôm nay",
-      updateStreak: true,
-    });
+    const award =
+      effectiveRemembered && isDue
+        ? await awardDiligencePoints(tx, {
+            userId: guard.user.id,
+            source: "REVIEW",
+            points: 5,
+            refId: `${card.id}_${todayKey}`,
+            note: "Ôn tập thẻ chống quên hôm nay",
+            updateStreak: true,
+          })
+        : { awarded: 0, cappedOut: false };
 
     return { updatedCard, awardedPoints: award.awarded };
   });
 
   return NextResponse.json({
     card: result.updatedCard,
+    remembered: effectiveRemembered,
     nextIntervalDays,
     awardedPoints: result.awardedPoints,
   });

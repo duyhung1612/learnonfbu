@@ -1,8 +1,9 @@
 "use client";
 
-import { RotateCcw } from "lucide-react";
+import { AlertTriangle, RotateCcw } from "lucide-react";
 import {
   buildDefaultSectionsForTypes,
+  DEFAULT_SECTION_POINTS,
   ExamSectionConfig,
   rebalanceSectionsTo10,
   SECTION_LABELS,
@@ -10,6 +11,12 @@ import {
   sumSectionPoints,
 } from "@/lib/exam-sections";
 import { ParsedQuestion, QuestionKind } from "@/lib/parsers/types";
+
+function formatPointsPerQuestion(sectionPoints: number, qCount: number): string {
+  if (qCount <= 0) return "0";
+  const exact = sectionPoints / qCount;
+  return Number(exact.toFixed(4)).toString();
+}
 
 export function syncSectionsWithQuestions(
   questions: ParsedQuestion[],
@@ -21,27 +28,40 @@ export function syncSectionsWithQuestions(
   if (presentTypes.length === 0) return [];
 
   const currentByType = new Map(currentSections.map((s) => [s.type, s]));
-  const isSingleType = presentTypes.length === 1;
-  const sameSet =
-    presentTypes.length === currentSections.length &&
-    presentTypes.every((t) => currentByType.has(t));
+  if (currentSections.length === 0) {
+    return rebalanceSectionsTo10(buildDefaultSectionsForTypes(presentTypes));
+  }
 
-  if (sameSet) {
-    return presentTypes.map((type, idx) => ({
-      ...currentByType.get(type)!,
+  // Giữ nguyên điểm tùy chỉnh của các phần đang tồn tại (khắc phục T1 / R1.2); chỉ thêm phần mới hoặc bỏ phần đã xóa.
+  if (presentTypes.length === 1) {
+    const only = presentTypes[0];
+    const existing = currentByType.get(only);
+    return [
+      {
+        type: only,
+        title: existing?.title || SECTION_LABELS[only],
+        instructions: existing?.instructions,
+        orderIndex: 1,
+        points: 10,
+      },
+    ];
+  }
+
+  return presentTypes.map((type, idx) => {
+    const existing = currentByType.get(type);
+    if (existing) {
+      return {
+        ...existing,
+        orderIndex: idx + 1,
+      };
+    }
+    return {
+      type,
+      title: SECTION_LABELS[type],
       orderIndex: idx + 1,
-    }));
-  }
-
-  // Khi thay đổi tập phần trong bài, khởi tạo lại mặc định cân đối để tổng gợi ý = 10 hoặc 4/2/2/2
-  const defaults = buildDefaultSectionsForTypes(presentTypes);
-  if (isSingleType) {
-    return defaults;
-  }
-  return defaults.map((def, idx) => ({
-    ...def,
-    orderIndex: idx + 1,
-  }));
+      points: DEFAULT_SECTION_POINTS[type],
+    };
+  });
 }
 
 export function SectionPointsEditor(props: {
@@ -60,6 +80,9 @@ export function SectionPointsEditor(props: {
 
   const totalPoints = sumSectionPoints(props.sections);
   const isTotalValid = Math.abs(totalPoints - 10) <= 0.01;
+  const activeSummary = props.sections
+    .map((s) => `${SECTION_LABELS[s.type].replace("Phần ", "")}: ${s.points}đ`)
+    .join(" · ");
 
   function handlePointChange(type: QuestionKind, raw: string) {
     const num = Number.parseFloat(raw);
@@ -90,11 +113,10 @@ export function SectionPointsEditor(props: {
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-xs text-blue-950">
         <div>
           <div className="font-bold">
-            Phân bổ điểm theo từng phần (mặc định 4 phần: Trắc nghiệm 4đ · Tự luận 2đ · Nghe 2đ · Matching 2đ)
+            Phân bổ điểm theo từng phần ({activeSummary || "Chưa có phần nào"})
           </div>
           <p className="mt-0.5 text-blue-800">
-            Bạn có thể tự nhập điểm từng phần bên dưới, miễn tổng điểm các phần đang có câu hỏi bằng đúng{" "}
-            <strong>10 điểm</strong>.
+            Mặc định đủ 4 phần là 4/2/2/2. Bạn có thể tự chỉnh điểm từng phần bên dưới sao cho tổng đúng <strong>10 điểm</strong> (điểm thật tính theo tỷ lệ chính xác, không làm tròn mất phần lẻ).
           </p>
         </div>
 
@@ -110,11 +132,25 @@ export function SectionPointsEditor(props: {
         )}
       </div>
 
+      {!isTotalValid && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0" />
+            <span>
+              Tổng điểm các phần hiện là <strong>{totalPoints}đ</strong> (
+              {totalPoints > 10
+                ? `vượt quá ${(totalPoints - 10).toFixed(2)}đ`
+                : `còn thiếu ${(10 - totalPoints).toFixed(2)}đ`}
+              ). Vui lòng chỉnh lại về đúng <strong>10 điểm</strong> trước khi lưu.
+            </span>
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-3 sm:grid-cols-2">
         {props.sections.map((sec) => {
           const qCount = countByType.get(sec.type) || 0;
-          const perQuestion =
-            qCount > 0 ? Math.round((sec.points / qCount) * 100) / 100 : 0;
+          const perQuestionStr = formatPointsPerQuestion(sec.points, qCount);
           return (
             <div
               key={sec.type}
@@ -124,8 +160,11 @@ export function SectionPointsEditor(props: {
                 <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
                   {SECTION_LABELS[sec.type]}
                 </span>
-                <span className="text-xs font-semibold text-blue-700">
-                  {qCount} câu ({perQuestion}đ/câu)
+                <span
+                  title="Điểm thật mỗi câu tính theo tỷ lệ chính xác, không làm tròn mất phần lẻ"
+                  className="text-xs font-semibold text-blue-700"
+                >
+                  {qCount} câu ({perQuestionStr}đ/câu)
                 </span>
               </div>
 

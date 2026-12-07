@@ -1,13 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, CheckCircle2, KeyRound } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Role } from "@prisma/client";
+import { AlertCircle, CheckCircle2, KeyRound, ShieldAlert } from "lucide-react";
 
 export function ChangePasswordForm(props: {
   username: string;
   fullName: string;
+  role: Role;
   isDefaultPassword: boolean;
+  mustChangePassword?: boolean;
 }) {
+  const router = useRouter();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -42,6 +47,20 @@ export function ChangePasswordForm(props: {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
+      if (props.mustChangePassword) {
+        const home =
+          props.role === "ADMIN"
+            ? "/admin"
+            : props.role === "TEACHER"
+            ? "/teacher"
+            : "/student";
+        window.setTimeout(() => {
+          router.replace(home);
+          router.refresh();
+        }, 900);
+      } else {
+        router.refresh();
+      }
     } catch {
       setError("Lỗi kết nối máy chủ. Vui lòng thử lại.");
     } finally {
@@ -59,11 +78,21 @@ export function ChangePasswordForm(props: {
         Tài khoản: <strong>{props.fullName}</strong> ({props.username})
       </p>
 
-      {props.isDefaultPassword && !success && (
-        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
-          Bạn đang sử dụng mật khẩu mặc định do hệ thống cấp. Vui lòng đổi sang
-          mật khẩu riêng để bảo mật tài khoản.
+      {props.mustChangePassword && !success ? (
+        <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs font-semibold text-red-900">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+          <span>
+            Tài khoản vừa được Quản trị viên cấp lại mật khẩu tạm. Theo quy định bảo mật, bạn bắt buộc phải đổi sang mật khẩu cá nhân mới (khác mật khẩu tạm) thì mới có thể tiếp tục sử dụng các chức năng khác.
+          </span>
         </div>
+      ) : (
+        props.isDefaultPassword &&
+        !success && (
+          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+            Bạn đang sử dụng mật khẩu mặc định do hệ thống cấp. Vui lòng đổi sang
+            mật khẩu riêng để bảo mật tài khoản.
+          </div>
+        )
       )}
 
       {error && (

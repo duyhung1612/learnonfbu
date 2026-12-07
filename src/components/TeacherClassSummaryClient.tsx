@@ -31,6 +31,20 @@ export function TeacherClassSummaryClient(props: Props) {
     props.selectedClassId
   )}&period=${encodeURIComponent(props.selectedPeriod)}`;
 
+  const hardestHeading =
+    props.selectedPeriod === "week"
+      ? "Chăm chỉ nhất tuần này (7 ngày qua)"
+      : props.selectedPeriod === "month"
+      ? "Chăm chỉ nhất tháng này"
+      : "Chăm chỉ nhất toàn thời gian";
+
+  const hardestBadge =
+    props.selectedPeriod === "week"
+      ? "Tuần"
+      : props.selectedPeriod === "month"
+      ? "Tháng"
+      : "Tất cả";
+
   return (
     <div className="space-y-6">
       {/* Bộ lọc & nút xuất Excel */}
@@ -112,13 +126,13 @@ export function TeacherClassSummaryClient(props: Props) {
         </div>
       </div>
 
-      {/* Chăm chỉ nhất 7 ngày qua */}
+      {/* Chăm chỉ nhất theo kỳ */}
       {props.hardestWorking7d.length > 0 && (
         <section className="rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50 p-5 shadow-sm">
           <div className="flex items-center gap-2 mb-3">
             <Sparkles className="h-5 w-5 text-amber-600" />
             <h2 className="text-base font-bold text-slate-900">
-              Chăm chỉ nhất 7 ngày qua
+              {hardestHeading}
             </h2>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -129,7 +143,7 @@ export function TeacherClassSummaryClient(props: Props) {
               >
                 <div>
                   <div className="text-xs font-bold text-amber-700">
-                    Top {idx + 1} Tuần
+                    Top {idx + 1} {hardestBadge}
                   </div>
                   <div className="text-sm font-bold text-slate-900">
                     {s.fullName}
@@ -140,7 +154,7 @@ export function TeacherClassSummaryClient(props: Props) {
                 </div>
                 <div className="text-right">
                   <div className="text-base font-extrabold text-blue-700">
-                    +{s.points7d}đ
+                    +{s.breakdown.total}đ
                   </div>
                   <div className="text-[11px] font-bold text-orange-600">
                     🔥 {s.currentStreak}d
@@ -154,11 +168,16 @@ export function TeacherClassSummaryClient(props: Props) {
 
       {/* Bảng chi tiết từng sinh viên */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex items-center gap-2 mb-4">
-          <Users className="h-5 w-5 text-blue-700" />
-          <h2 className="text-base font-bold text-slate-900">
-            Bảng chi tiết tiến độ &amp; Điểm Chăm ({props.students.length} sinh viên)
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2">
+            <Users className="h-5 w-5 text-blue-700" />
+            <h2 className="text-base font-bold text-slate-900">
+              Bảng chi tiết tiến độ &amp; Điểm Chăm ({props.students.length} sinh viên)
+            </h2>
+          </div>
+          <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
+            Công thức hạng: Tổng Điểm Chăm → Số bài đã làm → Điểm TB kiểm tra
+          </span>
         </div>
 
         <div className="overflow-x-auto">
@@ -170,6 +189,7 @@ export function TeacherClassSummaryClient(props: Props) {
                 <th className="py-2.5 pr-4 whitespace-nowrap">Họ và tên</th>
                 <th className="py-2.5 pr-3 whitespace-nowrap">Lớp</th>
                 <th className="py-2.5 pr-3 whitespace-nowrap">Bài đã làm</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Điểm TB</th>
                 <th className="py-2.5 pr-3 whitespace-nowrap">Chuỗi</th>
                 <th className="py-2.5 pr-3 whitespace-nowrap">Ôn tập</th>
                 <th className="py-2.5 pr-3 whitespace-nowrap">Kiểm tra</th>
@@ -182,7 +202,7 @@ export function TeacherClassSummaryClient(props: Props) {
             <tbody className="divide-y divide-slate-100">
               {props.students.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="py-6 text-center text-slate-500">
+                  <td colSpan={13} className="py-6 text-center text-slate-500">
                     Chưa có sinh viên nào trong lớp đã chọn.
                   </td>
                 </tr>
@@ -199,6 +219,9 @@ export function TeacherClassSummaryClient(props: Props) {
                     </td>
                     <td className="py-3 pr-3 font-semibold text-slate-800 whitespace-nowrap">
                       {s.completedExamsCount}/{s.assignedExamsCount} bài
+                    </td>
+                    <td className="py-3 pr-3 font-bold text-indigo-700 whitespace-nowrap">
+                      {s.examAvgScore !== null ? `${s.examAvgScore}/10` : "—"}
                     </td>
                     <td className="py-3 pr-3 text-xs font-bold text-orange-600 whitespace-nowrap">
                       <span className="inline-flex items-center gap-0.5">

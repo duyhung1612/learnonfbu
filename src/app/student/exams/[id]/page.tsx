@@ -6,6 +6,7 @@ import { requireRole } from "@/lib/auth/session";
 import { canStudentAccessExam } from "@/lib/exam-access";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { formatDuration } from "@/lib/grading";
+import { buildDefaultSectionsForTypes } from "@/lib/exam-sections";
 import { Navbar } from "@/components/Navbar";
 import { StudentExamStartButton } from "@/components/StudentExamStartButton";
 
@@ -29,18 +30,36 @@ export default async function StudentExamDetailPage({
   }
 
   const exam = access.exam;
-  const [questionCount, examSections, rawAttempts] = await Promise.all([
-    prisma.question.count({ where: { examId: exam.id } }),
-    prisma.examSection.findMany({
-      where: { examId: exam.id },
-      orderBy: { orderIndex: "asc" },
-      select: { id: true, type: true, title: true, points: true },
-    }),
-    prisma.attempt.findMany({
-      where: { studentId: user.id, examId: exam.id },
-      orderBy: { attemptNumber: "desc" },
-    }),
-  ]);
+  const [questionCount, examSections, questionTypesRaw, rawAttempts] =
+    await Promise.all([
+      prisma.question.count({ where: { examId: exam.id } }),
+      prisma.examSection.findMany({
+        where: { examId: exam.id },
+        orderBy: { orderIndex: "asc" },
+        select: { id: true, type: true, title: true, points: true },
+      }),
+      prisma.question.findMany({
+        where: { examId: exam.id },
+        select: { questionType: true },
+        distinct: ["questionType"],
+      }),
+      prisma.attempt.findMany({
+        where: { studentId: user.id, examId: exam.id },
+        orderBy: { attemptNumber: "desc" },
+      }),
+    ]);
+
+  const resolvedSections =
+    examSections.length > 0
+      ? examSections
+      : buildDefaultSectionsForTypes(
+          questionTypesRaw.map((q) => q.questionType)
+        ).map((s, idx) => ({
+          id: `fallback-${s.type}-${idx}`,
+          type: s.type,
+          title: s.title,
+          points: s.points,
+        }));
 
   const now = new Date();
   const attempts = await Promise.all(
@@ -131,9 +150,12 @@ export default async function StudentExamDetailPage({
             </div>
           </div>
 
-          {examSections.length > 1 && (
-            <div className="mt-4 flex flex-wrap gap-2">
-              {examSections.map((sec) => (
+          {resolvedSections.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-slate-600">
+                Cấu trúc bài:
+              </span>
+              {resolvedSections.map((sec) => (
                 <span
                   key={sec.id}
                   className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700"

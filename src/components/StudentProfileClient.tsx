@@ -3,20 +3,55 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Award, Camera, Flame, Loader2, Save, Trophy } from "lucide-react";
+import { Gender, Role } from "@prisma/client";
+import {
+  Award,
+  Camera,
+  Check,
+  Coins,
+  Flame,
+  Loader2,
+  Lock,
+  Save,
+  Sparkles,
+  Trophy,
+} from "lucide-react";
+import { getInitials } from "@/lib/auth/password";
 import { STREAK_MILESTONES } from "@/lib/gamification";
+import {
+  AVATAR_SHOP_CATALOG,
+  AVATAR_SLOT_LABELS,
+  AvatarShopItem,
+  AvatarSlot,
+  EquippedCharacter,
+} from "@/lib/avatar-shop";
+import { AvatarCharacter } from "./AvatarCharacter";
 import { useToast } from "./ToastProvider";
+
+interface ShopState {
+  totalEarnedCoins: number;
+  spentCoins: number;
+  availableCoins: number;
+  gender: Gender;
+  equippedCharacter: EquippedCharacter;
+  unlockedKeys: string[];
+  catalog: AvatarShopItem[];
+}
 
 interface ProfileProps {
   user: {
     id: string;
     fullName: string;
     username: string;
+    role: Role;
+    gender: Gender;
     avatarUrl: string | null;
     currentStreak: number;
     longestStreak: number;
     classes: string[];
   };
+  initialShop: ShopState;
+  managedExamsCount?: number;
   progress: {
     todayDiligencePoints: number;
     totalDiligencePoints: number;
@@ -41,15 +76,24 @@ interface ProfileProps {
   }>;
 }
 
+const SLOT_ORDER: AvatarSlot[] = ["hat", "hair", "face", "outfit", "shoes", "pet"];
+
 export function StudentProfileClient(props: ProfileProps) {
   const router = useRouter();
   const { showToast } = useToast();
+  const isStudent = props.user.role === "STUDENT";
+
   const [fullName, setFullName] = useState(props.user.fullName);
   const [username, setUsername] = useState(props.user.username);
+  const [gender, setGender] = useState<Gender>(props.user.gender || "MALE");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(props.user.avatarUrl);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const [shop, setShop] = useState<ShopState>(props.initialShop);
+  const [activeSlot, setActiveSlot] = useState<AvatarSlot>("hat");
+  const [shopBusyKey, setShopBusyKey] = useState<string | null>(null);
 
   async function handleAvatarUpload(file: File | null) {
     if (!file) return;
@@ -82,12 +126,13 @@ export function StudentProfileClient(props: ProfileProps) {
     if (saving) return;
     setSaving(true);
     try {
-      const res = await fetch("/api/student/profile", {
+      const res = await fetch("/api/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fullName,
           username,
+          gender,
           avatarUrl,
           ...(newPassword.trim()
             ? { currentPassword, newPassword: newPassword.trim() }
@@ -110,74 +155,367 @@ export function StudentProfileClient(props: ProfileProps) {
     }
   }
 
+  async function handleShopAction(
+    payload:
+      | { action: "BUY"; itemKey: string }
+      | { action: "EQUIP"; itemKey: string }
+      | { action: "SET_GENDER"; gender: Gender }
+  ) {
+    if (shopBusyKey) return;
+    const busyToken =
+      payload.action === "SET_GENDER" ? `GENDER_${payload.gender}` : payload.itemKey;
+    setShopBusyKey(busyToken);
+    try {
+      const res = await fetch("/api/avatar/shop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Không thể thực hiện thao tác cửa hàng.", "err");
+        return;
+      }
+      setShop({
+        totalEarnedCoins: data.totalEarnedCoins,
+        spentCoins: data.spentCoins,
+        availableCoins: data.availableCoins,
+        gender: data.gender,
+        equippedCharacter: data.equippedCharacter,
+        unlockedKeys: data.unlockedKeys,
+        catalog: data.catalog || AVATAR_SHOP_CATALOG,
+      });
+      if (data.gender) {
+        setGender(data.gender);
+      }
+      showToast(data.message || "Đã cập nhật nhân vật!", "ok");
+      router.refresh();
+    } catch {
+      showToast("Lỗi kết nối cửa hàng nhân vật.", "err");
+    } finally {
+      setShopBusyKey(null);
+    }
+  }
+
+  const slotItems = (shop.catalog || AVATAR_SHOP_CATALOG).filter(
+    (item) => item.slot === activeSlot
+  );
+
   return (
     <div className="space-y-6">
-      {/* Thẻ gamification tổng quan */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-orange-200 bg-orange-50/70 p-4">
-          <div className="flex items-center gap-2 text-xs font-bold text-orange-800 uppercase">
-            <Flame className="h-4 w-4 text-orange-600" />
-            Chuỗi ngày học
+      {/* Thẻ tổng quan */}
+      {isStudent ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-2xl border border-orange-200 bg-orange-50/70 p-4">
+            <div className="flex items-center gap-2 text-xs font-bold text-orange-800 uppercase">
+              <Flame className="h-4 w-4 text-orange-600" />
+              Chuỗi ngày học
+            </div>
+            <div className="mt-1 text-2xl font-extrabold text-orange-950">
+              {props.user.currentStreak} ngày
+            </div>
+            <div className="text-[11px] text-orange-800">
+              Kỷ lục: {props.user.longestStreak} ngày liên tiếp
+            </div>
           </div>
-          <div className="mt-1 text-2xl font-extrabold text-orange-950">
-            {props.user.currentStreak} ngày
+
+          <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4">
+            <div className="text-xs font-bold text-blue-800 uppercase">
+              Xu Chăm khả dụng (ảo)
+            </div>
+            <div className="mt-1 text-2xl font-extrabold text-blue-950">
+              {shop.availableCoins} Xu
+            </div>
+            <div className="text-[11px] text-blue-800">
+              Tổng tích lũy: {shop.totalEarnedCoins}đ · Hôm nay:{" "}
+              {props.progress.todayDiligencePoints}/100đ
+            </div>
           </div>
-          <div className="text-[11px] text-orange-800">
-            Kỷ lục: {props.user.longestStreak} ngày liên tiếp
+
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+            <div className="flex items-center gap-2 text-xs font-bold text-amber-800 uppercase">
+              <Trophy className="h-4 w-4 text-amber-600" />
+              Bảng Phong Thần
+            </div>
+            <div className="mt-1 text-2xl font-extrabold text-amber-950">
+              {props.myRank ? `Hạng #${props.myRank}` : "Chưa xếp hạng"}
+            </div>
+            <Link
+              href="/leaderboard"
+              className="text-[11px] font-semibold text-amber-800 hover:underline"
+            >
+              Xem Bảng Phong Thần →
+            </Link>
+          </div>
+
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+            <div className="text-xs font-bold text-emerald-800 uppercase">
+              Huy hiệu chuỗi học
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {STREAK_MILESTONES.map((m) => {
+                const unlocked = props.user.longestStreak >= m;
+                return (
+                  <span
+                    key={m}
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      unlocked
+                        ? "bg-emerald-600 text-white"
+                        : "bg-white text-slate-400 border border-slate-200"
+                    }`}
+                  >
+                    🔥 {m} ngày
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4">
+            <div className="text-xs font-bold text-blue-800 uppercase">
+              Vai trò hệ thống
+            </div>
+            <div className="mt-1 text-xl font-extrabold text-blue-950">
+              {props.user.role === "ADMIN" ? "Quản trị viên" : "Giảng viên"}
+            </div>
+            <div className="text-[11px] text-blue-700 font-mono">
+              Mã tài khoản: {props.user.username}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4">
+            <div className="text-xs font-bold text-indigo-800 uppercase">
+              Bài kiểm tra phụ trách
+            </div>
+            <div className="mt-1 text-xl font-extrabold text-indigo-950">
+              {props.managedExamsCount ?? 0} bài
+            </div>
+            <Link
+              href={props.user.role === "ADMIN" ? "/admin/exams" : "/teacher/exams"}
+              className="text-[11px] font-semibold text-indigo-700 hover:underline"
+            >
+              Quản lý bài kiểm tra →
+            </Link>
+          </div>
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+            <div className="text-xs font-bold text-amber-800 uppercase">
+              Xu Chăm nhân vật (ảo)
+            </div>
+            <div className="mt-1 text-xl font-extrabold text-amber-950">
+              {shop.availableCoins} Xu
+            </div>
+            <div className="text-[11px] text-amber-800">
+              Miễn phí — Dùng trang trí nhân vật hiển thị trên hệ thống
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Nhân vật hoạt họa & Cửa hàng Xu Chăm (KHÔNG TIỀN THẬT) */}
+      <section className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50/70 via-white to-blue-50/70 p-6 shadow-sm space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-indigo-100 pb-4">
+          <div>
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-0.5 text-xs font-bold text-indigo-900">
+              <Sparkles className="h-3.5 w-3.5" />
+              Nhân vật hoạt họa cá nhân &amp; Cửa hàng Xu Chăm (100% miễn phí)
+            </div>
+            <h2 className="mt-1.5 text-lg font-bold text-slate-900">
+              Tùy chỉnh nhân vật {shop.gender === "FEMALE" ? "Nữ" : "Nam"} &amp; Đổi phụ kiện
+            </h2>
+            <p className="text-xs text-slate-600">
+              Nhân vật của bạn sẽ xuất hiện nổi bật trên Bục vinh danh Top 3 Bảng Phong Thần. Chỉ dùng Xu Chăm tích được từ học tập (tuyệt đối không thu tiền thật).
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 shadow-2xs">
+            <Coins className="h-5 w-5 text-amber-600" />
+            <div>
+              <div className="text-[11px] font-bold uppercase text-amber-800">
+                Xu Chăm hiện có
+              </div>
+              <div className="text-lg font-extrabold text-amber-950">
+                {shop.availableCoins} Xu
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4">
-          <div className="text-xs font-bold text-blue-800 uppercase">
-            Điểm Chăm tích lũy
-          </div>
-          <div className="mt-1 text-2xl font-extrabold text-blue-950">
-            {props.progress.totalDiligencePoints}đ
-          </div>
-          <div className="text-[11px] text-blue-800">
-            Hôm nay: {props.progress.todayDiligencePoints} / 100 điểm
-          </div>
-        </div>
+        <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
+          {/* Xem trước nhân vật + Chọn giới tính */}
+          <div className="flex flex-col items-center justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
+            <div className="flex flex-col items-center">
+              <AvatarCharacter
+                gender={shop.gender}
+                equipped={shop.equippedCharacter}
+                size="xl"
+              />
+              <div className="mt-2 text-sm font-bold text-slate-900">
+                {fullName || props.user.fullName}
+              </div>
+              <div className="text-xs text-slate-500">
+                {shop.gender === "FEMALE" ? "Nhân vật Nữ" : "Nhân vật Nam"}
+              </div>
+            </div>
 
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
-          <div className="flex items-center gap-2 text-xs font-bold text-amber-800 uppercase">
-            <Trophy className="h-4 w-4 text-amber-600" />
-            Bảng Phong Thần
-          </div>
-          <div className="mt-1 text-2xl font-extrabold text-amber-950">
-            {props.myRank ? `Hạng #${props.myRank}` : "Chưa xếp hạng"}
-          </div>
-          <Link
-            href="/leaderboard"
-            className="text-[11px] font-semibold text-amber-800 hover:underline"
-          >
-            Xem Bảng Phong Thần →
-          </Link>
-        </div>
-
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
-          <div className="text-xs font-bold text-emerald-800 uppercase">
-            Huy hiệu chuỗi học
-          </div>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {STREAK_MILESTONES.map((m) => {
-              const unlocked = props.user.longestStreak >= m;
-              return (
-                <span
-                  key={m}
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                    unlocked
-                      ? "bg-emerald-600 text-white"
-                      : "bg-white text-slate-400 border border-slate-200"
+            <div className="w-full space-y-1.5">
+              <div className="text-[11px] font-bold uppercase text-slate-500 text-center">
+                Giới tính nhân vật
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={Boolean(shopBusyKey)}
+                  onClick={() =>
+                    void handleShopAction({ action: "SET_GENDER", gender: "MALE" })
+                  }
+                  className={`rounded-xl px-3 py-2 text-xs font-bold transition ${
+                    shop.gender === "MALE"
+                      ? "bg-blue-700 text-white shadow-2xs"
+                      : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                   }`}
                 >
-                  🔥 {m} ngày
-                </span>
-              );
-            })}
+                  👦 Nam
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(shopBusyKey)}
+                  onClick={() =>
+                    void handleShopAction({
+                      action: "SET_GENDER",
+                      gender: "FEMALE",
+                    })
+                  }
+                  className={`rounded-xl px-3 py-2 text-xs font-bold transition ${
+                    shop.gender === "FEMALE"
+                      ? "bg-pink-600 text-white shadow-2xs"
+                      : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  👧 Nữ
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Cửa hàng theo từng danh mục */}
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-1.5">
+              {SLOT_ORDER.map((slot) => (
+                <button
+                  key={slot}
+                  type="button"
+                  onClick={() => setActiveSlot(slot)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                    activeSlot === slot
+                      ? "bg-indigo-700 text-white shadow-2xs"
+                      : "border border-slate-200 bg-white text-slate-700 hover:bg-indigo-50"
+                  }`}
+                >
+                  {AVATAR_SLOT_LABELS[slot]}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              {slotItems.map((item) => {
+                const isEquipped = shop.equippedCharacter[item.slot] === item.key;
+                const isUnlocked =
+                  item.priceCoins === 0 || shop.unlockedKeys.includes(item.key);
+                const canAfford = shop.availableCoins >= item.priceCoins;
+                const isBusy = shopBusyKey === item.key;
+
+                return (
+                  <div
+                    key={item.key}
+                    className={`flex flex-col justify-between rounded-xl border p-4 transition ${
+                      isEquipped
+                        ? "border-emerald-400 bg-emerald-50/70"
+                        : "border-slate-200 bg-white"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="inline-block h-3 w-3 rounded-full ring-1 ring-slate-300"
+                            style={{ backgroundColor: item.accentColor }}
+                          />
+                          <h3 className="text-sm font-bold text-slate-900">
+                            {item.name}
+                          </h3>
+                        </div>
+                        <p className="mt-1 text-xs text-slate-600">
+                          {item.description}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          item.priceCoins === 0
+                            ? "bg-slate-100 text-slate-700"
+                            : "bg-amber-100 text-amber-900"
+                        }`}
+                      >
+                        {item.priceCoins === 0
+                          ? "Mặc định"
+                          : `${item.priceCoins} Xu`}
+                      </span>
+                    </div>
+
+                    <div className="mt-3 pt-2 border-t border-slate-100 flex justify-end">
+                      {isEquipped ? (
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-100 px-3 py-1.5 text-xs font-bold text-emerald-800">
+                          <Check className="h-3.5 w-3.5" />
+                          Đang mặc
+                        </span>
+                      ) : isUnlocked ? (
+                        <button
+                          type="button"
+                          disabled={Boolean(shopBusyKey)}
+                          onClick={() =>
+                            void handleShopAction({
+                              action: "EQUIP",
+                              itemKey: item.key,
+                            })
+                          }
+                          className="rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
+                        >
+                          {isBusy ? "Đang mặc..." : "Mặc ngay"}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={Boolean(shopBusyKey) || !canAfford}
+                          onClick={() =>
+                            void handleShopAction({
+                              action: "BUY",
+                              itemKey: item.key,
+                            })
+                          }
+                          className={`inline-flex items-center gap-1 rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
+                            canAfford
+                              ? "bg-amber-600 text-white hover:bg-amber-700"
+                              : "bg-slate-100 text-slate-400 cursor-not-allowed"
+                          }`}
+                        >
+                          {!canAfford && <Lock className="h-3 w-3" />}
+                          <span>
+                            {isBusy
+                              ? "Đang đổi..."
+                              : canAfford
+                              ? `Đổi ${item.priceCoins} Xu`
+                              : `Thiếu ${item.priceCoins - shop.availableCoins} Xu`}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Form chỉnh sửa thông tin cá nhân */}
       <form
@@ -198,7 +536,7 @@ export function StudentProfileClient(props: ProfileProps) {
             />
           ) : (
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-blue-700 text-lg font-bold text-white">
-              {fullName.trim().slice(0, 2).toUpperCase()}
+              {getInitials(fullName)}
             </div>
           )}
 
@@ -223,7 +561,13 @@ export function StudentProfileClient(props: ProfileProps) {
               </button>
             )}
             <p className="text-[11px] text-slate-500">
-              Lớp hiện tại: {props.user.classes.join(", ") || "Chưa xếp lớp"}
+              {isStudent
+                ? `Lớp hiện tại: ${
+                    props.user.classes.join(", ") || "Chưa xếp lớp"
+                  }`
+                : `Tài khoản ${
+                    props.user.role === "ADMIN" ? "Quản trị viên" : "Giảng viên"
+                  } Learn on FBU`}
             </p>
           </div>
         </div>
@@ -245,15 +589,16 @@ export function StudentProfileClient(props: ProfileProps) {
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Mã sinh viên (MSSV) *
+              {isStudent ? "Mã sinh viên (MSSV) *" : "Mã tài khoản"}
             </label>
             <input
               type="text"
               required
               minLength={2}
+              disabled={!isStudent}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono uppercase outline-none focus:border-blue-600"
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono uppercase outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500"
             />
           </div>
 
@@ -300,8 +645,8 @@ export function StudentProfileClient(props: ProfileProps) {
         </div>
       </form>
 
-      {/* Bằng khen cá nhân & Lịch sử bài làm */}
-      {props.awards.length > 0 && (
+      {/* Bằng khen cá nhân & Lịch sử bài làm (chỉ Học sinh) */}
+      {isStudent && props.awards.length > 0 && (
         <section className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm space-y-3">
           <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
             <Award className="h-5 w-5 text-amber-600" />
@@ -325,56 +670,60 @@ export function StudentProfileClient(props: ProfileProps) {
         </section>
       )}
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-base font-bold text-slate-900">
-            Lịch sử làm bài gần đây
-          </h2>
-          <Link
-            href="/student/history"
-            className="text-xs font-semibold text-blue-700 hover:underline"
-          >
-            Xem đầy đủ →
-          </Link>
-        </div>
-        {props.recentAttempts.length === 0 ? (
-          <p className="text-xs text-slate-500">Bạn chưa nộp bài kiểm tra nào.</p>
-        ) : (
-          <div className="divide-y divide-slate-100 text-xs sm:text-sm">
-            {props.recentAttempts.map((a) => (
-              <div
-                key={a.id}
-                className="flex flex-wrap items-center justify-between gap-2 py-2.5"
-              >
-                <div>
-                  <div className="font-semibold text-slate-900">{a.examTitle}</div>
-                  <div className="text-[11px] text-slate-500">
-                    {a.language} ·{" "}
-                    {a.submittedAt
-                      ? new Date(a.submittedAt).toLocaleString("vi-VN")
-                      : ""}
+      {isStudent && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-base font-bold text-slate-900">
+              Lịch sử làm bài gần đây
+            </h2>
+            <Link
+              href="/student/history"
+              className="text-xs font-semibold text-blue-700 hover:underline"
+            >
+              Xem đầy đủ →
+            </Link>
+          </div>
+          {props.recentAttempts.length === 0 ? (
+            <p className="text-xs text-slate-500">Bạn chưa nộp bài kiểm tra nào.</p>
+          ) : (
+            <div className="divide-y divide-slate-100 text-xs sm:text-sm">
+              {props.recentAttempts.map((a) => (
+                <div
+                  key={a.id}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+                >
+                  <div>
+                    <div className="font-semibold text-slate-900">
+                      {a.examTitle}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {a.language} ·{" "}
+                      {a.submittedAt
+                        ? new Date(a.submittedAt).toLocaleString("vi-VN")
+                        : ""}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-bold text-blue-700">
+                      {a.waitingEssayFinalization
+                        ? "Chờ chốt Tự luận"
+                        : a.score !== null
+                        ? `${a.score}/10`
+                        : "—"}
+                    </span>
+                    <Link
+                      href={`/student/attempts/${a.id}/result`}
+                      className="rounded-lg bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                    >
+                      Kết quả
+                    </Link>
                   </div>
                 </div>
-                <div className="flex items-center gap-3">
-                  <span className="font-bold text-blue-700">
-                    {a.waitingEssayFinalization
-                      ? "Chờ GV chốt Tự luận"
-                      : a.score !== null
-                      ? `${a.score}/10`
-                      : "—"}
-                  </span>
-                  <Link
-                    href={`/student/attempts/${a.id}/result`}
-                    className="rounded-lg bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200"
-                  >
-                    Kết quả
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { Role } from "@prisma/client";
+import { getInitials } from "@/lib/auth/password";
 import {
   BookOpen,
   BookOpenCheck,
@@ -105,13 +106,6 @@ function renderNavIcon(name: NavIconName, className: string) {
     case "settings":
       return <Settings className={className} />;
   }
-}
-
-function getInitials(fullName: string): string {
-  const parts = fullName.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "U";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 export function NavbarClient({
@@ -228,7 +222,7 @@ export function NavbarClient({
           </Link>
 
           {navLinks.length > 0 && (
-            <nav className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto md:flex xl:gap-1">
+            <nav className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto pr-2 md:flex">
               {navLinks.map((item) => {
                 const isActive =
                   pathname === item.href ||
@@ -249,7 +243,7 @@ export function NavbarClient({
                         setPendingNav({ href: item.href, fromPath: pathname });
                       }
                     }}
-                    className={`relative inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors duration-150 active:scale-[0.97] lg:gap-1.5 lg:px-2.5 lg:py-2 lg:text-[13px] xl:text-sm ${
+                    className={`relative isolate inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors duration-150 active:scale-[0.97] xl:gap-1.5 xl:px-2.5 xl:text-[13px] 2xl:px-3 2xl:text-sm ${
                       isActive
                         ? "text-blue-700 font-semibold"
                         : isPending
@@ -283,7 +277,7 @@ export function NavbarClient({
         </div>
 
         {/* Góc phải trên: Nút Góp ý mọi trang + Avatar dropdown khi đã đăng nhập, hoặc nút Đăng ký / Đăng nhập */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 pl-1">
           {user && <FeedbackNavButton />}
           {user && user.role === "STUDENT" && (user.currentStreak ?? 0) > 0 && (
             <Link
@@ -377,6 +371,18 @@ export function NavbarClient({
                           <span>Lịch sử làm bài</span>
                         </Link>
                       </>
+                    )}
+
+                    {user.role !== "STUDENT" && (
+                      <Link
+                        href="/profile"
+                        role="menuitem"
+                        onClick={() => setOpenForPath(null)}
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                      >
+                        <UserCircle2 className="h-4 w-4" />
+                        <span>Trang cá nhân &amp; Nhân vật</span>
+                      </Link>
                     )}
 
                     {user.role === "TEACHER" && (

@@ -24,6 +24,8 @@ const updateExamSchema = z.object({
   shuffleChoices: z.boolean().optional(),
   antiCheatMode: z.enum(["WARN_ONLY", "AUTO_SUBMIT_3", "OFF"]).optional(),
   blockCopyPaste: z.boolean().optional(),
+  isMiniTest: z.boolean().optional(),
+  expectedUpdatedAt: z.string().optional(),
   openAt: z.string().nullable().optional(),
   closeAt: z.string().nullable().optional(),
   status: z.nativeEnum(ExamStatus).optional(),
@@ -135,6 +137,20 @@ export async function PATCH(
     return NextResponse.json(
       { error: "Không tìm thấy bài kiểm tra." },
       { status: 404 }
+    );
+  }
+
+  if (
+    d.expectedUpdatedAt &&
+    new Date(d.expectedUpdatedAt).getTime() !== existing.updatedAt.getTime()
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Đề kiểm tra này vừa được cập nhật ở một tab hoặc thiết bị khác. Vui lòng tải lại trang để lấy dữ liệu mới nhất trước khi lưu!",
+        code: "EDIT_CONFLICT",
+      },
+      { status: 409 }
     );
   }
 
@@ -330,6 +346,7 @@ export async function PATCH(
         ...(d.blockCopyPaste !== undefined
           ? { blockCopyPaste: d.blockCopyPaste }
           : {}),
+        ...(d.isMiniTest !== undefined ? { isMiniTest: d.isMiniTest } : {}),
         ...(d.openAt !== undefined
           ? { openAt: d.openAt ? new Date(d.openAt) : null }
           : {}),
@@ -361,6 +378,24 @@ export async function DELETE(
     return NextResponse.json(
       { error: "Bạn không có quyền xóa bài kiểm tra này." },
       { status: 403 }
+    );
+  }
+
+  const examMeta = await prisma.exam.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      title: true,
+      _count: { select: { attempts: true } },
+    },
+  });
+
+  if (examMeta && examMeta._count.attempts > 0) {
+    return NextResponse.json(
+      {
+        error: `Đề "${examMeta.title}" đã có ${examMeta._count.attempts} lượt làm bài của sinh viên nên không thể xóa để bảo toàn lịch sử & điểm số. Hãy chuyển trạng thái về Đóng hoặc Nháp thay vì xóa.`,
+      },
+      { status: 400 }
     );
   }
 

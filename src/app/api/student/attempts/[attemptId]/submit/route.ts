@@ -35,7 +35,7 @@ export async function POST(
       examId: true,
       expiresAt: true,
       status: true,
-      exam: { select: { title: true } },
+      exam: { select: { title: true, closeAt: true } },
     },
   });
 
@@ -54,8 +54,14 @@ export async function POST(
   }
 
   const now = new Date();
+  const graceDeadlineMs = attempt.expiresAt.getTime() + 15000;
+  const closedBeyondGrace =
+    attempt.exam.closeAt &&
+    now.getTime() > attempt.exam.closeAt.getTime() + 15000;
   const targetStatus =
-    isAuto || now >= attempt.expiresAt ? "AUTO_SUBMITTED" : "SUBMITTED";
+    isAuto || now.getTime() > graceDeadlineMs || closedBeyondGrace
+      ? "AUTO_SUBMITTED"
+      : "SUBMITTED";
 
   const wasInProgress = attempt.status === "IN_PROGRESS";
 
@@ -152,11 +158,17 @@ export async function POST(
     });
   }
 
+  const pendingEssayReview = Boolean(
+    finalized?.essayGradingStatus &&
+      finalized.essayGradingStatus !== "TEACHER_FINALIZED"
+  );
+
   return NextResponse.json({
     attemptId: finalized?.id ?? attempt.id,
-    score: finalized?.score,
-    correctCount: finalized?.correctCount,
+    score: pendingEssayReview ? null : finalized?.score,
+    correctCount: pendingEssayReview ? null : finalized?.correctCount,
     totalQuestions: finalized?.totalQuestions,
     durationSeconds: finalized?.durationSeconds,
+    pendingEssayReview,
   });
 }

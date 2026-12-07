@@ -122,18 +122,29 @@ export async function DELETE(request: Request) {
     );
   }
 
+  const { prisma } = await import("@/lib/db/prisma");
+  const usedCount = await prisma.question.count({
+    where: { audioFileKey: key },
+  });
+  if (usedCount > 0) {
+    return NextResponse.json(
+      {
+        error: `File nghe đang được gắn cho ${usedCount} câu hỏi trong hệ thống. Vui lòng gỡ khỏi câu hỏi hoặc xóa bài kiểm tra trước khi xóa file.`,
+      },
+      { status: 400 }
+    );
+  }
+
   // Cho phép giáo viên xóa file draft của chính mình; file đã gắn vào DB có thể cập nhật trong đề
   const expectedSegment = `/audio/${guard.user.id}/`;
   if (guard.user.role !== "ADMIN" && !key.includes(expectedSegment)) {
-    const ownedQuestion = await import("@/lib/db/prisma").then(({ prisma }) =>
-      prisma.question.findFirst({
-        where: {
-          audioFileKey: key,
-          exam: { creatorId: guard.user.id },
-        },
-        select: { id: true },
-      })
-    );
+    const ownedQuestion = await prisma.question.findFirst({
+      where: {
+        audioFileKey: key,
+        exam: { creatorId: guard.user.id },
+      },
+      select: { id: true },
+    });
     if (!ownedQuestion) {
       return NextResponse.json(
         { error: "Bạn không có quyền xóa file nghe này." },

@@ -6,12 +6,8 @@ import { guardApi } from "@/lib/auth/api-guard";
 import { generateShareCode } from "@/lib/auth/password";
 import { getAppSettings, getStartOfTodayVietnamUtc } from "@/lib/app-settings";
 import { extractClientIp, recordAccessLog } from "@/lib/access-log";
-import {
-  buildQuestionCreateData,
-  questionInputSchema,
-  resolveValidatedSections,
-  sectionInputSchema,
-} from "@/lib/exam-payload";
+import { buildQuestionCreateData, questionInputSchema, resolveValidatedSections, sectionInputSchema } from "@/lib/exam-payload";
+import { ChoiceLabel, validateParsedQuestion } from "@/lib/parsers/types";
 
 const createExamSchema = z
   .object({
@@ -27,6 +23,7 @@ const createExamSchema = z
     shuffleChoices: z.boolean().default(false),
     antiCheatMode: z.enum(["WARN_ONLY", "AUTO_SUBMIT_3", "OFF"]).default("WARN_ONLY"),
     blockCopyPaste: z.boolean().default(true),
+    isMiniTest: z.boolean().default(false),
     openAt: z.string().nullable().optional(),
     closeAt: z.string().nullable().optional(),
     status: z.enum(["DRAFT", "PUBLISHED"]).default("PUBLISHED"),
@@ -134,6 +131,35 @@ export async function POST(request: Request) {
       );
     }
 
+    for (let i = 0; i < d.questions.length; i++) {
+      const q = d.questions[i];
+      const semantic = validateParsedQuestion({
+        index: i + 1,
+        sourceLabel: `Câu ${i + 1}`,
+        questionType: q.questionType,
+        content: q.content,
+        choices: q.choices.map((c) => ({
+          label: c.label as ChoiceLabel,
+          content: c.content,
+        })),
+        correctOption: (q.correctOption as ChoiceLabel | null) ?? null,
+        essaySubtype: q.essaySubtype,
+        essayPromptHint: q.essayPromptHint || undefined,
+        essaySampleAnswer: q.essaySampleAnswer || undefined,
+        essayAcceptableAnswers: q.essayAcceptableAnswers || [],
+        matchingPairs: q.matchingPairs || [],
+        audioFileKey: q.audioFileKey || null,
+        audioFileName: q.audioFileName || null,
+        explanation: q.explanation || "",
+      });
+      if (semantic.errors.length > 0) {
+        return NextResponse.json(
+          { error: semantic.errors[0] },
+          { status: 400 }
+        );
+      }
+    }
+
     const resolvedSections = resolveValidatedSections({
       questions: d.questions,
       sectionsInput: d.sections,
@@ -146,10 +172,20 @@ export async function POST(request: Request) {
     }
 
     let shareCode = generateShareCode(8);
-    for (let i = 0; i < 5; i++) {
+    let shareCodeFree = false;
+    for (let i = 0; i < 20; i++) {
       const exists = await prisma.exam.findUnique({ where: { shareCode } });
-      if (!exists) break;
+      if (!exists) {
+        shareCodeFree = true;
+        break;
+      }
       shareCode = generateShareCode(8);
+    }
+    if (!shareCodeFree) {
+      return NextResponse.json(
+        { error: "Không thể sinh mã bài duy nhất lúc này, vui lòng thử lại." },
+        { status: 500 }
+      );
     }
 
     const exam = await prisma.$transaction(async (tx) => {
@@ -168,6 +204,7 @@ export async function POST(request: Request) {
           shuffleChoices: d.shuffleChoices,
           antiCheatMode: d.antiCheatMode,
           blockCopyPaste: d.blockCopyPaste,
+          isMiniTest: d.isMiniTest,
           openAt,
           closeAt,
           status: d.status as ExamStatus,

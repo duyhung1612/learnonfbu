@@ -25,6 +25,8 @@ export interface MediaResourceItem {
   externalUrl: string;
   description: string | null;
   lyricsOrNotes: string | null;
+  quizQuestion?: string | null;
+  quizOptions?: string[];
   approvalStatus: "APPROVED" | "PENDING" | "REJECTED";
   createdById: string;
   creator: {
@@ -35,6 +37,7 @@ export interface MediaResourceItem {
   };
   myCompletedSteps: number[];
   myOwnSentence: string;
+  myQuizPassed?: boolean;
 }
 
 const LEVEL_LABELS: Record<MediaResourceItem["level"], string> = {
@@ -77,6 +80,9 @@ export function MediaLibraryClient(props: {
   const [lyricsOrNotes, setLyricsOrNotes] = useState("");
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [quizChoiceById, setQuizChoiceById] = useState<Record<string, number>>(
+    {}
+  );
 
   const filtered = items.filter((item) => {
     if (kindFilter && item.kind !== kindFilter) return false;
@@ -114,8 +120,12 @@ export function MediaLibraryClient(props: {
       }
       const created: MediaResourceItem = {
         ...data.item,
+        quizOptions: Array.isArray(data.item.quizOptions)
+          ? data.item.quizOptions
+          : [],
         myCompletedSteps: [],
         myOwnSentence: "",
+        myQuizPassed: false,
       };
       setItems((prev) => [created, ...prev]);
       setTitle("");
@@ -132,7 +142,8 @@ export function MediaLibraryClient(props: {
   async function handleSavePractice(
     item: MediaResourceItem,
     nextSteps: number[],
-    nextSentence: string
+    nextSentence: string,
+    quizAnswerIndex?: number
   ) {
     setBusyId(item.id);
     try {
@@ -142,6 +153,7 @@ export function MediaLibraryClient(props: {
         body: JSON.stringify({
           completedSteps: nextSteps,
           ownSentence: nextSentence,
+          ...(typeof quizAnswerIndex === "number" ? { quizAnswerIndex } : {}),
         }),
       });
       const data = await res.json();
@@ -156,17 +168,30 @@ export function MediaLibraryClient(props: {
                 ...x,
                 myCompletedSteps: nextSteps,
                 myOwnSentence: nextSentence,
+                myQuizPassed: Boolean(data.quizPassed),
               }
             : x
         )
       );
-      if (data.awardedPoints > 0) {
+      if (data.quizCorrect === false) {
         showToast(
-          `Hoàn thành 4 bước! Bạn nhận +${data.awardedPoints} Điểm Chăm.`,
+          "Đáp án câu hỏi kiểm tra chưa đúng! Hãy đọc lại lời/gợi ý rồi thử lại nhé.",
+          "warn"
+        );
+      } else if (data.awardedPoints > 0) {
+        showToast(
+          `Xuất sắc! Hoàn thành 4 bước & trả lời đúng — nhận +${data.awardedPoints} Điểm Chăm.`,
           "ok"
         );
+      } else if (data.needsQuizToAward) {
+        showToast(
+          item.quizQuestion
+            ? "Đã lưu! Hãy trả lời đúng câu hỏi Mini Quiz bên dưới để nhận +5 Điểm Chăm."
+            : "Đã lưu! Vui lòng viết 1 câu hoàn chỉnh (>= 8 ký tự) ở Bước 4 để nhận +5 Điểm Chăm.",
+          "warn"
+        );
       } else {
-        showToast("Đã lưu tiến độ 4 bước học!", "ok");
+        showToast("Đã lưu tiến độ học!", "ok");
       }
     } finally {
       setBusyId(null);
@@ -604,6 +629,76 @@ export function MediaLibraryClient(props: {
                       Lưu câu
                     </button>
                   </div>
+
+                  {item.quizQuestion &&
+                    item.quizOptions &&
+                    item.quizOptions.length >= 2 && (
+                      <div className="mt-2 rounded-xl border border-indigo-200 bg-white p-3 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-indigo-900">
+                            Mini Quiz kiểm tra hiểu bài (+5 Điểm Chăm):
+                          </span>
+                          {item.myQuizPassed && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                              <CheckCircle2 className="h-3 w-3" />
+                              Đã vượt qua
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs font-semibold text-slate-900">
+                          {item.quizQuestion}
+                        </p>
+                        <div className="grid gap-1.5 sm:grid-cols-2">
+                          {item.quizOptions.map((opt, oIdx) => {
+                            const selected = quizChoiceById[item.id] === oIdx;
+                            return (
+                              <label
+                                key={oIdx}
+                                className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+                                  selected
+                                    ? "border-indigo-500 bg-indigo-50 font-semibold text-indigo-950"
+                                    : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-white"
+                                }`}
+                              >
+                                <input
+                                  type="radio"
+                                  name={`quiz-${item.id}`}
+                                  checked={selected}
+                                  onChange={() =>
+                                    setQuizChoiceById((prev) => ({
+                                      ...prev,
+                                      [item.id]: oIdx,
+                                    }))
+                                  }
+                                  className="h-3.5 w-3.5 accent-indigo-700"
+                                />
+                                <span>
+                                  {String.fromCharCode(65 + oIdx)}. {opt}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={
+                            busyId === item.id ||
+                            typeof quizChoiceById[item.id] !== "number"
+                          }
+                          onClick={() =>
+                            void handleSavePractice(
+                              item,
+                              item.myCompletedSteps,
+                              item.myOwnSentence,
+                              quizChoiceById[item.id]
+                            )
+                          }
+                          className="rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-800 disabled:opacity-50"
+                        >
+                          Kiểm tra đáp án &amp; Nhận điểm
+                        </button>
+                      </div>
+                    )}
                 </div>
               </div>
             </div>

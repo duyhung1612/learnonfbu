@@ -53,7 +53,7 @@ export async function POST(request: Request) {
     classId?: string;
   } | null;
 
-  const period = parsePeriod(body?.period || "month");
+  const period: LeaderboardPeriod = "month";
   const sortBy = parseSortBy(body?.sortBy || "avg");
   const classId = body?.classId?.trim() || undefined;
 

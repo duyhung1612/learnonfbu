@@ -9,28 +9,26 @@ const forgotPasswordSchema = z.object({
   note: z.string().trim().max(240).optional(),
 });
 
-// Bộ đếm giới hạn đơn giản theo IP trên instance để tránh spam yêu cầu cấp lại mật khẩu
-const resetAttemptsByIp = new Map<string, number[]>();
+// Giới hạn theo IP bền vững qua AccessLog (dùng được trên mọi serverless instance)
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 8;
 
-function isRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const timestamps = (resetAttemptsByIp.get(ip) || []).filter(
-    (ts) => now - ts < WINDOW_MS
-  );
-  if (timestamps.length >= MAX_ATTEMPTS) {
-    resetAttemptsByIp.set(ip, timestamps);
-    return true;
-  }
-  timestamps.push(now);
-  resetAttemptsByIp.set(ip, timestamps);
-  return false;
+async function isRateLimitedByDb(ip: string): Promise<boolean> {
+  if (!ip || ip === "unknown") return false;
+  const since = new Date(Date.now() - WINDOW_MS);
+  const recentCount = await prisma.accessLog.count({
+    where: {
+      action: "PASSWORD_RESET_REQUEST",
+      ipAddress: ip,
+      createdAt: { gte: since },
+    },
+  });
+  return recentCount >= MAX_ATTEMPTS;
 }
 
 export async function POST(request: Request) {
   const ip = extractClientIp(request) || "unknown";
-  if (isRateLimited(ip)) {
+  if (await isRateLimitedByDb(ip)) {
     return NextResponse.json(
       {
         error:
@@ -85,6 +83,6 @@ export async function POST(request: Request) {
   return NextResponse.json({
     ok: true,
     message:
-      "Nếu mã đăng nhập tồn tại trong hệ thống, yêu cầu đặt lại mật khẩu đã được ghi nhận. Vui lòng liên hệ Quản trị viên (ADMIN) để được đặt lại về mật khẩu mặc định (123456).",
+      "Yêu cầu cấp lại mật khẩu đã được ghi nhận. Vui lòng liên hệ Quản trị viên (ADMIN) để được cấp lại mật khẩu tạm và bắt buộc đổi ở lần đăng nhập kế tiếp.",
   });
 }

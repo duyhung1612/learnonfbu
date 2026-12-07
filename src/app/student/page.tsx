@@ -155,6 +155,14 @@ export default async function StudentHomePage({
     },
   ];
 
+  const miniTestItems = normalized.filter(
+    (item) =>
+      item.group === "OPEN" &&
+      (item.isMiniTest ||
+        item.durationMinutes <= 15 ||
+        item.revealMode === "PRACTICE_IMMEDIATE")
+  );
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
@@ -277,6 +285,64 @@ export default async function StudentHomePage({
             </Link>
           </div>
         )}
+
+        {/* Quy tắc Chuỗi (Streak) + Mini Test nhanh */}
+        <div className="rounded-2xl border border-orange-200 bg-gradient-to-r from-amber-50 via-orange-50/70 to-white p-4 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase text-orange-800">
+                <Flame className="h-4 w-4 text-orange-600" />
+                <span>
+                  Quy tắc tích Chuỗi hằng ngày (hiện tại: {user.currentStreak} ngày)
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed text-slate-700">
+                Chuỗi chỉ được tính khi bạn <strong>hoàn thành nộp 1 bài kiểm tra / Mini Test</strong>,{" "}
+                <strong>ôn thẻ chống quên</strong> hoặc <strong>hoàn thành câu hỏi Nhạc &amp; Phim</strong> trong ngày.{" "}
+                <span className="text-slate-500">
+                  Chỉ đăng nhập hoặc vào xem bài mà chưa nộp sẽ không tăng chuỗi.
+                </span>
+              </p>
+            </div>
+            <Link
+              href="/student/review"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-700"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Ôn thẻ giữ chuỗi ngay ({dueReviewCount})
+            </Link>
+          </div>
+
+          {miniTestItems.length > 0 && (
+            <div className="border-t border-orange-200/80 pt-3">
+              <div className="mb-2 text-xs font-bold text-slate-800">
+                ⚡ Mini Test &amp; Bài ôn nhanh tích chuỗi ({miniTestItems.length}):
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {miniTestItems.slice(0, 6).map((mt) => (
+                  <Link
+                    key={`mini-${mt.id}`}
+                    href={`/student/exams/${mt.id}`}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-white px-3.5 py-2.5 text-xs shadow-2xs transition hover:border-amber-400 hover:bg-amber-50/50"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate font-bold text-slate-900">
+                        {mt.isMiniTest ? "⚡ " : ""}
+                        {mt.title}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {mt._count.questions} câu · {mt.durationMinutes} phút
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-lg bg-blue-700 px-2.5 py-1 text-[11px] font-bold text-white">
+                      {mt.activeAttemptId ? "Làm tiếp" : "Làm ngay"}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
 
         {groups.map((grp) => {
           const items = normalized.filter((item) => item.group === grp.key);

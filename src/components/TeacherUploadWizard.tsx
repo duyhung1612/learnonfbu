@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AnimatePresence,
@@ -36,7 +36,7 @@ import {
   rebalanceSectionsTo10,
   sumSectionPoints,
 } from "@/lib/exam-sections";
-import { CountUpNumber, UX_EASE, UX_SPRING } from "./MotionPrimitives";
+import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 import { QuestionListEditor } from "./QuestionListEditor";
 import {
@@ -50,6 +50,8 @@ import {
 } from "./ExamAudiencePicker";
 
 type WizardStep = 1 | 3 | 4 | 6 | 5;
+
+const WIZARD_DRAFT_STORAGE_KEY = "fbu_upload_wizard_draft_v1";
 
 const SAMPLE_TEMPLATES = [
   {
@@ -190,7 +192,10 @@ export function TeacherUploadWizard({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [lastParsedSig, setLastParsedSig] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [savingAction, setSavingAction] = useState<"DRAFT" | "PUBLISHED" | null>(
+    null
+  );
+  const saving = savingAction !== null;
   const [errorBanner, setErrorBanner] = useState("");
   const [uploadFieldError, setUploadFieldError] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -219,12 +224,11 @@ export function TeacherUploadWizard({
   const [subject, setSubject] = useState("Tiếng Anh");
   const [language, setLanguage] = useState("Tiếng Anh");
   const [description, setDescription] = useState("");
-  const [selectedClassIds, setSelectedClassIds] = useState<string[]>(
-    classes[0] ? [classes[0].id] : []
-  );
+  const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [durationMinutes, setDurationMinutes] = useState(30);
   const [maxAttempts, setMaxAttempts] = useState(1);
+  const [isMiniTest, setIsMiniTest] = useState(false);
   const [displayMode, setDisplayMode] = useState<"ALL_IN_ONE" | "ONE_BY_ONE">(
     "ALL_IN_ONE"
   );
@@ -249,7 +253,156 @@ export function TeacherUploadWizard({
   const [copied, setCopied] = useState(false);
 
   const errorQuestions = questions.filter((q) => q.errors.length > 0);
+  const missingAudioQuestions = questions.filter(
+    (q) => q.questionType === "LISTENING" && !q.audioFileKey
+  );
   const validQuestionsCount = questions.length - errorQuestions.length;
+  const draftHydratedRef = useRef(false);
+
+  useEffect(() => {
+    if (draftHydratedRef.current) return;
+    const timer = window.setTimeout(() => {
+      draftHydratedRef.current = true;
+      try {
+        const raw = window.sessionStorage.getItem(WIZARD_DRAFT_STORAGE_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (!saved || !saved.fileMeta || !Array.isArray(saved.questions)) return;
+        setFileMeta(saved.fileMeta);
+        setQuestions(saved.questions);
+        setSections(Array.isArray(saved.sections) ? saved.sections : []);
+        setWarnings(Array.isArray(saved.warnings) ? saved.warnings : []);
+        setTitle(typeof saved.title === "string" ? saved.title : "");
+        setSubject(typeof saved.subject === "string" ? saved.subject : "Tiếng Anh");
+        setLanguage(typeof saved.language === "string" ? saved.language : "Tiếng Anh");
+        setDescription(
+          typeof saved.description === "string" ? saved.description : ""
+        );
+        if (Array.isArray(saved.selectedClassIds)) {
+          setSelectedClassIds(saved.selectedClassIds);
+        }
+        if (Array.isArray(saved.selectedStudentIds)) {
+          setSelectedStudentIds(saved.selectedStudentIds);
+        }
+        if (typeof saved.durationMinutes === "number") {
+          setDurationMinutes(saved.durationMinutes);
+        }
+        if (typeof saved.maxAttempts === "number") {
+          setMaxAttempts(saved.maxAttempts);
+        }
+        if (typeof saved.isMiniTest === "boolean") {
+          setIsMiniTest(saved.isMiniTest);
+        }
+        if (saved.displayMode === "ALL_IN_ONE" || saved.displayMode === "ONE_BY_ONE") {
+          setDisplayMode(saved.displayMode);
+        }
+        if (
+          saved.revealMode === "PRACTICE_IMMEDIATE" ||
+          saved.revealMode === "EXAM_AFTER_SUBMIT" ||
+          saved.revealMode === "EXAM_AFTER_CLOSE"
+        ) {
+          setRevealMode(saved.revealMode);
+        }
+        if (typeof saved.shuffleQuestions === "boolean") {
+          setShuffleQuestions(saved.shuffleQuestions);
+        }
+        if (typeof saved.shuffleChoices === "boolean") {
+          setShuffleChoices(saved.shuffleChoices);
+        }
+        if (
+          saved.antiCheatMode === "WARN_ONLY" ||
+          saved.antiCheatMode === "AUTO_SUBMIT_3" ||
+          saved.antiCheatMode === "OFF"
+        ) {
+          setAntiCheatMode(saved.antiCheatMode);
+        }
+        if (typeof saved.blockCopyPaste === "boolean") {
+          setBlockCopyPaste(saved.blockCopyPaste);
+        }
+        if (typeof saved.openAt === "string") setOpenAt(saved.openAt);
+        if (typeof saved.closeAt === "string") setCloseAt(saved.closeAt);
+        if (typeof saved.step3Confirmed === "boolean") {
+          setStep3Confirmed(saved.step3Confirmed);
+        }
+        if (typeof saved.step4Confirmed === "boolean") {
+          setStep4Confirmed(saved.step4Confirmed);
+        }
+        if ([1, 3, 4, 6].includes(saved.step)) {
+          setStep(saved.step as WizardStep);
+        }
+      } catch {
+        // Ignore corrupt session draft
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!draftHydratedRef.current) return;
+    try {
+      if (publishedExam || !fileMeta || questions.length === 0) {
+        window.sessionStorage.removeItem(WIZARD_DRAFT_STORAGE_KEY);
+        return;
+      }
+      window.sessionStorage.setItem(
+        WIZARD_DRAFT_STORAGE_KEY,
+        JSON.stringify({
+          step: step === 5 ? 6 : step,
+          step3Confirmed,
+          step4Confirmed,
+          fileMeta,
+          questions,
+          sections,
+          warnings,
+          title,
+          subject,
+          language,
+          description,
+          selectedClassIds,
+          selectedStudentIds,
+          durationMinutes,
+          maxAttempts,
+          isMiniTest,
+          displayMode,
+          revealMode,
+          shuffleQuestions,
+          shuffleChoices,
+          antiCheatMode,
+          blockCopyPaste,
+          openAt,
+          closeAt,
+        })
+      );
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [
+    step,
+    step3Confirmed,
+    step4Confirmed,
+    fileMeta,
+    questions,
+    sections,
+    warnings,
+    title,
+    subject,
+    language,
+    description,
+    selectedClassIds,
+    selectedStudentIds,
+    durationMinutes,
+    maxAttempts,
+    isMiniTest,
+    displayMode,
+    revealMode,
+    shuffleQuestions,
+    shuffleChoices,
+    antiCheatMode,
+    blockCopyPaste,
+    openAt,
+    closeAt,
+    publishedExam,
+  ]);
 
   const isStep1Done = Boolean(fileMeta);
   const isStep3Done =
@@ -289,6 +442,12 @@ export function TeacherUploadWizard({
     setStep3Confirmed(false);
     setStep4Confirmed(false);
     setPublishedExam(null);
+    setIsMiniTest(false);
+    try {
+      window.sessionStorage.removeItem(WIZARD_DRAFT_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -371,6 +530,13 @@ export function TeacherUploadWizard({
       showToast(msg, "warn", "Cần sửa câu hỏi lỗi");
       return;
     }
+    if (missingAudioQuestions.length > 0) {
+      const labels = missingAudioQuestions.map((q) => `Câu ${q.index}`).join(", ");
+      const msg = `Có ${missingAudioQuestions.length} câu Nghe chưa có file âm thanh (${labels}). Vui lòng tải file nghe (mp3/wav/m4a) lên trước khi tiếp tục.`;
+      setErrorBanner(msg);
+      showToast(msg, "warn", "Thiếu file âm thanh Nghe");
+      return;
+    }
     setStep3Confirmed(true);
     goToStep(4);
   }
@@ -397,11 +563,20 @@ export function TeacherUploadWizard({
     if (saving) return;
     setErrorBanner("");
 
+    if (missingAudioQuestions.length > 0) {
+      const labels = missingAudioQuestions.map((q) => `Câu ${q.index}`).join(", ");
+      const msg = `Có ${missingAudioQuestions.length} câu Nghe chưa gắn file âm thanh (${labels}). Vui lòng quay lại Bước 3 để tải file nghe lên.`;
+      setErrorBanner(msg);
+      showToast(msg, "warn", "Thiếu file âm thanh Nghe");
+      return;
+    }
+
     const totalPoints = sumSectionPoints(sections);
     if (Math.abs(totalPoints - 10) > 0.01) {
+      const over = totalPoints > 10.01;
       const msg = `Tổng điểm các phần phải bằng đúng 10 điểm (hiện tại: ${totalPoints} điểm). Vui lòng điều chỉnh lại.`;
       setErrorBanner(msg);
-      showToast(msg, "warn", "Chưa đủ 10 điểm");
+      showToast(msg, "warn", over ? "Vượt quá 10 điểm" : "Chưa đủ 10 điểm");
       return;
     }
 
@@ -417,7 +592,7 @@ export function TeacherUploadWizard({
       return;
     }
 
-    setSaving(true);
+    setSavingAction(status);
     try {
       const payload = {
         title,
@@ -426,6 +601,7 @@ export function TeacherUploadWizard({
         description,
         durationMinutes,
         maxAttempts,
+        isMiniTest,
         displayMode,
         revealMode,
         shuffleQuestions,
@@ -494,7 +670,7 @@ export function TeacherUploadWizard({
       setErrorBanner(msg);
       showToast(msg, "err", "Lỗi kết nối");
     } finally {
-      setSaving(false);
+      setSavingAction(null);
     }
   }
 
@@ -1038,27 +1214,14 @@ export function TeacherUploadWizard({
                 <div>
                   <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    <span>
-                      Đã đọc xong{" "}
-                      <CountUpNumber
-                        value={questions.length}
-                        durationMs={550}
-                      />{" "}
-                      câu hỏi
-                    </span>
+                    <span>Đã đọc xong {questions.length} câu hỏi</span>
                   </div>
                   <h2 className="text-lg font-bold text-slate-900">
                     Bước 3: Xem trước câu hỏi đã đọc từ file
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-600">
                     File: <strong>{fileMeta?.fileName}</strong> · Tổng đọc được:{" "}
-                    <strong>
-                      <CountUpNumber
-                        value={questions.length}
-                        durationMs={550}
-                      />{" "}
-                      câu
-                    </strong>{" "}
+                    <strong>{questions.length} câu</strong>{" "}
                     · Hợp lệ:{" "}
                     <strong className="text-emerald-700">
                       {validQuestionsCount}
@@ -1119,6 +1282,23 @@ export function TeacherUploadWizard({
                       </li>
                     ))}
                   </ul>
+                </div>
+              )}
+
+              {missingAudioQuestions.length > 0 && (
+                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+                  <div className="flex items-center gap-1.5 font-bold text-amber-800">
+                    <AlertTriangle className="h-4 w-4" />
+                    <span>
+                      Có {missingAudioQuestions.length} câu Nghe chưa có file âm
+                      thanh (
+                      {missingAudioQuestions
+                        .map((q) => `Câu ${q.index}`)
+                        .join(", ")}
+                      ) — vui lòng bấm &quot;Tải file nghe&quot; ở từng câu hoặc
+                      theo nhóm câu bên dưới.
+                    </span>
+                  </div>
                 </div>
               )}
             </div>
@@ -1370,6 +1550,18 @@ export function TeacherUploadWizard({
                 />
                 <span>Tắt Copy / Paste & chuột phải lúc làm bài</span>
               </label>
+              <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={isMiniTest}
+                  onChange={(e) => setIsMiniTest(e.target.checked)}
+                  className="h-4 w-4 accent-amber-600"
+                />
+                <span>
+                  Đánh dấu là <strong>Mini Test</strong> (hiển thị nổi bật để
+                  học sinh luyện nhanh & tích chuỗi hằng ngày)
+                </span>
+              </label>
             </div>
 
             <ExamAudiencePicker
@@ -1443,7 +1635,12 @@ export function TeacherUploadWizard({
             <SectionPointsEditor
               questions={questions}
               sections={sections}
-              onChange={setSections}
+              onChange={(nextSec) => {
+                setSections(nextSec);
+                if (Math.abs(sumSectionPoints(nextSec) - 10) <= 0.01) {
+                  setErrorBanner("");
+                }
+              }}
             />
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
@@ -1465,8 +1662,16 @@ export function TeacherUploadWizard({
                   onClick={() => handleSaveExam("DRAFT")}
                   className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97] disabled:opacity-60"
                 >
-                  <Save className="h-4 w-4" />
-                  Lưu bản nháp
+                  {savingAction === "DRAFT" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4" />
+                  )}
+                  <span>
+                    {savingAction === "DRAFT"
+                      ? "Đang lưu nháp..."
+                      : "Lưu bản nháp"}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -1474,13 +1679,15 @@ export function TeacherUploadWizard({
                   onClick={() => handleSaveExam("PUBLISHED")}
                   className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
                 >
-                  {saving ? (
+                  {savingAction === "PUBLISHED" ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
                     <Send className="h-4 w-4" />
                   )}
                   <span>
-                    {saving ? "Đang xuất bản..." : "Xuất bản bài kiểm tra"}
+                    {savingAction === "PUBLISHED"
+                      ? "Đang xuất bản..."
+                      : "Xuất bản bài kiểm tra"}
                   </span>
                 </button>
               </div>

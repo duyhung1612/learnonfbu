@@ -334,7 +334,11 @@ export async function buildActiveAttemptRunnerData(
   const answerByQ = new Map(attempt.answers.map((a) => [a.questionId, a]));
   const audioPlayMap: Record<string, number> = {};
   for (const ap of attempt.audioPlays) {
-    audioPlayMap[ap.audioKey] = ap.playCount;
+    if (ap.questionKey) {
+      audioPlayMap[`${ap.audioKey}:${ap.questionKey}`] = ap.playCount;
+    } else {
+      audioPlayMap[ap.audioKey] = ap.playCount;
+    }
   }
 
   const isPractice = attempt.exam.revealMode === "PRACTICE_IMMEDIATE";

@@ -1,6 +1,8 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { guardApi } from "@/lib/auth/api-guard";
+import { prisma } from "@/lib/db/prisma";
+import { getAppSettings, getStartOfTodayVietnamUtc } from "@/lib/app-settings";
 import {
   MAX_FILE_SIZE_BYTES,
   parseUploadedExamFile,
@@ -12,6 +14,29 @@ export async function POST(request: Request) {
   if (!guard.ok) return guard.response;
 
   try {
+    const settings = await getAppSettings();
+    if (
+      settings.premiumEnabled &&
+      guard.user.role === "TEACHER" &&
+      !guard.user.isPremium
+    ) {
+      const startToday = getStartOfTodayVietnamUtc();
+      const todayCount = await prisma.exam.count({
+        where: {
+          creatorId: guard.user.id,
+          createdAt: { gte: startToday },
+        },
+      });
+      if (todayCount >= settings.freeTeacherMaxUploadsPerDay) {
+        return NextResponse.json(
+          {
+            error: `Chế độ Premium đang bật: tài khoản giáo viên miễn phí chỉ được tạo tối đa ${settings.freeTeacherMaxUploadsPerDay} bài kiểm tra mỗi ngày.`,
+          },
+          { status: 403 }
+        );
+      }
+    }
+
     const formData = await request.formData();
     const file = formData.get("file");
 
@@ -60,7 +85,8 @@ export async function POST(request: Request) {
       contentType: file.type || "application/octet-stream",
     });
 
-    const baseTitle = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+    // Giữ nguyên dấu gạch ngang (-) trong tên file (P1-6 / R11.2)
+    const baseTitle = file.name.replace(/\.[^.]+$/, "").replace(/_+/g, " ").trim();
 
     return NextResponse.json({
       fileName: file.name,

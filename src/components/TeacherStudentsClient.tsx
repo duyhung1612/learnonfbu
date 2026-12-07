@@ -79,6 +79,7 @@ function matchesScoreBand(
 
 export function TeacherStudentsClient(props: {
   initialClasses: TeacherClassStudents[];
+  initialUnenrolledStudents?: TeacherStudentRow[];
   initialSelectedClassIds: string[];
   currentUserId: string;
   isAdmin: boolean;
@@ -87,6 +88,10 @@ export function TeacherStudentsClient(props: {
   const [classes, setClasses] = useState<TeacherClassStudents[]>(
     props.initialClasses
   );
+  const [unenrolledStudents, setUnenrolledStudents] = useState<
+    TeacherStudentRow[]
+  >(props.initialUnenrolledStudents || []);
+  const [includeUnenrolled, setIncludeUnenrolled] = useState(true);
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>(
     props.initialSelectedClassIds
   );
@@ -162,6 +167,11 @@ export function TeacherStudentsClient(props: {
             st.id === student.id ? { ...st, status: updatedStatus } : st
           ),
         }))
+      );
+      setUnenrolledStudents((prev) =>
+        prev.map((st) =>
+          st.id === student.id ? { ...st, status: updatedStatus } : st
+        )
       );
       setSelectedPendingIds((prev) => prev.filter((id) => id !== student.id));
 
@@ -289,19 +299,27 @@ export function TeacherStudentsClient(props: {
     }
     setBatchBusy(true);
     setBanner(null);
+    const isAssignFromUnenrolled = transferModal.fromClassId === "__UNENROLLED__";
     try {
-      const res = await fetch(
-        `/api/teacher/classes/${transferModal.fromClassId}/students`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+      const endpoint = isAssignFromUnenrolled
+        ? `/api/teacher/classes/${transferModal.targetClassId}/students`
+        : `/api/teacher/classes/${transferModal.fromClassId}/students`;
+      const payload = isAssignFromUnenrolled
+        ? {
+            action: "add",
+            studentId: transferModal.student.id,
+          }
+        : {
             action: "transfer",
             studentId: transferModal.student.id,
             targetClassId: transferModal.targetClassId,
-          }),
-        }
-      );
+          };
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
       const data = await res.json();
       if (!res.ok) {
         const errText = data.error || "Không thể chuyển lớp cho sinh viên.";
@@ -312,11 +330,16 @@ export function TeacherStudentsClient(props: {
 
       const movedStudent: TeacherStudentRow = {
         ...transferModal.student,
-        studentOrder: null,
+        studentOrder: data.student?.studentOrder ?? null,
       };
+      if (isAssignFromUnenrolled) {
+        setUnenrolledStudents((prev) =>
+          prev.filter((s) => s.id !== movedStudent.id)
+        );
+      }
       setClasses((prev) =>
         prev.map((cls) => {
-          if (cls.id === transferModal.fromClassId) {
+          if (!isAssignFromUnenrolled && cls.id === transferModal.fromClassId) {
             return {
               ...cls,
               students: cls.students.filter((s) => s.id !== movedStudent.id),
@@ -434,6 +457,21 @@ export function TeacherStudentsClient(props: {
               <option value="ATTEMPTS_DESC">Sắp xếp: Số bài đã làm nhiều nhất</option>
             </select>
           </div>
+          {unenrolledStudents.length > 0 && (
+            <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
+              <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-amber-800">
+                <input
+                  type="checkbox"
+                  checked={includeUnenrolled}
+                  onChange={(e) => setIncludeUnenrolled(e.target.checked)}
+                  className="h-4 w-4 accent-amber-600"
+                />
+                <span>
+                  Hiển thị danh sách sinh viên chưa xếp lớp ({unenrolledStudents.length} bạn)
+                </span>
+              </label>
+            </div>
+          )}
         </section>
       )}
 
@@ -844,15 +882,11 @@ export function TeacherStudentsClient(props: {
                                       type="button"
                                       disabled={isBusy || batchBusy}
                                       onClick={() => {
-                                        const firstOther =
-                                          manageableTargetClasses.find(
-                                            (target) => target.id !== cls.id
-                                          );
                                         setTransferModal({
                                           fromClassId: cls.id,
                                           fromClassCode: cls.code,
                                           student: st,
-                                          targetClassId: firstOther?.id || "",
+                                          targetClassId: "",
                                         });
                                       }}
                                       title="Chuyển sinh viên sang lớp học phần khác"
@@ -876,6 +910,123 @@ export function TeacherStudentsClient(props: {
           );
         })
       )}
+
+      {includeUnenrolled &&
+        unenrolledStudents.length > 0 &&
+        (() => {
+          const filteredUnenrolled = unenrolledStudents.filter((st) => {
+            if (
+              queryNorm &&
+              !st.username.toLowerCase().includes(queryNorm) &&
+              !st.fullName.toLowerCase().includes(queryNorm)
+            ) {
+              return false;
+            }
+            if (statusFilter !== "ALL" && st.status !== statusFilter) {
+              return false;
+            }
+            if (!matchesScoreBand(st.stats, scoreFilter)) {
+              return false;
+            }
+            return true;
+          });
+          if (queryNorm && filteredUnenrolled.length === 0) return null;
+
+          return (
+            <section className="rounded-2xl border border-amber-200 bg-white p-5 sm:p-6 shadow-sm">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Sinh viên chưa xếp lớp
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Các tài khoản sinh viên chưa được gán vào lớp học phần nào (bạn vẫn tìm kiếm và xếp lớp ngay tại đây).
+                  </p>
+                </div>
+                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900 whitespace-nowrap">
+                  {filteredUnenrolled.length} / {unenrolledStudents.length} sinh viên
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                    <tr>
+                      <th className="py-2 pr-3 whitespace-nowrap">STT</th>
+                      <th className="py-2 pr-3 whitespace-nowrap">MSSV</th>
+                      <th className="py-2 pr-3 whitespace-nowrap">Họ và tên</th>
+                      <th className="py-2 pr-3 whitespace-nowrap">Số bài</th>
+                      <th className="py-2 pr-3 whitespace-nowrap">Điểm TB</th>
+                      <th className="py-2 pr-3 whitespace-nowrap">Trạng thái</th>
+                      <th className="py-2 pl-3 text-center whitespace-nowrap">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredUnenrolled.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="py-4 text-center text-xs text-slate-500">
+                          Không có sinh viên chưa xếp lớp khớp bộ lọc.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredUnenrolled.map((st, idx) => {
+                        const statusInfo = STATUS_META[st.status];
+                        return (
+                          <tr key={st.id} className="hover:bg-amber-50/40">
+                            <td className="py-2.5 pr-3 text-xs text-slate-500 whitespace-nowrap">
+                              {idx + 1}
+                            </td>
+                            <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
+                              {st.username}
+                            </td>
+                            <td className="py-2.5 pr-3 text-sm text-slate-800 whitespace-nowrap">
+                              {st.fullName}
+                            </td>
+                            <td className="py-2.5 pr-3 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                              {st.stats.attemptCount}
+                            </td>
+                            <td className="py-2.5 pr-3 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                              {st.stats.avgScore !== null ? st.stats.avgScore.toFixed(2) : "—"}
+                            </td>
+                            <td className="py-2.5 pr-3 text-xs whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-semibold ${statusInfo.badgeClass}`}
+                              >
+                                {statusInfo.label}
+                              </span>
+                            </td>
+                            <td className="py-2.5 pl-3 text-center whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                {manageableTargetClasses.length > 0 && (
+                                  <button
+                                    type="button"
+                                    disabled={batchBusy}
+                                    onClick={() =>
+                                      setTransferModal({
+                                        fromClassId: "__UNENROLLED__",
+                                        fromClassCode: "Chưa xếp lớp",
+                                        student: st,
+                                        targetClassId: "",
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+                                  >
+                                    <ArrowRightLeft className="h-3.5 w-3.5" />
+                                    <span>Xếp vào lớp</span>
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          );
+        })()}
 
       {rejectModal && (
         <div
@@ -968,6 +1119,7 @@ export function TeacherStudentsClient(props: {
               }
               className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600"
             >
+              <option value="">-- Chọn lớp đích --</option>
               {manageableTargetClasses
                 .filter((c) => c.id !== transferModal.fromClassId)
                 .map((c) => (
@@ -986,7 +1138,7 @@ export function TeacherStudentsClient(props: {
               </button>
               <button
                 type="button"
-                disabled={batchBusy}
+                disabled={batchBusy || !transferModal.targetClassId}
                 onClick={() => void submitTransferModal()}
                 className="rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
               >

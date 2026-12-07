@@ -9,6 +9,7 @@ const patchMediaSchema = z.object({
   approvalStatus: z.nativeEnum(MediaApprovalStatus).optional(),
   completedSteps: z.array(z.number().int().min(1).max(4)).optional(),
   ownSentence: z.string().trim().max(1000).optional(),
+  quizAnswerIndex: z.number().int().min(0).max(5).optional(),
 });
 
 export async function PATCH(
@@ -25,7 +26,10 @@ export async function PATCH(
     return NextResponse.json({ error: "Dữ liệu không hợp lệ." }, { status: 400 });
   }
 
-  const media = await prisma.mediaResource.findUnique({ where: { id } });
+  const media = await prisma.mediaResource.findUnique({
+    where: { id },
+    include: { creator: { select: { role: true } } },
+  });
   if (!media) {
     return NextResponse.json({ error: "Không tìm thấy mục này." }, { status: 404 });
   }
@@ -48,13 +52,52 @@ export async function PATCH(
     return NextResponse.json({ item: updated });
   }
 
+  if (media.approvalStatus !== "APPROVED") {
+    return NextResponse.json(
+      {
+        error:
+          "Tài liệu này cần được giáo viên duyệt hiển thị trước khi luyện tập và nhận Điểm Chăm.",
+      },
+      { status: 400 }
+    );
+  }
+
+  const existingPractice = await prisma.mediaPracticeLog.findUnique({
+    where: { userId_mediaId: { userId: guard.user.id, mediaId: id } },
+    select: { quizPassed: true, ownSentence: true },
+  });
+
+  const quizOpts = Array.isArray(media.quizOptions) ? media.quizOptions : [];
+  const hasQuiz = Boolean(
+    media.quizQuestion &&
+      quizOpts.length >= 2 &&
+      typeof media.quizCorrectIndex === "number"
+  );
+
+  let quizCorrectThisCall: boolean | null = null;
+  let effectiveQuizPassed = Boolean(existingPractice?.quizPassed);
+  if (hasQuiz) {
+    if (typeof d.quizAnswerIndex === "number") {
+      quizCorrectThisCall = d.quizAnswerIndex === media.quizCorrectIndex;
+      effectiveQuizPassed = effectiveQuizPassed || quizCorrectThisCall;
+    }
+  } else {
+    effectiveQuizPassed = true;
+  }
+
   const steps = Array.from(new Set(d.completedSteps || [])).sort((a, b) => a - b);
+  const nextSentence =
+    d.ownSentence !== undefined
+      ? d.ownSentence
+      : existingPractice?.ownSentence || "";
+
   const practice = await prisma.mediaPracticeLog.upsert({
     where: {
       userId_mediaId: { userId: guard.user.id, mediaId: id },
     },
     update: {
       completedSteps: steps as unknown as Prisma.InputJsonValue,
+      quizPassed: effectiveQuizPassed,
       ...(d.ownSentence !== undefined ? { ownSentence: d.ownSentence } : {}),
     },
     create: {
@@ -62,23 +105,38 @@ export async function PATCH(
       mediaId: id,
       completedSteps: steps as unknown as Prisma.InputJsonValue,
       ownSentence: d.ownSentence || null,
+      quizPassed: effectiveQuizPassed,
     },
   });
 
   let awardedPoints = 0;
-  if (steps.length === 4 && guard.user.role === "STUDENT") {
+  const sentenceQualified = hasQuiz || nextSentence.trim().length >= 8;
+  if (
+    steps.length === 4 &&
+    effectiveQuizPassed &&
+    sentenceQualified &&
+    guard.user.role === "STUDENT"
+  ) {
     const grant = await awardDiligencePoints(prisma, {
       userId: guard.user.id,
       source: "PRACTICE",
       points: 5,
       refId: `media_${id}`,
-      note: `Hoàn tất 4 bước học: ${media.title}`,
+      note: `Hoàn tất 4 bước học & kiểm tra: ${media.title}`,
       updateStreak: true,
     });
     awardedPoints = grant.awarded;
   }
 
-  return NextResponse.json({ practice, awardedPoints });
+  return NextResponse.json({
+    practice,
+    awardedPoints,
+    quizPassed: effectiveQuizPassed,
+    hasQuiz,
+    quizCorrect: quizCorrectThisCall,
+    needsQuizToAward:
+      steps.length === 4 && (!effectiveQuizPassed || !sentenceQualified),
+  });
 }
 
 export async function DELETE(
@@ -89,13 +147,26 @@ export async function DELETE(
   if (!guard.ok) return guard.response;
 
   const { id } = await context.params;
-  const media = await prisma.mediaResource.findUnique({ where: { id } });
+  const media = await prisma.mediaResource.findUnique({
+    where: { id },
+    include: { creator: { select: { role: true } } },
+  });
   if (!media) {
     return NextResponse.json({ error: "Không tìm thấy mục này." }, { status: 404 });
   }
 
   if (guard.user.role === "STUDENT" && media.createdById !== guard.user.id) {
     return NextResponse.json({ error: "Không có quyền xóa mục này." }, { status: 403 });
+  }
+  if (
+    guard.user.role === "TEACHER" &&
+    media.createdById !== guard.user.id &&
+    media.creator.role !== "STUDENT"
+  ) {
+    return NextResponse.json(
+      { error: "Chỉ Quản trị viên hoặc người tạo mới có quyền xóa tài liệu này." },
+      { status: 403 }
+    );
   }
 
   await prisma.mediaResource.delete({ where: { id } });

@@ -6,7 +6,10 @@ import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageExam } from "@/lib/exam-access";
 import { computeAttemptBreakdown } from "@/lib/grading";
 import { getAppSettings } from "@/lib/app-settings";
-import { syncAttemptReviewCards } from "@/lib/gamification";
+import {
+  awardDiligencePoints,
+  syncAttemptReviewCards,
+} from "@/lib/gamification";
 import { extractClientIp, recordAccessLog } from "@/lib/access-log";
 
 const gradeEssaySchema = z.object({
@@ -67,9 +70,13 @@ export async function POST(
     role: guard.user.role,
     examId: attempt.examId,
   });
-  if (!access.allowed) {
+  if (!access.allowed || !access.canEdit) {
     return NextResponse.json(
-      { error: "Bạn không có quyền chấm bài kiểm tra này." },
+      {
+        error: !access.allowed
+          ? "Bạn không có quyền chấm bài kiểm tra này."
+          : "Tài khoản cộng tác chỉ xem không có quyền chấm & chốt điểm Tự luận.",
+      },
       { status: 403 }
     );
   }
@@ -99,6 +106,20 @@ export async function POST(
     : 2;
   const maxPerQuestion = totalEssayPoints / essayQuestions.length;
 
+  for (const g of parsed.data.grades) {
+    if (g.scorePoints > maxPerQuestion + 0.005) {
+      return NextResponse.json(
+        {
+          error: `Điểm câu Tự luận (${g.scorePoints}đ) vượt quá điểm tối đa cho phép (${
+            Math.round(maxPerQuestion * 1000) / 1000
+          }đ/câu).`,
+        },
+        { status: 400 }
+      );
+    }
+  }
+
+  const previousScore = attempt.score;
   const now = new Date();
   const targetEssayStatus: EssayGradingStatus = parsed.data.finalize
     ? "TEACHER_FINALIZED"
@@ -202,6 +223,23 @@ export async function POST(
         };
       }),
     });
+
+    const submittedAt = attempt.submittedAt || now;
+    const isOnTime =
+      result.totalScore >= 4 &&
+      attempt.status === "SUBMITTED" &&
+      submittedAt <= attempt.expiresAt &&
+      (!attempt.exam.closeAt || submittedAt <= attempt.exam.closeAt);
+
+    if (isOnTime) {
+      await awardDiligencePoints(prisma, {
+        userId: attempt.student.id,
+        source: "ON_TIME",
+        points: 10,
+        refId: attempt.id,
+        note: `Nộp bài đúng hạn "${attempt.exam.title}"`,
+      });
+    }
   }
 
   await recordAccessLog({
@@ -213,7 +251,11 @@ export async function POST(
     examId: attempt.examId,
     detail: `${parsed.data.finalize ? "Chốt" : "Lưu tạm"} điểm Tự luận cho ${
       attempt.student.username
-    } (${attempt.student.fullName}) — Tổng điểm: ${result.totalScore}/10`,
+    } (${attempt.student.fullName}) — ${
+      previousScore !== null && previousScore !== result.totalScore
+        ? `${previousScore}đ → ${result.totalScore}đ`
+        : `${result.totalScore}/10`
+    }`,
     ipAddress: extractClientIp(request),
   });
 

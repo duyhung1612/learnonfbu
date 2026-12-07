@@ -166,17 +166,27 @@ export async function awardDiligencePoints(
     return { awarded: 0, cappedOut: true };
   }
 
-  await db.diligenceLog.create({
-    data: {
-      userId: params.userId,
-      source: params.source,
-      points: grant,
-      refId: params.refId || null,
-      note: params.note || null,
-      dateKey,
-      monthKey,
-    },
-  });
+  try {
+    await db.diligenceLog.create({
+      data: {
+        userId: params.userId,
+        source: params.source,
+        points: grant,
+        refId: params.refId || null,
+        note: params.note || null,
+        dateKey,
+        monthKey,
+      },
+    });
+  } catch (err) {
+    if (
+      err instanceof Prisma.PrismaClientKnownRequestError &&
+      err.code === "P2002"
+    ) {
+      return { awarded: 0, cappedOut: false };
+    }
+    throw err;
+  }
 
   return { awarded: grant, cappedOut: grant < params.points };
 }
@@ -231,6 +241,8 @@ export async function syncAttemptReviewCards(
         ? 3
         : nextRep === 3
         ? 7
+        : nextRep === 4
+        ? 14
         : Math.min(30, existing.intervalDays * 2);
       const nextDate = item.isCorrect
         ? new Date(now.getTime() + nextInterval * 24 * 60 * 60 * 1000)
@@ -331,6 +343,8 @@ export async function getLeaderboardData(params: {
         fullName: true,
         username: true,
         avatarUrl: true,
+        gender: true,
+        equippedCharacter: true,
         currentStreak: true,
         longestStreak: true,
         lastStudyDate: true,
@@ -343,7 +357,16 @@ export async function getLeaderboardData(params: {
       where: { monthKey },
       orderBy: { rank: "asc" },
       include: {
-        user: { select: { id: true, fullName: true, username: true, avatarUrl: true } },
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            username: true,
+            avatarUrl: true,
+            gender: true,
+            equippedCharacter: true,
+          },
+        },
       },
     }),
   ]);
@@ -375,6 +398,7 @@ export async function getLeaderboardData(params: {
               score: true,
               correctCount: true,
               totalQuestions: true,
+              essayGradingStatus: true,
               startedAt: true,
               submittedAt: true,
               exam: {
@@ -389,8 +413,6 @@ export async function getLeaderboardData(params: {
       : [[], []];
 
   const activityDatesByUser = new Map<string, Set<string>>();
-  const dailyUsedByUser = new Map<string, Map<string, number>>();
-  const loggedAttemptRefs = new Set<string>();
   const pointsByUser = new Map<
     string,
     {
@@ -421,18 +443,6 @@ export async function getLeaderboardData(params: {
     return cur;
   };
 
-  const consumeDailyCap = (userId: string, dateKey: string, wanted: number) => {
-    let map = dailyUsedByUser.get(userId);
-    if (!map) {
-      map = new Map<string, number>();
-      dailyUsedByUser.set(userId, map);
-    }
-    const used = map.get(dateKey) || 0;
-    const grant = Math.min(wanted, Math.max(0, DAILY_DILIGENCE_CAP - used));
-    map.set(dateKey, used + grant);
-    return grant;
-  };
-
   for (const s of students) {
     if (s.currentStreak > 0 && s.lastStudyDate) {
       ensureDateSet(s.id).add(s.lastStudyDate);
@@ -441,13 +451,6 @@ export async function getLeaderboardData(params: {
 
   for (const log of logs) {
     ensureDateSet(log.userId).add(log.dateKey);
-    const map = dailyUsedByUser.get(log.userId) || new Map<string, number>();
-    map.set(log.dateKey, (map.get(log.dateKey) || 0) + log.points);
-    dailyUsedByUser.set(log.userId, map);
-
-    if (log.refId) {
-      loggedAttemptRefs.add(`${log.userId}:${log.source}:${log.refId}`);
-    }
 
     if (
       !isDateKeyInPeriod(
@@ -485,14 +488,13 @@ export async function getLeaderboardData(params: {
     const dateKey = getVietnamDateKey(eventTime);
     ensureDateSet(att.studentId).add(dateKey);
 
-    const isPractice = att.exam.revealMode === "PRACTICE_IMMEDIATE";
-    const baseSource = isPractice ? "PRACTICE" : "EXAM";
-    const hasBaseLog = loggedAttemptRefs.has(
-      `${att.studentId}:${baseSource}:${att.id}`
-    );
-    const hasOnTimeLog = loggedAttemptRefs.has(
-      `${att.studentId}:ON_TIME:${att.id}`
-    );
+    // Chưa chốt Tự luận thì không tính vào điểm trung bình / thành tích bài kiểm tra (R1.4)
+    if (
+      att.essayGradingStatus &&
+      att.essayGradingStatus !== "TEACHER_FINALIZED"
+    ) {
+      continue;
+    }
 
     const inPeriod = isDateKeyInPeriod(
       dateKey,
@@ -501,32 +503,6 @@ export async function getLeaderboardData(params: {
       monthKey,
       sevenDaysAgoKey
     );
-
-    if (!hasBaseLog) {
-      const grant = consumeDailyCap(
-        att.studentId,
-        dateKey,
-        isPractice ? 15 : 20
-      );
-      if (inPeriod && grant > 0) {
-        const cur = ensureBreakdown(att.studentId);
-        cur.total += grant;
-        if (isPractice) cur.practice += grant;
-        else cur.exam += grant;
-      }
-    }
-
-    const qualifiedOnTime =
-      (!att.exam.closeAt || eventTime <= att.exam.closeAt) &&
-      (att.score ?? 0) >= 4;
-    if (qualifiedOnTime && !hasOnTimeLog) {
-      const grant = consumeDailyCap(att.studentId, dateKey, 10);
-      if (inPeriod && grant > 0) {
-        const cur = ensureBreakdown(att.studentId);
-        cur.total += grant;
-        cur.onTime += grant;
-      }
-    }
 
     if (!inPeriod) continue;
 
@@ -592,6 +568,11 @@ export async function getLeaderboardData(params: {
         fullName: s.fullName,
         username: s.username,
         avatarUrl: s.avatarUrl,
+        gender: s.gender,
+        equippedCharacter:
+          s.equippedCharacter && typeof s.equippedCharacter === "object"
+            ? (s.equippedCharacter as Record<string, string>)
+            : null,
         classes: s.enrollments.map((e) => e.class.code),
         currentStreak: effectiveStreak,
         longestStreak: Math.max(s.longestStreak, effectiveStreak),
@@ -798,7 +779,7 @@ export async function buildStudentProgressSummary(userId: string) {
     recentReviewed7d.filter((c) => c.lastResultCorrect === true).length;
   const retentionTotal = recentAnswers7d.length + recentReviewed7d.length;
   const retentionRate7d =
-    retentionTotal > 0 ? Math.round((retentionNumerator / retentionTotal) * 100) : 100;
+    retentionTotal > 0 ? Math.round((retentionNumerator / retentionTotal) * 100) : null;
 
   return {
     currentStreak: user?.currentStreak ?? 0,

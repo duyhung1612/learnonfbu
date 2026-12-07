@@ -211,6 +211,11 @@ export function TeacherClassesClient(props: {
   const [selectedStudentIdToAdd, setSelectedStudentIdToAdd] = useState("");
   const [addStudentOrder, setAddStudentOrder] = useState("");
   const [transferTargets, setTransferTargets] = useState<Record<string, string>>({});
+  const [confirmTransfer, setConfirmTransfer] = useState<{
+    student: ClassStudentSummary;
+    targetClassId: string;
+    targetClassCode: string;
+  } | null>(null);
   const [busyStudentAction, setBusyStudentAction] = useState<string | null>(null);
   const [modalErr, setModalErr] = useState("");
 
@@ -610,7 +615,13 @@ export function TeacherClassesClient(props: {
               ...cls,
               students: exists
                 ? cls.students
-                : [...cls.students, { ...student, studentOrder: null }],
+                : [
+                    ...cls.students,
+                    {
+                      ...student,
+                      studentOrder: data.student?.studentOrder ?? null,
+                    },
+                  ],
             };
           }
           return cls;
@@ -633,15 +644,40 @@ export function TeacherClassesClient(props: {
   const enrolledIdsInModal = new Set(
     managingClass?.students.map((st) => st.id) || []
   );
-  const candidateStudents = props.allStudents.filter((st) => {
-    if (enrolledIdsInModal.has(st.id)) return false;
-    const q = studentSearch.trim().toLowerCase();
-    return (
-      !q ||
-      st.fullName.toLowerCase().includes(q) ||
-      st.username.toLowerCase().includes(q)
-    );
-  });
+  const classCodesByStudentId = new Map<string, string[]>();
+  for (const c of classes) {
+    for (const s of c.students) {
+      const list = classCodesByStudentId.get(s.id) || [];
+      list.push(c.code);
+      classCodesByStudentId.set(s.id, list);
+    }
+  }
+  const modalSearchNorm = studentSearch.trim().toLowerCase();
+  const candidateStudents = props.allStudents
+    .filter((st) => {
+      if (enrolledIdsInModal.has(st.id)) return false;
+      if (st.status === "LOCKED") return false;
+      return (
+        !modalSearchNorm ||
+        st.fullName.toLowerCase().includes(modalSearchNorm) ||
+        st.username.toLowerCase().includes(modalSearchNorm)
+      );
+    })
+    .sort((a, b) => {
+      const aUnenrolled = (classCodesByStudentId.get(a.id)?.length || 0) === 0 ? 0 : 1;
+      const bUnenrolled = (classCodesByStudentId.get(b.id)?.length || 0) === 0 ? 0 : 1;
+      if (aUnenrolled !== bUnenrolled) return aUnenrolled - bUnenrolled;
+      return a.username.localeCompare(b.username);
+    });
+
+  const filteredModalEnrolledStudents = managingClass
+    ? withDisplayOrders(managingClass.students).filter(
+        (st) =>
+          !modalSearchNorm ||
+          st.fullName.toLowerCase().includes(modalSearchNorm) ||
+          st.username.toLowerCase().includes(modalSearchNorm)
+      )
+    : [];
 
   const targetClassesForModal = managingClass
     ? classes.filter((c) => c.id !== managingClass.id && canManage(c))
@@ -1325,11 +1361,18 @@ export function TeacherClassesClient(props: {
                         -- Chọn học sinh cần thêm ({candidateStudents.length} phù
                         hợp) --
                       </option>
-                      {candidateStudents.map((st) => (
-                        <option key={st.id} value={st.id}>
-                          {st.username} — {st.fullName}
-                        </option>
-                      ))}
+                      {candidateStudents.map((st) => {
+                        const curClasses = classCodesByStudentId.get(st.id) || [];
+                        return (
+                          <option key={st.id} value={st.id}>
+                            {st.username} — {st.fullName} (
+                            {curClasses.length === 0
+                              ? "Chưa xếp lớp"
+                              : `Đang ở ${curClasses.join(", ")}`}
+                            )
+                          </option>
+                        );
+                      })}
                     </select>
                   </div>
 
@@ -1374,17 +1417,19 @@ export function TeacherClassesClient(props: {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {managingClass.students.length === 0 ? (
+                    {filteredModalEnrolledStudents.length === 0 ? (
                       <tr>
                         <td
                           colSpan={6}
                           className="px-4 py-6 text-center text-xs text-slate-500"
                         >
-                          Lớp học phần này chưa có học sinh nào.
+                          {managingClass.students.length === 0
+                            ? "Lớp học phần này chưa có học sinh nào."
+                            : "Không có học sinh nào trong lớp khớp từ khóa tìm kiếm."}
                         </td>
                       </tr>
                     ) : (
-                      withDisplayOrders(managingClass.students).map((st) => {
+                      filteredModalEnrolledStudents.map((st) => {
                         const stBadge = STUDENT_STATUS_BADGE[st.status];
                         const busyTransfer =
                           busyStudentAction === `transfer:${st.id}`;
@@ -1462,7 +1507,16 @@ export function TeacherClassesClient(props: {
                                 <button
                                   type="button"
                                   disabled={!transferTargets[st.id] || busyTransfer}
-                                  onClick={() => handleTransferStudent(st)}
+                                  onClick={() => {
+                                    const tid = transferTargets[st.id];
+                                    const tCls = targetClassesForModal.find((c) => c.id === tid);
+                                    if (!tCls) return;
+                                    setConfirmTransfer({
+                                      student: st,
+                                      targetClassId: tCls.id,
+                                      targetClassCode: tCls.code,
+                                    });
+                                  }}
                                   className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 transition-all duration-150 hover:bg-blue-100 active:scale-[0.97] disabled:opacity-50"
                                 >
                                   <ArrowRightLeft className="h-3 w-3" />
@@ -1492,6 +1546,40 @@ export function TeacherClassesClient(props: {
                   </tbody>
                 </table>
               </div>
+
+              {confirmTransfer && (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-300 bg-blue-50 p-3.5 text-xs text-blue-950">
+                  <span>
+                    Xác nhận chuyển{" "}
+                    <strong>
+                      {confirmTransfer.student.fullName} ({confirmTransfer.student.username})
+                    </strong>{" "}
+                    từ <strong>{managingClass.code}</strong> sang{" "}
+                    <strong>{confirmTransfer.targetClassCode}</strong>?
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmTransfer(null)}
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      Hủy
+                    </button>
+                    <button
+                      type="button"
+                      disabled={Boolean(busyStudentAction)}
+                      onClick={async () => {
+                        const pending = confirmTransfer.student;
+                        setConfirmTransfer(null);
+                        await handleTransferStudent(pending);
+                      }}
+                      className="rounded-lg bg-blue-700 px-3 py-1 font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                    >
+                      Xác nhận chuyển
+                    </button>
+                  </div>
+                </div>
+              )}
             </motion.div>
           </motion.div>
         )}

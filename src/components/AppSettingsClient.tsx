@@ -29,6 +29,9 @@ export function AppSettingsClient({
         showToast(data.error || "Không thể lưu cấu hình.", "err");
         return;
       }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("fbu-theme-updated"));
+      }
       showToast("Đã lưu cấu hình hệ thống!", "ok");
     } finally {
       setSaving(false);
@@ -37,6 +40,46 @@ export function AppSettingsClient({
 
   return (
     <form onSubmit={handleSave} className="space-y-6">
+      {/* Chủ đề Giáng Sinh (Noel) */}
+      <section className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-red-50/70 via-white to-emerald-50/80 p-6 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-lg">🎄</span>
+              <h2 className="text-lg font-bold text-slate-900">
+                Chủ đề Giáng Sinh (Tuyết rơi &amp; Sắc màu Noel)
+              </h2>
+            </div>
+            <p className="mt-1 text-xs text-slate-600">
+              Hiển thị hiệu ứng tuyết rơi nhẹ nhàng không cản trở thao tác và nhãn Giáng Sinh ấm áp trên toàn hệ thống.
+            </p>
+          </div>
+
+          <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-xl border border-emerald-200 bg-white px-4 py-2 text-xs font-bold shadow-2xs">
+            <input
+              type="checkbox"
+              checked={settings.christmasThemeEnabled}
+              onChange={(e) =>
+                setSettings((s) => ({
+                  ...s,
+                  christmasThemeEnabled: e.target.checked,
+                }))
+              }
+              className="h-4 w-4 accent-emerald-700"
+            />
+            <span
+              className={
+                settings.christmasThemeEnabled
+                  ? "text-emerald-700"
+                  : "text-slate-600"
+              }
+            >
+              {settings.christmasThemeEnabled ? "❄️ ĐANG BẬT NOEL" : "ĐANG TẮT"}
+            </span>
+          </label>
+        </div>
+      </section>
+
       {/* Công tắc Premium (MẶC ĐỊNH TẮT — Không thu tiền) */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
