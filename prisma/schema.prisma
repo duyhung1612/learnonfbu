@@ -129,6 +129,7 @@ model User {
   longestStreak     Int        @default(0)
   lastStudyDate     String?
   createdAt         DateTime   @default(now())
+  approvedAt        DateTime?
   updatedAt         DateTime   @updatedAt
 
   managedClasses     Class[]              @relation("ClassTeacher")

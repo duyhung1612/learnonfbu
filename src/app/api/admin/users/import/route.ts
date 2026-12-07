@@ -189,6 +189,7 @@ export async function POST(request: Request) {
               passwordHash,
               role: parsedRole,
               status: "ACTIVE",
+              approvedAt: new Date(),
               isDefaultPassword: true,
               mustChangePassword: true,
             },

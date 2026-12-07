@@ -35,6 +35,7 @@ export interface AdminUserRow {
   isPremium?: boolean;
   isTestAccount?: boolean;
   createdAt: string;
+  approvedAt?: string | null;
   enrollments: Array<{
     studentOrder?: number | null;
     class: { id: string; code: string; name: string };
@@ -61,6 +62,32 @@ function formatEnrollmentLabel(e: {
   return e.studentOrder
     ? `${e.class.code} (STT ${e.studentOrder})`
     : e.class.code;
+}
+
+function formatDateTimeParts(iso: string | null | undefined): {
+  date: string;
+  time: string;
+  full: string;
+} | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return {
+    date: d.toLocaleDateString("vi-VN", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      timeZone: "Asia/Ho_Chi_Minh",
+    }),
+    time: d.toLocaleTimeString("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+      timeZone: "Asia/Ho_Chi_Minh",
+    }),
+    full: d.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }),
+  };
 }
 
 export interface PasswordResetRequestLog {
@@ -1046,7 +1073,7 @@ export function AdminUsersClient(props: {
         </div>
 
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[940px] text-left text-sm">
+          <table className="w-full min-w-[1100px] text-left text-sm">
             <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
               <tr>
                 <th className="py-2.5 pr-4 whitespace-nowrap">STT</th>
@@ -1054,6 +1081,18 @@ export function AdminUsersClient(props: {
                 <th className="py-2.5 pr-4 whitespace-nowrap">Họ tên</th>
                 <th className="py-2.5 pr-4 whitespace-nowrap">Vai trò</th>
                 <th className="py-2.5 pr-4 whitespace-nowrap">Lớp</th>
+                <th
+                  className="py-2.5 pr-4 whitespace-nowrap"
+                  title="Thời gian học sinh đăng ký xin vào web hoặc tài khoản được tạo"
+                >
+                  Xin vào web
+                </th>
+                <th
+                  className="py-2.5 pr-4 whitespace-nowrap"
+                  title="Thời gian tài khoản được Admin hoặc Giáo viên duyệt vào web"
+                >
+                  Thời gian duyệt
+                </th>
                 <th className="py-2.5 pr-4 whitespace-nowrap">Trạng thái</th>
                 <th className="py-2.5 pl-4 text-center whitespace-nowrap">Thao tác</th>
               </tr>
@@ -1061,12 +1100,18 @@ export function AdminUsersClient(props: {
             <tbody className="divide-y divide-slate-100">
               {users.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-sm text-slate-500">
+                  <td colSpan={9} className="py-8 text-center text-sm text-slate-500">
                     Không có tài khoản nào khớp bộ lọc.
                   </td>
                 </tr>
               ) : (
-                users.map((u, idx) => (
+                users.map((u, idx) => {
+                const requestedParts = formatDateTimeParts(u.createdAt);
+                const approvedParts =
+                  u.status !== "PENDING"
+                    ? formatDateTimeParts(u.approvedAt)
+                    : null;
+                return (
                 <StaggerRow
                   key={u.id}
                   index={idx}
@@ -1098,6 +1143,42 @@ export function AdminUsersClient(props: {
                     {u.enrollments.length > 0
                       ? u.enrollments.map(formatEnrollmentLabel).join(", ")
                       : "—"}
+                  </td>
+                  <td
+                    className="py-3 pr-4 whitespace-nowrap"
+                    title={requestedParts?.full || undefined}
+                  >
+                    {requestedParts ? (
+                      <div className="leading-tight">
+                        <div className="text-xs font-medium text-slate-800">
+                          {requestedParts.date}
+                        </div>
+                        <div className="font-mono text-[11px] text-slate-500">
+                          {requestedParts.time}
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-slate-400">—</span>
+                    )}
+                  </td>
+                  <td
+                    className="py-3 pr-4 whitespace-nowrap"
+                    title={approvedParts?.full || "Chưa được duyệt"}
+                  >
+                    {approvedParts ? (
+                      <div className="leading-tight">
+                        <div className="text-xs font-medium text-emerald-700">
+                          {approvedParts.date}
+                        </div>
+                        <div className="font-mono text-[11px] text-slate-500">
+                          {approvedParts.time}
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="inline-flex whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                        Chưa duyệt
+                      </span>
+                    )}
                   </td>
                   <td className="py-3 pr-4 whitespace-nowrap">
                     {u.status === "ACTIVE" ? (
@@ -1220,7 +1301,8 @@ export function AdminUsersClient(props: {
                     </div>
                   </td>
                 </StaggerRow>
-                ))
+                );
+                })
               )}
             </tbody>
           </table>

@@ -23,6 +23,7 @@ const USER_ROW_SELECT = {
   isPremium: true,
   isTestAccount: true,
   createdAt: true,
+  approvedAt: true,
   enrollments: {
     select: {
       studentOrder: true,
@@ -151,6 +152,7 @@ export default async function AdminUsersPage({
   const serializeRow = (u: (typeof pagedUsersRaw)[number]): AdminUserRow => ({
     ...u,
     createdAt: u.createdAt.toISOString(),
+    approvedAt: u.approvedAt ? u.approvedAt.toISOString() : null,
   });
 
   const serializedUsers = pagedUsersRaw.map(serializeRow);

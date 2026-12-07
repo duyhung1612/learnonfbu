@@ -67,6 +67,7 @@ export async function GET(request: Request) {
     isPremium: true,
     isTestAccount: true,
     createdAt: true,
+    approvedAt: true,
     enrollments: {
       select: {
         studentOrder: true,
@@ -182,6 +183,7 @@ export async function POST(request: Request) {
           passwordHash,
           role: parsed.data.role,
           status: "ACTIVE",
+          approvedAt: new Date(),
           isTestAccount: parsed.data.isTestAccount,
           isDefaultPassword,
           mustChangePassword,
@@ -195,6 +197,7 @@ export async function POST(request: Request) {
           isDefaultPassword: true,
           isTestAccount: true,
           createdAt: true,
+          approvedAt: true,
         },
       });
 

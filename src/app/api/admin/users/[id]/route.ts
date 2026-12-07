@@ -95,9 +95,21 @@ export async function PATCH(
     bumpTokenVersion = true;
   }
 
-  if (parsed.data.status === "LOCKED" || (parsed.data.role && parsed.data.role !== target.role)) {
+  if (
+    parsed.data.status === "LOCKED" ||
+    parsed.data.status === "PENDING" ||
+    (parsed.data.role && parsed.data.role !== target.role)
+  ) {
     bumpTokenVersion = true;
   }
+
+  const approvedAtUpdate =
+    parsed.data.status === "PENDING"
+      ? { approvedAt: null }
+      : parsed.data.status === "ACTIVE" &&
+        (target.status === "PENDING" || !target.approvedAt)
+      ? { approvedAt: new Date() }
+      : {};
 
   try {
     const updated = await prisma.$transaction(async (tx) => {
@@ -107,6 +119,7 @@ export async function PATCH(
           ...(normalizedFullName ? { fullName: normalizedFullName } : {}),
           ...(parsed.data.role ? { role: parsed.data.role } : {}),
           ...(parsed.data.status ? { status: parsed.data.status } : {}),
+          ...approvedAtUpdate,
           ...(parsed.data.isPremium !== undefined
             ? { isPremium: parsed.data.isPremium }
             : {}),
@@ -132,6 +145,8 @@ export async function PATCH(
           mustChangePassword: true,
           isPremium: true,
           isTestAccount: true,
+          createdAt: true,
+          approvedAt: true,
         },
       });
 

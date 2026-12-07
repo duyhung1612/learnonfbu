@@ -89,7 +89,7 @@ export async function POST(request: Request) {
     if (action === "APPROVE") {
       await tx.user.updateMany({
         where: { id: { in: processedIds }, status: "PENDING" },
-        data: { status: "ACTIVE" },
+        data: { status: "ACTIVE", approvedAt: new Date() },
       });
     } else {
       await tx.user.deleteMany({

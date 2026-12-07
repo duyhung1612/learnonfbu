@@ -42,6 +42,7 @@ export async function PATCH(
       fullName: true,
       role: true,
       status: true,
+      approvedAt: true,
       enrollments: {
         select: {
           class: {
@@ -81,10 +82,18 @@ export async function PATCH(
   const nextStatus = parsed.data.status;
   const isPendingApprove = target.status === "PENDING" && nextStatus === "ACTIVE";
   const isSetPending = target.status !== "PENDING" && nextStatus === "PENDING";
+  const approvedAtUpdate =
+    nextStatus === "PENDING"
+      ? { approvedAt: null }
+      : nextStatus === "ACTIVE" &&
+        (target.status === "PENDING" || !target.approvedAt)
+      ? { approvedAt: new Date() }
+      : {};
   const updated = await prisma.user.update({
     where: { id },
     data: {
       status: nextStatus,
+      ...approvedAtUpdate,
       // Vô hiệu hóa ngay phiên đăng nhập hiện tại nếu tài khoản bị khóa hoặc chuyển về chờ duyệt
       ...(nextStatus !== "ACTIVE" ? { tokenVersion: { increment: 1 } } : {}),
     },
@@ -93,6 +102,7 @@ export async function PATCH(
       username: true,
       fullName: true,
       status: true,
+      approvedAt: true,
     },
   });
 
@@ -161,6 +171,7 @@ export async function DELETE(
       fullName: true,
       role: true,
       status: true,
+      approvedAt: true,
       enrollments: {
         select: {
           class: {

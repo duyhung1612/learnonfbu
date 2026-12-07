@@ -25,6 +25,7 @@ async function main() {
       passwordHash: adminPasswordHash,
       role: Role.ADMIN,
       status: "ACTIVE",
+      approvedAt: new Date(),
       isDefaultPassword: false,
     },
   });
@@ -51,6 +52,7 @@ async function main() {
         passwordHash: await hashPassword(resolveDemoPassword()),
         role: Role.TEACHER,
         status: "ACTIVE",
+        approvedAt: new Date(),
         isDefaultPassword: true,
       },
     });
@@ -116,6 +118,7 @@ async function main() {
           passwordHash: await hashPassword(resolveDemoPassword()),
           role: Role.STUDENT,
           status: "ACTIVE",
+          approvedAt: new Date(),
           isDefaultPassword: true,
         },
       });
