@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { BarChart3, Edit, UserPlus, X } from "lucide-react";
 import { AnimatedModal } from "./MotionPrimitives";
+import { PaginationBar } from "./PaginationBar";
 
 interface CollabItem {
   id: string;
@@ -33,7 +35,12 @@ interface TeacherOption {
 export function AdminExamsClient(props: {
   initialExams: AdminExamRow[];
   teachers: TeacherOption[];
+  page: number;
+  totalPages: number;
+  totalCount: number;
+  pageSize: number;
 }) {
+  const router = useRouter();
   const [exams, setExams] = useState<AdminExamRow[]>(props.initialExams);
   const [activeExam, setActiveExam] = useState<AdminExamRow | null>(null);
   const [selectedTeacherId, setSelectedTeacherId] = useState("");
@@ -108,94 +115,126 @@ export function AdminExamsClient(props: {
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
-          <tr>
-            <th className="py-2.5 pr-4 whitespace-nowrap">Tên bài</th>
-            <th className="py-2.5 pr-4 whitespace-nowrap">Giáo viên tạo</th>
-            <th className="py-2.5 pr-4 whitespace-nowrap">GV được chia sẻ</th>
-            <th className="py-2.5 pr-4 whitespace-nowrap">Lớp áp dụng</th>
-            <th className="py-2.5 pr-4 whitespace-nowrap">Câu / Lượt</th>
-            <th className="py-2.5 pr-4 whitespace-nowrap">Trạng thái</th>
-            <th className="py-2.5 text-right whitespace-nowrap">Thao tác</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          {exams.map((e) => (
-            <tr key={e.id}>
-              <td className="py-3 pr-4 font-semibold text-slate-900 min-w-[200px]">
-                {e.title}
-                <div className="text-xs font-normal text-slate-500 whitespace-nowrap">
-                  {e.subject} · Mã: {e.shareCode}
-                </div>
-              </td>
-              <td className="py-3 pr-4 text-xs text-slate-700 whitespace-nowrap">
-                {e.creator.fullName} ({e.creator.username})
-              </td>
-              <td className="py-3 pr-4 text-xs text-slate-600">
-                {e.collaborators.length > 0 ? (
-                  <div className="flex flex-wrap gap-1">
-                    {e.collaborators.map((c) => (
-                      <span
-                        key={c.id}
-                        className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
-                      >
-                        {c.teacher.username} ({c.canEdit ? "Sửa" : "Xem"})
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  "—"
-                )}
-              </td>
-              <td className="py-3 pr-4 max-w-[160px] truncate text-xs text-slate-600 whitespace-nowrap" title={e.allowedClasses.map((c) => c.class.code).join(", ")}>
-                {e.allowedClasses.length > 0
-                  ? e.allowedClasses.map((c) => c.class.code).join(", ")
-                  : "Theo HS / Chưa gán"}
-              </td>
-              <td className="py-3 pr-4 text-xs whitespace-nowrap">
-                {e._count.questions} câu · {e._count.attempts} lượt
-              </td>
-              <td className="py-3 pr-4 text-xs font-semibold whitespace-nowrap">
-                {e.status === "PUBLISHED" ? (
-                  <span className="inline-block whitespace-nowrap text-emerald-700">Đã xuất bản</span>
-                ) : e.status === "DRAFT" ? (
-                  <span className="inline-block whitespace-nowrap text-amber-700">Nháp</span>
-                ) : (
-                  <span className="inline-block whitespace-nowrap text-slate-600">Đã đóng</span>
-                )}
-              </td>
-              <td className="py-3 text-right whitespace-nowrap">
-                <div className="inline-flex flex-nowrap justify-end gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => openShareModal(e)}
-                    className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                  >
-                    <UserPlus className="h-3.5 w-3.5 shrink-0" />
-                    <span>Chia sẻ GV</span>
-                  </button>
-                  <Link
-                    href={`/teacher/exams/${e.id}/edit`}
-                    className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                  >
-                    <Edit className="h-3.5 w-3.5 shrink-0" />
-                    <span>Sửa</span>
-                  </Link>
-                  <Link
-                    href={`/teacher/exams/${e.id}/results`}
-                    className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
-                  >
-                    <BarChart3 className="h-3.5 w-3.5 shrink-0" />
-                    <span>Kết quả</span>
-                  </Link>
-                </div>
-              </td>
+    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[1060px] text-center text-sm">
+          <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+            <tr>
+              <th className="py-2.5 px-3 text-center whitespace-nowrap">Tên bài</th>
+              <th className="py-2.5 px-3 text-center whitespace-nowrap">Giáo viên tạo</th>
+              <th className="py-2.5 px-3 text-center whitespace-nowrap">GV được chia sẻ</th>
+              <th className="py-2.5 px-3 text-center whitespace-nowrap">Lớp áp dụng</th>
+              <th className="py-2.5 px-3 text-center whitespace-nowrap">Câu / Lượt</th>
+              <th className="py-2.5 px-3 text-center whitespace-nowrap">Trạng thái</th>
+              <th className="py-2.5 px-3 text-center whitespace-nowrap">Thao tác</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {exams.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="py-8 text-center text-slate-500">
+                  Chưa có bài kiểm tra nào trong hệ thống.
+                </td>
+              </tr>
+            ) : (
+              exams.map((e) => (
+                <tr key={e.id} className="hover:bg-slate-50/70">
+                  <td className="py-3 px-3 text-center font-semibold text-slate-900 min-w-[230px]">
+                    <div>{e.title}</div>
+                    <div className="text-xs font-normal text-slate-500 whitespace-nowrap">
+                      {e.subject} · Mã: {e.shareCode}
+                    </div>
+                  </td>
+                  <td className="py-3 px-3 text-center text-xs text-slate-700 whitespace-nowrap">
+                    {e.creator.fullName} ({e.creator.username})
+                  </td>
+                  <td className="py-3 px-3 text-center text-xs text-slate-600">
+                    {e.collaborators.length > 0 ? (
+                      <div className="flex flex-wrap justify-center gap-1">
+                        {e.collaborators.map((c) => (
+                          <span
+                            key={c.id}
+                            className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                          >
+                            {c.teacher.username} ({c.canEdit ? "Sửa" : "Xem"})
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td
+                    className="py-3 px-3 text-center max-w-[170px] truncate text-xs text-slate-600 whitespace-nowrap"
+                    title={e.allowedClasses.map((c) => c.class.code).join(", ")}
+                  >
+                    {e.allowedClasses.length > 0
+                      ? e.allowedClasses.map((c) => c.class.code).join(", ")
+                      : "Theo HS / Chưa gán"}
+                  </td>
+                  <td className="py-3 px-3 text-center text-xs whitespace-nowrap">
+                    {e._count.questions} câu · {e._count.attempts} lượt
+                  </td>
+                  <td className="py-3 px-3 text-center text-xs font-semibold whitespace-nowrap">
+                    {e.status === "PUBLISHED" ? (
+                      <span className="inline-block whitespace-nowrap text-emerald-700">
+                        Đã xuất bản
+                      </span>
+                    ) : e.status === "DRAFT" ? (
+                      <span className="inline-block whitespace-nowrap text-amber-700">
+                        Nháp
+                      </span>
+                    ) : (
+                      <span className="inline-block whitespace-nowrap text-slate-600">
+                        Đã đóng
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-3 px-3 text-center whitespace-nowrap">
+                    <div className="inline-flex flex-nowrap justify-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openShareModal(e)}
+                        className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                      >
+                        <UserPlus className="h-3.5 w-3.5 shrink-0" />
+                        <span>Chia sẻ GV</span>
+                      </button>
+                      <Link
+                        href={`/teacher/exams/${e.id}/edit`}
+                        className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                      >
+                        <Edit className="h-3.5 w-3.5 shrink-0" />
+                        <span>Sửa</span>
+                      </Link>
+                      <Link
+                        href={`/teacher/exams/${e.id}/results`}
+                        className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                      >
+                        <BarChart3 className="h-3.5 w-3.5 shrink-0" />
+                        <span>Kết quả</span>
+                      </Link>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <PaginationBar
+        page={props.page}
+        totalPages={props.totalPages}
+        totalItems={props.totalCount}
+        pageSize={props.pageSize}
+        itemLabel="bài kiểm tra"
+        onPageChange={(nextPage) =>
+          router.push(
+            nextPage > 1 ? `/admin/exams?page=${nextPage}` : "/admin/exams"
+          )
+        }
+      />
 
       <AnimatedModal
         open={Boolean(activeExam)}

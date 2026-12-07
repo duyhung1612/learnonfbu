@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Gender } from "@prisma/client";
 import { motion, useReducedMotion } from "framer-motion";
 import { Award, Crown, Flame, Loader2, Medal, Settings2, Trophy } from "lucide-react";
@@ -8,6 +9,7 @@ import { getInitials } from "@/lib/auth/password";
 import { AvatarCharacter } from "./AvatarCharacter";
 import { StaggerRow, UX_SPRING } from "./MotionPrimitives";
 import { AnimatedSelect } from "./AnimatedSelect";
+import { PaginationBar } from "./PaginationBar";
 import { useToast } from "./ToastProvider";
 
 type LeaderboardPeriod = "month" | "week" | "all";
@@ -72,6 +74,7 @@ interface Props {
   };
   canConfigure: boolean;
   currentUserId: string;
+  initialPage?: number;
 }
 
 function AvatarCircle({
@@ -111,11 +114,13 @@ function AvatarCircle({
 }
 
 export function LeaderboardClient(props: Props) {
+  const router = useRouter();
   const { showToast } = useToast();
   const prefersReduced = useReducedMotion();
   const [period, setPeriod] = useState<LeaderboardPeriod>(props.initialPeriod);
   const [sortBy, setSortBy] = useState<LeaderboardSortBy>(props.initialSortBy);
   const [classId, setClassId] = useState("");
+  const [page, setPage] = useState(props.initialPage || 1);
   const [ranked, setRanked] = useState<LeaderboardEntry[]>(props.ranked);
   const [mine, setMine] = useState<LeaderboardEntry | null>(props.mine);
   const [awards, setAwards] = useState<MonthlyAwardItem[]>(props.awards);
@@ -144,6 +149,7 @@ export function LeaderboardClient(props: Props) {
         setRanked(data.ranked || []);
         setMine(data.mine || null);
         setAwards(data.awards || []);
+        setPage(1);
       }
     } finally {
       setLoading(false);
@@ -204,6 +210,23 @@ export function LeaderboardClient(props: Props) {
       : "Tất cả thời gian";
 
   const topThree = ranked.slice(0, 3);
+  const LEADERBOARD_PAGE_SIZE = 30;
+  const totalLeaderboardPages = Math.max(
+    1,
+    Math.ceil(ranked.length / LEADERBOARD_PAGE_SIZE)
+  );
+  const safeLeaderboardPage = Math.min(Math.max(1, page), totalLeaderboardPages);
+  const pagedRanked = ranked.slice(
+    (safeLeaderboardPage - 1) * LEADERBOARD_PAGE_SIZE,
+    safeLeaderboardPage * LEADERBOARD_PAGE_SIZE
+  );
+
+  function syncLeaderboardPageUrl(nextPage: number) {
+    router.replace(
+      nextPage > 1 ? `/leaderboard?page=${nextPage}` : "/leaderboard",
+      { scroll: false }
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -647,7 +670,7 @@ export function LeaderboardClient(props: Props) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {ranked.map((r, rowIdx) => {
+              {pagedRanked.map((r, rowIdx) => {
                 const isMe = r.userId === props.currentUserId;
                 return (
                   <StaggerRow
@@ -660,7 +683,7 @@ export function LeaderboardClient(props: Props) {
                         : "hover:bg-slate-50"
                     }
                   >
-                    <td className="py-3 pr-3 font-bold whitespace-nowrap">#{r.rank}</td>
+                    <td className="py-3 pr-3 font-bold whitespace-nowrap">{`#${r.rank}`}</td>
                     <td className="py-3 pr-4 whitespace-nowrap">
                       <div className="flex items-center gap-2.5">
                         <AvatarCircle
@@ -725,6 +748,18 @@ export function LeaderboardClient(props: Props) {
             </tbody>
           </table>
         </div>
+
+        <PaginationBar
+          page={safeLeaderboardPage}
+          totalPages={totalLeaderboardPages}
+          totalItems={ranked.length}
+          pageSize={LEADERBOARD_PAGE_SIZE}
+          itemLabel="sinh viên"
+          onPageChange={(nextPage) => {
+            setPage(nextPage);
+            syncLeaderboardPageUrl(nextPage);
+          }}
+        />
       </section>
     </div>
   );

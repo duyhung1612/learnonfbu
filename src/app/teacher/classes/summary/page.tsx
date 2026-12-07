@@ -9,13 +9,16 @@ export const dynamic = "force-dynamic";
 export default async function TeacherClassSummaryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ classId?: string; period?: string }>;
+  searchParams: Promise<{ classId?: string; period?: string; page?: string }>;
 }) {
   const user = await requireRole(["TEACHER", "ADMIN"]);
   const sp = await searchParams;
   const classId = sp.classId?.trim() || "";
   const period =
     sp.period === "week" ? "week" : sp.period === "all" ? "all" : "month";
+  const rawPage = Number(sp.page);
+  const initialPage =
+    Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
 
   const summary = await buildTeacherClassSummary({
     classId: classId || undefined,
@@ -47,6 +50,7 @@ export default async function TeacherClassSummaryPage({
           classes={summary.classes}
           selectedClassId={classId}
           selectedPeriod={period}
+          initialPage={initialPage}
           totalAssignedExams={summary.totalAssignedExams}
           totalClassPoints={summary.totalClassPoints}
           avgPoints={summary.avgPoints}

@@ -1,16 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import type { Gender } from "@prisma/client";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
-  BookOpen,
   BookOpenCheck,
   CheckCircle2,
   Compass,
   Crown,
   FileSpreadsheet,
-  Flame,
   Headphones,
   Lock,
   Sparkles,
@@ -19,16 +18,13 @@ import {
 } from "lucide-react";
 import { UX_EASE } from "./MotionPrimitives";
 import { AccountDropdownButton } from "./AccountDropdownButton";
+import { AvatarCharacter } from "./AvatarCharacter";
 
-export interface PublicHomeLeaderboardRow {
-  rank: number;
+export interface HeroTopThreeItem {
+  rank: 1 | 2 | 3;
   fullName: string;
-  classes: string[];
-  examAvgScore: number;
-  submittedAttemptsCount: number;
-  accuracyPercent: number;
-  diligencePoints: number;
-  currentStreak: number;
+  gender: Gender;
+  equippedCharacter?: Record<string, string> | null;
 }
 
 const CORE_FEATURES = [
@@ -98,7 +94,13 @@ const WORKFLOW_STEPS = [
   },
 ];
 
-function HeroIllustration({ prefersReduced }: { prefersReduced: boolean | null }) {
+function HeroTopThreePodium({
+  prefersReduced,
+  items,
+}: {
+  prefersReduced: boolean | null;
+  items: HeroTopThreeItem[];
+}) {
   const floatTransition = (delay = 0, duration = 3.8) =>
     prefersReduced
       ? undefined
@@ -110,127 +112,89 @@ function HeroIllustration({ prefersReduced }: { prefersReduced: boolean | null }
           ease: "easeInOut" as const,
         };
 
+  const slotFor = (rank: 1 | 2 | 3): HeroTopThreeItem =>
+    items.find((x) => x.rank === rank) || {
+      rank,
+      fullName: "Đang cập nhật",
+      gender: "MALE",
+      equippedCharacter: null,
+    };
+
+  const orderedPodium = [slotFor(2), slotFor(1), slotFor(3)];
+
   return (
-    <div className="relative mx-auto w-full max-w-[440px] select-none" aria-hidden="true">
+    <div className="relative mx-auto w-full max-w-[440px] select-none">
       {/* Glow nền rực rỡ */}
       <div className="absolute -inset-3 rounded-3xl bg-gradient-to-tr from-sky-400/25 via-amber-300/20 to-emerald-400/25 blur-2xl" />
 
-      <div className="relative rounded-3xl border border-white/25 bg-white/12 p-5 backdrop-blur-md shadow-2xl">
-        {/* Card nổi 1: Điểm 10/10 */}
+      <div className="relative rounded-3xl border border-white/25 bg-white/12 p-4 backdrop-blur-md shadow-2xl sm:p-5">
+        {/* Thẻ tiêu đề gọn (không lộ điểm số/lớp/MSSV) */}
         <motion.div
-          animate={prefersReduced ? undefined : { y: [-3, 4] }}
+          animate={prefersReduced ? undefined : { y: [-2, 3] }}
           transition={floatTransition(0, 3.4)}
-          className="mb-3 flex items-center justify-between gap-3 rounded-2xl border border-white/30 bg-white/95 px-4 py-2.5 text-slate-900 shadow-lg"
+          className="mb-3 flex items-center gap-2.5 rounded-2xl border border-white/30 bg-white/95 px-4 py-2 text-slate-900 shadow-lg"
         >
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm">
-              <Crown className="h-4 w-4" />
-            </span>
-            <div>
-              <div className="text-xs font-extrabold text-slate-900">
-                Bảng Phong Thần FBU
-              </div>
-              <div className="text-[11px] font-medium text-slate-500">
-                Top 1 · +5đ cộng học phần
-              </div>
-            </div>
-          </div>
-          <span className="rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-black text-emerald-800">
-            10 / 10đ
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm">
+            <Crown className="h-4 w-4" />
           </span>
+          <div className="text-sm font-extrabold text-slate-900">
+            Bảng Phong Thần FBU
+          </div>
         </motion.div>
 
-        {/* Hình minh họa SVG chủ đạo: Sách tiếng Anh + Tai nghe + Huy hiệu A+ */}
-        <div className="rounded-2xl bg-gradient-to-br from-sky-50 via-white to-indigo-50 p-4 shadow-inner">
-          <svg
-            viewBox="0 0 360 205"
-            className="w-full h-auto"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            {/* Vòng tròn trang trí nền */}
-            <circle cx="180" cy="105" r="78" fill="#E0F2FE" />
-            <circle cx="288" cy="48" r="22" fill="#FEF3C7" />
-            <circle cx="72" cy="148" r="18" fill="#D1FAE5" />
+        {/* Bục vinh danh Top 3 thật (chỉ hiển thị Hạng + Họ và tên + Nhân vật) */}
+        <div className="rounded-2xl bg-gradient-to-br from-sky-50 via-white to-indigo-50 px-3 pt-4 pb-3 shadow-inner">
+          <div className="grid grid-cols-3 items-end gap-2">
+            {orderedPodium.map((slot) => {
+              const isFirst = slot.rank === 1;
+              const isSecond = slot.rank === 2;
+              const stepHeight = isFirst
+                ? "h-16 bg-gradient-to-t from-amber-500 via-yellow-400 to-amber-300 text-amber-950"
+                : isSecond
+                ? "h-12 bg-gradient-to-t from-slate-400 via-slate-300 to-slate-200 text-slate-900"
+                : "h-9 bg-gradient-to-t from-orange-500 via-orange-400 to-orange-300 text-white";
+              const badgeCls = isFirst
+                ? "bg-amber-500 text-white"
+                : isSecond
+                ? "bg-slate-600 text-white"
+                : "bg-orange-600 text-white";
 
-            {/* Tai nghe học Nghe (Listening 2 lượt) */}
-            <path
-              d="M116 96C116 60.6538 144.654 32 180 32C215.346 32 244 60.6538 244 96"
-              stroke="#1D4ED8"
-              strokeWidth="9"
-              strokeLinecap="round"
-            />
-            <rect x="102" y="84" width="22" height="44" rx="10" fill="#2563EB" />
-            <rect x="236" y="84" width="22" height="44" rx="10" fill="#2563EB" />
-            <rect x="107" y="92" width="8" height="28" rx="4" fill="#93C5FD" />
-            <rect x="245" y="92" width="8" height="28" rx="4" fill="#93C5FD" />
-
-            {/* Cuốn sách mở ở trung tâm */}
-            <path
-              d="M90 130C90 123 96 118 104 118H176V176H104C96 176 90 171 90 164V130Z"
-              fill="#FFFFFF"
-              stroke="#1E40AF"
-              strokeWidth="4"
-            />
-            <path
-              d="M270 130C270 123 264 118 256 118H184V176H256C264 176 270 171 270 164V130Z"
-              fill="#FFFFFF"
-              stroke="#1E40AF"
-              strokeWidth="4"
-            />
-            <path d="M180 118V178" stroke="#1E40AF" strokeWidth="4" strokeLinecap="round" />
-            {/* Dòng chữ trên trang trái */}
-            <rect x="108" y="132" width="50" height="6" rx="3" fill="#3B82F6" />
-            <rect x="108" y="144" width="42" height="5" rx="2.5" fill="#93C5FD" />
-            <rect x="108" y="155" width="46" height="5" rx="2.5" fill="#CBD5E1" />
-            {/* Đánh dấu xanh + matching trên trang phải */}
-            <rect x="198" y="132" width="52" height="6" rx="3" fill="#10B981" />
-            <rect x="198" y="144" width="44" height="5" rx="2.5" fill="#6EE7B7" />
-            <rect x="198" y="155" width="48" height="5" rx="2.5" fill="#F59E0B" />
-
-            {/* Ngôi sao vàng lấp lánh */}
-            <path
-              d="M180 56L185 70L199 75L185 80L180 94L175 80L161 75L175 70L180 56Z"
-              fill="#F59E0B"
-            />
-            <circle cx="290" cy="48" r="8" fill="#F59E0B" />
-            <circle cx="72" cy="148" r="7" fill="#10B981" />
-          </svg>
-        </div>
-
-        {/* 2 Chip thông số động phía dưới minh họa */}
-        <div className="mt-3 grid grid-cols-2 gap-2.5 text-slate-900">
-          <motion.div
-            animate={prefersReduced ? undefined : { y: [2, -3] }}
-            transition={floatTransition(0.4, 3.6)}
-            className="flex items-center gap-2 rounded-xl border border-amber-200/80 bg-amber-50 px-3 py-2 shadow-md"
-          >
-            <Flame className="h-4 w-4 shrink-0 text-orange-600" />
-            <div className="min-w-0">
-              <div className="truncate text-xs font-bold text-slate-900">
-                Chuỗi &amp; Xu Chăm
-              </div>
-              <div className="truncate text-[10px] font-semibold text-amber-800">
-                100% miễn phí · Thi đua
-              </div>
-            </div>
-          </motion.div>
-
-          <motion.div
-            animate={prefersReduced ? undefined : { y: [-2, 3] }}
-            transition={floatTransition(0.8, 4.1)}
-            className="flex items-center gap-2 rounded-xl border border-blue-200/80 bg-blue-50 px-3 py-2 shadow-md"
-          >
-            <BookOpen className="h-4 w-4 shrink-0 text-blue-700" />
-            <div className="min-w-0">
-              <div className="truncate text-xs font-bold text-slate-900">
-                4 Phần trong 1 file
-              </div>
-              <div className="truncate text-[10px] font-semibold text-blue-800">
-                MCQ · Tự luận · Nghe · Match
-              </div>
-            </div>
-          </motion.div>
+              return (
+                <div
+                  key={slot.rank}
+                  className="flex min-w-0 flex-col items-center text-center"
+                >
+                  <div className="mb-1 flex items-center justify-center">
+                    <AvatarCharacter
+                      gender={slot.gender}
+                      equipped={slot.equippedCharacter}
+                      size="sm"
+                    />
+                  </div>
+                  <div
+                    className="mb-1.5 w-full truncate px-0.5 text-[11px] font-bold leading-tight text-slate-900 sm:text-xs"
+                    title={slot.fullName}
+                  >
+                    {slot.fullName}
+                  </div>
+                  <div
+                    className={`flex w-full items-center justify-center rounded-t-xl font-black shadow-xs ${stepHeight}`}
+                  >
+                    <span
+                      className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-extrabold shadow-2xs ${badgeCls}`}
+                    >
+                      {isFirst ? (
+                        <Crown className="h-3 w-3 shrink-0" />
+                      ) : (
+                        <Trophy className="h-3 w-3 shrink-0" />
+                      )}
+                      {`Hạng ${slot.rank}`}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>
@@ -239,12 +203,10 @@ function HeroIllustration({ prefersReduced }: { prefersReduced: boolean | null }
 
 export function HomeClient({
   targetHref,
-  publicLeaderboard = [],
-  leaderboardLabel = "",
+  topThreeHero = [],
 }: {
   targetHref: string | null;
-  publicLeaderboard?: PublicHomeLeaderboardRow[];
-  leaderboardLabel?: string;
+  topThreeHero?: HeroTopThreeItem[];
 }) {
   const prefersReduced = useReducedMotion();
 
@@ -319,7 +281,10 @@ export function HomeClient({
           </div>
 
           <div>
-            <HeroIllustration prefersReduced={prefersReduced} />
+            <HeroTopThreePodium
+              prefersReduced={prefersReduced}
+              items={topThreeHero}
+            />
           </div>
         </div>
       </section>
@@ -443,102 +408,6 @@ export function HomeClient({
           </div>
         </div>
       </section>
-
-      {/* 4. BẢNG PHONG THẦN THỰC TẾ TRÊN TRANG CHỦ (XEM CÔNG KHAI KHI CHƯA ĐĂNG NHẬP) */}
-      {!targetHref && (
-        <section className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
-          <div className="rounded-3xl border border-amber-200 bg-gradient-to-br from-amber-50/80 via-white to-blue-50/60 p-6 shadow-sm sm:p-7">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-0.5 text-[11px] font-bold uppercase text-amber-900">
-                  <Crown className="h-3.5 w-3.5 text-amber-600" />
-                  Dữ liệu thực tế từ hệ thống {leaderboardLabel ? `· ${leaderboardLabel}` : ""}
-                </span>
-                <h2 className="mt-2 text-xl font-extrabold text-slate-900 sm:text-2xl">
-                  Bảng Phong Thần — Top học sinh tiêu biểu
-                </h2>
-                <p className="mt-1 text-xs text-slate-600">
-                  Xếp hạng theo Điểm TB tất cả lần làm đã chốt điểm → số lần làm → tỷ lệ đúng → Điểm Chăm → chuỗi ngày.
-                </p>
-              </div>
-              <Link
-                href="/login"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-4 py-2 text-xs font-bold text-amber-900 shadow-2xs transition-colors hover:bg-amber-50"
-              >
-                <Trophy className="h-3.5 w-3.5 text-amber-600" />
-                <span>Đăng nhập để xem chi tiết</span>
-              </Link>
-            </div>
-
-            {publicLeaderboard.length === 0 ? (
-              <div className="mt-5 rounded-2xl border border-dashed border-amber-200 bg-white/80 p-6 text-center text-sm text-slate-600">
-                Chưa có dữ liệu điểm chốt trong kỳ này.
-              </div>
-            ) : (
-              <div className="mt-5 overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-                <table className="w-full text-left text-xs sm:text-sm">
-                  <thead className="border-b border-slate-200 bg-slate-50/90 text-[11px] uppercase text-slate-500">
-                    <tr>
-                      <th className="py-3 pl-4 pr-3 whitespace-nowrap">Hạng</th>
-                      <th className="py-3 pr-4 whitespace-nowrap">Học sinh</th>
-                      <th className="py-3 pr-3 whitespace-nowrap">Lớp</th>
-                      <th className="py-3 pr-3 whitespace-nowrap">Điểm TB</th>
-                      <th className="py-3 pr-3 whitespace-nowrap">Số lần làm</th>
-                      <th className="py-3 pr-3 whitespace-nowrap">Tỷ lệ đúng</th>
-                      <th className="py-3 pr-3 whitespace-nowrap">Chuỗi</th>
-                      <th className="py-3 pr-4 text-right whitespace-nowrap">Điểm Chăm</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {publicLeaderboard.map((row) => (
-                      <tr key={`${row.rank}-${row.fullName}`} className="hover:bg-amber-50/30">
-                        <td className="py-3 pl-4 pr-3 font-extrabold whitespace-nowrap">
-                          {row.rank <= 3 ? (
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-black ${
-                                row.rank === 1
-                                  ? "bg-amber-400 text-slate-950"
-                                  : row.rank === 2
-                                  ? "bg-slate-200 text-slate-800"
-                                  : "bg-orange-200 text-orange-950"
-                              }`}
-                            >
-                              #{row.rank}
-                            </span>
-                          ) : (
-                            <span className="text-slate-600">#{row.rank}</span>
-                          )}
-                        </td>
-                        <td className="py-3 pr-4 font-bold text-slate-900 whitespace-nowrap">
-                          {row.fullName}
-                        </td>
-                        <td className="py-3 pr-3 text-slate-600 whitespace-nowrap">
-                          {row.classes.length > 0 ? row.classes.join(", ") : "Chưa xếp lớp"}
-                        </td>
-                        <td className="py-3 pr-3 font-extrabold text-blue-700 tabular-nums whitespace-nowrap">
-                          {row.submittedAttemptsCount > 0 ? `${row.examAvgScore}/10` : "—"}
-                        </td>
-                        <td className="py-3 pr-3 text-slate-700 tabular-nums whitespace-nowrap">
-                          {row.submittedAttemptsCount} lượt
-                        </td>
-                        <td className="py-3 pr-3 text-slate-700 tabular-nums whitespace-nowrap">
-                          {row.submittedAttemptsCount > 0 ? `${row.accuracyPercent}%` : "—"}
-                        </td>
-                        <td className="py-3 pr-3 font-bold text-orange-600 tabular-nums whitespace-nowrap">
-                          🔥 {row.currentStreak} ngày
-                        </td>
-                        <td className="py-3 pr-4 text-right font-extrabold text-emerald-700 tabular-nums whitespace-nowrap">
-                          {row.diligencePoints}đ
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </section>
-      )}
     </main>
   );
 }

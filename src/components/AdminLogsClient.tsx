@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { Search } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Search, X } from "lucide-react";
+import { PaginationBar } from "./PaginationBar";
 
 interface LogRow {
   id: string;
@@ -14,58 +16,108 @@ interface LogRow {
   examTitle: string | null;
 }
 
-export function AdminLogsClient({ logs }: { logs: LogRow[] }) {
-  const [search, setSearch] = useState("");
-  const [actionFilter, setActionFilter] = useState("");
+export function AdminLogsClient(props: {
+  logs: LogRow[];
+  page: number;
+  totalPages: number;
+  totalCount: number;
+  pageSize: number;
+  initialSearch: string;
+  initialAction: string;
+  actionOptions: string[];
+}) {
+  const router = useRouter();
+  const [search, setSearch] = useState(props.initialSearch);
+  const [actionFilter, setActionFilter] = useState(props.initialAction);
 
-  const distinctActions = Array.from(new Set(logs.map((l) => l.action))).sort();
+  function navigateWithParams(next: {
+    page?: number;
+    q?: string;
+    action?: string;
+  }) {
+    const sp = new URLSearchParams();
+    const qVal = (next.q ?? search).trim();
+    const actVal = (next.action ?? actionFilter).trim();
+    const pageVal = next.page ?? 1;
+    if (qVal) sp.set("q", qVal);
+    if (actVal) sp.set("action", actVal);
+    if (pageVal > 1) sp.set("page", String(pageVal));
+    const qs = sp.toString();
+    router.push(qs ? `/admin/logs?${qs}` : "/admin/logs");
+  }
 
-  const filtered = logs.filter((l) => {
-    const q = search.trim().toLowerCase();
-    const matchQ =
-      !q ||
-      l.username.toLowerCase().includes(q) ||
-      (l.fullName || "").toLowerCase().includes(q) ||
-      (l.detail || "").toLowerCase().includes(q) ||
-      (l.examTitle || "").toLowerCase().includes(q);
-    const matchAction = !actionFilter || l.action === actionFilter;
-    return matchQ && matchAction;
-  });
+  useEffect(() => {
+    if (search.trim() === props.initialSearch) return;
+    const t = window.setTimeout(() => {
+      navigateWithParams({ page: 1, q: search, action: actionFilter });
+    }, 350);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
+
+  const startIdx =
+    props.totalCount === 0 ? 0 : (props.page - 1) * props.pageSize + 1;
+  const endIdx = Math.min(props.page * props.pageSize, props.totalCount);
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div className="text-sm font-bold text-slate-900">
-          Hiển thị {filtered.length} / {logs.length} bản ghi gần nhất
+        <div className="text-sm font-bold text-slate-900 tabular-nums">
+          Hiển thị {startIdx}–{endIdx} / {props.totalCount} bản ghi
         </div>
-        <div className="flex flex-wrap gap-2">
-          <div className="relative">
+        <div className="flex flex-wrap items-center gap-2">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              navigateWithParams({ page: 1, q: search, action: actionFilter });
+            }}
+            className="relative"
+          >
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm MSSV, tên, bài thi..."
-              className="rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-xs outline-none focus:border-blue-600"
+              placeholder="Tìm MSSV, tên, chi tiết..."
+              className="rounded-xl border border-slate-300 bg-white pl-9 pr-3 py-2 text-xs outline-none focus:border-blue-600"
             />
-          </div>
+          </form>
           <select
+            aria-label="Lọc theo hành động"
             value={actionFilter}
-            onChange={(e) => setActionFilter(e.target.value)}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600"
+            onChange={(e) => {
+              const v = e.target.value;
+              setActionFilter(v);
+              navigateWithParams({ page: 1, q: search, action: v });
+            }}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
           >
             <option value="">Tất cả hành động</option>
-            {distinctActions.map((act) => (
+            {props.actionOptions.map((act) => (
               <option key={act} value={act}>
                 {act}
               </option>
             ))}
           </select>
+          {(props.initialSearch || props.initialAction) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setActionFilter("");
+                router.push("/admin/logs");
+              }}
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+            >
+              <X className="h-3.5 w-3.5" />
+              <span>Xóa lọc</span>
+            </button>
+          )}
         </div>
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <table className="w-full min-w-[820px] text-left text-sm">
           <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
             <tr>
               <th className="py-2.5 pr-4 whitespace-nowrap">Thời gian</th>
@@ -78,15 +130,15 @@ export function AdminLogsClient({ logs }: { logs: LogRow[] }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {filtered.length === 0 ? (
+            {props.logs.length === 0 ? (
               <tr>
                 <td colSpan={7} className="py-6 text-center text-slate-500">
                   Không có nhật ký phù hợp bộ lọc.
                 </td>
               </tr>
             ) : (
-              filtered.map((l) => (
-                <tr key={l.id}>
+              props.logs.map((l) => (
+                <tr key={l.id} className="hover:bg-slate-50/70">
                   <td className="py-2.5 pr-4 whitespace-nowrap text-xs text-slate-500">
                     {new Date(l.createdAt).toLocaleString("vi-VN")}
                   </td>
@@ -99,10 +151,13 @@ export function AdminLogsClient({ logs }: { logs: LogRow[] }) {
                   <td className="py-2.5 pr-4 text-xs font-semibold text-blue-700 whitespace-nowrap">
                     {l.action}
                   </td>
-                  <td className="py-2.5 pr-4 text-xs text-slate-600 max-w-[180px] truncate whitespace-nowrap" title={l.examTitle || undefined}>
+                  <td
+                    className="py-2.5 pr-4 text-xs text-slate-600 max-w-[180px] truncate whitespace-nowrap"
+                    title={l.examTitle || undefined}
+                  >
                     {l.examTitle || "—"}
                   </td>
-                  <td className="py-2.5 pr-4 text-xs text-slate-600 min-w-[180px]">
+                  <td className="py-2.5 pr-4 text-xs text-slate-600 min-w-[200px]">
                     {l.detail || "—"}
                   </td>
                   <td className="py-2.5 font-mono text-[11px] text-slate-400 whitespace-nowrap">
@@ -114,6 +169,21 @@ export function AdminLogsClient({ logs }: { logs: LogRow[] }) {
           </tbody>
         </table>
       </div>
+
+      <PaginationBar
+        page={props.page}
+        totalPages={props.totalPages}
+        totalItems={props.totalCount}
+        pageSize={props.pageSize}
+        itemLabel="bản ghi"
+        onPageChange={(nextPage) =>
+          navigateWithParams({
+            page: nextPage,
+            q: props.initialSearch,
+            action: props.initialAction,
+          })
+        }
+      />
     </div>
   );
 }

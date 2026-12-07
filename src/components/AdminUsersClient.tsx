@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Role, UserStatus } from "@prisma/client";
 import {
   AlertCircle,
@@ -21,6 +22,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { AnimatedModal, PageFadeIn, StaggerRow } from "./MotionPrimitives";
+import { PaginationBar } from "./PaginationBar";
 import { useToast } from "./ToastProvider";
 
 export interface AdminUserRow {
@@ -74,8 +76,10 @@ export function AdminUsersClient(props: {
   currentAdminId?: string;
   initialRoleFilter?: string;
   initialStatusFilter?: string;
+  initialPage?: number;
   recentResetRequests?: PasswordResetRequestLog[];
 }) {
+  const router = useRouter();
   const { showToast } = useToast();
   const [users, setUsers] = useState<AdminUserRow[]>(props.initialUsers);
   const [search, setSearch] = useState("");
@@ -85,6 +89,7 @@ export function AdminUsersClient(props: {
   const [statusFilter, setStatusFilter] = useState<string>(
     props.initialStatusFilter || ""
   );
+  const [page, setPage] = useState<number>(props.initialPage || 1);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [selectedPendingIds, setSelectedPendingIds] = useState<string[]>([]);
   const [batchPendingBusy, setBatchPendingBusy] = useState(false);
@@ -450,6 +455,23 @@ export function AdminUsersClient(props: {
       u.enrollments.some((e) => e.class.code.toLowerCase().includes(q));
     return matchRole && matchStatus && matchQ;
   });
+
+  const USERS_PAGE_SIZE = 25;
+  const totalUserPages = Math.max(1, Math.ceil(filteredUsers.length / USERS_PAGE_SIZE));
+  const safeUserPage = Math.min(Math.max(1, page), totalUserPages);
+  const pagedUsers = filteredUsers.slice(
+    (safeUserPage - 1) * USERS_PAGE_SIZE,
+    safeUserPage * USERS_PAGE_SIZE
+  );
+
+  function syncUsersUrl(nextPage: number, nextRole = roleFilter, nextStatus = statusFilter) {
+    const sp = new URLSearchParams();
+    if (nextRole) sp.set("role", nextRole);
+    if (nextStatus) sp.set("status", nextStatus);
+    if (nextPage > 1) sp.set("page", String(nextPage));
+    const qs = sp.toString();
+    router.replace(qs ? `/admin/users?${qs}` : "/admin/users", { scroll: false });
+  }
 
   return (
     <PageFadeIn className="space-y-6">
@@ -890,7 +912,10 @@ export function AdminUsersClient(props: {
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Tìm tên, MSSV, lớp..."
                 className="rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-xs outline-none focus:border-blue-600"
               />
@@ -898,7 +923,12 @@ export function AdminUsersClient(props: {
 
             <select
               value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value)}
+              onChange={(e) => {
+                const v = e.target.value;
+                setRoleFilter(v);
+                setPage(1);
+                syncUsersUrl(1, v, statusFilter);
+              }}
               className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600"
             >
               <option value="">Tất cả vai trò</option>
@@ -909,7 +939,12 @@ export function AdminUsersClient(props: {
 
             <select
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => {
+                const v = e.target.value;
+                setStatusFilter(v);
+                setPage(1);
+                syncUsersUrl(1, roleFilter, v);
+              }}
               className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600"
             >
               <option value="">Tất cả trạng thái</option>
@@ -921,7 +956,7 @@ export function AdminUsersClient(props: {
         </div>
 
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full min-w-[940px] text-left text-sm">
             <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
               <tr>
                 <th className="py-2.5 pr-4 whitespace-nowrap">STT</th>
@@ -934,14 +969,14 @@ export function AdminUsersClient(props: {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredUsers.map((u, idx) => (
+              {pagedUsers.map((u, idx) => (
                 <StaggerRow
                   key={u.id}
                   index={idx}
                   className="transition-colors duration-150 hover:bg-blue-50/40"
                 >
                   <td className="py-3 pr-4 text-xs font-semibold text-slate-500 whitespace-nowrap">
-                    {idx + 1}
+                    {(safeUserPage - 1) * USERS_PAGE_SIZE + idx + 1}
                   </td>
                   <td className="py-3 pr-4 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
                     {u.username}
@@ -1071,6 +1106,18 @@ export function AdminUsersClient(props: {
             </tbody>
           </table>
         </div>
+
+        <PaginationBar
+          page={safeUserPage}
+          totalPages={totalUserPages}
+          totalItems={filteredUsers.length}
+          pageSize={USERS_PAGE_SIZE}
+          itemLabel="tài khoản"
+          onPageChange={(nextPage) => {
+            setPage(nextPage);
+            syncUsersUrl(nextPage);
+          }}
+        />
       </section>
 
       <AnimatedModal

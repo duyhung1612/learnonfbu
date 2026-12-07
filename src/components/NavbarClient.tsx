@@ -110,6 +110,28 @@ function renderNavIcon(name: NavIconName, className: string) {
   }
 }
 
+function resolveActiveNavHref(
+  pathname: string,
+  links: Array<{ href: string }>
+): string | null {
+  let bestHref: string | null = null;
+  let bestLen = -1;
+  for (const item of links) {
+    const isRoleRoot =
+      item.href === "/teacher" ||
+      item.href === "/admin" ||
+      item.href === "/student";
+    const matched =
+      pathname === item.href ||
+      (!isRoleRoot && pathname.startsWith(`${item.href}/`));
+    if (matched && item.href.length > bestLen) {
+      bestLen = item.href.length;
+      bestHref = item.href;
+    }
+  }
+  return bestHref;
+}
+
 export function NavbarClient({
   user,
   dueReviewCount = 0,
@@ -199,9 +221,9 @@ export function NavbarClient({
         cache: "no-store",
       });
       router.refresh();
-      // Hard navigation xóa hoàn toàn Next.js Router Cache sau khi hủy cookie phiên
+      // Hard navigation xóa hoàn toàn Next.js Router Cache và đưa thẳng về trang chủ
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.assign("/login");
+      window.location.assign("/");
     } finally {
       setLoggingOut(false);
     }
@@ -230,15 +252,12 @@ export function NavbarClient({
             </div>
           </Link>
 
-          {navLinks.length > 0 && (
+          {navLinks.length > 0 && (() => {
+            const activeHref = resolveActiveNavHref(pathname, navLinks);
+            return (
             <nav className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto overflow-y-hidden pr-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex">
               {navLinks.map((item) => {
-                const isActive =
-                  pathname === item.href ||
-                  (item.href !== "/teacher" &&
-                    item.href !== "/admin" &&
-                    item.href !== "/student" &&
-                    pathname.startsWith(item.href));
+                const isActive = item.href === activeHref;
                 const isPending =
                   pendingNav?.fromPath === pathname &&
                   pendingNav?.href === item.href;
@@ -282,7 +301,8 @@ export function NavbarClient({
                 );
               })}
             </nav>
-          )}
+            );
+          })()}
         </div>
 
         {/* Góc phải trên: Nút đổi màu nền 3 chế độ + Góp ý + Avatar dropdown hoặc nút Tài khoản */}
@@ -502,15 +522,12 @@ export function NavbarClient({
       </div>
 
       {/* Menu di động */}
-      {navLinks.length > 0 && (
+      {navLinks.length > 0 && (() => {
+        const mobileActiveHref = resolveActiveNavHref(pathname, navLinks);
+        return (
         <nav className="flex gap-1 overflow-x-auto overflow-y-hidden border-t border-slate-100 px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:hidden">
           {navLinks.map((item) => {
-            const isActive =
-              pathname === item.href ||
-              (item.href !== "/teacher" &&
-                item.href !== "/admin" &&
-                item.href !== "/student" &&
-                pathname.startsWith(item.href));
+            const isActive = item.href === mobileActiveHref;
             return (
               <Link
                 key={item.href}
@@ -543,7 +560,8 @@ export function NavbarClient({
             );
           })}
         </nav>
-      )}
+        );
+      })()}
     </header>
   );
 }

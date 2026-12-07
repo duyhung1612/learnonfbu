@@ -40,7 +40,7 @@ export default async function AdminDashboardPage() {
     prisma.attempt.count({ where: { status: { not: "IN_PROGRESS" } } }),
     prisma.accessLog.findMany({
       orderBy: { createdAt: "desc" },
-      take: 8,
+      take: 10,
     }),
     prisma.attempt.findMany({
       where: {

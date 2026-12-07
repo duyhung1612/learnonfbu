@@ -1,14 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Flame, Sparkles, Users } from "lucide-react";
 import type { ClassSummaryStudentRow } from "@/lib/class-summary";
 import { PageFadeIn, StaggerCard, StaggerRow } from "./MotionPrimitives";
+import { PaginationBar } from "./PaginationBar";
 
 interface Props {
   classes: Array<{ id: string; code: string; name: string }>;
   selectedClassId: string;
   selectedPeriod: "week" | "month" | "all";
+  initialPage?: number;
   totalAssignedExams: number;
   totalClassPoints: number;
   avgPoints: number;
@@ -20,11 +23,25 @@ interface Props {
 
 export function TeacherClassSummaryClient(props: Props) {
   const router = useRouter();
+  const [page, setPage] = useState<number>(props.initialPage || 1);
 
-  function applyFilter(nextClass: string, nextPeriod: string) {
+  const SUMMARY_PAGE_SIZE = 30;
+  const totalSummaryPages = Math.max(
+    1,
+    Math.ceil(props.students.length / SUMMARY_PAGE_SIZE)
+  );
+  const safeSummaryPage = Math.min(Math.max(1, page), totalSummaryPages);
+  const pagedStudents = props.students.slice(
+    (safeSummaryPage - 1) * SUMMARY_PAGE_SIZE,
+    safeSummaryPage * SUMMARY_PAGE_SIZE
+  );
+
+  function applyFilter(nextClass: string, nextPeriod: string, nextPage = 1) {
     const sp = new URLSearchParams();
     if (nextClass) sp.set("classId", nextClass);
     if (nextPeriod) sp.set("period", nextPeriod);
+    if (nextPage > 1) sp.set("page", String(nextPage));
+    setPage(nextPage);
     router.push(`/teacher/classes/summary?${sp.toString()}`);
   }
 
@@ -202,16 +219,16 @@ export function TeacherClassSummaryClient(props: Props) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {props.students.length === 0 ? (
+              {pagedStudents.length === 0 ? (
                 <tr>
                   <td colSpan={13} className="py-6 text-center text-slate-500">
                     Chưa có sinh viên nào trong lớp đã chọn.
                   </td>
                 </tr>
               ) : (
-                props.students.map((s, rowIdx) => (
+                pagedStudents.map((s, rowIdx) => (
                   <StaggerRow key={s.userId} index={rowIdx} delayStepMs={24} className="hover:bg-slate-50">
-                    <td className="py-3 pr-3 font-bold whitespace-nowrap">#{s.rank}</td>
+                    <td className="py-3 pr-3 font-bold whitespace-nowrap">{`#${s.rank}`}</td>
                     <td className="py-3 pr-3 font-mono text-xs whitespace-nowrap">{s.username}</td>
                     <td className="py-3 pr-4 font-semibold text-slate-900 whitespace-nowrap">
                       {s.fullName}
@@ -272,6 +289,17 @@ export function TeacherClassSummaryClient(props: Props) {
             </tbody>
           </table>
         </div>
+
+        <PaginationBar
+          page={safeSummaryPage}
+          totalPages={totalSummaryPages}
+          totalItems={props.students.length}
+          pageSize={SUMMARY_PAGE_SIZE}
+          itemLabel="sinh viên"
+          onPageChange={(nextPage) =>
+            applyFilter(props.selectedClassId, props.selectedPeriod, nextPage)
+          }
+        />
       </section>
     </PageFadeIn>
   );

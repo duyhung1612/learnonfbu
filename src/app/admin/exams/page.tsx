@@ -5,29 +5,50 @@ import { AdminExamsClient } from "@/components/AdminExamsClient";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminExamsPage() {
-  const user = await requireRole(["ADMIN"]);
+const PAGE_SIZE = 10;
 
-  const [exams, teachers] = await Promise.all([
-    prisma.exam.findMany({
-      orderBy: { createdAt: "desc" },
-      include: {
-        creator: { select: { id: true, fullName: true, username: true } },
-        allowedClasses: { include: { class: { select: { code: true } } } },
-        collaborators: {
-          include: {
-            teacher: { select: { id: true, fullName: true, username: true } },
-          },
-        },
-        _count: { select: { questions: true, attempts: true } },
-      },
-    }),
+export default async function AdminExamsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  const [user, resolvedParams] = await Promise.all([
+    requireRole(["ADMIN"]),
+    searchParams,
+  ]);
+
+  const rawPage = Number(resolvedParams.page);
+  const requestedPage =
+    Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+
+  const [totalCount, totalSubmittedAttempts, teachers] = await Promise.all([
+    prisma.exam.count(),
+    prisma.attempt.count({ where: { status: { not: "IN_PROGRESS" } } }),
     prisma.user.findMany({
       where: { role: "TEACHER", status: "ACTIVE" },
       orderBy: { fullName: "asc" },
       select: { id: true, fullName: true, username: true },
     }),
   ]);
+
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const safePage = Math.min(requestedPage, totalPages);
+
+  const exams = await prisma.exam.findMany({
+    orderBy: { createdAt: "desc" },
+    skip: (safePage - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
+    include: {
+      creator: { select: { id: true, fullName: true, username: true } },
+      allowedClasses: { include: { class: { select: { code: true } } } },
+      collaborators: {
+        include: {
+          teacher: { select: { id: true, fullName: true, username: true } },
+        },
+      },
+      _count: { select: { questions: true, attempts: true } },
+    },
+  });
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -39,11 +60,21 @@ export default async function AdminExamsPage() {
           </h1>
           <p className="mt-1 text-sm text-slate-600">
             Admin xem toàn bộ bài kiểm tra, kết quả và cấp quyền cho giáo viên
-            khác cùng xem/sửa khi cần.
+            khác cùng xem/sửa khi cần ·{" "}
+            <strong className="text-slate-900">{totalCount} bài kiểm tra</strong>{" "}
+            · {totalSubmittedAttempts} lượt đã nộp.
           </p>
         </div>
 
-        <AdminExamsClient initialExams={exams} teachers={teachers} />
+        <AdminExamsClient
+          key={safePage}
+          initialExams={exams}
+          teachers={teachers}
+          page={safePage}
+          totalPages={totalPages}
+          totalCount={totalCount}
+          pageSize={PAGE_SIZE}
+        />
       </main>
     </div>
   );

@@ -6,8 +6,18 @@ import { LeaderboardClient } from "@/components/LeaderboardClient";
 
 export const dynamic = "force-dynamic";
 
-export default async function LeaderboardPage() {
-  const user = await requireUser();
+export default async function LeaderboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  const [user, resolvedParams] = await Promise.all([
+    requireUser(),
+    searchParams,
+  ]);
+  const rawPage = Number(resolvedParams.page);
+  const initialPage =
+    Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
 
   const [monthData, classes] = await Promise.all([
     getLeaderboardData({
@@ -51,6 +61,7 @@ export default async function LeaderboardPage() {
           }}
           canConfigure={user.role === "ADMIN" || user.role === "TEACHER"}
           currentUserId={user.id}
+          initialPage={initialPage}
         />
       </main>
     </div>

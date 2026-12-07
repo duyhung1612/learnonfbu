@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { BarChart3, Clock, Download, Edit, FilterX } from "lucide-react";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import { PageFadeIn, StaggerRow } from "./MotionPrimitives";
+import { PaginationBar } from "./PaginationBar";
 
 export interface TeacherExamRowItem {
   id: string;
@@ -29,12 +30,35 @@ export function TeacherExamsClient(props: {
   exams: TeacherExamRowItem[];
   closing72hFilter: boolean;
   closing72hCount: number;
+  initialPage?: number;
 }) {
   const router = useRouter();
   const [langFilter, setLangFilter] = useState("");
+  const [page, setPage] = useState(props.initialPage || 1);
   const visibleExams = langFilter
     ? props.exams.filter((e) => (e.language || e.subject) === langFilter)
     : props.exams;
+
+  const EXAMS_PAGE_SIZE = 20;
+  const totalExamPages = Math.max(
+    1,
+    Math.ceil(visibleExams.length / EXAMS_PAGE_SIZE)
+  );
+  const safeExamPage = Math.min(Math.max(1, page), totalExamPages);
+  const pagedExams = visibleExams.slice(
+    (safeExamPage - 1) * EXAMS_PAGE_SIZE,
+    safeExamPage * EXAMS_PAGE_SIZE
+  );
+
+  function syncExamPageUrl(nextPage: number) {
+    const sp = new URLSearchParams();
+    if (props.closing72hFilter) sp.set("filter", "closing72h");
+    if (nextPage > 1) sp.set("page", String(nextPage));
+    const qs = sp.toString();
+    router.replace(qs ? `/teacher/exams?${qs}` : "/teacher/exams", {
+      scroll: false,
+    });
+  }
 
   return (
     <PageFadeIn className="space-y-4">
@@ -60,7 +84,11 @@ export function TeacherExamsClient(props: {
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <select
             value={langFilter}
-            onChange={(e) => setLangFilter(e.target.value)}
+            onChange={(e) => {
+              setLangFilter(e.target.value);
+              setPage(1);
+              syncExamPageUrl(1);
+            }}
             className="w-full sm:w-auto rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none"
           >
             <option value="">Tất cả ngôn ngữ</option>
@@ -91,7 +119,8 @@ export function TeacherExamsClient(props: {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 xl:p-6 shadow-sm overflow-x-auto">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 xl:p-6 shadow-sm">
+        <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
             <tr>
@@ -106,7 +135,7 @@ export function TeacherExamsClient(props: {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {visibleExams.length === 0 ? (
+            {pagedExams.length === 0 ? (
               <tr>
                 <td colSpan={8} className="py-8 text-center text-slate-500">
                   {props.closing72hFilter
@@ -115,7 +144,7 @@ export function TeacherExamsClient(props: {
                 </td>
               </tr>
             ) : (
-              visibleExams.map((e, idx) => (
+              pagedExams.map((e, idx) => (
                 <StaggerRow
                   key={e.id}
                   index={idx}
@@ -226,6 +255,19 @@ export function TeacherExamsClient(props: {
             )}
           </tbody>
         </table>
+        </div>
+
+        <PaginationBar
+          page={safeExamPage}
+          totalPages={totalExamPages}
+          totalItems={visibleExams.length}
+          pageSize={EXAMS_PAGE_SIZE}
+          itemLabel="bài kiểm tra"
+          onPageChange={(nextPage) => {
+            setPage(nextPage);
+            syncExamPageUrl(nextPage);
+          }}
+        />
       </div>
     </PageFadeIn>
   );

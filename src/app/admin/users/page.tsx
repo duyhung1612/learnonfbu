@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminUsersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ role?: string; status?: string }>;
+  searchParams: Promise<{ role?: string; status?: string; page?: string }>;
 }) {
   const sevenDaysAgo = new Date(
     `${shiftVietnamDateKey(getTodayVietnamDateKey(), -6)}T00:00:00.000+07:00`
@@ -77,6 +77,10 @@ export default async function AdminUsersPage({
       ? resolvedParams.status
       : "";
 
+  const rawPage = Number(resolvedParams.page);
+  const initialPage =
+    Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+
   const serializedUsers = users.map((u) => ({
     ...u,
     createdAt: u.createdAt.toISOString(),
@@ -112,6 +116,7 @@ export default async function AdminUsersPage({
           currentAdminId={user.id}
           initialRoleFilter={initialRoleFilter}
           initialStatusFilter={initialStatusFilter}
+          initialPage={initialPage}
           recentResetRequests={serializedResetRequests}
         />
       </main>
