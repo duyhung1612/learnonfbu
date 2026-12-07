@@ -30,9 +30,13 @@ export default async function TeacherDashboardPage() {
   const isAdmin = user.role === "ADMIN";
   const thirtyDaysAgo = getThirtyDaysAgoDate();
 
-  const examWhere = isAdmin
-    ? undefined
+  const examWhere: {
+    deletedAt: null;
+    OR?: Array<{ creatorId?: string; collaborators?: { some: { teacherId: string } } }>;
+  } = isAdmin
+    ? { deletedAt: null }
     : {
+        deletedAt: null,
         OR: [
           { creatorId: user.id },
           { collaborators: { some: { teacherId: user.id } } },

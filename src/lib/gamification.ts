@@ -33,6 +33,7 @@ export function buildVisibleReviewCardWhere(
   return {
     userId,
     exam: {
+      deletedAt: null,
       status: { in: ["PUBLISHED", "CLOSED"] },
       OR: [
         { revealMode: { not: "EXAM_AFTER_CLOSE" } },
@@ -761,6 +762,7 @@ export async function buildStudentProgressSummary(userId: string) {
   const classIds = enrollments.map((e) => e.classId);
   const assignedExamsCount = await prisma.exam.count({
     where: {
+      deletedAt: null,
       status: { in: ["PUBLISHED", "CLOSED"] },
       OR: [
         ...(classIds.length > 0
@@ -778,6 +780,7 @@ export async function buildStudentProgressSummary(userId: string) {
       ? await prisma.exam.count({
           where: {
             id: { in: completedAssignedIds },
+            deletedAt: null,
             status: { in: ["PUBLISHED", "CLOSED"] },
             OR: [
               ...(classIds.length > 0

@@ -4,7 +4,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageExam } from "@/lib/exam-access";
-import { deleteUploadedStorageFile } from "@/lib/storage";
+import { cleanupUnusedExamAssets, getExamPurgeDate } from "@/lib/exam-trash";
+import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 import {
   buildQuestionCreateData,
   questionInputSchema,
@@ -139,6 +140,12 @@ export async function PATCH(
     return NextResponse.json(
       { error: "Không tìm thấy bài kiểm tra." },
       { status: 404 }
+    );
+  }
+  if (existing.deletedAt) {
+    return NextResponse.json(
+      { error: "Bài kiểm tra đang ở trong thùng rác. Vui lòng khôi phục trước khi chỉnh sửa." },
+      { status: 400 }
     );
   }
 
@@ -458,74 +465,70 @@ export async function PATCH(
         .map((q) => q.audioFileKey)
         .filter((k): k is string => Boolean(k))
     );
-    for (const key of oldKeys.filter((k) => !nextKeySet.has(k))) {
-      const refCount = await prisma.question.count({
-        where: { audioFileKey: key },
-      });
-      if (refCount === 0) {
-        try {
-          await deleteUploadedStorageFile(key);
-        } catch {
-          // Best-effort orphan audio cleanup
-        }
-      }
-    }
+    await cleanupUnusedExamAssets({
+      sourceFileKey: null,
+      audioKeys: oldKeys.filter((k) => !nextKeySet.has(k)),
+    });
   }
 
   return NextResponse.json({ exam: updated });
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const guard = await guardApi(["TEACHER", "ADMIN"]);
-  if (!guard.ok) return guard.response;
-
-  const { id } = await context.params;
-  const access = await canTeacherManageExam({
-    userId: guard.user.id,
-    role: guard.user.role,
-    examId: id,
-  });
-  if (!access.allowed || !access.canEdit) {
+  // Quy tắc bảo mật thùng rác: chỉ giảng viên trực tiếp tạo bài mới có quyền xóa/xóa vĩnh viễn bài của mình (Admin không xóa từ đây).
+  const guard = await guardApi(["TEACHER"]);
+  if (!guard.ok) {
     return NextResponse.json(
-      { error: "Bạn không có quyền xóa bài kiểm tra này." },
-      { status: 403 }
+      { error: "Chỉ giảng viên tạo bài mới có quyền xóa bài kiểm tra của mình." },
+      { status: guard.response.status }
     );
   }
+
+  const { id } = await context.params;
+  const url = new URL(request.url);
+  const permanent = url.searchParams.get("permanent") === "true" || url.searchParams.get("permanent") === "1";
 
   const examMeta = await prisma.exam.findUnique({
     where: { id },
     select: {
       id: true,
       title: true,
+      shareCode: true,
+      creatorId: true,
+      deletedAt: true,
       sourceFileKey: true,
       questions: { select: { audioFileKey: true } },
       _count: { select: { attempts: true } },
     },
   });
 
-  if (examMeta && examMeta._count.attempts > 0) {
+  if (!examMeta) {
     return NextResponse.json(
-      {
-        error: `Đề "${examMeta.title}" đã có ${examMeta._count.attempts} lượt làm bài của sinh viên nên không thể xóa để bảo toàn lịch sử & điểm số. Hãy chuyển trạng thái về Đóng hoặc Nháp thay vì xóa.`,
-      },
-      { status: 400 }
+      { error: "Không tìm thấy bài kiểm tra." },
+      { status: 404 }
     );
   }
 
-  await prisma.exam.delete({ where: { id } });
+  if (examMeta.creatorId !== guard.user.id) {
+    return NextResponse.json(
+      { error: "Chỉ giảng viên trực tiếp tạo bài kiểm tra mới có quyền xóa bài này." },
+      { status: 403 }
+    );
+  }
 
-  if (examMeta) {
-    if (examMeta.sourceFileKey) {
-      const refCount = await prisma.exam.count({
-        where: { sourceFileKey: examMeta.sourceFileKey },
-      });
-      if (refCount === 0) {
-        await deleteUploadedStorageFile(examMeta.sourceFileKey).catch(() => {});
-      }
+  if (permanent) {
+    if (!examMeta.deletedAt) {
+      return NextResponse.json(
+        { error: "Bài phải được chuyển vào thùng rác trước khi xóa vĩnh viễn." },
+        { status: 400 }
+      );
     }
+
+    await prisma.exam.delete({ where: { id } });
+
     const audioKeys = Array.from(
       new Set(
         examMeta.questions
@@ -533,14 +536,52 @@ export async function DELETE(
           .filter((k): k is string => Boolean(k))
       )
     );
-    for (const aKey of audioKeys) {
-      const refCount = await prisma.question.count({
-        where: { audioFileKey: aKey },
-      });
-      if (refCount === 0) {
-        await deleteUploadedStorageFile(aKey).catch(() => {});
-      }
-    }
+    await cleanupUnusedExamAssets({
+      sourceFileKey: examMeta.sourceFileKey,
+      audioKeys,
+    });
+
+    recordAccessLogAsync({
+      userId: guard.user.id,
+      username: guard.user.username,
+      action: "EXAM_PERMANENT_DELETE",
+      detail: `Xóa vĩnh viễn bài "${examMeta.title}" (${examMeta.shareCode}, ${examMeta._count.attempts} lượt làm) khỏi thùng rác.`,
+      ipAddress: extractClientIp(request),
+    });
+
+    return NextResponse.json({ ok: true, permanent: true });
   }
-  return NextResponse.json({ ok: true });
+
+  if (examMeta.deletedAt) {
+    return NextResponse.json(
+      { error: "Bài kiểm tra này đã nằm trong thùng rác." },
+      { status: 400 }
+    );
+  }
+
+  // Xóa mềm: đưa vào thùng rác 30 ngày. Ẩn khỏi học sinh ngay nhưng giữ nguyên điểm và lượt làm bài cũ tới khi xóa vĩnh viễn.
+  const now = new Date();
+  await prisma.exam.update({
+    where: { id },
+    data: {
+      deletedAt: now,
+      deletedById: guard.user.id,
+    },
+  });
+
+  const purgeAt = getExamPurgeDate(now);
+  recordAccessLogAsync({
+    userId: guard.user.id,
+    username: guard.user.username,
+    examId: examMeta.id,
+    action: "EXAM_MOVE_TO_TRASH",
+    detail: `Đưa bài "${examMeta.title}" (${examMeta.shareCode}, giữ ${examMeta._count.attempts} lượt làm) vào thùng rác 30 ngày.`,
+    ipAddress: extractClientIp(request),
+  });
+
+  return NextResponse.json({
+    ok: true,
+    deletedAt: now.toISOString(),
+    purgeAt: purgeAt.toISOString(),
+  });
 }

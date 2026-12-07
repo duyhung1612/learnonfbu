@@ -37,7 +37,7 @@ export async function PATCH(
   const attempt = await prisma.attempt.findUnique({
     where: { id: attemptId },
     include: {
-      exam: { select: { id: true, revealMode: true, closeAt: true } },
+      exam: { select: { id: true, revealMode: true, closeAt: true, deletedAt: true } },
     },
   });
 
@@ -51,6 +51,13 @@ export async function PATCH(
   if (attempt.studentId !== guard.user.id) {
     return NextResponse.json(
       { error: "Bạn không có quyền sửa bài làm của người khác." },
+      { status: 403 }
+    );
+  }
+
+  if (attempt.exam.deletedAt) {
+    return NextResponse.json(
+      { error: "Bài kiểm tra này đã được giảng viên chuyển vào thùng rác." },
       { status: 403 }
     );
   }

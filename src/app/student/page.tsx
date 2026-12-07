@@ -67,6 +67,7 @@ export default async function StudentHomePage({
 
   const exams = await prisma.exam.findMany({
     where: {
+      deletedAt: null,
       status: { in: ["PUBLISHED", "CLOSED"] },
       ...(selectedLang ? { language: selectedLang } : {}),
       OR: [

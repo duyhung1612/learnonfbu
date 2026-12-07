@@ -16,6 +16,7 @@ export async function GET() {
 
   const exams = await prisma.exam.findMany({
     where: {
+      deletedAt: null,
       status: { in: ["PUBLISHED", "CLOSED"] },
       OR: [
         ...(classIds.length > 0

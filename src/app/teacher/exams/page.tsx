@@ -3,6 +3,7 @@ import { FileUp } from "lucide-react";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { getExamPurgeDate } from "@/lib/exam-trash";
 import { Navbar } from "@/components/Navbar";
 import { TeacherExamsClient } from "@/components/TeacherExamsClient";
 
@@ -13,33 +14,49 @@ const EXAMS_PAGE_SIZE = 20;
 export default async function TeacherExamsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ filter?: string; lang?: string; page?: string }>;
+  searchParams: Promise<{
+    tab?: string;
+    filter?: string;
+    lang?: string;
+    page?: string;
+  }>;
 }) {
   const [user, resolvedParams] = await Promise.all([
     requireRole(["TEACHER", "ADMIN"]),
     searchParams,
   ]);
   const isAdmin = user.role === "ADMIN";
-  const closing72hFilter = resolvedParams.filter === "closing72h";
-  const langFilter = (resolvedParams.lang || "").trim();
+  const canUseTrash = !isAdmin;
+  const activeTab: "active" | "trash" =
+    canUseTrash && resolvedParams.tab === "trash" ? "trash" : "active";
+  const closing72hFilter =
+    activeTab === "active" && resolvedParams.filter === "closing72h";
+  const langFilter =
+    activeTab === "active" ? (resolvedParams.lang || "").trim() : "";
   const rawPage = Number(resolvedParams.page);
   const requestedPage =
     Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
 
-  const baseWhere: Prisma.ExamWhereInput = isAdmin
-    ? {}
+  const baseActiveWhere: Prisma.ExamWhereInput = isAdmin
+    ? { deletedAt: null }
     : {
+        deletedAt: null,
         OR: [
           { creatorId: user.id },
           { collaborators: { some: { teacherId: user.id } } },
         ],
       };
 
+  const trashWhere: Prisma.ExamWhereInput = {
+    creatorId: user.id,
+    deletedAt: { not: null },
+  };
+
   const now = new Date();
   const in72h = new Date(now.getTime() + 1000 * 60 * 60 * 72);
   const closing72hWhere: Prisma.ExamWhereInput = {
     AND: [
-      baseWhere,
+      baseActiveWhere,
       {
         status: "PUBLISHED",
         closeAt: { gt: now, lte: in72h },
@@ -47,32 +64,43 @@ export default async function TeacherExamsPage({
     ],
   };
 
-  const whereParts: Prisma.ExamWhereInput[] = [baseWhere];
+  const activeWhereParts: Prisma.ExamWhereInput[] = [baseActiveWhere];
   if (closing72hFilter) {
-    whereParts.push({
+    activeWhereParts.push({
       status: "PUBLISHED",
       closeAt: { gt: now, lte: in72h },
     });
   }
   if (langFilter) {
-    whereParts.push({
+    activeWhereParts.push({
       OR: [{ language: langFilter }, { subject: langFilter }],
     });
   }
-  const listWhere: Prisma.ExamWhereInput =
-    whereParts.length === 1 ? baseWhere : { AND: whereParts };
+  const activeListWhere: Prisma.ExamWhereInput =
+    activeWhereParts.length === 1
+      ? baseActiveWhere
+      : { AND: activeWhereParts };
 
-  const [totalCount, closing72hCount] = await Promise.all([
-    prisma.exam.count({ where: listWhere }),
-    prisma.exam.count({ where: closing72hWhere }),
-  ]);
+  const currentListWhere: Prisma.ExamWhereInput =
+    activeTab === "trash" ? trashWhere : activeListWhere;
+
+  const [totalCount, activeTotalCount, trashCount, closing72hCount] =
+    await Promise.all([
+      prisma.exam.count({ where: currentListWhere }),
+      prisma.exam.count({ where: baseActiveWhere }),
+      canUseTrash
+        ? prisma.exam.count({ where: trashWhere })
+        : Promise.resolve(0),
+      prisma.exam.count({ where: closing72hWhere }),
+    ]);
 
   const totalPages = Math.max(1, Math.ceil(totalCount / EXAMS_PAGE_SIZE));
   const safePage = Math.min(requestedPage, totalPages);
 
   const exams = await prisma.exam.findMany({
-    where: listWhere,
-    orderBy: { createdAt: "desc" },
+    where: currentListWhere,
+    orderBy:
+      activeTab === "trash" ? { deletedAt: "desc" } : { createdAt: "desc" },
     skip: (safePage - 1) * EXAMS_PAGE_SIZE,
     take: EXAMS_PAGE_SIZE,
     include: {
@@ -94,12 +122,17 @@ export default async function TeacherExamsPage({
       status: e.status,
       durationMinutes: e.durationMinutes,
       closeAt: e.closeAt ? e.closeAt.toISOString() : null,
+      deletedAt: e.deletedAt ? e.deletedAt.toISOString() : null,
+      scheduledPurgeAt: e.deletedAt
+        ? getExamPurgeDate(e.deletedAt).toISOString()
+        : null,
       sourceFileKey: e.sourceFileKey,
       allowedClassCodes: e.allowedClasses.map((c) => c.class.code),
       questionCount: e._count.questions,
       sectionCount: e.sections.length,
       totalPoints: e.sections.length > 0 ? Math.round(rawPts * 100) / 100 : 10,
       attemptCount: e._count.attempts,
+      canDelete: canUseTrash && e.creatorId === user.id,
     };
   });
 
@@ -114,7 +147,7 @@ export default async function TeacherExamsPage({
               Danh sách bài kiểm tra của tôi
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              Quản lý bài nháp, bài đã xuất bản, tải lại file gốc và xem bảng điểm.
+              Quản lý bài nháp, bài đã xuất bản, tải lại file gốc, xem bảng điểm và thùng rác lưu 30 ngày.
             </p>
           </div>
           <Link
@@ -128,6 +161,10 @@ export default async function TeacherExamsPage({
 
         <TeacherExamsClient
           exams={formatted}
+          activeTab={activeTab}
+          canUseTrash={canUseTrash}
+          activeTotalCount={activeTotalCount}
+          trashCount={trashCount}
           closing72hFilter={closing72hFilter}
           closing72hCount={closing72hCount}
           initialLangFilter={langFilter}

@@ -24,11 +24,13 @@ export default async function StudentAttemptPage({
       studentId: true,
       status: true,
       expiresAt: true,
+      exam: { select: { deletedAt: true } },
     },
   });
 
   if (!base) notFound();
   if (base.studentId !== user.id) redirect("/forbidden");
+  if (base.status === "IN_PROGRESS" && base.exam.deletedAt) redirect("/student");
 
   const now = new Date();
   if (base.status === "IN_PROGRESS" && now >= base.expiresAt) {

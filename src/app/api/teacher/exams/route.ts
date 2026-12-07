@@ -58,8 +58,9 @@ export async function GET() {
   const isAdmin = guard.user.role === "ADMIN";
   const exams = await prisma.exam.findMany({
     where: isAdmin
-      ? undefined
+      ? { deletedAt: null }
       : {
+          deletedAt: null,
           OR: [
             { creatorId: guard.user.id },
             { collaborators: { some: { teacherId: guard.user.id } } },

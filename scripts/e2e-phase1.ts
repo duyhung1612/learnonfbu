@@ -563,11 +563,17 @@ async function run() {
   assert.equal(autoSub.status, 200);
   console.log("✓ Xáo trộn câu/đáp án, giao theo học sinh cụ thể và tự nộp hết giờ hoạt động đúng");
 
-  // Xóa đề E2E vừa tạo để giữ DB sạch
+  // Xóa đề E2E vừa tạo (vào thùng rác rồi xóa vĩnh viễn) để giữ DB sạch
   await teacher.fetch(`/api/teacher/exams/${publishedExam.id}`, {
     method: "DELETE",
   });
+  await teacher.fetch(`/api/teacher/exams/${publishedExam.id}?permanent=true`, {
+    method: "DELETE",
+  });
   await teacher.fetch(`/api/teacher/exams/${shuffledExam.id}`, {
+    method: "DELETE",
+  });
+  await teacher.fetch(`/api/teacher/exams/${shuffledExam.id}?permanent=true`, {
     method: "DELETE",
   });
 

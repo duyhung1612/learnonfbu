@@ -120,10 +120,10 @@ export function AdminExamsClient(props: {
         <table className="w-full min-w-[720px] lg:min-w-0 lg:table-fixed text-center text-sm">
           <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
             <tr>
-              <th className="w-[21%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Tên bài</th>
-              <th className="w-[15%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Giáo viên tạo</th>
+              <th className="w-[20%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Tên bài</th>
+              <th className="w-[14%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Giáo viên tạo</th>
               <th className="w-[13%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">GV được chia sẻ</th>
-              <th className="w-[12%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Lớp áp dụng</th>
+              <th className="w-[14%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Lớp áp dụng</th>
               <th className="w-[11%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Câu / Lượt</th>
               <th className="w-[10%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Trạng thái</th>
               <th className="w-[18%] py-2.5 px-1.5 xl:px-2 text-center whitespace-nowrap">Thao tác</th>
@@ -177,12 +177,23 @@ export function AdminExamsClient(props: {
                     )}
                   </td>
                   <td
-                    className="py-3 px-1.5 xl:px-2 text-center truncate text-xs text-slate-600 overflow-hidden"
+                    className="py-3 px-1.5 xl:px-2 text-center text-xs text-slate-600"
                     title={e.allowedClasses.map((c) => c.class.code).join(", ")}
                   >
-                    {e.allowedClasses.length > 0
-                      ? e.allowedClasses.map((c) => c.class.code).join(", ")
-                      : "Theo HS / Chưa gán"}
+                    {e.allowedClasses.length > 0 ? (
+                      <div className="flex flex-wrap justify-center gap-1">
+                        {e.allowedClasses.map((c) => (
+                          <span
+                            key={c.class.code}
+                            className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700"
+                          >
+                            {c.class.code}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      "Theo HS / Chưa gán"
+                    )}
                   </td>
                   <td className="py-3 px-1.5 xl:px-2 text-center text-xs lg:whitespace-normal xl:whitespace-nowrap">
                     {e._count.questions} câu · {e._count.attempts} lượt

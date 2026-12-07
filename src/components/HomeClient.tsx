@@ -124,7 +124,7 @@ function HeroTopThreePodium({
   const orderedPodium = [slotFor(2), slotFor(1), slotFor(3)];
 
   return (
-    <div className="relative mx-auto w-full max-w-[440px] select-none">
+    <div className="relative mx-auto w-full max-w-[460px] select-none">
       {/* Glow nền rực rỡ */}
       <div className="absolute -inset-3 rounded-3xl bg-gradient-to-tr from-sky-400/25 via-amber-300/20 to-emerald-400/25 blur-2xl" />
 
@@ -173,10 +173,10 @@ function HeroTopThreePodium({
                     />
                   </div>
                   <div
-                    className="mb-1.5 w-full truncate px-0.5 text-[11px] font-bold leading-tight text-slate-900 sm:text-xs"
+                    className="mb-1.5 flex min-h-[2rem] w-full items-end justify-center px-0.5 text-[11px] font-bold leading-snug text-slate-900 sm:text-xs"
                     title={slot.fullName}
                   >
-                    {slot.fullName}
+                    <span className="line-clamp-2 break-words">{slot.fullName}</span>
                   </div>
                   <div
                     className={`flex w-full items-center justify-center rounded-t-xl font-black shadow-xs ${stepHeight}`}
@@ -225,7 +225,7 @@ export function HomeClient({
           className="pointer-events-none absolute -bottom-24 right-0 h-80 w-80 rounded-full bg-amber-400/15 blur-3xl"
         />
 
-        <div className="relative mx-auto grid max-w-6xl items-center gap-8 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-10">
+        <div className="relative mx-auto grid max-w-6xl items-center gap-8 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[1.08fr_0.92fr] lg:gap-8">
           <div>
             <div>
               <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/15 px-3.5 py-1 text-xs font-bold text-amber-200 backdrop-blur-xs">
@@ -251,28 +251,33 @@ export function HomeClient({
             </div>
 
             {liveStats && (
-              <div
-                data-testid="home-live-stats"
-                className="mt-5 grid max-w-xl grid-cols-2 gap-2.5 sm:grid-cols-4"
-              >
-                {[
-                  { label: "Sinh viên", value: liveStats.studentCount },
-                  { label: "Giảng viên", value: liveStats.teacherCount },
-                  { label: "Bài kiểm tra", value: liveStats.examCount },
-                  { label: "Lượt đã nộp", value: liveStats.submittedAttemptCount },
-                ].map((stat) => (
-                  <div
-                    key={stat.label}
-                    className="rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-center backdrop-blur-xs"
-                  >
-                    <div className="text-lg font-black tabular-nums text-white sm:text-xl">
-                      {stat.value.toLocaleString("vi-VN")}
+              <div className="mt-5 max-w-xl">
+                <div className="mb-2 text-xs font-bold uppercase tracking-wider text-blue-100">
+                  Số liệu thực tế từ hệ thống
+                </div>
+                <div
+                  data-testid="home-live-stats"
+                  className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+                >
+                  {[
+                    { label: "Sinh viên", value: liveStats.studentCount },
+                    { label: "Giảng viên", value: liveStats.teacherCount },
+                    { label: "Bài kiểm tra", value: liveStats.examCount },
+                    { label: "Lượt đã nộp", value: liveStats.submittedAttemptCount },
+                  ].map((stat) => (
+                    <div
+                      key={stat.label}
+                      className="rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-center backdrop-blur-xs"
+                    >
+                      <div className="text-lg font-black tabular-nums text-white sm:text-xl">
+                        {stat.value.toLocaleString("vi-VN")}
+                      </div>
+                      <div className="text-[11px] font-medium text-blue-100">
+                        {stat.label}
+                      </div>
                     </div>
-                    <div className="text-[11px] font-medium text-blue-100">
-                      {stat.label}
-                    </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             )}
 

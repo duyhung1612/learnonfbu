@@ -4,7 +4,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { Award, BookOpenCheck, Flame, Layers, RotateCcw } from "lucide-react";
 import { STREAK_MILESTONES } from "@/lib/gamification";
-import { CountUpNumber, UX_EASE } from "./MotionPrimitives";
+import { UX_EASE } from "./MotionPrimitives";
 
 interface ProgressProps {
   currentStreak: number;
@@ -126,7 +126,7 @@ export function StudentProgressClient(props: ProgressProps) {
             </div>
             <h2 className="text-xl font-extrabold text-slate-900">
               Tiến độ hoàn thành bài học:{" "}
-              <CountUpNumber value={props.treePercent} durationMs={650} suffix="%" />
+              <span className="tabular-nums">{props.treePercent.toLocaleString("vi-VN")}%</span>
             </h2>
             <p className="text-xs leading-relaxed text-slate-600">
               {props.treeDescription}
@@ -159,8 +159,8 @@ export function StudentProgressClient(props: ProgressProps) {
             <Flame className="h-4 w-4" />
             Chuỗi ngày học
           </div>
-          <div className="mt-1 text-2xl font-extrabold text-slate-900">
-            <CountUpNumber value={props.currentStreak} durationMs={500} /> ngày
+          <div className="mt-1 text-2xl font-extrabold tabular-nums text-slate-900">
+            {props.currentStreak.toLocaleString("vi-VN")} ngày
           </div>
           <div className="mt-1.5 flex flex-wrap gap-1">
             {STREAK_MILESTONES.map((m) => (
@@ -183,8 +183,8 @@ export function StudentProgressClient(props: ProgressProps) {
             <BookOpenCheck className="h-4 w-4" />
             Câu / Thẻ đã học
           </div>
-          <div className="mt-1 text-2xl font-extrabold text-slate-900">
-            <CountUpNumber value={props.learnedItemsCount} durationMs={550} />
+          <div className="mt-1 text-2xl font-extrabold tabular-nums text-slate-900">
+            {props.learnedItemsCount.toLocaleString("vi-VN")}
           </div>
           <div className="text-[11px] text-slate-500">
             Đã hoàn thành {props.completedExamsCount}/{props.assignedExamsCount} bài
@@ -199,8 +199,8 @@ export function StudentProgressClient(props: ProgressProps) {
             <RotateCcw className="h-4 w-4" />
             Thẻ cần ôn hôm nay
           </div>
-          <div className="mt-1 text-2xl font-extrabold text-amber-900">
-            <CountUpNumber value={props.dueReviewCount} durationMs={500} />
+          <div className="mt-1 text-2xl font-extrabold tabular-nums text-amber-900">
+            {props.dueReviewCount.toLocaleString("vi-VN")}
           </div>
           <div className="text-[11px] font-semibold text-amber-800">
             Bấm vào để ôn ngay →
@@ -212,13 +212,13 @@ export function StudentProgressClient(props: ProgressProps) {
             <Layers className="h-4 w-4" />
             Lượt luyện tập &amp; Điểm Chăm
           </div>
-          <div className="mt-1 text-2xl font-extrabold text-slate-900">
-            <CountUpNumber value={props.completedAttemptsCount} durationMs={500} /> lượt
+          <div className="mt-1 text-2xl font-extrabold tabular-nums text-slate-900">
+            {props.completedAttemptsCount.toLocaleString("vi-VN")} lượt
           </div>
           <div className="text-[11px] text-slate-500">
             Tổng Điểm Chăm:{" "}
-            <strong>
-              <CountUpNumber value={props.totalDiligencePoints} durationMs={600} suffix="đ" />
+            <strong className="tabular-nums">
+              {props.totalDiligencePoints.toLocaleString("vi-VN")}đ
             </strong>
           </div>
         </div>
@@ -314,13 +314,9 @@ export function StudentProgressClient(props: ProgressProps) {
                 transition={{ duration: 0.75, ease: UX_EASE }}
               />
             </svg>
-            <span className="absolute text-center text-lg font-extrabold text-blue-700 leading-tight">
+            <span className="absolute text-center text-lg font-extrabold tabular-nums text-blue-700 leading-tight">
               {props.retentionRate7d !== null ? (
-                <CountUpNumber
-                  value={props.retentionRate7d}
-                  durationMs={650}
-                  suffix="%"
-                />
+                `${props.retentionRate7d.toLocaleString("vi-VN")}%`
               ) : (
                 "Chưa có"
               )}

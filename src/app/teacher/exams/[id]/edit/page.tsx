@@ -56,6 +56,9 @@ export default async function TeacherExamEditPage({
   ]);
 
   if (!exam) notFound();
+  if (exam.deletedAt) {
+    redirect("/teacher/exams?tab=trash");
+  }
 
   const initialQuestions: ParsedQuestion[] = exam.questions.map((q) => ({
     index: q.orderIndex,

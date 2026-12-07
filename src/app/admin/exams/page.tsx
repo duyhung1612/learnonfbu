@@ -22,7 +22,7 @@ export default async function AdminExamsPage({
     Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
 
   const [totalCount, totalSubmittedAttempts, teachers] = await Promise.all([
-    prisma.exam.count(),
+    prisma.exam.count({ where: { deletedAt: null } }),
     prisma.attempt.count({ where: { status: { not: "IN_PROGRESS" } } }),
     prisma.user.findMany({
       where: { role: "TEACHER", status: "ACTIVE" },
@@ -35,6 +35,7 @@ export default async function AdminExamsPage({
   const safePage = Math.min(requestedPage, totalPages);
 
   const exams = await prisma.exam.findMany({
+    where: { deletedAt: null },
     orderBy: { createdAt: "desc" },
     skip: (safePage - 1) * PAGE_SIZE,
     take: PAGE_SIZE,

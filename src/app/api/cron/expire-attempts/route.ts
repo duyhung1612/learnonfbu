@@ -3,6 +3,7 @@ import { AttemptStatus } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { finalizeAttempt } from "@/lib/attempt-service";
+import { purgeExpiredTrashedExams } from "@/lib/exam-trash";
 import { sweepExpiredDraftFiles } from "@/lib/storage/cleanup";
 import { recordAccessLogAsync } from "@/lib/access-log";
 
@@ -56,11 +57,12 @@ async function handleSweep(request: Request) {
   }
 
   const orphanSweep = await sweepExpiredDraftFiles(24 * 60 * 60 * 1000);
+  const trashPurge = await purgeExpiredTrashedExams({ now });
 
   recordAccessLogAsync({
     username: request.headers.get("x-vercel-cron") === "1" ? "VERCEL_CRON" : "ADMIN_CRON",
     action: "CRON_EXPIRE_ATTEMPTS",
-    detail: `Quét lịch nền: ${overdue.length} lượt quá hạn (${finalizedCount} đã chốt), ${orphanSweep.deletedCount} file nháp mồ côi đã dọn.`,
+    detail: `Quét lịch nền: ${overdue.length} lượt quá hạn (${finalizedCount} đã chốt), ${orphanSweep.deletedCount} file nháp mồ côi đã dọn, ${trashPurge.purgedCount} bài trong thùng rác quá 30 ngày đã xóa vĩnh viễn.`,
   });
 
   return NextResponse.json({
@@ -68,6 +70,7 @@ async function handleSweep(request: Request) {
     checkedOverdueCount: overdue.length,
     finalizedCount,
     cleanedOrphanDrafts: orphanSweep.deletedCount,
+    purgedTrashedExams: trashPurge.purgedCount,
   });
 }
 

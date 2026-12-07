@@ -72,13 +72,14 @@ export async function canStudentAccessExam(params: {
       closeAt: true,
       status: true,
       shareCode: true,
+      deletedAt: true,
       allowedClasses: { select: { classId: true } },
       allowedStudents: { select: { studentId: true } },
     },
   });
 
-  if (!exam) {
-    return { allowed: false, reason: "Không tìm thấy bài kiểm tra." };
+  if (!exam || exam.deletedAt) {
+    return { allowed: false, reason: "Không tìm thấy bài kiểm tra hoặc bài đã được chuyển vào thùng rác." };
   }
 
   if (exam.status === "DRAFT") {

@@ -63,6 +63,7 @@ export async function buildTeacherClassSummary(params: {
       }),
       prisma.exam.findMany({
         where: {
+          deletedAt: null,
           status: { in: ["PUBLISHED", "CLOSED"] },
           ...(params.classId
             ? { allowedClasses: { some: { classId: params.classId } } }

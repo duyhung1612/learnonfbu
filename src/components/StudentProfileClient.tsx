@@ -27,7 +27,7 @@ import {
   EquippedCharacter,
 } from "@/lib/avatar-shop";
 import { AvatarCharacter } from "./AvatarCharacter";
-import { CountUpNumber, StaggerCard, UX_SPRING } from "./MotionPrimitives";
+import { StaggerCard, UX_SPRING } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 
 interface ShopState {
@@ -217,8 +217,8 @@ export function StudentProfileClient(props: ProfileProps) {
               <Flame className="h-4 w-4 text-orange-600" />
               Chuỗi ngày học
             </div>
-            <div className="mt-1 text-2xl font-extrabold text-orange-950">
-              <CountUpNumber value={props.user.currentStreak} durationMs={500} /> ngày
+            <div className="mt-1 text-2xl font-extrabold tabular-nums text-orange-950">
+              {props.user.currentStreak.toLocaleString("vi-VN")} ngày
             </div>
             <div className="text-[11px] text-orange-800">
               Kỷ lục: {props.user.longestStreak} ngày liên tiếp
@@ -229,8 +229,8 @@ export function StudentProfileClient(props: ProfileProps) {
             <div className="text-xs font-bold text-blue-800 uppercase">
               Xu Chăm khả dụng (ảo)
             </div>
-            <div className="mt-1 text-2xl font-extrabold text-blue-950">
-              <CountUpNumber value={shop.availableCoins} durationMs={550} /> Xu
+            <div className="mt-1 text-2xl font-extrabold tabular-nums text-blue-950">
+              {shop.availableCoins.toLocaleString("vi-VN")} Xu
             </div>
             <div className="text-[11px] text-blue-800">
               Tổng tích lũy: {shop.totalEarnedCoins}đ · Hôm nay:{" "}

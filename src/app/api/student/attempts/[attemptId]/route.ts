@@ -21,6 +21,7 @@ export async function GET(
       studentId: true,
       status: true,
       expiresAt: true,
+      exam: { select: { deletedAt: true } },
     },
   });
 
@@ -34,6 +35,13 @@ export async function GET(
   if (attempt.studentId !== guard.user.id) {
     return NextResponse.json(
       { error: "Bạn không có quyền truy cập lượt làm bài của người khác." },
+      { status: 403 }
+    );
+  }
+
+  if (attempt.status === "IN_PROGRESS" && attempt.exam.deletedAt) {
+    return NextResponse.json(
+      { error: "Bài kiểm tra này đã được giảng viên chuyển vào thùng rác." },
       { status: 403 }
     );
   }

@@ -36,7 +36,7 @@ export default async function AdminDashboardPage() {
     prisma.user.count({ where: { role: "STUDENT", status: "ACTIVE" } }),
     prisma.user.count({ where: { role: "TEACHER" } }),
     prisma.class.count(),
-    prisma.exam.count(),
+    prisma.exam.count({ where: { deletedAt: null } }),
     prisma.attempt.count({ where: { status: { not: "IN_PROGRESS" } } }),
     prisma.accessLog.findMany({
       orderBy: { createdAt: "desc" },
@@ -50,6 +50,7 @@ export default async function AdminDashboardPage() {
       select: { submittedAt: true },
     }),
     prisma.exam.findMany({
+      where: { deletedAt: null },
       orderBy: { createdAt: "desc" },
       take: 5,
       include: {

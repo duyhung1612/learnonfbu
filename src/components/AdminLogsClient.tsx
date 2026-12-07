@@ -120,10 +120,10 @@ export function AdminLogsClient(props: {
         <table className="w-full min-w-[720px] lg:min-w-0 lg:table-fixed text-left text-sm">
           <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
             <tr>
-              <th className="w-[13%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Thời gian</th>
-              <th className="w-[12%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Tài khoản</th>
-              <th className="w-[14%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Họ tên</th>
-              <th className="w-[14%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Hành động</th>
+              <th className="w-[12%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Thời gian</th>
+              <th className="w-[16%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Tài khoản</th>
+              <th className="w-[13%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Họ tên</th>
+              <th className="w-[12%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Hành động</th>
               <th className="w-[14%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Bài thi</th>
               <th className="w-[22%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Chi tiết</th>
               <th className="w-[11%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">IP</th>
@@ -143,7 +143,7 @@ export function AdminLogsClient(props: {
                     {new Date(l.createdAt).toLocaleString("vi-VN")}
                   </td>
                   <td
-                    className="py-2.5 px-1.5 xl:px-2 font-mono text-xs font-semibold truncate overflow-hidden"
+                    className="py-2.5 px-1.5 xl:px-2 font-mono text-[11px] font-semibold break-all text-slate-800"
                     title={l.username}
                   >
                     {l.username}

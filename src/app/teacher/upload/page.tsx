@@ -21,7 +21,10 @@ export default async function TeacherUploadPage() {
       select: { id: true, fullName: true, username: true },
     }),
     prisma.exam.findMany({
-      where: user.role === "ADMIN" ? undefined : { creatorId: user.id },
+      where:
+        user.role === "ADMIN"
+          ? { deletedAt: null }
+          : { creatorId: user.id, deletedAt: null },
       select: { title: true },
     }),
   ]);
