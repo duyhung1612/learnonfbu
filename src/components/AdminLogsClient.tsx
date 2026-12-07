@@ -60,7 +60,7 @@ export function AdminLogsClient(props: {
   const endIdx = Math.min(props.page * props.pageSize, props.totalCount);
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 xl:p-6 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="text-sm font-bold text-slate-900 tabular-nums">
           Hiển thị {startIdx}–{endIdx} / {props.totalCount} bản ghi
@@ -117,16 +117,16 @@ export function AdminLogsClient(props: {
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[820px] text-left text-sm">
+        <table className="w-full min-w-[720px] lg:min-w-0 lg:table-fixed text-left text-sm">
           <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
             <tr>
-              <th className="py-2.5 pr-4 whitespace-nowrap">Thời gian</th>
-              <th className="py-2.5 pr-4 whitespace-nowrap">Tài khoản</th>
-              <th className="py-2.5 pr-4 whitespace-nowrap">Họ tên</th>
-              <th className="py-2.5 pr-4 whitespace-nowrap">Hành động</th>
-              <th className="py-2.5 pr-4 whitespace-nowrap">Bài thi</th>
-              <th className="py-2.5 pr-4 whitespace-nowrap">Chi tiết</th>
-              <th className="py-2.5 whitespace-nowrap">IP</th>
+              <th className="w-[13%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Thời gian</th>
+              <th className="w-[12%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Tài khoản</th>
+              <th className="w-[14%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Họ tên</th>
+              <th className="w-[14%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Hành động</th>
+              <th className="w-[14%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Bài thi</th>
+              <th className="w-[22%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Chi tiết</th>
+              <th className="w-[11%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">IP</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -139,28 +139,43 @@ export function AdminLogsClient(props: {
             ) : (
               props.logs.map((l) => (
                 <tr key={l.id} className="hover:bg-slate-50/70">
-                  <td className="py-2.5 pr-4 whitespace-nowrap text-xs text-slate-500">
+                  <td className="py-2.5 px-1.5 xl:px-2 text-xs text-slate-500 lg:whitespace-normal xl:whitespace-nowrap">
                     {new Date(l.createdAt).toLocaleString("vi-VN")}
                   </td>
-                  <td className="py-2.5 pr-4 font-mono text-xs font-semibold whitespace-nowrap">
+                  <td
+                    className="py-2.5 px-1.5 xl:px-2 font-mono text-xs font-semibold truncate overflow-hidden"
+                    title={l.username}
+                  >
                     {l.username}
                   </td>
-                  <td className="py-2.5 pr-4 text-xs text-slate-700 whitespace-nowrap">
+                  <td
+                    className="py-2.5 px-1.5 xl:px-2 text-xs text-slate-700 truncate overflow-hidden"
+                    title={l.fullName || undefined}
+                  >
                     {l.fullName || "—"}
                   </td>
-                  <td className="py-2.5 pr-4 text-xs font-semibold text-blue-700 whitespace-nowrap">
+                  <td
+                    className="py-2.5 px-1.5 xl:px-2 text-xs font-semibold text-blue-700 truncate overflow-hidden"
+                    title={l.action}
+                  >
                     {l.action}
                   </td>
                   <td
-                    className="py-2.5 pr-4 text-xs text-slate-600 max-w-[180px] truncate whitespace-nowrap"
+                    className="py-2.5 px-1.5 xl:px-2 text-xs text-slate-600 truncate overflow-hidden"
                     title={l.examTitle || undefined}
                   >
                     {l.examTitle || "—"}
                   </td>
-                  <td className="py-2.5 pr-4 text-xs text-slate-600 min-w-[200px]">
+                  <td
+                    className="py-2.5 px-1.5 xl:px-2 text-xs text-slate-600 break-words"
+                    title={l.detail || undefined}
+                  >
                     {l.detail || "—"}
                   </td>
-                  <td className="py-2.5 font-mono text-[11px] text-slate-400 whitespace-nowrap">
+                  <td
+                    className="py-2.5 px-1.5 xl:px-2 font-mono text-[11px] text-slate-400 truncate overflow-hidden"
+                    title={l.ipAddress || undefined}
+                  >
                     {l.ipAddress || "—"}
                   </td>
                 </tr>

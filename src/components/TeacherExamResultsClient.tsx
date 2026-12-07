@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { Clock, Download, Loader2, Printer, Search } from "lucide-react";
 import { formatDuration } from "@/lib/grading";
 import { StaggerRow } from "./MotionPrimitives";
@@ -83,7 +83,6 @@ export function TeacherExamResultsClient(props: {
   questionStats: QuestionStatRow[];
 }) {
   const { showToast } = useToast();
-  const prefersReduced = useReducedMotion();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [classFilter, setClassFilter] = useState("");
@@ -686,7 +685,7 @@ export function TeacherExamResultsClient(props: {
               </div>
               <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
                 <motion.div
-                  initial={prefersReduced ? false : { scaleX: 0 }}
+                  initial={{ scaleX: 0 }}
                   whileInView={{ scaleX: 1 }}
                   viewport={{ once: true, amount: 0.2 }}
                   transition={{ duration: 0.6, ease: "easeOut" }}

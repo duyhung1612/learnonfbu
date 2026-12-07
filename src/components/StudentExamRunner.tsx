@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -135,7 +135,6 @@ export function StudentExamRunner({
   initialAttempt: RunnerAttemptData;
 }) {
   const router = useRouter();
-  const prefersReduced = useReducedMotion();
   const [questions, setQuestions] = useState<RunnerQuestion[]>(
     initialAttempt.questions
   );
@@ -1211,7 +1210,7 @@ export function StudentExamRunner({
           {q.feedback && (
             <motion.div
               key={`feedback-${q.id}`}
-              initial={prefersReduced ? false : { opacity: 0, y: -6 }}
+              initial={{ opacity: 0, y: -6 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.22, ease: "easeOut" }}
               className={`mt-4 rounded-xl border p-4 text-sm ${
@@ -1342,9 +1341,9 @@ export function StudentExamRunner({
           {!isOnline && (
             <motion.div
               key="offline-banner"
-              initial={prefersReduced ? false : { opacity: 0, y: -8 }}
+              initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.2 }}
               className="mb-4 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-900"
             >
@@ -1359,9 +1358,9 @@ export function StudentExamRunner({
           {antiCheatWarning && (
             <motion.div
               key="anticheat-banner"
-              initial={prefersReduced ? false : { opacity: 0, y: -8 }}
+              initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.2 }}
               className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-300 bg-red-50 p-3.5 text-xs font-semibold text-red-900"
             >
@@ -1380,9 +1379,9 @@ export function StudentExamRunner({
           {saveError && (
             <motion.div
               key="save-error-banner"
-              initial={prefersReduced ? false : { opacity: 0, y: -8 }}
+              initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.2 }}
               className="mb-4 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900"
             >
@@ -1416,7 +1415,7 @@ export function StudentExamRunner({
                   aria-hidden={isHiddenCard || undefined}
                   initial={false}
                   animate={
-                    prefersReduced || !isOneByOne
+                    !isOneByOne
                       ? undefined
                       : {
                           opacity: isHiddenCard ? 0 : 1,
@@ -1575,17 +1574,17 @@ export function StudentExamRunner({
         {confirmOpen && (
           <motion.div
             key="submit-modal-backdrop"
-            initial={prefersReduced ? false : { opacity: 0 }}
+            initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={prefersReduced ? undefined : { opacity: 0 }}
+            exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
           >
             <motion.div
               key="submit-modal-card"
-              initial={prefersReduced ? false : { opacity: 0, scale: 0.95 }}
+              initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={prefersReduced ? undefined : { opacity: 0, scale: 0.95 }}
+              exit={{ opacity: 0, scale: 0.95 }}
               transition={{ duration: 0.18, ease: "easeOut" }}
               className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
             >

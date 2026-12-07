@@ -6,7 +6,7 @@ import { ForgotPasswordTrigger } from "@/components/ForgotPasswordModal";
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
   ArrowLeft,
@@ -41,7 +41,6 @@ function AuthRequiredNotice() {
 
 function LoginForm() {
   const router = useRouter();
-  const prefersReduced = useReducedMotion();
   const { isFlippingOut, exitRotateY, flipNavigate } = useCardFlipNav();
 
   const [username, setUsername] = useState("");
@@ -86,15 +85,10 @@ function LoginForm() {
       setLoading(false);
       setLoginSuccess(true);
       const dest = data.redirectTo || "/";
-      if (prefersReduced) {
+      redirectTimerRef.current = window.setTimeout(() => {
         setLeaving(true);
         router.push(dest);
-      } else {
-        redirectTimerRef.current = window.setTimeout(() => {
-          setLeaving(true);
-          router.push(dest);
-        }, 200);
-      }
+      }, 200);
     } catch {
       setError("Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.");
       setShakeTick((k) => k + 1);
@@ -207,9 +201,9 @@ function LoginForm() {
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.span
                       key={showPassword ? "eye-off" : "eye"}
-                      initial={prefersReduced ? false : { scale: 0.65, opacity: 0 }}
+                      initial={{ scale: 0.65, opacity: 0 }}
                       animate={{ scale: 1, opacity: 1 }}
-                      exit={prefersReduced ? undefined : { scale: 0.65, opacity: 0 }}
+                      exit={{ scale: 0.65, opacity: 0 }}
                       transition={{ duration: 0.14, ease: UX_SPRING }}
                       className="block"
                     >

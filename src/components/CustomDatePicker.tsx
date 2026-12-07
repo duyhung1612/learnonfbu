@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { UX_EASE } from "./MotionPrimitives";
 import { formatDisplayDateFromKey, isValidDateKey } from "@/lib/dashboard-analytics";
@@ -26,7 +26,6 @@ export function CustomDatePicker(props: {
   hasError?: boolean;
   onChange: (nextDateKey: string) => void;
 }) {
-  const prefersReduced = useReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
 
@@ -159,9 +158,9 @@ export function CustomDatePicker(props: {
           <motion.div
             role="dialog"
             aria-label={props.ariaLabel}
-            initial={prefersReduced ? false : { opacity: 0, y: 6, scale: 0.97 }}
+            initial={{ opacity: 0, y: 6, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={prefersReduced ? undefined : { opacity: 0, y: 4, scale: 0.97 }}
+            exit={{ opacity: 0, y: 4, scale: 0.97 }}
             transition={{ duration: 0.16, ease: UX_EASE }}
             className="fbu-popover absolute right-0 top-full z-40 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xl sm:left-0 sm:right-auto"
           >

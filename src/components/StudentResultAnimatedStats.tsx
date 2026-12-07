@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { UX_EASE } from "./MotionPrimitives";
 
 export function StudentResultStatsGrid(props: {
@@ -10,7 +10,6 @@ export function StudentResultStatsGrid(props: {
   percent: number;
   durationFormatted: string;
 }) {
-  const prefersReduced = useReducedMotion();
   const radius = 22;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - Math.min(100, Math.max(0, props.percent)) / 100);
@@ -74,7 +73,7 @@ export function StudentResultStatsGrid(props: {
             strokeWidth="5"
             strokeLinecap="round"
             strokeDasharray={circumference}
-            initial={prefersReduced ? { strokeDashoffset: dashOffset } : { strokeDashoffset: circumference }}
+            initial={{ strokeDashoffset: circumference }}
             animate={{ strokeDashoffset: dashOffset }}
             transition={{ duration: 0.72, ease: UX_EASE }}
           />

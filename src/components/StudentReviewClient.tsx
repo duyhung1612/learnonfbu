@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, Eye, Loader2, RotateCcw, XCircle } from "lucide-react";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
@@ -35,7 +35,6 @@ export function StudentReviewClient(props: {
 }) {
   const router = useRouter();
   const { showToast } = useToast();
-  const prefersReduced = useReducedMotion();
   const [cards, setCards] = useState(props.initialCards);
   const [langFilter, setLangFilter] = useState("");
   const [revealed, setRevealed] = useState(false);
@@ -129,9 +128,9 @@ export function StudentReviewClient(props: {
         {!current ? (
           <motion.div
             key="review-empty"
-            initial={prefersReduced ? false : { opacity: 0, scale: 0.97 }}
+            initial={{ opacity: 0, scale: 0.97 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+            exit={{ opacity: 0, scale: 0.97 }}
             transition={{ duration: 0.22, ease: UX_EASE }}
             className="rounded-2xl border border-emerald-200 bg-white p-10 text-center shadow-sm space-y-3"
           >
@@ -176,9 +175,9 @@ export function StudentReviewClient(props: {
         ) : (
           <motion.div
             key={current.id}
-            initial={prefersReduced ? false : { opacity: 0, x: 24, rotateY: 4 }}
+            initial={{ opacity: 0, x: 24, rotateY: 4 }}
             animate={{ opacity: 1, x: 0, rotateY: 0 }}
-            exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: -24, rotateY: -4 }}
+            exit={{ opacity: 0, x: -24, rotateY: -4 }}
             transition={{ duration: 0.24, ease: UX_EASE }}
             style={{ transformPerspective: 1000 }}
             className="rounded-2xl border border-blue-200 bg-white p-6 shadow-sm space-y-4"
@@ -257,9 +256,9 @@ export function StudentReviewClient(props: {
               <motion.button
                 key="reveal-btn"
                 type="button"
-                initial={prefersReduced ? false : { opacity: 0 }}
+                initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
+                exit={{ opacity: 0, scale: 0.98 }}
                 transition={{ duration: 0.14 }}
                 onClick={() => setRevealed(true)}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-800 active:scale-[0.99]"
@@ -270,13 +269,9 @@ export function StudentReviewClient(props: {
             ) : (
               <motion.div
                 key="revealed-panel"
-                initial={
-                  prefersReduced
-                    ? false
-                    : { opacity: 0, rotateX: -12, y: 8 }
-                }
+                initial={{ opacity: 0, rotateX: -12, y: 8 }}
                 animate={{ opacity: 1, rotateX: 0, y: 0 }}
-                exit={prefersReduced ? { opacity: 0 } : { opacity: 0 }}
+                exit={{ opacity: 0 }}
                 transition={{ duration: 0.24, ease: UX_SPRING }}
                 style={{ transformPerspective: 900 }}
                 className="space-y-4"

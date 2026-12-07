@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Area,
   AreaChart,
@@ -102,12 +102,11 @@ export function DashboardStatCard(props: {
   tone: StatCardTone;
   icon: StatCardIcon;
 }) {
-  const prefersReduced = useReducedMotion();
   const toneStyle = TONE_CLASSES[props.tone];
 
   return (
     <motion.div
-      initial={prefersReduced ? false : { opacity: 0, y: 12 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{
         duration: 0.25,
@@ -129,7 +128,7 @@ export function DashboardStatCard(props: {
             </div>
           </div>
           <motion.span
-            initial={prefersReduced ? false : { scale: 0.7, opacity: 0 }}
+            initial={{ scale: 0.7, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{
               duration: 0.28,
@@ -261,7 +260,6 @@ export function DashboardAnalyticsCharts(props: {
   };
   const router = useRouter();
   const mounted = useIsMounted();
-  const prefersReduced = useReducedMotion();
   const [isNarrow, setIsNarrow] = useState(false);
 
   useEffect(() => {
@@ -426,7 +424,7 @@ export function DashboardAnalyticsCharts(props: {
     <div className="grid gap-6 lg:grid-cols-2">
       {/* Biểu đồ 1: Lượt làm bài gần đây */}
       <motion.section
-        initial={prefersReduced ? false : { opacity: 0, y: 12 }}
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25, delay: 0.16, ease: "easeOut" }}
         className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
@@ -462,11 +460,7 @@ export function DashboardAnalyticsCharts(props: {
                     {simpleRangeDays === days && (
                       <motion.span
                         layoutId="chart-preset-pill-admin"
-                        transition={
-                          prefersReduced
-                            ? { duration: 0 }
-                            : { type: "spring", stiffness: 450, damping: 32 }
-                        }
+                        transition={{ type: "spring", stiffness: 450, damping: 32 }}
                         className="absolute inset-0 rounded-lg bg-white shadow-xs"
                       />
                     )}
@@ -502,9 +496,9 @@ export function DashboardAnalyticsCharts(props: {
                 {dateError && (
                   <motion.p
                     role="alert"
-                    initial={prefersReduced ? false : { opacity: 0, y: -4 }}
+                    initial={{ opacity: 0, y: -4 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={prefersReduced ? undefined : { opacity: 0, y: -4 }}
+                    exit={{ opacity: 0, y: -4 }}
                     transition={{ duration: 0.16, ease: "easeOut" }}
                     className="mt-1.5 text-xs font-medium text-red-600"
                   >
@@ -591,7 +585,7 @@ export function DashboardAnalyticsCharts(props: {
                         : false
                     }
                     activeDot={{ r: 5, strokeWidth: 0, fill: chartColors.activeDot }}
-                    isAnimationActive={!prefersReduced}
+                    isAnimationActive
                     animationDuration={700}
                   />
                 </AreaChart>
@@ -613,7 +607,7 @@ export function DashboardAnalyticsCharts(props: {
 
       {/* Biểu đồ / Bảng 2 */}
       <motion.section
-        initial={prefersReduced ? false : { opacity: 0, y: 12 }}
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25, delay: 0.22, ease: "easeOut" }}
         className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
@@ -750,7 +744,7 @@ export function DashboardAnalyticsCharts(props: {
                     minPointSize={8}
                     radius={[0, 8, 8, 0]}
                     cursor="pointer"
-                    isAnimationActive={!prefersReduced}
+                    isAnimationActive
                     animationDuration={750}
                     onClick={(entry) => {
                       const target = entry?.payload as

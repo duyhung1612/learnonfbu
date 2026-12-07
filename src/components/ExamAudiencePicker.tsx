@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { Search, Users } from "lucide-react";
 import { ClassCheckboxGroup } from "./ClassCheckboxGroup";
 import { UX_EASE } from "./MotionPrimitives";
@@ -34,7 +34,6 @@ export function ExamAudiencePicker(props: {
     props.selectedStudentIds.length > 0
   );
   const [search, setSearch] = useState("");
-  const prefersReduced = useReducedMotion();
 
   const filteredStudents = props.allStudents.filter((s) => {
     const q = search.trim().toLowerCase();
@@ -75,9 +74,9 @@ export function ExamAudiencePicker(props: {
           {showStudents && (
             <motion.div
               key="audience-students-drawer"
-              initial={prefersReduced ? false : { opacity: 0, y: -8 }}
+              initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.2, ease: UX_EASE }}
               className="mt-3 space-y-2"
             >

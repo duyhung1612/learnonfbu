@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { Award, BookOpenCheck, Flame, Layers, RotateCcw } from "lucide-react";
 import { STREAK_MILESTONES } from "@/lib/gamification";
 import { CountUpNumber, UX_EASE } from "./MotionPrimitives";
@@ -93,7 +93,6 @@ function KnowledgeTreeIllustration({
 }
 
 export function StudentProgressClient(props: ProgressProps) {
-  const prefersReduced = useReducedMotion();
   const weeks: Array<ProgressProps["heatmapDays"]> = [];
   for (let i = 0; i < props.heatmapDays.length; i += 7) {
     weeks.push(props.heatmapDays.slice(i, i + 7));
@@ -113,16 +112,8 @@ export function StudentProgressClient(props: ProgressProps) {
         <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
           <div className="flex justify-center">
             <motion.div
-              animate={
-                prefersReduced
-                  ? undefined
-                  : { rotate: [-1.2, 1.2, -1.2], y: [0, -2, 0] }
-              }
-              transition={
-                prefersReduced
-                  ? undefined
-                  : { duration: 4.5, repeat: Infinity, ease: "easeInOut" }
-              }
+              animate={{ rotate: [-1.2, 1.2, -1.2], y: [0, -2, 0] }}
+              transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
               className="origin-bottom"
             >
               <KnowledgeTreeIllustration stage={props.treeStage} />
@@ -144,7 +135,7 @@ export function StudentProgressClient(props: ProgressProps) {
             <div className="space-y-1">
               <div className="h-3 w-full overflow-hidden rounded-full bg-emerald-100">
                 <motion.div
-                  initial={prefersReduced ? false : { width: "0%" }}
+                  initial={{ width: "0%" }}
                   animate={{ width: `${props.treePercent}%` }}
                   transition={{ duration: 0.7, ease: UX_EASE }}
                   className="h-full rounded-full bg-emerald-600"
@@ -260,11 +251,11 @@ export function StudentProgressClient(props: ProgressProps) {
               {weeks.map((wk, wIdx) => (
                 <motion.div
                   key={wIdx}
-                  initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+                  initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{
                     duration: 0.22,
-                    delay: prefersReduced ? 0 : Math.min(wIdx * 0.025, 0.35),
+                    delay: Math.min(wIdx * 0.025, 0.35),
                     ease: UX_EASE,
                   }}
                   className="flex flex-col gap-1.5"
@@ -318,9 +309,7 @@ export function StudentProgressClient(props: ProgressProps) {
                 strokeLinecap="round"
                 fill="none"
                 strokeDasharray={circumference}
-                initial={
-                  prefersReduced ? false : { strokeDashoffset: circumference }
-                }
+                initial={{ strokeDashoffset: circumference }}
                 animate={{ strokeDashoffset: offset }}
                 transition={{ duration: 0.75, ease: UX_EASE }}
               />

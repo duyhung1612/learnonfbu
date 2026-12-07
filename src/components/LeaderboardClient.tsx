@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Gender } from "@prisma/client";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { Award, Crown, Flame, Loader2, Medal, Settings2, Trophy } from "lucide-react";
 import { getInitials } from "@/lib/auth/password";
 import { AvatarCharacter } from "./AvatarCharacter";
@@ -121,7 +121,6 @@ function AvatarCircle({
 export function LeaderboardClient(props: Props) {
   const router = useRouter();
   const { showToast } = useToast();
-  const prefersReduced = useReducedMotion();
   const [period, setPeriod] = useState<LeaderboardPeriod>(props.initialPeriod);
   const [sortBy, setSortBy] = useState<LeaderboardSortBy>(props.initialSortBy);
   const [classId, setClassId] = useState(props.initialClassId || "");
@@ -315,11 +314,7 @@ export function LeaderboardClient(props: Props) {
             {period === "month" && (
               <motion.span
                 layoutId="leaderboard-period-pill"
-                transition={
-                  prefersReduced
-                    ? { duration: 0 }
-                    : { type: "spring", stiffness: 420, damping: 32 }
-                }
+                transition={{ type: "spring", stiffness: 420, damping: 32 }}
                 className="absolute inset-0 -z-10 rounded-xl bg-blue-700 shadow-xs"
               />
             )}
@@ -340,11 +335,7 @@ export function LeaderboardClient(props: Props) {
             {period === "week" && (
               <motion.span
                 layoutId="leaderboard-period-pill"
-                transition={
-                  prefersReduced
-                    ? { duration: 0 }
-                    : { type: "spring", stiffness: 420, damping: 32 }
-                }
+                transition={{ type: "spring", stiffness: 420, damping: 32 }}
                 className="absolute inset-0 -z-10 rounded-xl bg-blue-700 shadow-xs"
               />
             )}
@@ -365,11 +356,7 @@ export function LeaderboardClient(props: Props) {
             {period === "all" && (
               <motion.span
                 layoutId="leaderboard-period-pill"
-                transition={
-                  prefersReduced
-                    ? { duration: 0 }
-                    : { type: "spring", stiffness: 420, damping: 32 }
-                }
+                transition={{ type: "spring", stiffness: 420, damping: 32 }}
                 className="absolute inset-0 -z-10 rounded-xl bg-blue-700 shadow-xs"
               />
             )}
@@ -453,13 +440,9 @@ export function LeaderboardClient(props: Props) {
             return (
               <motion.div
                 key={`${period}-${sortBy}-${classId}-${item.userId}`}
-                initial={prefersReduced ? false : { opacity: 0, y: 20, scale: 0.96 }}
+                initial={{ opacity: 0, y: 20, scale: 0.96 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                transition={
-                  prefersReduced
-                    ? { duration: 0 }
-                    : { duration: 0.34, delay: podiumDelay, ease: UX_SPRING }
-                }
+                transition={{ duration: 0.34, delay: podiumDelay, ease: UX_SPRING }}
                 className={`flex flex-col ${orderClass}`}
               >
                 <div

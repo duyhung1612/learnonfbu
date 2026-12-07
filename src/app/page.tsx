@@ -27,7 +27,7 @@ export default async function HomePage() {
   const targetHref = user ? getHomePathForRole(user.role) : null;
 
   const hasMonthActivity = monthBoard.ranked.some(
-    (r) => r.submittedAttemptsCount > 0 || r.diligencePoints > 0
+    (r) => r.completedExamsCount > 0 || r.diligencePoints > 0
   );
   const activeBoard = hasMonthActivity
     ? monthBoard

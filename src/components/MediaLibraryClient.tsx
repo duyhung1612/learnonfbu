@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Check,
   CheckCircle2,
@@ -67,7 +67,6 @@ export function MediaLibraryClient(props: {
   isStaff: boolean;
 }) {
   const { showToast } = useToast();
-  const prefersReduced = useReducedMotion();
   const [items, setItems] = useState(props.initialItems);
   const [kindFilter, setKindFilter] = useState("");
   const [levelFilter, setLevelFilter] = useState("");
@@ -272,9 +271,9 @@ export function MediaLibraryClient(props: {
           {showForm && (
             <motion.form
               key="media-add-form"
-              initial={prefersReduced ? false : { opacity: 0, y: -10 }}
+              initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
+              exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.2, ease: UX_EASE }}
               onSubmit={handleAddLink}
               className="mt-3 rounded-xl border border-indigo-200 bg-white p-4 space-y-3"
@@ -665,7 +664,7 @@ export function MediaLibraryClient(props: {
                           </span>
                           {item.myQuizPassed && (
                             <motion.span
-                              initial={prefersReduced ? false : { scale: 0.75, opacity: 0 }}
+                              initial={{ scale: 0.75, opacity: 0 }}
                               animate={{ scale: 1, opacity: 1 }}
                               transition={{ duration: 0.22, ease: UX_SPRING }}
                               className="inline-flex whitespace-nowrap items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800"

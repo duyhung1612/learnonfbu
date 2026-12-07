@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 
@@ -50,7 +50,6 @@ function ToastCard({
   toast: ToastItem;
   onDismiss: (id: number) => void;
 }) {
-  const prefersReduced = useReducedMotion();
   const [paused, setPaused] = useState(false);
   const [progress, setProgress] = useState(1);
   const remainingRef = useRef(TOAST_DURATION_MS);
@@ -107,7 +106,7 @@ function ToastCard({
 
   return (
     <motion.div
-      layout={!prefersReduced}
+      layout
       drag="x"
       dragConstraints={{ left: -12, right: 260 }}
       dragSnapToOrigin
@@ -124,9 +123,9 @@ function ToastCard({
       }}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      initial={prefersReduced ? false : { opacity: 0, x: 100, scale: 0.96 }}
+      initial={{ opacity: 0, x: 100, scale: 0.96 }}
       animate={{ opacity: 1, x: 0, scale: 1 }}
-      exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: 140, scale: 0.96 }}
+      exit={{ opacity: 0, x: 140, scale: 0.96 }}
       transition={{
         duration: 0.26,
         ease: UX_SPRING,

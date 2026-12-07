@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronDown } from "lucide-react";
 import { UX_EASE } from "./MotionPrimitives";
 
@@ -17,7 +17,6 @@ export function AnimatedSelect<T extends string = string>(props: {
   onChange: (value: T) => void;
   className?: string;
 }) {
-  const prefersReduced = useReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
   const listboxId = useId();
   const [open, setOpen] = useState(false);
@@ -74,9 +73,9 @@ export function AnimatedSelect<T extends string = string>(props: {
             id={listboxId}
             role="listbox"
             aria-label={props.ariaLabel}
-            initial={prefersReduced ? false : { opacity: 0, y: 6, scale: 0.97 }}
+            initial={{ opacity: 0, y: 6, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={prefersReduced ? undefined : { opacity: 0, y: 4, scale: 0.97 }}
+            exit={{ opacity: 0, y: 4, scale: 0.97 }}
             transition={{ duration: 0.15, ease: UX_EASE }}
             className="fbu-popover absolute right-0 top-full z-40 mt-1.5 max-h-64 min-w-full w-max max-w-xs overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl"
           >

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useReducedMotion } from "framer-motion";
 
 const SNOWFLAKES = Array.from({ length: 18 }, (_, i) => ({
   id: i,
@@ -13,7 +12,6 @@ const SNOWFLAKES = Array.from({ length: 18 }, (_, i) => ({
 }));
 
 export function ChristmasThemeLayer() {
-  const prefersReduced = useReducedMotion();
   const [enabled, setEnabled] = useState<boolean>(false);
 
   useEffect(() => {
@@ -68,30 +66,28 @@ export function ChristmasThemeLayer() {
       />
 
       {/* Tuyết rơi nhẹ không cản thao tác click */}
-      {!prefersReduced && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-[5] overflow-hidden select-none"
-        >
-          {SNOWFLAKES.map((f) => (
-            <span
-              key={f.id}
-              style={{
-                position: "absolute",
-                left: f.left,
-                top: "-5vh",
-                fontSize: `${f.size}px`,
-                opacity: f.opacity,
-                color: f.id % 3 === 0 ? "#93c5fd" : "#bae6fd",
-                textShadow: "0 1px 4px rgba(15, 23, 42, 0.14)",
-                animation: `fbuSnowFall ${f.duration} linear ${f.delay} infinite`,
-              }}
-            >
-              ❄
-            </span>
-          ))}
-        </div>
-      )}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-[5] overflow-hidden select-none"
+      >
+        {SNOWFLAKES.map((f) => (
+          <span
+            key={f.id}
+            style={{
+              position: "absolute",
+              left: f.left,
+              top: "-5vh",
+              fontSize: `${f.size}px`,
+              opacity: f.opacity,
+              color: f.id % 3 === 0 ? "#93c5fd" : "#bae6fd",
+              textShadow: "0 1px 4px rgba(15, 23, 42, 0.14)",
+              animation: `fbuSnowFall ${f.duration} linear ${f.delay} infinite`,
+            }}
+          >
+            ❄
+          </span>
+        ))}
+      </div>
     </>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { Headphones, Loader2, Lock, Pause, Play, Volume2 } from "lucide-react";
 
 const MAX_LISTENS = 2;
@@ -24,7 +24,6 @@ export function AudioListeningPlayer(props: {
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const playbackStartedRef = useRef(false);
-  const prefersReduced = useReducedMotion();
   const [isPlaying, setIsPlaying] = useState(false);
   const [inActiveListen, setInActiveListen] = useState(false);
   const [streamReady, setStreamReady] = useState(false);
@@ -182,7 +181,7 @@ export function AudioListeningPlayer(props: {
           <span className="truncate">
             {props.audioFileName || "Bài nghe Tiếng Anh"}
           </span>
-          {isPlaying && !prefersReduced && (
+          {isPlaying && (
             <span
               aria-hidden="true"
               className="inline-flex h-3.5 items-end gap-0.5 shrink-0"
@@ -248,7 +247,7 @@ export function AudioListeningPlayer(props: {
             {requesting ? (
               <motion.span
                 key="loading"
-                initial={prefersReduced ? false : { opacity: 0, scale: 0.8 }}
+                initial={{ opacity: 0, scale: 0.8 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.8 }}
                 transition={{ duration: 0.12 }}
@@ -259,7 +258,7 @@ export function AudioListeningPlayer(props: {
             ) : exhausted ? (
               <motion.span
                 key="lock"
-                initial={prefersReduced ? false : { opacity: 0, scale: 0.8 }}
+                initial={{ opacity: 0, scale: 0.8 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.8 }}
                 transition={{ duration: 0.12 }}
@@ -270,7 +269,7 @@ export function AudioListeningPlayer(props: {
             ) : isPlaying ? (
               <motion.span
                 key="pause"
-                initial={prefersReduced ? false : { opacity: 0, scale: 0.75 }}
+                initial={{ opacity: 0, scale: 0.75 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.75 }}
                 transition={{ duration: 0.12 }}
@@ -281,7 +280,7 @@ export function AudioListeningPlayer(props: {
             ) : (
               <motion.span
                 key="play"
-                initial={prefersReduced ? false : { opacity: 0, scale: 0.75 }}
+                initial={{ opacity: 0, scale: 0.75 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.75 }}
                 transition={{ duration: 0.12 }}

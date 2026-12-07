@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown, LogIn, User, UserPlus } from "lucide-react";
 import { UX_SPRING } from "./MotionPrimitives";
 
@@ -11,7 +11,6 @@ export function AccountDropdownButton({
 }: {
   variant?: "hero" | "navbar";
 }) {
-  const prefersReduced = useReducedMotion();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -60,15 +59,9 @@ export function AccountDropdownButton({
           <motion.div
             key={`account-menu-${variant}`}
             role="menu"
-            initial={
-              prefersReduced ? false : { opacity: 0, y: -8, scale: 0.94 }
-            }
+            initial={{ opacity: 0, y: -8, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={
-              prefersReduced
-                ? { opacity: 0 }
-                : { opacity: 0, y: -6, scale: 0.95 }
-            }
+            exit={{ opacity: 0, y: -6, scale: 0.95 }}
             transition={{ duration: 0.18, ease: UX_SPRING }}
             className={`absolute ${
               variant === "navbar" ? "right-0" : "left-0"

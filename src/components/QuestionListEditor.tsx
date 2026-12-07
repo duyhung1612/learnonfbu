@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { UX_EASE } from "./MotionPrimitives";
 import {
   AlertTriangle,
@@ -50,7 +50,6 @@ export function QuestionListEditor(props: {
   onChange: (next: ParsedQuestion[]) => void;
   disabled?: boolean;
 }) {
-  const prefersReduced = useReducedMotion();
   const { showToast } = useToast();
   const [uploadingAudioIdx, setUploadingAudioIdx] = useState<number | null>(
     null
@@ -380,14 +379,10 @@ export function QuestionListEditor(props: {
           return (
             <motion.div
               key={cardKey}
-              layout={!prefersReduced}
-              initial={
-                prefersReduced
-                  ? false
-                  : { opacity: 0, y: isManualNew ? -12 : 10 }
-              }
+              layout
+              initial={{ opacity: 0, y: isManualNew ? -12 : 10 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={prefersReduced ? undefined : { opacity: 0, scale: 0.98 }}
+              exit={{ opacity: 0, scale: 0.98 }}
               transition={{
                 duration: 0.2,
                 delay: isManualNew ? 0 : Math.min(qIdx * 0.02, 0.22),
@@ -967,9 +962,9 @@ export function QuestionListEditor(props: {
         {!props.disabled && draftNewQ && (
           <motion.div
             key="builder-drawer"
-            initial={prefersReduced ? false : { opacity: 0, y: -10, scale: 0.99 }}
+            initial={{ opacity: 0, y: -10, scale: 0.99 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
+            exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2, ease: UX_EASE }}
             className="rounded-2xl border-2 border-indigo-200 bg-indigo-50/30 p-5 space-y-4 shadow-sm"
           >

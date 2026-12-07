@@ -7,7 +7,6 @@ import {
   AnimatePresence,
   motion,
   useAnimationControls,
-  useReducedMotion,
 } from "framer-motion";
 import {
   AlertCircle,
@@ -137,15 +136,14 @@ function validateClassFormFields(
 }
 
 function SlideErrorText({ message }: { message?: string }) {
-  const prefersReduced = useReducedMotion();
   return (
     <AnimatePresence initial={false}>
       {message && (
         <motion.p
           role="alert"
-          initial={prefersReduced ? false : { opacity: 0, y: -4 }}
+          initial={{ opacity: 0, y: -4 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={prefersReduced ? undefined : { opacity: 0, y: -4 }}
+          exit={{ opacity: 0, y: -4 }}
           transition={{ duration: 0.16, ease: "easeOut" }}
           className="mt-1 text-xs font-medium text-red-600"
         >
@@ -162,7 +160,6 @@ export function TeacherClassesClient(props: {
   currentUserId: string;
   isAdmin: boolean;
 }) {
-  const prefersReduced = useReducedMotion();
   const { showToast } = useToast();
 
   const [classes, setClasses] = useState<CourseClassItem[]>(props.initialClasses);
@@ -242,7 +239,6 @@ export function TeacherClassesClient(props: {
       maxCapacity: ReturnType<typeof useAnimationControls>;
     }
   ) {
-    if (prefersReduced) return;
     const shakeAnim = {
       x: [0, -8, 8, -5, 5, -2, 0],
       transition: { duration: 0.3, ease: UX_EASE },
@@ -720,11 +716,11 @@ export function TeacherClassesClient(props: {
 
       {/* Tạo lớp học phần mới */}
       <motion.section
-        initial={prefersReduced ? false : { opacity: 0, y: 12 }}
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{
           duration: 0.22,
-          delay: prefersReduced ? 0 : 0.06,
+          delay: 0.06,
           ease: "easeOut",
         }}
         className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
@@ -859,11 +855,11 @@ export function TeacherClassesClient(props: {
 
       {/* Danh sách lớp học phần */}
       <motion.section
-        initial={prefersReduced ? false : { opacity: 0, y: 12 }}
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{
           duration: 0.22,
-          delay: prefersReduced ? 0 : 0.12,
+          delay: 0.12,
           ease: "easeOut",
         }}
         className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
@@ -913,31 +909,24 @@ export function TeacherClassesClient(props: {
                     const isFull = cls.students.length >= cls.maxCapacity;
                     const editable = canManage(cls);
                     const isJustCreated = cls.id === recentlyCreatedId;
-                    const rowDelay =
-                      hasMountedRows || prefersReduced
-                        ? 0
-                        : Math.min(idx * 0.04, 0.36);
+                    const rowDelay = hasMountedRows
+                      ? 0
+                      : Math.min(idx * 0.04, 0.36);
 
                     return (
                       <motion.tr
                         key={cls.id}
-                        layout={!prefersReduced}
+                        layout
                         initial={
-                          prefersReduced
-                            ? false
-                            : hasMountedRows
+                          hasMountedRows
                             ? { opacity: 0, y: -12 }
                             : { opacity: 0, y: 8 }
                         }
                         animate={{ opacity: 1, y: 0 }}
-                        exit={
-                          prefersReduced
-                            ? undefined
-                            : {
-                                opacity: 0,
-                                transition: { duration: 0.2, ease: "easeOut" },
-                              }
-                        }
+                        exit={{
+                          opacity: 0,
+                          transition: { duration: 0.2, ease: "easeOut" },
+                        }}
                         transition={{
                           duration: 0.22,
                           delay: rowDelay,
@@ -1041,18 +1030,18 @@ export function TeacherClassesClient(props: {
         {editingClass && (
           <motion.div
             key="edit-class-modal-backdrop"
-            initial={prefersReduced ? false : { opacity: 0 }}
+            initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={prefersReduced ? undefined : { opacity: 0 }}
+            exit={{ opacity: 0 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
           >
             <motion.form
               onSubmit={handleSaveEdit}
               noValidate
-              initial={prefersReduced ? false : { opacity: 0, scale: 0.93, y: 8 }}
+              initial={{ opacity: 0, scale: 0.93, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={prefersReduced ? undefined : { opacity: 0, scale: 0.94, y: 4 }}
+              exit={{ opacity: 0, scale: 0.94, y: 4 }}
               transition={{ duration: 0.2, ease: UX_SPRING }}
               className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
             >
@@ -1210,18 +1199,18 @@ export function TeacherClassesClient(props: {
         {confirmDeleteClass && (
           <motion.div
             key="delete-class-modal-backdrop"
-            initial={prefersReduced ? false : { opacity: 0 }}
+            initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={prefersReduced ? undefined : { opacity: 0 }}
+            exit={{ opacity: 0 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
           >
             <motion.div
               role="dialog"
               aria-modal="true"
-              initial={prefersReduced ? false : { opacity: 0, scale: 0.93, y: 8 }}
+              initial={{ opacity: 0, scale: 0.93, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={prefersReduced ? undefined : { opacity: 0, scale: 0.94, y: 4 }}
+              exit={{ opacity: 0, scale: 0.94, y: 4 }}
               transition={{ duration: 0.2, ease: UX_SPRING }}
               className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
             >
@@ -1285,16 +1274,16 @@ export function TeacherClassesClient(props: {
         {managingClass && (
           <motion.div
             key="manage-students-modal-backdrop"
-            initial={prefersReduced ? false : { opacity: 0 }}
+            initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={prefersReduced ? undefined : { opacity: 0 }}
+            exit={{ opacity: 0 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
           >
             <motion.div
-              initial={prefersReduced ? false : { opacity: 0, scale: 0.93, y: 8 }}
+              initial={{ opacity: 0, scale: 0.93, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={prefersReduced ? undefined : { opacity: 0, scale: 0.94, y: 4 }}
+              exit={{ opacity: 0, scale: 0.94, y: 4 }}
               transition={{ duration: 0.2, ease: UX_SPRING }}
               className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-2xl bg-white p-6 shadow-xl"
             >

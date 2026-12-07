@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Gender, Role } from "@prisma/client";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   Award,
   Camera,
@@ -84,7 +84,6 @@ const SLOT_ORDER: AvatarSlot[] = ["hat", "hair", "face", "outfit", "shoes", "pet
 export function StudentProfileClient(props: ProfileProps) {
   const router = useRouter();
   const { showToast } = useToast();
-  const prefersReduced = useReducedMotion();
   const isStudent = props.user.role === "STUDENT";
 
   const [fullName, setFullName] = useState(props.user.fullName);
@@ -356,7 +355,7 @@ export function StudentProfileClient(props: ProfileProps) {
             <div className="flex flex-col items-center">
               <motion.div
                 key={`${effectiveShopGender}-${JSON.stringify(shop.equippedCharacter)}`}
-                initial={prefersReduced ? false : { scale: 0.9, opacity: 0.7 }}
+                initial={{ scale: 0.9, opacity: 0.7 }}
                 animate={{ scale: 1, opacity: 1 }}
                 transition={{ duration: 0.25, ease: UX_SPRING }}
               >
@@ -435,11 +434,7 @@ export function StudentProfileClient(props: ProfileProps) {
                   {activeSlot === slot && (
                     <motion.span
                       layoutId="avatar-shop-tab"
-                      transition={
-                        prefersReduced
-                          ? { duration: 0 }
-                          : { type: "spring", stiffness: 440, damping: 32 }
-                      }
+                      transition={{ type: "spring", stiffness: 440, damping: 32 }}
                       className="absolute inset-0 -z-10 rounded-xl bg-indigo-700 shadow-2xs"
                     />
                   )}

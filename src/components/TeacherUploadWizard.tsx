@@ -6,7 +6,6 @@ import {
   AnimatePresence,
   motion,
   useAnimationControls,
-  useReducedMotion,
 } from "framer-motion";
 import {
   AlertCircle,
@@ -183,7 +182,6 @@ export function TeacherUploadWizard({
   allStudents: AudienceStudentOption[];
   existingExamTitles?: string[];
 }) {
-  const prefersReduced = useReducedMotion();
   const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -763,12 +761,10 @@ export function TeacherUploadWizard({
     }
 
     if (!isStep1Done) {
-      if (!prefersReduced) {
-        void ctrls[targetStep].start({
-          x: [0, -8, 8, -5, 5, -2, 0],
-          transition: { duration: 0.3, ease: UX_EASE },
-        });
-      }
+      void ctrls[targetStep].start({
+        x: [0, -8, 8, -5, 5, -2, 0],
+        transition: { duration: 0.3, ease: UX_EASE },
+      });
       showToast(
         "Vui lòng hoàn thành Bước 1–2 (Upload & Đọc file) trước khi vào bước tiếp theo.",
         "warn",
@@ -784,12 +780,10 @@ export function TeacherUploadWizard({
     }
 
     if (!isStep3Done) {
-      if (!prefersReduced) {
-        void ctrls[targetStep].start({
-          x: [0, -8, 8, -5, 5, -2, 0],
-          transition: { duration: 0.3, ease: UX_EASE },
-        });
-      }
+      void ctrls[targetStep].start({
+        x: [0, -8, 8, -5, 5, -2, 0],
+        transition: { duration: 0.3, ease: UX_EASE },
+      });
       showToast(
         "Vui lòng hoàn thành Bước 3 (Xem trước & Sửa lỗi) trước khi vào bước tiếp theo.",
         "warn",
@@ -805,12 +799,10 @@ export function TeacherUploadWizard({
     }
 
     if (!isStep4Done) {
-      if (!prefersReduced) {
-        void ctrls[targetStep].start({
-          x: [0, -8, 8, -5, 5, -2, 0],
-          transition: { duration: 0.3, ease: UX_EASE },
-        });
-      }
+      void ctrls[targetStep].start({
+        x: [0, -8, 8, -5, 5, -2, 0],
+        transition: { duration: 0.3, ease: UX_EASE },
+      });
       showToast(
         "Vui lòng hoàn thành Bước 4–5 (Cài đặt bài & Giao lớp) trước khi sang Bước 6.",
         "warn",
@@ -826,12 +818,10 @@ export function TeacherUploadWizard({
     }
 
     if (!isStep6Done) {
-      if (!prefersReduced) {
-        void ctrls[targetStep].start({
-          x: [0, -8, 8, -5, 5, -2, 0],
-          transition: { duration: 0.3, ease: UX_EASE },
-        });
-      }
+      void ctrls[targetStep].start({
+        x: [0, -8, 8, -5, 5, -2, 0],
+        transition: { duration: 0.3, ease: UX_EASE },
+      });
       showToast(
         "Vui lòng hoàn thành Bước 6 (Chỉnh điểm từng phần & Xuất bản).",
         "warn",
@@ -954,13 +944,9 @@ export function TeacherUploadWizard({
           <motion.div
             key="upload-step-1"
             custom={slideDir}
-            initial={prefersReduced ? false : { opacity: 0, x: slideDir * 12 }}
+            initial={{ opacity: 0, x: slideDir * 12 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={
-              prefersReduced
-                ? undefined
-                : { opacity: 0, x: slideDir * -12 }
-            }
+            exit={{ opacity: 0, x: slideDir * -12 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
             className="space-y-6"
           >
@@ -1048,9 +1034,7 @@ export function TeacherUploadWizard({
                   ) : (
                     <motion.div
                       key={getFileSignature(selectedFile)}
-                      initial={
-                        prefersReduced ? false : { opacity: 0, y: 10, scale: 0.97 }
-                      }
+                      initial={{ opacity: 0, y: 10, scale: 0.97 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       transition={{ duration: 0.24, ease: UX_SPRING }}
                       className="flex flex-col gap-4 rounded-xl border border-blue-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between"
@@ -1116,9 +1100,9 @@ export function TeacherUploadWizard({
                   {uploadFieldError && (
                     <motion.div
                       role="alert"
-                      initial={prefersReduced ? false : { opacity: 0, y: -4 }}
+                      initial={{ opacity: 0, y: -4 }}
                       animate={{ opacity: 1, y: 0 }}
-                      exit={prefersReduced ? undefined : { opacity: 0, y: -4 }}
+                      exit={{ opacity: 0, y: -4 }}
                       transition={{ duration: 0.18, ease: "easeOut" }}
                       className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
                     >
@@ -1158,11 +1142,11 @@ export function TeacherUploadWizard({
 
             {/* Mục File mẫu ngay dưới thẻ upload */}
             <motion.section
-              initial={prefersReduced ? false : { opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{
                 duration: 0.22,
-                delay: prefersReduced ? 0 : 0.08,
+                delay: 0.08,
                 ease: "easeOut",
               }}
               className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
@@ -1250,13 +1234,9 @@ export function TeacherUploadWizard({
           <motion.section
             key="upload-step-3"
             custom={slideDir}
-            initial={prefersReduced ? false : { opacity: 0, x: slideDir * 12 }}
+            initial={{ opacity: 0, x: slideDir * 12 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={
-              prefersReduced
-                ? undefined
-                : { opacity: 0, x: slideDir * -12 }
-            }
+            exit={{ opacity: 0, x: slideDir * -12 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
             className="space-y-4"
           >
@@ -1406,13 +1386,9 @@ export function TeacherUploadWizard({
           <motion.section
             key="upload-step-4"
             custom={slideDir}
-            initial={prefersReduced ? false : { opacity: 0, x: slideDir * 12 }}
+            initial={{ opacity: 0, x: slideDir * 12 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={
-              prefersReduced
-                ? undefined
-                : { opacity: 0, x: slideDir * -12 }
-            }
+            exit={{ opacity: 0, x: slideDir * -12 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
             className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 space-y-5"
           >
@@ -1701,13 +1677,9 @@ export function TeacherUploadWizard({
           <motion.section
             key="upload-step-6"
             custom={slideDir}
-            initial={prefersReduced ? false : { opacity: 0, x: slideDir * 12 }}
+            initial={{ opacity: 0, x: slideDir * 12 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={
-              prefersReduced
-                ? undefined
-                : { opacity: 0, x: slideDir * -12 }
-            }
+            exit={{ opacity: 0, x: slideDir * -12 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
             className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 space-y-5"
           >
@@ -1797,13 +1769,9 @@ export function TeacherUploadWizard({
           <motion.section
             key="upload-step-5"
             custom={slideDir}
-            initial={prefersReduced ? false : { opacity: 0, x: slideDir * 12 }}
+            initial={{ opacity: 0, x: slideDir * 12 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={
-              prefersReduced
-                ? undefined
-                : { opacity: 0, x: slideDir * -12 }
-            }
+            exit={{ opacity: 0, x: slideDir * -12 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
             className="rounded-2xl border border-emerald-200 bg-white p-8 text-center shadow-sm"
           >

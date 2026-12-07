@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
   ArrowLeft,
@@ -29,7 +29,6 @@ interface ClassOption {
 }
 
 export function RegisterForm({ classes }: { classes: ClassOption[] }) {
-  const prefersReduced = useReducedMotion();
   const { isFlippingOut, exitRotateY, flipNavigate } = useCardFlipNav();
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
@@ -369,9 +368,9 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                     <AnimatePresence mode="wait" initial={false}>
                       <motion.span
                         key={showPassword ? "reg-eye-off" : "reg-eye"}
-                        initial={prefersReduced ? false : { scale: 0.65, opacity: 0 }}
+                        initial={{ scale: 0.65, opacity: 0 }}
                         animate={{ scale: 1, opacity: 1 }}
-                        exit={prefersReduced ? undefined : { scale: 0.65, opacity: 0 }}
+                        exit={{ scale: 0.65, opacity: 0 }}
                         transition={{ duration: 0.14, ease: UX_SPRING }}
                         className="block"
                       >
