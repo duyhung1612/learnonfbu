@@ -11,9 +11,13 @@ import {
 import {
   AlertCircle,
   ArrowRightLeft,
+  Check,
   CheckCircle2,
+  ChevronRight,
+  Clock,
   GraduationCap,
   Loader2,
+  Lock,
   Pencil,
   Plus,
   Search,
@@ -65,9 +69,18 @@ type ClassFieldKey = "code" | "name" | "maxCapacity";
 type ClassFormErrors = Partial<Record<ClassFieldKey, string>>;
 
 const STUDENT_STATUS_BADGE: Record<UserStatus, { label: string; cls: string }> = {
-  ACTIVE: { label: "Hoạt động", cls: "bg-emerald-100 text-emerald-800" },
-  PENDING: { label: "Chờ duyệt", cls: "bg-amber-100 text-amber-800" },
-  LOCKED: { label: "Đã khóa", cls: "bg-red-100 text-red-800" },
+  ACTIVE: {
+    label: "Đã duyệt",
+    cls: "border-emerald-300 bg-emerald-50 text-emerald-800",
+  },
+  PENDING: {
+    label: "Chờ duyệt",
+    cls: "border-amber-300 bg-amber-50 text-amber-800",
+  },
+  LOCKED: {
+    label: "Đã khóa",
+    cls: "border-red-300 bg-red-50 text-red-800",
+  },
 };
 
 function normalizeCodeForCompare(raw: string): string {
@@ -163,6 +176,9 @@ export function TeacherClassesClient(props: {
   const { showToast } = useToast();
 
   const [classes, setClasses] = useState<CourseClassItem[]>(props.initialClasses);
+  const [allStudentsList, setAllStudentsList] = useState<AvailableStudentOption[]>(
+    props.allStudents
+  );
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
@@ -171,6 +187,7 @@ export function TeacherClassesClient(props: {
   const [recentlyCreatedId, setRecentlyCreatedId] = useState<string | null>(null);
   const [hasMountedRows, setHasMountedRows] = useState(false);
   const highlightTimerRef = useRef<number | null>(null);
+  const statusPulseTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const id = window.requestAnimationFrame(() => setHasMountedRows(true));
@@ -178,6 +195,9 @@ export function TeacherClassesClient(props: {
       window.cancelAnimationFrame(id);
       if (highlightTimerRef.current) {
         window.clearTimeout(highlightTimerRef.current);
+      }
+      if (statusPulseTimerRef.current) {
+        window.clearTimeout(statusPulseTimerRef.current);
       }
     };
   }, []);
@@ -226,6 +246,10 @@ export function TeacherClassesClient(props: {
   const [confirmRemoveStudent, setConfirmRemoveStudent] =
     useState<ClassStudentSummary | null>(null);
   const [busyStudentAction, setBusyStudentAction] = useState<string | null>(null);
+  const [busyStatusMap, setBusyStatusMap] = useState<Record<string, boolean>>({});
+  const [lastToggledStatusId, setLastToggledStatusId] = useState<string | null>(
+    null
+  );
   const [modalErr, setModalErr] = useState("");
 
   const managingClass =
@@ -652,6 +676,71 @@ export function TeacherClassesClient(props: {
     }
   }
 
+  async function handleToggleStudentApproval(student: ClassStudentSummary) {
+    if (!managingClass || !canManage(managingClass)) return;
+    if (busyStatusMap[student.id]) return;
+
+    const nextStatus: "ACTIVE" | "PENDING" =
+      student.status === "ACTIVE" ? "PENDING" : "ACTIVE";
+
+    setModalErr("");
+    setBusyStatusMap((prev) => ({ ...prev, [student.id]: true }));
+    try {
+      const res = await fetch(`/api/teacher/students/${student.id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const errText =
+          data.error || "Không thể cập nhật trạng thái duyệt học sinh.";
+        setModalErr(errText);
+        showToast(errText, "err");
+        return;
+      }
+
+      const updatedStatus = data.student.status as UserStatus;
+      setClasses((prev) =>
+        prev.map((cls) => ({
+          ...cls,
+          students: cls.students.map((item) =>
+            item.id === student.id ? { ...item, status: updatedStatus } : item
+          ),
+        }))
+      );
+      setAllStudentsList((prev) =>
+        prev.map((item) =>
+          item.id === student.id ? { ...item, status: updatedStatus } : item
+        )
+      );
+
+      setLastToggledStatusId(student.id);
+      if (statusPulseTimerRef.current) {
+        window.clearTimeout(statusPulseTimerRef.current);
+      }
+      statusPulseTimerRef.current = window.setTimeout(() => {
+        setLastToggledStatusId((prev) => (prev === student.id ? null : prev));
+      }, 550);
+
+      const okMsg =
+        data.message ||
+        (updatedStatus === "ACTIVE"
+          ? `Đã duyệt học sinh ${student.fullName}.`
+          : `Đã chuyển ${student.fullName} về trạng thái chờ duyệt.`);
+      setBanner({ type: "ok", text: okMsg });
+      showToast(okMsg, "ok");
+    } catch {
+      setModalErr("Lỗi kết nối máy chủ.");
+    } finally {
+      setBusyStatusMap((prev) => {
+        const next = { ...prev };
+        delete next[student.id];
+        return next;
+      });
+    }
+  }
+
   const enrolledIdsInModal = new Set(
     managingClass?.students.map((st) => st.id) || []
   );
@@ -664,7 +753,7 @@ export function TeacherClassesClient(props: {
     }
   }
   const modalSearchNorm = studentSearch.trim().toLowerCase();
-  const candidateStudents = props.allStudents
+  const candidateStudents = allStudentsList
     .filter((st) => {
       if (enrolledIdsInModal.has(st.id)) return false;
       if (st.status === "LOCKED") return false;
@@ -865,11 +954,16 @@ export function TeacherClassesClient(props: {
         className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
       >
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-slate-900">
-            <GraduationCap className="h-5 w-5 text-blue-700" />
-            <h2 className="text-base font-bold">
-              Danh sách lớp học phần (Tổng số lớp: {classes.length})
-            </h2>
+          <div>
+            <div className="flex items-center gap-2 text-slate-900">
+              <GraduationCap className="h-5 w-5 text-blue-700" />
+              <h2 className="text-base font-bold">
+                Danh sách lớp học phần (Tổng số lớp: {classes.length})
+              </h2>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Nhấn trực tiếp vào một lớp bất kỳ để mở bảng quản lý học sinh.
+            </p>
           </div>
           <Link
             href="/teacher/students"
@@ -908,6 +1002,9 @@ export function TeacherClassesClient(props: {
                   {classes.map((cls, idx) => {
                     const isFull = cls.students.length >= cls.maxCapacity;
                     const editable = canManage(cls);
+                    const pendingCount = cls.students.filter(
+                      (s) => s.status === "PENDING"
+                    ).length;
                     const isJustCreated = cls.id === recentlyCreatedId;
                     const rowDelay = hasMountedRows
                       ? 0
@@ -932,18 +1029,51 @@ export function TeacherClassesClient(props: {
                           delay: rowDelay,
                           ease: "easeOut",
                         }}
-                        className={`transition-colors duration-300 ${
-                          isJustCreated ? "bg-blue-50" : "hover:bg-slate-50/70"
+                        onClick={
+                          editable ? () => openStudentManager(cls) : undefined
+                        }
+                        onKeyDown={
+                          editable
+                            ? (e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  openStudentManager(cls);
+                                }
+                              }
+                            : undefined
+                        }
+                        tabIndex={editable ? 0 : undefined}
+                        aria-label={
+                          editable
+                            ? `Mở quản lý học sinh lớp ${cls.code} — ${cls.name}`
+                            : undefined
+                        }
+                        data-testid={`class-row-${cls.code}`}
+                        className={`transition-colors duration-200 ${
+                          editable
+                            ? "group cursor-pointer focus-visible:outline-none focus-visible:bg-blue-50/40"
+                            : ""
+                        } ${
+                          isJustCreated
+                            ? "bg-blue-50"
+                            : editable
+                            ? "hover:bg-blue-50/40"
+                            : "hover:bg-slate-50/70"
                         }`}
                       >
                         <td className="py-3 pr-4 text-xs font-semibold text-slate-500 whitespace-nowrap">
                           {idx + 1}
                         </td>
                         <td className="py-3 pr-4 font-mono text-xs font-bold text-blue-700 whitespace-nowrap">
-                          {cls.code}
+                          <span className="inline-flex items-center gap-1">
+                            <span>{cls.code}</span>
+                            {editable && (
+                              <ChevronRight className="h-3.5 w-3.5 text-blue-500 opacity-0 -translate-x-1 transition-all duration-150 group-hover:opacity-100 group-hover:translate-x-0" />
+                            )}
+                          </span>
                         </td>
                         <td className="py-3 pr-4 min-w-[200px]">
-                          <div className="font-medium text-slate-900">
+                          <div className="font-medium text-slate-900 transition-colors group-hover:text-blue-700">
                             {cls.name}
                           </div>
                           <div className="text-[11px] text-slate-500">
@@ -964,6 +1094,11 @@ export function TeacherClassesClient(props: {
                           {isFull && (
                             <span className="ml-1.5 inline-block whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">
                               Đủ sĩ số
+                            </span>
+                          )}
+                          {pendingCount > 0 && (
+                            <span className="ml-1.5 inline-block whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                              {pendingCount} chờ duyệt
                             </span>
                           )}
                         </td>
@@ -990,7 +1125,10 @@ export function TeacherClassesClient(props: {
                             <div className="inline-flex flex-nowrap items-center justify-center gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => openStudentManager(cls)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openStudentManager(cls);
+                                }}
                                 className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 transition-all duration-150 hover:bg-blue-100 hover:brightness-105 active:scale-[0.97]"
                               >
                                 <Users className="h-3.5 w-3.5" />
@@ -998,7 +1136,10 @@ export function TeacherClassesClient(props: {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => openEditModal(cls)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openEditModal(cls);
+                                }}
                                 className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-all duration-150 hover:bg-slate-100 hover:brightness-105 active:scale-[0.97]"
                               >
                                 <Pencil className="h-3.5 w-3.5" />
@@ -1006,7 +1147,10 @@ export function TeacherClassesClient(props: {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleRequestDelete(cls)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleRequestDelete(cls);
+                                }}
                                 className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition-all duration-150 hover:bg-red-50 hover:brightness-105 active:scale-[0.97]"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
@@ -1307,7 +1451,26 @@ export function TeacherClassesClient(props: {
                     · Trạng thái:{" "}
                     <strong>
                       {managingClass.isOpen ? "Đang mở" : "Đã đóng"}
+                    </strong>{" "}
+                    · Đã duyệt:{" "}
+                    <strong className="text-emerald-700">
+                      {
+                        managingClass.students.filter(
+                          (s) => s.status === "ACTIVE"
+                        ).length
+                      }
+                    </strong>{" "}
+                    · Chờ duyệt:{" "}
+                    <strong className="text-amber-700">
+                      {
+                        managingClass.students.filter(
+                          (s) => s.status === "PENDING"
+                        ).length
+                      }
                     </strong>
+                    <span className="ml-2 text-[11px] text-slate-500">
+                      (Nhấn vào trạng thái để duyệt / hoàn tác nhanh)
+                    </span>
                   </p>
                 </div>
                 <button
@@ -1435,6 +1598,10 @@ export function TeacherClassesClient(props: {
                     ) : (
                       filteredModalEnrolledStudents.map((st) => {
                         const stBadge = STUDENT_STATUS_BADGE[st.status];
+                        const isApproved = st.status === "ACTIVE";
+                        const isPending = st.status === "PENDING";
+                        const isLocked = st.status === "LOCKED";
+                        const busyStatus = Boolean(busyStatusMap[st.id]);
                         const busyTransfer =
                           busyStudentAction === `transfer:${st.id}`;
                         const busyRemove =
@@ -1481,11 +1648,92 @@ export function TeacherClassesClient(props: {
                               {st.fullName}
                             </td>
                             <td className="px-3 py-2.5 text-xs font-semibold whitespace-nowrap">
-                              <span
-                                className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] ${stBadge.cls}`}
+                              <motion.button
+                                type="button"
+                                data-testid={`student-status-toggle-${st.username}`}
+                                disabled={busyStatus || !canManage(managingClass)}
+                                onClick={() =>
+                                  void handleToggleStudentApproval(st)
+                                }
+                                whileHover={
+                                  busyStatus ? undefined : { scale: 1.04 }
+                                }
+                                whileTap={
+                                  busyStatus ? undefined : { scale: 0.92 }
+                                }
+                                animate={
+                                  lastToggledStatusId === st.id
+                                    ? { scale: [1, 1.09, 1] }
+                                    : { scale: 1 }
+                                }
+                                transition={{ duration: 0.24, ease: "easeOut" }}
+                                title={
+                                  isPending
+                                    ? "Nhấn 1 lần để duyệt thành Đã duyệt"
+                                    : isApproved
+                                    ? "Nhấn 1 lần để chuyển về Chờ duyệt"
+                                    : "Tài khoản đang khóa — nhấn để mở khóa thành Đã duyệt"
+                                }
+                                aria-label={`${st.fullName} — ${stBadge.label}. Nhấn để đổi trạng thái`}
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[11px] font-semibold transition-colors duration-200 cursor-pointer disabled:cursor-wait disabled:opacity-70 ${
+                                  stBadge.cls
+                                } ${
+                                  isPending
+                                    ? "hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-800"
+                                    : isApproved
+                                    ? "hover:border-amber-400 hover:bg-amber-50 hover:text-amber-800"
+                                    : "hover:border-emerald-400"
+                                }`}
                               >
-                                {stBadge.label}
-                              </span>
+                                {!isLocked && (
+                                  <span
+                                    aria-hidden="true"
+                                    className={`flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 ${
+                                      isApproved
+                                        ? "justify-end bg-emerald-500"
+                                        : "justify-start bg-amber-400"
+                                    }`}
+                                  >
+                                    <motion.span
+                                      layout
+                                      transition={{
+                                        type: "spring",
+                                        stiffness: 520,
+                                        damping: 30,
+                                      }}
+                                      className="h-3 w-3 rounded-full bg-white shadow-xs"
+                                    />
+                                  </span>
+                                )}
+                                <AnimatePresence mode="wait" initial={false}>
+                                  <motion.span
+                                    key={busyStatus ? "loading" : st.status}
+                                    initial={{ opacity: 0, y: 4, scale: 0.9 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -4, scale: 0.9 }}
+                                    transition={{
+                                      duration: 0.16,
+                                      ease: UX_EASE,
+                                    }}
+                                    className="inline-flex items-center gap-1"
+                                  >
+                                    {busyStatus ? (
+                                      <Loader2 className="h-3 w-3 animate-spin" />
+                                    ) : isApproved ? (
+                                      <Check className="h-3 w-3 stroke-[2.5]" />
+                                    ) : isPending ? (
+                                      <Clock className="h-3 w-3" />
+                                    ) : (
+                                      <Lock className="h-3 w-3" />
+                                    )}
+                                    <span>
+                                      {busyStatus
+                                        ? "Đang lưu..."
+                                        : stBadge.label}
+                                    </span>
+                                  </motion.span>
+                                </AnimatePresence>
+                              </motion.button>
                             </td>
                             <td className="px-3 py-2.5 whitespace-nowrap">
                               <div className="flex items-center gap-1.5">

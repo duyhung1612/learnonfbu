@@ -7,7 +7,7 @@ import { guardApi } from "@/lib/auth/api-guard";
 import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 
 const updateStudentStatusSchema = z.object({
-  status: z.enum([UserStatus.ACTIVE, UserStatus.LOCKED]),
+  status: z.enum([UserStatus.ACTIVE, UserStatus.PENDING, UserStatus.LOCKED]),
 });
 
 const rejectPendingSchema = z.object({
@@ -26,7 +26,10 @@ export async function PATCH(
   const parsed = updateStudentStatusSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Trạng thái tài khoản chỉ hỗ trợ Hoạt động (mở khóa) hoặc Đã khóa." },
+      {
+        error:
+          "Trạng thái tài khoản chỉ hỗ trợ Đã duyệt (Hoạt động), Chờ duyệt hoặc Đã khóa.",
+      },
       { status: 400 }
     );
   }
@@ -77,12 +80,13 @@ export async function PATCH(
 
   const nextStatus = parsed.data.status;
   const isPendingApprove = target.status === "PENDING" && nextStatus === "ACTIVE";
+  const isSetPending = target.status !== "PENDING" && nextStatus === "PENDING";
   const updated = await prisma.user.update({
     where: { id },
     data: {
       status: nextStatus,
-      // Vô hiệu hóa ngay phiên đăng nhập hiện tại nếu tài khoản bị khóa
-      ...(nextStatus === "LOCKED" ? { tokenVersion: { increment: 1 } } : {}),
+      // Vô hiệu hóa ngay phiên đăng nhập hiện tại nếu tài khoản bị khóa hoặc chuyển về chờ duyệt
+      ...(nextStatus !== "ACTIVE" ? { tokenVersion: { increment: 1 } } : {}),
     },
     select: {
       id: true,
@@ -101,10 +105,14 @@ export async function PATCH(
     username: guard.user.username,
     action: isPendingApprove
       ? "TEACHER_APPROVE_STUDENT"
+      : isSetPending
+      ? "TEACHER_SET_STUDENT_PENDING"
       : "TEACHER_UPDATE_STUDENT_STATUS",
     detail: `${
       isPendingApprove
         ? "Duyệt tài khoản chờ"
+        : isSetPending
+        ? "Chuyển về chờ duyệt"
         : nextStatus === "LOCKED"
         ? "Khóa"
         : "Mở khóa"
@@ -116,6 +124,8 @@ export async function PATCH(
     student: updated,
     message: isPendingApprove
       ? `Đã duyệt tài khoản ${updated.username} (${updated.fullName}).`
+      : isSetPending
+      ? `Đã chuyển tài khoản ${updated.username} (${updated.fullName}) về chờ duyệt.`
       : nextStatus === "LOCKED"
       ? `Đã khóa tài khoản ${updated.username} (${updated.fullName}).`
       : `Đã mở khóa tài khoản ${updated.username} (${updated.fullName}).`,
