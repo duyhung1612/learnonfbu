@@ -150,19 +150,22 @@ export async function POST(request: Request) {
       ipAddress,
     });
 
-    return NextResponse.json({
-      user: {
-        id: user.id,
-        fullName: user.fullName,
-        username: user.username,
-        role: user.role,
-        isDefaultPassword: user.isDefaultPassword,
-        mustChangePassword: user.mustChangePassword,
+    return NextResponse.json(
+      {
+        user: {
+          id: user.id,
+          fullName: user.fullName,
+          username: user.username,
+          role: user.role,
+          isDefaultPassword: user.isDefaultPassword,
+          mustChangePassword: user.mustChangePassword,
+        },
+        redirectTo: user.mustChangePassword
+          ? "/account/password?force=1"
+          : getHomePathForRole(user.role),
       },
-      redirectTo: user.mustChangePassword
-        ? "/account/password?force=1"
-        : getHomePathForRole(user.role),
-    });
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     console.error("Login error:", err);
     return NextResponse.json(

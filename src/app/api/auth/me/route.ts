@@ -6,8 +6,11 @@ export async function GET() {
   if (!user) {
     return NextResponse.json(
       { error: "Chưa đăng nhập." },
-      { status: 401 }
+      { status: 401, headers: { "Cache-Control": "no-store" } }
     );
   }
-  return NextResponse.json({ user });
+  return NextResponse.json(
+    { user },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }

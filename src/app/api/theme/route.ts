@@ -54,9 +54,12 @@ export async function PATCH(request: Request) {
     );
     res.cookies.set(COLOR_THEME_COOKIE, "LIGHT", {
       path: "/",
+      httpOnly: true,
       sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
       maxAge: 60 * 60 * 24 * 365,
     });
+    res.headers.set("Cache-Control", "no-store");
     return res;
   }
 
@@ -81,10 +84,15 @@ export async function PATCH(request: Request) {
       .catch(() => {});
   }
 
-  const response = NextResponse.json({ colorTheme: nextTheme });
+  const response = NextResponse.json(
+    { colorTheme: nextTheme },
+    { headers: { "Cache-Control": "no-store" } }
+  );
   response.cookies.set(COLOR_THEME_COOKIE, nextTheme, {
     path: "/",
+    httpOnly: true,
     sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
     maxAge: 60 * 60 * 24 * 365,
   });
   return response;

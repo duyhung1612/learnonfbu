@@ -48,15 +48,14 @@ function applyThemeToDocument(mode: ColorThemeMode) {
   }
 }
 
-function writeClientThemeCookie(mode: ColorThemeMode) {
-  if (typeof document === "undefined") return;
-  try {
-    document.cookie = `${COLOR_THEME_COOKIE}=${mode}; path=/; max-age=${
-      60 * 60 * 24 * 365
-    }; SameSite=Lax`;
-  } catch {
-    // ignore cookie errors
-  }
+function syncServerThemeCookie(mode: ColorThemeMode) {
+  if (typeof window === "undefined") return;
+  void fetch("/api/theme", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ colorTheme: mode }),
+    keepalive: true,
+  }).catch(() => {});
 }
 
 export function ColorThemeProvider({
@@ -85,7 +84,6 @@ export function ColorThemeProvider({
       } catch {
         // ignore storage errors
       }
-      writeClientThemeCookie(nextMode);
 
       try {
         const res = await fetch("/api/theme", {
@@ -174,6 +172,16 @@ export function ColorThemeProvider({
     if (syncedInitialRef.current) return;
     syncedInitialRef.current = true;
 
+    if (
+      typeof document !== "undefined" &&
+      document.cookie
+        .split(";")
+        .some((c) => c.trim().startsWith(`${COLOR_THEME_COOKIE}=`))
+    ) {
+      document.cookie = `${COLOR_THEME_COOKIE}=; path=/; max-age=0; SameSite=Lax`;
+      syncServerThemeCookie(colorThemeEnabled ? initialTheme : "LIGHT");
+    }
+
     if (!colorThemeEnabled) {
       applyThemeToDocument("LIGHT");
       return;
@@ -196,27 +204,21 @@ export function ColorThemeProvider({
       );
       if (savedLocal) {
         applyThemeToDocument(savedLocal);
-        writeClientThemeCookie(savedLocal);
+        syncServerThemeCookie(savedLocal);
         syncTimer = window.setTimeout(() => setThemeState(savedLocal), 0);
-        void fetch("/api/theme", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ colorTheme: savedLocal }),
-          keepalive: true,
-        }).catch(() => {});
         return () => {
           if (syncTimer !== null) window.clearTimeout(syncTimer);
         };
       }
       if (hasExplicitPreference) {
         applyThemeToDocument(initialTheme);
-        writeClientThemeCookie(initialTheme);
+        syncServerThemeCookie(initialTheme);
         window.localStorage.setItem(COLOR_THEME_STORAGE_KEY, initialTheme);
         return;
       }
       if (window.matchMedia?.("(prefers-color-scheme: dark)").matches) {
         applyThemeToDocument("DARK");
-        writeClientThemeCookie("DARK");
+        syncServerThemeCookie("DARK");
         syncTimer = window.setTimeout(() => setThemeState("DARK"), 0);
         return () => {
           if (syncTimer !== null) window.clearTimeout(syncTimer);

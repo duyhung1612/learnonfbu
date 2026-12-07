@@ -27,6 +27,7 @@ export async function setSessionCookie(payload: SessionPayload): Promise<void> {
     secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: SESSION_MAX_AGE_SECONDS,
+    priority: "high",
   });
 }
 
@@ -75,7 +76,9 @@ export const getCurrentUser = cache(async () => {
   if (user.status !== "ACTIVE") return null;
   if (user.tokenVersion !== payload.tokenVersion) return null;
 
-  return user;
+  const { tokenVersion: _tv, ...safeUser } = user;
+  void _tv;
+  return safeUser;
 });
 
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
