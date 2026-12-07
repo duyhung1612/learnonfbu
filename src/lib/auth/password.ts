@@ -67,23 +67,6 @@ export function generateRandomTempPassword(length = 10): string {
 }
 
 /**
- * Chuẩn hóa họ tên tiếng Việt thành mật khẩu mặc định:
- * viết liền, không dấu, không khoảng trắng, chuyển đ/Đ -> d/D.
- * Ví dụ: "Nguyễn Văn A" -> "NguyenVanA"
- */
-export function generateDefaultPassword(fullName: string): string {
-  const normalized = fullName
-    .trim()
-    .replace(/đ/g, "d")
-    .replace(/Đ/g, "D")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-zA-Z0-9]/g, "");
-
-  return normalized || "FbuUser123";
-}
-
-/**
  * Chuẩn hóa tên đăng nhập (MSSV / mã GV): xóa khoảng trắng đầu cuối và khoảng trắng thừa.
  */
 export function normalizeUsername(username: string): string {

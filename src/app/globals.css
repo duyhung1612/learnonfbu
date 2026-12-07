@@ -543,16 +543,6 @@ body {
   animation: fbu-timer-urgent 1s ease-in-out infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .fbu-shimmer::after,
-  .fbu-timer-urgent,
-  .ux-marching-border,
-  .ux-sheen-btn::before {
-    animation: none !important;
-    transition: none !important;
-  }
-}
-
 @media print {
   header,
   nav,

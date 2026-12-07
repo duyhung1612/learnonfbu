@@ -7,11 +7,13 @@ import { sweepExpiredDraftFiles } from "@/lib/storage/cleanup";
 import { recordAccessLogAsync } from "@/lib/access-log";
 
 async function isAuthorizedCron(request: Request): Promise<boolean> {
-  const cronSecret = process.env.CRON_SECRET?.trim();
+  const cronSecret = process.env.CRON_SECRET?.trim().replace(/^["']|["']$/g, "");
   const authHeader = (request.headers.get("authorization") || "").trim();
   if (cronSecret) {
-    const expected = `bearer ${cronSecret}`;
-    if (authHeader.toLowerCase() === expected.toLowerCase() && authHeader.slice(7) === cronSecret) {
+    if (
+      authHeader.slice(0, 7).toLowerCase() === "bearer " &&
+      authHeader.slice(7).trim() === cronSecret
+    ) {
       return true;
     }
   }

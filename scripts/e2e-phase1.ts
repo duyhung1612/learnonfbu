@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import ExcelJS from "exceljs";
@@ -54,10 +55,11 @@ async function run() {
   console.log("✓ Chặn truy cập khi chưa đăng nhập");
 
   // 3. Sai tài khoản & sai mật khẩu
+  const randomWrong = `Wrong${crypto.randomBytes(6).toString("hex")}`;
   const badClient = new SessionClient();
-  const nonExist = await badClient.login("NO_SUCH_MSSV", "123456");
+  const nonExist = await badClient.login("NO_SUCH_MSSV", randomWrong);
   assert.equal(nonExist.status, 401);
-  const wrongPw = await badClient.login("SV2026001", "WrongPassword");
+  const wrongPw = await badClient.login("SV2026001", randomWrong);
   assert.equal(wrongPw.status, 401);
   console.log("✓ Chặn tài khoản không tồn tại & sai mật khẩu");
 
@@ -94,6 +96,10 @@ async function run() {
   assert.ok(defaultClass);
 
   const selfRegMssv = `SVREG${Date.now().toString().slice(-5)}`;
+  const regPw = `Reg${crypto.randomBytes(6).toString("hex")}9`;
+  const altRegPw = `Alt${crypto.randomBytes(6).toString("hex")}9`;
+  const spamRegPw = `Spam${crypto.randomBytes(6).toString("hex")}9`;
+  const changedStudentPw = `Chg${crypto.randomBytes(6).toString("hex")}9`;
   const regClient = new SessionClient();
   const regRes = await regClient.fetch("/api/auth/register", {
     method: "POST",
@@ -102,8 +108,8 @@ async function run() {
       fullName: "Đặng Minh Quân",
       username: selfRegMssv,
       classId: defaultClass.id,
-      password: "MySecretPassword@123",
-      confirmPassword: "MySecretPassword@123",
+      password: regPw,
+      confirmPassword: regPw,
     }),
   });
   assert.equal(regRes.status, 201);
@@ -118,14 +124,14 @@ async function run() {
       fullName: "Người Khác Trùng MSSV",
       username: selfRegMssv,
       classId: defaultClass.id,
-      password: "AnotherPassword@123",
-      confirmPassword: "AnotherPassword@123",
+      password: altRegPw,
+      confirmPassword: altRegPw,
     }),
   });
   assert.equal(dupRegRes.status, 409);
 
   // Chưa duyệt -> KHÔNG đăng nhập được và KHÔNG vào được bài
-  const pendingLogin = await regClient.login(selfRegMssv, "MySecretPassword@123");
+  const pendingLogin = await regClient.login(selfRegMssv, regPw);
   assert.equal(pendingLogin.status, 403);
   const pendingExamsAccess = await regClient.fetch("/api/student/exams");
   assert.equal(pendingExamsAccess.status, 401);
@@ -138,7 +144,7 @@ async function run() {
   });
   assert.equal(approveRes.status, 200);
 
-  const approvedLogin = await regClient.login(selfRegMssv, "MySecretPassword@123");
+  const approvedLogin = await regClient.login(selfRegMssv, regPw);
   assert.equal(approvedLogin.status, 200);
   const approvedExamsRes = await regClient.fetch("/api/student/exams");
   assert.equal(approvedExamsRes.status, 200);
@@ -153,8 +159,8 @@ async function run() {
     body: JSON.stringify({
       fullName: "Spam Test",
       username: spamMssv,
-      password: "Password123",
-      confirmPassword: "Password123",
+      password: spamRegPw,
+      confirmPassword: spamRegPw,
     }),
   });
   assert.equal(spamReg.status, 201);
@@ -182,7 +188,7 @@ async function run() {
   const createdJson = await createRes.json();
   const tempPassword: string = createdJson.initialPassword;
   assert.ok(typeof tempPassword === "string" && tempPassword.length >= 8);
-  assert.notEqual(tempPassword, "HoangThiThuThuy");
+  assert.ok(tempPassword.startsWith("Fbu@"), "Mật khẩu tạm phải sinh ngẫu nhiên chuẩn Fbu@...");
 
   // Học sinh mới đăng nhập bằng mật khẩu tạm ngẫu nhiên rồi tự đổi mật khẩu
   const newStudent = new SessionClient();
@@ -194,15 +200,15 @@ async function run() {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       currentPassword: tempPassword,
-      newPassword: "NewStudentPass@2026",
-      confirmPassword: "NewStudentPass@2026",
+      newPassword: changedStudentPw,
+      confirmPassword: changedStudentPw,
     }),
   });
   assert.equal(chgPw.status, 200);
 
   const reloginOld = await new SessionClient().login(uniqueMssv, tempPassword);
   assert.equal(reloginOld.status, 401);
-  const reloginNew = await new SessionClient().login(uniqueMssv, "NewStudentPass@2026");
+  const reloginNew = await new SessionClient().login(uniqueMssv, changedStudentPw);
   assert.equal(reloginNew.status, 200);
 
   // Admin khóa tài khoản -> phiên cũ bị chặn tức thì

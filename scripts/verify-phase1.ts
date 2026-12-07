@@ -5,14 +5,22 @@ import { Document, Packer, Paragraph } from "docx";
 import ExcelJS from "exceljs";
 import { PDFDocument } from "pdf-lib";
 import PptxGenJS from "pptxgenjs";
-import { generateDefaultPassword } from "../src/lib/auth/password";
+import {
+  generateRandomTempPassword,
+  isStrongPassword,
+  normalizeUsername,
+  normalizeVietnameseFullName,
+} from "../src/lib/auth/password";
 import { parseUploadedExamFile } from "../src/lib/parsers";
 
 async function testPasswordNormalization() {
-  assert.equal(generateDefaultPassword("Nguyễn Văn A"), "NguyenVanA");
-  assert.equal(generateDefaultPassword("Lê Hoàng Minh Đạt"), "LeHoangMinhDat");
-  assert.equal(generateDefaultPassword("  Trần   Thị Bình "), "TranThiBinh");
-  console.log("✓ Kiểm tra chuẩn hóa mật khẩu mặc định thành công");
+  assert.equal(normalizeVietnameseFullName("  nguyễn   văn a "), "Nguyễn Văn A");
+  assert.equal(normalizeVietnameseFullName("test QA"), "Test QA");
+  assert.equal(normalizeUsername("  sv 2026 001 "), "SV2026001");
+  const tempPw = generateRandomTempPassword();
+  assert.equal(isStrongPassword(tempPw), true);
+  assert.equal(isStrongPassword("weak"), false);
+  console.log("✓ Kiểm tra chuẩn hóa họ tên, username và sinh mật khẩu mạnh thành công");
 }
 
 async function testDocxTemplateAndErrorReporting() {

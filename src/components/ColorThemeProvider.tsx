@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { Eye, Moon, Sun } from "lucide-react";
 import {
   COLOR_THEME_COOKIE,
@@ -72,7 +72,6 @@ export function ColorThemeProvider({
   initialEnabled: boolean;
   children: React.ReactNode;
 }) {
-  const prefersReduced = useReducedMotion();
   const [theme, setThemeState] = useState<ColorThemeMode>(
     initialEnabled ? initialTheme : "LIGHT"
   );
@@ -124,7 +123,7 @@ export function ColorThemeProvider({
         startViewTransition?: (cb: () => void) => { ready: Promise<void> };
       };
 
-      if (prefersReduced || typeof doc.startViewTransition !== "function") {
+      if (typeof doc.startViewTransition !== "function") {
         applyDom();
         return;
       }
@@ -162,7 +161,7 @@ export function ColorThemeProvider({
         applyDom();
       }
     },
-    [prefersReduced]
+    []
   );
 
   // Luôn giữ DOM đồng bộ với state theme ngay cả khi Next.js RSC cập nhật lại RootLayout
@@ -299,7 +298,6 @@ export function ThemeModeSwitcher(props: {
   className?: string;
 }) {
   const { theme, colorThemeEnabled, cycleTheme } = useColorTheme();
-  const prefersReduced = useReducedMotion();
 
   if (!colorThemeEnabled) return null;
 
@@ -326,8 +324,8 @@ export function ThemeModeSwitcher(props: {
           e.clientY > 0 ? e.clientY : rect.top + rect.height / 2;
         cycleTheme({ x, y });
       }}
-      whileHover={prefersReduced ? undefined : { scale: 1.06 }}
-      whileTap={prefersReduced ? undefined : { scale: 0.92 }}
+      whileHover={{ scale: 1.06 }}
+      whileTap={{ scale: 0.92 }}
       className={`fbu-theme-btn relative inline-flex shrink-0 items-center justify-center rounded-full border p-0 shadow-2xs transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
         props.compact ? "h-8 w-8" : "h-9 w-9"
       } ${badgeTone} ${props.className || ""}`}
@@ -336,17 +334,9 @@ export function ThemeModeSwitcher(props: {
         <AnimatePresence mode="wait" initial={false}>
           <motion.span
             key={theme}
-            initial={
-              prefersReduced
-                ? false
-                : { rotate: -70, scale: 0.55, opacity: 0 }
-            }
+            initial={{ rotate: -70, scale: 0.55, opacity: 0 }}
             animate={{ rotate: 0, scale: 1, opacity: 1 }}
-            exit={
-              prefersReduced
-                ? undefined
-                : { rotate: 70, scale: 0.55, opacity: 0 }
-            }
+            exit={{ rotate: 70, scale: 0.55, opacity: 0 }}
             transition={{ duration: 0.22, ease: UX_SPRING }}
             className="flex items-center justify-center"
           >

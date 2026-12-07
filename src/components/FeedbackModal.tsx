@@ -51,11 +51,11 @@ export function FeedbackNavButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/70 px-2.5 py-1.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-100"
+        className="inline-flex shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/70 px-2 py-1.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-100 xl:px-2.5"
         title="Góp ý hoặc báo lỗi trên trang này"
       >
         <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" />
-        <span className="hidden sm:inline">Góp ý</span>
+        <span className="hidden xl:inline">Góp ý</span>
       </button>
 
       <AnimatedModal

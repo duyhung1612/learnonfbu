@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { Role } from "@prisma/client";
 import { getInitials } from "@/lib/auth/password";
@@ -139,7 +139,6 @@ export function NavbarClient({
   user: NavbarUser | null;
   dueReviewCount?: number;
 }) {
-  const prefersReduced = useReducedMotion();
   const pathname = usePathname();
   const router = useRouter();
   const [openForPath, setOpenForPath] = useState<string | null>(null);
@@ -232,7 +231,7 @@ export function NavbarClient({
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
       <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-4 py-2.5 sm:px-6 lg:gap-3">
-        <div className="flex flex-1 items-center gap-2 lg:gap-3 min-w-0">
+        <div className="flex flex-1 items-center gap-1.5 lg:gap-2 xl:gap-3 min-w-0">
           <Link href="/" className="flex items-center gap-2 shrink-0">
             <Image
               src="/images/learn-english-logo.jpg"
@@ -240,14 +239,14 @@ export function NavbarClient({
               width={40}
               height={40}
               priority
-              className="h-9 w-9 rounded-full object-cover shadow-xs ring-1 ring-slate-200 shrink-0"
+              className="h-8 w-8 xl:h-9 xl:w-9 rounded-full object-cover shadow-xs ring-1 ring-slate-200 shrink-0"
             />
             <div className="leading-tight">
-              <span className="block text-base font-bold tracking-tight text-slate-900 xl:text-lg whitespace-nowrap">
+              <span className="block text-[15px] font-bold tracking-tight text-slate-900 xl:text-lg whitespace-nowrap">
                 Learn on FBU
               </span>
               <span className="hidden text-[11px] font-medium text-slate-500 xl:block whitespace-nowrap">
-                Ôn tập & Kiểm tra Tiếng Anh
+                Ôn tập &amp; Kiểm tra Tiếng Anh
               </span>
             </div>
           </Link>
@@ -255,10 +254,11 @@ export function NavbarClient({
           {navLinks.length > 0 && (() => {
             const activeHref = resolveActiveNavHref(pathname, navLinks);
             return (
-            <nav className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto overflow-y-hidden pr-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex">
+            <nav className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto overflow-y-hidden pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex xl:gap-1 xl:pr-2">
               {navLinks.map((item) => {
                 const isActive = item.href === activeHref;
                 const isPending =
+                  !isActive &&
                   pendingNav?.fromPath === pathname &&
                   pendingNav?.href === item.href;
 
@@ -271,26 +271,15 @@ export function NavbarClient({
                         setPendingNav({ href: item.href, fromPath: pathname });
                       }
                     }}
-                    className={`relative isolate inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors duration-150 active:scale-[0.97] xl:gap-1.5 xl:px-2.5 xl:text-[13px] 2xl:px-3 2xl:text-sm ${
+                    className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 active:scale-[0.97] xl:gap-1.5 xl:px-2.5 xl:text-[13px] 2xl:px-3 2xl:text-sm ${
                       isActive
-                        ? "text-blue-700 font-semibold"
+                        ? "bg-blue-50 text-blue-700 font-semibold shadow-2xs ring-1 ring-blue-200/70"
                         : isPending
-                        ? "bg-slate-100 text-blue-700"
+                        ? "bg-slate-100 text-slate-800"
                         : "text-slate-600 hover:bg-blue-50/70 hover:text-blue-700"
                     }`}
                   >
-                    {isActive && (
-                      <motion.span
-                        layoutId="navbar-active-pill"
-                        transition={
-                          prefersReduced
-                            ? { duration: 0 }
-                            : { type: "spring", stiffness: 420, damping: 32 }
-                        }
-                        className="absolute inset-0 rounded-lg bg-blue-50 -z-10"
-                      />
-                    )}
-                    {renderNavIcon(item.icon, "h-4 w-4")}
+                    {renderNavIcon(item.icon, "hidden h-4 w-4 shrink-0 xl:inline-block")}
                     <span>{item.label}</span>
                     {item.badge !== undefined && (
                       <span className="ml-0.5 rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
@@ -306,7 +295,7 @@ export function NavbarClient({
         </div>
 
         {/* Góc phải trên: Nút đổi màu nền 3 chế độ + Góp ý + Avatar dropdown hoặc nút Tài khoản */}
-        <div className="flex items-center gap-2 shrink-0 pl-1">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pl-1">
           <ThemeModeSwitcher compact />
           {user && <FeedbackNavButton />}
           {user && user.role === "STUDENT" && (user.currentStreak ?? 0) > 0 && (
@@ -328,7 +317,7 @@ export function NavbarClient({
                 }
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
-                className="flex items-center gap-2.5 rounded-full border border-slate-200 bg-white py-1 pl-1.5 pr-3 shadow-xs transition-all duration-150 hover:border-blue-300 hover:bg-slate-50 active:scale-[0.97]"
+                className="flex items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-2 xl:gap-2.5 xl:pl-1.5 xl:pr-3 shadow-xs transition-all duration-150 hover:border-blue-300 hover:bg-slate-50 active:scale-[0.97]"
               >
                 {user.avatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -342,7 +331,7 @@ export function NavbarClient({
                     {getInitials(user.fullName)}
                   </span>
                 )}
-                <div className="hidden min-w-0 max-w-[130px] text-left leading-tight sm:block xl:max-w-[200px]">
+                <div className="hidden min-w-0 max-w-[96px] text-left leading-tight sm:block xl:max-w-[180px]">
                   <div className="truncate text-xs font-semibold text-slate-900">
                     {user.fullName}
                   </div>
@@ -365,9 +354,9 @@ export function NavbarClient({
                   <motion.div
                     key="avatar-menu"
                     role="menu"
-                    initial={prefersReduced ? false : { opacity: 0, scale: 0.9, y: -6 }}
+                    initial={{ opacity: 0, scale: 0.9, y: -6 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.92, y: -6 }}
+                    exit={{ opacity: 0, scale: 0.92, y: -6 }}
                     transition={{ duration: 0.18, ease: UX_SPRING }}
                     className="origin-top-right absolute right-0 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg z-50"
                   >
@@ -476,7 +465,7 @@ export function NavbarClient({
                     </Link>
 
                     <motion.div
-                      initial={prefersReduced ? false : { opacity: 0, x: -4 }}
+                      initial={{ opacity: 0, x: -4 }}
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ duration: 0.16, delay: 0.03, ease: UX_EASE }}
                     >
@@ -492,7 +481,7 @@ export function NavbarClient({
                     </motion.div>
 
                     <motion.div
-                      initial={prefersReduced ? false : { opacity: 0, x: -4 }}
+                      initial={{ opacity: 0, x: -4 }}
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ duration: 0.16, delay: 0.06, ease: UX_EASE }}
                     >
@@ -532,23 +521,12 @@ export function NavbarClient({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`relative isolate inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
+                className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
                   isActive
-                    ? "text-blue-700 font-semibold"
+                    ? "bg-blue-50 text-blue-700 font-semibold ring-1 ring-blue-200/70"
                     : "bg-slate-50 text-slate-700 hover:bg-blue-50 hover:text-blue-700"
                 }`}
               >
-                {isActive && (
-                  <motion.span
-                    layoutId="navbar-mobile-active-pill"
-                    transition={
-                      prefersReduced
-                        ? { duration: 0 }
-                        : { type: "spring", stiffness: 420, damping: 32 }
-                    }
-                    className="absolute inset-0 rounded-lg bg-blue-50 -z-10"
-                  />
-                )}
                 {renderNavIcon(item.icon, "h-3.5 w-3.5")}
                 <span>{item.label}</span>
                 {item.badge !== undefined && (

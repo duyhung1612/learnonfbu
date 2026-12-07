@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { Gender } from "@prisma/client";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   ArrowRight,
   BookOpenCheck,
@@ -24,6 +24,13 @@ export interface HeroTopThreeItem {
   fullName: string;
   gender: Gender;
   equippedCharacter?: Record<string, string> | null;
+}
+
+export interface HomeLiveStats {
+  studentCount: number;
+  teacherCount: number;
+  examCount: number;
+  submittedAttemptCount: number;
 }
 
 const CORE_FEATURES = [
@@ -94,22 +101,17 @@ const WORKFLOW_STEPS = [
 ];
 
 function HeroTopThreePodium({
-  prefersReduced,
   items,
 }: {
-  prefersReduced: boolean | null;
   items: HeroTopThreeItem[];
 }) {
-  const floatTransition = (delay = 0, duration = 3.8) =>
-    prefersReduced
-      ? undefined
-      : {
-          duration,
-          delay,
-          repeat: Infinity,
-          repeatType: "mirror" as const,
-          ease: "easeInOut" as const,
-        };
+  const floatTransition = (delay = 0, duration = 3.8) => ({
+    duration,
+    delay,
+    repeat: Infinity,
+    repeatType: "mirror" as const,
+    ease: "easeInOut" as const,
+  });
 
   const slotFor = (rank: 1 | 2 | 3): HeroTopThreeItem =>
     items.find((x) => x.rank === rank) || {
@@ -129,7 +131,7 @@ function HeroTopThreePodium({
       <div className="relative rounded-3xl border border-white/25 bg-white/12 p-4 backdrop-blur-md shadow-2xl sm:p-5">
         {/* Thẻ tiêu đề gọn (không lộ điểm số/lớp/MSSV) */}
         <motion.div
-          animate={prefersReduced ? undefined : { y: [-2, 3] }}
+          animate={{ y: [-2, 3] }}
           transition={floatTransition(0, 3.4)}
           className="mb-3 flex items-center gap-2.5 rounded-2xl border border-white/30 bg-white/95 px-4 py-2 text-slate-900 shadow-lg"
         >
@@ -203,12 +205,12 @@ function HeroTopThreePodium({
 export function HomeClient({
   targetHref,
   topThreeHero = [],
+  liveStats,
 }: {
   targetHref: string | null;
   topThreeHero?: HeroTopThreeItem[];
+  liveStats?: HomeLiveStats;
 }) {
-  const prefersReduced = useReducedMotion();
-
   return (
     <main className="flex-1 overflow-x-hidden">
       {/* 1. HERO RỰC RỠ & MINH HỌA SINH ĐỘNG */}
@@ -248,6 +250,32 @@ export function HomeClient({
               </p>
             </div>
 
+            {liveStats && (
+              <div
+                data-testid="home-live-stats"
+                className="mt-5 grid max-w-xl grid-cols-2 gap-2.5 sm:grid-cols-4"
+              >
+                {[
+                  { label: "Sinh viên", value: liveStats.studentCount },
+                  { label: "Giảng viên", value: liveStats.teacherCount },
+                  { label: "Bài kiểm tra", value: liveStats.examCount },
+                  { label: "Lượt đã nộp", value: liveStats.submittedAttemptCount },
+                ].map((stat) => (
+                  <div
+                    key={stat.label}
+                    className="rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-center backdrop-blur-xs"
+                  >
+                    <div className="text-lg font-black tabular-nums text-white sm:text-xl">
+                      {stat.value.toLocaleString("vi-VN")}
+                    </div>
+                    <div className="text-[11px] font-medium text-blue-100">
+                      {stat.label}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
             <div className="mt-6 flex flex-wrap items-center gap-3">
               {targetHref && (
                 <Link
@@ -278,10 +306,7 @@ export function HomeClient({
           </div>
 
           <div>
-            <HeroTopThreePodium
-              prefersReduced={prefersReduced}
-              items={topThreeHero}
-            />
+            <HeroTopThreePodium items={topThreeHero} />
           </div>
         </div>
       </section>
@@ -309,7 +334,7 @@ export function HomeClient({
             return (
               <motion.article
                 key={feat.title}
-                initial={prefersReduced ? false : { opacity: 0, y: 16 }}
+                initial={{ opacity: 0, y: 16 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.15 }}
                 transition={{
@@ -376,7 +401,7 @@ export function HomeClient({
             {WORKFLOW_STEPS.map((st, idx) => (
               <motion.div
                 key={st.num}
-                initial={prefersReduced ? false : { opacity: 0, y: 14 }}
+                initial={{ opacity: 0, y: 14 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.15 }}
                 transition={{

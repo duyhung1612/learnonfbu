@@ -1,19 +1,31 @@
+import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser, getHomePathForRole } from "@/lib/auth/session";
 import { getLeaderboardData } from "@/lib/gamification";
 import { Navbar } from "@/components/Navbar";
-import { HomeClient, type HeroTopThreeItem } from "@/components/HomeClient";
+import {
+  HomeClient,
+  type HeroTopThreeItem,
+  type HomeLiveStats,
+} from "@/components/HomeClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const user = await getCurrentUser();
+  const [user, studentCount, teacherCount, examCount, submittedAttemptCount, monthBoard] =
+    await Promise.all([
+      getCurrentUser(),
+      prisma.user.count({ where: { role: "STUDENT", status: "ACTIVE" } }),
+      prisma.user.count({ where: { role: "TEACHER" } }),
+      prisma.exam.count(),
+      prisma.attempt.count({ where: { status: { not: "IN_PROGRESS" } } }),
+      // Lấy Top 3 Bảng Phong Thần thật cho hình minh họa Hero (chỉ truyền Hạng + Họ tên + Avatar, không lộ điểm/lớp/MSSV)
+      getLeaderboardData({
+        period: "month",
+        sortBy: "avg",
+      }),
+    ]);
   const targetHref = user ? getHomePathForRole(user.role) : null;
 
-  // Lấy Top 3 Bảng Phong Thần thật cho hình minh họa Hero (chỉ truyền Hạng + Họ tên + Avatar, không lộ điểm/lớp/MSSV)
-  const monthBoard = await getLeaderboardData({
-    period: "month",
-    sortBy: "avg",
-  });
   const hasMonthActivity = monthBoard.ranked.some(
     (r) => r.submittedAttemptsCount > 0 || r.diligencePoints > 0
   );
@@ -30,11 +42,22 @@ export default async function HomePage() {
       equippedCharacter: r.equippedCharacter,
     }));
 
+  const liveStats: HomeLiveStats = {
+    studentCount,
+    teacherCount,
+    examCount,
+    submittedAttemptCount,
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
 
-      <HomeClient targetHref={targetHref} topThreeHero={topThreeHero} />
+      <HomeClient
+        targetHref={targetHref}
+        topThreeHero={topThreeHero}
+        liveStats={liveStats}
+      />
 
       <footer className="mt-auto border-t border-slate-200 bg-white py-3 text-center text-xs text-slate-500">
         Learn on FBU · Hệ thống hỗ trợ ôn tập và kiểm tra tiếng Anh nội bộ

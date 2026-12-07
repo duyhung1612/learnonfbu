@@ -1,7 +1,7 @@
 "use client";
 
 import { ReactNode, useEffect, useState } from "react";
-import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 
 /** Lucian UX/UI Prompt motion easing presets */
 export const UX_EASE = [0.2, 0.8, 0.2, 1] as const;
@@ -9,7 +9,7 @@ export const UX_SPRING = [0.34, 1.45, 0.64, 1] as const;
 export const UX_STD = [0.22, 1, 0.36, 1] as const;
 
 export function MotionProvider({ children }: { children: ReactNode }) {
-  return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
+  return <MotionConfig reducedMotion="never">{children}</MotionConfig>;
 }
 
 /**
@@ -28,13 +28,10 @@ export function CountUpNumber({
   prefix?: string;
   suffix?: string;
 }) {
-  const prefersReduced = useReducedMotion();
   const safeDuration = Math.min(Math.max(durationMs, 150), 800);
-  const [display, setDisplay] = useState<number>(prefersReduced ? value : 0);
+  const [display, setDisplay] = useState<number>(0);
 
   useEffect(() => {
-    if (prefersReduced) return;
-
     let rafId = 0;
     const start = performance.now();
 
@@ -50,17 +47,16 @@ export function CountUpNumber({
 
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [value, safeDuration, prefersReduced]);
+  }, [value, safeDuration]);
 
-  const renderedValue = prefersReduced ? value : display;
   const formatted =
     decimals > 0
-      ? Number(renderedValue.toFixed(decimals)).toString()
-      : Math.round(renderedValue).toLocaleString("vi-VN");
+      ? Number(display.toFixed(decimals)).toString()
+      : Math.round(display).toLocaleString("vi-VN");
 
   return (
     <motion.span
-      initial={prefersReduced ? false : { opacity: 0.35, y: 4 }}
+      initial={{ opacity: 0.35, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.28, ease: UX_EASE }}
       className="inline-block tabular-nums"
@@ -84,11 +80,10 @@ export function LineMaskReveal({
   delay?: number;
   className?: string;
 }) {
-  const prefersReduced = useReducedMotion();
   return (
     <div className={`overflow-hidden ${className}`}>
       <motion.div
-        initial={prefersReduced ? false : { y: "100%", opacity: 0 }}
+        initial={{ y: "100%", opacity: 0 }}
         animate={{ y: "0%", opacity: 1 }}
         transition={{ duration: 0.32, delay, ease: UX_EASE }}
       >
@@ -105,10 +100,9 @@ export function PageFadeIn({
   children: ReactNode;
   className?: string;
 }) {
-  const prefersReduced = useReducedMotion();
   return (
     <motion.div
-      initial={prefersReduced ? false : { opacity: 0, y: 10 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.24, ease: UX_EASE }}
       className={className}
@@ -129,11 +123,10 @@ export function StaggerRow({
   className?: string;
   delayStepMs?: number;
 }) {
-  const prefersReduced = useReducedMotion();
   const cappedDelay = Math.min(index * (delayStepMs / 1000), 0.42);
   return (
     <motion.tr
-      initial={prefersReduced ? false : { opacity: 0, y: 8 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, delay: cappedDelay, ease: UX_EASE }}
       className={className}
@@ -154,11 +147,10 @@ export function StaggerCard({
   className?: string;
   delayStepMs?: number;
 }) {
-  const prefersReduced = useReducedMotion();
   const cappedDelay = Math.min(index * (delayStepMs / 1000), 0.42);
   return (
       <motion.div
-        initial={prefersReduced ? false : { opacity: 0, y: 12, scale: 0.985 }}
+        initial={{ opacity: 0, y: 12, scale: 0.985 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.24, delay: cappedDelay, ease: UX_EASE }}
         className={className}
@@ -183,8 +175,6 @@ export function AnimatedModal({
   zIndexClass?: string;
   panelClassName?: string;
 }) {
-  const prefersReduced = useReducedMotion();
-
   useEffect(() => {
     if (!open || !onClose) return;
     const handleEsc = (e: KeyboardEvent) => {
@@ -200,9 +190,9 @@ export function AnimatedModal({
         <motion.div
           role="dialog"
           aria-modal="true"
-          initial={prefersReduced ? false : { opacity: 0 }}
+          initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={prefersReduced ? { opacity: 0 } : { opacity: 0 }}
+          exit={{ opacity: 0 }}
           transition={{ duration: 0.16, ease: UX_EASE }}
           onClick={(e) => {
             if (e.target === e.currentTarget && onClose) onClose();
@@ -210,18 +200,10 @@ export function AnimatedModal({
           className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]`}
         >
           <motion.div
-            initial={prefersReduced ? false : { opacity: 0, scale: 0.94, y: 10 }}
+            initial={{ opacity: 0, scale: 0.94, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={
-              prefersReduced
-                ? { opacity: 0 }
-                : { opacity: 0, scale: 0.96, y: 6 }
-            }
-            transition={
-              prefersReduced
-                ? { duration: 0.1 }
-                : { duration: 0.22, ease: UX_SPRING }
-            }
+            exit={{ opacity: 0, scale: 0.96, y: 6 }}
+            transition={{ duration: 0.22, ease: UX_SPRING }}
             className={`w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl ${panelClassName}`}
           >
             {children}
