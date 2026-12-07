@@ -51,11 +51,36 @@ export async function POST(request: Request) {
       );
     }
 
+    const windowStart = new Date(Date.now() - 10 * 60 * 1000);
+    const recentFailures = await prisma.accessLog.count({
+      where: {
+        userId: dbUser.id,
+        action: "CHANGE_PASSWORD_FAILED",
+        createdAt: { gte: windowStart },
+      },
+    });
+    if (recentFailures >= 10) {
+      return NextResponse.json(
+        {
+          error:
+            "Bạn đã nhập sai mật khẩu hiện tại quá nhiều lần. Vui lòng thử lại sau 10 phút.",
+        },
+        { status: 429 }
+      );
+    }
+
     const matches = await verifyPassword(
       parsed.data.currentPassword,
       dbUser.passwordHash
     );
     if (!matches) {
+      await recordAccessLogAsync({
+        userId: dbUser.id,
+        username: dbUser.username,
+        action: "CHANGE_PASSWORD_FAILED",
+        detail: "Nhập sai mật khẩu hiện tại khi đổi mật khẩu",
+        ipAddress: extractClientIp(request),
+      });
       return NextResponse.json(
         { error: "Mật khẩu hiện tại không đúng." },
         { status: 400 }

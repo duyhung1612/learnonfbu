@@ -242,19 +242,30 @@ export async function POST(request: Request) {
         [item.slot]: item.key,
       };
 
+      const maxSpendableBeforePurchase = totalEarned - item.priceCoins;
+      if (maxSpendableBeforePurchase < 0) {
+        throw new Error(`INSUFFICIENT_COINS:${available}:${item.priceCoins}`);
+      }
+
+      const debit = await tx.user.updateMany({
+        where: {
+          id: guard.user.id,
+          spentVirtualCoins: { lte: maxSpendableBeforePurchase },
+        },
+        data: {
+          spentVirtualCoins: { increment: item.priceCoins },
+          equippedCharacter: nextEq as unknown as Prisma.InputJsonValue,
+        },
+      });
+      if (debit.count === 0) {
+        throw new Error(`INSUFFICIENT_COINS:${available}:${item.priceCoins}`);
+      }
+
       await tx.userAvatarPurchase.create({
         data: {
           userId: guard.user.id,
           itemId: item.key,
           pricePaid: item.priceCoins,
-        },
-      });
-
-      await tx.user.update({
-        where: { id: guard.user.id },
-        data: {
-          spentVirtualCoins: { increment: item.priceCoins },
-          equippedCharacter: nextEq as unknown as Prisma.InputJsonValue,
         },
       });
 

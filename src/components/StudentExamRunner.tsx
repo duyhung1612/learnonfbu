@@ -695,12 +695,17 @@ export function StudentExamRunner({
         reportTabLeave("Rời khỏi cửa sổ trình duyệt");
       }
     };
+    const handleDevToolsAttempt = () => {
+      reportTabLeave("Cố mở công cụ kiểm tra (F12 / xem mã nguồn)");
+    };
 
     document.addEventListener("visibilitychange", handleVisibility);
     window.addEventListener("blur", handleBlur);
+    window.addEventListener("fbu:devtools-attempt", handleDevToolsAttempt);
     return () => {
       document.removeEventListener("visibilitychange", handleVisibility);
       window.removeEventListener("blur", handleBlur);
+      window.removeEventListener("fbu:devtools-attempt", handleDevToolsAttempt);
     };
   }, [
     flushQuestionTiming,

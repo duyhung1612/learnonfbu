@@ -88,29 +88,34 @@ export async function POST(
       },
     });
 
-    if (existing && existing.playCount >= MAX_AUDIO_PLAYS) {
-      return { blocked: true, playCount: existing.playCount };
+    if (existing) {
+      const updatedCount = await tx.attemptAudioPlay.updateMany({
+        where: {
+          id: existing.id,
+          playCount: { lt: MAX_AUDIO_PLAYS },
+        },
+        data: {
+          playCount: { increment: 1 },
+          activePlayExpiresAt: activeUntil,
+        },
+      });
+      if (updatedCount.count === 0) {
+        return { blocked: true, playCount: MAX_AUDIO_PLAYS };
+      }
+      return { blocked: false, playCount: existing.playCount + 1 };
     }
 
-    const updated = existing
-      ? await tx.attemptAudioPlay.update({
-          where: { id: existing.id },
-          data: {
-            playCount: { increment: 1 },
-            activePlayExpiresAt: activeUntil,
-          },
-        })
-      : await tx.attemptAudioPlay.create({
-          data: {
-            attemptId: attempt.id,
-            audioKey: parsed.data.audioKey,
-            questionKey,
-            playCount: 1,
-            activePlayExpiresAt: activeUntil,
-          },
-        });
+    const createdPlay = await tx.attemptAudioPlay.create({
+      data: {
+        attemptId: attempt.id,
+        audioKey: parsed.data.audioKey,
+        questionKey,
+        playCount: 1,
+        activePlayExpiresAt: activeUntil,
+      },
+    });
 
-    return { blocked: false, playCount: updated.playCount };
+    return { blocked: false, playCount: createdPlay.playCount };
   });
 
   if (result.blocked) {

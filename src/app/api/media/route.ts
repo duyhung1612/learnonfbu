@@ -15,8 +15,19 @@ const createMediaSchema = z.object({
     .trim()
     .url("Vui lòng nhập đường dẫn hợp lệ (https://...).")
     .refine(
-      (u) => u.startsWith("https://") || u.startsWith("http://"),
-      "Chỉ chấp nhận đường dẫn web http(s)://."
+      (u) => {
+        try {
+          const parsedUrl = new URL(u);
+          return (
+            (parsedUrl.protocol === "https:" || parsedUrl.protocol === "http:") &&
+            !parsedUrl.username &&
+            !parsedUrl.password
+          );
+        } catch {
+          return false;
+        }
+      },
+      "Chỉ chấp nhận đường dẫn web http(s):// hợp lệ."
     ),
   description: z.string().trim().max(1000).optional(),
   lyricsOrNotes: z.string().trim().max(4000).optional(),
@@ -76,6 +87,25 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
   if (!guard.ok) return guard.response;
+
+  if (guard.user.role === "STUDENT") {
+    const windowStart = new Date(Date.now() - 10 * 60 * 1000);
+    const recentShares = await prisma.mediaResource.count({
+      where: {
+        createdById: guard.user.id,
+        createdAt: { gte: windowStart },
+      },
+    });
+    if (recentShares >= 15) {
+      return NextResponse.json(
+        {
+          error:
+            "Bạn đã gửi quá nhiều liên kết học tập trong thời gian ngắn. Vui lòng thử lại sau ít phút.",
+        },
+        { status: 429 }
+      );
+    }
+  }
 
   const body = await request.json().catch(() => null);
   const parsed = createMediaSchema.safeParse(body);

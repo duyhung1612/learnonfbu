@@ -5,23 +5,40 @@ import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/jwt";
 const MUTATING_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 
 function isSameOriginBrowserRequest(request: NextRequest): boolean {
-  const originHeader = request.headers.get("origin");
-  if (!originHeader) return true;
-
-  try {
-    const originHost = new URL(originHeader).host.toLowerCase();
-    const candidates = [
-      request.headers.get("x-forwarded-host")?.split(",")[0]?.trim(),
-      request.headers.get("host"),
-      request.nextUrl.host,
-    ]
-      .filter((h): h is string => Boolean(h))
-      .map((h) => h.toLowerCase());
-
-    return candidates.includes(originHost);
-  } catch {
+  const secFetchSite = request.headers.get("sec-fetch-site")?.toLowerCase();
+  if (secFetchSite === "cross-site") {
     return false;
   }
+
+  const candidates = [
+    request.headers.get("x-forwarded-host")?.split(",")[0]?.trim(),
+    request.headers.get("host"),
+    request.nextUrl.host,
+  ]
+    .filter((h): h is string => Boolean(h))
+    .map((h) => h.toLowerCase());
+
+  const originHeader = request.headers.get("origin");
+  if (originHeader) {
+    try {
+      const originHost = new URL(originHeader).host.toLowerCase();
+      return candidates.includes(originHost);
+    } catch {
+      return false;
+    }
+  }
+
+  const refererHeader = request.headers.get("referer");
+  if (refererHeader) {
+    try {
+      const refererHost = new URL(refererHeader).host.toLowerCase();
+      return candidates.includes(refererHost);
+    } catch {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 export async function proxy(request: NextRequest) {
@@ -73,6 +90,10 @@ export const config = {
     "/student/:path*",
     "/admin/:path*",
     "/account/:path*",
+    "/profile/:path*",
+    "/leaderboard/:path*",
+    "/feedback/:path*",
+    "/media/:path*",
     "/api/:path*",
   ],
 };

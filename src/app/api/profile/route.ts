@@ -5,8 +5,10 @@ import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import {
   hashPassword,
+  isStrongPassword,
   normalizeUsername,
   normalizeVietnameseFullName,
+  STRONG_PASSWORD_MESSAGE,
   verifyPassword,
 } from "@/lib/auth/password";
 import { setSessionCookie } from "@/lib/auth/session";
@@ -16,6 +18,22 @@ import {
 } from "@/lib/gamification";
 import { buildAvatarShopState } from "@/app/api/avatar/shop/route";
 import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+
+const SAFE_AVATAR_DATA_URI =
+  /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+const SAFE_INTERNAL_PATH = /^\/(?!\/)[a-zA-Z0-9._\-\/]+$/;
+
+function sanitizeAvatarInput(
+  raw: string | null | undefined
+): { valid: boolean; value?: string | null } {
+  if (raw === undefined) return { valid: true, value: undefined };
+  if (raw === null || raw === "") return { valid: true, value: null };
+  const trimmed = raw.trim();
+  if (SAFE_AVATAR_DATA_URI.test(trimmed) || SAFE_INTERNAL_PATH.test(trimmed)) {
+    return { valid: true, value: trimmed };
+  }
+  return { valid: false };
+}
 
 const updateProfileSchema = z.object({
   fullName: z.string().trim().min(2, "Họ tên phải có ít nhất 2 ký tự.").max(100),
@@ -155,21 +173,48 @@ export async function PATCH(request: Request) {
         { status: 400 }
       );
     }
-    if (d.newPassword.trim().length < 6) {
+    const trimmedNew = d.newPassword.trim();
+    if (!isStrongPassword(trimmedNew)) {
       return NextResponse.json(
-        { error: "Mật khẩu mới cần ít nhất 6 ký tự." },
+        { error: STRONG_PASSWORD_MESSAGE },
         { status: 400 }
       );
     }
+
+    const windowStart = new Date(Date.now() - 10 * 60 * 1000);
+    const recentFailures = await prisma.accessLog.count({
+      where: {
+        userId: dbUser.id,
+        action: "PROFILE_PASSWORD_FAILED",
+        createdAt: { gte: windowStart },
+      },
+    });
+    if (recentFailures >= 10) {
+      return NextResponse.json(
+        {
+          error:
+            "Bạn đã nhập sai mật khẩu hiện tại quá nhiều lần. Vui lòng thử lại sau 10 phút.",
+        },
+        { status: 429 }
+      );
+    }
+
     const okOld = await verifyPassword(d.currentPassword, dbUser.passwordHash);
     if (!okOld) {
+      await recordAccessLog({
+        userId: dbUser.id,
+        username: dbUser.username,
+        action: "PROFILE_PASSWORD_FAILED",
+        detail: "Nhập sai mật khẩu hiện tại khi cập nhật hồ sơ",
+        ipAddress: extractClientIp(request),
+      });
       return NextResponse.json(
         { error: "Mật khẩu hiện tại không đúng." },
         { status: 400 }
       );
     }
     const sameAsCurrent = await verifyPassword(
-      d.newPassword.trim(),
+      trimmedNew,
       dbUser.passwordHash
     );
     if (sameAsCurrent) {
@@ -178,21 +223,24 @@ export async function PATCH(request: Request) {
         { status: 400 }
       );
     }
-    nextPasswordHash = await hashPassword(d.newPassword.trim());
+    nextPasswordHash = await hashPassword(trimmedNew);
     nextIsDefaultPw = false;
     nextMustChangePw = false;
     nextTokenVersion += 1;
   }
 
+  const avatarCheck = sanitizeAvatarInput(d.avatarUrl);
+  if (!avatarCheck.valid) {
+    return NextResponse.json(
+      {
+        error:
+          "Ảnh đại diện không hợp lệ. Chỉ chấp nhận ảnh PNG, JPEG, WebP hoặc GIF.",
+      },
+      { status: 400 }
+    );
+  }
   const safeAvatar =
-    d.avatarUrl === null || d.avatarUrl === ""
-      ? null
-      : d.avatarUrl &&
-        (d.avatarUrl.startsWith("data:image/") ||
-          d.avatarUrl.startsWith("/") ||
-          d.avatarUrl.startsWith("https://"))
-      ? d.avatarUrl
-      : dbUser.avatarUrl;
+    avatarCheck.value === undefined ? dbUser.avatarUrl : avatarCheck.value;
 
   try {
     const updated = await prisma.user.update({
@@ -221,6 +269,7 @@ export async function PATCH(request: Request) {
     await setSessionCookie({
       userId: updated.id,
       tokenVersion: updated.tokenVersion,
+      role: updated.role,
     });
 
     await recordAccessLog({
@@ -231,8 +280,11 @@ export async function PATCH(request: Request) {
       ipAddress: extractClientIp(request),
     });
 
+    const { tokenVersion: _tv, ...safeUpdated } = updated;
+    void _tv;
+
     return NextResponse.json({
-      user: updated,
+      user: safeUpdated,
       message: "Đã cập nhật hồ sơ cá nhân thành công!",
     });
   } catch (err) {
