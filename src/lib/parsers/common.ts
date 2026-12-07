@@ -9,6 +9,19 @@ import {
   validateParsedQuestion,
 } from "./types";
 
+const DANGEROUS_HTML_RE =
+  /<\s*(?:script|iframe|object|embed|svg)\b[^>]*>[\s\S]*?<\s*\/\s*(?:script|iframe|object|embed|svg)\s*>|<\s*(?:script|iframe|object|embed)\b[^>]*\/?>/gi;
+const INLINE_HANDLER_RE = /\bon[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+
+export function stripUnsafeMarkup(raw: string): string {
+  if (!raw || (!raw.includes("<") && !raw.includes("javascript:"))) return raw;
+  return raw
+    .replace(DANGEROUS_HTML_RE, "")
+    .replace(INLINE_HANDLER_RE, "")
+    .replace(/javascript\s*:/gi, "")
+    .trim();
+}
+
 export const QUESTION_HEADER_RE =
   /^(?:câu(?:\s+hỏi)?|question|q)\s*(\d+)\s*[:.)\-–]?\s*(.*)$/i;
 

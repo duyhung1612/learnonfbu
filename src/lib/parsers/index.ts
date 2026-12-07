@@ -2,24 +2,12 @@ import { parseDocxBuffer } from "./docx";
 import { parsePdfBuffer } from "./pdf";
 import { parsePptxBuffer } from "./pptx";
 import { parseSpreadsheetBuffer } from "./xlsx";
+import { stripUnsafeMarkup } from "./common";
 import {
   isUnrecoverableFatalError,
   runAiExamImportNormalizer,
 } from "./ai-normalizer";
 import { MAX_FILE_SIZE_BYTES, ParseResult, ParsedQuestion } from "./types";
-
-const DANGEROUS_HTML_RE =
-  /<\s*(?:script|iframe|object|embed|svg)\b[^>]*>[\s\S]*?<\s*\/\s*(?:script|iframe|object|embed|svg)\s*>|<\s*(?:script|iframe|object|embed)\b[^>]*\/?>/gi;
-const INLINE_HANDLER_RE = /\bon[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
-
-function stripUnsafeMarkup(raw: string): string {
-  if (!raw || (!raw.includes("<") && !raw.includes("javascript:"))) return raw;
-  return raw
-    .replace(DANGEROUS_HTML_RE, "")
-    .replace(INLINE_HANDLER_RE, "")
-    .replace(/javascript\s*:/gi, "")
-    .trim();
-}
 
 function sanitizeParseResult(result: ParseResult): ParseResult {
   const cleanQuestions: ParsedQuestion[] = result.questions.map((q) => ({

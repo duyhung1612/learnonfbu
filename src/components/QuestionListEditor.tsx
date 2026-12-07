@@ -56,6 +56,12 @@ export function QuestionListEditor(props: {
   );
   const [draftNewQ, setDraftNewQ] = useState<ParsedQuestion | null>(null);
   const [uploadingDraftAudio, setUploadingDraftAudio] = useState(false);
+  const [draftAiRawText, setDraftAiRawText] = useState("");
+  const [draftAiRepairing, setDraftAiRepairing] = useState(false);
+  const [draftAiBatch, setDraftAiBatch] = useState<ParsedQuestion[]>([]);
+  const [cardRepairIdx, setCardRepairIdx] = useState<number | null>(null);
+  const [cardRepairText, setCardRepairText] = useState("");
+  const [cardRepairBusy, setCardRepairBusy] = useState(false);
 
   function revalidateAt(idx: number, next: ParsedQuestion): ParsedQuestion {
     const validated = validateParsedQuestion(
@@ -178,6 +184,8 @@ export function QuestionListEditor(props: {
 
   function openNewQuestionDraft(kind: QuestionKind) {
     const nextIdx = props.questions.length;
+    setDraftAiRawText("");
+    setDraftAiBatch([]);
     setDraftNewQ({
       index: nextIdx + 1,
       sourceLabel: `Câu ${nextIdx + 1} (thêm mới)`,
@@ -209,6 +217,203 @@ export function QuestionListEditor(props: {
       explanation: "",
       errors: [],
     });
+  }
+
+  function buildSeedTextFromQuestion(q: ParsedQuestion): string {
+    const parts: string[] = [];
+    if (q.content.trim()) parts.push(q.content.trim());
+    if (q.questionType === "MATCHING" && q.matchingPairs?.length) {
+      q.matchingPairs.forEach((p, idx) => {
+        if (p.left.trim() || p.right.trim()) {
+          parts.push(`${idx + 1}. ${p.left.trim()} -> ${p.right.trim()}`);
+        }
+      });
+    } else if (q.questionType === "ESSAY") {
+      if (q.essaySampleAnswer?.trim()) {
+        parts.push(`Đáp án mẫu: ${q.essaySampleAnswer.trim()}`);
+      }
+    } else {
+      q.choices.forEach((c) => {
+        if (c.content.trim()) parts.push(`${c.label}. ${c.content.trim()}`);
+      });
+      if (q.correctOption) parts.push(`Đáp án: ${q.correctOption}`);
+    }
+    if (q.explanation.trim()) parts.push(`Giải thích: ${q.explanation.trim()}`);
+    return parts.join("\n");
+  }
+
+  async function runAiRepairRequest(params: {
+    rawText: string;
+    targetType: QuestionKind;
+    defaultEssaySubtype?: EssaySubtypeKind;
+    startIndex: number;
+  }): Promise<{ questions: ParsedQuestion[]; changes: string[] } | null> {
+    const res = await fetch("/api/teacher/ai-repair", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(params),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      showToast(
+        data?.error || "AI chưa xử lý được đoạn văn này.",
+        "err",
+        "AI sửa định dạng thất bại"
+      );
+      return null;
+    }
+    return {
+      questions: (data?.questions || []) as ParsedQuestion[],
+      changes: (data?.changes || []) as string[],
+    };
+  }
+
+  async function handleCardAiRepair(qIdx: number) {
+    const targetQ = props.questions[qIdx];
+    if (!targetQ || cardRepairBusy || !cardRepairText.trim()) return;
+    setCardRepairBusy(true);
+    try {
+      const result = await runAiRepairRequest({
+        rawText: cardRepairText,
+        targetType: targetQ.questionType,
+        defaultEssaySubtype: targetQ.essaySubtype || "EN_TO_VI",
+        startIndex: qIdx + 1,
+      });
+      if (!result || result.questions.length === 0) return;
+
+      const preservedAudio = {
+        audioFileKey: targetQ.audioFileKey ?? null,
+        audioFileName: targetQ.audioFileName ?? null,
+        audioFileSize: targetQ.audioFileSize ?? null,
+        audioMimeType: targetQ.audioMimeType ?? null,
+      };
+
+      const repaired = result.questions.map((rq, offset) => {
+        const merged =
+          rq.questionType === "LISTENING" && !rq.audioFileKey
+            ? { ...rq, ...preservedAudio }
+            : rq;
+        return revalidateAt(qIdx + offset, merged);
+      });
+
+      const nextList = [
+        ...props.questions.slice(0, qIdx),
+        ...repaired,
+        ...props.questions.slice(qIdx + 1),
+      ].map((q, idx) => revalidateAt(idx, q));
+
+      props.onChange(nextList);
+      setCardRepairIdx(null);
+      setCardRepairText("");
+      showToast(
+        repaired.length === 1
+          ? `AI đã sửa định dạng cho Câu ${qIdx + 1}.`
+          : `AI đã chuẩn hóa thành ${repaired.length} câu hoàn chỉnh tại vị trí Câu ${qIdx + 1}.`,
+        "ok",
+        "AI đã sửa định dạng"
+      );
+    } finally {
+      setCardRepairBusy(false);
+    }
+  }
+
+  async function handleDraftAiProcess(directImport: boolean) {
+    if (!draftNewQ || draftAiRepairing) return;
+    if (!draftAiRawText.trim()) {
+      showToast(
+        "Vui lòng dán đoạn văn bản hoặc dữ liệu thô cần AI xử lý.",
+        "warn",
+        "Chưa có nội dung"
+      );
+      return;
+    }
+    setDraftAiRepairing(true);
+    try {
+      const result = await runAiRepairRequest({
+        rawText: draftAiRawText,
+        targetType: draftNewQ.questionType,
+        defaultEssaySubtype: draftNewQ.essaySubtype || "EN_TO_VI",
+        startIndex: props.questions.length + 1,
+      });
+      if (!result || result.questions.length === 0) return;
+
+      const preservedDraftAudio =
+        draftNewQ.questionType === "LISTENING" && draftNewQ.audioFileKey
+          ? {
+              audioFileKey: draftNewQ.audioFileKey,
+              audioFileName: draftNewQ.audioFileName,
+              audioFileSize: draftNewQ.audioFileSize,
+              audioMimeType: draftNewQ.audioMimeType,
+            }
+          : {};
+
+      const prepared = result.questions.map((rq, offset) =>
+        revalidateAt(props.questions.length + offset, {
+          ...rq,
+          ...(rq.questionType === "LISTENING" && !rq.audioFileKey
+            ? preservedDraftAudio
+            : {}),
+        })
+      );
+
+      if (directImport) {
+        props.onChange([...props.questions, ...prepared]);
+        setDraftNewQ(null);
+        setDraftAiRawText("");
+        setDraftAiBatch([]);
+        const remainingErr = prepared.filter((q) => q.errors.length > 0).length;
+        showToast(
+          remainingErr === 0
+            ? `AI đã chuẩn hóa và import ${prepared.length} câu hỏi hoàn chỉnh vào bài!`
+            : `AI đã chuẩn hóa & import ${prepared.length} câu vào bài (còn ${remainingErr} câu cần chọn đáp án/file nghe ngay trên thẻ).`,
+          remainingErr === 0 ? "ok" : "warn",
+          "Import nâng cao hoàn tất"
+        );
+        return;
+      }
+
+      if (prepared.length === 1) {
+        setDraftAiBatch([]);
+        setDraftNewQ({
+          ...prepared[0],
+          sourceLabel: `Câu ${props.questions.length + 1} (AI chuẩn hóa)`,
+        });
+        showToast(
+          "AI đã tự xử lý định dạng và điền sẵn vào mẫu bên dưới. Hãy kiểm tra và bấm 'Lưu thêm câu vào đề'.",
+          "ok",
+          "Đã điền mẫu chuẩn"
+        );
+      } else {
+        setDraftAiBatch(prepared);
+        setDraftNewQ({
+          ...prepared[0],
+          sourceLabel: `Câu ${props.questions.length + 1} (AI chuẩn hóa)`,
+        });
+        showToast(
+          `AI đã tách và chuẩn hóa ${prepared.length} câu từ đoạn văn. Bấm 'Import tất cả (${prepared.length} câu)' hoặc sửa riêng từng câu.`,
+          "ok",
+          `Tách được ${prepared.length} câu`
+        );
+      }
+    } finally {
+      setDraftAiRepairing(false);
+    }
+  }
+
+  function handleImportAllAiBatch() {
+    if (draftAiBatch.length === 0) return;
+    const merged = [
+      ...props.questions,
+      ...draftAiBatch.map((q, offset) =>
+        revalidateAt(props.questions.length + offset, q)
+      ),
+    ];
+    props.onChange(merged);
+    const addedCount = draftAiBatch.length;
+    setDraftAiBatch([]);
+    setDraftNewQ(null);
+    setDraftAiRawText("");
+    showToast(`Đã import tất cả ${addedCount} câu hỏi vào bài!`, "ok");
   }
 
   function handleCommitDraftQuestion() {
@@ -511,10 +716,83 @@ export function QuestionListEditor(props: {
                 )}
 
               {hasErr && (
-                <div className="mb-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
-                  {effectiveErrors.map((err, i) => (
-                    <div key={i}>• {err}</div>
-                  ))}
+                <div className="mb-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800 space-y-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      {effectiveErrors.map((err, i) => (
+                        <div key={i}>• {err}</div>
+                      ))}
+                    </div>
+                    {!props.disabled && (
+                      <button
+                        type="button"
+                        data-testid={`ai-repair-card-btn-${qIdx}`}
+                        onClick={() => {
+                          if (cardRepairIdx === qIdx) {
+                            setCardRepairIdx(null);
+                          } else {
+                            setCardRepairIdx(qIdx);
+                            setCardRepairText(buildSeedTextFromQuestion(q));
+                          }
+                        }}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-bold text-indigo-800 hover:bg-indigo-50"
+                      >
+                        <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+                        <span>
+                          {cardRepairIdx === qIdx
+                            ? "Đóng hộp AI sửa"
+                            : "AI sửa định dạng / Import lại câu này"}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+
+                  {!props.disabled && cardRepairIdx === qIdx && (
+                    <div className="rounded-xl border border-indigo-200 bg-white p-3 space-y-2">
+                      <div className="text-[11px] font-bold text-indigo-950">
+                        Dán đoạn văn thô / dữ liệu bị sai của câu này để AI chuẩn hóa lại ({typeBadge.label}):
+                      </div>
+                      <textarea
+                        rows={4}
+                        data-testid={`ai-repair-card-textarea-${qIdx}`}
+                        value={cardRepairText}
+                        onChange={(e) => setCardRepairText(e.target.value)}
+                        placeholder={
+                          q.questionType === "MATCHING"
+                            ? "Ví dụ: dán 2 cột từ–nghĩa, 1. apple - quả táo, hoặc Cột 1 / Cột 2..."
+                            : "Dán nội dung câu hỏi, các lựa chọn A/B/C/D, đáp án đúng..."
+                        }
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-indigo-600"
+                      />
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setCardRepairIdx(null)}
+                          className="rounded-lg border border-slate-300 px-3 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                        >
+                          Đóng
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`ai-repair-card-submit-${qIdx}`}
+                          disabled={cardRepairBusy || !cardRepairText.trim()}
+                          onClick={() => void handleCardAiRepair(qIdx)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-indigo-700 px-3 py-1 text-[11px] font-bold text-white hover:bg-indigo-800 disabled:opacity-50"
+                        >
+                          {cardRepairBusy ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Sparkles className="h-3 w-3" />
+                          )}
+                          <span>
+                            {cardRepairBusy
+                              ? "AI đang xử lý..."
+                              : "AI chuẩn hóa & Cập nhật câu"}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -993,6 +1271,84 @@ export function QuestionListEditor(props: {
               ))}
             </div>
           )}
+
+          {/* Khung Import nâng cao bằng AI trong từng mục Thêm Trắc nghiệm / Nghe / Tự luận / Matching */}
+          <div
+            data-testid="advanced-ai-import-box"
+            className="rounded-xl border border-indigo-200 bg-white p-3.5 space-y-2.5 shadow-2xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-950">
+                <Sparkles className="h-4 w-4 text-indigo-600" />
+                <span>
+                  Import chay nâng cao bằng AI ({TYPE_BADGE[draftNewQ.questionType].label}) — Không từ chối dữ liệu sai định dạng
+                </span>
+              </div>
+              {draftAiBatch.length > 1 && (
+                <button
+                  type="button"
+                  onClick={handleImportAllAiBatch}
+                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
+                >
+                  <Plus className="h-3 w-3" />
+                  <span>Import tất cả ({draftAiBatch.length} câu) vào bài</span>
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-600">
+              {draftNewQ.questionType === "MATCHING"
+                ? "Dán toàn bộ đoạn Matching (kể cả sai mẫu: 2 cột 1../A.., 'từ - nghĩa', 'từ -> nghĩa', bảng Word, dấu chấm phẩy hoặc chưa có dòng Đáp án) — AI tự xử lý thành cặp Matching chuẩn và import vào bài."
+                : draftNewQ.questionType === "LISTENING"
+                ? "Dán đoạn câu hỏi Nghe lộn xộn (kèm A/B/C/D dính dòng, [Audio: ...], đáp án *) — AI tự chuẩn hóa và giữ lại file audio bạn vừa chọn."
+                : draftNewQ.questionType === "ESSAY"
+                ? "Dán 1 hoặc nhiều câu Tự luận thô (VD: 'Câu gốc -> Đáp án mẫu', 'Dịch sang tiếng Việt...', hoặc danh sách đánh số tự do) — AI tự nhận diện hướng dịch & đáp án mẫu."
+                : "Dán 1 hoặc nhiều câu Trắc nghiệm dính dòng, chữ thường a/b/c/d, thiếu 'Câu X:', đáp án * hoặc bảng key — AI tự tách về đúng định dạng Trắc nghiệm."}
+            </p>
+            <textarea
+              rows={4}
+              data-testid="advanced-ai-import-textarea"
+              value={draftAiRawText}
+              onChange={(e) => setDraftAiRawText(e.target.value)}
+              placeholder={
+                draftNewQ.questionType === "MATCHING"
+                  ? "Ví dụ dán:\n1. algorithm - thuật toán\n2. database -> cơ sở dữ liệu\nhoặc Cột 1: 1. book 2. pen | Cột 2: A. bút B. sách | Đáp án: 1-B, 2-A"
+                  : draftNewQ.questionType === "ESSAY"
+                  ? "Ví dụ dán:\n1. Dịch sang tiếng Việt: Technology changes our lives. -> Công nghệ thay đổi cuộc sống của chúng ta."
+                  : "Ví dụ dán:\n1) She ____ to school every day. a) go b) goes* c) going d) gone"
+              }
+              className="w-full rounded-xl border border-indigo-200 bg-indigo-50/30 px-3 py-2 text-xs outline-none focus:border-indigo-600"
+            />
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                data-testid="ai-fill-draft-btn"
+                disabled={draftAiRepairing || !draftAiRawText.trim()}
+                onClick={() => void handleDraftAiProcess(false)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
+              >
+                {draftAiRepairing ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
+                <span>AI chuẩn hóa &amp; Điền vào mẫu</span>
+              </button>
+              <button
+                type="button"
+                data-testid="ai-direct-import-btn"
+                disabled={draftAiRepairing || !draftAiRawText.trim()}
+                onClick={() => void handleDraftAiProcess(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-800 disabled:opacity-50"
+              >
+                {draftAiRepairing ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Plus className="h-3.5 w-3.5" />
+                )}
+                <span>AI sửa &amp; Import thẳng vào bài</span>
+              </button>
+            </div>
+          </div>
 
           {draftNewQ.questionType === "LISTENING" && (
             <div className="rounded-xl border border-indigo-200 bg-white p-3.5 space-y-2">

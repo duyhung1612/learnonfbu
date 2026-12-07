@@ -375,7 +375,7 @@ export function TeacherUploadWizard({
           language,
           description,
           coverImageUrl:
-            coverImageUrl && coverImageUrl.length <= 120_000
+            coverImageUrl && coverImageUrl.length <= 350_000
               ? coverImageUrl
               : null,
           selectedClassIds,
@@ -525,7 +525,12 @@ export function TeacherUploadWizard({
       setWarnings(data.warnings || []);
       const report = (data.aiReport || null) as AiImportReport | null;
       setAiReport(report);
-      setAiReviewConfirmed(!report?.aiAssisted);
+      const needsManualReview =
+        Boolean(report?.aiAssisted) &&
+        ((report?.uncertainCount ?? 0) > 0 ||
+          (report?.skippedCount ?? 0) > 0 ||
+          parsedList.some((q) => q.errors.length > 0));
+      setAiReviewConfirmed(!needsManualReview);
       setStep3Confirmed(false);
       setStep4Confirmed(false);
       setPublishedExam(null);
@@ -537,15 +542,15 @@ export function TeacherUploadWizard({
       showToast(
         report?.aiAssisted
           ? hasIssues
-            ? `AI đã tách ${parsedList.length} câu hỏi từ ${data.fileName}. Còn mục lỗi/cảnh báo cần bạn kiểm tra và xác nhận.`
-            : `AI đã hỗ trợ chuẩn hóa ${parsedList.length} câu hỏi từ file ${data.fileName}. Vui lòng kiểm tra trước khi xác nhận.`
-          : `Đã đọc được ${parsedList.length} câu hỏi từ file ${data.fileName}.`,
+            ? `AI đã đọc & tách ${parsedList.length} câu hỏi từ ${data.fileName}. Còn mục lỗi/cảnh báo — bạn có thể bấm "AI sửa nhanh" trên từng câu hoặc Import nâng cao ở cuối trang.`
+            : `AI đã tự động sửa định dạng sai chuẩn thành công cho ${parsedList.length} câu hỏi từ ${data.fileName}.`
+          : `Kiểm tra Bước 1–2 đạt chuẩn: đã đọc ${parsedList.length} câu hỏi từ file ${data.fileName}.`,
         hasIssues ? "warn" : "ok",
         report?.aiAssisted
           ? hasIssues
             ? "AI đã tách đề (cần kiểm tra)"
             : "AI chuẩn hóa hoàn tất"
-          : "Tải lên thành công"
+          : "Đạt chuẩn — Vượt qua Bước 1–2"
       );
     } catch {
       const msg = "Lỗi kết nối máy chủ khi tải file lên.";
@@ -1294,12 +1299,31 @@ export function TeacherUploadWizard({
                 </div>
               </div>
 
-              {aiReport?.aiAssisted && (
+              {!aiReport?.aiAssisted ? (
+                <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-950">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-emerald-900">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                      Kiểm tra Bước 1–2: File đầu vào đã đúng chuẩn hệ thống
+                    </span>
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                      Vượt qua tự động (0 lỗi)
+                    </span>
+                  </div>
+                  <p className="mt-1 text-emerald-900">
+                    AI xác nhận cấu trúc câu hỏi chuẩn xác ngay từ file gốc. Nếu muốn bổ sung câu bằng đoạn văn bản thô, bạn có thể dùng bộ <strong>Import nâng cao AI</strong> ở cuối trang.
+                  </p>
+                </div>
+              ) : (
                 <div className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/80 p-4 text-xs text-indigo-950">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex items-center gap-1.5 font-bold text-indigo-900">
                       <Sparkles className="h-4 w-4 text-indigo-600" />
-                      <span>AI đã hỗ trợ chuẩn hóa đề từ file tải lên</span>
+                      <span>
+                        {aiReport.formatStatus === "AI_REPAIRED"
+                          ? "AI đã tự động sửa file sai chuẩn về đúng định dạng"
+                          : "AI đã tách & sửa định dạng đề (cần rà soát mục lỗi)"}
+                      </span>
                     </div>
                     <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
                       {aiReport.validCount ?? aiReport.normalizedCount} hợp lệ ·{" "}
@@ -1390,6 +1414,43 @@ export function TeacherUploadWizard({
                 );
               }}
             />
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="text-xs text-slate-600">
+                Tổng: <strong>{questions.length} câu</strong> · Hợp lệ:{" "}
+                <strong className="text-emerald-700">{validQuestionsCount}</strong>
+                {errorQuestions.length > 0 && (
+                  <>
+                    {" "}
+                    · Còn lỗi:{" "}
+                    <strong className="text-red-700">
+                      {errorQuestions.length}
+                    </strong>
+                  </>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                {aiReport?.aiAssisted && !aiReviewConfirmed && (
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-950">
+                    <input
+                      type="checkbox"
+                      checked={aiReviewConfirmed}
+                      onChange={(e) => setAiReviewConfirmed(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-indigo-600"
+                    />
+                    <span>Xác nhận bản AI</span>
+                  </label>
+                )}
+                <button
+                  type="button"
+                  onClick={goToSettings}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2 text-xs font-semibold text-white transition hover:bg-blue-800"
+                >
+                  <span>Tiếp tục cài đặt bài</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
           </motion.section>
         )}
 

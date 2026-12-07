@@ -1,12 +1,22 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ImagePlus, Sparkles, Upload, X } from "lucide-react";
+import {
+  CheckCircle2,
+  ImagePlus,
+  Loader2,
+  Save,
+  Sparkles,
+  Upload,
+  X,
+} from "lucide-react";
 import { EXAM_COVER_PRESETS, resolveExamCoverUrl } from "@/lib/exam-cover";
 
 interface ExamCoverPickerProps {
   value: string | null;
   onChange: (nextUrl: string | null) => void;
+  onQuickSave?: (nextUrl: string | null) => Promise<boolean>;
+  quickSaving?: boolean;
   title?: string;
   subject?: string;
   revealMode?: string;
@@ -14,9 +24,51 @@ interface ExamCoverPickerProps {
   disabled?: boolean;
 }
 
+const ACCEPTED_IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|avif|jfif)$/i;
+
+function encodeCanvasUnderLimit(
+  img: HTMLImageElement,
+  maxBytes = 420_000
+): string | null {
+  const attempts: Array<{ w: number; h: number; q: number }> = [
+    { w: 760, h: 380, q: 0.82 },
+    { w: 760, h: 380, q: 0.68 },
+    { w: 760, h: 380, q: 0.52 },
+    { w: 640, h: 320, q: 0.66 },
+    { w: 520, h: 260, q: 0.56 },
+  ];
+
+  for (const cfg of attempts) {
+    const canvas = document.createElement("canvas");
+    canvas.width = cfg.w;
+    canvas.height = cfg.h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+
+    // Tô nền trắng trước khi vẽ để ảnh PNG trong suốt không bị đen nền khi xuất JPEG
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, cfg.w, cfg.h);
+
+    const scale = Math.max(cfg.w / img.width, cfg.h / img.height);
+    const drawW = img.width * scale;
+    const drawH = img.height * scale;
+    const dx = (cfg.w - drawW) / 2;
+    const dy = (cfg.h - drawH) / 2;
+    ctx.drawImage(img, dx, dy, drawW, drawH);
+
+    const uri = canvas.toDataURL("image/jpeg", cfg.q);
+    if (uri.length <= maxBytes) {
+      return uri;
+    }
+  }
+  return null;
+}
+
 export function ExamCoverPicker({
   value,
   onChange,
+  onQuickSave,
+  quickSaving = false,
   title,
   subject,
   revealMode,
@@ -24,7 +76,10 @@ export function ExamCoverPicker({
   disabled = false,
 }: ExamCoverPickerProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const [processing, setProcessing] = useState(false);
   const [uploadError, setUploadError] = useState("");
+  const [quickSavedNote, setQuickSavedNote] = useState("");
+
   const effectivePreview = resolveExamCoverUrl({
     coverImageUrl: value,
     title,
@@ -38,49 +93,68 @@ export function ExamCoverPicker({
     e.target.value = "";
     if (!file || disabled) return;
     setUploadError("");
+    setQuickSavedNote("");
 
-    if (!file.type.startsWith("image/") || file.type === "image/svg+xml") {
-      setUploadError("Vui lòng chọn ảnh PNG, JPG hoặc WebP hợp lệ.");
+    const isSvg =
+      file.type === "image/svg+xml" || /\.svg$/i.test(file.name);
+    const looksLikeImage =
+      (file.type.startsWith("image/") && !isSvg) ||
+      (!file.type && ACCEPTED_IMAGE_EXT_RE.test(file.name));
+
+    if (!looksLikeImage || isSvg) {
+      setUploadError(
+        "Vui lòng chọn ảnh PNG, JPG, JPEG hoặc WebP hợp lệ (không dùng SVG)."
+      );
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setUploadError("Ảnh tải lên tối đa 5 MB.");
+    if (file.size > 20 * 1024 * 1024) {
+      setUploadError("Ảnh gốc tải lên tối đa 20 MB.");
       return;
     }
 
+    setProcessing(true);
     const reader = new FileReader();
+    reader.onerror = () => {
+      setProcessing(false);
+      setUploadError("Không thể đọc tệp ảnh từ máy. Vui lòng thử ảnh khác.");
+    };
     reader.onload = () => {
       const img = new window.Image();
       img.onload = () => {
-        const targetW = 760;
-        const targetH = 380;
-        const canvas = document.createElement("canvas");
-        canvas.width = targetW;
-        canvas.height = targetH;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
-
-        // Cắt cover tỷ lệ 2:1 vừa khung ảnh bìa bài kiểm tra
-        const scale = Math.max(targetW / img.width, targetH / img.height);
-        const drawW = img.width * scale;
-        const drawH = img.height * scale;
-        const dx = (targetW - drawW) / 2;
-        const dy = (targetH - drawH) / 2;
-        ctx.drawImage(img, dx, dy, drawW, drawH);
-
-        const dataUri = canvas.toDataURL("image/jpeg", 0.84);
-        if (dataUri.length > 520_000) {
-          setUploadError("Ảnh sau nén vẫn quá lớn, vui lòng chọn ảnh nhẹ hơn.");
-          return;
+        try {
+          const dataUri = encodeCanvasUnderLimit(img);
+          if (!dataUri) {
+            setUploadError(
+              "Ảnh sau khi tối ưu vẫn vượt kích thước cho phép, vui lòng chọn ảnh khác."
+            );
+            return;
+          }
+          onChange(dataUri);
+        } catch {
+          setUploadError("Không thể xử lý ảnh trên trình duyệt.");
+        } finally {
+          setProcessing(false);
         }
-        onChange(dataUri);
       };
       img.onerror = () => {
-        setUploadError("Không đọc được tệp hình ảnh này.");
+        setProcessing(false);
+        setUploadError(
+          "Trình duyệt không giải mã được tệp ảnh này (thử lưu sang JPG hoặc PNG)."
+        );
       };
       img.src = String(reader.result || "");
     };
     reader.readAsDataURL(file);
+  }
+
+  async function triggerQuickSave() {
+    if (!onQuickSave || disabled || processing || quickSaving) return;
+    setUploadError("");
+    setQuickSavedNote("");
+    const ok = await onQuickSave(value);
+    if (ok) {
+      setQuickSavedNote("Đã lưu ảnh bìa");
+    }
   }
 
   return (
@@ -92,7 +166,7 @@ export function ExamCoverPicker({
             <span>Ảnh bìa bài kiểm tra (hiển thị trên giao diện học sinh)</span>
           </label>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            Chọn mẫu chủ đề có sẵn hoặc tải ảnh riêng từ máy (tự căn khung 2:1). Nếu để mặc định, hệ thống tự chọn ảnh theo nội dung bài.
+            Chọn mẫu chủ đề có sẵn hoặc tải ảnh riêng từ máy (tự nén &amp; căn khung 2:1). Nếu để mặc định, hệ thống tự chọn ảnh theo nội dung bài.
           </p>
         </div>
 
@@ -101,29 +175,52 @@ export function ExamCoverPicker({
             <input
               ref={inputRef}
               type="file"
-              accept="image/png,image/jpeg,image/webp"
+              accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.jfif,image/png,image/jpeg,image/webp,image/gif"
               onChange={handleFileChange}
               className="hidden"
             />
             <button
               type="button"
+              disabled={processing || quickSaving}
               onClick={() => inputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-60"
             >
-              <Upload className="h-3.5 w-3.5" />
-              <span>Tải ảnh lên</span>
+              {processing ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Upload className="h-3.5 w-3.5" />
+              )}
+              <span>{processing ? "Đang tối ưu ảnh..." : "Tải ảnh lên"}</span>
             </button>
             {value && (
               <button
                 type="button"
+                disabled={processing || quickSaving}
                 onClick={() => {
                   setUploadError("");
+                  setQuickSavedNote("");
                   onChange(null);
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-60"
               >
                 <X className="h-3.5 w-3.5" />
                 <span>Dùng mặc định</span>
+              </button>
+            )}
+            {onQuickSave && (
+              <button
+                type="button"
+                data-testid="quick-save-cover-btn"
+                disabled={processing || quickSaving}
+                onClick={() => void triggerQuickSave()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {quickSaving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Save className="h-3.5 w-3.5" />
+                )}
+                <span>{quickSaving ? "Đang lưu ảnh..." : "Lưu ảnh bìa"}</span>
               </button>
             )}
           </div>
@@ -132,6 +229,12 @@ export function ExamCoverPicker({
 
       {uploadError && (
         <p className="text-xs font-semibold text-red-600">{uploadError}</p>
+      )}
+      {quickSavedNote && !uploadError && (
+        <p className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+          <CheckCircle2 className="h-3.5 w-3.5" />
+          <span>{quickSavedNote}</span>
+        </p>
       )}
 
       <div className="grid gap-3 md:grid-cols-[240px_1fr] items-start">
@@ -155,9 +258,10 @@ export function ExamCoverPicker({
               <button
                 key={preset.id}
                 type="button"
-                disabled={disabled}
+                disabled={disabled || quickSaving}
                 onClick={() => {
                   setUploadError("");
+                  setQuickSavedNote("");
                   onChange(preset.url);
                 }}
                 title={preset.label}

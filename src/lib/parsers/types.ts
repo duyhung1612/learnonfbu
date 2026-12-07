@@ -46,6 +46,7 @@ export interface ParsedQuestion {
 
 export interface AiImportReport {
   aiAssisted: boolean;
+  formatStatus?: "VALID_STANDARD" | "AI_REPAIRED" | "NEEDS_REVIEW";
   engine: "heuristic" | "gemini" | "hybrid";
   summary: string;
   originalStrictCount: number;

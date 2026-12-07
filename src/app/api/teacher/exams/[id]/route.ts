@@ -183,10 +183,15 @@ export async function PATCH(
   }
 
   if (existing._count.attempts > 0) {
-    const reqOpenAt =
-      d.openAt !== undefined ? (d.openAt ? new Date(d.openAt).getTime() : null) : existing.openAt?.getTime() ?? null;
-    const reqCloseAt =
-      d.closeAt !== undefined ? (d.closeAt ? new Date(d.closeAt).getTime() : null) : existing.closeAt?.getTime() ?? null;
+    const toMinute = (d: Date | string | null | undefined) => {
+      if (!d) return null;
+      const ms = new Date(d).getTime();
+      return Number.isNaN(ms) ? null : Math.floor(ms / 60_000);
+    };
+    const reqOpenAtMin =
+      d.openAt !== undefined ? toMinute(d.openAt) : toMinute(existing.openAt);
+    const reqCloseAtMin =
+      d.closeAt !== undefined ? toMinute(d.closeAt) : toMinute(existing.closeAt);
     const lockedSettingChanged =
       (d.durationMinutes !== undefined && d.durationMinutes !== existing.durationMinutes) ||
       (d.maxAttempts !== undefined && d.maxAttempts !== existing.maxAttempts) ||
@@ -194,8 +199,8 @@ export async function PATCH(
       (d.revealMode !== undefined && d.revealMode !== existing.revealMode) ||
       (d.shuffleQuestions !== undefined && d.shuffleQuestions !== existing.shuffleQuestions) ||
       (d.shuffleChoices !== undefined && d.shuffleChoices !== existing.shuffleChoices) ||
-      reqOpenAt !== (existing.openAt?.getTime() ?? null) ||
-      reqCloseAt !== (existing.closeAt?.getTime() ?? null);
+      reqOpenAtMin !== toMinute(existing.openAt) ||
+      reqCloseAtMin !== toMinute(existing.closeAt);
     if (lockedSettingChanged) {
       return NextResponse.json(
         {
@@ -207,13 +212,19 @@ export async function PATCH(
     }
   }
 
-  const nextClasses =
-    d.allowedClassIds ?? existing.allowedClasses.map((c) => c.classId);
-  const nextStudents =
-    d.allowedStudentIds ?? existing.allowedStudents.map((s) => s.studentId);
+  const prevClasses = existing.allowedClasses.map((c) => c.classId);
+  const prevStudents = existing.allowedStudents.map((s) => s.studentId);
+  const nextClasses = d.allowedClassIds ?? prevClasses;
+  const nextStudents = d.allowedStudentIds ?? prevStudents;
   const nextStatus = d.status ?? existing.status;
 
-  if (nextClasses.length === 0 && nextStudents.length === 0) {
+  if (
+    (d.allowedClassIds !== undefined ||
+      d.allowedStudentIds !== undefined ||
+      (d.status === "PUBLISHED" && d.status !== existing.status)) &&
+    nextClasses.length === 0 &&
+    nextStudents.length === 0
+  ) {
     return NextResponse.json(
       {
         error:
@@ -223,7 +234,16 @@ export async function PATCH(
     );
   }
 
-  if (nextStatus === "PUBLISHED") {
+  const audienceOrStatusChanged =
+    (d.status !== undefined && d.status !== existing.status) ||
+    (d.allowedClassIds !== undefined &&
+      (d.allowedClassIds.length !== prevClasses.length ||
+        d.allowedClassIds.some((cid) => !prevClasses.includes(cid)))) ||
+    (d.allowedStudentIds !== undefined &&
+      (d.allowedStudentIds.length !== prevStudents.length ||
+        d.allowedStudentIds.some((sid) => !prevStudents.includes(sid))));
+
+  if (nextStatus === "PUBLISHED" && audienceOrStatusChanged) {
     const [activeTargetedStudents, activeClassStudents] = await Promise.all([
       nextStudents.length > 0
         ? prisma.user.count({

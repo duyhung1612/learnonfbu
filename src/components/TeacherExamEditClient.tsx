@@ -7,6 +7,7 @@ import { AlertCircle, CheckCircle2, Save } from "lucide-react";
 import { ParsedQuestion } from "@/lib/parsers/types";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import { ExamSectionConfig, sumSectionPoints } from "@/lib/exam-sections";
+import { useToast } from "./ToastProvider";
 import { QuestionListEditor } from "./QuestionListEditor";
 import {
   SectionPointsEditor,
@@ -70,6 +71,7 @@ export function TeacherExamEditClient({
   canEdit,
 }: EditExamProps) {
   const router = useRouter();
+  const { showToast } = useToast();
   const [title, setTitle] = useState(exam.title);
   const [subject, setSubject] = useState(exam.subject);
   const [language, setLanguage] = useState(exam.language || "Tiếng Anh");
@@ -99,6 +101,9 @@ export function TeacherExamEditClient({
   );
   const [questions, setQuestions] = useState<ParsedQuestion[]>(initialQuestions);
   const [sections, setSections] = useState<ExamSectionConfig[]>(initialSections);
+  const [questionsDirty, setQuestionsDirty] = useState(false);
+  const [sectionsDirty, setSectionsDirty] = useState(false);
+  const [quickSavingCover, setQuickSavingCover] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
@@ -111,41 +116,80 @@ export function TeacherExamEditClient({
     (q) => q.questionType === "LISTENING" && !q.audioFileKey
   );
 
+  async function handleQuickSaveCover(nextUrl: string | null): Promise<boolean> {
+    if (!canEdit || quickSavingCover) return false;
+    setMsg(null);
+    setConflictDetected(false);
+    setQuickSavingCover(true);
+    try {
+      const res = await fetch(`/api/teacher/exams/${exam.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          coverImageUrl: nextUrl,
+          expectedUpdatedAt,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        if (res.status === 409) setConflictDetected(true);
+        const errText = data?.error || "Không thể lưu ảnh bìa bài kiểm tra.";
+        setMsg({ type: "err", text: errText });
+        showToast(errText, "err", "Lưu ảnh bìa thất bại");
+        return false;
+      }
+      if (data?.exam?.updatedAt) {
+        setExpectedUpdatedAt(data.exam.updatedAt);
+      }
+      setMsg({ type: "ok", text: "Đã lưu ảnh bìa bài kiểm tra!" });
+      showToast("Đã lưu ảnh bìa bài kiểm tra.", "ok", "Lưu ảnh bìa thành công");
+      router.refresh();
+      return true;
+    } catch {
+      const errText = "Lỗi kết nối máy chủ khi lưu ảnh bìa.";
+      setMsg({ type: "err", text: errText });
+      showToast(errText, "err", "Lỗi kết nối");
+      return false;
+    } finally {
+      setQuickSavingCover(false);
+    }
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!canEdit) return;
     setMsg(null);
     setConflictDetected(false);
 
-    if (canEditQuestions && errorQuestions.length > 0) {
-      setMsg({
-        type: "err",
-        text: `Còn ${errorQuestions.length} câu bị lỗi. Vui lòng sửa trước khi lưu.`,
-      });
+    const shouldSendQuestionsAndSections =
+      canEditQuestions && (questionsDirty || sectionsDirty);
+
+    if (shouldSendQuestionsAndSections && errorQuestions.length > 0) {
+      const text = `Còn ${errorQuestions.length} câu bị lỗi. Vui lòng sửa trước khi lưu.`;
+      setMsg({ type: "err", text });
+      showToast(text, "warn", "Chưa thể lưu thay đổi");
       return;
     }
 
-    if (canEditQuestions && missingAudioQuestions.length > 0) {
+    if (shouldSendQuestionsAndSections && missingAudioQuestions.length > 0) {
       const labels = missingAudioQuestions
         .map((q) => `Câu ${q.index}`)
         .join(", ");
-      setMsg({
-        type: "err",
-        text: `Còn ${missingAudioQuestions.length} câu Nghe chưa có file âm thanh (${labels}). Vui lòng tải file nghe lên trước khi lưu.`,
-      });
+      const text = `Còn ${missingAudioQuestions.length} câu Nghe chưa có file âm thanh (${labels}). Vui lòng tải file nghe lên trước khi lưu.`;
+      setMsg({ type: "err", text });
+      showToast(text, "warn", "Thiếu file âm thanh");
       return;
     }
 
-    if (canEditQuestions) {
+    if (shouldSendQuestionsAndSections) {
       const totalPts = sumSectionPoints(sections);
       if (Math.abs(totalPts - 10) > 0.001) {
-        setMsg({
-          type: "err",
-          text:
-            totalPts > 10.001
-              ? `Vượt quá 10 điểm (hiện tại: ${totalPts}đ). Vui lòng giảm bớt điểm các phần về đúng 10 điểm.`
-              : `Chưa đủ 10 điểm (hiện tại: ${totalPts}đ). Tổng điểm các phần phải bằng đúng 10 điểm.`,
-        });
+        const text =
+          totalPts > 10.001
+            ? `Vượt quá 10 điểm (hiện tại: ${totalPts}đ). Vui lòng giảm bớt điểm các phần về đúng 10 điểm.`
+            : `Chưa đủ 10 điểm (hiện tại: ${totalPts}đ). Tổng điểm các phần phải bằng đúng 10 điểm.`;
+        setMsg({ type: "err", text });
+        showToast(text, "warn", "Sai tổng điểm phần");
         return;
       }
     }
@@ -175,7 +219,7 @@ export function TeacherExamEditClient({
         expectedUpdatedAt,
       };
 
-      if (canEditQuestions) {
+      if (shouldSendQuestionsAndSections) {
         payload.sections = sections.map((s) => ({
           type: s.type,
           title: s.title,
@@ -207,24 +251,28 @@ export function TeacherExamEditClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
       if (!res.ok) {
         if (res.status === 409) {
           setConflictDetected(true);
         }
-        setMsg({
-          type: "err",
-          text: data.error || "Không thể cập nhật bài kiểm tra.",
-        });
+        const text = data?.error || "Không thể cập nhật bài kiểm tra.";
+        setMsg({ type: "err", text });
+        showToast(text, "err", "Không thể lưu thay đổi");
         return;
       }
-      if (data.exam?.updatedAt) {
+      if (data?.exam?.updatedAt) {
         setExpectedUpdatedAt(data.exam.updatedAt);
       }
+      setQuestionsDirty(false);
+      setSectionsDirty(false);
       setMsg({ type: "ok", text: "Đã lưu thay đổi bài kiểm tra!" });
+      showToast("Đã lưu thay đổi bài kiểm tra.", "ok", "Lưu thành công");
       router.refresh();
     } catch {
-      setMsg({ type: "err", text: "Lỗi kết nối máy chủ." });
+      const text = "Lỗi kết nối máy chủ.";
+      setMsg({ type: "err", text });
+      showToast(text, "err", "Lỗi kết nối");
     } finally {
       setSaving(false);
     }
@@ -344,6 +392,8 @@ export function TeacherExamEditClient({
           <ExamCoverPicker
             value={coverImageUrl}
             onChange={setCoverImageUrl}
+            onQuickSave={canEdit ? handleQuickSaveCover : undefined}
+            quickSaving={quickSavingCover}
             title={title}
             subject={subject}
             revealMode={revealMode}
@@ -498,23 +548,34 @@ export function TeacherExamEditClient({
           disabled={!canEdit}
         />
 
-        <div className="flex flex-wrap justify-between gap-3 pt-4 border-t border-slate-200">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200">
           <Link
             href="/teacher/exams"
             className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
           >
             ← Quay lại danh sách
           </Link>
-          {canEdit && (
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
-            >
-              <Save className="h-4 w-4" />
-              {saving ? "Đang lưu..." : "Lưu thay đổi"}
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            {msg && (
+              <span
+                className={`text-xs font-semibold ${
+                  msg.type === "ok" ? "text-emerald-700" : "text-red-700"
+                }`}
+              >
+                {msg.text}
+              </span>
+            )}
+            {canEdit && (
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+              >
+                <Save className="h-4 w-4" />
+                {saving ? "Đang lưu..." : "Lưu thay đổi"}
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -533,7 +594,10 @@ export function TeacherExamEditClient({
           <SectionPointsEditor
             questions={questions}
             sections={sections}
-            onChange={setSections}
+            onChange={(nextSec) => {
+              setSectionsDirty(true);
+              setSections(nextSec);
+            }}
             disabled={!canEditQuestions}
           />
         </div>
@@ -547,6 +611,8 @@ export function TeacherExamEditClient({
         <QuestionListEditor
           questions={questions}
           onChange={(nextQ) => {
+            setQuestionsDirty(true);
+            setSectionsDirty(true);
             setQuestions(nextQ);
             setSections((curSec) => syncSectionsWithQuestions(nextQ, curSec));
           }}

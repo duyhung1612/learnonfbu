@@ -230,20 +230,80 @@ function convertSpreadsheetRowsToTextLines(rows: string[][]): string[] {
   const nonEmpty = rows.filter((r) => r.some((c) => c.trim().length > 0));
   if (nonEmpty.length === 0) return [];
 
-  // Kiểm tra xem dòng đầu có giống tiêu đề cột linh hoạt hay không
+  // Kiểm tra xem dòng đầu có giống tiêu đề cột linh hoạt (MC, Essay hoặc Matching 2 cột)
   let headerRowIdx = -1;
+  let headerKind: "MCQ" | "MATCHING" | "ESSAY" | null = null;
   for (let i = 0; i < Math.min(4, nonEmpty.length); i++) {
     const joined = nonEmpty[i].map(normColHeader).join(" ");
     if (
       /(question|cauhoi|noidung|prompt|stem|term)/.test(joined) &&
-      /(answer|dapan|right|key|optiona|luachona|^a$)/.test(joined)
+      /(answer|dapan|right|key|optiona|luachona|^a$|dapansample|sample|mau)/.test(joined)
     ) {
       headerRowIdx = i;
+      headerKind = /sample|mau|essay|tuluan/.test(joined) && !/optiona|luachona|^a$/.test(joined)
+        ? "ESSAY"
+        : "MCQ";
+      break;
+    }
+    if (
+      /(tuvung|ve1|cot1|cota|term|word|left|english)/.test(joined) &&
+      /(nghia|ve2|cot2|cotb|definition|meaning|right|vietnamese)/.test(joined)
+    ) {
+      headerRowIdx = i;
+      headerKind = "MATCHING";
       break;
     }
   }
 
   const lines: string[] = [];
+
+  if (headerRowIdx >= 0 && headerKind === "MATCHING") {
+    const header = nonEmpty[headerRowIdx].map(normColHeader);
+    const findIdx = (patterns: RegExp[]) =>
+      header.findIndex((h) => patterns.some((p) => p.test(h)));
+    const iLeft = findIdx([/tuvung/, /ve1/, /cot1/, /cota/, /term/, /word/, /left/, /english/]);
+    const iRight = findIdx([/nghia/, /ve2/, /cot2/, /cotb/, /definition/, /meaning/, /right/, /vietnamese/]);
+    const leftIdx = iLeft >= 0 ? iLeft : 0;
+    const rightIdx = iRight >= 0 ? iRight : 1;
+    lines.push("PART 4. MATCHING");
+    for (let r = headerRowIdx + 1; r < nonEmpty.length; r++) {
+      const cells = nonEmpty[r];
+      const l = (cells[leftIdx] || "").trim();
+      const rt = (cells[rightIdx] || "").trim();
+      if (l && rt) {
+        lines.push(`${l} -> ${rt}`);
+      }
+    }
+    if (lines.length > 1) return lines;
+    lines.length = 0;
+  }
+
+  if (headerRowIdx >= 0 && headerKind === "ESSAY") {
+    const header = nonEmpty[headerRowIdx].map(normColHeader);
+    const findIdx = (patterns: RegExp[]) =>
+      header.findIndex((h) => patterns.some((p) => p.test(h)));
+    const iStem = findIdx([/cauhoi/, /noidung/, /question/, /prompt/, /stem/, /caugoc/]);
+    const iAns = findIdx([/dapansample/, /sample/, /mau/, /answer/, /dapan/]);
+    const iType = findIdx([/loai/, /subtype/, /dang/, /type/]);
+    lines.push("PHẦN 2. TỰ LUẬN");
+    let qCounter = 1;
+    for (let r = headerRowIdx + 1; r < nonEmpty.length; r++) {
+      const cells = nonEmpty[r];
+      const stem = (iStem >= 0 ? cells[iStem] : cells[0] || "").trim();
+      const ans = (iAns >= 0 ? cells[iAns] : cells[1] || "").trim();
+      if (!stem) continue;
+      const typ = iType >= 0 ? (cells[iType] || "").trim() : "";
+      if (typ) lines.push(`[${typ}]`);
+      lines.push(
+        /^(?:câu|question)\s*\d+/i.test(stem)
+          ? stem
+          : `Câu ${qCounter++}: ${stem}`
+      );
+      if (ans) lines.push(`Đáp án mẫu: ${ans}`);
+    }
+    if (lines.length > 1) return lines;
+    lines.length = 0;
+  }
 
   if (headerRowIdx >= 0) {
     const header = nonEmpty[headerRowIdx].map(normColHeader);
@@ -288,6 +348,30 @@ function convertSpreadsheetRowsToTextLines(rows: string[][]): string[] {
     if (lines.length > 0) return lines;
   }
 
+  // Fallback: bảng nhiều cột không có header chuẩn (VD: [câu hỏi, A, B, C, D, đáp án])
+  const denseMultiCol = nonEmpty.filter((r) => r.filter((c) => c.trim()).length >= 4);
+  if (denseMultiCol.length >= Math.max(2, Math.floor(nonEmpty.length * 0.6))) {
+    let qIdx = 1;
+    for (const row of nonEmpty) {
+      const filled = row.map((c) => c.trim()).filter(Boolean);
+      if (filled.length < 3) continue;
+      const last = filled[filled.length - 1];
+      const hasAns = /^[A-D]$/i.test(last);
+      const ans = hasAns ? last.toUpperCase() : "";
+      const opts = (hasAns ? filled.slice(1, -1) : filled.slice(1)).slice(0, 4);
+      const stem = filled[0];
+      if (!stem || opts.length < 2) continue;
+      lines.push(/^(?:câu|question)\s*\d+/i.test(stem) ? stem : `Câu ${qIdx++}: ${stem}`);
+      const labels = ["A", "B", "C", "D"];
+      opts.forEach((opt, idx) => {
+        lines.push(/^[A-D]\s*[.)]/i.test(opt) ? opt : `${labels[idx]}. ${opt}`);
+      });
+      if (ans) lines.push(`Đáp án: ${ans}`);
+    }
+    if (lines.length > 0) return lines;
+    lines.length = 0;
+  }
+
   // Fallback: file Excel trình bày dạng từng dòng tự do
   for (const row of nonEmpty) {
     const filled = row.map((c) => c.trim()).filter(Boolean);
@@ -311,7 +395,7 @@ interface ExtractedAnswerKeys {
   hadAnswerKeySection: boolean;
 }
 
-function extractAnswerKeySection(rawLines: string[]): ExtractedAnswerKeys {
+export function extractAnswerKeySection(rawLines: string[]): ExtractedAnswerKeys {
   const mcKeys = new Map<number, ChoiceLabel>();
   const mcUnknownNums = new Set<number>();
   const listeningKeys = new Map<number, ChoiceLabel>();
@@ -500,18 +584,25 @@ interface NormalizedLineBundle {
   ambiguousBoldQuestions: Set<number>;
   metaByOrder: Map<number, QuestionNormMeta>;
   matchingAnswerLines: string[];
+  rawSnippetByOrder: Map<number, string[]>;
   detectedRawQuestionLines: number;
 }
 
-function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
+export function preprocessMessyLines(
+  bodyLines: string[],
+  externalMatchingKeys?: Map<number, string>
+): NormalizedLineBundle {
   const normalizedLines: string[] = [];
   const questionChangesByOrder = new Map<number, string[]>();
   const ambiguousBoldQuestions = new Set<number>();
   const metaByOrder = new Map<number, QuestionNormMeta>();
+  const rawSnippetByOrder = new Map<number, string[]>();
+  let currentRawSnippet: string[] = [];
 
   let currentSection: QuestionKind = "MULTIPLE_CHOICE";
   let currentQNum = 0;
   let matchingBlockCreated = false;
+  let matchingSawInlineAnswer = false;
   let detectedRawQuestionLines = 0;
   let inEmptyMetaHeaderBlock = false;
   let justSawBlankLine = false;
@@ -526,6 +617,24 @@ function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
 
   const flushCurrentQHint = () => {
     if (currentQNum > 0) {
+      if (currentRawSnippet.length > 0) {
+        rawSnippetByOrder.set(currentQNum, [...currentRawSnippet]);
+      }
+      if (
+        currentSection === "MATCHING" &&
+        !matchingSawInlineAnswer &&
+        externalMatchingKeys &&
+        externalMatchingKeys.size > 0
+      ) {
+        const keyPairs = Array.from(externalMatchingKeys.entries())
+          .sort((a, b) => a[0] - b[0])
+          .map(([num, letter]) => `${num}-${letter}`)
+          .join("; ");
+        normalizedLines.push(`Đáp án: ${keyPairs}`);
+        changesForCurrentQ.add(
+          "Tự động gắn bảng đáp án Matching từ phần Đáp án cuối file"
+        );
+      }
       if (boldCandidatesForCurrentQ.length === 1) {
         normalizedLines.push(`Đáp án: ${boldCandidatesForCurrentQ[0]}`);
         changesForCurrentQ.add(
@@ -544,6 +653,7 @@ function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
     }
     boldCandidatesForCurrentQ = [];
     changesForCurrentQ.clear();
+    currentRawSnippet = [];
     inEmptyMetaHeaderBlock = false;
   };
 
@@ -584,10 +694,10 @@ function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
         hasStarOrHint = true;
         sub = sub.replace(/^([A-Da-d])\s*\*/, "$1").trim();
       }
-      if (/\s+(?:\*|[\[(](?:đúng|correct|ans|key)[\])])$/i.test(sub)) {
+      if (/\s*(?:\*+|[✓✔]+|[\[(](?:đúng|correct|ans|key|[✓✔])[\])])$/i.test(sub)) {
         hasStarOrHint = true;
         sub = sub
-          .replace(/\s+(?:\*|[\[(](?:đúng|correct|ans|key)[\])])$/i, "")
+          .replace(/\s*(?:\*+|[✓✔]+|[\[(](?:đúng|correct|ans|key|[✓✔])[\])])$/i, "")
           .trim();
       }
 
@@ -694,8 +804,12 @@ function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
           sectionPos: sectionCounters.MATCHING,
         });
       }
-      if (/^(?:cột|cot|column)\s*1\s*[:.\-–]/i.test(line)) {
-        const cleanedCol1 = line.replace(/^(?:cột|cot|column)\s*1\s*[:.\-–]\s*/i, "").trim();
+      if (currentQNum > 0) {
+        currentRawSnippet.push(line);
+      }
+
+      if (/^(?:cột|cot|column)\s*(?:1|a)\s*[:.\-–]/i.test(line)) {
+        const cleanedCol1 = line.replace(/^(?:cột|cot|column)\s*(?:1|a)\s*[:.\-–]\s*/i, "").trim();
         const terms = Array.from(cleanedCol1.matchAll(/(?:^|\s)(\d{1,2})\s*[.)]\s+/g));
         if (terms.length > 0) {
           changesForCurrentQ.add("Tách danh sách Cột 1 của phần Matching thành từng dòng");
@@ -707,21 +821,35 @@ function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
           continue;
         }
       }
-      if (/^(?:cột|cot|column)\s*2\s*[:.\-–]/i.test(line)) {
-        const cleanedCol2 = line.replace(/^(?:cột|cot|column)\s*2\s*[:.\-–]\s*/i, "").trim();
-        const defs = Array.from(cleanedCol2.matchAll(/(?:^|\s)([A-Z])\s*[.)]\s+/g));
+      if (/^(?:cột|cot|column)\s*(?:2|b)\s*[:.\-–]/i.test(line)) {
+        const cleanedCol2 = line.replace(/^(?:cột|cot|column)\s*(?:2|b)\s*[:.\-–]\s*/i, "").trim();
+        const defs = Array.from(cleanedCol2.matchAll(/(?:^|\s)([A-Za-z])\s*[.)]\s+/g));
         if (defs.length > 0) {
           changesForCurrentQ.add("Tách danh sách Cột 2 của phần Matching thành từng dòng");
           for (let di = 0; di < defs.length; di++) {
             const start = defs[di].index!;
             const end = di + 1 < defs.length ? defs[di + 1].index! : cleanedCol2.length;
-            normalizedLines.push(cleanedCol2.slice(start, end).trim());
+            const seg = cleanedCol2.slice(start, end).trim().replace(/^([a-z])\s*[.)]\s+/, (_, c: string) => `${c.toUpperCase()}. `);
+            normalizedLines.push(seg);
           }
           continue;
         }
       }
+      if (ANSWER_LINE_RE.test(line)) {
+        matchingSawInlineAnswer = true;
+      }
+      const lowerDef = line.match(/^([a-z])\s*[.)]\s+(.+)$/);
+      if (lowerDef) {
+        normalizedLines.push(`${lowerDef[1].toUpperCase()}. ${lowerDef[2]}`);
+        changesForCurrentQ.add("Chuẩn hóa chữ cái cột định nghĩa Matching (a/b/c → A/B/C)");
+        continue;
+      }
       normalizedLines.push(line);
       continue;
+    }
+
+    if (currentQNum > 0) {
+      currentRawSnippet.push(line);
     }
 
     // 3. Tách riêng dòng thẻ [Audio: ...] nếu đứng độc lập
@@ -765,8 +893,9 @@ function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
     const blockSubBulletsInMeta = inEmptyMetaHeaderBlock && !justSawBlankLine;
     const looseQMatch =
       !stdMatch && !blockSubBulletsInMeta
-        ? line.match(/^(?:bài)\s*(\d+)\s*[:.)\-–]\s*(.+)$/i) ||
-          line.match(/^\((\d+)\)\s*(.+)$/) ||
+        ? line.match(/^(?:bài|sentence|ex(?:ercise)?|item)\s*(\d+)\s*[:.)\-–]\s*(.+)$/i) ||
+          line.match(/^#(\d+)\s*[.):\-–]\s*(.+)$/) ||
+          line.match(/^[\[(](\d+)[\])]\s*(.+)$/) ||
           line.match(/^(\d+)\)\s*(.+)$/) ||
           (hasUpcomingChoices ||
           currentSection === "ESSAY" ||
@@ -784,6 +913,7 @@ function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
       inEmptyMetaHeaderBlock = false;
       justSawBlankLine = false;
       flushCurrentQHint();
+      currentRawSnippet = [line];
       currentQNum++;
       detectedRawQuestionLines++;
       sectionCounters[currentSection]++;
@@ -859,39 +989,24 @@ function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
     ambiguousBoldQuestions,
     metaByOrder,
     matchingAnswerLines: [],
+    rawSnippetByOrder,
     detectedRawQuestionLines,
   };
 }
 
 /**
- * Tùy chọn nâng cao: gọi Google Gemini API nếu biến môi trường GEMINI_API_KEY được cấu hình
- * và bước chuẩn hóa cục bộ vẫn còn câu hỏi lỗi hoặc không tách được hết.
+ * Helper gọi Gemini API trả JSON có kiểm soát timeout (server-side only).
  */
-async function tryGeminiRefine(params: {
-  rawTextSample: string;
-  fileType: ParseResult["fileType"];
-  expectedMinCount: number;
-}): Promise<ParsedQuestion[] | null> {
+export async function callGeminiStructuredJson(
+  prompt: string,
+  timeoutMs = 16000
+): Promise<unknown | null> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return null;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 16000);
-
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const prompt = [
-      "You are an exam parser assistant for an English learning website (Learn on FBU).",
-      "Convert the following messy raw exam text into clean structured JSON.",
-      "CRITICAL RULES:",
-      "1. NEVER invent, guess, or alter correct answers. If a question has NO clear answer key in the source text, set correctOption=null (or essaySampleAnswer='') and set uncertain=true with uncertaintyReason in Vietnamese.",
-      "2. Preserve ALL original questions without dropping or inventing new questions.",
-      "3. Allowed questionType values: MULTIPLE_CHOICE, ESSAY, LISTENING, MATCHING.",
-      "4. Output ONLY valid JSON array of question objects with fields: index, questionType, content, choices ([{label:'A'|'B'|'C'|'D', content}]), correctOption, essaySubtype ('EN_TO_VI'|'VI_TO_EN'|'SENTENCE_REWRITE'|null), essaySampleAnswer, matchingPairs ([{id,left,right}]), explanation, aiChanges (string[] in Vietnamese), aiUncertain (boolean), aiUncertaintyReason (string).",
-      "",
-      "RAW EXAM TEXT:",
-      params.rawTextSample.slice(0, 18000),
-    ].join("\n");
-
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
         apiKey
@@ -909,7 +1024,6 @@ async function tryGeminiRefine(params: {
         }),
       }
     );
-
     if (!res.ok) return null;
     const json = (await res.json()) as {
       candidates?: Array<{
@@ -918,85 +1032,237 @@ async function tryGeminiRefine(params: {
     };
     const rawJsonText = json.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!rawJsonText) return null;
-
-    const arr = JSON.parse(rawJsonText);
-    if (!Array.isArray(arr) || arr.length === 0) return null;
-    if (params.expectedMinCount > 0 && arr.length < params.expectedMinCount) {
-      return null;
-    }
-
-    const mapped: ParsedQuestion[] = arr
-      .slice(0, MAX_QUESTIONS_PER_FILE)
-      .map((item: Record<string, unknown>, idx: number) => {
-        const qType = (
-          ["MULTIPLE_CHOICE", "ESSAY", "LISTENING", "MATCHING"].includes(
-            String(item.questionType)
-          )
-            ? String(item.questionType)
-            : "MULTIPLE_CHOICE"
-        ) as QuestionKind;
-        const choices: ParsedChoice[] = Array.isArray(item.choices)
-          ? (item.choices as Array<{ label?: string; content?: string }>)
-              .filter((c) => c && CHOICE_LABELS.includes(String(c.label) as ChoiceLabel))
-              .map((c) => ({
-                label: String(c.label) as ChoiceLabel,
-                content: String(c.content || "").trim(),
-              }))
-          : [];
-        const corr =
-          typeof item.correctOption === "string" &&
-          CHOICE_LABELS.includes(item.correctOption as ChoiceLabel)
-            ? (item.correctOption as ChoiceLabel)
-            : null;
-        const changes = Array.isArray(item.aiChanges)
-          ? (item.aiChanges as unknown[]).map((x) => String(x)).filter(Boolean)
-          : ["AI Gemini chuẩn hóa cấu trúc câu hỏi từ file gốc"];
-
-        return validateParsedQuestion({
-          index: idx + 1,
-          sourceLabel: `Câu ${idx + 1} (AI)`,
-          questionType: qType,
-          content: String(item.content || "").trim(),
-          choices,
-          correctOption: corr,
-          essaySubtype: (
-            ["EN_TO_VI", "VI_TO_EN", "SENTENCE_REWRITE"].includes(
-              String(item.essaySubtype)
-            )
-              ? String(item.essaySubtype)
-              : null
-          ) as EssaySubtypeKind | null,
-          essaySampleAnswer:
-            typeof item.essaySampleAnswer === "string"
-              ? item.essaySampleAnswer
-              : undefined,
-          matchingPairs: Array.isArray(item.matchingPairs)
-            ? (item.matchingPairs as Array<{ id?: string; left?: string; right?: string }>).map(
-                (p, pIdx) => ({
-                  id: String(p.id || pIdx + 1),
-                  left: String(p.left || "").trim(),
-                  right: String(p.right || "").trim(),
-                })
-              )
-            : undefined,
-          explanation:
-            typeof item.explanation === "string" ? item.explanation : "",
-          aiNormalized: true,
-          aiChanges: changes,
-          aiUncertain: Boolean(item.aiUncertain),
-          aiUncertaintyReason:
-            typeof item.aiUncertaintyReason === "string"
-              ? item.aiUncertaintyReason
-              : undefined,
-        });
-      });
-
-    return mapped;
+    return JSON.parse(rawJsonText);
   } catch {
     return null;
   } finally {
     clearTimeout(timer);
   }
+}
+
+export function mapGeminiItemsToParsedQuestions(
+  arr: unknown[],
+  startIndex = 1
+): ParsedQuestion[] {
+  return arr
+    .slice(0, MAX_QUESTIONS_PER_FILE)
+    .map((rawItem, idx: number) => {
+      const item =
+        rawItem && typeof rawItem === "object"
+          ? (rawItem as Record<string, unknown>)
+          : {};
+      const qType = (
+        ["MULTIPLE_CHOICE", "ESSAY", "LISTENING", "MATCHING"].includes(
+          String(item.questionType)
+        )
+          ? String(item.questionType)
+          : "MULTIPLE_CHOICE"
+      ) as QuestionKind;
+      const choices: ParsedChoice[] = Array.isArray(item.choices)
+        ? (item.choices as Array<{ label?: string; content?: string }>)
+            .filter(
+              (c) => c && CHOICE_LABELS.includes(String(c.label) as ChoiceLabel)
+            )
+            .map((c) => ({
+              label: String(c.label) as ChoiceLabel,
+              content: String(c.content || "").trim(),
+            }))
+        : [];
+      const corr =
+        typeof item.correctOption === "string" &&
+        CHOICE_LABELS.includes(item.correctOption as ChoiceLabel)
+          ? (item.correctOption as ChoiceLabel)
+          : null;
+      const changes = Array.isArray(item.aiChanges)
+        ? (item.aiChanges as unknown[]).map((x) => String(x)).filter(Boolean)
+        : ["AI Gemini chuẩn hóa cấu trúc câu hỏi"];
+
+      return validateParsedQuestion({
+        index: startIndex + idx,
+        sourceLabel: `Câu ${startIndex + idx} (AI)`,
+        questionType: qType,
+        content: String(item.content || "").trim(),
+        choices,
+        correctOption: corr,
+        essaySubtype: (
+          ["EN_TO_VI", "VI_TO_EN", "SENTENCE_REWRITE"].includes(
+            String(item.essaySubtype)
+          )
+            ? String(item.essaySubtype)
+            : null
+        ) as EssaySubtypeKind | null,
+        essayPromptHint:
+          typeof item.essayPromptHint === "string"
+            ? item.essayPromptHint
+            : undefined,
+        essaySampleAnswer:
+          typeof item.essaySampleAnswer === "string"
+            ? item.essaySampleAnswer
+            : undefined,
+        essayAcceptableAnswers: Array.isArray(item.essayAcceptableAnswers)
+          ? (item.essayAcceptableAnswers as unknown[])
+              .map((s) => String(s).trim())
+              .filter(Boolean)
+          : undefined,
+        matchingPairs: Array.isArray(item.matchingPairs)
+          ? (
+              item.matchingPairs as Array<{
+                id?: string;
+                left?: string;
+                right?: string;
+              }>
+            ).map((p, pIdx) => ({
+              id: String(p.id || `p${pIdx + 1}`),
+              left: String(p.left || "").trim(),
+              right: String(p.right || "").trim(),
+            }))
+          : undefined,
+        explanation:
+          typeof item.explanation === "string" ? item.explanation : "",
+        aiNormalized: true,
+        aiChanges: changes,
+        aiUncertain: Boolean(item.aiUncertain),
+        aiUncertaintyReason:
+          typeof item.aiUncertaintyReason === "string"
+            ? item.aiUncertaintyReason
+            : undefined,
+      });
+    });
+}
+
+/**
+ * Khi file chưa đánh số "Câu 1:", "1.", AI tìm các khối câu trắc nghiệm có phương án A/B
+ * hoặc cặp từ Matching rời để tự chèn tiêu đề chuẩn trước khi parse lại.
+ */
+export function buildUnnumberedFallbackLines(rawLines: string[]): string[] {
+  const expanded = rawLines.flatMap((line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return [""];
+    const sp = splitInlineChoicesIfNeeded(trimmed);
+    return sp.splitApplied ? sp.lines : [trimmed];
+  });
+  const out: string[] = [];
+  let qCounter = 1;
+  let pendingStem: string[] = [];
+  let sawChoices = false;
+
+  const flushStem = () => {
+    if (pendingStem.length > 0 && sawChoices) {
+      out.push(`Câu ${qCounter++}: ${pendingStem.join(" ")}`);
+    } else if (pendingStem.length > 0) {
+      out.push(...pendingStem);
+    }
+    pendingStem = [];
+    sawChoices = false;
+  };
+
+  for (const raw of expanded) {
+    const l = raw.trim();
+    if (!l) {
+      flushStem();
+      continue;
+    }
+    if (detectSectionDirective(l)) {
+      flushStem();
+      out.push(l);
+      continue;
+    }
+    if (/^\(?[A-Da-d]\)?\s*[.)]\s+/.test(l)) {
+      if (pendingStem.length > 0 && !sawChoices) {
+        out.push(`Câu ${qCounter++}: ${pendingStem.join(" ")}`);
+        pendingStem = [];
+      }
+      sawChoices = true;
+      out.push(l);
+      continue;
+    }
+    if (ANSWER_LINE_RE.test(l) || EXPLANATION_LINE_RE.test(l)) {
+      out.push(l);
+      continue;
+    }
+    if (sawChoices) {
+      // Bắt đầu cụm câu hỏi mới ngay sau dãy phương án trước
+      flushStem();
+    }
+    pendingStem.push(l);
+  }
+  flushStem();
+  return out;
+}
+
+/**
+ * Tùy chọn nâng cao: gọi Google Gemini API nếu biến môi trường GEMINI_API_KEY được cấu hình.
+ */
+async function tryGeminiRefine(params: {
+  rawTextSample: string;
+  fileType: ParseResult["fileType"];
+  expectedMinCount: number;
+}): Promise<ParsedQuestion[] | null> {
+  const prompt = [
+    "You are an exam parser assistant for an English learning website (Learn on FBU).",
+    "Convert the following messy raw exam text into clean structured JSON.",
+    "CRITICAL RULES:",
+    "1. NEVER invent, guess, or alter correct answers. If a question has NO clear answer key in the source text, set correctOption=null (or essaySampleAnswer='') and set aiUncertain=true with aiUncertaintyReason in Vietnamese.",
+    "2. Preserve ALL original questions without dropping or inventing new questions.",
+    "3. Allowed questionType values: MULTIPLE_CHOICE, ESSAY, LISTENING, MATCHING.",
+    "4. Output ONLY a valid JSON array of question objects with fields: index, questionType, content, choices ([{label:'A'|'B'|'C'|'D', content}]), correctOption, essaySubtype ('EN_TO_VI'|'VI_TO_EN'|'SENTENCE_REWRITE'|null), essaySampleAnswer, matchingPairs ([{id,left,right}]), explanation, aiChanges (string[] in Vietnamese), aiUncertain (boolean), aiUncertaintyReason (string).",
+    "",
+    "RAW EXAM TEXT:",
+    params.rawTextSample.slice(0, 18000),
+  ].join("\n");
+
+  const arr = await callGeminiStructuredJson(prompt, 16000);
+  if (!Array.isArray(arr) || arr.length === 0) return null;
+  if (params.expectedMinCount > 0 && arr.length < params.expectedMinCount) {
+    return null;
+  }
+  return mapGeminiItemsToParsedQuestions(arr, 1);
+}
+
+/**
+ * Sửa tập trung bằng Gemini cho riêng các câu còn lỗi định dạng (không làm mất các câu đã đọc chuẩn).
+ */
+async function tryGeminiRepairErrorSubset(params: {
+  errorItems: Array<{ index: number; question: ParsedQuestion; snippet: string }>;
+}): Promise<Map<number, ParsedQuestion>> {
+  const fixedMap = new Map<number, ParsedQuestion>();
+  if (!process.env.GEMINI_API_KEY?.trim() || params.errorItems.length === 0) {
+    return fixedMap;
+  }
+
+  const batch = params.errorItems.slice(0, 12);
+  const prompt = [
+    "You are an exam format-repair AI for Learn on FBU.",
+    "Focus ONLY on repairing formatting/structure of these broken questions so they become valid questions WITHOUT losing original meaning.",
+    "Rules:",
+    "- Never invent fake correct answers if missing; leave correctOption=null and aiUncertain=true unless the source clearly indicates an answer.",
+    "- For MATCHING, produce clean matchingPairs ([{id,left,right}]) with >= 2 valid pairs and unique right-side meanings.",
+    "- Return ONLY a JSON array of objects, each including original 'orderIndex' plus questionType, content, choices, correctOption, essaySubtype, essaySampleAnswer, matchingPairs, explanation, aiChanges, aiUncertain, aiUncertaintyReason.",
+    "",
+    "BROKEN ITEMS:",
+    ...batch.map(
+      (b) =>
+        `--- orderIndex=${b.index} (${b.question.questionType}) · errors=${b.question.errors.join(
+          " | "
+        )} ---\n${b.snippet || b.question.content}`
+    ),
+  ].join("\n");
+
+  const arr = await callGeminiStructuredJson(prompt, 14000);
+  if (!Array.isArray(arr)) return fixedMap;
+
+  for (let i = 0; i < arr.length; i++) {
+    const raw = arr[i];
+    if (!raw || typeof raw !== "object") continue;
+    const obj = raw as Record<string, unknown>;
+    const orderIdx = Number(obj.orderIndex || batch[i]?.index || 0);
+    if (!Number.isFinite(orderIdx) || orderIdx <= 0) continue;
+    const [mapped] = mapGeminiItemsToParsedQuestions([obj], orderIdx);
+    if (mapped && mapped.errors.length === 0) {
+      fixedMap.set(orderIdx, mapped);
+    }
+  }
+  return fixedMap;
 }
 
 export async function runAiExamImportNormalizer(params: {
@@ -1016,8 +1282,16 @@ export async function runAiExamImportNormalizer(params: {
   if (rawLines.length === 0) return strictResult;
 
   const extracted = extractAnswerKeySection(rawLines);
-  const bundle = preprocessMessyLines(extracted.bodyLines);
-  const heuristicParsed = parseQuestionTextLines(bundle.normalizedLines);
+  let bundle = preprocessMessyLines(extracted.bodyLines, extracted.matchingKeys);
+  let heuristicParsed = parseQuestionTextLines(bundle.normalizedLines);
+
+  if (heuristicParsed.questions.length === 0) {
+    const fallbackLines = buildUnnumberedFallbackLines(extracted.bodyLines);
+    if (fallbackLines.length > 0) {
+      bundle = preprocessMessyLines(fallbackLines, extracted.matchingKeys);
+      heuristicParsed = parseQuestionTextLines(bundle.normalizedLines);
+    }
+  }
 
   // Tập hợp các rawNum thực tế có mặt trong từng phần để tránh nhận nhầm đáp án vị trí
   const rawNumsBySection = new Map<QuestionKind, Set<number>>();
@@ -1176,7 +1450,8 @@ export async function runAiExamImportNormalizer(params: {
     return updated;
   });
 
-  // Nếu vẫn chưa tách được câu hoặc còn nhiều lỗi và server có GEMINI_API_KEY, gọi Gemini tinh chỉnh thêm
+  // Nếu vẫn chưa tách được câu hoặc còn nhiều lỗi và server có GEMINI_API_KEY, gọi Gemini tinh chỉnh thêm;
+  // nếu chỉ có một số câu bị lỗi, AI tập trung sửa riêng các câu lỗi đó để không ảnh hưởng câu đã đúng.
   const remainingErrorCount = candidates.filter((q) => q.errors.length > 0).length;
   if (
     process.env.GEMINI_API_KEY &&
@@ -1192,6 +1467,20 @@ export async function runAiExamImportNormalizer(params: {
     if (geminiQuestions && geminiQuestions.length > 0) {
       candidates = geminiQuestions;
       engine = candidates.some((q) => q.aiChanges?.length) ? "hybrid" : "gemini";
+    }
+  } else if (process.env.GEMINI_API_KEY && remainingErrorCount > 0) {
+    const fixedSubset = await tryGeminiRepairErrorSubset({
+      errorItems: candidates
+        .map((q, idx) => ({
+          index: idx + 1,
+          question: q,
+          snippet: (bundle.rawSnippetByOrder.get(idx + 1) || []).join("\n"),
+        }))
+        .filter((item) => item.question.errors.length > 0),
+    });
+    if (fixedSubset.size > 0) {
+      candidates = candidates.map((q, idx) => fixedSubset.get(idx + 1) ?? q);
+      engine = "hybrid";
     }
   }
 
@@ -1209,7 +1498,10 @@ export async function runAiExamImportNormalizer(params: {
   const aiImproved =
     strictCount === 0 ||
     candidates.length > strictCount ||
-    aiValidCount > strictValidCount;
+    aiValidCount > strictValidCount ||
+    (aiValidCount >= strictValidCount &&
+      candidates.length >= strictCount &&
+      candidates.some((q) => q.aiNormalized));
 
   if (!aiImproved) {
     return strictResult;
@@ -1234,7 +1526,7 @@ export async function runAiExamImportNormalizer(params: {
   }
   if (extracted.hadAnswerKeySection) {
     highlights.push(
-      `Đã đối chiếu bảng Đáp án cuối file (${extracted.mcKeys.size} Trắc nghiệm, ${extracted.listeningKeys.size} Nghe, ${extracted.essayKeys.size} Tự luận).`
+      `Đã đối chiếu bảng Đáp án cuối file (${extracted.mcKeys.size} Trắc nghiệm, ${extracted.listeningKeys.size} Nghe, ${extracted.essayKeys.size} Tự luận, ${extracted.matchingKeys.size} Matching).`
     );
   }
   const uniqueChangeTexts = new Set<string>();
@@ -1247,15 +1539,21 @@ export async function runAiExamImportNormalizer(params: {
     highlights.push(txt);
   }
 
+  const formatStatus: AiImportReport["formatStatus"] =
+    errorCount === 0 && uncertainCount === 0 && skippedCount === 0
+      ? "AI_REPAIRED"
+      : "NEEDS_REVIEW";
+
   const summary =
     errorCount > 0 || skippedCount > 0 || uncertainCount > 0
       ? `AI đã đọc ${candidates.length} câu (${validCount} câu hợp lệ, ${errorCount} câu còn lỗi, ${uncertainCount} câu cần kiểm tra lại${
           skippedCount > 0 ? `, nghi bỏ sót ${skippedCount} câu` : ""
         }).`
-      : `AI đã chuẩn hóa hoàn tất ${candidates.length} câu hỏi (0 lỗi).`;
+      : `AI đã chuẩn hóa hoàn tất ${candidates.length} câu hỏi sai chuẩn về đúng định dạng (0 lỗi).`;
 
   const aiReport: AiImportReport = {
     aiAssisted: true,
+    formatStatus,
     engine,
     summary,
     originalStrictCount: strictCount,
