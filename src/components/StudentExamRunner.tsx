@@ -129,6 +129,77 @@ const SECTION_ACCENT: Record<QuestionKind, string> = {
   MATCHING: "border-amber-200 bg-amber-50/70 text-amber-950",
 };
 
+interface ExamUiMotionState {
+  pulseTimer: ReturnType<typeof setTimeout> | null;
+  scrollRaf: number | null;
+  cancelGlide: (() => void) | null;
+}
+
+/** Smoothly glides the viewport to bring a question card below the sticky header. */
+function glideWindowToElement(el: HTMLElement, ctl: ExamUiMotionState) {
+  if (typeof window === "undefined") return;
+
+  const rect = el.getBoundingClientRect();
+  const offset = Math.min(
+    120,
+    Math.max(92, Math.round(window.innerHeight * 0.16))
+  );
+  const targetY = Math.max(0, window.scrollY + rect.top - offset);
+
+  if (ctl.cancelGlide) {
+    ctl.cancelGlide();
+  }
+
+  if (typeof window.requestAnimationFrame !== "function") {
+    window.scrollTo({ top: targetY, behavior: "auto" });
+    return;
+  }
+
+  const startY = window.scrollY;
+  const distance = targetY - startY;
+  if (Math.abs(distance) < 4) {
+    return;
+  }
+
+  const duration = Math.min(
+    680,
+    Math.max(320, Math.round(Math.abs(distance) * 0.22))
+  );
+  let startTime: number | null = null;
+
+  const cleanup = () => {
+    if (ctl.scrollRaf !== null) {
+      cancelAnimationFrame(ctl.scrollRaf);
+      ctl.scrollRaf = null;
+    }
+    window.removeEventListener("wheel", cleanup);
+    window.removeEventListener("touchstart", cleanup);
+    if (ctl.cancelGlide === cleanup) {
+      ctl.cancelGlide = null;
+    }
+  };
+
+  ctl.cancelGlide = cleanup;
+  window.addEventListener("wheel", cleanup, { passive: true, once: true });
+  window.addEventListener("touchstart", cleanup, { passive: true, once: true });
+
+  const step = (now: number) => {
+    if (startTime === null) startTime = now;
+    const elapsed = now - startTime;
+    const t = Math.min(1, elapsed / duration);
+    const eased =
+      t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    window.scrollTo(0, startY + distance * eased);
+    if (t < 1) {
+      ctl.scrollRaf = requestAnimationFrame(step);
+    } else {
+      cleanup();
+    }
+  };
+
+  ctl.scrollRaf = requestAnimationFrame(step);
+}
+
 export function StudentExamRunner({
   initialAttempt,
 }: {
@@ -142,6 +213,10 @@ export function StudentExamRunner({
     initialAttempt.audioPlayMap || {}
   );
   const [currentIdx, setCurrentIdx] = useState(0);
+  const [activeQuestionId, setActiveQuestionId] = useState<string>(
+    () => initialAttempt.questions[0]?.id ?? ""
+  );
+  const [pulseQuestionId, setPulseQuestionId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const isOnline = useSyncExternalStore(
@@ -205,6 +280,21 @@ export function StudentExamRunner({
   const activeFocusRef = useRef<{ questionId: string; sinceMs: number } | null>(
     null
   );
+  const paletteScrollRef = useRef<HTMLDivElement | null>(null);
+  const paletteBtnMapRef = useRef<Record<string, HTMLButtonElement | null>>({});
+  const motionCtlRef = useRef<ExamUiMotionState>({
+    pulseTimer: null,
+    scrollRaf: null,
+    cancelGlide: null,
+  });
+
+  useEffect(() => {
+    const ctl = motionCtlRef.current;
+    return () => {
+      if (ctl.pulseTimer) clearTimeout(ctl.pulseTimer);
+      if (ctl.cancelGlide) ctl.cancelGlide();
+    };
+  }, []);
 
   const readOfflineMap = useCallback((): Record<
     string,
@@ -860,6 +950,46 @@ export function StudentExamRunner({
   const hasIncompleteMatching = incompleteMatchingDetails.length > 0;
   const isPractice = initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE";
   const isOneByOne = initialAttempt.exam.displayMode === "ONE_BY_ONE";
+  const activeDisplayNumber = isOneByOne
+    ? questions[currentIdx]?.displayNumber ?? null
+    : questions.find((q) => q.id === activeQuestionId)?.displayNumber ??
+      questions[0]?.displayNumber ??
+      null;
+
+  const syncPaletteButtonVisibility = useCallback((questionId: string) => {
+    const container = paletteScrollRef.current;
+    const btn = paletteBtnMapRef.current[questionId];
+    if (!container || !btn) return;
+    const cRect = container.getBoundingClientRect();
+    const bRect = btn.getBoundingClientRect();
+    const padding = 10;
+    if (bRect.top < cRect.top + padding) {
+      container.scrollBy({
+        top: bRect.top - cRect.top - padding,
+        behavior: "smooth",
+      });
+    } else if (bRect.bottom > cRect.bottom - padding) {
+      container.scrollBy({
+        top: bRect.bottom - cRect.bottom + padding,
+        behavior: "smooth",
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    const targetId = isOneByOne
+      ? initialAttempt.questions[currentIdx]?.id
+      : activeQuestionId;
+    if (targetId) {
+      syncPaletteButtonVisibility(targetId);
+    }
+  }, [
+    activeQuestionId,
+    currentIdx,
+    initialAttempt.questions,
+    isOneByOne,
+    syncPaletteButtonVisibility,
+  ]);
 
   const timerUrgent = remainingSeconds <= 60;
   const timerWarning = remainingSeconds > 60 && remainingSeconds <= 180;
@@ -999,10 +1129,44 @@ export function StudentExamRunner({
     );
   }
 
+  function jumpToQuestion(
+    q: RunnerQuestion,
+    idx: number,
+    options?: { shouldScroll?: boolean }
+  ) {
+    setActiveQuestionId(q.id);
+    setPulseQuestionId(q.id);
+    const ctl = motionCtlRef.current;
+    if (ctl.pulseTimer) {
+      clearTimeout(ctl.pulseTimer);
+    }
+    ctl.pulseTimer = setTimeout(() => {
+      setPulseQuestionId((prev) => (prev === q.id ? null : prev));
+    }, 950);
+
+    syncPaletteButtonVisibility(q.id);
+
+    if (isOneByOne) {
+      setCurrentIdx(idx);
+      return;
+    }
+
+    flushQuestionTiming(q.id);
+
+    if (options?.shouldScroll === false) return;
+
+    const el = document.getElementById(`exam-q-${q.displayNumber}`);
+    if (el) {
+      glideWindowToElement(el, ctl);
+    }
+  }
+
   function renderQuestionCard(q: RunnerQuestion) {
     const lockedInPractice = isPractice && Boolean(q.feedback);
 
     const answered = isQuestionAnswered(q);
+    const isCardActive = !isOneByOne && activeQuestionId === q.id;
+    const isCardPulsing = pulseQuestionId === q.id;
     const qElapsedSeconds =
       questionSecondsMap[q.id] ?? q.timeSpentSeconds ?? 0;
     const audioPlayCount = q.audioKey
@@ -1010,25 +1174,50 @@ export function StudentExamRunner({
       : 0;
 
     return (
-      <div
+      <motion.div
         key={q.id}
         id={`exam-q-${q.displayNumber}`}
         onMouseEnter={() => {
           if (!isOneByOne) flushQuestionTiming(q.id);
         }}
         onPointerDownCapture={() => {
+          setActiveQuestionId(q.id);
           if (!isOneByOne) flushQuestionTiming(q.id);
         }}
         onFocusCapture={() => {
+          setActiveQuestionId(q.id);
           if (!isOneByOne) flushQuestionTiming(q.id);
         }}
-        className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+        animate={isCardPulsing ? { scale: [1, 1.012, 1] } : { scale: 1 }}
+        transition={{ duration: 0.42, ease: "easeOut" }}
+        className={`scroll-mt-24 rounded-2xl border bg-white p-5 transition-all duration-300 sm:p-6 ${
+          isCardActive
+            ? "border-blue-500 ring-4 ring-blue-500/20 shadow-lg shadow-blue-900/10"
+            : "border-slate-200 shadow-sm"
+        }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white">
+            <span
+              className={`rounded-lg px-2.5 py-1 text-xs font-bold text-white transition-colors duration-200 ${
+                isCardActive
+                  ? "bg-blue-700 ring-2 ring-blue-200 shadow-sm"
+                  : "bg-slate-900"
+              }`}
+            >
               Câu {q.displayNumber} / {questions.length}
             </span>
+            {isCardActive && (
+              <motion.span
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.2 }}
+                className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-blue-600 animate-pulse" />
+                Đang làm
+              </motion.span>
+            )}
             {q.questionType === "ESSAY" && q.essaySubtype && (
               <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-[11px] font-semibold text-purple-800">
                 {ESSAY_SUBTYPE_LABELS[q.essaySubtype]}
@@ -1260,7 +1449,7 @@ export function StudentExamRunner({
               : q.choices.find((c) => c.id === q.selectedChoiceId)?.content || ""
           }
         />
-      </div>
+      </motion.div>
     );
   }
 
@@ -1479,20 +1668,33 @@ export function StudentExamRunner({
             )}
           </div>
 
-          <aside className="space-y-4">
-            <div className="lg:sticky lg:top-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="text-sm font-bold text-slate-900">
-                Tiến độ làm bài
-              </div>
-              <div className="mt-1 text-xs text-slate-600">
-                Đã làm:{" "}
-                <strong className="text-blue-700">
-                  {answeredCount}/{questions.length}
-                </strong>{" "}
-                câu
+          <aside className="space-y-4 lg:sticky lg:top-[84px] lg:self-start">
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:flex lg:max-h-[calc(100vh-6.25rem)] lg:flex-col">
+              <div className="shrink-0 border-b border-slate-100 px-5 pt-5 pb-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-sm font-bold text-slate-900">
+                    Tiến độ làm bài
+                  </div>
+                  {activeDisplayNumber != null && (
+                    <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800">
+                      Câu {activeDisplayNumber}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1 text-xs text-slate-600">
+                  Đã làm:{" "}
+                  <strong className="text-blue-700">
+                    {answeredCount}/{questions.length}
+                  </strong>{" "}
+                  câu
+                </div>
               </div>
 
-              <div className="mt-4 space-y-3">
+              <div
+                ref={paletteScrollRef}
+                data-testid="exam-progress-scroll"
+                className="min-h-0 flex-1 overflow-y-auto pl-5 pr-3.5 py-3.5 space-y-3 fbu-palette-scroll max-h-[300px] lg:max-h-none"
+              >
                 {SECTION_ORDER.map((secType) => {
                   const secQs = questions
                     .map((q, idx) => ({ q, idx }))
@@ -1509,12 +1711,14 @@ export function StudentExamRunner({
                       <div className="grid grid-cols-5 gap-1.5">
                         {secQs.map(({ q, idx }) => {
                           const answered = isQuestionAnswered(q);
-                          const active = isOneByOne && idx === currentIdx;
+                          const active = isOneByOne
+                            ? idx === currentIdx
+                            : activeQuestionId === q.id;
                           const practiceCorrect = q.feedback?.isCorrect === true;
                           const practiceWrong = q.feedback?.isCorrect === false;
 
                           let btnClass =
-                            "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100";
+                            "border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:bg-blue-50/70 hover:text-blue-700";
                           if (practiceCorrect) {
                             btnClass =
                               "border-emerald-500 bg-emerald-100 text-emerald-900 font-bold";
@@ -1523,31 +1727,50 @@ export function StudentExamRunner({
                               "border-red-500 bg-red-100 text-red-900 font-bold";
                           } else if (answered) {
                             btnClass =
-                              "border-blue-600 bg-blue-600 text-white font-bold";
+                              "border-blue-600 bg-blue-600 text-white font-bold shadow-sm shadow-blue-600/25";
+                          } else if (active) {
+                            btnClass =
+                              "border-blue-500 bg-blue-100 text-blue-900 font-extrabold shadow-sm shadow-blue-500/20";
                           }
 
                           return (
-                            <button
+                            <motion.button
                               key={q.id}
-                              type="button"
-                              onClick={() => {
-                                if (isOneByOne) {
-                                  setCurrentIdx(idx);
-                                } else {
-                                  document
-                                    .getElementById(`exam-q-${q.displayNumber}`)
-                                    ?.scrollIntoView({
-                                      behavior: "smooth",
-                                      block: "center",
-                                    });
-                                }
+                              ref={(el) => {
+                                paletteBtnMapRef.current[q.id] = el;
                               }}
-                              className={`h-8 rounded-lg border text-xs transition ${btnClass} ${
-                                active ? "ring-2 ring-slate-900" : ""
-                              }`}
+                              type="button"
+                              aria-current={active ? "true" : undefined}
+                              whileHover={{ scale: 1.07 }}
+                              whileTap={{ scale: 0.91 }}
+                              animate={
+                                pulseQuestionId === q.id
+                                  ? { scale: [1, 1.12, 1] }
+                                  : { scale: 1 }
+                              }
+                              transition={{ duration: 0.28, ease: "easeOut" }}
+                              onClick={() => jumpToQuestion(q, idx)}
+                              className={`relative h-8 rounded-lg border text-xs transition-colors ${btnClass}`}
                             >
-                              {q.displayNumber}
-                            </button>
+                              {active && (
+                                <motion.span
+                                  layoutId="exam-palette-active-ring"
+                                  transition={{
+                                    type: "spring",
+                                    stiffness: 420,
+                                    damping: 28,
+                                  }}
+                                  className={`pointer-events-none absolute -inset-0.5 rounded-lg border-2 ${
+                                    answered || practiceCorrect || practiceWrong
+                                      ? "border-amber-400 ring-2 ring-amber-400/50"
+                                      : "border-blue-500 ring-2 ring-blue-400/45"
+                                  }`}
+                                />
+                              )}
+                              <span className="relative z-10">
+                                {q.displayNumber}
+                              </span>
+                            </motion.button>
                           );
                         })}
                       </div>
@@ -1556,15 +1779,17 @@ export function StudentExamRunner({
                 })}
               </div>
 
-              <button
-                type="button"
-                onClick={() => setConfirmOpen(true)}
-                disabled={submitting}
-                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
-              >
-                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                <span>{submitting ? "Đang nộp..." : "Nộp bài ngay"}</span>
-              </button>
+              <div className="shrink-0 border-t border-slate-100 px-5 pt-3 pb-5">
+                <button
+                  type="button"
+                  onClick={() => setConfirmOpen(true)}
+                  disabled={submitting}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
+                >
+                  {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                  <span>{submitting ? "Đang nộp..." : "Nộp bài ngay"}</span>
+                </button>
+              </div>
             </div>
           </aside>
         </div>
@@ -1628,18 +1853,7 @@ export function StudentExamRunner({
                       setConfirmOpen(false);
                       const firstMissing = incompleteMatchingDetails[0];
                       if (firstMissing) {
-                        if (isOneByOne) {
-                          setCurrentIdx(firstMissing.idx);
-                        } else {
-                          document
-                            .getElementById(
-                              `exam-q-${firstMissing.q.displayNumber}`
-                            )
-                            ?.scrollIntoView({
-                              behavior: "smooth",
-                              block: "center",
-                            });
-                        }
+                        jumpToQuestion(firstMissing.q, firstMissing.idx);
                       }
                     }}
                     className="rounded-xl bg-amber-600 px-5 py-2 text-sm font-semibold text-white transition-all hover:bg-amber-700"
