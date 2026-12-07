@@ -17,6 +17,58 @@ const saveAnswerSchema = z.object({
   timeSpentSeconds: z.number().int().min(0).max(86400).optional(),
 });
 
+const LOCKED_ATTEMPT_RESPONSE = () =>
+  NextResponse.json(
+    { error: "Lượt làm bài này đã nộp hoặc đã hết giờ.", finished: true },
+    { status: 409 }
+  );
+
+/**
+ * Kiểm tra lại trạng thái IN_PROGRESS + hạn nộp ngay trong transaction trước khi ghi đáp án
+ * để chặn tuyệt đối race-condition lưu đè đáp án song song với lúc bấm Nộp bài.
+ */
+async function upsertAnswerIfInProgress(params: {
+  attemptId: string;
+  questionId: string;
+  update: Prisma.AttemptAnswerUncheckedUpdateInput;
+  create: Prisma.AttemptAnswerUncheckedCreateInput;
+}): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    const fresh = await tx.attempt.findUnique({
+      where: { id: params.attemptId },
+      select: {
+        status: true,
+        expiresAt: true,
+        exam: { select: { closeAt: true, deletedAt: true } },
+      },
+    });
+    const nowCheck = new Date();
+    const expired =
+      !fresh ||
+      fresh.status !== "IN_PROGRESS" ||
+      Boolean(fresh.exam.deletedAt) ||
+      nowCheck >= new Date(fresh.expiresAt.getTime() + 5000) ||
+      Boolean(
+        fresh.exam.closeAt &&
+          nowCheck >= new Date(fresh.exam.closeAt.getTime() + 5000)
+      );
+    if (expired) {
+      return false;
+    }
+    await tx.attemptAnswer.upsert({
+      where: {
+        attemptId_questionId: {
+          attemptId: params.attemptId,
+          questionId: params.questionId,
+        },
+      },
+      update: params.update,
+      create: params.create,
+    });
+    return true;
+  });
+}
+
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ attemptId: string }> }
@@ -138,13 +190,9 @@ export async function PATCH(
       );
     }
 
-    await prisma.attemptAnswer.upsert({
-      where: {
-        attemptId_questionId: {
-          attemptId: attempt.id,
-          questionId: question.id,
-        },
-      },
+    const savedEssay = await upsertAnswerIfInProgress({
+      attemptId: attempt.id,
+      questionId: question.id,
       update: {
         textAnswer: textVal,
         timeSpentSeconds: resolvedTimeSpentSeconds,
@@ -172,6 +220,7 @@ export async function PATCH(
           : {}),
       },
     });
+    if (!savedEssay) return LOCKED_ATTEMPT_RESPONSE();
 
     return NextResponse.json({
       saved: true,
@@ -255,13 +304,9 @@ export async function PATCH(
       ? matchRes.totalPairs > 0 && matchRes.matchedPairs === matchRes.totalPairs
       : null;
 
-    await prisma.attemptAnswer.upsert({
-      where: {
-        attemptId_questionId: {
-          attemptId: attempt.id,
-          questionId: question.id,
-        },
-      },
+    const savedMatching = await upsertAnswerIfInProgress({
+      attemptId: attempt.id,
+      questionId: question.id,
       update: {
         matchingAnswers: cleanedMap as Prisma.InputJsonValue,
         timeSpentSeconds: resolvedTimeSpentSeconds,
@@ -287,6 +332,7 @@ export async function PATCH(
           : {}),
       },
     });
+    if (!savedMatching) return LOCKED_ATTEMPT_RESPONSE();
 
     return NextResponse.json({
       saved: true,
@@ -330,13 +376,9 @@ export async function PATCH(
     );
   }
 
-  await prisma.attemptAnswer.upsert({
-    where: {
-      attemptId_questionId: {
-        attemptId: attempt.id,
-        questionId: question.id,
-      },
-    },
+  const savedChoice = await upsertAnswerIfInProgress({
+    attemptId: attempt.id,
+    questionId: question.id,
     update: {
       selectedChoiceId: chosen.id,
       timeSpentSeconds: resolvedTimeSpentSeconds,
@@ -358,6 +400,7 @@ export async function PATCH(
       answeredAt: now,
     },
   });
+  if (!savedChoice) return LOCKED_ATTEMPT_RESPONSE();
 
   if (attempt.exam.revealMode === "PRACTICE_IMMEDIATE") {
     const choiceOrderMap =

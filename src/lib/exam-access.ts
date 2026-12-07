@@ -55,28 +55,41 @@ export async function canStudentAccessExam(params: {
     shareCode: string;
   };
 }> {
-  const exam = await prisma.exam.findUnique({
-    where: { id: params.examId },
-    select: {
-      id: true,
-      title: true,
-      subject: true,
-      description: true,
-      durationMinutes: true,
-      maxAttempts: true,
-      displayMode: true,
-      revealMode: true,
-      shuffleQuestions: true,
-      shuffleChoices: true,
-      openAt: true,
-      closeAt: true,
-      status: true,
-      shareCode: true,
-      deletedAt: true,
-      allowedClasses: { select: { classId: true } },
-      allowedStudents: { select: { studentId: true } },
-    },
-  });
+  const [student, exam] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: params.studentId },
+      select: { role: true, status: true },
+    }),
+    prisma.exam.findUnique({
+      where: { id: params.examId },
+      select: {
+        id: true,
+        title: true,
+        subject: true,
+        description: true,
+        durationMinutes: true,
+        maxAttempts: true,
+        displayMode: true,
+        revealMode: true,
+        shuffleQuestions: true,
+        shuffleChoices: true,
+        openAt: true,
+        closeAt: true,
+        status: true,
+        shareCode: true,
+        deletedAt: true,
+        allowedClasses: { select: { classId: true } },
+        allowedStudents: { select: { studentId: true } },
+      },
+    }),
+  ]);
+
+  if (!student || student.role !== "STUDENT" || student.status !== "ACTIVE") {
+    return {
+      allowed: false,
+      reason: "Tài khoản đang chờ duyệt hoặc chưa được kích hoạt.",
+    };
+  }
 
   if (!exam || exam.deletedAt) {
     return { allowed: false, reason: "Không tìm thấy bài kiểm tra hoặc bài đã được chuyển vào thùng rác." };
