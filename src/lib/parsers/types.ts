@@ -50,6 +50,9 @@ export interface AiImportReport {
   summary: string;
   originalStrictCount: number;
   normalizedCount: number;
+  validCount?: number;
+  errorCount?: number;
+  skippedCount?: number;
   repairedQuestionsCount: number;
   uncertainCount: number;
   highlights: string[];

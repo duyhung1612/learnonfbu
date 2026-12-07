@@ -522,12 +522,22 @@ export function TeacherUploadWizard({
       setStep4Confirmed(false);
       setPublishedExam(null);
       goToStep(3);
+      const hasIssues =
+        parsedList.some((q) => q.errors.length > 0) ||
+        (report?.uncertainCount ?? 0) > 0 ||
+        (report?.skippedCount ?? 0) > 0;
       showToast(
         report?.aiAssisted
-          ? `AI đã hỗ trợ chuẩn hóa ${parsedList.length} câu hỏi từ file ${data.fileName}. Vui lòng kiểm tra trước khi xác nhận.`
+          ? hasIssues
+            ? `AI đã tách ${parsedList.length} câu hỏi từ ${data.fileName}. Còn mục lỗi/cảnh báo cần bạn kiểm tra và xác nhận.`
+            : `AI đã hỗ trợ chuẩn hóa ${parsedList.length} câu hỏi từ file ${data.fileName}. Vui lòng kiểm tra trước khi xác nhận.`
           : `Đã đọc được ${parsedList.length} câu hỏi từ file ${data.fileName}.`,
-        "ok",
-        report?.aiAssisted ? "AI chuẩn hóa thành công" : "Tải lên thành công"
+        hasIssues ? "warn" : "ok",
+        report?.aiAssisted
+          ? hasIssues
+            ? "AI đã tách đề (cần kiểm tra)"
+            : "AI chuẩn hóa hoàn tất"
+          : "Tải lên thành công"
       );
     } catch {
       const msg = "Lỗi kết nối máy chủ khi tải file lên.";
@@ -1301,8 +1311,9 @@ export function TeacherUploadWizard({
                       <span>AI đã hỗ trợ chuẩn hóa đề từ file tải lên</span>
                     </div>
                     <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
-                      {aiReport.repairedQuestionsCount} câu chỉnh sửa ·{" "}
-                      {aiReport.uncertainCount} câu cần GV xem kỹ
+                      {aiReport.validCount ?? aiReport.normalizedCount} hợp lệ ·{" "}
+                      {aiReport.errorCount ?? errorQuestions.length} còn lỗi ·{" "}
+                      {aiReport.uncertainCount} cần GV xem kỹ
                     </span>
                   </div>
                   <p className="mt-1.5 text-indigo-900">{aiReport.summary}</p>

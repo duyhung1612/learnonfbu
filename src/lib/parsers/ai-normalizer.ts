@@ -7,6 +7,8 @@ import { parseCsvRows } from "./xlsx";
 import {
   detectSectionDirective,
   parseQuestionTextLines,
+  QUESTION_HEADER_RE,
+  stripAudioTagsFromText,
 } from "./common";
 import {
   AiImportReport,
@@ -296,14 +298,22 @@ function convertSpreadsheetRowsToTextLines(rows: string[][]): string[] {
 
 interface ExtractedAnswerKeys {
   mcKeys: Map<number, ChoiceLabel>;
+  mcUnknownNums: Set<number>;
+  listeningKeys: Map<number, ChoiceLabel>;
+  listeningUnknownNums: Set<number>;
   essayKeys: Map<number, string>;
+  matchingKeys: Map<number, string>;
   bodyLines: string[];
   hadAnswerKeySection: boolean;
 }
 
 function extractAnswerKeySection(rawLines: string[]): ExtractedAnswerKeys {
   const mcKeys = new Map<number, ChoiceLabel>();
+  const mcUnknownNums = new Set<number>();
+  const listeningKeys = new Map<number, ChoiceLabel>();
+  const listeningUnknownNums = new Set<number>();
   const essayKeys = new Map<number, string>();
+  const matchingKeys = new Map<number, string>();
 
   // Tìm vị trí tiêu đề bảng đáp án ở phần sau tài liệu (hoặc cuối file)
   let splitIdx = -1;
@@ -313,7 +323,9 @@ function extractAnswerKeySection(rawLines: string[]): ExtractedAnswerKeys {
       /^(?:bảng\s*)?(?:đáp\s*án|dap\s*an|answer\s*key|keys?|hướng\s*dẫn\s*chấm)\s*(?:tham\s*khảo|chi\s*tiết)?\s*[:.\-–]?\s*$/i.test(
         line
       ) ||
-      /^(?:đáp\s*án|answer\s*key|key)\s*[:.\-–]\s*(?:\d+\s*[.\-:\s]*[A-D]\b)/i.test(line)
+      /^(?:đáp\s*án|answer\s*key|key)\s*[:.\-–]\s*(?:\d+\s*[.\-:\s]*[A-D]\b)/i.test(
+        line
+      )
     ) {
       splitIdx = i;
       break;
@@ -321,60 +333,135 @@ function extractAnswerKeySection(rawLines: string[]): ExtractedAnswerKeys {
   }
 
   if (splitIdx === -1) {
-    return { mcKeys, essayKeys, bodyLines: rawLines, hadAnswerKeySection: false };
+    return {
+      mcKeys,
+      mcUnknownNums,
+      listeningKeys,
+      listeningUnknownNums,
+      essayKeys,
+      matchingKeys,
+      bodyLines: rawLines,
+      hadAnswerKeySection: false,
+    };
   }
 
-  const keyLines = rawLines.slice(splitIdx);
-  for (const line of keyLines) {
-    const clean = line
+  let keySection: "MC" | "LISTENING" | "ESSAY" | "MATCHING" = "MC";
+  const keyLines = rawLines.slice(splitIdx + 1);
+  for (const rawLine of keyLines) {
+    let clean = rawLine.trim();
+    if (!clean) continue;
+
+    // Xác định phân vùng đáp án: Trắc nghiệm / Tự luận / Nghe / Matching
+    const secLabelM = clean.match(
+      /^(trắc\s*nghiệm|trac\s*nghiem|multiple\s*choice|tự\s*luận|tu\s*luan|essay|writing|nghe|listening|matching|nối\s*từ)\s*[:.\-–]?\s*(.*)$/i
+    );
+    if (secLabelM) {
+      const label = secLabelM[1].toLowerCase();
+      if (/tự\s*luận|tu\s*luan|essay|writing/.test(label)) keySection = "ESSAY";
+      else if (/nghe|listening/.test(label)) keySection = "LISTENING";
+      else if (/matching|nối\s*từ/.test(label)) keySection = "MATCHING";
+      else keySection = "MC";
+      clean = (secLabelM[2] || "").trim();
+      if (!clean) continue;
+    }
+
+    clean = clean
       .replace(/^(?:đáp\s*án|dap\s*an|answer\s*key|keys?)\s*[:.\-–]\s*/i, "")
       .trim();
     if (!clean) continue;
 
-    // Bắt nhiều cặp "1.A  2-B  3: C  4 D" trên cùng dòng
-    const pairMatches = Array.from(
-      clean.matchAll(/(?:^|[\s,;|])(\d{1,3})\s*(?:[.)\-:=–]|\s+)\s*([A-D])(?=$|[\s,;|.])/gi)
-    );
-    if (pairMatches.length > 0) {
-      for (const m of pairMatches) {
-        const qNum = Number(m[1]);
-        const letter = m[2].toUpperCase() as ChoiceLabel;
-        if (qNum > 0 && CHOICE_LABELS.includes(letter)) {
-          mcKeys.set(qNum, letter);
+    if (keySection === "ESSAY") {
+      // Hỗ trợ nhiều câu tự luận trên cùng 1 dòng: "1. Học tiếng Anh... 2. I like..."
+      const essayItems = Array.from(
+        clean.matchAll(
+          /(?:^|\s)(\d{1,3})\s*[.):\-–]\s+([\s\S]*?)(?=(?:\s+\d{1,3}\s*[.):\-–]\s+)|$)/g
+        )
+      );
+      for (const em of essayItems) {
+        const qNum = Number(em[1]);
+        const val = em[2].trim();
+        if (qNum > 0 && val) {
+          essayKeys.set(qNum, val);
         }
       }
       continue;
     }
 
-    // Bắt dòng đáp án tự luận dạng "5. The project was completed on time."
-    const essayM = clean.match(/^(\d{1,3})\s*[.):\-–]\s+(.{3,})$/);
-    if (essayM && !/^[A-D]\s*[.)]/i.test(essayM[2])) {
-      const qNum = Number(essayM[1]);
-      if (qNum > 0) {
-        essayKeys.set(qNum, essayM[2].trim());
+    if (keySection === "MATCHING") {
+      const mPairs = Array.from(
+        clean.matchAll(/(?:^|[\s,;|])(\d{1,3})\s*(?:–|—|-|:|=>|->|→|\.)\s*([A-Za-z])(?=$|[\s,;|.])/gi)
+      );
+      for (const m of mPairs) {
+        const num = Number(m[1]);
+        if (num > 0) matchingKeys.set(num, m[2].toUpperCase());
+      }
+      continue;
+    }
+
+    // MC hoặc LISTENING: bắt "1-B, 2-a, 3-C, 5-?, 6-A, 7-A"
+    const targetMap = keySection === "LISTENING" ? listeningKeys : mcKeys;
+    const targetUnknown =
+      keySection === "LISTENING" ? listeningUnknownNums : mcUnknownNums;
+    const pairMatches = Array.from(
+      clean.matchAll(
+        /(?:^|[\s,;|])(\d{1,3})\s*(?:[.)\-:=–]|\s+)\s*([A-D?])(?=$|[\s,;|.])/gi
+      )
+    );
+    if (pairMatches.length > 0) {
+      for (const m of pairMatches) {
+        const qNum = Number(m[1]);
+        const token = m[2].toUpperCase();
+        if (qNum <= 0) continue;
+        if (token === "?") {
+          targetUnknown.add(qNum);
+        } else if (CHOICE_LABELS.includes(token as ChoiceLabel)) {
+          targetMap.set(qNum, token as ChoiceLabel);
+        }
       }
     }
   }
 
   return {
     mcKeys,
+    mcUnknownNums,
+    listeningKeys,
+    listeningUnknownNums,
     essayKeys,
+    matchingKeys,
     bodyLines: rawLines.slice(0, splitIdx),
-    hadAnswerKeySection: mcKeys.size > 0 || essayKeys.size > 0,
+    hadAnswerKeySection:
+      mcKeys.size > 0 ||
+      listeningKeys.size > 0 ||
+      essayKeys.size > 0 ||
+      matchingKeys.size > 0,
   };
 }
 
-function splitInlineChoicesIfNeeded(line: string): { lines: string[]; splitApplied: boolean } {
+function splitInlineChoicesIfNeeded(line: string): {
+  lines: string[];
+  splitApplied: boolean;
+  lowercased: boolean;
+} {
   const clean = line.trim();
-  // Tách 2-4 phương án nằm trên cùng một dòng: "A. foo   B. bar   C. baz   D. qux" hoặc "(a) ... (b) ..."
+  const hasLowerMarkers =
+    /(?:^|\s)\(?[a-d]\)\s+/.test(clean) ||
+    (/(?:^|\s)a\.\s+\S+[\s\S]*\sb\.\s+\S+/i.test(clean) &&
+      /(?:^|\s)[a-d]\.\s+/.test(clean));
+
+  // Tách 2-4 phương án nằm trên cùng một dòng: "A. foo B. bar" hoặc "a) sad b) angry c) tired d) hungry"
   const normalizedTokenLine = clean
-    .replace(/\(([A-Da-d])\)\s+/g, (_, l) => ` ${l.toUpperCase()}. `)
-    .replace(/(?:^|\s)([a-d])\s*\)\s+/g, (_, l) => ` ${l.toUpperCase()}. `);
+    .replace(/\(([A-Da-d])\)\s+/g, (_, l: string) => ` ${l.toUpperCase()}. `)
+    .replace(/(?:^|\s)([a-d])\s*\)\s+/g, (_, l: string) => ` ${l.toUpperCase()}. `)
+    .replace(
+      hasLowerMarkers ? /(?:^|\s)([a-d])\.\s+/g : /$^/,
+      (_, l: string) => ` ${l.toUpperCase()}. `
+    )
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
 
   const markerRe = /(?:^|\s)([A-D])\s*[.)]\s+/g;
   const matches = Array.from(normalizedTokenLine.matchAll(markerRe));
   if (matches.length >= 2) {
-    // Kiểm tra thứ tự A -> B -> C -> D hợp lệ (tránh cắt nhầm từ viết tắt trong câu)
     const letters = matches.map((m) => m[1].toUpperCase());
     if (letters[0] === "A" && letters[1] === "B") {
       const result: string[] = [];
@@ -387,26 +474,47 @@ function splitInlineChoicesIfNeeded(line: string): { lines: string[]; splitAppli
         const part = normalizedTokenLine.slice(start, end).trim();
         if (part) result.push(part);
       }
-      return { lines: result, splitApplied: true };
+      return {
+        lines: result,
+        splitApplied: true,
+        lowercased: hasLowerMarkers,
+      };
     }
   }
-  return { lines: [clean], splitApplied: false };
+  return { lines: [clean], splitApplied: false, lowercased: false };
+}
+
+interface QuestionNormMeta {
+  rawNum: number | null;
+  section: QuestionKind;
+  sectionPos: number;
 }
 
 interface NormalizedLineBundle {
   normalizedLines: string[];
   questionChangesByOrder: Map<number, string[]>;
   ambiguousBoldQuestions: Set<number>;
+  metaByOrder: Map<number, QuestionNormMeta>;
   matchingAnswerLines: string[];
+  detectedRawQuestionLines: number;
 }
 
 function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
   const normalizedLines: string[] = [];
   const questionChangesByOrder = new Map<number, string[]>();
   const ambiguousBoldQuestions = new Set<number>();
+  const metaByOrder = new Map<number, QuestionNormMeta>();
 
-  let currentSection: QuestionKind | null = null;
+  let currentSection: QuestionKind = "MULTIPLE_CHOICE";
   let currentQNum = 0;
+  let matchingBlockCreated = false;
+  let detectedRawQuestionLines = 0;
+  const sectionCounters: Record<QuestionKind, number> = {
+    MULTIPLE_CHOICE: 0,
+    ESSAY: 0,
+    LISTENING: 0,
+    MATCHING: 0,
+  };
   let boldCandidatesForCurrentQ: ChoiceLabel[] = [];
   const changesForCurrentQ = new Set<string>();
 
@@ -421,129 +529,41 @@ function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
         ambiguousBoldQuestions.add(currentQNum);
       }
       if (changesForCurrentQ.size > 0) {
-        questionChangesByOrder.set(currentQNum, Array.from(changesForCurrentQ));
+        const prev = questionChangesByOrder.get(currentQNum) || [];
+        questionChangesByOrder.set(
+          currentQNum,
+          Array.from(new Set([...prev, ...changesForCurrentQ]))
+        );
       }
     }
     boldCandidatesForCurrentQ = [];
     changesForCurrentQ.clear();
   };
 
-  for (let i = 0; i < bodyLines.length; i++) {
-    const line = bodyLines[i].trim();
-    if (!line) continue;
-
-    // 1. Tiêu đề phần tiếng Việt/Anh linh hoạt -> chuẩn
-    const looseSection = detectSectionDirective(line);
-    if (looseSection?.questionType) {
-      flushCurrentQHint();
-      currentSection = looseSection.questionType;
-      normalizedLines.push(line);
-      continue;
-    }
-
-    // Tự động nhận diện tiêu đề phần tự do mà detectSectionDirective chưa bắt ("I. Multiple choice", "B. Writing", "Listening comprehension", "Nối từ")
-    if (
-      line.length <= 75 &&
-      !/[?]$/.test(line) &&
-      !/^([A-D]\s*[.)]|câu\s*\d+)/i.test(line)
-    ) {
-      if (/^(?:[IVX\d]+\s*[.)\-:]\s*)?(?:trắc\s*nghiệm|multiple\s*choice|grammar\s*&?\s*vocabulary|vocabulary\s*&?\s*grammar)\b/i.test(line)) {
-        flushCurrentQHint();
-        currentSection = "MULTIPLE_CHOICE";
-        normalizedLines.push("PHẦN 1. TRẮC NGHIỆM");
-        continue;
-      }
-      if (/^(?:[IVX\d]+\s*[.)\-:]\s*)?(?:tự\s*luận|writing|translation|dịch|sentence\s*rewrite|viết\s*lại\s*câu)\b/i.test(line)) {
-        flushCurrentQHint();
-        currentSection = "ESSAY";
-        normalizedLines.push("PHẦN 2. TỰ LUẬN");
-        continue;
-      }
-      if (/^(?:[IVX\d]+\s*[.)\-:]\s*)?(?:listening|nghe|audio\s*part)\b/i.test(line)) {
-        flushCurrentQHint();
-        currentSection = "LISTENING";
-        normalizedLines.push("PHẦN 3. LISTENING");
-        continue;
-      }
-      if (/^(?:[IVX\d]+\s*[.)\-:]\s*)?(?:matching|nối\s*từ|ghép\s*cột|match\s+each)\b/i.test(line)) {
-        flushCurrentQHint();
-        currentSection = "MATCHING";
-        normalizedLines.push("PART 5. MATCHING");
-        continue;
-      }
-    }
-
-    // 2. Nếu đang ở phần Matching, giữ nguyên cấu trúc cặp nối
-    if (currentSection === "MATCHING") {
-      normalizedLines.push(line);
-      continue;
-    }
-
-    // 3. Phát hiện đánh số câu kiểu "1)", "(1)", "Q1.", "Question 1.", "Bài 1.", hoặc "1. ..." khi phía sau có phương án A./B.
-    const nextLookahead = bodyLines
-      .slice(i + 1, i + 4)
-      .map((l) => l.trim())
-      .join(" ");
-    const hasUpcomingChoices = /(?:^|\s)\(?[AaBbCcDd]\s*[.)]/.test(
-      `${line} ${nextLookahead}`
-    );
-
-    const looseQMatch =
-      line.match(/^(?:q(?:uestion)?|bài)\s*(\d+)\s*[:.)\-–]\s*(.+)$/i) ||
-      line.match(/^\((\d+)\)\s*(.+)$/) ||
-      (line.match(/^(\d+)\)\s*(.+)$/)) ||
-      (hasUpcomingChoices || currentSection === "ESSAY" || currentSection === "LISTENING"
-        ? line.match(/^(\d+)\.\s+(.+)$/)
-        : null);
-
-    if (
-      looseQMatch &&
-      !/^câu(?:\s+hỏi)?\s*\d+/i.test(line) &&
-      !/^\d+\s*[–\-]\s*[A-Z]\b/.test(line)
-    ) {
-      flushCurrentQHint();
-      currentQNum++;
-      let stem = looseQMatch[2].trim();
-
-      // Kiểm tra đáp án gắn ngay cuối đề bài kiểu: "... (Đáp án: B)" hoặc "[Ans: C]"
-      const inlineAnsMatch = stem.match(
-        /[\[(]\s*(?:đáp\s*án|ans(?:wer)?|key)\s*[:.=]?\s*([A-D])\s*[\])]\s*$/i
-      );
-      let inlineAnsLetter: ChoiceLabel | null = null;
-      if (inlineAnsMatch) {
-        inlineAnsLetter = inlineAnsMatch[1].toUpperCase() as ChoiceLabel;
-        stem = stem.slice(0, inlineAnsMatch.index).trim();
-        changesForCurrentQ.add(
-          `Tách đáp án ${inlineAnsLetter} ghi inline trong câu hỏi`
-        );
-      }
-
+  const pushChoiceOrTextLines = (rawText: string) => {
+    const audioClean = stripAudioTagsFromText(rawText);
+    if (audioClean.audioFileName && currentQNum > 0) {
+      normalizedLines.push(`[Audio: ${audioClean.audioFileName}]`);
       changesForCurrentQ.add(
-        `Chuẩn hóa đánh số câu #${looseQMatch[1]} → "Câu ${currentQNum}:"`
+        `Tách thẻ [Audio: ${audioClean.audioFileName}] khỏi phương án trả lời`
       );
-      normalizedLines.push(`Câu ${currentQNum}: ${stem}`);
-      if (inlineAnsLetter) {
-        normalizedLines.push(`Đáp án: ${inlineAnsLetter}`);
-      }
-      continue;
     }
+    const textLeft = audioClean.cleaned;
+    if (!textLeft) return;
 
-    if (/^(?:câu(?:\s+hỏi)?|question)\s*(\d+)\s*[:.)\-–]?\s*/i.test(line)) {
-      flushCurrentQHint();
-      currentQNum++;
-    }
-
-    // 4. Tách nhiều phương án trên cùng 1 dòng ("A. x  B. y  C. z  D. w")
-    const splitRes = splitInlineChoicesIfNeeded(line);
+    const splitRes = splitInlineChoicesIfNeeded(textLeft);
     if (splitRes.splitApplied && currentQNum > 0) {
-      changesForCurrentQ.add("Tách các lựa chọn A/B/C/D bị dính trên cùng 1 dòng");
+      changesForCurrentQ.add(
+        splitRes.lowercased
+          ? "Tách và chuẩn hóa lựa chọn chữ thường (a/b/c/d → A/B/C/D)"
+          : "Tách các lựa chọn A/B/C/D bị dính trên cùng 1 dòng"
+      );
     }
 
     for (const subRaw of splitRes.lines) {
       let sub = subRaw.trim();
       if (!sub) continue;
 
-      // Check markers like "*A. foo", "A*. foo", "(a) foo", "a) foo", AI bold token, "(correct)" / "(đúng)"
       let hasStarOrHint = false;
       if (sub.includes(AI_CHOICE_HINT_TOKEN)) {
         hasStarOrHint = true;
@@ -564,14 +584,11 @@ function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
           .trim();
       }
 
-      // Chuẩn hóa "(a) text" / "a) text" / "a. text" -> "A. text"
       const cMatch = sub.match(/^\(?([A-Da-d])\)?\s*[.)]\s+(.+)$/);
       if (cMatch) {
         const upper = cMatch[1].toUpperCase() as ChoiceLabel;
         if (sub !== `${upper}. ${cMatch[2]}` && currentQNum > 0) {
-          changesForCurrentQ.add(
-            `Chuẩn hóa ký hiệu lựa chọn → "${upper}."`
-          );
+          changesForCurrentQ.add(`Chuẩn hóa ký hiệu lựa chọn → "${upper}."`);
         }
         if (hasStarOrHint && currentQNum > 0) {
           boldCandidatesForCurrentQ.push(upper);
@@ -582,6 +599,224 @@ function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
 
       normalizedLines.push(sub);
     }
+  };
+
+  for (let i = 0; i < bodyLines.length; i++) {
+    const line = bodyLines[i].trim();
+    if (!line) continue;
+
+    // 1. Tiêu đề phần tiếng Việt/Anh chuẩn & mở rộng ("Phần 1", "PHẦN II – TỰ LUẬN", "3. Nghe (2 điểm)", "Matching (2 điểm)")
+    const looseSection = detectSectionDirective(line);
+    if (looseSection?.questionType && !QUESTION_HEADER_RE.test(line)) {
+      flushCurrentQHint();
+      currentSection = looseSection.questionType;
+      if (currentSection !== "MATCHING") matchingBlockCreated = false;
+      normalizedLines.push(line);
+      continue;
+    }
+
+    // Tự động nhận diện tiêu đề phần tự do thuần tiêu đề (tránh nuốt câu hỏi thật kiểu "1. Dịch sang tiếng Việt: '...'")
+    const looksLikeQuestionStemLine =
+      /^\d+\s*[),]\s+/.test(line) ||
+      /^\d+\s*[.,]\s+.*['"“”?_:]/.test(line) ||
+      QUESTION_HEADER_RE.test(line);
+
+    if (
+      !looksLikeQuestionStemLine &&
+      line.length <= 75 &&
+      !/[?]$/.test(line) &&
+      !/^[A-D]\s*[.)]/i.test(line)
+    ) {
+      if (
+        /^(?:[IVX\d]+\s*[.)\-:]\s*)?(?:trắc\s*nghiệm|multiple\s*choice|grammar\s*&?\s*vocabulary|vocabulary\s*&?\s*grammar)\b/i.test(
+          line
+        )
+      ) {
+        flushCurrentQHint();
+        currentSection = "MULTIPLE_CHOICE";
+        matchingBlockCreated = false;
+        normalizedLines.push("PHẦN 1. TRẮC NGHIỆM");
+        continue;
+      }
+      if (
+        /^(?:[IVX\d]+\s*[.)\-:]\s*)?(?:tự\s*luận|writing|translation|sentence\s*rewrite|viết\s*lại\s*câu)\b/i.test(
+          line
+        )
+      ) {
+        flushCurrentQHint();
+        currentSection = "ESSAY";
+        matchingBlockCreated = false;
+        normalizedLines.push("PHẦN 2. TỰ LUẬN");
+        continue;
+      }
+      if (/^(?:[IVX\d]+\s*[.)\-:]\s*)?(?:listening|nghe|audio\s*part)\b/i.test(line)) {
+        flushCurrentQHint();
+        currentSection = "LISTENING";
+        matchingBlockCreated = false;
+        normalizedLines.push("PHẦN 3. LISTENING");
+        continue;
+      }
+      if (
+        /^(?:[IVX\d]+\s*[.)\-:]\s*)?(?:matching|nối\s*từ|ghép\s*cột|match\s+each)\b/i.test(
+          line
+        )
+      ) {
+        flushCurrentQHint();
+        currentSection = "MATCHING";
+        matchingBlockCreated = false;
+        normalizedLines.push("PART 5. MATCHING");
+        continue;
+      }
+    }
+
+    // 2. Phần Matching: giữ 1 block duy nhất và tách dòng "Cột 1:" / "Cột 2:" gộp
+    if (currentSection === "MATCHING") {
+      if (!matchingBlockCreated) {
+        flushCurrentQHint();
+        currentQNum++;
+        detectedRawQuestionLines++;
+        sectionCounters.MATCHING++;
+        matchingBlockCreated = true;
+        metaByOrder.set(currentQNum, {
+          rawNum: null,
+          section: "MATCHING",
+          sectionPos: sectionCounters.MATCHING,
+        });
+      }
+      if (/^(?:cột|cot|column)\s*1\s*[:.\-–]/i.test(line)) {
+        const cleanedCol1 = line.replace(/^(?:cột|cot|column)\s*1\s*[:.\-–]\s*/i, "").trim();
+        const terms = Array.from(cleanedCol1.matchAll(/(?:^|\s)(\d{1,2})\s*[.)]\s+/g));
+        if (terms.length > 0) {
+          changesForCurrentQ.add("Tách danh sách Cột 1 của phần Matching thành từng dòng");
+          for (let ti = 0; ti < terms.length; ti++) {
+            const start = terms[ti].index!;
+            const end = ti + 1 < terms.length ? terms[ti + 1].index! : cleanedCol1.length;
+            normalizedLines.push(cleanedCol1.slice(start, end).trim());
+          }
+          continue;
+        }
+      }
+      if (/^(?:cột|cot|column)\s*2\s*[:.\-–]/i.test(line)) {
+        const cleanedCol2 = line.replace(/^(?:cột|cot|column)\s*2\s*[:.\-–]\s*/i, "").trim();
+        const defs = Array.from(cleanedCol2.matchAll(/(?:^|\s)([A-Z])\s*[.)]\s+/g));
+        if (defs.length > 0) {
+          changesForCurrentQ.add("Tách danh sách Cột 2 của phần Matching thành từng dòng");
+          for (let di = 0; di < defs.length; di++) {
+            const start = defs[di].index!;
+            const end = di + 1 < defs.length ? defs[di + 1].index! : cleanedCol2.length;
+            normalizedLines.push(cleanedCol2.slice(start, end).trim());
+          }
+          continue;
+        }
+      }
+      normalizedLines.push(line);
+      continue;
+    }
+
+    // 3. Tách riêng dòng thẻ [Audio: ...] nếu đứng độc lập
+    const lineAudioOnly = stripAudioTagsFromText(line);
+    if (lineAudioOnly.audioFileName && !lineAudioOnly.cleaned) {
+      normalizedLines.push(`[Audio: ${lineAudioOnly.audioFileName}]`);
+      if (currentQNum > 0) {
+        changesForCurrentQ.add(
+          `Tách thẻ [Audio: ${lineAudioOnly.audioFileName}] sang metadata câu Nghe`
+        );
+      }
+      continue;
+    }
+
+    // 4. Phát hiện câu hỏi chuẩn ("Câu 6:") lẫn biến thể ("1.", "2)", "(1)", "5,", "Q1.", "Bài 1.")
+    const nextLookahead = bodyLines
+      .slice(i + 1, i + 4)
+      .map((l) => l.trim())
+      .join(" ");
+    const hasUpcomingChoices = /(?:^|\s)\(?[A-Da-d]\s*[.)]/.test(
+      `${line} ${nextLookahead}`
+    );
+
+    const stdMatch = line.match(QUESTION_HEADER_RE);
+    const looseQMatch = !stdMatch
+      ? line.match(/^(?:bài)\s*(\d+)\s*[:.)\-–]\s*(.+)$/i) ||
+        line.match(/^\((\d+)\)\s*(.+)$/) ||
+        line.match(/^(\d+)\)\s*(.+)$/) ||
+        (hasUpcomingChoices ||
+        currentSection === "ESSAY" ||
+        currentSection === "LISTENING" ||
+        /___/.test(line)
+          ? line.match(/^(\d+)\s*[.,]\s+(.+)$/)
+          : null)
+      : null;
+
+    const qMatch = stdMatch || looseQMatch;
+    if (
+      qMatch &&
+      !/^\d+\s*[–\-]\s*[A-Z]\b/.test(line)
+    ) {
+      flushCurrentQHint();
+      currentQNum++;
+      detectedRawQuestionLines++;
+      sectionCounters[currentSection]++;
+      const rawNum = Number(qMatch[1]);
+      metaByOrder.set(currentQNum, {
+        rawNum: Number.isFinite(rawNum) && rawNum > 0 ? rawNum : null,
+        section: currentSection,
+        sectionPos: sectionCounters[currentSection],
+      });
+
+      let stem = (qMatch[2] || "").trim();
+
+      // Kiểm tra đáp án gắn ngay cuối đề bài kiểu: "... (Đáp án: B)" hoặc "[Ans: C]"
+      const inlineAnsMatch = stem.match(
+        /[\[(]\s*(?:đáp\s*án|ans(?:wer)?|key)\s*[:.=]?\s*([A-D])\s*[\])]\s*$/i
+      );
+      let inlineAnsLetter: ChoiceLabel | null = null;
+      if (inlineAnsMatch) {
+        inlineAnsLetter = inlineAnsMatch[1].toUpperCase() as ChoiceLabel;
+        stem = stem.slice(0, inlineAnsMatch.index).trim();
+        changesForCurrentQ.add(
+          `Tách đáp án ${inlineAnsLetter} ghi inline trong câu hỏi`
+        );
+      }
+
+      if (!stdMatch) {
+        changesForCurrentQ.add(
+          `Chuẩn hóa đánh số câu #${qMatch[1]} → "Câu ${currentQNum}:"`
+        );
+      }
+
+      // Nếu ngay trên dòng câu hỏi có dính các phương án A./B. hoặc a)/b)/c)/d), tách ra ngay!
+      if (currentSection !== "ESSAY") {
+        const stemSplit = splitInlineChoicesIfNeeded(stem);
+        if (stemSplit.splitApplied && stemSplit.lines.length >= 2) {
+          const cleanStem = stemSplit.lines[0];
+          const trailingChoices = stemSplit.lines.slice(1);
+          normalizedLines.push(`Câu ${currentQNum}: ${cleanStem}`);
+          if (stemSplit.lowercased) {
+            changesForCurrentQ.add(
+              "Tách và chuẩn hóa các lựa chọn chữ thường (a/b/c/d → A/B/C/D) bị dính cùng dòng câu hỏi"
+            );
+          } else {
+            changesForCurrentQ.add("Tách các lựa chọn bị dính cùng dòng câu hỏi");
+          }
+          for (const chLine of trailingChoices) {
+            pushChoiceOrTextLines(chLine);
+          }
+          if (inlineAnsLetter) {
+            normalizedLines.push(`Đáp án: ${inlineAnsLetter}`);
+          }
+          continue;
+        }
+      }
+
+      normalizedLines.push(`Câu ${currentQNum}: ${stem}`);
+      if (inlineAnsLetter) {
+        normalizedLines.push(`Đáp án: ${inlineAnsLetter}`);
+      }
+      continue;
+    }
+
+    // 5. Dòng phương án / đáp án / giải thích / thân câu hỏi thông thường
+    pushChoiceOrTextLines(line);
   }
 
   flushCurrentQHint();
@@ -590,7 +825,9 @@ function preprocessMessyLines(bodyLines: string[]): NormalizedLineBundle {
     normalizedLines,
     questionChangesByOrder,
     ambiguousBoldQuestions,
+    metaByOrder,
     matchingAnswerLines: [],
+    detectedRawQuestionLines,
   };
 }
 
@@ -750,9 +987,21 @@ export async function runAiExamImportNormalizer(params: {
   const bundle = preprocessMessyLines(extracted.bodyLines);
   const heuristicParsed = parseQuestionTextLines(bundle.normalizedLines);
 
+  // Tập hợp các rawNum thực tế có mặt trong từng phần để tránh nhận nhầm đáp án vị trí
+  const rawNumsBySection = new Map<QuestionKind, Set<number>>();
+  for (const [, m] of bundle.metaByOrder) {
+    if (m.rawNum !== null) {
+      if (!rawNumsBySection.has(m.section)) {
+        rawNumsBySection.set(m.section, new Set());
+      }
+      rawNumsBySection.get(m.section)!.add(m.rawNum);
+    }
+  }
+
   let engine: AiImportReport["engine"] = "heuristic";
   let candidates: ParsedQuestion[] = heuristicParsed.questions.map((q, idx) => {
     const qOrder = idx + 1;
+    const meta = bundle.metaByOrder.get(qOrder);
     const changes = [...(bundle.questionChangesByOrder.get(qOrder) || [])];
     let correctOption = q.correctOption;
     let essaySampleAnswer = q.essaySampleAnswer;
@@ -760,45 +1009,103 @@ export async function runAiExamImportNormalizer(params: {
     let aiUncertain = false;
     let aiUncertaintyReason: string | undefined;
 
-    if (
-      (q.questionType === "MULTIPLE_CHOICE" || q.questionType === "LISTENING") &&
-      !correctOption &&
-      extracted.mcKeys.has(qOrder)
-    ) {
-      correctOption = extracted.mcKeys.get(qOrder) || null;
-      if (correctOption) {
+    const rawNum = meta?.rawNum ?? null;
+    const secPos = meta?.sectionPos ?? qOrder;
+    const rawSetForSec = rawNumsBySection.get(q.questionType) || new Set<number>();
+
+    if (q.questionType === "MULTIPLE_CHOICE" || q.questionType === "LISTENING") {
+      const keyMap =
+        q.questionType === "LISTENING"
+          ? extracted.listeningKeys
+          : extracted.mcKeys;
+      const unknownSet =
+        q.questionType === "LISTENING"
+          ? extracted.listeningUnknownNums
+          : extracted.mcUnknownNums;
+
+      let tableKey: ChoiceLabel | undefined;
+      let keyMatchLabel = "";
+      if (rawNum !== null && keyMap.has(rawNum)) {
+        tableKey = keyMap.get(rawNum);
+        keyMatchLabel = `số #${rawNum}`;
+      } else if (rawNum !== null && unknownSet.has(rawNum)) {
+        tableKey = undefined;
+      } else if (
+        keyMap.has(secPos) &&
+        !unknownSet.has(secPos) &&
+        !rawSetForSec.has(secPos)
+      ) {
+        tableKey = keyMap.get(secPos);
+        keyMatchLabel = `vị trí #${secPos}`;
+      }
+
+      if (correctOption && tableKey && correctOption !== tableKey) {
+        aiUncertain = true;
+        aiUncertaintyReason = `Mâu thuẫn đáp án: trong đề ghi "${correctOption}" nhưng bảng Đáp án cuối (${keyMatchLabel}) ghi "${tableKey}" — AI giữ nguyên "${correctOption}" theo đề, giáo viên vui lòng kiểm tra lại.`;
+        changes.push(aiUncertaintyReason);
+      } else if (!correctOption && tableKey) {
+        correctOption = tableKey;
         changes.push(`Gắn đáp án đúng "${correctOption}" từ bảng Đáp án cuối file`);
+      } else if (rawNum !== null && unknownSet.has(rawNum) && !correctOption) {
+        changes.push(
+          `Bảng Đáp án cuối ghi "${rawNum}-?" (thiếu đáp án đúng) — giáo viên cần tự chọn`
+        );
+      }
+
+      if (q.questionType === "LISTENING" && q.audioFileName && !q.audioFileKey) {
+        aiUncertain = true;
+        const audioNote = `Đã tách thẻ file audio "${q.audioFileName}" khỏi phương án trả lời; vui lòng upload file âm thanh thật.`;
+        if (!changes.some((c) => c.includes(q.audioFileName!))) {
+          changes.push(audioNote);
+        }
+        if (!aiUncertaintyReason) {
+          aiUncertaintyReason = audioNote;
+        }
       }
     }
 
-    if (
-      q.questionType === "ESSAY" &&
-      !essaySampleAnswer &&
-      extracted.essayKeys.has(qOrder)
-    ) {
-      essaySampleAnswer = extracted.essayKeys.get(qOrder);
-      changes.push("Gắn đáp án mẫu Tự luận từ bảng Đáp án cuối file");
-    }
+    if (q.questionType === "ESSAY") {
+      const essayLookup =
+        rawNum !== null && extracted.essayKeys.has(rawNum)
+          ? extracted.essayKeys.get(rawNum)
+          : !rawSetForSec.has(secPos)
+          ? extracted.essayKeys.get(secPos)
+          : undefined;
 
-    if (
-      q.questionType === "ESSAY" &&
-      !essaySubtype
-    ) {
-      if (/\b(?:dịch|translate|việt\s*lại|vietnamese)\b/i.test(q.content)) {
-        if (/english|anh/i.test(q.content)) {
-          essaySubtype = "VI_TO_EN";
-          changes.push("Gợi ý dạng Tự luận: Việt → Anh");
-        } else {
-          essaySubtype = "EN_TO_VI";
-          changes.push("Gợi ý dạng Tự luận: Anh → Việt");
-        }
-      } else if (/rewrite|viết\s*lại/i.test(q.content)) {
+      if (!essaySampleAnswer && essayLookup) {
+        essaySampleAnswer = essayLookup;
+        changes.push("Gắn đáp án mẫu Tự luận từ bảng Đáp án cuối file");
+      }
+
+      // Kiểm tra chỉ dẫn dịch (chỉ xét phần ngoài ngoặc kép trước để tránh "Learning English" trong trích dẫn gây hiểu nhầm)
+      const instructionPart = q.content.replace(/['"“”‘’][^'"“”‘’]*['"“”‘’]/g, " ");
+      if (
+        /(?:dịch(?:\s+câu(?:\s+sau)?)?\s+sang\s+tiếng\s+việt|english\s*(?:->|→|-|to)\s*vietnamese|anh\s*(?:->|→|-|sang)\s*việt)/i.test(
+          q.content
+        )
+      ) {
+        essaySubtype = "EN_TO_VI";
+        changes.push("Nhận diện dạng Tự luận: Anh → Việt");
+      } else if (
+        /(?:dịch(?:\s+câu(?:\s+sau)?)?\s+sang\s+tiếng\s+anh|vietnamese\s*(?:->|→|-|to)\s*english|việt\s*(?:->|→|-|sang)\s*anh)/i.test(
+          q.content
+        )
+      ) {
+        essaySubtype = "VI_TO_EN";
+        changes.push("Nhận diện dạng Tự luận: Việt → Anh");
+      } else if (/rewrite|viết\s*lại/i.test(instructionPart)) {
         essaySubtype = "SENTENCE_REWRITE";
-        changes.push("Gợi ý dạng Tự luận: Viết lại câu");
-      } else {
-        aiUncertain = true;
-        aiUncertaintyReason =
-          "AI chưa chắc chắn dạng Tự luận (Anh→Việt / Việt→Anh / Viết lại câu) — giáo viên vui lòng chọn chính xác.";
+        changes.push("Nhận diện dạng Tự luận: Viết lại câu");
+      } else if (!essaySubtype) {
+        if (/\b(?:dịch|translate)\b/i.test(instructionPart)) {
+          essaySubtype = /english|anh/i.test(instructionPart)
+            ? "VI_TO_EN"
+            : "EN_TO_VI";
+        } else {
+          aiUncertain = true;
+          aiUncertaintyReason =
+            "AI chưa chắc chắn dạng Tự luận (Anh→Việt / Việt→Anh / Viết lại câu) — giáo viên vui lòng chọn chính xác.";
+        }
       }
     }
 
@@ -877,14 +1184,25 @@ export async function runAiExamImportNormalizer(params: {
   }
 
   const repairedCount = candidates.filter((q) => q.aiNormalized).length;
+  const errorCount = candidates.filter((q) => q.errors.length > 0).length;
+  const validCount = candidates.length - errorCount;
   const uncertainCount = candidates.filter(
     (q) => q.aiUncertain || q.errors.length > 0
   ).length;
+  const skippedCount = Math.max(
+    0,
+    bundle.detectedRawQuestionLines - candidates.length
+  );
 
   const highlights: string[] = [];
+  if (skippedCount > 0) {
+    highlights.push(
+      `Cảnh báo: phát hiện ${bundle.detectedRawQuestionLines} dấu hiệu câu hỏi nhưng chỉ tách được ${candidates.length} câu (nghi bỏ sót ${skippedCount} câu).`
+    );
+  }
   if (extracted.hadAnswerKeySection) {
     highlights.push(
-      `Đã ghép đáp án từ bảng Đáp án cuối file (${extracted.mcKeys.size} câu Trắc nghiệm/Nghe, ${extracted.essayKeys.size} câu Tự luận).`
+      `Đã đối chiếu bảng Đáp án cuối file (${extracted.mcKeys.size} Trắc nghiệm, ${extracted.listeningKeys.size} Nghe, ${extracted.essayKeys.size} Tự luận).`
     );
   }
   const uniqueChangeTexts = new Set<string>();
@@ -893,16 +1211,26 @@ export async function runAiExamImportNormalizer(params: {
       uniqueChangeTexts.add(c);
     }
   }
-  for (const txt of Array.from(uniqueChangeTexts).slice(0, 4)) {
+  for (const txt of Array.from(uniqueChangeTexts).slice(0, 5)) {
     highlights.push(txt);
   }
+
+  const summary =
+    errorCount > 0 || skippedCount > 0 || uncertainCount > 0
+      ? `AI đã đọc ${candidates.length} câu (${validCount} câu hợp lệ, ${errorCount} câu còn lỗi, ${uncertainCount} câu cần kiểm tra lại${
+          skippedCount > 0 ? `, nghi bỏ sót ${skippedCount} câu` : ""
+        }).`
+      : `AI đã chuẩn hóa hoàn tất ${candidates.length} câu hỏi (0 lỗi).`;
 
   const aiReport: AiImportReport = {
     aiAssisted: true,
     engine,
-    summary: `AI đã chuẩn hóa ${candidates.length} câu hỏi (${repairedCount} câu được chỉnh lại cấu trúc/đáp án, ${uncertainCount} câu cần giáo viên xác nhận lại).`,
+    summary,
     originalStrictCount: strictCount,
     normalizedCount: candidates.length,
+    validCount,
+    errorCount,
+    skippedCount,
     repairedQuestionsCount: repairedCount,
     uncertainCount,
     highlights,

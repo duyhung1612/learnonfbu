@@ -24,6 +24,31 @@ export const HINT_LINE_RE =
 export const EXPLANATION_LINE_RE =
   /^(?:giải\s*thích|giai\s*thich|explanation|explain|lời\s*giải)\s*[:.\-–]?\s*(.*)$/i;
 
+export const AUDIO_TAG_LINE_RE =
+  /^\[?\s*audio(?:\s*file)?\s*[:=]\s*([^\]\n]+?)\s*\]?$/i;
+
+export const INLINE_AUDIO_TAG_RE =
+  /\s*\[\s*audio(?:\s*file)?\s*[:=]\s*([^\]\n]+?)\s*\]/gi;
+
+export function stripAudioTagsFromText(text: string): {
+  cleaned: string;
+  audioFileName: string | null;
+} {
+  let foundName: string | null = null;
+  const lineMatch = text.trim().match(AUDIO_TAG_LINE_RE);
+  if (lineMatch) {
+    return { cleaned: "", audioFileName: lineMatch[1].trim() };
+  }
+  const cleaned = text
+    .replace(INLINE_AUDIO_TAG_RE, (_, fname: string) => {
+      if (!foundName && fname?.trim()) foundName = fname.trim();
+      return "";
+    })
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+  return { cleaned, audioFileName: foundName };
+}
+
 const CHOICE_START_RE = /^([A-D])\s*[.)]\s+(.*)$/i;
 const MATCH_TERM_LINE_RE = /^(\d+)\s*[.)]\s+(.+)$/;
 const MATCH_DEF_LINE_RE = /^([A-Z])\s*[.)]\s+(.+)$/;
@@ -52,6 +77,9 @@ function detectSectionDirective(line: string): {
       clean
     ) ||
     /^\[(?:trắc\s*nghiệm|tự\s*luận|nghe|listening|matching|nối\s*(?:từ|cặp)|english|vietnamese).*\]$/i.test(
+      clean
+    ) ||
+    /^(?:trắc\s*nghiệm|multiple\s*choice|tự\s*luận|listening|nghe(?:\s*\(\s*listening\s*\))?|matching|nối\s*(?:từ|cặp)|ghép\s*cột)(?:\s*\([^)]{1,25}\))?\s*[:\-–]?\s*$/i.test(
       clean
     );
 
@@ -263,6 +291,52 @@ function extractMatchingKeyPairs(rawText: string): Map<number, string> {
   return map;
 }
 
+function splitCompoundMatchingLine(line: string): string[] | null {
+  const clean = line.trim();
+  const strippedCol1 = clean.replace(/^(?:cột|cot|column)\s*1\s*[:.\-–]\s*/i, "").trim();
+  const strippedCol2 = clean.replace(/^(?:cột|cot|column)\s*2\s*[:.\-–]\s*/i, "").trim();
+
+  const numMatches = Array.from(
+    strippedCol1.matchAll(/(?:^|\s)(\d{1,2})\s*[.)]\s+/g)
+  );
+  if (
+    numMatches.length >= 2 ||
+    (/^(?:cột|cot|column)\s*1\s*[:.\-–]/i.test(clean) && numMatches.length >= 1)
+  ) {
+    const out: string[] = [];
+    for (let i = 0; i < numMatches.length; i++) {
+      const start = numMatches[i].index!;
+      const end =
+        i + 1 < numMatches.length ? numMatches[i + 1].index! : strippedCol1.length;
+      const part = strippedCol1.slice(start, end).trim();
+      if (part) out.push(part);
+    }
+    if (out.length > 0) return out;
+  }
+
+  const defMatches = Array.from(
+    strippedCol2.matchAll(/(?:^|\s)([A-Z])\s*[.)]\s+/g)
+  );
+  if (
+    defMatches.length >= 2 ||
+    (/^(?:cột|cot|column)\s*2\s*[:.\-–]/i.test(clean) && defMatches.length >= 1)
+  ) {
+    if (defMatches[0]?.[1] === "A" || /^(?:cột|cot|column)\s*2\s*[:.\-–]/i.test(clean)) {
+      const out: string[] = [];
+      for (let i = 0; i < defMatches.length; i++) {
+        const start = defMatches[i].index!;
+        const end =
+          i + 1 < defMatches.length ? defMatches[i + 1].index! : strippedCol2.length;
+        const part = strippedCol2.slice(start, end).trim();
+        if (part) out.push(part);
+      }
+      if (out.length > 0) return out;
+    }
+  }
+
+  return null;
+}
+
 function parseMatchingBodyLines(
   bodyLines: string[],
   sourceLabel: string,
@@ -273,6 +347,7 @@ function parseMatchingBodyLines(
   explanation: string;
   errors: string[];
 } {
+  const expandedBodyLines = bodyLines.flatMap((l) => splitCompoundMatchingLine(l) ?? [l]);
   const stemLines = [...initialStemLines];
   const explanationLines: string[] = [];
   const answerRawChunks: string[] = [];
@@ -286,7 +361,7 @@ function parseMatchingBodyLines(
   let mode: "STEM" | "LEFT" | "RIGHT" | "ANSWER" | "EXPLANATION" = "STEM";
   let lastDefLetter: string | null = null;
 
-  for (const rawLine of bodyLines) {
+  for (const rawLine of expandedBodyLines) {
     const line = rawLine.trim();
     if (!line) continue;
 
@@ -394,13 +469,15 @@ function parseMatchingBodyLines(
     numberedTerms.length > 0 &&
     (letteredDefs.size > 0 || keyMap.size > 0)
   ) {
-    if (letteredDefs.size > 0 && numberedTerms.length !== letteredDefs.size) {
-      errors.push(
-        `${sourceLabel}: Số từ cột trái (${numberedTerms.length}) không khớp số định nghĩa cột phải (${letteredDefs.size}).`
-      );
-    }
-
     if (keyMap.size === 0) {
+      if (
+        letteredDefs.size > 0 &&
+        numberedTerms.length !== letteredDefs.size
+      ) {
+        errors.push(
+          `${sourceLabel}: Số từ cột trái (${numberedTerms.length}) không khớp số định nghĩa cột phải (${letteredDefs.size}).`
+        );
+      }
       // Nếu là dạng inline có chữ ("1. milestone — G. ...") mà không có dòng "Đáp án:", nối thẳng từng dòng
       if (
         inlineLetterPairs.length === numberedTerms.length &&
@@ -418,9 +495,11 @@ function parseMatchingBodyLines(
       }
     } else {
       const usedLetters = new Map<string, number>();
+      let hasTermMappingError = false;
       resolvedPairs = numberedTerms.map((term, i) => {
         const mappedLetter = keyMap.get(term.num);
         if (!mappedLetter) {
+          hasTermMappingError = true;
           errors.push(
             `${sourceLabel}: Thiếu đáp án ghép nối cho từ số ${term.num} ("${term.text}").`
           );
@@ -428,6 +507,7 @@ function parseMatchingBodyLines(
         }
         const prevTermNum = usedLetters.get(mappedLetter);
         if (prevTermNum !== undefined) {
+          hasTermMappingError = true;
           errors.push(
             `${sourceLabel}: Chữ cái ${mappedLetter} bị gán trùng cho từ số ${prevTermNum} và số ${term.num}.`
           );
@@ -436,6 +516,7 @@ function parseMatchingBodyLines(
 
         const defText = letteredDefs.get(mappedLetter);
         if (!defText) {
+          hasTermMappingError = true;
           errors.push(
             `${sourceLabel}: Đáp án từ số ${term.num} trỏ tới chữ "${mappedLetter}" nhưng không tìm thấy định nghĩa ${mappedLetter}.`
           );
@@ -447,6 +528,16 @@ function parseMatchingBodyLines(
           right: defText,
         };
       });
+      // Chỉ báo lệch số lượng khi Cột 2 ít hơn Cột 1 (hoặc có lỗi mapping), cho phép Cột 2 có nghĩa nhiễu dư hợp lệ
+      if (
+        !hasTermMappingError &&
+        letteredDefs.size > 0 &&
+        letteredDefs.size < numberedTerms.length
+      ) {
+        errors.push(
+          `${sourceLabel}: Số định nghĩa cột phải (${letteredDefs.size}) ít hơn số từ cột trái (${numberedTerms.length}).`
+        );
+      }
     }
   } else if (inlinePlainPairs.length > 0) {
     resolvedPairs = inlinePlainPairs.map((p, i) => ({
@@ -585,11 +676,16 @@ export function parseQuestionTextLines(
       current.bodyLines.push(line);
     } else if (activeType === "MATCHING") {
       // Cho phép phần Matching không bắt buộc có "Câu X:" ở đầu
+      const isMatchingContent =
+        MATCH_TERM_LINE_RE.test(line) ||
+        MATCH_DEF_LINE_RE.test(line) ||
+        Boolean(tryParseMatchingLine(line, 0)) ||
+        Boolean(splitCompoundMatchingLine(line));
       current = {
         sourceLabel: options?.sourceLabelOverride || "Phần Matching",
-        initialContent: "",
+        initialContent: isMatchingContent ? "" : line,
         questionType: "MATCHING",
-        bodyLines: [line],
+        bodyLines: isMatchingContent ? [line] : [],
         implicitMatching: true,
       };
     } else {
@@ -703,11 +799,20 @@ export function parseQuestionTextLines(
 
     const choices: ParsedChoice[] = [];
     let correctOption: ChoiceLabel | null = null;
+    let audioFileName: string | null = null;
     const explanationLines: string[] = [];
     const hintLines: string[] = [];
     const sampleAnswerLines: string[] = [];
     const acceptableAnswers: string[] = [];
     const extraErrors: string[] = [];
+
+    if (stemLines.length > 0) {
+      stemLines.forEach((s, i) => {
+        const res = stripAudioTagsFromText(s);
+        if (res.audioFileName && !audioFileName) audioFileName = res.audioFileName;
+        stemLines[i] = res.cleaned;
+      });
+    }
 
     let cursorMode:
       | "STEM"
@@ -717,7 +822,14 @@ export function parseQuestionTextLines(
       | "HINT"
       | "ACCEPTABLE" = "STEM";
 
-    for (const line of block.bodyLines) {
+    for (const rawBodyLine of block.bodyLines) {
+      const audioRes = stripAudioTagsFromText(rawBodyLine);
+      if (audioRes.audioFileName && !audioFileName) {
+        audioFileName = audioRes.audioFileName;
+      }
+      const line = audioRes.cleaned;
+      if (!line) continue;
+
       const expMatch = line.match(EXPLANATION_LINE_RE);
       if (expMatch) {
         cursorMode = "EXPLANATION";
@@ -818,7 +930,8 @@ export function parseQuestionTextLines(
       essaySampleAnswer: sampleAnswerLines.join(" ").trim() || undefined,
       essayAcceptableAnswers:
         acceptableAnswers.length > 0 ? acceptableAnswers : undefined,
-      content: stemLines.join("\n").trim(),
+      audioFileName: audioFileName || undefined,
+      content: stemLines.filter(Boolean).join("\n").trim(),
       choices,
       correctOption,
       explanation: explanationLines.join("\n").trim(),
