@@ -38,7 +38,19 @@ export async function GET(request: Request) {
       include: {
         exam: { select: { title: true, language: true } },
         question: {
-          include: { choices: { orderBy: { orderIndex: "asc" } } },
+          select: {
+            id: true,
+            questionType: true,
+            content: true,
+            explanation: true,
+            correctOptionLabel: true,
+            essaySampleAnswer: true,
+            matchingPairs: true,
+            choices: {
+              orderBy: { orderIndex: "asc" },
+              select: { label: true, content: true, isCorrect: true },
+            },
+          },
         },
       },
     }),

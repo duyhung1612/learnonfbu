@@ -157,6 +157,11 @@ export async function GET(request: Request) {
     const contentType = guessAudioContentType(fileName || fileKey, mimeType);
     const rangeHeader = request.headers.get("range");
 
+    const cacheHeader =
+      user.role === "STUDENT"
+        ? "private, no-store, no-cache, must-revalidate"
+        : "private, max-age=300";
+
     if (rangeHeader && rangeHeader.startsWith("bytes=")) {
       const [rawStart, rawEnd] = rangeHeader.replace("bytes=", "").split("-");
       const start = rawStart ? Number.parseInt(rawStart, 10) : 0;
@@ -182,10 +187,11 @@ export async function GET(request: Request) {
         status: 206,
         headers: {
           "Content-Type": contentType,
+          "Content-Disposition": "inline",
           "Content-Range": `bytes ${start}-${end}/${totalLength}`,
           "Accept-Ranges": "bytes",
           "Content-Length": String(chunk.length),
-          "Cache-Control": "private, max-age=300",
+          "Cache-Control": cacheHeader,
         },
       });
     }
@@ -194,9 +200,10 @@ export async function GET(request: Request) {
       status: 200,
       headers: {
         "Content-Type": contentType,
+        "Content-Disposition": "inline",
         "Accept-Ranges": "bytes",
         "Content-Length": String(totalLength),
-        "Cache-Control": "private, max-age=300",
+        "Cache-Control": cacheHeader,
       },
     });
   } catch (err) {

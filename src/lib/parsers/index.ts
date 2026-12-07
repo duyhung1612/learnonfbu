@@ -6,7 +6,45 @@ import {
   isUnrecoverableFatalError,
   runAiExamImportNormalizer,
 } from "./ai-normalizer";
-import { MAX_FILE_SIZE_BYTES, ParseResult } from "./types";
+import { MAX_FILE_SIZE_BYTES, ParseResult, ParsedQuestion } from "./types";
+
+const DANGEROUS_HTML_RE =
+  /<\s*(?:script|iframe|object|embed|svg)\b[^>]*>[\s\S]*?<\s*\/\s*(?:script|iframe|object|embed|svg)\s*>|<\s*(?:script|iframe|object|embed)\b[^>]*\/?>/gi;
+const INLINE_HANDLER_RE = /\bon[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+
+function stripUnsafeMarkup(raw: string): string {
+  if (!raw || (!raw.includes("<") && !raw.includes("javascript:"))) return raw;
+  return raw
+    .replace(DANGEROUS_HTML_RE, "")
+    .replace(INLINE_HANDLER_RE, "")
+    .replace(/javascript\s*:/gi, "")
+    .trim();
+}
+
+function sanitizeParseResult(result: ParseResult): ParseResult {
+  const cleanQuestions: ParsedQuestion[] = result.questions.map((q) => ({
+    ...q,
+    content: stripUnsafeMarkup(q.content),
+    explanation: stripUnsafeMarkup(q.explanation),
+    essayPromptHint: q.essayPromptHint
+      ? stripUnsafeMarkup(q.essayPromptHint)
+      : q.essayPromptHint,
+    essaySampleAnswer: q.essaySampleAnswer
+      ? stripUnsafeMarkup(q.essaySampleAnswer)
+      : q.essaySampleAnswer,
+    essayAcceptableAnswers: q.essayAcceptableAnswers?.map(stripUnsafeMarkup),
+    choices: q.choices.map((c) => ({
+      ...c,
+      content: stripUnsafeMarkup(c.content),
+    })),
+    matchingPairs: q.matchingPairs?.map((p) => ({
+      ...p,
+      left: stripUnsafeMarkup(p.left),
+      right: stripUnsafeMarkup(p.right),
+    })),
+  }));
+  return { ...result, questions: cleanQuestions };
+}
 
 export * from "./types";
 
@@ -97,12 +135,14 @@ export async function parseUploadedExamFile(params: {
       strictResult.questions.some((q) => q.errors.length > 0));
 
   if (!needsAiRecovery) {
-    return strictResult;
+    return sanitizeParseResult(strictResult);
   }
 
-  return runAiExamImportNormalizer({
-    ext: ext as "docx" | "pdf" | "pptx" | "xlsx" | "csv",
-    buffer: params.buffer,
-    strictResult,
-  });
+  return sanitizeParseResult(
+    await runAiExamImportNormalizer({
+      ext: ext as "docx" | "pdf" | "pptx" | "xlsx" | "csv",
+      buffer: params.buffer,
+      strictResult,
+    })
+  );
 }

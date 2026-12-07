@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { guardApi } from "@/lib/auth/api-guard";
 import { buildTeacherClassSummary } from "@/lib/class-summary";
+import { sanitizeExcelRecord } from "@/lib/excel-safe";
 
 export async function GET(request: Request) {
   const guard = await guardApi(["TEACHER", "ADMIN"]);
@@ -39,28 +40,30 @@ export async function GET(request: Request) {
   ws.getRow(1).font = { bold: true };
 
   for (const s of summary.students) {
-    ws.addRow({
-      rank: s.rank,
-      username: s.username,
-      fullName: s.fullName,
-      classes: s.classes.join(", ") || "—",
-      done:
-        s.assignedExamsCount > 0
-          ? `${s.completedExamsCount}/${s.assignedExamsCount}`
-          : s.completedExamsCount > 0
-          ? `${s.completedExamsCount} bài đã làm`
-          : "Chưa giao bài",
-      attempts: s.submittedAttemptsCount,
-      accuracy: s.submittedAttemptsCount > 0 ? `${s.accuracyPercent}%` : "—",
-      avg: s.examAvgScore !== null ? s.examAvgScore : "—",
-      streak: s.currentStreak,
-      practice: s.breakdown.practice,
-      exam: s.breakdown.exam,
-      review: s.breakdown.review,
-      onTime: s.breakdown.onTime,
-      bug: s.breakdown.bug,
-      total: s.breakdown.total,
-    });
+    ws.addRow(
+      sanitizeExcelRecord({
+        rank: s.rank,
+        username: s.username,
+        fullName: s.fullName,
+        classes: s.classes.join(", ") || "—",
+        done:
+          s.assignedExamsCount > 0
+            ? `${s.completedExamsCount}/${s.assignedExamsCount}`
+            : s.completedExamsCount > 0
+            ? `${s.completedExamsCount} bài đã làm`
+            : "Chưa giao bài",
+        attempts: s.submittedAttemptsCount,
+        accuracy: s.submittedAttemptsCount > 0 ? `${s.accuracyPercent}%` : "—",
+        avg: s.examAvgScore !== null ? s.examAvgScore : "—",
+        streak: s.currentStreak,
+        practice: s.breakdown.practice,
+        exam: s.breakdown.exam,
+        review: s.breakdown.review,
+        onTime: s.breakdown.onTime,
+        bug: s.breakdown.bug,
+        total: s.breakdown.total,
+      })
+    );
   }
 
   const buffer = await wb.xlsx.writeBuffer();

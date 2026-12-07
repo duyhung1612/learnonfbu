@@ -133,6 +133,8 @@ export function AudioListeningPlayer(props: {
         ref={audioRef}
         src={streamReady ? props.audioUrl : undefined}
         preload="none"
+        controlsList="nodownload"
+        onContextMenu={(e) => e.preventDefault()}
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
         onTimeUpdate={(e) => {
           const t = e.currentTarget.currentTime || 0;

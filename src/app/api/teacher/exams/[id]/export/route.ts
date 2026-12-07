@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageExam } from "@/lib/exam-access";
 import { formatDuration } from "@/lib/grading";
+import { sanitizeExcelRow } from "@/lib/excel-safe";
 
 export async function GET(
   request: Request,
@@ -192,8 +193,12 @@ export async function GET(
   wb.created = new Date();
 
   const sheet1 = wb.addWorksheet("KetQuaHocSinh");
-  sheet1.addRow([`BẢNG KẾT QUẢ: ${exam.title}`]);
-  sheet1.addRow([`Môn: ${exam.subject} | Mã bài: ${exam.shareCode} | Tổng câu: ${exam.questions.length}`]);
+  sheet1.addRow(sanitizeExcelRow([`BẢNG KẾT QUẢ: ${exam.title}`]));
+  sheet1.addRow(
+    sanitizeExcelRow([
+      `Môn: ${exam.subject} | Mã bài: ${exam.shareCode} | Tổng câu: ${exam.questions.length}`,
+    ])
+  );
   sheet1.addRow([]);
   const header1 = sheet1.addRow([
     "STT",
@@ -209,21 +214,23 @@ export async function GET(
   header1.font = { bold: true };
 
   assignedRows.forEach((row, idx) => {
-    sheet1.addRow([
-      idx + 1,
-      row.username,
-      row.fullName,
-      row.classNames.join(", "),
-      row.statusLabel,
-      row.attemptCount,
-      row.bestScore ?? "",
-      row.latestDurationSeconds !== null
-        ? formatDuration(row.latestDurationSeconds)
-        : "",
-      row.latestSubmittedAt
-        ? new Date(row.latestSubmittedAt).toLocaleString("vi-VN")
-        : "",
-    ]);
+    sheet1.addRow(
+      sanitizeExcelRow([
+        idx + 1,
+        row.username,
+        row.fullName,
+        row.classNames.join(", "),
+        row.statusLabel,
+        row.attemptCount,
+        row.bestScore ?? "",
+        row.latestDurationSeconds !== null
+          ? formatDuration(row.latestDurationSeconds)
+          : "",
+        row.latestSubmittedAt
+          ? new Date(row.latestSubmittedAt).toLocaleString("vi-VN")
+          : "",
+      ])
+    );
   });
 
   sheet1.columns = [
@@ -265,42 +272,44 @@ export async function GET(
     const secScores = Array.isArray(a.sectionScores)
       ? (a.sectionScores as Array<{ type: string; earnedPoints: number }>)
       : [];
-    sheet2.addRow([
-      a.student.username,
-      a.student.fullName,
-      a.student.enrollments.map((e) => e.class.code).join(", "),
-      a.attemptNumber,
-      new Date(a.startedAt).toLocaleString("vi-VN"),
-      a.submittedAt ? new Date(a.submittedAt).toLocaleString("vi-VN") : "",
-      a.durationSeconds !== null ? formatDuration(a.durationSeconds) : "",
-      a.correctCount ?? "",
-      a.totalQuestions,
-      ...(hasMultiSections
-        ? exam.sections.map(
-            (s) =>
-              secScores.find((item) => item.type === s.type)?.earnedPoints ?? ""
-          )
-        : []),
-      a.essayGradingStatus && a.essayGradingStatus !== "TEACHER_FINALIZED"
-        ? "Chờ chốt TL"
-        : a.score ?? "",
-      ...(hasEssay
-        ? [
-            a.essayGradingStatus === "TEACHER_FINALIZED"
-              ? "Đã chốt"
-              : a.essayGradingStatus === "AUTO_GRADED"
-              ? "Web đã chấm"
-              : a.essayGradingStatus
-              ? "Chờ GV chốt"
-              : "",
-          ]
-        : []),
-      a.status === "AUTO_SUBMITTED"
-        ? "Tự nộp hết giờ"
-        : a.status === "SUBMITTED"
-        ? "Đã nộp"
-        : "Đang làm",
-    ]);
+    sheet2.addRow(
+      sanitizeExcelRow([
+        a.student.username,
+        a.student.fullName,
+        a.student.enrollments.map((e) => e.class.code).join(", "),
+        a.attemptNumber,
+        new Date(a.startedAt).toLocaleString("vi-VN"),
+        a.submittedAt ? new Date(a.submittedAt).toLocaleString("vi-VN") : "",
+        a.durationSeconds !== null ? formatDuration(a.durationSeconds) : "",
+        a.correctCount ?? "",
+        a.totalQuestions,
+        ...(hasMultiSections
+          ? exam.sections.map(
+              (s) =>
+                secScores.find((item) => item.type === s.type)?.earnedPoints ?? ""
+            )
+          : []),
+        a.essayGradingStatus && a.essayGradingStatus !== "TEACHER_FINALIZED"
+          ? "Chờ chốt TL"
+          : a.score ?? "",
+        ...(hasEssay
+          ? [
+              a.essayGradingStatus === "TEACHER_FINALIZED"
+                ? "Đã chốt"
+                : a.essayGradingStatus === "AUTO_GRADED"
+                ? "Web đã chấm"
+                : a.essayGradingStatus
+                ? "Chờ GV chốt"
+                : "",
+            ]
+          : []),
+        a.status === "AUTO_SUBMITTED"
+          ? "Tự nộp hết giờ"
+          : a.status === "SUBMITTED"
+          ? "Đã nộp"
+          : "Đang làm",
+      ])
+    );
   });
   sheet2.columns = [
     { width: 16 },
@@ -336,14 +345,16 @@ export async function GET(
       submittedAttempts.length > 0
         ? Math.round((correct / submittedAttempts.length) * 100)
         : 0;
-    sheet3.addRow([
-      ques.orderIndex,
-      ques.content,
-      ques.correctOptionLabel,
-      correct,
-      submittedAttempts.length,
-      rate,
-    ]);
+    sheet3.addRow(
+      sanitizeExcelRow([
+        ques.orderIndex,
+        ques.content,
+        ques.correctOptionLabel,
+        correct,
+        submittedAttempts.length,
+        rate,
+      ])
+    );
   });
   sheet3.columns = [
     { width: 10 },

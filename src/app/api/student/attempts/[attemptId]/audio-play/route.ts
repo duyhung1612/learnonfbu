@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 
 const MAX_AUDIO_PLAYS = 2;
+const ACTIVE_PLAY_WINDOW_MS = 5 * 60 * 1000;
+const REFUND_GRACE_MS = 15 * 1000;
 
 const audioPlaySchema = z.object({
   audioKey: z.string().trim().min(1),
@@ -75,7 +77,7 @@ export async function POST(
     );
   }
 
-  const activeUntil = new Date(Date.now() + 15 * 60 * 1000);
+  const activeUntil = new Date(Date.now() + ACTIVE_PLAY_WINDOW_MS);
 
   const result = await prisma.$transaction(async (tx) => {
     const existing = await tx.attemptAudioPlay.findUnique({
@@ -198,6 +200,9 @@ export async function DELETE(
 
   const questionKey = parsed.data.questionId || "";
   const now = new Date();
+  const minRefundEligibleExpiry = new Date(
+    now.getTime() + ACTIVE_PLAY_WINDOW_MS - REFUND_GRACE_MS
+  );
   const refunded = await prisma.$transaction(async (tx) => {
     const existing = await tx.attemptAudioPlay.findUnique({
       where: {
@@ -212,19 +217,23 @@ export async function DELETE(
       !existing ||
       existing.playCount <= 0 ||
       !existing.activePlayExpiresAt ||
-      existing.activePlayExpiresAt <= now
+      existing.activePlayExpiresAt <= minRefundEligibleExpiry
     ) {
       return existing?.playCount ?? 0;
     }
 
-    const updated = await tx.attemptAudioPlay.update({
-      where: { id: existing.id },
+    const updated = await tx.attemptAudioPlay.updateMany({
+      where: {
+        id: existing.id,
+        playCount: { gt: 0 },
+        activePlayExpiresAt: { gt: minRefundEligibleExpiry },
+      },
       data: {
         playCount: { decrement: 1 },
         activePlayExpiresAt: null,
       },
     });
-    return updated.playCount;
+    return updated.count > 0 ? existing.playCount - 1 : existing.playCount;
   });
 
   return NextResponse.json({
