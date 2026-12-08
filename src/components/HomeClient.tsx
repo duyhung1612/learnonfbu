@@ -186,7 +186,7 @@ function HeroTopThreePodium({
                     <span className="line-clamp-2 break-words">{slot.fullName}</span>
                   </div>
                   <div
-                    className={`flex w-full items-center justify-center rounded-t-xl font-black shadow-xs ${stepHeight}`}
+                    className={`fbu-pedestal flex w-full items-center justify-center rounded-t-xl font-black shadow-xs ${stepHeight}`}
                   >
                     <span
                       className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-extrabold shadow-2xs ${badgeCls}`}

@@ -49,18 +49,20 @@ body {
 }
 
 /* ============================================================================
-   CHẾ ĐỘ TỐI (DARK) — Chống chói ban đêm, tương phản rõ ràng trên mọi trang
+   CHẾ ĐỘ TỐI (DARK) — Phân tách tầng nền + Mỗi nhóm màu 1 bảng màu riêng, chống trùng màu
    (LIGHT mode giữ nguyên 100% thiết kế mặc định)
    ============================================================================ */
 [data-color-theme="DARK"] {
   color-scheme: dark;
-  --background: #0b1120;
+  --background: #090e1a;
   --foreground: #f1f5f9;
-  --fbu-page-bg: #0b1120;
+  --fbu-page-bg: #090e1a;
   --fbu-card-bg: #111827;
-  --fbu-card-muted-bg: #172033;
+  --fbu-card-nested-bg: #162033;
+  --fbu-card-muted-bg: #192438;
   --fbu-pill-bg: #1e293b;
-  --fbu-border: #1e293b;
+  --fbu-pill-strong-bg: #2a3952;
+  --fbu-border: #243247;
   --fbu-border-strong: #334155;
   --fbu-text-primary: #f8fafc;
   --fbu-text-secondary: #cbd5e1;
@@ -68,6 +70,22 @@ body {
   --fbu-chart-grid: #1e293b;
   --fbu-chart-tick: #94a3b8;
   --fbu-chart-axis: #334155;
+}
+
+/* Tầng bề mặt trung tính: Page (#090e1a) -> Card (#111827) -> Nested Panel (#162033) -> Pill (#1e293b) */
+[data-color-theme="DARK"] .bg-slate-50 {
+  background-color: var(--fbu-page-bg) !important;
+}
+
+[data-color-theme="DARK"] .bg-white .bg-slate-50,
+[data-color-theme="DARK"] .bg-white\/95 .bg-slate-50,
+[data-color-theme="DARK"] .bg-slate-50\/40,
+[data-color-theme="DARK"] .bg-slate-50\/50,
+[data-color-theme="DARK"] .bg-slate-50\/60,
+[data-color-theme="DARK"] .bg-slate-50\/70,
+[data-color-theme="DARK"] .bg-slate-50\/80,
+[data-color-theme="DARK"] .bg-slate-50\/90 {
+  background-color: var(--fbu-card-nested-bg) !important;
 }
 
 [data-color-theme="DARK"] .bg-white,
@@ -78,15 +96,8 @@ body {
   background-color: var(--fbu-card-bg) !important;
 }
 
-[data-color-theme="DARK"] .bg-slate-50,
-[data-color-theme="DARK"] .bg-slate-50\/60,
-[data-color-theme="DARK"] .bg-slate-50\/70,
-[data-color-theme="DARK"] .bg-slate-50\/80,
-[data-color-theme="DARK"] .bg-slate-50\/90 {
-  background-color: var(--fbu-page-bg) !important;
-}
-
 [data-color-theme="DARK"] header,
+[data-color-theme="DARK"] footer,
 [data-color-theme="DARK"] .fbu-popover {
   background-color: var(--fbu-card-bg) !important;
   border-color: var(--fbu-border-strong) !important;
@@ -98,7 +109,7 @@ body {
 }
 
 [data-color-theme="DARK"] .bg-slate-200 {
-  background-color: #263449 !important;
+  background-color: var(--fbu-pill-strong-bg) !important;
 }
 
 [data-color-theme="DARK"] .border-slate-100,
@@ -117,6 +128,7 @@ body {
   border-color: var(--fbu-border-strong) !important;
 }
 
+/* Chữ trung tính: phân tách 4 cấp rõ ràng */
 [data-color-theme="DARK"] .text-slate-900,
 [data-color-theme="DARK"] .text-slate-800 {
   color: var(--fbu-text-primary) !important;
@@ -135,58 +147,63 @@ body {
   color: var(--fbu-text-muted) !important;
 }
 
+/* Giữ chữ tối khi nằm trên nút nền vàng/sáng (Hero CTA, bục Top 3...) */
+[data-color-theme="DARK"] .bg-amber-400,
+[data-color-theme="DARK"] .bg-amber-300,
+[data-color-theme="DARK"] .bg-amber-400 .text-slate-950,
+[data-color-theme="DARK"] .bg-amber-400 .text-slate-900,
+[data-color-theme="DARK"] .bg-amber-500.text-slate-950,
+[data-color-theme="DARK"] .fbu-pedestal,
+[data-color-theme="DARK"] .fbu-pedestal .text-slate-900,
+[data-color-theme="DARK"] .fbu-pedestal .text-amber-950 {
+  color: #0f172a !important;
+}
+
+[data-color-theme="DARK"] .fbu-pedestal .text-white,
+[data-color-theme="DARK"] .fbu-pedestal .text-white *,
+[data-color-theme="DARK"] .bg-amber-500.text-white,
+[data-color-theme="DARK"] .bg-amber-500.text-white * {
+  color: #ffffff !important;
+}
+
+/* Gradient trung tính (via-white / from-white / slate) */
 [data-color-theme="DARK"] .from-white,
+[data-color-theme="DARK"] .to-white {
+  --tw-gradient-from: #111827 !important;
+  --tw-gradient-to: #111827 !important;
+}
+
 [data-color-theme="DARK"] .via-white {
-  --tw-gradient-from: var(--fbu-card-bg) !important;
-  --tw-gradient-via: var(--fbu-card-bg) !important;
+  --tw-gradient-via: #111827 !important;
 }
 
-[data-color-theme="DARK"] .from-amber-50,
-[data-color-theme="DARK"] .from-blue-50,
-[data-color-theme="DARK"] .from-indigo-50,
-[data-color-theme="DARK"] .from-emerald-50,
-[data-color-theme="DARK"] .from-purple-50,
-[data-color-theme="DARK"] .from-red-50,
-[data-color-theme="DARK"] .from-red-50\/70,
 [data-color-theme="DARK"] .from-slate-50,
-[data-color-theme="DARK"] .from-orange-50 {
-  --tw-gradient-from: #172033 !important;
+[data-color-theme="DARK"] .from-slate-100\/80 {
+  --tw-gradient-from: #141d2e !important;
 }
 
-[data-color-theme="DARK"] .via-yellow-50,
-[data-color-theme="DARK"] .via-yellow-50\/40,
 [data-color-theme="DARK"] .via-slate-50 {
   --tw-gradient-via: #111827 !important;
 }
 
-[data-color-theme="DARK"] .to-white,
-[data-color-theme="DARK"] .to-blue-50\/70,
-[data-color-theme="DARK"] .to-emerald-50\/70,
-[data-color-theme="DARK"] .to-emerald-50\/80,
-[data-color-theme="DARK"] .to-purple-50\/70,
-[data-color-theme="DARK"] .to-amber-50\/70,
-[data-color-theme="DARK"] .to-orange-50,
-[data-color-theme="DARK"] .to-orange-50\/70,
-[data-color-theme="DARK"] .to-violet-50\/70,
-[data-color-theme="DARK"] .to-indigo-50,
-[data-color-theme="DARK"] .to-slate-100,
-[data-color-theme="DARK"] .to-slate-50 {
-  --tw-gradient-to: #172033 !important;
+[data-color-theme="DARK"] .to-slate-50,
+[data-color-theme="DARK"] .to-slate-100 {
+  --tw-gradient-to: #162033 !important;
 }
 
-[data-color-theme="DARK"] .bg-amber-200\/80 {
-  background-color: rgba(245, 158, 11, 0.28) !important;
+/* === NHÓM 1: BLUE (Xanh dương Hải quân) === */
+[data-color-theme="DARK"] .from-blue-50,
+[data-color-theme="DARK"] .from-blue-50\/70 {
+  --tw-gradient-from: #10203d !important;
 }
-
-[data-color-theme="DARK"] .text-amber-950 {
-  color: #fde68a !important;
+[data-color-theme="DARK"] .via-blue-50\/40,
+[data-color-theme="DARK"] .via-blue-100\/50 {
+  --tw-gradient-via: #122446 !important;
 }
-
-[data-color-theme="DARK"] .fbu-pedestal,
-[data-color-theme="DARK"] .fbu-pedestal * {
-  color: #111827 !important;
+[data-color-theme="DARK"] .to-blue-50,
+[data-color-theme="DARK"] .to-blue-50\/70 {
+  --tw-gradient-to: #112240 !important;
 }
-
 [data-color-theme="DARK"] .bg-blue-50,
 [data-color-theme="DARK"] .bg-blue-50\/90,
 [data-color-theme="DARK"] .bg-blue-50\/75,
@@ -196,30 +213,142 @@ body {
 [data-color-theme="DARK"] .bg-blue-50\/40 {
   background-color: rgba(37, 99, 235, 0.16) !important;
 }
-
 [data-color-theme="DARK"] .bg-blue-100,
 [data-color-theme="DARK"] .bg-blue-100\/80,
 [data-color-theme="DARK"] .bg-blue-100\/70 {
-  background-color: rgba(37, 99, 235, 0.26) !important;
+  background-color: rgba(37, 99, 235, 0.28) !important;
 }
-
 [data-color-theme="DARK"] .text-blue-700,
 [data-color-theme="DARK"] .text-blue-800,
 [data-color-theme="DARK"] .text-blue-900 {
   color: #93c5fd !important;
 }
-
 [data-color-theme="DARK"] .text-blue-950 {
-  color: #eff6ff !important;
+  color: #dbeafe !important;
 }
-
+[data-color-theme="DARK"] .border-blue-100,
 [data-color-theme="DARK"] .border-blue-200,
 [data-color-theme="DARK"] .border-blue-200\/80,
-[data-color-theme="DARK"] .border-blue-300,
-[data-color-theme="DARK"] .border-blue-100 {
-  border-color: rgba(59, 130, 246, 0.42) !important;
+[data-color-theme="DARK"] .border-blue-300 {
+  border-color: rgba(59, 130, 246, 0.45) !important;
 }
 
+/* === NHÓM 2: SKY (Xanh da trời Thanh lam) === */
+[data-color-theme="DARK"] .from-sky-50 {
+  --tw-gradient-from: #0d2238 !important;
+}
+[data-color-theme="DARK"] .via-sky-50\/60,
+[data-color-theme="DARK"] .via-sky-50\/70 {
+  --tw-gradient-via: #0f2740 !important;
+}
+[data-color-theme="DARK"] .to-sky-50\/70 {
+  --tw-gradient-to: #0c263e !important;
+}
+[data-color-theme="DARK"] .bg-sky-50,
+[data-color-theme="DARK"] .bg-sky-50\/60,
+[data-color-theme="DARK"] .bg-sky-50\/70 {
+  background-color: rgba(14, 165, 233, 0.17) !important;
+}
+[data-color-theme="DARK"] .text-sky-700,
+[data-color-theme="DARK"] .text-sky-800,
+[data-color-theme="DARK"] .text-sky-900 {
+  color: #7dd3fc !important;
+}
+[data-color-theme="DARK"] .text-sky-950 {
+  color: #e0f2fe !important;
+}
+[data-color-theme="DARK"] .border-sky-200,
+[data-color-theme="DARK"] .border-sky-300 {
+  border-color: rgba(56, 189, 248, 0.45) !important;
+}
+
+/* === NHÓM 3: INDIGO (Chàm Đêm) === */
+[data-color-theme="DARK"] .from-indigo-50,
+[data-color-theme="DARK"] .from-indigo-50\/70,
+[data-color-theme="DARK"] .from-indigo-50\/80 {
+  --tw-gradient-from: #181b3e !important;
+}
+[data-color-theme="DARK"] .to-indigo-50 {
+  --tw-gradient-to: #1b1e47 !important;
+}
+[data-color-theme="DARK"] .bg-indigo-50,
+[data-color-theme="DARK"] .bg-indigo-50\/80,
+[data-color-theme="DARK"] .bg-indigo-50\/70,
+[data-color-theme="DARK"] .bg-indigo-50\/60,
+[data-color-theme="DARK"] .bg-indigo-50\/50,
+[data-color-theme="DARK"] .bg-indigo-50\/30 {
+  background-color: rgba(99, 102, 241, 0.18) !important;
+}
+[data-color-theme="DARK"] .bg-indigo-100,
+[data-color-theme="DARK"] .bg-indigo-100\/70 {
+  background-color: rgba(99, 102, 241, 0.28) !important;
+}
+[data-color-theme="DARK"] .bg-indigo-200\/80 {
+  background-color: rgba(99, 102, 241, 0.34) !important;
+}
+[data-color-theme="DARK"] .text-indigo-700,
+[data-color-theme="DARK"] .text-indigo-800,
+[data-color-theme="DARK"] .text-indigo-800\/80,
+[data-color-theme="DARK"] .text-indigo-900 {
+  color: #a5b4fc !important;
+}
+[data-color-theme="DARK"] .text-indigo-950 {
+  color: #e0e7ff !important;
+}
+[data-color-theme="DARK"] .border-indigo-100,
+[data-color-theme="DARK"] .border-indigo-200,
+[data-color-theme="DARK"] .border-indigo-200\/80,
+[data-color-theme="DARK"] .border-indigo-300 {
+  border-color: rgba(129, 140, 248, 0.45) !important;
+}
+
+/* === NHÓM 4: PURPLE & VIOLET (Tím Thạch anh) === */
+[data-color-theme="DARK"] .from-purple-50 {
+  --tw-gradient-from: #231438 !important;
+}
+[data-color-theme="DARK"] .to-purple-50,
+[data-color-theme="DARK"] .to-purple-50\/70,
+[data-color-theme="DARK"] .to-violet-50,
+[data-color-theme="DARK"] .to-violet-50\/70 {
+  --tw-gradient-to: #261640 !important;
+}
+[data-color-theme="DARK"] .bg-purple-50,
+[data-color-theme="DARK"] .bg-purple-50\/70,
+[data-color-theme="DARK"] .bg-purple-50\/60,
+[data-color-theme="DARK"] .bg-purple-50\/50,
+[data-color-theme="DARK"] .bg-purple-50\/40 {
+  background-color: rgba(168, 85, 247, 0.18) !important;
+}
+[data-color-theme="DARK"] .bg-purple-100 {
+  background-color: rgba(168, 85, 247, 0.28) !important;
+}
+[data-color-theme="DARK"] .text-purple-700,
+[data-color-theme="DARK"] .text-purple-800,
+[data-color-theme="DARK"] .text-purple-900 {
+  color: #d8b4fe !important;
+}
+[data-color-theme="DARK"] .text-purple-950 {
+  color: #f3e8ff !important;
+}
+[data-color-theme="DARK"] .border-purple-100,
+[data-color-theme="DARK"] .border-purple-200,
+[data-color-theme="DARK"] .border-purple-200\/80,
+[data-color-theme="DARK"] .border-purple-300 {
+  border-color: rgba(192, 132, 252, 0.45) !important;
+}
+
+/* === NHÓM 5: EMERALD & TEAL (Lục Bảo Rừng sâu) === */
+[data-color-theme="DARK"] .from-emerald-50 {
+  --tw-gradient-from: #0c2620 !important;
+}
+[data-color-theme="DARK"] .to-emerald-50,
+[data-color-theme="DARK"] .to-emerald-50\/40,
+[data-color-theme="DARK"] .to-emerald-50\/70,
+[data-color-theme="DARK"] .to-emerald-50\/80,
+[data-color-theme="DARK"] .to-teal-50,
+[data-color-theme="DARK"] .to-teal-50\/70 {
+  --tw-gradient-to: #0d2b26 !important;
+}
 [data-color-theme="DARK"] .bg-emerald-50,
 [data-color-theme="DARK"] .bg-emerald-50\/80,
 [data-color-theme="DARK"] .bg-emerald-50\/70,
@@ -227,207 +356,247 @@ body {
 [data-color-theme="DARK"] .bg-emerald-50\/50,
 [data-color-theme="DARK"] .bg-emerald-50\/40,
 [data-color-theme="DARK"] .bg-emerald-50\/30 {
-  background-color: rgba(16, 185, 129, 0.16) !important;
+  background-color: rgba(16, 185, 129, 0.17) !important;
 }
-
 [data-color-theme="DARK"] .bg-emerald-100,
-[data-color-theme="DARK"] .bg-emerald-100\/70 {
-  background-color: rgba(16, 185, 129, 0.24) !important;
+[data-color-theme="DARK"] .bg-emerald-100\/70,
+[data-color-theme="DARK"] .bg-emerald-200 {
+  background-color: rgba(16, 185, 129, 0.28) !important;
 }
-
 [data-color-theme="DARK"] .text-emerald-700,
-[data-color-theme="DARK"] .text-emerald-800 {
+[data-color-theme="DARK"] .text-emerald-800,
+[data-color-theme="DARK"] .text-emerald-800\/80 {
   color: #6ee7b7 !important;
 }
-
 [data-color-theme="DARK"] .text-emerald-900,
 [data-color-theme="DARK"] .text-emerald-950 {
-  color: #ecfdf5 !important;
+  color: #d1fae5 !important;
 }
-
 [data-color-theme="DARK"] .border-emerald-200,
+[data-color-theme="DARK"] .border-emerald-200\/70,
 [data-color-theme="DARK"] .border-emerald-200\/80,
 [data-color-theme="DARK"] .border-emerald-300,
 [data-color-theme="DARK"] .border-emerald-300\/40 {
-  border-color: rgba(16, 185, 129, 0.42) !important;
+  border-color: rgba(52, 211, 153, 0.45) !important;
 }
 
+/* === NHÓM 6: AMBER & YELLOW (Vàng Đồng Ấm) === */
+[data-color-theme="DARK"] .from-amber-50 {
+  --tw-gradient-from: #291c0d !important;
+}
+[data-color-theme="DARK"] .via-yellow-50,
+[data-color-theme="DARK"] .via-yellow-50\/40 {
+  --tw-gradient-via: #261b0c !important;
+}
+[data-color-theme="DARK"] .to-amber-50,
+[data-color-theme="DARK"] .to-amber-50\/60,
+[data-color-theme="DARK"] .to-amber-50\/70,
+[data-color-theme="DARK"] .to-yellow-50 {
+  --tw-gradient-to: #2b1d0c !important;
+}
 [data-color-theme="DARK"] .bg-amber-50,
 [data-color-theme="DARK"] .bg-amber-50\/90,
+[data-color-theme="DARK"] .bg-amber-50\/80,
 [data-color-theme="DARK"] .bg-amber-50\/70,
 [data-color-theme="DARK"] .bg-amber-50\/60,
 [data-color-theme="DARK"] .bg-amber-50\/50,
 [data-color-theme="DARK"] .bg-amber-50\/40,
-[data-color-theme="DARK"] .bg-amber-50\/30,
+[data-color-theme="DARK"] .bg-amber-50\/30 {
+  background-color: rgba(217, 119, 6, 0.18) !important;
+}
+[data-color-theme="DARK"] .bg-amber-100,
+[data-color-theme="DARK"] .bg-amber-100\/70,
+[data-color-theme="DARK"] .bg-amber-200,
+[data-color-theme="DARK"] .bg-amber-200\/80 {
+  background-color: rgba(217, 119, 6, 0.28) !important;
+}
+[data-color-theme="DARK"] .text-amber-700,
+[data-color-theme="DARK"] .text-amber-800,
+[data-color-theme="DARK"] .text-amber-800\/80,
+[data-color-theme="DARK"] .text-amber-900 {
+  color: #fcd34d !important;
+}
+[data-color-theme="DARK"] .text-amber-950 {
+  color: #fef3c7 !important;
+}
+[data-color-theme="DARK"] .border-amber-100,
+[data-color-theme="DARK"] .border-amber-200,
+[data-color-theme="DARK"] .border-amber-200\/70,
+[data-color-theme="DARK"] .border-amber-200\/80,
+[data-color-theme="DARK"] .border-amber-300,
+[data-color-theme="DARK"] .border-amber-300\/80 {
+  border-color: rgba(251, 191, 36, 0.45) !important;
+}
+
+/* === NHÓM 7: ORANGE (Cam Đất Sâu) === */
+[data-color-theme="DARK"] .from-orange-50 {
+  --tw-gradient-from: #2d170e !important;
+}
+[data-color-theme="DARK"] .via-orange-50\/70 {
+  --tw-gradient-via: #2a160e !important;
+}
+[data-color-theme="DARK"] .to-orange-50,
+[data-color-theme="DARK"] .to-orange-50\/70 {
+  --tw-gradient-to: #30180e !important;
+}
 [data-color-theme="DARK"] .bg-orange-50,
 [data-color-theme="DARK"] .bg-orange-50\/70,
 [data-color-theme="DARK"] .bg-orange-50\/50 {
-  background-color: rgba(245, 158, 11, 0.16) !important;
+  background-color: rgba(234, 88, 12, 0.18) !important;
 }
-
-[data-color-theme="DARK"] .bg-amber-100,
-[data-color-theme="DARK"] .bg-amber-100\/70,
 [data-color-theme="DARK"] .bg-orange-100 {
-  background-color: rgba(245, 158, 11, 0.25) !important;
+  background-color: rgba(234, 88, 12, 0.28) !important;
 }
-
-[data-color-theme="DARK"] .text-amber-700,
-[data-color-theme="DARK"] .text-amber-800,
-[data-color-theme="DARK"] .text-amber-900,
 [data-color-theme="DARK"] .text-orange-700,
 [data-color-theme="DARK"] .text-orange-800 {
-  color: #fcd34d !important;
+  color: #fdba74 !important;
 }
-
 [data-color-theme="DARK"] .text-orange-950 {
-  color: #fef3c7 !important;
+  color: #ffedd5 !important;
 }
-
-[data-color-theme="DARK"] .border-amber-200,
-[data-color-theme="DARK"] .border-amber-200\/80,
-[data-color-theme="DARK"] .border-amber-300,
-[data-color-theme="DARK"] .border-amber-300\/80,
 [data-color-theme="DARK"] .border-orange-200,
 [data-color-theme="DARK"] .border-orange-200\/80,
 [data-color-theme="DARK"] .border-orange-300 {
-  border-color: rgba(245, 158, 11, 0.42) !important;
+  border-color: rgba(251, 146, 60, 0.45) !important;
 }
 
-[data-color-theme="DARK"] .bg-purple-50,
-[data-color-theme="DARK"] .bg-purple-50\/70,
-[data-color-theme="DARK"] .bg-purple-50\/60,
-[data-color-theme="DARK"] .bg-purple-50\/50,
-[data-color-theme="DARK"] .bg-purple-50\/40 {
-  background-color: rgba(168, 85, 247, 0.16) !important;
+/* === NHÓM 8: ROSE, RED & PINK (Đỏ Hồng Ngọc / MoMo) === */
+[data-color-theme="DARK"] .from-red-50,
+[data-color-theme="DARK"] .from-red-50\/70,
+[data-color-theme="DARK"] .from-rose-50 {
+  --tw-gradient-from: #2c121b !important;
 }
-
-[data-color-theme="DARK"] .bg-purple-100 {
-  background-color: rgba(168, 85, 247, 0.24) !important;
-}
-
-[data-color-theme="DARK"] .text-purple-700,
-[data-color-theme="DARK"] .text-purple-800,
-[data-color-theme="DARK"] .text-purple-900 {
-  color: #d8b4fe !important;
-}
-
-[data-color-theme="DARK"] .text-purple-950 {
-  color: #f3e8ff !important;
-}
-
-[data-color-theme="DARK"] .border-purple-200,
-[data-color-theme="DARK"] .border-purple-200\/80,
-[data-color-theme="DARK"] .border-purple-300 {
-  border-color: rgba(168, 85, 247, 0.42) !important;
-}
-
-[data-color-theme="DARK"] .bg-indigo-50,
-[data-color-theme="DARK"] .bg-indigo-50\/80,
-[data-color-theme="DARK"] .bg-indigo-50\/70,
-[data-color-theme="DARK"] .bg-indigo-50\/60,
-[data-color-theme="DARK"] .bg-indigo-50\/50,
-[data-color-theme="DARK"] .bg-indigo-50\/30 {
-  background-color: rgba(99, 102, 241, 0.17) !important;
-}
-
-[data-color-theme="DARK"] .bg-indigo-100 {
-  background-color: rgba(99, 102, 241, 0.26) !important;
-}
-
-[data-color-theme="DARK"] .text-indigo-700,
-[data-color-theme="DARK"] .text-indigo-800,
-[data-color-theme="DARK"] .text-indigo-900,
-[data-color-theme="DARK"] .text-indigo-950 {
-  color: #c7d2fe !important;
-}
-
-[data-color-theme="DARK"] .border-indigo-200,
-[data-color-theme="DARK"] .border-indigo-200\/80,
-[data-color-theme="DARK"] .border-indigo-300 {
-  border-color: rgba(99, 102, 241, 0.42) !important;
-}
-
 [data-color-theme="DARK"] .bg-rose-50,
+[data-color-theme="DARK"] .bg-rose-50\/60,
 [data-color-theme="DARK"] .bg-rose-50\/50,
 [data-color-theme="DARK"] .bg-red-50,
 [data-color-theme="DARK"] .bg-red-50\/70,
 [data-color-theme="DARK"] .bg-red-50\/60,
 [data-color-theme="DARK"] .bg-red-50\/40,
 [data-color-theme="DARK"] .bg-red-50\/30 {
-  background-color: rgba(239, 68, 68, 0.16) !important;
+  background-color: rgba(225, 29, 72, 0.18) !important;
 }
-
 [data-color-theme="DARK"] .bg-rose-100,
-[data-color-theme="DARK"] .bg-red-100,
-[data-color-theme="DARK"] .bg-red-100\/70 {
-  background-color: rgba(239, 68, 68, 0.26) !important;
+[data-color-theme="DARK"] .bg-red-100 {
+  background-color: rgba(225, 29, 72, 0.28) !important;
 }
-
 [data-color-theme="DARK"] .text-red-600,
 [data-color-theme="DARK"] .text-red-700,
 [data-color-theme="DARK"] .text-red-800,
 [data-color-theme="DARK"] .text-red-900,
+[data-color-theme="DARK"] .text-rose-600,
 [data-color-theme="DARK"] .text-rose-700,
+[data-color-theme="DARK"] .text-rose-700\/80,
 [data-color-theme="DARK"] .text-rose-800,
 [data-color-theme="DARK"] .text-rose-900 {
-  color: #fca5a5 !important;
+  color: #fda4af !important;
 }
-
 [data-color-theme="DARK"] .text-red-950,
 [data-color-theme="DARK"] .text-rose-950 {
-  color: #fef2f2 !important;
+  color: #ffe4e6 !important;
 }
-
 [data-color-theme="DARK"] .border-red-200,
 [data-color-theme="DARK"] .border-red-300,
+[data-color-theme="DARK"] .border-rose-200,
 [data-color-theme="DARK"] .border-rose-200\/80,
 [data-color-theme="DARK"] .border-rose-300 {
-  border-color: rgba(239, 68, 68, 0.42) !important;
+  border-color: rgba(251, 113, 133, 0.45) !important;
+}
+[data-color-theme="DARK"] .text-pink-600,
+[data-color-theme="DARK"] .text-pink-800 {
+  color: #f9a8d4 !important;
+}
+[data-color-theme="DARK"] .border-pink-200 {
+  border-color: rgba(244, 114, 182, 0.45) !important;
 }
 
+/* Giữ nguyên chữ trắng trên các nút đặc (solid accent buttons) */
+[data-color-theme="DARK"] .bg-blue-700.text-white,
+[data-color-theme="DARK"] .bg-emerald-600.text-white,
+[data-color-theme="DARK"] .bg-rose-600.text-white,
+[data-color-theme="DARK"] .bg-red-600.text-white,
+[data-color-theme="DARK"] .bg-amber-600.text-white,
+[data-color-theme="DARK"] .bg-amber-700.text-white,
+[data-color-theme="DARK"] .bg-indigo-600.text-white,
+[data-color-theme="DARK"] .bg-purple-700.text-white {
+  color: #ffffff !important;
+}
+
+/* Hover states đồng bộ theo từng tông màu */
 [data-color-theme="DARK"] .hover\:bg-slate-50:hover,
+[data-color-theme="DARK"] .hover\:bg-slate-50\/70:hover,
+[data-color-theme="DARK"] .hover\:bg-slate-50\/80:hover,
+[data-color-theme="DARK"] .hover\:bg-slate-50\/90:hover,
 [data-color-theme="DARK"] .hover\:bg-slate-100:hover,
 [data-color-theme="DARK"] .hover\:bg-slate-200:hover {
-  background-color: #1e293b !important;
+  background-color: #243247 !important;
 }
-
 [data-color-theme="DARK"] .hover\:bg-blue-50:hover,
-[data-color-theme="DARK"] .hover\:bg-blue-50\/40:hover {
-  background-color: rgba(37, 99, 235, 0.22) !important;
-}
-
-[data-color-theme="DARK"] .hover\:bg-blue-100:hover {
+[data-color-theme="DARK"] .hover\:bg-blue-50\/40:hover,
+[data-color-theme="DARK"] .hover\:bg-blue-50\/50:hover,
+[data-color-theme="DARK"] .hover\:bg-blue-50\/70:hover,
+[data-color-theme="DARK"] .hover\:bg-blue-100:hover,
+[data-color-theme="DARK"] .hover\:bg-blue-100\/70:hover {
   background-color: rgba(37, 99, 235, 0.34) !important;
 }
-
-[data-color-theme="DARK"] .hover\:bg-indigo-100:hover {
+[data-color-theme="DARK"] .hover\:bg-sky-50:hover,
+[data-color-theme="DARK"] .hover\:bg-sky-100:hover,
+[data-color-theme="DARK"] .hover\:bg-sky-100\/70:hover {
+  background-color: rgba(14, 165, 233, 0.32) !important;
+}
+[data-color-theme="DARK"] .hover\:bg-indigo-50:hover,
+[data-color-theme="DARK"] .hover\:bg-indigo-100:hover,
+[data-color-theme="DARK"] .hover\:bg-indigo-200\/70:hover {
   background-color: rgba(99, 102, 241, 0.34) !important;
 }
-
-[data-color-theme="DARK"] .hover\:bg-emerald-50:hover {
-  background-color: rgba(16, 185, 129, 0.24) !important;
+[data-color-theme="DARK"] .hover\:bg-purple-100:hover {
+  background-color: rgba(168, 85, 247, 0.34) !important;
 }
-
-[data-color-theme="DARK"] .hover\:bg-amber-50:hover {
-  background-color: rgba(245, 158, 11, 0.24) !important;
+[data-color-theme="DARK"] .hover\:bg-emerald-50:hover,
+[data-color-theme="DARK"] .hover\:bg-emerald-100:hover,
+[data-color-theme="DARK"] .hover\:bg-emerald-100\/70:hover {
+  background-color: rgba(16, 185, 129, 0.32) !important;
 }
-
-[data-color-theme="DARK"] .hover\:bg-red-50:hover {
-  background-color: rgba(239, 68, 68, 0.24) !important;
+[data-color-theme="DARK"] .hover\:bg-amber-50:hover,
+[data-color-theme="DARK"] .hover\:bg-amber-50\/40:hover,
+[data-color-theme="DARK"] .hover\:bg-amber-50\/50:hover,
+[data-color-theme="DARK"] .hover\:bg-amber-100:hover,
+[data-color-theme="DARK"] .hover\:bg-amber-100\/70:hover,
+[data-color-theme="DARK"] .hover\:bg-orange-100:hover {
+  background-color: rgba(217, 119, 6, 0.34) !important;
 }
-
+[data-color-theme="DARK"] .hover\:bg-red-50:hover,
+[data-color-theme="DARK"] .hover\:bg-red-50\/30:hover,
+[data-color-theme="DARK"] .hover\:bg-red-100:hover,
+[data-color-theme="DARK"] .hover\:bg-rose-50:hover,
+[data-color-theme="DARK"] .hover\:bg-rose-100:hover {
+  background-color: rgba(225, 29, 72, 0.32) !important;
+}
+[data-color-theme="DARK"] .hover\:text-slate-900:hover,
+[data-color-theme="DARK"] .hover\:text-slate-800:hover,
+[data-color-theme="DARK"] .hover\:text-slate-700:hover {
+  color: #f8fafc !important;
+}
+[data-color-theme="DARK"] .hover\:text-blue-700:hover,
+[data-color-theme="DARK"] .hover\:text-blue-800:hover {
+  color: #bfdbfe !important;
+}
+[data-color-theme="DARK"] .hover\:text-emerald-700:hover,
 [data-color-theme="DARK"] .hover\:text-emerald-800:hover {
-  color: #6ee7b7 !important;
+  color: #a7f3d0 !important;
 }
-
 [data-color-theme="DARK"] .hover\:text-amber-800:hover {
-  color: #fcd34d !important;
+  color: #fde68a !important;
+}
+[data-color-theme="DARK"] .hover\:text-red-600:hover,
+[data-color-theme="DARK"] .hover\:text-red-700:hover {
+  color: #fecdd3 !important;
 }
 
 [data-color-theme="DARK"] input,
 [data-color-theme="DARK"] textarea,
 [data-color-theme="DARK"] select {
-  background-color: #0f172a !important;
+  background-color: #0b1220 !important;
   color: #f8fafc !important;
   border-color: #334155 !important;
 }
@@ -442,7 +611,7 @@ body {
 }
 
 /* ============================================================================
-   CHẾ ĐỘ BẢO VỆ MẮT (EYE_CARE) — Tông giấy ngà ấm giảm ánh sáng xanh
+   CHẾ ĐỘ BẢO VỆ MẮT (EYE_CARE) — Tông giấy ngà ấm riêng biệt, chống chói & giữ phân tách màu
    ============================================================================ */
 [data-color-theme="EYE_CARE"] {
   color-scheme: light;
@@ -450,6 +619,7 @@ body {
   --foreground: #2b2318;
   --fbu-page-bg: #f3ead3;
   --fbu-card-bg: #fbf6e9;
+  --fbu-card-nested-bg: #f6ecd5;
   --fbu-card-muted-bg: #efe3c6;
   --fbu-pill-bg: #e8d9b5;
   --fbu-border: #ddd0b0;
@@ -470,14 +640,22 @@ body {
   background-color: var(--fbu-card-bg) !important;
 }
 
-[data-color-theme="EYE_CARE"] .bg-slate-50,
-[data-color-theme="EYE_CARE"] .bg-slate-50\/70,
-[data-color-theme="EYE_CARE"] .bg-slate-50\/80,
-[data-color-theme="EYE_CARE"] .bg-slate-50\/90 {
+[data-color-theme="EYE_CARE"] .bg-slate-50 {
   background-color: var(--fbu-page-bg) !important;
 }
 
+[data-color-theme="EYE_CARE"] .bg-white .bg-slate-50,
+[data-color-theme="EYE_CARE"] .bg-slate-50\/40,
+[data-color-theme="EYE_CARE"] .bg-slate-50\/50,
+[data-color-theme="EYE_CARE"] .bg-slate-50\/60,
+[data-color-theme="EYE_CARE"] .bg-slate-50\/70,
+[data-color-theme="EYE_CARE"] .bg-slate-50\/80,
+[data-color-theme="EYE_CARE"] .bg-slate-50\/90 {
+  background-color: var(--fbu-card-nested-bg) !important;
+}
+
 [data-color-theme="EYE_CARE"] header,
+[data-color-theme="EYE_CARE"] footer,
 [data-color-theme="EYE_CARE"] .fbu-popover {
   background-color: var(--fbu-card-bg) !important;
   border-color: var(--fbu-border) !important;
