@@ -18,7 +18,11 @@ import {
 import type { PublicClassShowcaseItem } from "@/lib/class-materials";
 import { UX_EASE } from "./MotionPrimitives";
 import { AvatarCharacter } from "./AvatarCharacter";
-import { HomeClassesSection, type PrefillBuyerInfo } from "./HomeClassesSection";
+import {
+  HomeClassesSection,
+  type HomeClassesSupportContact,
+  type PrefillBuyerInfo,
+} from "./HomeClassesSection";
 
 export interface HeroTopThreeItem {
   rank: 1 | 2 | 3;
@@ -209,12 +213,14 @@ export function HomeClient({
   liveStats,
   classes = [],
   prefillBuyer = null,
+  supportContact,
 }: {
   targetHref: string | null;
   topThreeHero?: HeroTopThreeItem[];
   liveStats?: HomeLiveStats;
   classes?: PublicClassShowcaseItem[];
   prefillBuyer?: PrefillBuyerInfo | null;
+  supportContact?: HomeClassesSupportContact;
 }) {
   return (
     <main className="flex-1 overflow-x-hidden">
@@ -307,7 +313,11 @@ export function HomeClient({
       </section>
 
       {/* 2. DANH SÁCH CÁC LỚP HỌC PHẦN & XEM TRONG LỚP CÓ GÌ (CHỈ XEM / MUA TÀI LIỆU) */}
-      <HomeClassesSection classes={classes} prefillBuyer={prefillBuyer} />
+      <HomeClassesSection
+        classes={classes}
+        prefillBuyer={prefillBuyer}
+        supportContact={supportContact}
+      />
 
       {/* 3. 4 THẺ TÍNH NĂNG CHÍNH — MỖI THẺ MỘT MÀU & ICON RIÊNG */}
       <section className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { getAppSettings } from "@/lib/app-settings";
+import { isSafeExternalHttpUrl } from "@/lib/url-safety";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 
 const updateSettingsSchema = z.object({
@@ -16,6 +17,25 @@ const updateSettingsSchema = z.object({
   colorThemeEnabled: z.boolean().optional(),
   freeStudentMaxScore: z.number().min(1).max(10).optional(),
   freeTeacherMaxUploadsPerDay: z.number().int().min(1).max(100).optional(),
+  supportEnabled: z.boolean().optional(),
+  supportDisplayName: z.string().trim().min(2).max(80).optional(),
+  supportMessengerUrl: z
+    .string()
+    .trim()
+    .max(300)
+    .refine((v) => !v || isSafeExternalHttpUrl(v), {
+      message: "Link Messenger/Facebook phải là URL https:// hợp lệ.",
+    })
+    .optional(),
+  supportZaloPhone: z
+    .string()
+    .trim()
+    .max(30)
+    .refine((v) => !v || v.replace(/[^\d]/g, "").length >= 8, {
+      message: "Số Zalo phải gồm ít nhất 8 chữ số.",
+    })
+    .optional(),
+  supportBankInfo: z.string().trim().max(1000).optional(),
 });
 
 export async function GET() {
@@ -39,6 +59,27 @@ export async function PATCH(request: Request) {
   }
 
   const d = parsed.data;
+  const adminOnlyChanged =
+    d.supportEnabled !== undefined ||
+    d.supportDisplayName !== undefined ||
+    d.supportMessengerUrl !== undefined ||
+    d.supportZaloPhone !== undefined ||
+    d.supportBankInfo !== undefined ||
+    d.premiumEnabled !== undefined ||
+    d.christmasThemeEnabled !== undefined ||
+    d.colorThemeEnabled !== undefined ||
+    d.freeStudentMaxScore !== undefined ||
+    d.freeTeacherMaxUploadsPerDay !== undefined ||
+    d.top1BonusPoints !== undefined ||
+    d.top2BonusPoints !== undefined ||
+    d.top3BonusPoints !== undefined;
+  if (guard.user.role !== "ADMIN" && adminOnlyChanged) {
+    return NextResponse.json(
+      { error: "Chỉ Quản trị viên mới được chỉnh cấu hình hệ thống & CSKH." },
+      { status: 403 }
+    );
+  }
+
   const cur = await getAppSettings();
   const updated = await prisma.appSetting.upsert({
     where: { id: "default" },
@@ -60,6 +101,21 @@ export async function PATCH(request: Request) {
       ...(d.freeTeacherMaxUploadsPerDay !== undefined
         ? { freeTeacherMaxUploadsPerDay: d.freeTeacherMaxUploadsPerDay }
         : {}),
+      ...(d.supportEnabled !== undefined
+        ? { supportEnabled: d.supportEnabled }
+        : {}),
+      ...(d.supportDisplayName !== undefined
+        ? { supportDisplayName: d.supportDisplayName }
+        : {}),
+      ...(d.supportMessengerUrl !== undefined
+        ? { supportMessengerUrl: d.supportMessengerUrl }
+        : {}),
+      ...(d.supportZaloPhone !== undefined
+        ? { supportZaloPhone: d.supportZaloPhone.replace(/[^\d]/g, "") }
+        : {}),
+      ...(d.supportBankInfo !== undefined
+        ? { supportBankInfo: d.supportBankInfo || null }
+        : {}),
     },
     create: {
       id: "default",
@@ -74,6 +130,12 @@ export async function PATCH(request: Request) {
       freeStudentMaxScore: d.freeStudentMaxScore ?? cur.freeStudentMaxScore,
       freeTeacherMaxUploadsPerDay:
         d.freeTeacherMaxUploadsPerDay ?? cur.freeTeacherMaxUploadsPerDay,
+      supportEnabled: d.supportEnabled ?? cur.supportEnabled,
+      supportDisplayName: d.supportDisplayName ?? cur.supportDisplayName,
+      supportMessengerUrl: d.supportMessengerUrl ?? cur.supportMessengerUrl,
+      supportZaloPhone:
+        (d.supportZaloPhone ?? cur.supportZaloPhone).replace(/[^\d]/g, ""),
+      supportBankInfo: d.supportBankInfo ?? (cur.supportBankInfo || null),
     },
   });
 

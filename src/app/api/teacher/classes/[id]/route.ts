@@ -199,6 +199,7 @@ export async function PATCH(
   const students = mapAndSortClassStudents(updated.enrollments);
 
   revalidateTag("classes", { expire: 0 });
+  revalidateTag("home-public", { expire: 0 });
   recordAccessLogAsync({
     userId: guard.user.id,
     username: guard.user.username,
@@ -269,6 +270,7 @@ export async function DELETE(
   await prisma.class.delete({ where: { id } });
 
   revalidateTag("classes", { expire: 0 });
+  revalidateTag("home-public", { expire: 0 });
   recordAccessLogAsync({
     userId: guard.user.id,
     username: guard.user.username,

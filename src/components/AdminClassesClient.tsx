@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AlertCircle, CheckCircle2, GraduationCap, Plus, Users, X } from "lucide-react";
+import { formatMaterialPriceVnd } from "@/lib/class-materials";
 import { AnimatedModal } from "./MotionPrimitives";
 
 interface StudentOption {
@@ -16,6 +17,9 @@ interface ClassItem {
   name: string;
   maxCapacity: number;
   isOpen: boolean;
+  materialPurchaseEnabled?: boolean;
+  materialPrice?: number | null;
+  materialPaymentNote?: string | null;
   teacher: { id: string; fullName: string; username: string } | null;
   students: StudentOption[];
   _count: { enrollments: number; examAssignments: number };
@@ -43,6 +47,9 @@ export function AdminClassesClient(props: {
   const [editMaxCapacity, setEditMaxCapacity] = useState(60);
   const [editIsOpen, setEditIsOpen] = useState(true);
   const [editTeacherId, setEditTeacherId] = useState("");
+  const [editPurchaseEnabled, setEditPurchaseEnabled] = useState(true);
+  const [editMaterialPrice, setEditMaterialPrice] = useState("");
+  const [editPaymentNote, setEditPaymentNote] = useState("");
   const [editStudentIds, setEditStudentIds] = useState<string[]>([]);
   const [studentSearch, setStudentSearch] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
@@ -86,6 +93,11 @@ export function AdminClassesClient(props: {
     setEditMaxCapacity(c.maxCapacity);
     setEditIsOpen(c.isOpen);
     setEditTeacherId(c.teacher?.id || "");
+    setEditPurchaseEnabled(c.materialPurchaseEnabled ?? true);
+    setEditMaterialPrice(
+      c.materialPrice && c.materialPrice > 0 ? String(c.materialPrice) : ""
+    );
+    setEditPaymentNote(c.materialPaymentNote || "");
     setEditStudentIds(c.students.map((s) => s.id));
     setStudentSearch("");
   }
@@ -94,6 +106,17 @@ export function AdminClassesClient(props: {
     e.preventDefault();
     if (!editingClass) return;
     setMsg(null);
+    const parsedPrice = editMaterialPrice.trim()
+      ? Number(editMaterialPrice.trim())
+      : null;
+    if (
+      parsedPrice !== null &&
+      (!Number.isInteger(parsedPrice) || parsedPrice < 0)
+    ) {
+      setMsg({ type: "err", text: "Giá vào lớp phải là số nguyên VNĐ không âm." });
+      return;
+    }
+
     setSavingEdit(true);
     try {
       const res = await fetch(`/api/admin/classes/${editingClass.id}`, {
@@ -104,6 +127,9 @@ export function AdminClassesClient(props: {
           maxCapacity: editMaxCapacity,
           isOpen: editIsOpen,
           teacherId: editTeacherId || null,
+          materialPurchaseEnabled: editPurchaseEnabled,
+          materialPrice: parsedPrice,
+          materialPaymentNote: editPaymentNote.trim() || null,
           studentIds: editStudentIds,
         }),
       });
@@ -234,6 +260,7 @@ export function AdminClassesClient(props: {
                 <th className="py-2.5 pr-4 whitespace-nowrap">Tên lớp</th>
                 <th className="py-2.5 pr-4 whitespace-nowrap">Giáo viên phụ trách</th>
                 <th className="py-2.5 pr-4 whitespace-nowrap">Sĩ số</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Giá lớp</th>
                 <th className="py-2.5 pr-4 whitespace-nowrap">Bài được giao</th>
                 <th className="py-2.5 text-right whitespace-nowrap">Quản lý</th>
               </tr>
@@ -257,6 +284,15 @@ export function AdminClassesClient(props: {
                     {!c.isOpen && (
                       <span className="ml-1.5 inline-block whitespace-nowrap rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
                         Đóng
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-3 pr-4 text-xs text-slate-600 whitespace-nowrap">
+                    {c.materialPurchaseEnabled === false ? (
+                      <span className="text-slate-400">Đã tắt bán</span>
+                    ) : (
+                      <span className="rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 font-bold text-amber-800">
+                        {formatMaterialPriceVnd(c.materialPrice)}
                       </span>
                     )}
                   </td>
@@ -358,6 +394,53 @@ export function AdminClassesClient(props: {
                   <option value="OPEN">Đang mở</option>
                   <option value="CLOSED">Đã đóng</option>
                 </select>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-800">
+                  Giá vào lớp / Tài liệu &amp; Hướng dẫn chuyển khoản
+                </span>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={editPurchaseEnabled}
+                    onChange={(e) => setEditPurchaseEnabled(e.target.checked)}
+                    className="h-4 w-4 accent-amber-600"
+                  />
+                  <span>Mở đăng ký mua trên web</span>
+                </label>
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                    Giá gói lớp (VNĐ)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={50000000}
+                    step={1000}
+                    value={editMaterialPrice}
+                    onChange={(e) => setEditMaterialPrice(e.target.value)}
+                    placeholder="VD: 40000"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-blue-600"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                    Hướng dẫn CK riêng của lớp
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={1000}
+                    value={editPaymentNote}
+                    onChange={(e) => setEditPaymentNote(e.target.value)}
+                    placeholder="Trống = dùng STK mặc định trong Cài đặt"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-blue-600"
+                  />
+                </div>
               </div>
             </div>
 

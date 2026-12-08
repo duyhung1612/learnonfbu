@@ -74,6 +74,8 @@ export default async function TeacherClassesPage() {
             studentCode: true,
             note: true,
             amountVnd: true,
+            paymentConfirmed: true,
+            enrolledAt: true,
             status: true,
             createdAt: true,
           },
@@ -200,6 +202,7 @@ export default async function TeacherClassesPage() {
       materialOrders: cls.materialOrders.map((o) => ({
         ...o,
         createdAt: o.createdAt.toISOString(),
+        enrolledAt: o.enrolledAt ? o.enrolledAt.toISOString() : null,
       })),
       departures: cls.departureLogs.map((d) => ({
         id: d.id,

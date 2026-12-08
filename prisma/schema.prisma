@@ -168,6 +168,9 @@ model User {
   removedDepartures     ClassDepartureLog[]  @relation("ActorDepartures")
   createdClassMaterials ClassMaterial[]      @relation("ClassMaterialAuthor")
   materialOrders        ClassMaterialOrder[] @relation("ClassMaterialBuyer")
+  reviewedMaterialOrders ClassMaterialOrder[] @relation("ClassMaterialReviewer")
+  sentSupportMessages    SupportMessage[]     @relation("SupportSender")
+  repliedSupportMessages SupportMessage[]     @relation("SupportReplier")
 
   @@index([role, status, isTestAccount])
 }
@@ -191,6 +194,7 @@ model Class {
   departureLogs   ClassDepartureLog[]
   materials       ClassMaterial[]
   materialOrders  ClassMaterialOrder[]
+  supportMessages SupportMessage[]
 }
 
 model ClassMaterial {
@@ -213,21 +217,26 @@ model ClassMaterial {
 }
 
 model ClassMaterialOrder {
-  id           String              @id @default(cuid())
-  orderCode    String              @unique
-  classId      String
-  userId       String?
-  buyerName    String
-  buyerContact String
-  studentCode  String?
-  note         String?
-  amountVnd    Int?
-  status       MaterialOrderStatus @default(PENDING)
-  createdAt    DateTime            @default(now())
-  updatedAt    DateTime            @updatedAt
+  id               String              @id @default(cuid())
+  orderCode        String              @unique
+  classId          String
+  userId           String?
+  buyerName        String
+  buyerContact     String
+  studentCode      String?
+  note             String?
+  amountVnd        Int?
+  paymentConfirmed Boolean             @default(false)
+  enrolledAt       DateTime?
+  reviewedById     String?
+  reviewedAt       DateTime?
+  status           MaterialOrderStatus @default(PENDING)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
 
-  class Class @relation(fields: [classId], references: [id], onDelete: Cascade)
-  user  User? @relation("ClassMaterialBuyer", fields: [userId], references: [id], onDelete: SetNull)
+  class    Class @relation(fields: [classId], references: [id], onDelete: Cascade)
+  user     User? @relation("ClassMaterialBuyer", fields: [userId], references: [id], onDelete: SetNull)
+  reviewer User? @relation("ClassMaterialReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
 
   @@index([classId, createdAt])
   @@index([status, createdAt])
@@ -527,6 +536,45 @@ model DiligenceLog {
   @@index([dateKey])
 }
 
+enum SupportTopic {
+  CLASS_PURCHASE
+  ACCOUNT_HELP
+  GENERAL
+}
+
+enum SupportMessageStatus {
+  NEW
+  REPLIED
+  RESOLVED
+}
+
+model SupportMessage {
+  id            String               @id @default(cuid())
+  ticketCode    String               @unique
+  userId        String?
+  classId       String?
+  topic         SupportTopic         @default(CLASS_PURCHASE)
+  senderName    String
+  senderContact String
+  studentCode   String?
+  message       String
+  channel       String               @default("WEB")
+  status        SupportMessageStatus @default(NEW)
+  adminReply    String?
+  repliedById   String?
+  repliedAt     DateTime?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  user    User?  @relation("SupportSender", fields: [userId], references: [id], onDelete: SetNull)
+  replier User?  @relation("SupportReplier", fields: [repliedById], references: [id], onDelete: SetNull)
+  class   Class? @relation(fields: [classId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([classId, createdAt])
+  @@index([userId, createdAt])
+}
+
 model AppSetting {
   id                          String   @id @default("default")
   top1BonusPoints             Float    @default(5)
@@ -538,6 +586,11 @@ model AppSetting {
   colorThemeEnabled           Boolean  @default(true)
   freeStudentMaxScore         Float    @default(8)
   freeTeacherMaxUploadsPerDay Int      @default(5)
+  supportEnabled              Boolean  @default(true)
+  supportDisplayName          String   @default("CSKH Learn on FBU")
+  supportMessengerUrl         String   @default("https://www.facebook.com/nguyendhung.1612")
+  supportZaloPhone            String   @default("0356458178")
+  supportBankInfo             String?
   updatedAt                   DateTime @updatedAt
 }
 

@@ -1,25 +1,153 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { getAppSettings } from "@/lib/app-settings";
+import { normalizeUsername } from "@/lib/auth/password";
 import { Navbar } from "@/components/Navbar";
+import type { FeedbackItemRow } from "@/components/FeedbackManageClient";
 import {
-  FeedbackItemRow,
-  FeedbackManageClient,
-} from "@/components/FeedbackManageClient";
+  AdminMaterialOrderRow,
+  AdminSupportHubClient,
+  AdminSupportTicketRow,
+} from "@/components/AdminSupportHubClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminFeedbackManagePage() {
   const user = await requireRole(["ADMIN"]);
 
-  const rows = await prisma.feedbackReport.findMany({
-    orderBy: { createdAt: "desc" },
-    take: 150,
-    include: {
-      user: { select: { id: true, fullName: true, username: true, role: true } },
-      replier: { select: { fullName: true, username: true } },
-      exam: { select: { id: true, title: true, shareCode: true } },
-    },
+  const [rows, orderRows, ticketRows, classes, settings] = await Promise.all([
+    prisma.feedbackReport.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 150,
+      include: {
+        user: { select: { id: true, fullName: true, username: true, role: true } },
+        replier: { select: { fullName: true, username: true } },
+        exam: { select: { id: true, title: true, shareCode: true } },
+      },
+    }),
+    prisma.classMaterialOrder.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 150,
+      include: {
+        class: { select: { id: true, code: true, name: true } },
+        user: { select: { id: true, username: true, fullName: true, status: true } },
+      },
+    }),
+    prisma.supportMessage.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 150,
+      include: {
+        class: { select: { id: true, code: true, name: true } },
+        replier: { select: { fullName: true, username: true } },
+      },
+    }),
+    prisma.class.findMany({
+      orderBy: { code: "asc" },
+      select: { id: true, code: true, name: true },
+    }),
+    getAppSettings(),
+  ]);
+
+  const studentCodes = Array.from(
+    new Set(
+      orderRows
+        .map((o) => (o.studentCode ? normalizeUsername(o.studentCode) : ""))
+        .filter(Boolean)
+    )
+  );
+  const matchedUsers =
+    studentCodes.length > 0
+      ? await prisma.user.findMany({
+          where: { role: "STUDENT", username: { in: studentCodes } },
+          select: {
+            id: true,
+            username: true,
+            fullName: true,
+            status: true,
+            enrollments: { select: { classId: true } },
+          },
+        })
+      : [];
+  const matchedByUsername = new Map(
+    matchedUsers.map((u) => [u.username.toUpperCase(), u])
+  );
+
+  // Cũng kiểm tra enrollment cho order có userId trực tiếp
+  const directUserIds = Array.from(
+    new Set(orderRows.map((o) => o.userId).filter((id): id is string => Boolean(id)))
+  );
+  const directEnrollments =
+    directUserIds.length > 0
+      ? await prisma.classEnrollment.findMany({
+          where: { studentId: { in: directUserIds } },
+          select: { studentId: true, classId: true },
+        })
+      : [];
+  const enrollmentPairSet = new Set(
+    directEnrollments.map((e) => `${e.studentId}:${e.classId}`)
+  );
+
+  const initialOrders: AdminMaterialOrderRow[] = orderRows.map((o) => {
+    const matchedByCode = o.studentCode
+      ? matchedByUsername.get(normalizeUsername(o.studentCode))
+      : undefined;
+    const student = o.user
+      ? {
+          id: o.user.id,
+          username: o.user.username,
+          fullName: o.user.fullName,
+          status: o.user.status,
+          alreadyInClass:
+            enrollmentPairSet.has(`${o.user.id}:${o.classId}`) ||
+            Boolean(matchedByCode?.enrollments.some((e) => e.classId === o.classId)),
+        }
+      : matchedByCode
+      ? {
+          id: matchedByCode.id,
+          username: matchedByCode.username,
+          fullName: matchedByCode.fullName,
+          status: matchedByCode.status,
+          alreadyInClass: matchedByCode.enrollments.some(
+            (e) => e.classId === o.classId
+          ),
+        }
+      : null;
+
+    return {
+      id: o.id,
+      orderCode: o.orderCode,
+      classId: o.classId,
+      classCode: o.class.code,
+      className: o.class.name,
+      buyerName: o.buyerName,
+      buyerContact: o.buyerContact,
+      studentCode: o.studentCode,
+      note: o.note,
+      amountVnd: o.amountVnd,
+      paymentConfirmed: o.paymentConfirmed,
+      enrolledAt: o.enrolledAt?.toISOString() ?? null,
+      status: o.status,
+      createdAt: o.createdAt.toISOString(),
+      matchedStudent: student,
+    };
   });
+
+  const initialTickets: AdminSupportTicketRow[] = ticketRows.map((t) => ({
+    id: t.id,
+    ticketCode: t.ticketCode,
+    topic: t.topic,
+    senderName: t.senderName,
+    senderContact: t.senderContact,
+    studentCode: t.studentCode,
+    message: t.message,
+    channel: t.channel,
+    status: t.status,
+    adminReply: t.adminReply,
+    repliedAt: t.repliedAt?.toISOString() ?? null,
+    createdAt: t.createdAt.toISOString(),
+    classInfo: t.class,
+    replierName: t.replier?.fullName ?? null,
+  }));
 
   const initialReports: FeedbackItemRow[] = rows.map((r) => ({
     id: r.id,
@@ -44,16 +172,19 @@ export default async function AdminFeedbackManagePage() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
-            Quản lý Góp ý &amp; Báo lỗi toàn hệ thống
+            Trung tâm Góp ý, CSKH &amp; Đơn mua lớp
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Tiếp nhận góp ý người dùng, phản hồi báo lỗi câu hỏi và xác nhận cộng +10 Điểm Chăm cho sinh viên phát hiện đúng (tối đa 5 lần/tháng).
+            Tiếp nhận đơn mua gói tài liệu/vào lớp (1 chạm xác nhận chuyển khoản &amp; duyệt vào lớp), tin nhắn CSKH từ Messenger/Zalo/Web và góp ý báo lỗi câu hỏi.
           </p>
         </div>
 
-        <FeedbackManageClient
+        <AdminSupportHubClient
+          initialOrders={initialOrders}
+          initialTickets={initialTickets}
           initialReports={initialReports}
-          canModerate={true}
+          classes={classes}
+          zaloPhone={settings.supportZaloPhone}
         />
       </main>
     </div>

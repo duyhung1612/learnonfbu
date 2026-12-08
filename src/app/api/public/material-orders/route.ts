@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
+import { getAppSettings } from "@/lib/app-settings";
+import { normalizeUsername } from "@/lib/auth/password";
 import { extractClientIp, extractXffChain, recordAccessLogAsync } from "@/lib/access-log";
 import {
   burstRateLimitResponse,
@@ -34,6 +36,7 @@ const createMaterialOrderSchema = z.object({
     .max(400, "Ghi chú tối đa 400 ký tự.")
     .optional()
     .nullable(),
+  paymentConfirmed: z.boolean().optional().default(false),
   turnstileToken: z.string().optional().nullable(),
 });
 
@@ -76,7 +79,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const [cls, currentUser] = await Promise.all([
+  const [cls, currentUser, settings] = await Promise.all([
     prisma.class.findUnique({
       where: { id: parsed.data.classId },
       select: {
@@ -89,6 +92,7 @@ export async function POST(request: Request) {
       },
     }),
     getCurrentUser().catch(() => null),
+    getAppSettings(),
   ]);
 
   if (!cls) {
@@ -113,6 +117,10 @@ export async function POST(request: Request) {
       ? cls.materialPrice
       : null;
 
+  const normalizedStudentCode = parsed.data.studentCode?.trim()
+    ? normalizeUsername(parsed.data.studentCode)
+    : null;
+
   const created = await prisma.classMaterialOrder.create({
     data: {
       orderCode,
@@ -120,9 +128,10 @@ export async function POST(request: Request) {
       userId: currentUser?.id ?? null,
       buyerName: parsed.data.buyerName,
       buyerContact: parsed.data.buyerContact,
-      studentCode: parsed.data.studentCode?.trim() || null,
+      studentCode: normalizedStudentCode,
       note: parsed.data.note?.trim() || null,
       amountVnd,
+      paymentConfirmed: Boolean(parsed.data.paymentConfirmed),
       status: "PENDING",
     },
     select: {
@@ -132,6 +141,7 @@ export async function POST(request: Request) {
       buyerContact: true,
       studentCode: true,
       amountVnd: true,
+      paymentConfirmed: true,
       status: true,
       createdAt: true,
     },
@@ -139,9 +149,11 @@ export async function POST(request: Request) {
 
   recordAccessLogAsync({
     userId: currentUser?.id ?? null,
-    username: currentUser?.username ?? parsed.data.studentCode?.trim() ?? "GUEST",
+    username: currentUser?.username ?? normalizedStudentCode ?? "GUEST",
     action: "PUBLIC_MATERIAL_ORDER",
-    detail: `Đăng ký mua tài liệu lớp ${cls.code} (${created.orderCode}) — ${parsed.data.buyerName}`,
+    detail: `Đăng ký mua tài liệu & vào lớp ${cls.code} (${created.orderCode})${
+      created.paymentConfirmed ? " [Đã báo CK]" : ""
+    } — ${parsed.data.buyerName}`,
     ipAddress: clientIp === "unknown" ? null : clientIp,
     xffChain,
   });
@@ -154,7 +166,8 @@ export async function POST(request: Request) {
         createdAt: created.createdAt.toISOString(),
         classCode: cls.code,
         className: cls.name,
-        paymentNote: cls.materialPaymentNote,
+        paymentNote:
+          cls.materialPaymentNote || settings.supportBankInfo || null,
       },
       message: `Đã ghi nhận yêu cầu mua tài liệu lớp ${cls.code} (${created.orderCode}).`,
     },

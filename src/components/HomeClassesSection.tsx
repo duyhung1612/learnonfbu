@@ -7,9 +7,11 @@ import {
   AlertCircle,
   ArrowLeft,
   BookOpenCheck,
+  Check,
   CheckCircle2,
   ChevronRight,
   Clock,
+  Copy,
   Eye,
   FileText,
   Film,
@@ -18,6 +20,7 @@ import {
   Headphones,
   Loader2,
   Lock,
+  MessageCircle,
   Presentation,
   ShoppingBag,
   Users,
@@ -31,12 +34,19 @@ import {
   MATERIAL_KIND_META,
   type PublicClassShowcaseItem,
 } from "@/lib/class-materials";
+import {
+  buildClassPurchaseChatTemplate,
+  buildTransferMemoSuggestion,
+  resolveMessengerChatHref,
+  resolveZaloChatHref,
+} from "@/lib/cskh";
 import { getRevealModeMeta } from "@/lib/exam-meta";
 import { AnimatedModal, UX_EASE } from "./MotionPrimitives";
 import {
   IS_TURNSTILE_CLIENT_ENABLED,
   TurnstileWidget,
 } from "./TurnstileWidget";
+import { useToast } from "./ToastProvider";
 
 export interface PrefillBuyerInfo {
   fullName: string;
@@ -49,8 +59,16 @@ interface CreatedOrderInfo {
   className: string;
   buyerName: string;
   buyerContact: string;
+  studentCode?: string | null;
   amountVnd: number | null;
+  paymentConfirmed?: boolean;
   paymentNote: string | null;
+}
+
+export interface HomeClassesSupportContact {
+  messengerUrl?: string | null;
+  zaloPhone?: string | null;
+  bankInfo?: string | null;
 }
 
 function renderMaterialIcon(kind: MaterialKind, className: string) {
@@ -74,10 +92,17 @@ function renderMaterialIcon(kind: MaterialKind, className: string) {
 export function HomeClassesSection({
   classes,
   prefillBuyer = null,
+  supportContact,
+  sectionTitle = "Các lớp học & Tài liệu bên trong từng lớp",
+  sectionSubtitle = "Nhấn vào một lớp bất kỳ để xem tài liệu bên trong, mức giá vào lớp và đăng ký chuyển khoản hoặc nhắn CSKH (Messenger · Zalo) để được duyệt.",
 }: {
   classes: PublicClassShowcaseItem[];
   prefillBuyer?: PrefillBuyerInfo | null;
+  supportContact?: HomeClassesSupportContact;
+  sectionTitle?: string;
+  sectionSubtitle?: string;
 }) {
+  const { showToast } = useToast();
   const [selectedClass, setSelectedClass] =
     useState<PublicClassShowcaseItem | null>(null);
   const [modalView, setModalView] = useState<"inspect" | "purchase" | "success">(
@@ -88,17 +113,23 @@ export function HomeClassesSection({
   const [buyerContact, setBuyerContact] = useState("");
   const [studentCode, setStudentCode] = useState(prefillBuyer?.studentCode ?? "");
   const [note, setNote] = useState("");
+  const [paymentConfirmed, setPaymentConfirmed] = useState(false);
+  const [copiedMemo, setCopiedMemo] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
   const [createdOrder, setCreatedOrder] = useState<CreatedOrderInfo | null>(null);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileReset, setTurnstileReset] = useState(0);
 
+  const messenger = resolveMessengerChatHref(supportContact?.messengerUrl);
+  const zalo = resolveZaloChatHref(supportContact?.zaloPhone);
+
   function openClassInspect(cls: PublicClassShowcaseItem) {
     setSelectedClass(cls);
     setModalView("inspect");
     setFormError("");
     setCreatedOrder(null);
+    setPaymentConfirmed(false);
   }
 
   function closeModal() {
@@ -112,7 +143,48 @@ export function HomeClassesSection({
     setFormError("");
     setBuyerName((prev) => prev || prefillBuyer?.fullName || "");
     setStudentCode((prev) => prev || prefillBuyer?.studentCode || "");
+    setPaymentConfirmed(false);
     setModalView("purchase");
+  }
+
+  async function handleCopyAndChat(kind: "messenger" | "zalo", overrideOrder?: CreatedOrderInfo | null) {
+    if (!selectedClass) return;
+    const text = buildClassPurchaseChatTemplate({
+      classCode: overrideOrder?.classCode || selectedClass.code,
+      className: overrideOrder?.className || selectedClass.name,
+      price: overrideOrder?.amountVnd ?? selectedClass.materialPrice,
+      orderCode: overrideOrder?.orderCode ?? null,
+      buyerName: overrideOrder?.buyerName || buyerName,
+      studentCode: overrideOrder?.studentCode || studentCode,
+      paymentConfirmed: overrideOrder?.paymentConfirmed ?? paymentConfirmed,
+    });
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(
+        kind === "messenger"
+          ? "Đã copy sẵn nội dung mua lớp — hãy dán vào Messenger!"
+          : `Đã copy sẵn nội dung mua lớp — hãy dán vào Zalo (${zalo.digits})!`,
+        "ok"
+      );
+    } catch {
+      // ignore
+    }
+    window.open(
+      kind === "messenger" ? messenger.chatHref : zalo.zaloHref,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  }
+
+  async function handleCopyTransferMemo(memo: string) {
+    try {
+      await navigator.clipboard.writeText(memo);
+      setCopiedMemo(true);
+      showToast(`Đã sao chép nội dung chuyển khoản: ${memo}`, "ok");
+      setTimeout(() => setCopiedMemo(false), 1800);
+    } catch {
+      showToast("Không thể sao chép tự động.", "warn");
+    }
   }
 
   async function handleSubmitOrder(e: React.FormEvent) {
@@ -134,6 +206,7 @@ export function HomeClassesSection({
           buyerContact,
           studentCode: studentCode || null,
           note: note || null,
+          paymentConfirmed,
           turnstileToken,
         }),
       });
@@ -170,10 +243,10 @@ export function HomeClassesSection({
             Danh sách lớp học phần
           </span>
           <h2 className="mt-2 text-xl font-extrabold text-slate-900 sm:text-2xl">
-            Các lớp học &amp; Tài liệu bên trong từng lớp
+            {sectionTitle}
           </h2>
           <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-600 sm:text-sm">
-            Người chưa vào lớp có thể nhấn vào một lớp bất kỳ để xem bên trong lớp đang có những tài liệu và học liệu gì.
+            {sectionSubtitle}
           </p>
         </div>
 
@@ -313,7 +386,7 @@ export function HomeClassesSection({
                         <ShoppingBag className="h-3 w-3 shrink-0" />
                         <span>
                           {hasFixedPrice
-                            ? formatMaterialPriceVnd(cls.materialPrice)
+                            ? `${formatMaterialPriceVnd(cls.materialPrice)} · Mua vào lớp`
                             : "Có gói tài liệu"}
                         </span>
                       </span>
@@ -404,13 +477,27 @@ export function HomeClassesSection({
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6 space-y-5 fbu-palette-scroll">
               {modalView === "inspect" && (
                 <>
-                  <div className="flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 text-xs leading-relaxed text-blue-950">
-                    <Eye className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
-                    <span>
-                      Bạn đang xem danh mục nội dung bên trong lớp{" "}
-                      <strong>{selectedClass.code}</strong> ở chế độ{" "}
-                      <strong>chỉ xem</strong>. Không có thao tác làm bài hay tải tài liệu trực tiếp tại đây.
-                    </span>
+                  <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 text-xs leading-relaxed text-blue-950 space-y-1.5">
+                    <div className="flex items-center gap-2 font-bold text-blue-900">
+                      <Eye className="h-4 w-4 shrink-0 text-blue-700" />
+                      <span>
+                        Quy trình 3 bước để mở khóa &amp; vào lớp {selectedClass.code}:
+                      </span>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-3 text-[11px]">
+                      <div className="rounded-lg bg-white/85 px-2.5 py-1.5 border border-blue-100">
+                        <strong className="text-blue-800">1. Xem gói lớp:</strong>{" "}
+                        {formatMaterialPriceVnd(selectedClass.materialPrice)}
+                      </div>
+                      <div className="rounded-lg bg-white/85 px-2.5 py-1.5 border border-blue-100">
+                        <strong className="text-blue-800">2. Chuyển khoản / Nhắn CSKH:</strong>{" "}
+                        Zalo ({zalo.digits}) hoặc Messenger
+                      </div>
+                      <div className="rounded-lg bg-white/85 px-2.5 py-1.5 border border-blue-100">
+                        <strong className="text-blue-800">3. Duyệt tự động:</strong>{" "}
+                        Xác nhận là vào lớp &amp; mở đề ngay
+                      </div>
+                    </div>
                   </div>
 
                   {/* Tài liệu học tập của lớp */}
@@ -595,10 +682,10 @@ export function HomeClassesSection({
                     <span>Quay lại xem tài liệu trong lớp {selectedClass.code}</span>
                   </button>
 
-                  <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-1.5">
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="text-sm font-extrabold text-slate-900">
-                        Trọn bộ tài liệu lớp {selectedClass.code}
+                        Đăng ký vào lớp &amp; Trọn bộ tài liệu {selectedClass.code}
                       </div>
                       <span className="rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-extrabold text-white">
                         {formatMaterialPriceVnd(selectedClass.materialPrice)}
@@ -613,11 +700,32 @@ export function HomeClassesSection({
                       </strong>{" "}
                       thuộc lớp <strong>{selectedClass.name}</strong>.
                     </p>
-                    {selectedClass.materialPaymentNote && (
-                      <p className="border-t border-amber-200/80 pt-2 text-xs leading-relaxed text-amber-950">
-                        {selectedClass.materialPaymentNote}
-                      </p>
+                    {(selectedClass.materialPaymentNote || supportContact?.bankInfo) && (
+                      <div className="border-t border-amber-200/80 pt-2 text-xs leading-relaxed text-amber-950 whitespace-pre-line">
+                        {selectedClass.materialPaymentNote || supportContact?.bankInfo}
+                      </div>
                     )}
+                    <div className="flex flex-wrap items-center gap-2 border-t border-amber-200/70 pt-2">
+                      <span className="text-[11px] font-semibold text-slate-700">
+                        Hoặc nhắn trực tiếp để nhận STK / QR:
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyAndChat("messenger")}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#0084FF] px-2.5 py-1 text-[11px] font-bold text-white hover:brightness-110"
+                      >
+                        <MessageCircle className="h-3 w-3" />
+                        <span>Messenger</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyAndChat("zalo")}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#0068FF] px-2.5 py-1 text-[11px] font-bold text-white hover:brightness-110"
+                      >
+                        <MessageCircle className="h-3 w-3" />
+                        <span>Zalo ({zalo.digits})</span>
+                      </button>
+                    </div>
                   </div>
 
                   {formError && (
@@ -674,7 +782,7 @@ export function HomeClassesSection({
                         htmlFor="buyer-student-code"
                         className="mb-1 block text-xs font-semibold text-slate-700"
                       >
-                        Mã sinh viên (nếu có)
+                        Mã sinh viên (điền MSSV để duyệt vào lớp)
                       </label>
                       <input
                         id="buyer-student-code"
@@ -682,7 +790,7 @@ export function HomeClassesSection({
                         maxLength={30}
                         value={studentCode}
                         onChange={(e) => setStudentCode(e.target.value)}
-                        placeholder="Ví dụ: SV2026001"
+                        placeholder="Ví dụ: 2354800660"
                         className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
                       />
                     </div>
@@ -700,11 +808,23 @@ export function HomeClassesSection({
                         maxLength={400}
                         value={note}
                         onChange={(e) => setNote(e.target.value)}
-                        placeholder="Ví dụ: Nhận bản PDF qua email"
+                        placeholder="Ví dụ: Em xin vào lớp & nhận bản PDF"
                         className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
                       />
                     </div>
                   </div>
+
+                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs font-semibold text-emerald-900">
+                    <input
+                      type="checkbox"
+                      checked={paymentConfirmed}
+                      onChange={(e) => setPaymentConfirmed(e.target.checked)}
+                      className="h-4 w-4 accent-emerald-600"
+                    />
+                    <span>
+                      Em đã chuyển khoản cho lớp {selectedClass.code} (nhờ Admin/Giảng viên kiểm tra &amp; duyệt vào lớp ngay)
+                    </span>
+                  </label>
 
                   <TurnstileWidget
                     onTokenChange={setTurnstileToken}
@@ -733,7 +853,7 @@ export function HomeClassesSection({
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-emerald-200 bg-white p-3.5 text-xs text-slate-700 space-y-1">
+                  <div className="rounded-xl border border-emerald-200 bg-white p-3.5 text-xs text-slate-700 space-y-1.5">
                     <div>
                       Lớp học phần:{" "}
                       <strong>
@@ -746,15 +866,66 @@ export function HomeClassesSection({
                     </div>
                     <div>
                       Mức giá:{" "}
-                      <strong>
+                      <strong className="text-amber-700">
                         {formatMaterialPriceVnd(createdOrder.amountVnd)}
                       </strong>
                     </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 border border-slate-200">
+                      <span>
+                        Cú pháp chuyển khoản:{" "}
+                        <strong className="font-mono text-blue-700">
+                          {buildTransferMemoSuggestion({
+                            orderCode: createdOrder.orderCode,
+                            studentCode: createdOrder.studentCode,
+                            classCode: createdOrder.classCode,
+                          })}
+                        </strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopyTransferMemo(
+                            buildTransferMemoSuggestion({
+                              orderCode: createdOrder.orderCode,
+                              studentCode: createdOrder.studentCode,
+                              classCode: createdOrder.classCode,
+                            })
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-blue-50"
+                      >
+                        {copiedMemo ? (
+                          <Check className="h-3 w-3 text-emerald-600" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                        <span>Copy</span>
+                      </button>
+                    </div>
                     {createdOrder.paymentNote && (
-                      <div className="border-t border-slate-100 pt-1.5 text-slate-600">
+                      <div className="border-t border-slate-100 pt-1.5 text-slate-600 whitespace-pre-line">
                         {createdOrder.paymentNote}
                       </div>
                     )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyAndChat("messenger", createdOrder)}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0084FF] px-3.5 py-2 text-xs font-bold text-white hover:brightness-110"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      <span>Copy &amp; nhắn Messenger ngay</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyAndChat("zalo", createdOrder)}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0068FF] px-3.5 py-2 text-xs font-bold text-white hover:brightness-110"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      <span>Copy &amp; nhắn Zalo ({zalo.digits})</span>
+                    </button>
                   </div>
                 </div>
               )}
@@ -797,7 +968,7 @@ export function HomeClassesSection({
                         className="ux-sheen-btn inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-extrabold text-slate-950 shadow-sm transition hover:bg-amber-400 active:scale-[0.97]"
                       >
                         <ShoppingBag className="h-4 w-4" />
-                        <span>Mua tài liệu của lớp này</span>
+                        <span>Đăng ký vào lớp &amp; Mua tài liệu</span>
                       </button>
                     )}
                   </div>

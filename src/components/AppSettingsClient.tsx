@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Save, Shield, Sparkles } from "lucide-react";
+import { Headset, Loader2, Save, Shield, Sparkles } from "lucide-react";
 import type { AppSettingValues } from "@/lib/app-settings";
 import { useToast } from "./ToastProvider";
 
@@ -270,6 +270,100 @@ export function AppSettingsClient({
             onChange={(e) =>
               setSettings((s) => ({ ...s, teacherNote: e.target.value }))
             }
+            className="w-full rounded-xl border border-slate-300 p-3 text-sm outline-none focus:border-blue-600"
+          />
+        </div>
+      </section>
+
+      {/* Cấu hình CSKH (Messenger · Zalo · Thông tin chuyển khoản mặc định) */}
+      <section className="rounded-2xl border border-sky-200 bg-white p-6 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <Headset className="h-5 w-5 text-sky-700" />
+              <h2 className="text-lg font-bold text-slate-900">
+                CSKH trực tuyến (Messenger · Zalo · Nhắn tin mua lớp)
+              </h2>
+            </div>
+            <p className="mt-1 text-xs text-slate-600">
+              Hiển thị nút CSKH nổi ở các trang công khai và khu vực học sinh (tự động ẩn trong phòng thi, trang Giáo viên và trang Admin).
+            </p>
+          </div>
+
+          <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2 text-xs font-bold">
+            <input
+              type="checkbox"
+              checked={settings.supportEnabled}
+              onChange={(e) =>
+                setSettings((s) => ({ ...s, supportEnabled: e.target.checked }))
+              }
+              className="h-4 w-4 accent-sky-700"
+            />
+            <span className={settings.supportEnabled ? "text-sky-800" : "text-slate-600"}>
+              {settings.supportEnabled ? "ĐANG BẬT CSKH" : "ĐANG TẮT"}
+            </span>
+          </label>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Tên hiển thị CSKH
+            </label>
+            <input
+              type="text"
+              maxLength={80}
+              value={settings.supportDisplayName}
+              onChange={(e) =>
+                setSettings((s) => ({ ...s, supportDisplayName: e.target.value }))
+              }
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-600"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Link Facebook / Messenger nhận tin
+            </label>
+            <input
+              type="url"
+              maxLength={300}
+              value={settings.supportMessengerUrl}
+              onChange={(e) =>
+                setSettings((s) => ({ ...s, supportMessengerUrl: e.target.value }))
+              }
+              placeholder="https://www.facebook.com/nguyendhung.1612"
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-600"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Số Zalo CSKH
+            </label>
+            <input
+              type="text"
+              maxLength={30}
+              value={settings.supportZaloPhone}
+              onChange={(e) =>
+                setSettings((s) => ({ ...s, supportZaloPhone: e.target.value }))
+              }
+              placeholder="0356458178"
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-600"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-semibold text-slate-700">
+            Thông tin chuyển khoản mặc định (hiển thị khi lớp chưa ghi chú thanh toán riêng)
+          </label>
+          <textarea
+            rows={2}
+            maxLength={1000}
+            value={settings.supportBankInfo}
+            onChange={(e) =>
+              setSettings((s) => ({ ...s, supportBankInfo: e.target.value }))
+            }
+            placeholder="VD: Ngân hàng MB Bank - STK: ... - Chủ TK: Nguyễn Duy Hưng. Chuyển khoản xong gửi ảnh bill qua Zalo 0356458178 hoặc Messenger để được duyệt vào lớp."
             className="w-full rounded-xl border border-slate-300 p-3 text-sm outline-none focus:border-blue-600"
           />
         </div>

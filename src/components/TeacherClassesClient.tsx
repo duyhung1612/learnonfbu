@@ -1365,6 +1365,9 @@ export function TeacherClassesClient(props: {
                     const pendingCount = cls.students.filter(
                       (s) => s.status === "PENDING"
                     ).length;
+                    const pendingOrdersCount = (cls.materialOrders ?? []).filter(
+                      (o) => o.status === "PENDING"
+                    ).length;
                     const isJustCreated = cls.id === recentlyCreatedId;
                     const rowDelay = hasMountedRows
                       ? 0
@@ -1461,6 +1464,11 @@ export function TeacherClassesClient(props: {
                           {pendingCount > 0 && (
                             <span className="ml-1.5 inline-block whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
                               {pendingCount} chờ duyệt
+                            </span>
+                          )}
+                          {pendingOrdersCount > 0 && (
+                            <span className="ml-1.5 inline-block whitespace-nowrap rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                              {pendingOrdersCount} đơn mua
                             </span>
                           )}
                         </td>

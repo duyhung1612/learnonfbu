@@ -1,0 +1,634 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { MaterialOrderStatus, SupportMessageStatus, SupportTopic } from "@prisma/client";
+import {
+  Check,
+  CheckCircle2,
+  Headset,
+  Loader2,
+  MessageSquare,
+  Send,
+  ShoppingBag,
+  UserCheck,
+  XCircle,
+} from "lucide-react";
+import {
+  formatMaterialPriceVnd,
+  MATERIAL_ORDER_STATUS_META,
+} from "@/lib/class-materials";
+import { resolveZaloChatHref } from "@/lib/cskh";
+import {
+  FeedbackItemRow,
+  FeedbackManageClient,
+} from "./FeedbackManageClient";
+import { useToast } from "./ToastProvider";
+
+export interface AdminMaterialOrderRow {
+  id: string;
+  orderCode: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  buyerName: string;
+  buyerContact: string;
+  studentCode: string | null;
+  note: string | null;
+  amountVnd: number | null;
+  paymentConfirmed: boolean;
+  enrolledAt: string | null;
+  status: MaterialOrderStatus;
+  createdAt: string;
+  matchedStudent: {
+    id: string;
+    username: string;
+    fullName: string;
+    status: string;
+    alreadyInClass: boolean;
+  } | null;
+}
+
+export interface AdminSupportTicketRow {
+  id: string;
+  ticketCode: string;
+  topic: SupportTopic;
+  senderName: string;
+  senderContact: string;
+  studentCode: string | null;
+  message: string;
+  channel: string;
+  status: SupportMessageStatus;
+  adminReply: string | null;
+  repliedAt: string | null;
+  createdAt: string;
+  classInfo: { id: string; code: string; name: string } | null;
+  replierName: string | null;
+}
+
+const TOPIC_META: Record<SupportTopic, { label: string; cls: string }> = {
+  CLASS_PURCHASE: {
+    label: "Mua lớp / Tài liệu",
+    cls: "bg-amber-100 text-amber-900",
+  },
+  ACCOUNT_HELP: {
+    label: "Hỗ trợ TK / Lớp",
+    cls: "bg-blue-100 text-blue-800",
+  },
+  GENERAL: {
+    label: "CSKH khác",
+    cls: "bg-slate-100 text-slate-700",
+  },
+};
+
+const SUPPORT_STATUS_META: Record<
+  SupportMessageStatus,
+  { label: string; cls: string }
+> = {
+  NEW: { label: "Mới", cls: "bg-rose-100 text-rose-800" },
+  REPLIED: { label: "Đã phản hồi", cls: "bg-blue-100 text-blue-800" },
+  RESOLVED: { label: "Đã xử lý xong", cls: "bg-emerald-100 text-emerald-800" },
+};
+
+export function AdminSupportHubClient({
+  initialOrders,
+  initialTickets,
+  initialReports,
+  classes,
+  zaloPhone,
+}: {
+  initialOrders: AdminMaterialOrderRow[];
+  initialTickets: AdminSupportTicketRow[];
+  initialReports: FeedbackItemRow[];
+  classes: Array<{ id: string; code: string; name: string }>;
+  zaloPhone: string;
+}) {
+  const router = useRouter();
+  const { showToast } = useToast();
+
+  const pendingOrdersCount = initialOrders.filter(
+    (o) => o.status === "PENDING"
+  ).length;
+  const newTicketsCount = initialTickets.filter(
+    (t) => t.status === "NEW"
+  ).length;
+  const newReportsCount = initialReports.filter(
+    (r) => r.status === "NEW"
+  ).length;
+
+  const [activeTab, setActiveTab] = useState<"orders" | "tickets" | "feedback">(
+    pendingOrdersCount > 0 || newTicketsCount > 0
+      ? pendingOrdersCount >= newTicketsCount
+        ? "orders"
+        : "tickets"
+      : "orders"
+  );
+
+  // Orders state
+  const [orders, setOrders] = useState<AdminMaterialOrderRow[]>(initialOrders);
+  const [orderClassFilter, setOrderClassFilter] = useState("");
+  const [orderStatusFilter, setOrderStatusFilter] = useState("");
+  const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+
+  // Tickets state
+  const [tickets, setTickets] = useState<AdminSupportTicketRow[]>(initialTickets);
+  const [ticketStatusFilter, setTicketStatusFilter] = useState("");
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
+
+  const zaloDigits = resolveZaloChatHref(zaloPhone).digits;
+
+  const filteredOrders = useMemo(
+    () =>
+      orders.filter((o) => {
+        if (orderClassFilter && o.classId !== orderClassFilter) return false;
+        if (orderStatusFilter && o.status !== orderStatusFilter) return false;
+        return true;
+      }),
+    [orders, orderClassFilter, orderStatusFilter]
+  );
+
+  const filteredTickets = useMemo(
+    () =>
+      tickets.filter((t) => {
+        if (ticketStatusFilter && t.status !== ticketStatusFilter) return false;
+        return true;
+      }),
+    [tickets, ticketStatusFilter]
+  );
+
+  async function handleOrderAction(
+    order: AdminMaterialOrderRow,
+    action: "approve_and_enroll" | "confirm" | "cancel"
+  ) {
+    if (busyOrderId) return;
+    setBusyOrderId(order.id);
+    try {
+      const res = await fetch(
+        `/api/teacher/classes/${order.classId}/material-orders`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderId: order.id, action }),
+        }
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast(data?.error || "Không thể xử lý đơn mua lớp.", "err");
+        return;
+      }
+
+      setOrders((prev) =>
+        prev.map((row) =>
+          row.id === order.id
+            ? {
+                ...row,
+                status: data.order.status,
+                paymentConfirmed: Boolean(data.order.paymentConfirmed),
+                enrolledAt: data.order.enrolledAt ?? row.enrolledAt,
+                matchedStudent: data.enrolledStudent
+                  ? {
+                      id: data.enrolledStudent.id,
+                      username: data.enrolledStudent.username,
+                      fullName: data.enrolledStudent.fullName,
+                      status: "ACTIVE",
+                      alreadyInClass: true,
+                    }
+                  : row.matchedStudent,
+              }
+            : row
+        )
+      );
+      showToast(data.message || "Đã cập nhật đơn mua lớp.", "ok");
+      router.refresh();
+    } catch {
+      showToast("Lỗi kết nối máy chủ.", "err");
+    } finally {
+      setBusyOrderId(null);
+    }
+  }
+
+  async function handleUpdateTicket(
+    ticket: AdminSupportTicketRow,
+    status: SupportMessageStatus
+  ) {
+    if (busyTicketId) return;
+    setBusyTicketId(ticket.id);
+    try {
+      const reply = (replyDrafts[ticket.id] ?? ticket.adminReply ?? "").trim();
+      const res = await fetch("/api/admin/support", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ticketId: ticket.id,
+          status,
+          adminReply: reply || null,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast(data?.error || "Không thể cập nhật tin nhắn CSKH.", "err");
+        return;
+      }
+
+      setTickets((prev) =>
+        prev.map((t) =>
+          t.id === ticket.id
+            ? {
+                ...t,
+                status: data.ticket.status,
+                adminReply: data.ticket.adminReply,
+                repliedAt: data.ticket.repliedAt,
+              }
+            : t
+        )
+      );
+      showToast(data.message || "Đã cập nhật tin nhắn CSKH.", "ok");
+    } catch {
+      showToast("Lỗi kết nối máy chủ.", "err");
+    } finally {
+      setBusyTicketId(null);
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Thanh chuyển 3 mục tập trung */}
+      <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs">
+        <button
+          type="button"
+          onClick={() => setActiveTab("orders")}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            activeTab === "orders"
+              ? "bg-amber-600 text-white shadow-xs"
+              : "text-slate-700 hover:bg-slate-100"
+          }`}
+        >
+          <ShoppingBag className="h-4 w-4" />
+          <span>Đơn mua lớp &amp; Duyệt vào lớp ({orders.length})</span>
+          {pendingOrdersCount > 0 && (
+            <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+              {pendingOrdersCount} chờ
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("tickets")}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            activeTab === "tickets"
+              ? "bg-blue-700 text-white shadow-xs"
+              : "text-slate-700 hover:bg-slate-100"
+          }`}
+        >
+          <Headset className="h-4 w-4" />
+          <span>Tin nhắn CSKH ({tickets.length})</span>
+          {newTicketsCount > 0 && (
+            <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+              {newTicketsCount} mới
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("feedback")}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            activeTab === "feedback"
+              ? "bg-slate-900 text-white shadow-xs"
+              : "text-slate-700 hover:bg-slate-100"
+          }`}
+        >
+          <MessageSquare className="h-4 w-4" />
+          <span>Góp ý &amp; Báo lỗi câu hỏi ({initialReports.length})</span>
+          {newReportsCount > 0 && (
+            <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+              {newReportsCount} mới
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* TAB 1: ĐƠN MUA LỚP & DUYỆT TỰ ĐỘNG VÀO LỚP */}
+      {activeTab === "orders" && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <select
+                value={orderClassFilter}
+                onChange={(e) => setOrderClassFilter(e.target.value)}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold outline-none"
+              >
+                <option value="">Tất cả lớp học phần</option>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.code} — {c.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={orderStatusFilter}
+                onChange={(e) => setOrderStatusFilter(e.target.value)}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold outline-none"
+              >
+                <option value="">Tất cả trạng thái</option>
+                <option value="PENDING">Chờ xác nhận</option>
+                <option value="CONFIRMED">Đã xác nhận / Đã gửi</option>
+                <option value="CANCELLED">Đã hủy</option>
+              </select>
+            </div>
+
+            <span className="text-xs text-slate-500">
+              Hiển thị <strong>{filteredOrders.length}</strong> đơn · Zalo CSKH:{" "}
+              <strong className="font-mono text-blue-700">{zaloDigits}</strong>
+            </span>
+          </div>
+
+          {filteredOrders.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+              Chưa có đơn mua lớp hoặc tài liệu nào.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredOrders.map((order) => {
+                const stMeta = MATERIAL_ORDER_STATUS_META[order.status];
+                const busy = busyOrderId === order.id;
+                const numericPhone = order.buyerContact.replace(/[^\d]/g, "");
+                const buyerZaloHref =
+                  numericPhone.length >= 9
+                    ? `https://zalo.me/${numericPhone}`
+                    : null;
+
+                return (
+                  <div
+                    key={order.id}
+                    className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1.5 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-extrabold text-blue-700">
+                          {order.orderCode}
+                        </span>
+                        <span className="rounded-md bg-blue-50 px-2 py-0.5 font-mono font-bold text-blue-800 border border-blue-200">
+                          {order.classCode}
+                        </span>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${stMeta.badgeCls}`}
+                        >
+                          {stMeta.label}
+                        </span>
+                        <span className="font-bold text-amber-700">
+                          {formatMaterialPriceVnd(order.amountVnd)}
+                        </span>
+                        {order.paymentConfirmed && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                            <CheckCircle2 className="h-3 w-3" />
+                            Đã báo chuyển khoản
+                          </span>
+                        )}
+                        {order.enrolledAt && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                            <UserCheck className="h-3 w-3" />
+                            Đã duyệt vào lớp
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="text-sm text-slate-900">
+                        <strong>{order.buyerName}</strong>
+                        {order.studentCode && (
+                          <span className="ml-1.5 font-mono text-xs text-slate-600">
+                            (MSSV: {order.studentCode})
+                          </span>
+                        )}
+                        <span className="mx-1.5 text-slate-400">·</span>
+                        <span className="text-xs text-slate-700">
+                          Liên hệ: <strong>{order.buyerContact}</strong>
+                        </span>
+                        {buyerZaloHref && (
+                          <a
+                            href={buyerZaloHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="ml-2 font-bold text-sky-700 hover:underline text-[11px]"
+                          >
+                            Mở Zalo khách →
+                          </a>
+                        )}
+                      </div>
+
+                      {order.matchedStudent ? (
+                        <div className="text-[11px] text-slate-600">
+                          Tài khoản khớp MSSV:{" "}
+                          <strong className="text-slate-900">
+                            {order.matchedStudent.fullName} (
+                            {order.matchedStudent.username})
+                          </strong>{" "}
+                          · Trạng thái TK:{" "}
+                          <strong>{order.matchedStudent.status}</strong>{" "}
+                          {order.matchedStudent.alreadyInClass
+                            ? "· Đã ở trong lớp"
+                            : "· Chưa vào lớp này"}
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-amber-700">
+                          {order.studentCode
+                            ? `Chưa tìm thấy tài khoản sinh viên có MSSV ${order.studentCode} trên web.`
+                            : "Người mua chưa nhập MSSV (khi bấm duyệt sẽ chỉ xác nhận đơn)."}
+                        </div>
+                      )}
+
+                      {order.note && (
+                        <div className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-700 border border-slate-100">
+                          Ghi chú: {order.note}
+                        </div>
+                      )}
+
+                      <div className="text-[11px] text-slate-400">
+                        Lớp: {order.className} ·{" "}
+                        {new Date(order.createdAt).toLocaleString("vi-VN")}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      {(order.status !== "CONFIRMED" || !order.enrolledAt) && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void handleOrderAction(order, "approve_and_enroll")
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          {busy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <UserCheck className="h-3.5 w-3.5" />
+                          )}
+                          <span>Xác nhận CK &amp; Duyệt vào lớp</span>
+                        </button>
+                      )}
+                      {order.status !== "CONFIRMED" && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void handleOrderAction(order, "confirm")
+                          }
+                          className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          <span>Chỉ xác nhận</span>
+                        </button>
+                      )}
+                      {order.status !== "CANCELLED" && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void handleOrderAction(order, "cancel")
+                          }
+                          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                        >
+                          <XCircle className="h-3.5 w-3.5" />
+                          <span>Hủy</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* TAB 2: TIN NHẮN CSKH */}
+      {activeTab === "tickets" && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <select
+              value={ticketStatusFilter}
+              onChange={(e) => setTicketStatusFilter(e.target.value)}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold outline-none"
+            >
+              <option value="">Tất cả trạng thái</option>
+              <option value="NEW">Mới</option>
+              <option value="REPLIED">Đã phản hồi</option>
+              <option value="RESOLVED">Đã xử lý xong</option>
+            </select>
+            <span className="text-xs text-slate-500">
+              Hiển thị <strong>{filteredTickets.length}</strong> tin nhắn CSKH
+            </span>
+          </div>
+
+          {filteredTickets.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+              Chưa có tin nhắn CSKH nào được gửi từ hộp thoại CSKH.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredTickets.map((t) => {
+                const topicMeta = TOPIC_META[t.topic];
+                const stMeta = SUPPORT_STATUS_META[t.status];
+                const busy = busyTicketId === t.id;
+                const draftReply = replyDrafts[t.id] ?? t.adminReply ?? "";
+
+                return (
+                  <div
+                    key={t.id}
+                    className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-extrabold text-blue-700">
+                          {t.ticketCode}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 font-bold ${topicMeta.cls}`}
+                        >
+                          {topicMeta.label}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 font-bold ${stMeta.cls}`}
+                        >
+                          {stMeta.label}
+                        </span>
+                        {t.classInfo && (
+                          <span className="rounded-md bg-blue-50 px-2 py-0.5 font-mono font-bold text-blue-800 border border-blue-200">
+                            {t.classInfo.code}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-slate-400">
+                        {new Date(t.createdAt).toLocaleString("vi-VN")}
+                      </span>
+                    </div>
+
+                    <div className="text-xs text-slate-700">
+                      Người gửi: <strong className="text-slate-900">{t.senderName}</strong>
+                      {t.studentCode && (
+                        <span className="ml-1 font-mono text-slate-600">
+                          ({t.studentCode})
+                        </span>
+                      )}{" "}
+                      · Liên hệ:{" "}
+                      <strong className="text-slate-900">{t.senderContact}</strong>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-800 whitespace-pre-line">
+                      {t.message}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={draftReply}
+                        onChange={(e) =>
+                          setReplyDrafts((prev) => ({
+                            ...prev,
+                            [t.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="Ghi chú xử lý / nội dung đã phản hồi cho khách..."
+                        className="min-w-[220px] flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                      />
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleUpdateTicket(t, "REPLIED")}
+                        className="inline-flex items-center gap-1 rounded-xl bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        <span>Đã phản hồi</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleUpdateTicket(t, "RESOLVED")}
+                        className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Xử lý xong</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* TAB 3: GÓP Ý & BÁO LỖI CÂU HỎI HIỆN CÓ */}
+      {activeTab === "feedback" && (
+        <FeedbackManageClient
+          initialReports={initialReports}
+          canModerate={true}
+        />
+      )}
+    </div>
+  );
+}

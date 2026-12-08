@@ -23,6 +23,8 @@ export default async function AdminDashboardPage() {
 
   const [
     pendingCount,
+    pendingOrderCount,
+    newSupportCount,
     studentCount,
     teacherCount,
     classCount,
@@ -33,6 +35,12 @@ export default async function AdminDashboardPage() {
     latestExams,
   ] = await Promise.all([
     prisma.user.count({ where: { status: "PENDING" } }),
+    prisma.classMaterialOrder
+      .count({ where: { status: "PENDING" } })
+      .catch(() => 0),
+    prisma.supportMessage
+      .count({ where: { status: "NEW" } })
+      .catch(() => 0),
     prisma.user.count({
       where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
     }),
@@ -119,6 +127,28 @@ export default async function AdminDashboardPage() {
                 className="rounded-xl bg-amber-700 px-4 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-amber-800 active:scale-[0.97]"
               >
                 Xem & Duyệt ngay →
+              </Link>
+            </div>
+          )}
+
+          {(pendingOrderCount > 0 || newSupportCount > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-300 bg-blue-50 p-4 text-sm text-blue-950">
+              <div>
+                Hộp thư CSKH đang có{" "}
+                {pendingOrderCount > 0 && (
+                  <strong>{pendingOrderCount} đơn mua lớp chờ duyệt</strong>
+                )}
+                {pendingOrderCount > 0 && newSupportCount > 0 && " · "}
+                {newSupportCount > 0 && (
+                  <strong>{newSupportCount} tin nhắn CSKH mới</strong>
+                )}
+                .
+              </div>
+              <Link
+                href="/admin/feedback"
+                className="rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
+              >
+                Mở Đơn mua lớp &amp; CSKH →
               </Link>
             </div>
           )}

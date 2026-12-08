@@ -142,9 +142,13 @@ function resolveActiveNavHref(
 export function NavbarClient({
   user,
   dueReviewCount = 0,
+  adminInboxCount = 0,
+  teacherOrderCount = 0,
 }: {
   user: NavbarUser | null;
   dueReviewCount?: number;
+  adminInboxCount?: number;
+  teacherOrderCount?: number;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -207,14 +211,24 @@ export function NavbarClient({
               { href: "/admin/users", label: "Tài khoản", icon: "users" },
               { href: "/admin/classes", label: "Lớp học", icon: "classes" },
               { href: "/admin/exams", label: "Bài kiểm tra", icon: "exams" },
-              { href: "/admin/feedback", label: "Góp ý", icon: "feedback" },
+              {
+                href: "/admin/feedback",
+                label: "Góp ý & CSKH",
+                icon: "feedback",
+                badge: adminInboxCount > 0 ? adminInboxCount : undefined,
+              },
               { href: "/admin/settings", label: "Cài đặt", icon: "settings" },
               { href: "/admin/logs", label: "Nhật ký", icon: "logs" },
             ]
           : user.role === "TEACHER"
           ? [
               { href: "/teacher", label: "Tổng quan", icon: "dashboard" },
-              { href: "/teacher/classes", label: "Lớp học", icon: "classes" },
+              {
+                href: "/teacher/classes",
+                label: "Lớp học",
+                icon: "classes",
+                badge: teacherOrderCount > 0 ? teacherOrderCount : undefined,
+              },
               {
                 href: "/teacher/classes/summary",
                 label: "Tổng hợp lớp",
@@ -239,7 +253,7 @@ export function NavbarClient({
               { href: "/leaderboard", label: "Phong Thần", icon: "leaderboard" },
             ]
         : [{ href: "/study-method", label: "Cách học tiếng Anh", icon: "study" }],
-    [user, dueReviewCount]
+    [user, dueReviewCount, adminInboxCount, teacherOrderCount]
   );
 
   const activeHref = useMemo(

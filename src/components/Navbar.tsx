@@ -18,6 +18,8 @@ export interface NavbarUser {
 
 export async function Navbar({ user }: { user: NavbarUser | null }) {
   let dueReviewCount = 0;
+  let adminInboxCount = 0;
+  let teacherOrderCount = 0;
   let effectiveUser = user;
   if (user?.role === "STUDENT" && user.id) {
     const [count, streakRow] = await Promise.all([
@@ -46,7 +48,36 @@ export async function Navbar({ user }: { user: NavbarUser | null }) {
         ),
       };
     }
+  } else if (user?.role === "ADMIN") {
+    const [pendingOrders, newSupport, newFeedback] = await Promise.all([
+      prisma.classMaterialOrder
+        .count({ where: { status: "PENDING" } })
+        .catch(() => 0),
+      prisma.supportMessage
+        .count({ where: { status: "NEW" } })
+        .catch(() => 0),
+      prisma.feedbackReport
+        .count({ where: { status: "NEW" } })
+        .catch(() => 0),
+    ]);
+    adminInboxCount = pendingOrders + newSupport + newFeedback;
+  } else if (user?.role === "TEACHER" && user.id) {
+    teacherOrderCount = await prisma.classMaterialOrder
+      .count({
+        where: {
+          status: "PENDING",
+          class: { OR: [{ teacherId: user.id }, { teacherId: null }] },
+        },
+      })
+      .catch(() => 0);
   }
 
-  return <NavbarClient user={effectiveUser} dueReviewCount={dueReviewCount} />;
+  return (
+    <NavbarClient
+      user={effectiveUser}
+      dueReviewCount={dueReviewCount}
+      adminInboxCount={adminInboxCount}
+      teacherOrderCount={teacherOrderCount}
+    />
+  );
 }

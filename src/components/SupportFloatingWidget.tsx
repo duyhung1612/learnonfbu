@@ -1,0 +1,826 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { usePathname } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Copy,
+  Headset,
+  Loader2,
+  MessageSquareText,
+  Send,
+  ShoppingBag,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { formatMaterialPriceVnd } from "@/lib/class-materials";
+import {
+  buildClassPurchaseChatTemplate,
+  buildTransferMemoSuggestion,
+  isCskhVisibleOnPath,
+  resolveMessengerChatHref,
+  resolveZaloChatHref,
+  type SupportClassOption,
+  type SupportContactConfig,
+} from "@/lib/cskh";
+import { AnimatedModal, UX_EASE, UX_SPRING } from "./MotionPrimitives";
+import { IS_TURNSTILE_CLIENT_ENABLED, TurnstileWidget } from "./TurnstileWidget";
+import { useToast } from "./ToastProvider";
+
+type SupportTopicValue = "CLASS_PURCHASE" | "ACCOUNT_HELP" | "GENERAL";
+
+function MessengerBrandIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M12 2C6.477 2 2 6.145 2 11.243c0 2.912 1.448 5.51 3.713 7.21V22l3.404-1.868c.906.251 1.868.387 2.883.387 5.523 0 10-4.145 10-9.243C22 6.145 17.523 2 12 2zm.993 12.444l-2.548-2.717-4.97 2.717 5.468-5.805 2.611 2.717 4.907-2.717-5.468 5.805z" />
+    </svg>
+  );
+}
+
+function ZaloBrandIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      aria-hidden="true"
+      className={className}
+    >
+      <path
+        fill="currentColor"
+        d="M24 4C12.95 4 4 12.16 4 22.22c0 5.69 2.86 10.77 7.35 14.12l-1.93 6.84a1 1 0 0 0 1.44 1.15l7.57-3.95c1.79.48 3.66.74 5.57.74 11.05 0 20-8.16 20-18.22C44 12.16 35.05 4 24 4z"
+      />
+      <text
+        x="24"
+        y="27"
+        textAnchor="middle"
+        fill="#0068FF"
+        fontSize="13"
+        fontWeight="900"
+        fontFamily="system-ui, -apple-system, sans-serif"
+      >
+        Zalo
+      </text>
+    </svg>
+  );
+}
+
+interface CreatedSupportTicket {
+  ticketCode: string;
+  orderCode: string | null;
+  classCode: string | null;
+  className: string | null;
+  amountVnd: number | null;
+  paymentNote: string | null;
+  senderName: string;
+  senderContact: string;
+  studentCode: string | null;
+  message: string;
+}
+
+export function SupportFloatingWidget({
+  config,
+  classOptions,
+  currentUser,
+}: {
+  config: SupportContactConfig;
+  classOptions: SupportClassOption[];
+  currentUser: {
+    fullName: string;
+    username: string;
+    role: string;
+  } | null;
+}) {
+  const pathname = usePathname() || "";
+  const { showToast } = useToast();
+
+  const [dockOpen, setDockOpen] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  // Form state cho hộp thoại "Nhắn tin" CSKH trên web
+  const [topic, setTopic] = useState<SupportTopicValue>("CLASS_PURCHASE");
+  const purchasableClasses = useMemo(
+    () => classOptions.filter((c) => c.materialPurchaseEnabled),
+    [classOptions]
+  );
+  const [selectedClassId, setSelectedClassId] = useState<string>(
+    () => purchasableClasses[0]?.id ?? classOptions[0]?.id ?? ""
+  );
+  const [senderName, setSenderName] = useState(currentUser?.fullName ?? "");
+  const [senderContact, setSenderContact] = useState("");
+  const [studentCode, setStudentCode] = useState(
+    currentUser?.role === "STUDENT" ? currentUser.username : ""
+  );
+  const [messageText, setMessageText] = useState("");
+  const [paymentConfirmed, setPaymentConfirmed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [createdTicket, setCreatedTicket] =
+    useState<CreatedSupportTicket | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
+
+  useEffect(() => {
+    function handleEsc(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setDockOpen(false);
+      }
+    }
+    window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
+  }, []);
+
+  if (!config.enabled || !isCskhVisibleOnPath(pathname)) {
+    return null;
+  }
+
+  const messenger = resolveMessengerChatHref(config.messengerUrl);
+  const zalo = resolveZaloChatHref(config.zaloPhone);
+  const selectedClass =
+    classOptions.find((c) => c.id === selectedClassId) ?? null;
+  const resolvedBankNote =
+    selectedClass?.materialPaymentNote?.trim() || config.bankInfo?.trim() || "";
+  const isStaffPreview =
+    currentUser?.role === "ADMIN" || currentUser?.role === "TEACHER";
+
+  async function copyText(key: string, text: string, successLabel: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      showToast(successLabel, "ok");
+      setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev));
+      }, 1800);
+    } catch {
+      showToast("Không thể sao chép tự động, bạn hãy bôi đen copy giúp nhé.", "warn");
+    }
+  }
+
+  function openMessageDialog(presetTopic?: SupportTopicValue) {
+    if (presetTopic) setTopic(presetTopic);
+    if (!selectedClassId && (purchasableClasses[0]?.id || classOptions[0]?.id)) {
+      setSelectedClassId(purchasableClasses[0]?.id ?? classOptions[0]?.id ?? "");
+    }
+    setSenderName((prev) => prev || currentUser?.fullName || "");
+    setStudentCode((prev) =>
+      prev || (currentUser?.role === "STUDENT" ? currentUser.username : "")
+    );
+    setFormError("");
+    setCreatedTicket(null);
+    setDockOpen(false);
+    setModalOpen(true);
+  }
+
+  function handleFillTemplate() {
+    if (topic === "CLASS_PURCHASE" && selectedClass) {
+      setMessageText(
+        buildClassPurchaseChatTemplate({
+          classCode: selectedClass.code,
+          className: selectedClass.name,
+          price: selectedClass.materialPrice,
+          buyerName: senderName,
+          studentCode,
+          paymentConfirmed,
+        })
+      );
+      return;
+    }
+    if (topic === "ACCOUNT_HELP") {
+      setMessageText(
+        `Nhờ CSKH hỗ trợ duyệt tài khoản / xếp lớp giúp em.\n- MSSV: ${
+          studentCode || "..."
+        }\n- Lớp mong muốn: ${selectedClass?.code || "..."}`
+      );
+      return;
+    }
+    setMessageText("Chào CSKH Learn on FBU, em cần hỗ trợ vấn đề: ");
+  }
+
+  async function handleSubmitTicket(e: React.FormEvent) {
+    e.preventDefault();
+    if (submitting) return;
+    if (IS_TURNSTILE_CLIENT_ENABLED && !turnstileToken) {
+      setFormError("Vui lòng hoàn tất xác minh bảo mật trước khi gửi.");
+      return;
+    }
+
+    setFormError("");
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/public/support", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          topic,
+          classId:
+            topic === "CLASS_PURCHASE" || selectedClassId
+              ? selectedClassId || null
+              : null,
+          senderName,
+          senderContact,
+          studentCode: studentCode || null,
+          message: messageText,
+          channel: "WEB",
+          paymentConfirmed:
+            topic === "CLASS_PURCHASE" ? paymentConfirmed : false,
+          turnstileToken,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setFormError(
+          data?.error || "Không thể gửi tin nhắn CSKH. Vui lòng thử lại."
+        );
+        setTurnstileReset((k) => k + 1);
+        return;
+      }
+
+      setCreatedTicket({
+        ticketCode: data.ticket.ticketCode,
+        orderCode: data.ticket.orderCode ?? null,
+        classCode: data.ticket.classCode ?? null,
+        className: data.ticket.className ?? null,
+        amountVnd: data.ticket.amountVnd ?? null,
+        paymentNote: data.ticket.paymentNote ?? null,
+        senderName,
+        senderContact,
+        studentCode: studentCode || null,
+        message: messageText,
+      });
+      setMessageText("");
+      setPaymentConfirmed(false);
+      setTurnstileReset((k) => k + 1);
+      showToast(data.message || "Đã gửi tin nhắn CSKH thành công!", "ok");
+    } catch {
+      setFormError("Lỗi kết nối máy chủ. Vui lòng thử lại.");
+      setTurnstileReset((k) => k + 1);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleOpenExternalWithTemplate(kind: "messenger" | "zalo") {
+    const template = createdTicket
+      ? buildClassPurchaseChatTemplate({
+          classCode: createdTicket.classCode || selectedClass?.code || "Learn on FBU",
+          className: createdTicket.className,
+          price: createdTicket.amountVnd,
+          orderCode: createdTicket.orderCode || createdTicket.ticketCode,
+          buyerName: createdTicket.senderName,
+          studentCode: createdTicket.studentCode,
+          paymentConfirmed: true,
+        })
+      : messageText.trim() ||
+        buildClassPurchaseChatTemplate({
+          classCode: selectedClass?.code || "Learn on FBU",
+          className: selectedClass?.name,
+          price: selectedClass?.materialPrice,
+          buyerName: senderName,
+          studentCode,
+          paymentConfirmed,
+        });
+
+    try {
+      await navigator.clipboard.writeText(template);
+      showToast(
+        kind === "messenger"
+          ? "Đã copy sẵn nội dung — hãy dán (Ctrl+V) vào Messenger!"
+          : `Đã copy sẵn nội dung — hãy dán vào Zalo (${zalo.digits})!`,
+        "ok"
+      );
+    } catch {
+      // ignore clipboard restrictions
+    }
+
+    window.open(
+      kind === "messenger" ? messenger.chatHref : zalo.zaloHref,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  }
+
+  const speedDialItems = [
+    {
+      key: "messenger",
+      label: "Messenger",
+      sublabel: "Facebook CSKH",
+      tone: "bg-gradient-to-br from-[#0099FF] via-[#0084FF] to-[#A033FF] text-white shadow-blue-500/30",
+      badgeTone: "border-blue-200 bg-white text-slate-900",
+      href: messenger.chatHref,
+      icon: <MessengerBrandIcon className="h-5 w-5" />,
+    },
+    {
+      key: "zalo",
+      label: "Zalo CSKH",
+      sublabel: zalo.digits,
+      tone: "bg-[#0068FF] text-white shadow-sky-500/30",
+      badgeTone: "border-sky-200 bg-white text-slate-900",
+      href: zalo.zaloHref,
+      icon: <ZaloBrandIcon className="h-6 w-6 text-white" />,
+    },
+    {
+      key: "message",
+      label: "Nhắn tin ngay",
+      sublabel: "Gửi về hệ thống & Mua lớp",
+      tone: "bg-gradient-to-br from-emerald-600 to-teal-600 text-white shadow-emerald-500/30",
+      badgeTone: "border-emerald-200 bg-white text-slate-900",
+      icon: <MessageSquareText className="h-5 w-5" />,
+    },
+  ];
+
+  return (
+    <>
+      <div
+        data-testid="cskh-floating-widget"
+        className="no-print pointer-events-none fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2.5 sm:bottom-5 sm:right-5"
+      >
+        <AnimatePresence>
+          {dockOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: 10, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 10, scale: 0.96 }}
+              transition={{ duration: 0.2, ease: UX_EASE }}
+              className="pointer-events-auto flex flex-col items-end gap-2"
+            >
+              {isStaffPreview && (
+                <div className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[10px] font-bold text-amber-800 shadow-xs">
+                  Xem trước nút CSKH của trang công khai
+                </div>
+              )}
+
+              {speedDialItems.map((item, idx) => (
+                <motion.div
+                  key={item.key}
+                  initial={{ opacity: 0, x: 14, scale: 0.9 }}
+                  animate={{ opacity: 1, x: 0, scale: 1 }}
+                  exit={{ opacity: 0, x: 14, scale: 0.9 }}
+                  transition={{
+                    duration: 0.22,
+                    delay: (speedDialItems.length - 1 - idx) * 0.045,
+                    ease: UX_SPRING,
+                  }}
+                  className="flex items-center gap-2.5"
+                >
+                  <div
+                    className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-right shadow-md ${item.badgeTone}`}
+                  >
+                    <div>
+                      <div className="text-xs font-extrabold leading-tight">
+                        {item.label}
+                      </div>
+                      <div className="text-[10px] font-medium text-slate-500">
+                        {item.sublabel}
+                      </div>
+                    </div>
+
+                    {item.key === "zalo" && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void copyText(
+                            "zalo-phone",
+                            zalo.digits,
+                            `Đã sao chép số Zalo ${zalo.digits}`
+                          )
+                        }
+                        title="Sao chép số Zalo"
+                        aria-label="Sao chép số Zalo"
+                        className="rounded-lg border border-slate-200 bg-slate-50 p-1 text-slate-600 transition hover:bg-blue-50 hover:text-blue-700"
+                      >
+                        {copiedKey === "zalo-phone" ? (
+                          <Check className="h-3 w-3 text-emerald-600" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                      </button>
+                    )}
+                  </div>
+
+                  {item.href ? (
+                    <a
+                      href={item.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid={`cskh-btn-${item.key}`}
+                      aria-label={`${item.label} (${item.sublabel})`}
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-lg transition-transform duration-150 hover:scale-108 active:scale-95 ${item.tone}`}
+                    >
+                      {item.icon}
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="cskh-btn-message"
+                      onClick={() => openMessageDialog("CLASS_PURCHASE")}
+                      aria-label="Mở hộp thoại nhắn tin CSKH"
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-lg transition-transform duration-150 hover:scale-108 active:scale-95 ${item.tone}`}
+                    >
+                      {item.icon}
+                    </button>
+                  )}
+                </motion.div>
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Nút chính CSKH với hiệu ứng nổi & pulse tinh tế */}
+        <div className="pointer-events-auto relative flex items-center gap-2">
+          {!dockOpen && (
+            <span
+              aria-hidden="true"
+              className="fbu-cskh-pulse pointer-events-none absolute inset-0 rounded-full bg-blue-500/35"
+            />
+          )}
+
+          <button
+            type="button"
+            data-testid="cskh-toggle-btn"
+            onClick={() => setDockOpen((prev) => !prev)}
+            aria-expanded={dockOpen}
+            aria-label={dockOpen ? "Đóng menu CSKH" : "Mở hỗ trợ CSKH: Messenger, Zalo, Nhắn tin"}
+            title="Hỗ trợ CSKH · Mua lớp · Messenger & Zalo"
+            className={`relative inline-flex items-center gap-2 rounded-full px-3.5 py-2.5 text-xs font-extrabold text-white shadow-xl transition-all duration-200 hover:scale-105 active:scale-95 ${
+              dockOpen
+                ? "bg-slate-800 hover:bg-slate-900"
+                : "fbu-cskh-float bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-600 hover:from-blue-800 hover:to-indigo-700"
+            }`}
+          >
+            {dockOpen ? (
+              <X className="h-5 w-5 shrink-0" />
+            ) : (
+              <Headset className="h-5 w-5 shrink-0" />
+            )}
+            <span className="hidden sm:inline">
+              {dockOpen ? "Thu gọn" : "CSKH"}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* Modal Nhắn tin CSKH & Mua lớp trực tiếp trên web */}
+      <AnimatedModal
+        open={modalOpen}
+        onClose={() => !submitting && setModalOpen(false)}
+        maxWidthClass="max-w-xl"
+        panelClassName="p-0 overflow-hidden flex flex-col"
+      >
+        <div className="flex max-h-[88vh] flex-col">
+          <div className="flex items-start justify-between gap-3 border-b border-slate-200 bg-white px-5 py-4">
+            <div>
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-700">
+                <Headset className="h-3.5 w-3.5" />
+                <span>{config.displayName}</span>
+              </div>
+              <h3 className="mt-1.5 text-lg font-extrabold text-slate-900">
+                Nhắn tin CSKH &amp; Đăng ký mua lớp
+              </h3>
+              <p className="text-xs text-slate-600">
+                Tin nhắn gửi về trực tiếp cho quản trị viên. Hoặc chat nhanh qua Messenger / Zalo ({zalo.digits}).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => !submitting && setModalOpen(false)}
+              aria-label="Đóng hộp thoại CSKH"
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 space-y-4 fbu-palette-scroll">
+            {/* Thanh liên kết nhanh Messenger & Zalo ở đầu modal */}
+            <div className="grid gap-2 sm:grid-cols-2">
+              <a
+                href={messenger.chatHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs transition hover:bg-blue-100/70"
+              >
+                <span className="flex items-center gap-2.5">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#0099FF] to-[#A033FF] text-white">
+                    <MessengerBrandIcon className="h-4 w-4" />
+                  </span>
+                  <span>
+                    <strong className="block text-slate-900">Chat Messenger</strong>
+                    <span className="text-[11px] text-slate-600">
+                      fb.com/nguyendhung.1612
+                    </span>
+                  </span>
+                </span>
+                <span className="font-bold text-blue-700">Mở →</span>
+              </a>
+
+              <a
+                href={zalo.zaloHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between rounded-xl border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs transition hover:bg-sky-100/70"
+              >
+                <span className="flex items-center gap-2.5">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0068FF] text-white">
+                    <ZaloBrandIcon className="h-5 w-5" />
+                  </span>
+                  <span>
+                    <strong className="block text-slate-900">Chat Zalo</strong>
+                    <span className="font-mono text-[11px] text-slate-600">
+                      {zalo.digits}
+                    </span>
+                  </span>
+                </span>
+                <span className="font-bold text-sky-700">Mở →</span>
+              </a>
+            </div>
+
+            {createdTicket ? (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                  <div>
+                    <h4 className="text-sm font-extrabold text-slate-900">
+                      Đã gửi dữ liệu về hệ thống CSKH thành công!
+                    </h4>
+                    <p className="text-xs text-slate-600">
+                      Mã CSKH:{" "}
+                      <strong className="font-mono text-emerald-800">
+                        {createdTicket.ticketCode}
+                      </strong>
+                      {createdTicket.orderCode && (
+                        <>
+                          {" "}
+                          · Mã đơn lớp:{" "}
+                          <strong className="font-mono text-blue-700">
+                            {createdTicket.orderCode}
+                          </strong>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                {createdTicket.classCode && (
+                  <div className="rounded-xl border border-emerald-200 bg-white p-3 text-xs text-slate-700 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        Lớp đăng ký: <strong>{createdTicket.classCode}</strong>
+                      </span>
+                      <span className="rounded-md bg-amber-100 px-2 py-0.5 font-extrabold text-amber-900">
+                        {formatMaterialPriceVnd(createdTicket.amountVnd)}
+                      </span>
+                    </div>
+                    <div>
+                      Cú pháp chuyển khoản gợi ý:{" "}
+                      <strong className="font-mono text-blue-700">
+                        {buildTransferMemoSuggestion({
+                          orderCode: createdTicket.orderCode || createdTicket.ticketCode,
+                          studentCode: createdTicket.studentCode,
+                          classCode: createdTicket.classCode,
+                        })}
+                      </strong>
+                    </div>
+                    {createdTicket.paymentNote && (
+                      <div className="border-t border-slate-100 pt-1.5 text-[11px] text-slate-600 whitespace-pre-line">
+                        {createdTicket.paymentNote}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenExternalWithTemplate("messenger")}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0084FF] px-3 py-2 text-xs font-bold text-white hover:brightness-110"
+                  >
+                    <MessengerBrandIcon className="h-4 w-4" />
+                    <span>Copy &amp; gửi bill qua Messenger</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenExternalWithTemplate("zalo")}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0068FF] px-3 py-2 text-xs font-bold text-white hover:brightness-110"
+                  >
+                    <ZaloBrandIcon className="h-4 w-4" />
+                    <span>Copy &amp; gửi bill qua Zalo</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form
+                id="cskh-support-form"
+                onSubmit={handleSubmitTicket}
+                className="space-y-3.5"
+              >
+                {/* Chọn loại yêu cầu */}
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { key: "CLASS_PURCHASE", label: "Mua lớp / Tài liệu" },
+                      { key: "ACCOUNT_HELP", label: "Hỗ trợ duyệt TK / Lớp" },
+                      { key: "GENERAL", label: "Nhắn CSKH khác" },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setTopic(tab.key)}
+                      className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                        topic === tab.key
+                          ? "bg-blue-700 text-white shadow-xs"
+                          : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Chọn lớp nếu là mua lớp / hỏi lớp */}
+                {classOptions.length > 0 && topic === "CLASS_PURCHASE" && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 space-y-2">
+                    <label className="block text-xs font-bold text-slate-800">
+                      Chọn lớp muốn mua / đăng ký vào học *
+                    </label>
+                    <select
+                      value={selectedClassId}
+                      onChange={(e) => setSelectedClassId(e.target.value)}
+                      className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 outline-none focus:border-blue-600"
+                    >
+                      {classOptions.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.code} — {c.name} (
+                          {formatMaterialPriceVnd(c.materialPrice)})
+                        </option>
+                      ))}
+                    </select>
+
+                    {selectedClass && (
+                      <div className="rounded-lg border border-amber-200/80 bg-white p-2.5 text-xs space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-700">
+                            Học phí / Giá gói lớp {selectedClass.code}:
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-2 py-0.5 text-xs font-extrabold text-white">
+                            <ShoppingBag className="h-3 w-3" />
+                            {formatMaterialPriceVnd(selectedClass.materialPrice)}
+                          </span>
+                        </div>
+                        {resolvedBankNote ? (
+                          <div className="text-[11px] text-slate-600 whitespace-pre-line border-t border-slate-100 pt-1">
+                            {resolvedBankNote}
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-slate-500">
+                            Chuyển khoản theo hướng dẫn từ CSKH qua Zalo ({zalo.digits}) hoặc Messenger để được duyệt vào lớp ngay.
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {formError && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                    <span>{formError}</span>
+                  </div>
+                )}
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Họ và tên *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={100}
+                      value={senderName}
+                      onChange={(e) => setSenderName(e.target.value)}
+                      placeholder="VD: Nguyễn Văn An"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      SĐT / Zalo / Facebook liên hệ *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={120}
+                      value={senderContact}
+                      onChange={(e) => setSenderContact(e.target.value)}
+                      placeholder="SĐT Zalo hoặc link FB"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Mã sinh viên (MSSV — điền để hệ thống duyệt tự động vào lớp)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={30}
+                    value={studentCode}
+                    onChange={(e) => setStudentCode(e.target.value)}
+                    placeholder="VD: 2354800660"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-slate-700">
+                      Nội dung tin nhắn *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleFillTemplate}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 hover:underline"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      <span>Điền nhanh mẫu tin</span>
+                    </button>
+                  </div>
+                  <textarea
+                    rows={3}
+                    required
+                    minLength={4}
+                    maxLength={1000}
+                    value={messageText}
+                    onChange={(e) => setMessageText(e.target.value)}
+                    placeholder="Nhập nội dung cần mua lớp / nhận tài liệu / hỗ trợ..."
+                    className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm outline-none focus:border-blue-600"
+                  />
+                </div>
+
+                {topic === "CLASS_PURCHASE" && (
+                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs font-semibold text-emerald-900">
+                    <input
+                      type="checkbox"
+                      checked={paymentConfirmed}
+                      onChange={(e) => setPaymentConfirmed(e.target.checked)}
+                      className="h-4 w-4 accent-emerald-600"
+                    />
+                    <span>Em đã chuyển khoản cho gói lớp này (nhờ kiểm tra &amp; duyệt vào lớp)</span>
+                  </label>
+                )}
+
+                <TurnstileWidget
+                  onTokenChange={setTurnstileToken}
+                  resetSignal={turnstileReset}
+                />
+              </form>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
+            <span className="text-[11px] text-slate-500">
+              Dữ liệu gửi về Admin &amp; Giảng viên lớp phụ trách.
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setModalOpen(false)}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                Đóng
+              </button>
+              {!createdTicket && (
+                <button
+                  type="submit"
+                  form="cskh-support-form"
+                  disabled={submitting}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-800 disabled:opacity-60"
+                >
+                  {submitting ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Send className="h-3.5 w-3.5" />
+                  )}
+                  <span>{submitting ? "Đang gửi..." : "Gửi tin về hệ thống"}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </AnimatedModal>
+    </>
+  );
+}

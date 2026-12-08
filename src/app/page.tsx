@@ -1,4 +1,5 @@
 import { getCurrentUser, getHomePathForRole } from "@/lib/auth/session";
+import { getAppSettings } from "@/lib/app-settings";
 import { getCachedHomePublicData } from "@/lib/home-public-data";
 import { Navbar } from "@/components/Navbar";
 import { HomeClient } from "@/components/HomeClient";
@@ -6,9 +7,10 @@ import { HomeClient } from "@/components/HomeClient";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const [user, publicData] = await Promise.all([
+  const [user, publicData, settings] = await Promise.all([
     getCurrentUser(),
     getCachedHomePublicData(),
+    getAppSettings(),
   ]);
   const targetHref = user ? getHomePathForRole(user.role) : null;
 
@@ -29,6 +31,11 @@ export default async function HomePage() {
         liveStats={publicData.liveStats}
         classes={publicData.classes}
         prefillBuyer={prefillBuyer}
+        supportContact={{
+          messengerUrl: settings.supportMessengerUrl,
+          zaloPhone: settings.supportZaloPhone,
+          bankInfo: settings.supportBankInfo,
+        }}
       />
 
       <footer className="mt-auto border-t border-slate-200 bg-white py-3 text-center text-xs text-slate-500">

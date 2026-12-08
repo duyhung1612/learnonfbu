@@ -9,6 +9,23 @@ const patchClassSchema = z.object({
   teacherId: z.string().nullable().optional(),
   maxCapacity: z.coerce.number().int().min(1).max(1000).optional(),
   isOpen: z.boolean().optional(),
+  materialPurchaseEnabled: z.boolean().optional(),
+  materialPrice: z
+    .preprocess(
+      (val) => {
+        if (val === undefined) return undefined;
+        if (val === null || val === "") return null;
+        return Number(val);
+      },
+      z
+        .number({ message: "Giá vào lớp / tài liệu phải là số nguyên không âm" })
+        .int("Giá vào lớp / tài liệu phải là số nguyên VNĐ")
+        .min(0)
+        .max(50_000_000)
+        .nullable()
+    )
+    .optional(),
+  materialPaymentNote: z.string().trim().max(1000).optional().nullable(),
   studentIds: z.array(z.string()).optional(),
 });
 
@@ -105,6 +122,18 @@ export async function PATCH(
         ...(parsed.data.isOpen !== undefined
           ? { isOpen: parsed.data.isOpen }
           : {}),
+        ...(parsed.data.materialPurchaseEnabled !== undefined
+          ? { materialPurchaseEnabled: parsed.data.materialPurchaseEnabled }
+          : {}),
+        ...(parsed.data.materialPrice !== undefined
+          ? { materialPrice: parsed.data.materialPrice }
+          : {}),
+        ...(parsed.data.materialPaymentNote !== undefined
+          ? {
+              materialPaymentNote:
+                parsed.data.materialPaymentNote?.trim() || null,
+            }
+          : {}),
       },
       include: {
         teacher: { select: { id: true, fullName: true, username: true } },
@@ -125,6 +154,7 @@ export async function PATCH(
   });
 
   revalidateTag("classes", { expire: 0 });
+  revalidateTag("home-public", { expire: 0 });
   return NextResponse.json({ class: updated });
 }
 

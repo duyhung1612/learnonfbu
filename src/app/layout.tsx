@@ -7,8 +7,10 @@ import { ToastProvider } from "@/components/ToastProvider";
 import { DevToolsGuard } from "@/components/DevToolsGuard";
 import { ChristmasThemeLayer } from "@/components/ChristmasThemeLayer";
 import { ColorThemeProvider } from "@/components/ColorThemeProvider";
+import { SupportFloatingWidget } from "@/components/SupportFloatingWidget";
 import { getAppSettings } from "@/lib/app-settings";
 import { getCurrentUser } from "@/lib/auth/session";
+import { getCachedSupportClassOptions } from "@/lib/cskh-server";
 import {
   COLOR_THEME_COOKIE,
   ColorThemeMode,
@@ -45,12 +47,18 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [settings, user, cookieStore, headerStore] = await Promise.all([
+  const [settings, user, supportClasses, cookieStore, headerStore] = await Promise.all([
     getAppSettings().catch(() => ({
       colorThemeEnabled: true,
       christmasThemeEnabled: true,
+      supportEnabled: true,
+      supportDisplayName: "CSKH Learn on FBU",
+      supportMessengerUrl: "https://www.facebook.com/nguyendhung.1612",
+      supportZaloPhone: "0356458178",
+      supportBankInfo: "",
     })),
     getCurrentUser().catch(() => null),
+    getCachedSupportClassOptions(),
     cookies().catch(() => null),
     headers().catch(() => null),
   ]);
@@ -87,6 +95,25 @@ export default async function RootLayout({
               <DevToolsGuard />
               <ChristmasThemeLayer />
               {children}
+              <SupportFloatingWidget
+                config={{
+                  enabled: settings.supportEnabled,
+                  displayName: settings.supportDisplayName,
+                  messengerUrl: settings.supportMessengerUrl,
+                  zaloPhone: settings.supportZaloPhone,
+                  bankInfo: settings.supportBankInfo,
+                }}
+                classOptions={supportClasses}
+                currentUser={
+                  user
+                    ? {
+                        fullName: user.fullName,
+                        username: user.username,
+                        role: user.role,
+                      }
+                    : null
+                }
+              />
             </ColorThemeProvider>
           </ToastProvider>
         </MotionProvider>
