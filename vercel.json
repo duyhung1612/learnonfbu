@@ -2,10 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "prisma generate && prisma migrate deploy && next build",
   "regions": ["hnd1"],
-  "crons": [
-    {
+  "schedules": {
+    "expire-attempts": {
+      "schedule": "0 2 * * *",
       "path": "/api/cron/expire-attempts",
-      "schedule": "0 2 * * *"
+      "requestMethod": "POST"
     }
-  ]
+  }
 }
