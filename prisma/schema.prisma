@@ -136,11 +136,6 @@ enum PaymentProvider {
   MOMO
 }
 
-enum AttemptSource {
-  ONLINE
-  PAPER
-}
-
 model SaleBatch {
   id                  String    @id @default(cuid())
   code                String    @unique
@@ -550,9 +545,6 @@ model Attempt {
   correctCount       Int?
   totalQuestions     Int
   status                AttemptStatus       @default(IN_PROGRESS)
-  source                AttemptSource       @default(ONLINE)
-  paperSheetFileName    String?
-  paperAiSummary        Json?
   lowAttemptEmailSentAt DateTime?
   tabSwitchCount        Int                 @default(0)
   tabSwitchLogs      Json?

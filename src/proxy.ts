@@ -42,7 +42,6 @@ const PROTECTED_PAGE_PREFIXES = [
   "/leaderboard",
   "/feedback",
   "/media",
-  "/paper-grade",
 ];
 
 function isPublicApiPath(pathname: string): boolean {
