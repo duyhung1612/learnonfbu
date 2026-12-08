@@ -2,12 +2,25 @@ import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
 import { getLeaderboardData } from "@/lib/gamification";
 import type { PublicClassShowcaseItem } from "@/lib/class-materials";
+import { getActiveSaleBatch, inferModuleTag } from "@/lib/batch-access";
 import type { HeroTopThreeItem, HomeLiveStats } from "@/components/HomeClient";
+
+export interface HomeActiveBatchSummary {
+  id: string;
+  code: string;
+  name: string;
+  endsAt: string;
+  singleModulePrice: number;
+  bundle2ModulesPrice: number;
+  extraAttemptsPrice: number;
+  extraAttemptsCount: number;
+}
 
 export interface CachedHomePublicData {
   liveStats: HomeLiveStats;
   topThreeHero: HeroTopThreeItem[];
   classes: PublicClassShowcaseItem[];
+  activeBatch: HomeActiveBatchSummary;
 }
 
 export const getCachedHomePublicData = unstable_cache(
@@ -19,6 +32,7 @@ export const getCachedHomePublicData = unstable_cache(
       submittedAttemptCount,
       monthBoard,
       classesRaw,
+      activeBatch,
     ] = await Promise.all([
       prisma.user.count({
         where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
@@ -103,6 +117,7 @@ export const getCachedHomePublicData = unstable_cache(
           },
         },
       }),
+      getActiveSaleBatch(),
     ]);
 
     const hasMonthActivity = monthBoard.ranked.some(
@@ -125,6 +140,7 @@ export const getCachedHomePublicData = unstable_cache(
       studentCount,
       teacherCount,
       examCount,
+      moduleCount: classesRaw.length,
       submittedAttemptCount,
     };
 
@@ -136,8 +152,12 @@ export const getCachedHomePublicData = unstable_cache(
       maxCapacity: cls.maxCapacity,
       studentCount: cls._count.enrollments,
       teacherName: cls.teacher?.fullName ?? null,
+      moduleTag: inferModuleTag(cls.code, cls.name),
       materialPurchaseEnabled: cls.materialPurchaseEnabled,
-      materialPrice: cls.materialPrice,
+      materialPrice:
+        typeof cls.materialPrice === "number" && cls.materialPrice > 0
+          ? cls.materialPrice
+          : activeBatch.singleModulePrice,
       materialPaymentNote: cls.materialPaymentNote,
       materials: cls.materials,
       examPreviews: cls.examAssignments
@@ -161,7 +181,21 @@ export const getCachedHomePublicData = unstable_cache(
         })),
     }));
 
-    return { liveStats, topThreeHero, classes };
+    return {
+      liveStats,
+      topThreeHero,
+      classes,
+      activeBatch: {
+        id: activeBatch.id,
+        code: activeBatch.code,
+        name: activeBatch.name,
+        endsAt: activeBatch.endsAt.toISOString(),
+        singleModulePrice: activeBatch.singleModulePrice,
+        bundle2ModulesPrice: activeBatch.bundle2ModulesPrice,
+        extraAttemptsPrice: activeBatch.extraAttemptsPrice,
+        extraAttemptsCount: activeBatch.extraAttemptsCount,
+      },
+    };
   },
   ["home-public-data"],
   { revalidate: 45, tags: ["home-public", "classes"] }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { finalizeAttempt } from "@/lib/attempt-service";
+import { canStudentAccessExam } from "@/lib/exam-access";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import {
   burstRateLimitResponse,
@@ -66,6 +67,22 @@ export async function POST(
   if (attempt.studentId !== guard.user.id) {
     return NextResponse.json(
       { error: "Bạn không có quyền nộp bài của người khác." },
+      { status: 403 }
+    );
+  }
+
+  const accessCheck = await canStudentAccessExam({
+    studentId: guard.user.id,
+    examId: attempt.examId,
+  });
+  if (!accessCheck.allowed && accessCheck.expiredByBatch) {
+    return NextResponse.json(
+      {
+        error:
+          accessCheck.reason ||
+          "Gói học phần đợt này đã hết hạn, không thể nộp lượt mới.",
+        expiredByBatch: true,
+      },
       { status: 403 }
     );
   }

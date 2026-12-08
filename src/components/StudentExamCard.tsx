@@ -31,6 +31,8 @@ export interface StudentExamCardData {
   creatorName: string;
   durationMinutes: number;
   maxAttempts: number;
+  extraAttempts?: number;
+  isBatchExpired?: boolean;
   displayMode: "ALL_IN_ONE" | "ONE_BY_ONE";
   revealMode: "PRACTICE_IMMEDIATE" | "EXAM_AFTER_SUBMIT" | "EXAM_AFTER_CLOSE";
   antiCheatMode: string;
@@ -86,8 +88,11 @@ export function StudentExamCard({ exam }: { exam: StudentExamCardData }) {
     openAt: exam.openAt,
     closeAt: exam.closeAt,
   });
-  const todoBadge = TODO_BADGE_MAP[exam.todoBucket];
+  const todoBadge = exam.isBatchExpired
+    ? { label: "Hết hạn đợt", className: "bg-rose-700 text-white shadow-sm" }
+    : TODO_BADGE_MAP[exam.todoBucket];
   const canAttemptNow =
+    !exam.isBatchExpired &&
     !publishMeta.isUpcoming &&
     !publishMeta.isClosed &&
     (Boolean(exam.activeAttemptId) || exam.submittedCount < exam.maxAttempts);

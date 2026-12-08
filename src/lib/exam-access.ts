@@ -1,5 +1,6 @@
 import { ExamStatus, Role } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import { isEnrollmentExpired } from "@/lib/batch-access";
 
 export async function canTeacherManageExam(params: {
   userId: string;
@@ -37,6 +38,7 @@ export async function canStudentAccessExam(params: {
   examId: string;
 }): Promise<{
   allowed: boolean;
+  expiredByBatch?: boolean;
   reason?: string;
   exam?: {
     id: string;
@@ -111,24 +113,48 @@ export async function canStudentAccessExam(params: {
 
   const enrollments = await prisma.classEnrollment.findMany({
     where: { studentId: params.studentId },
-    select: { classId: true },
+    select: {
+      classId: true,
+      expiresAt: true,
+      batch: { select: { endsAt: true, isActive: true } },
+    },
   });
-  const studentClassIds = new Set(enrollments.map((e) => e.classId));
 
-  const inAllowedClass = exam.allowedClasses.some((ec) =>
-    studentClassIds.has(ec.classId)
+  const allowedClassSet = new Set(
+    exam.allowedClasses.map((ec) => ec.classId)
   );
+  const now = new Date();
+  const matchingEnrollments = enrollments.filter((e) =>
+    allowedClassSet.has(e.classId)
+  );
+  const hasActiveClassAccess = matchingEnrollments.some(
+    (e) => !isEnrollmentExpired(e, now)
+  );
+  const hasExpiredClassOnly =
+    matchingEnrollments.length > 0 && !hasActiveClassAccess;
+
   const inAllowedStudent = exam.allowedStudents.some(
     (es) => es.studentId === params.studentId
   );
 
-  // Nếu chưa cấu hình lớp/học sinh nào thì học sinh KHÔNG tự động được vào
-  if (!inAllowedClass && !inAllowedStudent) {
+  // Nếu chưa mua / chưa được xếp vào lớp học phần nào thì KHÔNG được vào
+  if (!hasActiveClassAccess && !inAllowedStudent) {
+    if (hasExpiredClassOnly) {
+      return {
+        allowed: false,
+        expiredByBatch: true,
+        exam,
+        reason:
+          "Gói học phần đợt này đã hết hạn làm bài. Bạn vẫn có thể xem lại điểm và lịch sử đã làm, hoặc mua gói đợt mới.",
+      };
+    }
     return {
       allowed: false,
-      reason: "Bạn không nằm trong danh sách lớp hoặc học sinh được giao bài này.",
+      expiredByBatch: false,
+      reason:
+        "Bạn chưa mua học phần này hoặc chưa nằm trong danh sách lớp được giao bài.",
     };
   }
 
-  return { allowed: true, exam };
+  return { allowed: true, expiredByBatch: false, exam };
 }

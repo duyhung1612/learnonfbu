@@ -15,6 +15,7 @@ import {
 } from "@/lib/exam-payload";
 import { ChoiceLabel, validateParsedQuestion } from "@/lib/parsers/types";
 import { sanitizeExamCoverInput } from "@/lib/exam-cover";
+import { sendNewExamPublishedEmails } from "@/lib/email";
 
 const updateExamSchema = z.object({
   title: z.string().trim().min(2).optional(),
@@ -529,6 +530,15 @@ export async function PATCH(
   }
 
   revalidateTag("home-public", { expire: 0 });
+  if (existing.status !== "PUBLISHED" && updated.status === "PUBLISHED") {
+    await sendNewExamPublishedEmails({
+      examId: updated.id,
+      examTitle: updated.title,
+      classIds: nextClasses,
+      studentIds: nextStudents,
+      maxAttempts: updated.maxAttempts,
+    }).catch(() => null);
+  }
   return NextResponse.json({ exam: updated });
 }
 

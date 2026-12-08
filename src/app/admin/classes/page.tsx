@@ -1,14 +1,17 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { getActiveSaleBatch } from "@/lib/batch-access";
 import { Navbar } from "@/components/Navbar";
 import { AdminClassesClient } from "@/components/AdminClassesClient";
+import { AdminBatchesPanel } from "@/components/AdminBatchesPanel";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminClassesPage() {
   const user = await requireRole(["ADMIN"]);
+  await getActiveSaleBatch();
 
-  const [classes, teachers, allStudents] = await Promise.all([
+  const [classes, teachers, allStudents, batchesRaw] = await Promise.all([
     prisma.class.findMany({
       orderBy: { code: "asc" },
       include: {
@@ -37,6 +40,21 @@ export default async function AdminClassesPage() {
       orderBy: { username: "asc" },
       select: { id: true, fullName: true, username: true },
     }),
+    prisma.saleBatch.findMany({
+      orderBy: [{ isActive: "desc" }, { endsAt: "desc" }],
+      include: {
+        _count: {
+          select: {
+            enrollments: {
+              where: {
+                student: { role: "STUDENT", isTestAccount: false },
+              },
+            },
+            materialOrders: { where: { status: "CONFIRMED" } },
+          },
+        },
+      },
+    }),
   ]);
 
   const formattedClasses = classes.map((c) => ({
@@ -53,16 +71,36 @@ export default async function AdminClassesPage() {
     _count: c._count,
   }));
 
+  const now = new Date();
+  const formattedBatches = batchesRaw.map((b) => ({
+    id: b.id,
+    code: b.code,
+    name: b.name,
+    startsAt: b.startsAt.toISOString(),
+    endsAt: b.endsAt.toISOString(),
+    singleModulePrice: b.singleModulePrice,
+    bundle2ModulesPrice: b.bundle2ModulesPrice,
+    extraAttemptsPrice: b.extraAttemptsPrice,
+    extraAttemptsCount: b.extraAttemptsCount,
+    isActive: b.isActive,
+    isExpired: b.endsAt <= now,
+    purgedAt: b.purgedAt?.toISOString() ?? null,
+    purgedCount: b.purgedCount,
+    studentEnrollmentsCount: b._count.enrollments,
+    confirmedOrdersCount: b._count.materialOrders,
+  }));
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold text-slate-900">Quản lý lớp học</h1>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 space-y-8">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Quản lý lớp học &amp; Đợt bán</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Tạo lớp, gán giáo viên phụ trách và thêm/bớt học sinh trong từng lớp.
+            Cấu hình đợt ôn thi (20 ngày, bảng giá học phần), xuất Excel &amp; dọn tài khoản sinh viên hết hạn, tạo lớp và xếp học sinh.
           </p>
         </div>
+        <AdminBatchesPanel initialBatches={formattedBatches} />
         <AdminClassesClient
           initialClasses={formattedClasses}
           teachers={teachers}

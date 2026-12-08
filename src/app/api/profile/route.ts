@@ -22,6 +22,7 @@ import {
   consumeDistributedRateLimit,
 } from "@/lib/rate-limit";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
+import { normalizeOptionalEmail } from "@/lib/email";
 
 const SAFE_AVATAR_DATA_URI =
   /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
@@ -40,8 +41,27 @@ function sanitizeAvatarInput(
 }
 
 const updateProfileSchema = z.object({
-  fullName: z.string().trim().min(2, "Họ tên phải có ít nhất 2 ký tự.").max(100),
-  username: z.string().trim().min(2, "Mã tài khoản phải có ít nhất 2 ký tự.").max(50),
+  fullName: z
+    .string()
+    .trim()
+    .min(2, "Họ tên phải có ít nhất 2 ký tự.")
+    .max(100)
+    .optional(),
+  username: z
+    .string()
+    .trim()
+    .min(2, "Mã tài khoản phải có ít nhất 2 ký tự.")
+    .max(50)
+    .optional(),
+  email: z
+    .string()
+    .trim()
+    .email("Địa chỉ email không hợp lệ.")
+    .max(120, "Email tối đa 120 ký tự.")
+    .optional()
+    .or(z.literal(""))
+    .nullable(),
+  reduceMotion: z.boolean().optional(),
   gender: z.nativeEnum(Gender).optional(),
   avatarUrl: z.string().max(450000).nullable().optional(),
   currentPassword: z.string().optional(),
@@ -61,6 +81,8 @@ export async function GET() {
           id: true,
           fullName: true,
           username: true,
+          email: true,
+          reduceMotion: true,
           role: true,
           gender: true,
           avatarUrl: true,
@@ -140,12 +162,25 @@ export async function PATCH(request: Request) {
     );
   }
 
+  const dbUser = await prisma.user.findUnique({
+    where: { id: guard.user.id },
+  });
+  if (!dbUser) {
+    return NextResponse.json(
+      { error: "Không tìm thấy tài khoản." },
+      { status: 404 }
+    );
+  }
+
   const d = parsed.data;
-  const cleanName = normalizeVietnameseFullName(d.fullName);
-  const nextUsername =
-    guard.user.role === "STUDENT"
+  const cleanName = d.fullName
+    ? normalizeVietnameseFullName(d.fullName)
+    : dbUser.fullName;
+  const nextUsername = d.username
+    ? guard.user.role === "STUDENT"
       ? normalizeUsername(d.username)
-      : guard.user.username;
+      : guard.user.username
+    : dbUser.username;
 
   if (nextUsername.length < 2) {
     return NextResponse.json(
@@ -167,15 +202,10 @@ export async function PATCH(request: Request) {
     }
   }
 
-  const dbUser = await prisma.user.findUnique({
-    where: { id: guard.user.id },
-  });
-  if (!dbUser) {
-    return NextResponse.json(
-      { error: "Không tìm thấy tài khoản." },
-      { status: 404 }
-    );
-  }
+  const nextEmail =
+    d.email !== undefined ? normalizeOptionalEmail(d.email) : dbUser.email;
+  const nextReduceMotion =
+    d.reduceMotion !== undefined ? d.reduceMotion : dbUser.reduceMotion;
 
   let nextPasswordHash = dbUser.passwordHash;
   let nextIsDefaultPw = dbUser.isDefaultPassword;
@@ -264,6 +294,8 @@ export async function PATCH(request: Request) {
       data: {
         fullName: cleanName,
         username: nextUsername,
+        email: nextEmail,
+        reduceMotion: nextReduceMotion,
         ...(d.gender ? { gender: d.gender } : {}),
         avatarUrl: safeAvatar,
         passwordHash: nextPasswordHash,
@@ -275,6 +307,8 @@ export async function PATCH(request: Request) {
         id: true,
         fullName: true,
         username: true,
+        email: true,
+        reduceMotion: true,
         role: true,
         gender: true,
         avatarUrl: true,
@@ -292,17 +326,29 @@ export async function PATCH(request: Request) {
       userId: updated.id,
       username: updated.username,
       action: "UPDATE_PROFILE",
-      detail: `Cập nhật hồ sơ cá nhân (${updated.fullName} · ${updated.username})`,
+      detail: `Cập nhật hồ sơ cá nhân (${updated.fullName} · ${updated.username}${
+        d.reduceMotion !== undefined
+          ? ` · Animation=${updated.reduceMotion ? "TẮT" : "BẬT"}`
+          : ""
+      })`,
       ...extractClientIpInfo(request),
     });
 
     const { tokenVersion: _tv, ...safeUpdated } = updated;
     void _tv;
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       user: safeUpdated,
       message: "Đã cập nhật hồ sơ cá nhân thành công!",
     });
+    response.cookies.set("fbu_reduce_motion", updated.reduceMotion ? "1" : "0", {
+      httpOnly: false,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 365,
+    });
+    return response;
   } catch (err) {
     if (
       err instanceof Prisma.PrismaClientKnownRequestError &&

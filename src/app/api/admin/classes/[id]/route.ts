@@ -7,7 +7,7 @@ import { guardApi } from "@/lib/auth/api-guard";
 const patchClassSchema = z.object({
   name: z.string().trim().min(2).optional(),
   teacherId: z.string().nullable().optional(),
-  maxCapacity: z.coerce.number().int().min(1).max(1000).optional(),
+  maxCapacity: z.coerce.number().int().min(1).max(10000).optional(),
   isOpen: z.boolean().optional(),
   materialPurchaseEnabled: z.boolean().optional(),
   materialPrice: z

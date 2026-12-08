@@ -1,15 +1,17 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
-import { MaterialOrderStatus } from "@prisma/client";
+import { MaterialOrderStatus, PaymentProvider } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
-import { normalizeUsername } from "@/lib/auth/password";
 import {
   canUserManageClass,
-  checkClassJoinError,
   getClassWithEnrollmentCount,
 } from "@/lib/class-service";
+import {
+  fulfillOrderTransaction,
+  OrderFulfillmentError,
+} from "@/lib/batch-access";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 
 const patchOrderSchema = z.object({
@@ -60,6 +62,95 @@ export async function PATCH(
   }
 
   try {
+    if (effectiveAction === "approve_and_enroll") {
+      const [cls, existingOrder] = await Promise.all([
+        getClassWithEnrollmentCount(prisma, classId),
+        prisma.classMaterialOrder.findUnique({
+          where: { id: parsed.data.orderId },
+          select: { id: true, classId: true, orderCode: true },
+        }),
+      ]);
+      if (!cls) {
+        return NextResponse.json(
+          { error: "Không tìm thấy lớp học phần." },
+          { status: 404 }
+        );
+      }
+      if (!canUserManageClass(guard.user, cls)) {
+        return NextResponse.json(
+          {
+            error:
+              "Bạn chỉ được xử lý yêu cầu mua tài liệu của lớp mình phụ trách.",
+          },
+          { status: 403 }
+        );
+      }
+      if (!existingOrder || existingOrder.classId !== classId) {
+        return NextResponse.json(
+          { error: "Không tìm thấy yêu cầu mua tài liệu thuộc lớp này." },
+          { status: 404 }
+        );
+      }
+
+      const fulfillRes = await fulfillOrderTransaction({
+        orderId: existingOrder.id,
+        provider: PaymentProvider.MANUAL,
+        reviewerId: guard.user.id,
+      });
+
+      const refreshed = await prisma.classMaterialOrder.findUniqueOrThrow({
+        where: { id: existingOrder.id },
+        select: {
+          id: true,
+          orderCode: true,
+          buyerName: true,
+          buyerContact: true,
+          studentCode: true,
+          note: true,
+          amountVnd: true,
+          paymentConfirmed: true,
+          enrolledAt: true,
+          reviewedAt: true,
+          status: true,
+          createdAt: true,
+        },
+      });
+
+      recordAccessLogAsync({
+        userId: guard.user.id,
+        username: guard.user.username,
+        action: "TEACHER_APPROVE_ORDER_ENROLL",
+        detail: `Duyệt tay 1 chạm đơn ${refreshed.orderCode} (${cls.code}) -> ${
+          fulfillRes.studentUsername || "Khách chưa có TK"
+        }`,
+        ...extractClientIpInfo(request),
+      });
+
+      return NextResponse.json({
+        order: {
+          ...refreshed,
+          createdAt: refreshed.createdAt.toISOString(),
+          enrolledAt: refreshed.enrolledAt?.toISOString() ?? null,
+          reviewedAt: refreshed.reviewedAt?.toISOString() ?? null,
+        },
+        accountActivated: fulfillRes.accountActivated,
+        enrolledClassCodes: fulfillRes.enrolledClassCodes,
+        extraAttemptsGranted: fulfillRes.extraAttemptsGranted,
+        accountMissing: !fulfillRes.studentId,
+        message: fulfillRes.studentId
+          ? `Đã duyệt tay 1 chạm đơn ${refreshed.orderCode}${
+              fulfillRes.accountActivated ? ", kích hoạt tài khoản" : ""
+            } — Mở quyền: ${
+              fulfillRes.enrolledClassCodes.join(", ") || cls.code
+            }${
+              fulfillRes.extraAttemptsGranted > 0
+                ? ` (+${fulfillRes.extraAttemptsGranted} lượt)`
+                : ""
+            }!`
+          : `Đã xác nhận thanh toán đơn ${refreshed.orderCode}. Chưa tìm thấy tài khoản MSSV trên hệ thống để gán tự động.`,
+      });
+    }
+
     const result = await prisma.$transaction(async (tx) => {
       const [cls, existingOrder] = await Promise.all([
         getClassWithEnrollmentCount(tx, classId),
@@ -97,110 +188,13 @@ export async function PATCH(
       }
 
       const now = new Date();
-      let nextStatus: MaterialOrderStatus =
+      const nextStatus: MaterialOrderStatus =
         effectiveAction === "cancel" ? "CANCELLED" : "CONFIRMED";
-      let nextEnrolledAt = existingOrder.enrolledAt;
-      let enrolledStudent: {
-        id: string;
-        username: string;
-        fullName: string;
-        status: string;
-        studentOrder: number | null;
-      } | null = null;
-      let alreadyEnrolled = false;
-      let accountActivated = false;
-      let accountMissing = false;
-
-      if (effectiveAction === "approve_and_enroll") {
-        const normalizedCode = existingOrder.studentCode?.trim()
-          ? normalizeUsername(existingOrder.studentCode)
-          : null;
-
-        const student = existingOrder.userId
-          ? await tx.user.findFirst({
-              where: { id: existingOrder.userId, role: "STUDENT" },
-              select: { id: true, username: true, fullName: true, status: true },
-            })
-          : normalizedCode
-          ? await tx.user.findFirst({
-              where: { username: normalizedCode, role: "STUDENT" },
-              select: { id: true, username: true, fullName: true, status: true },
-            })
-          : null;
-
-        if (!student) {
-          accountMissing = true;
-        } else {
-          if (student.status === "LOCKED") {
-            throw new DomainError(
-              409,
-              `Tài khoản ${student.username} (${student.fullName}) đang bị khóa, không thể duyệt vào lớp.`
-            );
-          }
-          if (student.status === "PENDING") {
-            await tx.user.update({
-              where: { id: student.id },
-              data: { status: "ACTIVE", approvedAt: now },
-            });
-            accountActivated = true;
-          }
-
-          const existingEnrollment = await tx.classEnrollment.findUnique({
-            where: {
-              classId_studentId: { classId, studentId: student.id },
-            },
-            select: { id: true, studentOrder: true },
-          });
-
-          if (existingEnrollment) {
-            alreadyEnrolled = true;
-            nextEnrolledAt = nextEnrolledAt ?? now;
-            enrolledStudent = {
-              id: student.id,
-              username: student.username,
-              fullName: student.fullName,
-              status: "ACTIVE",
-              studentOrder: existingEnrollment.studentOrder,
-            };
-          } else {
-            const joinErr = checkClassJoinError({
-              code: cls.code,
-              isOpen: cls.isOpen,
-              maxCapacity: cls.maxCapacity,
-              currentCount: cls._count.enrollments,
-            });
-            if (joinErr) {
-              throw new DomainError(409, joinErr);
-            }
-
-            const createdEnrollment = await tx.classEnrollment.create({
-              data: {
-                classId,
-                studentId: student.id,
-                studentOrder: null,
-              },
-              select: { studentOrder: true },
-            });
-            nextEnrolledAt = now;
-            enrolledStudent = {
-              id: student.id,
-              username: student.username,
-              fullName: student.fullName,
-              status: "ACTIVE",
-              studentOrder: createdEnrollment.studentOrder,
-            };
-          }
-        }
-        nextStatus = "CONFIRMED";
-      }
 
       const updated = await tx.classMaterialOrder.update({
         where: { id: existingOrder.id },
         data: {
           status: nextStatus,
-          ...(effectiveAction === "approve_and_enroll"
-            ? { paymentConfirmed: true, enrolledAt: nextEnrolledAt }
-            : {}),
           reviewedById: guard.user.id,
           reviewedAt: now,
         },
@@ -220,14 +214,7 @@ export async function PATCH(
         },
       });
 
-      return {
-        cls,
-        updated,
-        enrolledStudent,
-        alreadyEnrolled,
-        accountActivated,
-        accountMissing,
-      };
+      return { cls, updated };
     });
 
     revalidateTag("classes", { expire: 0 });
@@ -236,30 +223,10 @@ export async function PATCH(
     recordAccessLogAsync({
       userId: guard.user.id,
       username: guard.user.username,
-      action:
-        effectiveAction === "approve_and_enroll"
-          ? "TEACHER_APPROVE_ORDER_ENROLL"
-          : "TEACHER_UPDATE_MATERIAL_ORDER",
-      detail: `Đơn ${result.updated.orderCode} (${result.cls.code}) -> ${result.updated.status}${
-        result.enrolledStudent
-          ? ` | Đã duyệt ${result.enrolledStudent.username} vào lớp`
-          : ""
-      }`,
+      action: "TEACHER_UPDATE_MATERIAL_ORDER",
+      detail: `Đơn ${result.updated.orderCode} (${result.cls.code}) -> ${result.updated.status}`,
       ...extractClientIpInfo(request),
     });
-
-    let message = `Đã cập nhật trạng thái đơn ${result.updated.orderCode}.`;
-    if (effectiveAction === "approve_and_enroll") {
-      if (result.enrolledStudent && !result.alreadyEnrolled) {
-        message = `Đã xác nhận thanh toán đơn ${result.updated.orderCode}${
-          result.accountActivated ? ", kích hoạt tài khoản" : ""
-        } và thêm ${result.enrolledStudent.username} vào lớp ${result.cls.code}!`;
-      } else if (result.enrolledStudent && result.alreadyEnrolled) {
-        message = `Đã xác nhận đơn ${result.updated.orderCode} (tài khoản ${result.enrolledStudent.username} đã có trong lớp ${result.cls.code}).`;
-      } else if (result.accountMissing) {
-        message = `Đã xác nhận đơn ${result.updated.orderCode}. Lưu ý: chưa tìm thấy tài khoản MSSV trên hệ thống để xếp lớp tự động — khi sinh viên đăng ký tài khoản hoặc được tạo TK, bạn có thể duyệt/thêm vào lớp.`;
-      }
-    }
 
     return NextResponse.json({
       order: {
@@ -268,13 +235,10 @@ export async function PATCH(
         enrolledAt: result.updated.enrolledAt?.toISOString() ?? null,
         reviewedAt: result.updated.reviewedAt?.toISOString() ?? null,
       },
-      enrolledStudent: result.enrolledStudent,
-      alreadyEnrolled: result.alreadyEnrolled,
-      accountMissing: result.accountMissing,
-      message,
+      message: `Đã cập nhật trạng thái đơn ${result.updated.orderCode}.`,
     });
   } catch (err) {
-    if (err instanceof DomainError) {
+    if (err instanceof DomainError || err instanceof OrderFulfillmentError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     throw err;

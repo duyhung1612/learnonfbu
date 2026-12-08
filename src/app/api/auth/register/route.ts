@@ -38,6 +38,14 @@ const registerSchema = z
         "Mã sinh viên chỉ được chứa chữ cái không dấu, chữ số, dấu gạch ngang (-) hoặc gạch dưới (_)."
       ),
     gender: z.enum(["MALE", "FEMALE"]).optional(),
+    email: z
+      .string()
+      .trim()
+      .email("Địa chỉ email không hợp lệ.")
+      .max(120, "Email tối đa 120 ký tự.")
+      .optional()
+      .or(z.literal(""))
+      .nullable(),
     classId: z.string().optional().nullable(),
     studentOrder: z
       .union([z.coerce.number().int(), z.literal(""), z.null(), z.undefined()])
@@ -235,6 +243,9 @@ export async function POST(request: Request) {
         data: {
           fullName,
           username,
+          email: parsed.data.email?.trim()
+            ? parsed.data.email.trim().toLowerCase()
+            : null,
           passwordHash,
           role: "STUDENT",
           status: "PENDING",

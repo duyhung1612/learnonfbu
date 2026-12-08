@@ -10,6 +10,7 @@ import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 import { buildQuestionCreateData, questionInputSchema, resolveValidatedSections, sectionInputSchema } from "@/lib/exam-payload";
 import { ChoiceLabel, validateParsedQuestion } from "@/lib/parsers/types";
 import { sanitizeExamCoverInput } from "@/lib/exam-cover";
+import { sendNewExamPublishedEmails } from "@/lib/email";
 
 const createExamSchema = z
   .object({
@@ -19,7 +20,7 @@ const createExamSchema = z
     description: z.string().optional().default(""),
     coverImageUrl: z.string().max(600000).nullable().optional(),
     durationMinutes: z.number().int().min(1).max(300).default(30),
-    maxAttempts: z.number().int().min(1).max(50).default(1),
+    maxAttempts: z.number().int().min(1).max(50).default(3),
     displayMode: z.nativeEnum(DisplayMode).default(DisplayMode.ALL_IN_ONE),
     revealMode: z.nativeEnum(RevealMode).default(RevealMode.EXAM_AFTER_SUBMIT),
     shuffleQuestions: z.boolean().default(false),
@@ -343,6 +344,15 @@ export async function POST(request: Request) {
     });
 
     revalidateTag("home-public", { expire: 0 });
+    if (d.status === "PUBLISHED") {
+      await sendNewExamPublishedEmails({
+        examId: exam.id,
+        examTitle: exam.title,
+        classIds: Array.from(new Set(d.allowedClassIds)),
+        studentIds: Array.from(new Set(d.allowedStudentIds)),
+        maxAttempts: d.maxAttempts,
+      }).catch(() => null);
+    }
     await recordAccessLog({
       userId: guard.user.id,
       username: guard.user.username,

@@ -12,6 +12,7 @@ import {
   STRONG_PASSWORD_REGEX,
 } from "@/lib/auth/password";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
+import { sendAccountApprovedEmail } from "@/lib/email";
 
 const patchUserSchema = z.object({
   status: z.nativeEnum(UserStatus).optional(),
@@ -139,6 +140,7 @@ export async function PATCH(
           id: true,
           fullName: true,
           username: true,
+          email: true,
           role: true,
           status: true,
           isDefaultPassword: true,
@@ -246,6 +248,15 @@ export async function PATCH(
       parsed.data.isTestAccount !== undefined
     ) {
       revalidateTag("classes", { expire: 0 });
+    }
+
+    if (target.status === "PENDING" && updated.status === "ACTIVE" && updated.email) {
+      await sendAccountApprovedEmail({
+        userId: updated.id,
+        email: updated.email,
+        fullName: updated.fullName,
+        username: updated.username,
+      }).catch(() => null);
     }
 
     return NextResponse.json({

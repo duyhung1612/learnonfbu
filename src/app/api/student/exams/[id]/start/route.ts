@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canStudentAccessExam } from "@/lib/exam-access";
+import { getStudentExtraAttemptsForExam } from "@/lib/batch-access";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { shuffleArray } from "@/lib/grading";
 import { SECTION_ORDER } from "@/lib/exam-sections";
@@ -80,14 +81,20 @@ export async function POST(
     }
   }
 
-  const refreshedCount = await prisma.attempt.count({
-    where: { studentId: guard.user.id, examId: exam.id },
-  });
+  const [refreshedCount, bonusAttempts] = await Promise.all([
+    prisma.attempt.count({
+      where: { studentId: guard.user.id, examId: exam.id },
+    }),
+    getStudentExtraAttemptsForExam(guard.user.id, exam.id),
+  ]);
+  const effectiveMaxAttempts = exam.maxAttempts + bonusAttempts;
 
-  if (refreshedCount >= exam.maxAttempts) {
+  if (refreshedCount >= effectiveMaxAttempts) {
     return NextResponse.json(
       {
-        error: `Bạn đã hết số lần làm bài cho phép (tối đa ${exam.maxAttempts} lần).`,
+        error: `Bạn đã hết số lần làm bài cho phép (${refreshedCount}/${effectiveMaxAttempts} lượt). Hãy mua thêm 3 lượt để làm tiếp.`,
+        exhausted: true,
+        effectiveMaxAttempts,
       },
       { status: 400 }
     );
@@ -188,11 +195,15 @@ export async function POST(
         return concurrentInProgress;
       }
 
-      const currentCount = await tx.attempt.count({
-        where: { studentId: guard.user.id, examId: exam.id },
-      });
-      if (currentCount >= exam.maxAttempts) {
-        throw new Error("MAX_ATTEMPTS_REACHED");
+      const [currentCount, txBonusAttempts] = await Promise.all([
+        tx.attempt.count({
+          where: { studentId: guard.user.id, examId: exam.id },
+        }),
+        getStudentExtraAttemptsForExam(guard.user.id, exam.id, tx),
+      ]);
+      const txEffectiveMax = exam.maxAttempts + txBonusAttempts;
+      if (currentCount >= txEffectiveMax) {
+        throw new Error(`MAX_ATTEMPTS_REACHED:${txEffectiveMax}`);
       }
 
       return tx.attempt.create({
@@ -211,10 +222,13 @@ export async function POST(
       });
     });
   } catch (err) {
-    if (err instanceof Error && err.message === "MAX_ATTEMPTS_REACHED") {
+    if (err instanceof Error && err.message.startsWith("MAX_ATTEMPTS_REACHED")) {
+      const cap = err.message.split(":")[1] || String(effectiveMaxAttempts);
       return NextResponse.json(
         {
-          error: `Bạn đã hết số lần làm bài cho phép (tối đa ${exam.maxAttempts} lần).`,
+          error: `Bạn đã hết số lần làm bài cho phép (tối đa ${cap} lượt). Hãy mua thêm 3 lượt để làm tiếp.`,
+          exhausted: true,
+          effectiveMaxAttempts: Number(cap),
         },
         { status: 400 }
       );

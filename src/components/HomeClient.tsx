@@ -16,6 +16,7 @@ import {
   UploadCloud,
 } from "lucide-react";
 import type { PublicClassShowcaseItem } from "@/lib/class-materials";
+import type { HomeActiveBatchSummary } from "@/lib/home-public-data";
 import { UX_EASE } from "./MotionPrimitives";
 import { AvatarCharacter } from "./AvatarCharacter";
 import {
@@ -35,6 +36,7 @@ export interface HomeLiveStats {
   studentCount: number;
   teacherCount: number;
   examCount: number;
+  moduleCount?: number;
   submittedAttemptCount: number;
 }
 
@@ -212,6 +214,7 @@ export function HomeClient({
   topThreeHero = [],
   liveStats,
   classes = [],
+  activeBatch,
   prefillBuyer = null,
   supportContact,
 }: {
@@ -219,6 +222,7 @@ export function HomeClient({
   topThreeHero?: HeroTopThreeItem[];
   liveStats?: HomeLiveStats;
   classes?: PublicClassShowcaseItem[];
+  activeBatch?: HomeActiveBatchSummary;
   prefillBuyer?: PrefillBuyerInfo | null;
   supportContact?: HomeClassesSupportContact;
 }) {
@@ -273,7 +277,10 @@ export function HomeClient({
                   {[
                     { label: "Sinh viên", value: liveStats.studentCount },
                     { label: "Giảng viên", value: liveStats.teacherCount },
-                    { label: "Bài kiểm tra", value: liveStats.examCount },
+                    {
+                      label: "Học phần",
+                      value: liveStats.moduleCount ?? liveStats.examCount,
+                    },
                     { label: "Lượt đã nộp", value: liveStats.submittedAttemptCount },
                   ].map((stat) => (
                     <div
@@ -312,9 +319,10 @@ export function HomeClient({
         </div>
       </section>
 
-      {/* 2. DANH SÁCH CÁC LỚP HỌC PHẦN & XEM TRONG LỚP CÓ GÌ (CHỈ XEM / MUA TÀI LIỆU) */}
+      {/* 2. DANH SÁCH HỌC PHẦN ĐANG BÁN & LỚP HỌC PHẦN */}
       <HomeClassesSection
         classes={classes}
+        activeBatch={activeBatch}
         prefillBuyer={prefillBuyer}
         supportContact={supportContact}
       />

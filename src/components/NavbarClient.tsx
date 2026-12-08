@@ -236,6 +236,7 @@ export function NavbarClient({
               },
               { href: "/teacher/upload", label: "Upload đề", icon: "upload" },
               { href: "/teacher/exams", label: "Bài của tôi", icon: "exams" },
+              { href: "/paper-grade", label: "Chấm bài giấy", icon: "guide" },
               { href: "/leaderboard", label: "Phong Thần", icon: "leaderboard" },
             ]
           : [
@@ -247,6 +248,7 @@ export function NavbarClient({
                 icon: "review",
                 badge: dueReviewCount > 0 ? dueReviewCount : undefined,
               },
+              { href: "/paper-grade", label: "Chấm bài giấy", icon: "guide" },
               { href: "/student/progress", label: "Tiến độ", icon: "progress" },
               { href: "/media", label: "Nhạc & Phim", icon: "media" },
               { href: "/study-method", label: "Cách học", icon: "study" },

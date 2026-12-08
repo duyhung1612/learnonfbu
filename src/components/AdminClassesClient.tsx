@@ -39,12 +39,12 @@ export function AdminClassesClient(props: {
   const [classes, setClasses] = useState<ClassItem[]>(props.initialClasses);
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
-  const [maxCapacity, setMaxCapacity] = useState(60);
+  const [maxCapacity, setMaxCapacity] = useState(2000);
   const [teacherId, setTeacherId] = useState(props.teachers[0]?.id || "");
   const [loading, setLoading] = useState(false);
   const [editingClass, setEditingClass] = useState<ClassItem | null>(null);
   const [editName, setEditName] = useState("");
-  const [editMaxCapacity, setEditMaxCapacity] = useState(60);
+  const [editMaxCapacity, setEditMaxCapacity] = useState(2000);
   const [editIsOpen, setEditIsOpen] = useState(true);
   const [editTeacherId, setEditTeacherId] = useState("");
   const [editPurchaseEnabled, setEditPurchaseEnabled] = useState(true);
@@ -78,7 +78,7 @@ export function AdminClassesClient(props: {
       setClasses((prev) => [...prev, { ...data.class, students: [] }]);
       setCode("");
       setName("");
-      setMaxCapacity(60);
+      setMaxCapacity(2000);
       setMsg({ type: "ok", text: `Đã tạo lớp ${data.class.code} thành công!` });
     } catch {
       setMsg({ type: "err", text: "Lỗi kết nối máy chủ." });

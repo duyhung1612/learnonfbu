@@ -23,6 +23,8 @@ import {
   computeAttemptAntiCheatFlags,
   syncAttemptReviewCards,
 } from "@/lib/gamification";
+import { getStudentExtraAttemptsForExam } from "@/lib/batch-access";
+import { sendLowAttemptRemainingEmail } from "@/lib/email";
 import type { RunnerAttemptData, RunnerQuestion } from "@/components/StudentExamRunner";
 
 /**
@@ -306,6 +308,7 @@ export async function finalizeAttempt(
               studentId: attempt.studentId,
               examId: attempt.examId,
               examTitle: attempt.exam.title,
+              baseMaxAttempts: attempt.exam.maxAttempts,
               language:
                 attempt.exam.language || attempt.exam.subject || "Tiếng Anh",
               isPractice: attempt.exam.revealMode === "PRACTICE_IMMEDIATE",
@@ -353,6 +356,25 @@ export async function finalizeAttempt(
         language: pc.language,
         results: pc.reviewItems,
       });
+    }
+
+    // Thông báo qua Gmail nếu học sinh chỉ còn đúng 1 lượt làm bài
+    const [usedAttemptsCount, extraAttempts] = await Promise.all([
+      prisma.attempt.count({
+        where: { studentId: pc.studentId, examId: pc.examId },
+      }),
+      getStudentExtraAttemptsForExam(pc.studentId, pc.examId),
+    ]);
+    const effectiveMax = pc.baseMaxAttempts + extraAttempts;
+    const remaining = effectiveMax - usedAttemptsCount;
+    if (remaining === 1) {
+      await sendLowAttemptRemainingEmail({
+        attemptId: pc.attemptId,
+        studentId: pc.studentId,
+        examId: pc.examId,
+        examTitle: pc.examTitle,
+        remainingAttempts: 1,
+      }).catch(() => null);
     }
   }
 

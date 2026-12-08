@@ -209,8 +209,8 @@ function validateClassFormFields(
     const parsedCap = Number(trimmedCap);
     if (!Number.isInteger(parsedCap) || parsedCap < 1) {
       errors.maxCapacity = "Sĩ số tối đa phải là số nguyên lớn hơn 0";
-    } else if (parsedCap > 1000) {
-      errors.maxCapacity = "Sĩ số tối đa tối đa là 1000";
+      } else if (parsedCap > 10000) {
+      errors.maxCapacity = "Sĩ số tối đa tối đa là 10000";
     } else if (
       options?.minCapacity !== undefined &&
       parsedCap < options.minCapacity
@@ -373,7 +373,7 @@ export function TeacherClassesClient(props: {
   // Form tạo lớp mới
   const [newCode, setNewCode] = useState("");
   const [newName, setNewName] = useState("");
-  const [newMaxCapacity, setNewMaxCapacity] = useState("60");
+  const [newMaxCapacity, setNewMaxCapacity] = useState("2000");
   const [newIsOpen, setNewIsOpen] = useState(true);
   const [creating, setCreating] = useState(false);
   const [createErrors, setCreateErrors] = useState<ClassFormErrors>({});
@@ -386,7 +386,7 @@ export function TeacherClassesClient(props: {
   const [editingClass, setEditingClass] = useState<CourseClassItem | null>(null);
   const [editCode, setEditCode] = useState("");
   const [editName, setEditName] = useState("");
-  const [editMaxCapacity, setEditMaxCapacity] = useState("60");
+  const [editMaxCapacity, setEditMaxCapacity] = useState("2000");
   const [editIsOpen, setEditIsOpen] = useState(true);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editErrors, setEditErrors] = useState<ClassFormErrors>({});
@@ -540,7 +540,7 @@ export function TeacherClassesClient(props: {
 
       setNewCode("");
       setNewName("");
-      setNewMaxCapacity("60");
+      setNewMaxCapacity("2000");
       setNewIsOpen(true);
       setCreateErrors({});
       const okMsg =

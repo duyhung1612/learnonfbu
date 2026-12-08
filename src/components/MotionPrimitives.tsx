@@ -11,12 +11,24 @@ export const UX_STD = [0.22, 1, 0.36, 1] as const;
 export function MotionProvider({
   children,
   nonce,
+  reduceMotion = false,
 }: {
   children: ReactNode;
   nonce?: string;
+  reduceMotion?: boolean;
 }) {
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      if (reduceMotion) {
+        document.documentElement.dataset.reduceMotion = "true";
+      } else {
+        delete document.documentElement.dataset.reduceMotion;
+      }
+    }
+  }, [reduceMotion]);
+
   return (
-    <MotionConfig reducedMotion="never" nonce={nonce}>
+    <MotionConfig reducedMotion={reduceMotion ? "always" : "never"} nonce={nonce}>
       {children}
     </MotionConfig>
   );

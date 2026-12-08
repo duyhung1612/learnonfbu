@@ -74,17 +74,25 @@ export default async function RootLayout({
   const initialTheme: ColorThemeMode = colorThemeEnabled
     ? cookieTheme || userDbTheme || "LIGHT"
     : "LIGHT";
+  const cookieReduceMotion = cookieStore?.get("fbu_reduce_motion")?.value;
+  const reduceMotion =
+    cookieReduceMotion === "1"
+      ? true
+      : cookieReduceMotion === "0"
+      ? false
+      : Boolean(user?.reduceMotion);
 
   return (
     <html
       lang="vi"
       data-color-theme={initialTheme}
+      data-reduce-motion={reduceMotion ? "true" : undefined}
       className={`${beVietnam.variable} ${jetbrainsMono.variable} h-full antialiased${
         initialTheme === "DARK" ? " dark" : ""
       }`}
     >
       <body className="min-h-full flex flex-col bg-[var(--background)] text-[var(--foreground)]">
-        <MotionProvider nonce={nonce}>
+        <MotionProvider nonce={nonce} reduceMotion={reduceMotion}>
           <ToastProvider>
             <ColorThemeProvider
               initialTheme={initialTheme}

@@ -786,3 +786,20 @@ body {
     animation: none !important;
   }
 }
+
+[data-reduce-motion="true"],
+[data-reduce-motion="true"] *,
+[data-reduce-motion="true"] *::before,
+[data-reduce-motion="true"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+[data-reduce-motion="true"] .fbu-cskh-float,
+[data-reduce-motion="true"] .fbu-cskh-pulse,
+[data-reduce-motion="true"] .fbu-char-float,
+[data-reduce-motion="true"] .fbu-pet-bob {
+  animation: none !important;
+}

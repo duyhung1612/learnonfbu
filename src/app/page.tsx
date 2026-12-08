@@ -30,6 +30,7 @@ export default async function HomePage() {
         topThreeHero={publicData.topThreeHero}
         liveStats={publicData.liveStats}
         classes={publicData.classes}
+        activeBatch={publicData.activeBatch}
         prefillBuyer={prefillBuyer}
         supportContact={{
           messengerUrl: settings.supportMessengerUrl,

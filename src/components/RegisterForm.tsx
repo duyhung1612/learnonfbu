@@ -36,6 +36,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
   const { isFlippingOut, exitRotateY, flipNavigate } = useCardFlipNav();
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [gender, setGender] = useState<"MALE" | "FEMALE">("MALE");
   const [classId, setClassId] = useState("");
   const [studentOrder, setStudentOrder] = useState("");
@@ -117,6 +118,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
         body: JSON.stringify({
           fullName,
           username,
+          email: email.trim() || null,
           gender,
           classId: classId || null,
           studentOrder: selectedClass ? parsedOrder : null,
@@ -137,6 +139,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
       setSuccessMessage(data.message);
       setFullName("");
       setUsername("");
+      setEmail("");
       setStudentOrder("");
       setPassword("");
       setConfirmPassword("");
@@ -253,6 +256,23 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="Nhập mã sinh viên (dùng làm tên đăng nhập)"
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="reg-email"
+                  className="block text-sm font-semibold text-slate-800 mb-1.5"
+                >
+                  Email nhận thông báo Gmail (khuyến khích)
+                </label>
+                <input
+                  id="reg-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="sinhvien@gmail.com (nhận báo duyệt TK, bài mới, nhắc hạn)"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
 

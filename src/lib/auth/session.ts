@@ -57,6 +57,8 @@ export const getCurrentUser = cache(async () => {
       id: true,
       fullName: true,
       username: true,
+      email: true,
+      reduceMotion: true,
       role: true,
       status: true,
       gender: true,

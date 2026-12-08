@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { finalizeAttempt } from "@/lib/attempt-service";
+import { canStudentAccessExam } from "@/lib/exam-access";
 import { computeMatchingRatio, isEssayAutoMatch } from "@/lib/grading";
 import { MatchingPairItem } from "@/lib/parsers/types";
 import {
@@ -126,6 +127,22 @@ export async function PATCH(
   if (attempt.exam.deletedAt) {
     return NextResponse.json(
       { error: "Bài kiểm tra này đã được giảng viên chuyển vào thùng rác." },
+      { status: 403 }
+    );
+  }
+
+  const batchAccess = await canStudentAccessExam({
+    studentId: guard.user.id,
+    examId: attempt.examId,
+  });
+  if (!batchAccess.allowed && batchAccess.expiredByBatch) {
+    return NextResponse.json(
+      {
+        error:
+          batchAccess.reason ||
+          "Gói học phần đợt này đã hết hạn làm bài.",
+        expiredByBatch: true,
+      },
       { status: 403 }
     );
   }

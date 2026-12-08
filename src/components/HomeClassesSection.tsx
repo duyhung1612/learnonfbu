@@ -7,11 +7,8 @@ import {
   AlertCircle,
   ArrowLeft,
   BookOpenCheck,
-  Check,
-  CheckCircle2,
   ChevronRight,
   Clock,
-  Copy,
   Eye,
   FileText,
   Film,
@@ -36,12 +33,16 @@ import {
 } from "@/lib/class-materials";
 import {
   buildClassPurchaseChatTemplate,
-  buildTransferMemoSuggestion,
   resolveMessengerChatHref,
   resolveZaloChatHref,
 } from "@/lib/cskh";
 import { getRevealModeMeta } from "@/lib/exam-meta";
+import type { HomeActiveBatchSummary } from "@/lib/home-public-data";
 import { AnimatedModal, UX_EASE } from "./MotionPrimitives";
+import {
+  CheckoutOrderPayload,
+  OrderCheckoutPanel,
+} from "./OrderCheckoutPanel";
 import {
   IS_TURNSTILE_CLIENT_ENABLED,
   TurnstileWidget,
@@ -53,17 +54,7 @@ export interface PrefillBuyerInfo {
   studentCode: string;
 }
 
-interface CreatedOrderInfo {
-  orderCode: string;
-  classCode: string;
-  className: string;
-  buyerName: string;
-  buyerContact: string;
-  studentCode?: string | null;
-  amountVnd: number | null;
-  paymentConfirmed?: boolean;
-  paymentNote: string | null;
-}
+type CreatedOrderInfo = CheckoutOrderPayload;
 
 export interface HomeClassesSupportContact {
   messengerUrl?: string | null;
@@ -91,12 +82,14 @@ function renderMaterialIcon(kind: MaterialKind, className: string) {
 
 export function HomeClassesSection({
   classes,
+  activeBatch,
   prefillBuyer = null,
   supportContact,
   sectionTitle = "Các lớp học & Tài liệu bên trong từng lớp",
-  sectionSubtitle = "Nhấn vào một lớp bất kỳ để xem tài liệu bên trong, mức giá vào lớp và đăng ký chuyển khoản hoặc nhắn CSKH (Messenger · Zalo) để được duyệt.",
+  sectionSubtitle = "Nhấn vào một lớp bất kỳ để xem tài liệu bên trong, mức giá vào lớp và đăng ký chuyển khoản tự động hoặc nhắn CSKH (Messenger · Zalo).",
 }: {
   classes: PublicClassShowcaseItem[];
+  activeBatch?: HomeActiveBatchSummary;
   prefillBuyer?: PrefillBuyerInfo | null;
   supportContact?: HomeClassesSupportContact;
   sectionTitle?: string;
@@ -113,8 +106,11 @@ export function HomeClassesSection({
   const [buyerContact, setBuyerContact] = useState("");
   const [studentCode, setStudentCode] = useState(prefillBuyer?.studentCode ?? "");
   const [note, setNote] = useState("");
+  const [orderType, setOrderType] = useState<"SINGLE_MODULE" | "BUNDLE_2_MODULES">(
+    "SINGLE_MODULE"
+  );
+  const [extraClassId, setExtraClassId] = useState("");
   const [paymentConfirmed, setPaymentConfirmed] = useState(false);
-  const [copiedMemo, setCopiedMemo] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
   const [createdOrder, setCreatedOrder] = useState<CreatedOrderInfo | null>(null);
@@ -130,6 +126,20 @@ export function HomeClassesSection({
     setFormError("");
     setCreatedOrder(null);
     setPaymentConfirmed(false);
+    setOrderType("SINGLE_MODULE");
+    setExtraClassId("");
+  }
+
+  function openDirectBuy(cls: PublicClassShowcaseItem) {
+    setSelectedClass(cls);
+    setFormError("");
+    setCreatedOrder(null);
+    setBuyerName((prev) => prev || prefillBuyer?.fullName || "");
+    setStudentCode((prev) => prev || prefillBuyer?.studentCode || "");
+    setPaymentConfirmed(false);
+    setOrderType("SINGLE_MODULE");
+    setExtraClassId("");
+    setModalView("purchase");
   }
 
   function closeModal() {
@@ -144,6 +154,8 @@ export function HomeClassesSection({
     setBuyerName((prev) => prev || prefillBuyer?.fullName || "");
     setStudentCode((prev) => prev || prefillBuyer?.studentCode || "");
     setPaymentConfirmed(false);
+    setOrderType("SINGLE_MODULE");
+    setExtraClassId("");
     setModalView("purchase");
   }
 
@@ -156,7 +168,7 @@ export function HomeClassesSection({
       orderCode: overrideOrder?.orderCode ?? null,
       buyerName: overrideOrder?.buyerName || buyerName,
       studentCode: overrideOrder?.studentCode || studentCode,
-      paymentConfirmed: overrideOrder?.paymentConfirmed ?? paymentConfirmed,
+      paymentConfirmed: paymentConfirmed,
     });
     try {
       await navigator.clipboard.writeText(text);
@@ -176,20 +188,13 @@ export function HomeClassesSection({
     );
   }
 
-  async function handleCopyTransferMemo(memo: string) {
-    try {
-      await navigator.clipboard.writeText(memo);
-      setCopiedMemo(true);
-      showToast(`Đã sao chép nội dung chuyển khoản: ${memo}`, "ok");
-      setTimeout(() => setCopiedMemo(false), 1800);
-    } catch {
-      showToast("Không thể sao chép tự động.", "warn");
-    }
-  }
-
   async function handleSubmitOrder(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedClass || submitting) return;
+    if (orderType === "BUNDLE_2_MODULES" && !extraClassId) {
+      setFormError("Vui lòng chọn thêm học phần thứ 2 cho gói 2 học phần.");
+      return;
+    }
     if (IS_TURNSTILE_CLIENT_ENABLED && !turnstileToken) {
       setFormError("Vui lòng hoàn tất xác minh bảo mật trước khi gửi yêu cầu.");
       return;
@@ -202,6 +207,9 @@ export function HomeClassesSection({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           classId: selectedClass.id,
+          orderType,
+          extraClassId: orderType === "BUNDLE_2_MODULES" ? extraClassId : null,
+          paymentProvider: "SEPAY_VIETQR",
           buyerName,
           buyerContact,
           studentCode: studentCode || null,
@@ -218,7 +226,13 @@ export function HomeClassesSection({
         setTurnstileReset((k) => k + 1);
         return;
       }
-      setCreatedOrder(data.order);
+      setCreatedOrder({
+        ...data.order,
+        vietQrUrl: data.vietQrUrl,
+        vietQrConfig: data.vietQrConfig,
+        momoAvailable: data.momoAvailable,
+        statusToken: data.statusToken,
+      });
       setNote("");
       setTurnstileReset((k) => k + 1);
       setModalView("success");
@@ -230,13 +244,114 @@ export function HomeClassesSection({
     }
   }
 
+  const saleModules = classes.filter((c) => c.materialPurchaseEnabled);
+  const singleDefaultPrice = activeBatch?.singleModulePrice ?? 20000;
+  const bundleDefaultPrice = activeBatch?.bundle2ModulesPrice ?? 40000;
+  const extraAttemptsPrice = activeBatch?.extraAttemptsPrice ?? 15000;
+
   return (
     <section
       id="classes-showcase"
       data-testid="home-classes-section"
-      className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10"
+      className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10 space-y-8"
     >
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      {/* MỤC HỌC PHẦN ĐANG MỞ BÁN TRỰC TIẾP NGAY DƯỚI TRANG CHỦ */}
+      {saleModules.length > 0 && (
+        <div
+          data-testid="home-modules-catalog"
+          className="rounded-3xl border border-blue-200/80 bg-gradient-to-br from-blue-50/70 via-white to-amber-50/60 p-5 sm:p-6 shadow-xs space-y-4"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-900">
+                <ShoppingBag className="h-3.5 w-3.5 text-amber-700" />
+                {activeBatch ? activeBatch.name : "Gói ôn tập theo đợt"}
+              </span>
+              <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl">
+                Học phần đang mở bán đợt này
+              </h2>
+              <p className="mt-1 text-xs sm:text-sm text-slate-600">
+                Gói 1 học phần:{" "}
+                <strong className="text-blue-700">
+                  {formatMaterialPriceVnd(singleDefaultPrice)}
+                </strong>{" "}
+                (3 lượt/bài) · Combo 2 học phần:{" "}
+                <strong className="text-emerald-700">
+                  35.000đ – {formatMaterialPriceVnd(bundleDefaultPrice)}
+                </strong>{" "}
+                · Mua thêm 3 lượt:{" "}
+                <strong className="text-amber-700">
+                  {formatMaterialPriceVnd(extraAttemptsPrice)}
+                </strong>
+                {activeBatch?.endsAt && (
+                  <span>
+                    {" "}
+                    · Hết hạn đợt:{" "}
+                    <strong>
+                      {new Date(activeBatch.endsAt).toLocaleDateString("vi-VN", {
+                        timeZone: "Asia/Ho_Chi_Minh",
+                      })}
+                    </strong>
+                  </span>
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {saleModules.map((mod) => {
+              const price =
+                typeof mod.materialPrice === "number" && mod.materialPrice > 0
+                  ? mod.materialPrice
+                  : singleDefaultPrice;
+              return (
+                <div
+                  key={`module-card-${mod.id}`}
+                  className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs hover:border-blue-400 transition-colors"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="rounded-md bg-blue-100 px-2 py-0.5 text-[10px] font-extrabold text-blue-800">
+                        {mod.moduleTag || mod.code}
+                      </span>
+                      <span className="text-sm font-black text-amber-700">
+                        {formatMaterialPriceVnd(price)}
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-bold text-slate-900 line-clamp-2">
+                      {mod.name}
+                    </h3>
+                    <div className="text-[11px] text-slate-500">
+                      Mã lớp: <span className="font-mono">{mod.code}</span> ·{" "}
+                      <strong>{mod.examPreviews.length}</strong> bài ôn tập
+                    </div>
+                  </div>
+                  <div className="mt-3 flex items-center gap-2 pt-2 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => openDirectBuy(mod)}
+                      data-testid={`module-buy-btn-${mod.code}`}
+                      className="flex-1 rounded-xl bg-blue-700 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-blue-800"
+                    >
+                      Mua
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openClassInspect(mod)}
+                      className="rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      Xem đề
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div>
+        <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-100 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wide text-blue-800">
             <GraduationCap className="h-3.5 w-3.5" />
@@ -685,12 +800,78 @@ export function HomeClassesSection({
                   <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="text-sm font-extrabold text-slate-900">
-                        Đăng ký vào lớp &amp; Trọn bộ tài liệu {selectedClass.code}
+                        Đăng ký gói học phần {selectedClass.code}
                       </div>
                       <span className="rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-extrabold text-white">
-                        {formatMaterialPriceVnd(selectedClass.materialPrice)}
+                        {orderType === "BUNDLE_2_MODULES"
+                          ? formatMaterialPriceVnd(bundleDefaultPrice)
+                          : formatMaterialPriceVnd(
+                              selectedClass.materialPrice ?? singleDefaultPrice
+                            )}
                       </span>
                     </div>
+
+                    <div className="grid gap-2 sm:grid-cols-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOrderType("SINGLE_MODULE");
+                          setExtraClassId("");
+                        }}
+                        className={`rounded-xl border px-3 py-2 text-left text-xs transition ${
+                          orderType === "SINGLE_MODULE"
+                            ? "border-blue-600 bg-blue-50 text-blue-900 font-bold"
+                            : "border-slate-200 bg-white text-slate-700"
+                        }`}
+                      >
+                        <div>1 học phần ({selectedClass.code})</div>
+                        <div className="text-[11px] font-extrabold text-amber-700">
+                          {formatMaterialPriceVnd(
+                            selectedClass.materialPrice ?? singleDefaultPrice
+                          )}{" "}
+                          · 3 lượt/bài
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setOrderType("BUNDLE_2_MODULES")}
+                        disabled={saleModules.filter((c) => c.id !== selectedClass.id).length === 0}
+                        className={`rounded-xl border px-3 py-2 text-left text-xs transition disabled:opacity-50 ${
+                          orderType === "BUNDLE_2_MODULES"
+                            ? "border-emerald-600 bg-emerald-50 text-emerald-900 font-bold"
+                            : "border-slate-200 bg-white text-slate-700"
+                        }`}
+                      >
+                        <div>Combo 2 học phần</div>
+                        <div className="text-[11px] font-extrabold text-emerald-700">
+                          {formatMaterialPriceVnd(bundleDefaultPrice)} · 3 lượt mỗi học phần
+                        </div>
+                      </button>
+                    </div>
+
+                    {orderType === "BUNDLE_2_MODULES" && (
+                      <div className="pt-1">
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          Chọn học phần thứ 2 trong combo *
+                        </label>
+                        <select
+                          value={extraClassId}
+                          onChange={(e) => setExtraClassId(e.target.value)}
+                          required
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-emerald-600"
+                        >
+                          <option value="">-- Chọn học phần thứ 2 --</option>
+                          {saleModules
+                            .filter((c) => c.id !== selectedClass.id)
+                            .map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.code} — {c.name} ({c.examPreviews.length} bài)
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    )}
                     <p className="text-xs text-slate-700">
                       Bao gồm{" "}
                       <strong>{selectedClass.materials.length} tài liệu học tập</strong>{" "}
@@ -834,99 +1015,12 @@ export function HomeClassesSection({
               )}
 
               {modalView === "success" && createdOrder && (
-                <div
-                  data-testid="material-order-success"
-                  className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 space-y-3"
-                >
-                  <div className="flex items-center gap-2.5 text-emerald-800">
-                    <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-600" />
-                    <div>
-                      <h4 className="text-base font-extrabold text-slate-900">
-                        Đã gửi yêu cầu mua tài liệu thành công!
-                      </h4>
-                      <p className="text-xs text-slate-600">
-                        Mã yêu cầu của bạn:{" "}
-                        <strong className="font-mono text-emerald-800">
-                          {createdOrder.orderCode}
-                        </strong>
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl border border-emerald-200 bg-white p-3.5 text-xs text-slate-700 space-y-1.5">
-                    <div>
-                      Lớp học phần:{" "}
-                      <strong>
-                        {createdOrder.classCode} — {createdOrder.className}
-                      </strong>
-                    </div>
-                    <div>
-                      Người đăng ký: <strong>{createdOrder.buyerName}</strong> · Liên hệ:{" "}
-                      <strong>{createdOrder.buyerContact}</strong>
-                    </div>
-                    <div>
-                      Mức giá:{" "}
-                      <strong className="text-amber-700">
-                        {formatMaterialPriceVnd(createdOrder.amountVnd)}
-                      </strong>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 border border-slate-200">
-                      <span>
-                        Cú pháp chuyển khoản:{" "}
-                        <strong className="font-mono text-blue-700">
-                          {buildTransferMemoSuggestion({
-                            orderCode: createdOrder.orderCode,
-                            studentCode: createdOrder.studentCode,
-                            classCode: createdOrder.classCode,
-                          })}
-                        </strong>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void handleCopyTransferMemo(
-                            buildTransferMemoSuggestion({
-                              orderCode: createdOrder.orderCode,
-                              studentCode: createdOrder.studentCode,
-                              classCode: createdOrder.classCode,
-                            })
-                          )
-                        }
-                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-blue-50"
-                      >
-                        {copiedMemo ? (
-                          <Check className="h-3 w-3 text-emerald-600" />
-                        ) : (
-                          <Copy className="h-3 w-3" />
-                        )}
-                        <span>Copy</span>
-                      </button>
-                    </div>
-                    {createdOrder.paymentNote && (
-                      <div className="border-t border-slate-100 pt-1.5 text-slate-600 whitespace-pre-line">
-                        {createdOrder.paymentNote}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyAndChat("messenger", createdOrder)}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0084FF] px-3.5 py-2 text-xs font-bold text-white hover:brightness-110"
-                    >
-                      <MessageCircle className="h-3.5 w-3.5" />
-                      <span>Copy &amp; nhắn Messenger ngay</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyAndChat("zalo", createdOrder)}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0068FF] px-3.5 py-2 text-xs font-bold text-white hover:brightness-110"
-                    >
-                      <MessageCircle className="h-3.5 w-3.5" />
-                      <span>Copy &amp; nhắn Zalo ({zalo.digits})</span>
-                    </button>
-                  </div>
+                <div data-testid="material-order-success" className="space-y-4">
+                  <OrderCheckoutPanel
+                    order={createdOrder}
+                    messengerUrl={supportContact?.messengerUrl}
+                    zaloPhone={supportContact?.zaloPhone}
+                  />
                 </div>
               )}
             </div>
@@ -1029,6 +1123,7 @@ export function HomeClassesSection({
           </div>
         )}
       </AnimatedModal>
+      </div>
     </section>
   );
 }

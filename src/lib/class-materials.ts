@@ -35,6 +35,7 @@ export interface PublicClassShowcaseItem {
   maxCapacity: number;
   studentCount: number;
   teacherName: string | null;
+  moduleTag?: string;
   materialPurchaseEnabled: boolean;
   materialPrice: number | null;
   materialPaymentNote: string | null;

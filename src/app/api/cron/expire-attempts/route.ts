@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { purgeExpiredTrashedExams } from "@/lib/exam-trash";
 import { sweepExpiredDraftFiles } from "@/lib/storage/cleanup";
+import { sendBatchExpiringSoonEmails } from "@/lib/email";
 import {
   extractClientIp,
   extractClientIpInfo,
@@ -84,11 +85,12 @@ export async function POST(request: Request) {
 
   const orphanSweep = await sweepExpiredDraftFiles(24 * 60 * 60 * 1000);
   const trashPurge = await purgeExpiredTrashedExams({ now });
+  const expiryReminders = await sendBatchExpiringSoonEmails({ now });
 
   recordAccessLogAsync({
     username: auth.actor,
     action: "CRON_EXPIRE_ATTEMPTS",
-    detail: `Quét lịch nền: ${overdue.length} lượt quá hạn (${finalizedCount} đã chốt), ${orphanSweep.deletedCount} file nháp mồ côi đã dọn, ${trashPurge.purgedCount} bài trong thùng rác quá 30 ngày đã xóa vĩnh viễn.`,
+    detail: `Quét lịch nền: ${overdue.length} lượt quá hạn (${finalizedCount} đã chốt), ${orphanSweep.deletedCount} file nháp mồ côi đã dọn, ${trashPurge.purgedCount} bài trong thùng rác quá 30 ngày đã xóa vĩnh viễn, ${expiryReminders.sent}/${expiryReminders.checked} email nhắc hết hạn trước 3 ngày.`,
     ...extractClientIpInfo(request),
   });
 
@@ -98,5 +100,7 @@ export async function POST(request: Request) {
     finalizedCount,
     cleanedOrphanDrafts: orphanSweep.deletedCount,
     purgedTrashedExams: trashPurge.purgedCount,
+    expiryReminderChecked: expiryReminders.checked,
+    expiryReminderSent: expiryReminders.sent,
   });
 }

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
+import { sendAccountApprovedEmail } from "@/lib/email";
 
 const updateStudentStatusSchema = z.object({
   status: z.enum([UserStatus.ACTIVE, UserStatus.PENDING, UserStatus.LOCKED]),
@@ -40,6 +41,7 @@ export async function PATCH(
       id: true,
       username: true,
       fullName: true,
+      email: true,
       role: true,
       status: true,
       approvedAt: true,
@@ -110,6 +112,15 @@ export async function PATCH(
     revalidateTag("classes", { expire: 0 });
   }
 
+  if (isPendingApprove && target.email) {
+    await sendAccountApprovedEmail({
+      userId: updated.id,
+      email: target.email,
+      fullName: updated.fullName,
+      username: updated.username,
+    }).catch(() => null);
+  }
+
   recordAccessLogAsync({
     userId: guard.user.id,
     username: guard.user.username,
@@ -169,6 +180,7 @@ export async function DELETE(
       id: true,
       username: true,
       fullName: true,
+      email: true,
       role: true,
       status: true,
       approvedAt: true,

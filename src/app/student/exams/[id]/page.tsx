@@ -18,6 +18,11 @@ import {
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { canStudentAccessExam } from "@/lib/exam-access";
+import {
+  getActiveSaleBatch,
+  getStudentExtraAttemptsForExam,
+} from "@/lib/batch-access";
+import { getAppSettings } from "@/lib/app-settings";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { formatDuration } from "@/lib/grading";
 import { resolveExamCoverUrl } from "@/lib/exam-cover";
@@ -53,10 +58,11 @@ export default async function StudentExamDetailPage({
     examId: id,
   });
 
-  if (!access.allowed || !access.exam) {
+  if ((!access.allowed && !access.expiredByBatch) || !access.exam) {
     redirect("/forbidden");
   }
 
+  const expiredByBatch = Boolean(access.expiredByBatch);
   const exam = access.exam;
   const [
     examMeta,
@@ -65,6 +71,9 @@ export default async function StudentExamDetailPage({
     questionTypesRaw,
     rawAttempts,
     myEnrollments,
+    bonusAttempts,
+    activeBatch,
+    appSettings,
   ] = await Promise.all([
     prisma.exam.findUnique({
       where: { id: exam.id },
@@ -133,6 +142,9 @@ export default async function StudentExamDetailPage({
         },
       },
     }),
+    getStudentExtraAttemptsForExam(user.id, exam.id),
+    getActiveSaleBatch(),
+    getAppSettings(),
   ]);
 
   const resolvedSections =
@@ -178,21 +190,31 @@ export default async function StudentExamDetailPage({
     isMiniTest: exam.isMiniTest,
   });
 
+  const effectiveMaxAttempts = exam.maxAttempts + bonusAttempts;
   const isUpcoming = publishMeta.isUpcoming;
   const isClosed = publishMeta.isClosed;
   const exhausted =
-    submittedAttempts.length >= exam.maxAttempts && !activeAttempt;
+    submittedAttempts.length >= effectiveMaxAttempts && !activeAttempt;
 
-  const canStart = !isUpcoming && !isClosed && !exhausted && questionCount > 0;
+  const canStart =
+    !expiredByBatch &&
+    !isUpcoming &&
+    !isClosed &&
+    !exhausted &&
+    questionCount > 0;
   let disabledReason = "";
-  if (isUpcoming && exam.openAt) {
+  if (expiredByBatch) {
+    disabledReason =
+      access.reason ||
+      "Gói học phần đợt này đã hết hạn làm bài. Bạn vẫn có thể xem lại điểm và lịch sử đã làm ở bên dưới.";
+  } else if (isUpcoming && exam.openAt) {
     disabledReason = `Bài kiểm tra sẽ mở vào ${new Date(
       exam.openAt
     ).toLocaleString("vi-VN")}.`;
   } else if (isClosed) {
     disabledReason = "Bài kiểm tra này đã đóng.";
   } else if (exhausted) {
-    disabledReason = `Bạn đã dùng hết ${exam.maxAttempts} lượt làm bài cho phép.`;
+    disabledReason = `Bạn đã dùng hết ${submittedAttempts.length}/${effectiveMaxAttempts} lượt làm bài cho phép.`;
   }
 
   // Xây dựng thống kê các bạn cùng lớp của sinh viên
@@ -653,6 +675,22 @@ export default async function StudentExamDetailPage({
                 hasActiveAttempt={Boolean(activeAttempt)}
                 canStart={canStart}
                 disabledReason={disabledReason}
+                exhausted={exhausted}
+                expiredByBatch={expiredByBatch}
+                primaryClassId={
+                  examMeta?.allowedClasses[0]?.class.id ??
+                  myEnrollments[0]?.classId ??
+                  null
+                }
+                primaryClassCode={
+                  examMeta?.allowedClasses[0]?.class.code ?? null
+                }
+                buyerName={user.fullName}
+                studentCode={user.username}
+                extraAttemptsPrice={activeBatch.extraAttemptsPrice}
+                extraAttemptsCount={activeBatch.extraAttemptsCount}
+                messengerUrl={appSettings.supportMessengerUrl}
+                zaloPhone={appSettings.supportZaloPhone}
               />
             </div>
           </div>

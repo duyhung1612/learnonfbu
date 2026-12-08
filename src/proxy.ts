@@ -15,9 +15,23 @@ const PUBLIC_API_EXACT_PATHS = new Set([
   "/api/auth/register",
   "/api/auth/forgot-password",
   "/api/theme",
+  "/api/payments/momo/create",
 ]);
 
-const PUBLIC_API_PREFIXES = ["/api/public/", "/api/cron/"];
+const PUBLIC_API_PREFIXES = [
+  "/api/public/",
+  "/api/cron/",
+  "/api/payments/webhook/",
+  "/api/payments/momo/ipn",
+];
+
+function isExternalWebhookOrCronPath(pathname: string): boolean {
+  return (
+    pathname.startsWith("/api/payments/webhook/") ||
+    pathname === "/api/payments/momo/ipn" ||
+    pathname.startsWith("/api/cron/")
+  );
+}
 
 const PROTECTED_PAGE_PREFIXES = [
   "/student",
@@ -28,6 +42,7 @@ const PROTECTED_PAGE_PREFIXES = [
   "/leaderboard",
   "/feedback",
   "/media",
+  "/paper-grade",
 ];
 
 function isPublicApiPath(pathname: string): boolean {
@@ -49,7 +64,7 @@ function buildPageCspHeader(nonce: string): string {
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com${isDev ? " 'unsafe-eval'" : ""}`,
     `style-src 'self' 'nonce-${nonce}'`,
-    "img-src 'self' data: blob:",
+    "img-src 'self' data: blob: https://img.vietqr.io https://payment.momo.vn https://test-payment.momo.vn",
     "media-src 'self' blob:",
     "font-src 'self' data:",
     "connect-src 'self' blob: https://challenges.cloudflare.com",
@@ -104,7 +119,11 @@ export async function proxy(request: NextRequest) {
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
 
   if (pathname.startsWith("/api/")) {
-    if (MUTATING_METHODS.has(request.method) && !isSameOriginBrowserRequest(request)) {
+    if (
+      MUTATING_METHODS.has(request.method) &&
+      !isExternalWebhookOrCronPath(pathname) &&
+      !isSameOriginBrowserRequest(request)
+    ) {
       return NextResponse.json(
         { error: "Yêu cầu cross-origin không được phép." },
         { status: 403 }

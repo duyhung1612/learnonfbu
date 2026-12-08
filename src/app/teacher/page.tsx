@@ -43,41 +43,50 @@ export default async function TeacherDashboardPage() {
         ],
       };
 
-  const [exams, submittedAttempts30d, studentCount] = await Promise.all([
-    prisma.exam.findMany({
-      where: examWhere,
-      orderBy: { createdAt: "desc" },
-      include: {
-        _count: {
-          select: {
-            questions: true,
-            attempts: { where: { student: { isTestAccount: false } } },
+  const [exams, submittedAttempts30d, studentCount, pendingOrdersCount] =
+    await Promise.all([
+      prisma.exam.findMany({
+        where: examWhere,
+        orderBy: { createdAt: "desc" },
+        include: {
+          _count: {
+            select: {
+              questions: true,
+              attempts: { where: { student: { isTestAccount: false } } },
+            },
           },
         },
-      },
-    }),
-    prisma.attempt.findMany({
-      where: {
-        status: { not: "IN_PROGRESS" },
-        submittedAt: { gte: thirtyDaysAgo },
-        student: { isTestAccount: false },
-        ...(isAdmin
-          ? {}
-          : {
-              exam: {
-                OR: [
-                  { creatorId: user.id },
-                  { collaborators: { some: { teacherId: user.id } } },
-                ],
-              },
-            }),
-      },
-      select: { submittedAt: true },
-    }),
-    prisma.user.count({
-      where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
-    }),
-  ]);
+      }),
+      prisma.attempt.findMany({
+        where: {
+          status: { not: "IN_PROGRESS" },
+          submittedAt: { gte: thirtyDaysAgo },
+          student: { isTestAccount: false },
+          ...(isAdmin
+            ? {}
+            : {
+                exam: {
+                  OR: [
+                    { creatorId: user.id },
+                    { collaborators: { some: { teacherId: user.id } } },
+                  ],
+                },
+              }),
+        },
+        select: { submittedAt: true },
+      }),
+      prisma.user.count({
+        where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
+      }),
+      prisma.classMaterialOrder
+        .count({
+          where: {
+            status: "PENDING",
+            ...(isAdmin ? {} : { class: { teacherId: user.id } }),
+          },
+        })
+        .catch(() => 0),
+    ]);
 
   const now = new Date();
   const closingSoon = exams.filter(
@@ -118,6 +127,22 @@ export default async function TeacherDashboardPage() {
               <span>Upload tài liệu tạo bài mới</span>
             </Link>
           </div>
+
+          {pendingOrdersCount > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+              <div>
+                Có{" "}
+                <strong>{pendingOrdersCount} đơn đăng ký mua học phần mới</strong>{" "}
+                đang chờ bạn kiểm tra / duyệt tay 1 chạm.
+              </div>
+              <Link
+                href="/teacher/classes"
+                className="rounded-xl bg-amber-700 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-800"
+              >
+                Mở Lớp học &amp; Duyệt đơn →
+              </Link>
+            </div>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <DashboardStatCard

@@ -250,7 +250,7 @@ export function TeacherUploadWizard({
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [durationMinutes, setDurationMinutes] = useState(30);
-  const [maxAttempts, setMaxAttempts] = useState(1);
+  const [maxAttempts, setMaxAttempts] = useState(3);
   const [isMiniTest, setIsMiniTest] = useState(false);
   const [displayMode, setDisplayMode] = useState<"ALL_IN_ONE" | "ONE_BY_ONE">(
     "ALL_IN_ONE"
@@ -1956,14 +1956,14 @@ export function TeacherUploadWizard({
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Số lần làm tối đa
+                  Số lần làm tối đa (Mặc định 3 lượt — có thể chỉnh tay)
                 </label>
                 <input
                   type="number"
                   min={1}
                   max={50}
                   value={maxAttempts}
-                  onChange={(e) => setMaxAttempts(Number(e.target.value) || 1)}
+                  onChange={(e) => setMaxAttempts(Number(e.target.value) || 3)}
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
                 />
               </div>

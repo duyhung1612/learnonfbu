@@ -1,10 +1,19 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import { MaterialOrderType, PaymentProvider } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getAppSettings } from "@/lib/app-settings";
 import { normalizeUsername } from "@/lib/auth/password";
+import { getActiveSaleBatch } from "@/lib/batch-access";
+import {
+  buildVietQrImageUrl,
+  createOrderStatusToken,
+  getVietQrConfig,
+} from "@/lib/payments/vietqr-sepay";
+import { getMomoConfig } from "@/lib/payments/momo";
+import { extractEmailFromContact } from "@/lib/email";
 import { extractClientIp, extractXffChain, recordAccessLogAsync } from "@/lib/access-log";
 import {
   burstRateLimitResponse,
@@ -14,6 +23,16 @@ import { verifyTurnstileToken } from "@/lib/turnstile";
 
 const createMaterialOrderSchema = z.object({
   classId: z.string().trim().min(1, "Thiếu thông tin lớp học phần."),
+  extraClassId: z.string().trim().optional().nullable(),
+  targetExamId: z.string().trim().optional().nullable(),
+  orderType: z
+    .enum(["SINGLE_MODULE", "BUNDLE_2_MODULES", "EXTRA_ATTEMPTS"])
+    .optional()
+    .default("SINGLE_MODULE"),
+  paymentProvider: z
+    .enum(["MANUAL", "SEPAY_VIETQR", "MOMO"])
+    .optional()
+    .default("SEPAY_VIETQR"),
   buyerName: z
     .string()
     .trim()
@@ -45,7 +64,7 @@ export async function POST(request: Request) {
   const xffChain = extractXffChain(request);
   const burst = await consumeDistributedRateLimit({
     key: `public_material_order:${clientIp}`,
-    maxRequests: 10,
+    maxRequests: 15,
     windowMs: 60_000,
   });
   if (!burst.allowed) {
@@ -61,7 +80,7 @@ export async function POST(request: Request) {
     const issue = parsed.error.issues[0];
     return NextResponse.json(
       {
-        error: issue?.message || "Thông tin đăng ký mua tài liệu không hợp lệ.",
+        error: issue?.message || "Thông tin đăng ký mua học phần không hợp lệ.",
         field: issue?.path?.[0] ? String(issue.path[0]) : undefined,
       },
       { status: 400 }
@@ -79,7 +98,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const [cls, currentUser, settings] = await Promise.all([
+  const [cls, extraCls, currentUser, settings, activeBatch] = await Promise.all([
     prisma.class.findUnique({
       where: { id: parsed.data.classId },
       select: {
@@ -91,41 +110,133 @@ export async function POST(request: Request) {
         materialPaymentNote: true,
       },
     }),
+    parsed.data.extraClassId &&
+    parsed.data.extraClassId !== parsed.data.classId
+      ? prisma.class.findUnique({
+          where: { id: parsed.data.extraClassId },
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            materialPurchaseEnabled: true,
+          },
+        })
+      : Promise.resolve(null),
     getCurrentUser().catch(() => null),
     getAppSettings(),
+    getActiveSaleBatch(),
   ]);
 
   if (!cls) {
     return NextResponse.json(
-      { error: "Không tìm thấy lớp học phần đã chọn." },
+      { error: "Không tìm thấy học phần / lớp học đã chọn." },
       { status: 404 }
     );
   }
 
   if (!cls.materialPurchaseEnabled) {
     return NextResponse.json(
-      { error: `Lớp ${cls.code} hiện chưa mở đăng ký mua tài liệu.` },
+      { error: `Lớp ${cls.code} hiện chưa mở đăng ký mua gói học phần.` },
       { status: 400 }
     );
   }
 
-  const safeClassPrefix = cls.code.replace(/[^A-Za-z0-9]/g, "").slice(0, 6) || "FBU";
+  const orderType = parsed.data.orderType as MaterialOrderType;
+
+  if (orderType === "BUNDLE_2_MODULES") {
+    if (!extraCls || !extraCls.materialPurchaseEnabled) {
+      return NextResponse.json(
+        {
+          error:
+            "Vui lòng chọn học phần thứ 2 hợp lệ để áp dụng gói 2 học phần.",
+        },
+        { status: 400 }
+      );
+    }
+  }
+
+  let validatedExamId: string | null = null;
+  if (orderType === "EXTRA_ATTEMPTS") {
+    if (!currentUser || currentUser.role !== "STUDENT") {
+      return NextResponse.json(
+        { error: "Vui lòng đăng nhập tài khoản sinh viên trước khi mua thêm lượt." },
+        { status: 401 }
+      );
+    }
+    if (!parsed.data.targetExamId) {
+      return NextResponse.json(
+        { error: "Thiếu thông tin bài kiểm tra cần mua thêm lượt." },
+        { status: 400 }
+      );
+    }
+    const targetExam = await prisma.exam.findUnique({
+      where: { id: parsed.data.targetExamId, deletedAt: null },
+      select: { id: true, title: true },
+    });
+    if (!targetExam) {
+      return NextResponse.json(
+        { error: "Không tìm thấy bài kiểm tra cần mua thêm lượt." },
+        { status: 404 }
+      );
+    }
+    validatedExamId = targetExam.id;
+  }
+
+  // Không cho client tự gửi giá — luôn tính theo cấu hình Đợt bán hoặc lớp trên server
+  let amountVnd: number;
+  if (orderType === "EXTRA_ATTEMPTS") {
+    amountVnd = activeBatch.extraAttemptsPrice;
+  } else if (orderType === "BUNDLE_2_MODULES") {
+    amountVnd = activeBatch.bundle2ModulesPrice;
+  } else {
+    amountVnd =
+      typeof cls.materialPrice === "number" && cls.materialPrice > 0
+        ? cls.materialPrice
+        : activeBatch.singleModulePrice;
+  }
+
+  // Mã đơn chuẩn ngắn gọn (không dấu đặc biệt thừa) giúp sinh viên chuyển khoản nhập chính xác & SePay nhận diện 100%
+  const safePrefix = "FBU";
   const randomSuffix = crypto.randomBytes(3).toString("hex").toUpperCase();
-  const orderCode = `TL-${safeClassPrefix}-${randomSuffix}`;
-  const amountVnd =
-    typeof cls.materialPrice === "number" && cls.materialPrice > 0
-      ? cls.materialPrice
-      : null;
+  const orderCode = `${safePrefix}${randomSuffix}`;
 
   const normalizedStudentCode = parsed.data.studentCode?.trim()
     ? normalizeUsername(parsed.data.studentCode)
+    : currentUser?.role === "STUDENT"
+    ? currentUser.username
     : null;
+
+  let linkedUserId: string | null = currentUser?.id ?? null;
+  if (!linkedUserId && normalizedStudentCode) {
+    const matchedStudent = await prisma.user.findFirst({
+      where: { username: normalizedStudentCode, role: "STUDENT" },
+      select: { id: true, email: true },
+    });
+    if (matchedStudent) {
+      linkedUserId = matchedStudent.id;
+    }
+  }
+
+  const contactEmail = extractEmailFromContact(parsed.data.buyerContact);
+  if (linkedUserId && contactEmail) {
+    await prisma.user
+      .updateMany({
+        where: { id: linkedUserId, email: null },
+        data: { email: contactEmail },
+      })
+      .catch(() => null);
+  }
 
   const created = await prisma.classMaterialOrder.create({
     data: {
       orderCode,
       classId: cls.id,
-      userId: currentUser?.id ?? null,
+      extraClassId: orderType === "BUNDLE_2_MODULES" && extraCls ? extraCls.id : null,
+      targetExamId: validatedExamId,
+      batchId: activeBatch.id,
+      orderType,
+      paymentProvider: parsed.data.paymentProvider as PaymentProvider,
+      userId: linkedUserId,
       buyerName: parsed.data.buyerName,
       buyerContact: parsed.data.buyerContact,
       studentCode: normalizedStudentCode,
@@ -137,6 +248,8 @@ export async function POST(request: Request) {
     select: {
       id: true,
       orderCode: true,
+      orderType: true,
+      paymentProvider: true,
       buyerName: true,
       buyerContact: true,
       studentCode: true,
@@ -147,13 +260,23 @@ export async function POST(request: Request) {
     },
   });
 
+  const vietQrConfig = getVietQrConfig();
+  const vietQrUrl = buildVietQrImageUrl({
+    amountVnd,
+    orderCode: created.orderCode,
+  });
+  const momoAvailable = Boolean(getMomoConfig());
+  const statusToken = createOrderStatusToken(created.orderCode);
+
   recordAccessLogAsync({
-    userId: currentUser?.id ?? null,
+    userId: currentUser?.id ?? linkedUserId,
     username: currentUser?.username ?? normalizedStudentCode ?? "GUEST",
     action: "PUBLIC_MATERIAL_ORDER",
-    detail: `Đăng ký mua tài liệu & vào lớp ${cls.code} (${created.orderCode})${
+    detail: `Tạo đơn ${created.orderCode} [${orderType}] lớp ${cls.code}${
+      extraCls ? ` + ${extraCls.code}` : ""
+    } (${amountVnd.toLocaleString("vi-VN")}đ)${
       created.paymentConfirmed ? " [Đã báo CK]" : ""
-    } — ${parsed.data.buyerName}`,
+    }`,
     ipAddress: clientIp === "unknown" ? null : clientIp,
     xffChain,
   });
@@ -166,10 +289,26 @@ export async function POST(request: Request) {
         createdAt: created.createdAt.toISOString(),
         classCode: cls.code,
         className: cls.name,
+        extraClassCode: extraCls?.code ?? null,
+        extraClassName: extraCls?.name ?? null,
+        batchName: activeBatch.name,
+        batchEndsAt: activeBatch.endsAt.toISOString(),
         paymentNote:
           cls.materialPaymentNote || settings.supportBankInfo || null,
       },
-      message: `Đã ghi nhận yêu cầu mua tài liệu lớp ${cls.code} (${created.orderCode}).`,
+      vietQrUrl,
+      vietQrConfig: vietQrConfig
+        ? {
+            bankCode: vietQrConfig.bankCode,
+            accountNumber: vietQrConfig.accountNumber,
+            accountName: vietQrConfig.accountName,
+          }
+        : null,
+      momoAvailable,
+      statusToken,
+      message: `Đã tạo mã đơn ${created.orderCode} (${amountVnd.toLocaleString(
+        "vi-VN"
+      )}đ).`,
     },
     { status: 201 }
   );

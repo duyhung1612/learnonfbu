@@ -26,7 +26,7 @@ const createCourseClassSchema = z.object({
     .max(120, "Tên lớp tối đa 120 ký tự."),
   maxCapacity: z.preprocess(
     (val) => {
-      if (val === undefined || val === null || val === "") return 60;
+      if (val === undefined || val === null || val === "") return 2000;
       return Number(val);
     },
     z
@@ -35,7 +35,7 @@ const createCourseClassSchema = z.object({
         (n) => Number.isInteger(n) && n >= 1,
         "Sĩ số tối đa phải là số nguyên lớn hơn 0"
       )
-      .refine((n) => n <= 1000, "Sĩ số tối đa tối đa là 1000.")
+      .refine((n) => n <= 10000, "Sĩ số tối đa tối đa là 10000.")
   ),
   isOpen: z.boolean().optional().default(true),
   teacherId: z.string().optional().nullable(),

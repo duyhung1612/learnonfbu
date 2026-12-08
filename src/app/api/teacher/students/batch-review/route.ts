@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
+import { sendAccountApprovedEmail } from "@/lib/email";
 
 const batchReviewSchema = z.object({
   action: z.enum(["APPROVE", "REJECT"]),
@@ -44,6 +45,7 @@ export async function POST(request: Request) {
       id: true,
       username: true,
       fullName: true,
+      email: true,
       enrollments: {
         select: {
           class: {
@@ -99,6 +101,19 @@ export async function POST(request: Request) {
   });
 
   revalidateTag("classes", { expire: 0 });
+
+  if (action === "APPROVE") {
+    for (const cand of candidates) {
+      if (cand.email) {
+        await sendAccountApprovedEmail({
+          userId: cand.id,
+          email: cand.email,
+          fullName: cand.fullName,
+          username: cand.username,
+        }).catch(() => null);
+      }
+    }
+  }
 
   await recordAccessLog({
     userId: guard.user.id,

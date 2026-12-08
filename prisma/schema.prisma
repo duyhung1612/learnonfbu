@@ -124,6 +124,46 @@ enum MaterialOrderStatus {
   CANCELLED
 }
 
+enum MaterialOrderType {
+  SINGLE_MODULE
+  BUNDLE_2_MODULES
+  EXTRA_ATTEMPTS
+}
+
+enum PaymentProvider {
+  MANUAL
+  SEPAY_VIETQR
+  MOMO
+}
+
+enum AttemptSource {
+  ONLINE
+  PAPER
+}
+
+model SaleBatch {
+  id                  String    @id @default(cuid())
+  code                String    @unique
+  name                String
+  startsAt            DateTime  @default(now())
+  endsAt              DateTime
+  singleModulePrice   Int       @default(20000)
+  bundle2ModulesPrice Int       @default(40000)
+  extraAttemptsPrice  Int       @default(15000)
+  extraAttemptsCount  Int       @default(3)
+  isActive            Boolean   @default(true)
+  purgedAt            DateTime?
+  purgedCount         Int       @default(0)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  enrollments    ClassEnrollment[]
+  materialOrders ClassMaterialOrder[]
+  extraAttempts  StudentExamExtraAttempt[]
+
+  @@index([isActive, endsAt])
+}
+
 model User {
   id                String     @id @default(cuid())
   fullName          String
@@ -141,6 +181,8 @@ model User {
   equippedCharacter Json?
   isPremium         Boolean    @default(false)
   isTestAccount     Boolean    @default(false)
+  email             String?
+  reduceMotion      Boolean    @default(false)
   currentStreak     Int        @default(0)
   longestStreak     Int        @default(0)
   lastStudyDate     String?
@@ -169,10 +211,13 @@ model User {
   createdClassMaterials ClassMaterial[]      @relation("ClassMaterialAuthor")
   materialOrders        ClassMaterialOrder[] @relation("ClassMaterialBuyer")
   reviewedMaterialOrders ClassMaterialOrder[] @relation("ClassMaterialReviewer")
-  sentSupportMessages    SupportMessage[]     @relation("SupportSender")
-  repliedSupportMessages SupportMessage[]     @relation("SupportReplier")
+  sentSupportMessages    SupportMessage[]          @relation("SupportSender")
+  repliedSupportMessages SupportMessage[]          @relation("SupportReplier")
+  extraAttemptGrants     StudentExamExtraAttempt[]
+  emailNotificationLogs  EmailNotificationLog[]
 
   @@index([role, status, isTestAccount])
+  @@index([email])
 }
 
 model Class {
@@ -180,21 +225,24 @@ model Class {
   name                    String
   code                    String   @unique
   teacherId               String?
-  maxCapacity             Int      @default(60)
+  maxCapacity             Int      @default(2000)
   isOpen                  Boolean  @default(true)
   materialPurchaseEnabled Boolean  @default(true)
   materialPrice           Int?
   materialPaymentNote     String?
+  moduleGroup             String?
+  isCommonModule          Boolean  @default(true)
   createdAt               DateTime @default(now())
   updatedAt               DateTime @updatedAt
 
-  teacher         User?                @relation("ClassTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
-  enrollments     ClassEnrollment[]
-  examAssignments ExamClass[]
-  departureLogs   ClassDepartureLog[]
-  materials       ClassMaterial[]
-  materialOrders  ClassMaterialOrder[]
-  supportMessages SupportMessage[]
+  teacher            User?                @relation("ClassTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
+  enrollments        ClassEnrollment[]
+  examAssignments    ExamClass[]
+  departureLogs      ClassDepartureLog[]
+  materials          ClassMaterial[]
+  materialOrders     ClassMaterialOrder[]
+  bundleExtraOrders  ClassMaterialOrder[] @relation("ExtraOrderClass")
+  supportMessages    SupportMessage[]
 }
 
 model ClassMaterial {
@@ -220,6 +268,14 @@ model ClassMaterialOrder {
   id               String              @id @default(cuid())
   orderCode        String              @unique
   classId          String
+  extraClassId     String?
+  targetExamId     String?
+  batchId          String?
+  orderType        MaterialOrderType   @default(SINGLE_MODULE)
+  paymentProvider  PaymentProvider     @default(MANUAL)
+  gatewayTxId      String?             @unique
+  gatewayPayload   Json?
+  fulfilledAt      DateTime?
   userId           String?
   buyerName        String
   buyerContact     String
@@ -234,27 +290,73 @@ model ClassMaterialOrder {
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
 
-  class    Class @relation(fields: [classId], references: [id], onDelete: Cascade)
-  user     User? @relation("ClassMaterialBuyer", fields: [userId], references: [id], onDelete: SetNull)
-  reviewer User? @relation("ClassMaterialReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  class             Class                    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  extraClass        Class?                   @relation("ExtraOrderClass", fields: [extraClassId], references: [id], onDelete: SetNull)
+  targetExam        Exam?                    @relation("ExtraAttemptsTargetExam", fields: [targetExamId], references: [id], onDelete: SetNull)
+  batch             SaleBatch?               @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  user              User?                    @relation("ClassMaterialBuyer", fields: [userId], references: [id], onDelete: SetNull)
+  reviewer          User?                    @relation("ClassMaterialReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  extraAttemptGrant StudentExamExtraAttempt?
 
   @@index([classId, createdAt])
   @@index([status, createdAt])
+  @@index([batchId])
 }
 
 model ClassEnrollment {
-  id           String   @id @default(cuid())
-  classId      String
-  studentId    String
-  studentOrder Int?
-  createdAt    DateTime @default(now())
+  id                   String    @id @default(cuid())
+  classId              String
+  studentId            String
+  studentOrder         Int?
+  batchId              String?
+  expiresAt            DateTime?
+  expiryReminderSentAt DateTime?
+  sourceOrderId        String?
+  createdAt            DateTime  @default(now())
 
-  class   Class @relation(fields: [classId], references: [id], onDelete: Cascade)
-  student User  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  class   Class      @relation(fields: [classId], references: [id], onDelete: Cascade)
+  student User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  batch   SaleBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
 
   @@unique([classId, studentId])
   @@unique([classId, studentOrder])
   @@index([studentId])
+  @@index([batchId])
+  @@index([expiresAt])
+}
+
+model StudentExamExtraAttempt {
+  id            String   @id @default(cuid())
+  studentId     String
+  examId        String
+  orderId       String   @unique
+  batchId       String?
+  extraAttempts Int      @default(3)
+  grantedAt     DateTime @default(now())
+
+  student User               @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  exam    Exam               @relation(fields: [examId], references: [id], onDelete: Cascade)
+  order   ClassMaterialOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  batch   SaleBatch?         @relation(fields: [batchId], references: [id], onDelete: SetNull)
+
+  @@index([studentId, examId])
+}
+
+model EmailNotificationLog {
+  id          String   @id @default(cuid())
+  dedupKey    String   @unique
+  eventType   String
+  userId      String?
+  toEmail     String
+  subject     String
+  status      String
+  errorDetail String?
+  createdAt   DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([eventType, createdAt])
 }
 
 model ClassDepartureLog {
@@ -284,7 +386,7 @@ model Exam {
   coverImageUrl    String?
   creatorId        String
   durationMinutes  Int        @default(30)
-  maxAttempts      Int        @default(1)
+  maxAttempts      Int        @default(3)
   displayMode      DisplayMode @default(ALL_IN_ONE)
   revealMode       RevealMode @default(EXAM_AFTER_SUBMIT)
   shuffleQuestions Boolean    @default(false)
@@ -311,10 +413,12 @@ model Exam {
   collaborators   ExamCollaborator[]
   sections        ExamSection[]
   questions       Question[]
-  attempts        Attempt[]
-  accessLogs      AccessLog[]
-  feedbackReports FeedbackReport[]
-  reviewCards     ReviewCard[]
+  attempts          Attempt[]
+  accessLogs        AccessLog[]
+  feedbackReports   FeedbackReport[]
+  reviewCards       ReviewCard[]
+  extraAttemptGrants StudentExamExtraAttempt[]
+  targetExtraOrders ClassMaterialOrder[] @relation("ExtraAttemptsTargetExam")
 
   @@index([creatorId])
   @@index([status])
@@ -445,8 +549,12 @@ model Attempt {
   essayGradingHistory Json?
   correctCount       Int?
   totalQuestions     Int
-  status             AttemptStatus       @default(IN_PROGRESS)
-  tabSwitchCount     Int                 @default(0)
+  status                AttemptStatus       @default(IN_PROGRESS)
+  source                AttemptSource       @default(ONLINE)
+  paperSheetFileName    String?
+  paperAiSummary        Json?
+  lowAttemptEmailSentAt DateTime?
+  tabSwitchCount        Int                 @default(0)
   tabSwitchLogs      Json?
   antiCheatFlags     Json?
 

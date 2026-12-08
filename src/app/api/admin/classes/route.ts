@@ -14,9 +14,9 @@ const createClassSchema = z.object({
     .number()
     .int("Sĩ số tối đa phải là số nguyên.")
     .min(1)
-    .max(1000)
+    .max(10000)
     .optional()
-    .default(60),
+    .default(2000),
   isOpen: z.boolean().optional().default(true),
 });
 

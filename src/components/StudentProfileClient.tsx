@@ -46,6 +46,8 @@ interface ProfileProps {
     id: string;
     fullName: string;
     username: string;
+    email?: string | null;
+    reduceMotion?: boolean;
     role: Role;
     gender: Gender;
     avatarUrl: string | null;
@@ -88,6 +90,11 @@ export function StudentProfileClient(props: ProfileProps) {
 
   const [fullName, setFullName] = useState(props.user.fullName);
   const [username, setUsername] = useState(props.user.username);
+  const [email, setEmail] = useState(props.user.email || "");
+  const [reduceMotion, setReduceMotion] = useState(
+    Boolean(props.user.reduceMotion)
+  );
+  const [togglingMotion, setTogglingMotion] = useState(false);
   const [gender, setGender] = useState<Gender>(props.user.gender || "MALE");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(props.user.avatarUrl);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -124,6 +131,45 @@ export function StudentProfileClient(props: ProfileProps) {
     reader.readAsDataURL(file);
   }
 
+  async function handleToggleReduceMotion() {
+    if (togglingMotion) return;
+    const nextValue = !reduceMotion;
+    setReduceMotion(nextValue);
+    if (typeof document !== "undefined") {
+      if (nextValue) {
+        document.documentElement.dataset.reduceMotion = "true";
+      } else {
+        delete document.documentElement.dataset.reduceMotion;
+      }
+    }
+    setTogglingMotion(true);
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reduceMotion: nextValue }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setReduceMotion(!nextValue);
+        showToast(data.error || "Không thể đổi chế độ hiệu ứng.", "err");
+        return;
+      }
+      showToast(
+        nextValue
+          ? "Đã tắt hiệu ứng chuyển động trên toàn web."
+          : "Đã bật lại hiệu ứng chuyển động.",
+        "ok"
+      );
+      router.refresh();
+    } catch {
+      setReduceMotion(!nextValue);
+      showToast("Lỗi kết nối máy chủ.", "err");
+    } finally {
+      setTogglingMotion(false);
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (saving) return;
@@ -135,6 +181,8 @@ export function StudentProfileClient(props: ProfileProps) {
         body: JSON.stringify({
           fullName,
           username,
+          email: email.trim(),
+          reduceMotion,
           gender,
           avatarUrl,
           ...(newPassword.trim()
@@ -632,6 +680,44 @@ export function StudentProfileClient(props: ProfileProps) {
               onChange={(e) => setUsername(e.target.value)}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono uppercase outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500"
             />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Email nhận thông báo Gmail (duyệt TK, bài mới, nhắc hết hạn)
+            </label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="sinhvien@gmail.com"
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+            <div>
+              <div className="text-xs font-bold text-slate-800">
+                Tắt hiệu ứng chuyển động (Animation)
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Giảm giật lag trên máy yếu — giữ nguyên toàn bộ nội dung &amp; bố cục.
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={reduceMotion}
+              disabled={togglingMotion}
+              onClick={() => void handleToggleReduceMotion()}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
+                reduceMotion
+                  ? "bg-blue-700 text-white"
+                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              {reduceMotion ? "Đang TẮT hiệu ứng" : "Đang BẬT"}
+            </button>
           </div>
 
           <div>

@@ -2,6 +2,10 @@ import { prisma } from "@/lib/db/prisma";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { resolveExamCoverUrl } from "@/lib/exam-cover";
 import {
+  getStudentExtraAttemptsMap,
+  isEnrollmentExpired,
+} from "@/lib/batch-access";
+import {
   resolveStudentTodoBucket,
   type StudentTodoBucket,
 } from "@/lib/exam-meta";
@@ -15,6 +19,9 @@ export interface StudentEnrolledClassInfo {
   teacherName: string | null;
   studentOrder: number | null;
   totalActiveStudents: number;
+  batchName: string | null;
+  expiresAt: string | null;
+  isExpired: boolean;
 }
 
 export interface NormalizedStudentExamItem extends StudentExamCardData {
@@ -38,6 +45,8 @@ export async function loadStudentClassesAndExams(params: {
     select: {
       classId: true,
       studentOrder: true,
+      expiresAt: true,
+      batch: { select: { name: true, endsAt: true, isActive: true } },
       class: {
         select: {
           id: true,
@@ -60,11 +69,17 @@ export async function loadStudentClassesAndExams(params: {
     },
   });
 
+  const now = new Date();
   const classIds = enrollments.map((e) => e.classId);
+  const activeClassIdSet = new Set(
+    enrollments.filter((e) => !isEnrollmentExpired(e, now)).map((e) => e.classId)
+  );
   const classStudentSetByClassId = new Map<string, Set<string>>();
   const classes: StudentEnrolledClassInfo[] = enrollments.map((e) => {
     const memberIds = new Set(e.class.enrollments.map((m) => m.studentId));
     classStudentSetByClassId.set(e.classId, memberIds);
+    const expired = isEnrollmentExpired(e, now);
+    const resolvedExpiresAt = e.expiresAt ?? e.batch?.endsAt ?? null;
     return {
       classId: e.classId,
       code: e.class.code,
@@ -73,6 +88,9 @@ export async function loadStudentClassesAndExams(params: {
       teacherName: e.class.teacher?.fullName ?? null,
       studentOrder: e.studentOrder,
       totalActiveStudents: memberIds.size,
+      batchName: e.batch?.name ?? null,
+      expiresAt: resolvedExpiresAt ? resolvedExpiresAt.toISOString() : null,
+      isExpired: expired,
     };
   });
 
@@ -134,9 +152,9 @@ export async function loadStudentClassesAndExams(params: {
   );
   const examIds = rawExams.map((e) => e.id);
 
-  const classmateAttempts =
+  const [classmateAttempts, extraAttemptsMap] = await Promise.all([
     examIds.length > 0 && allEnrolledStudentIds.length > 0
-      ? await prisma.attempt.findMany({
+      ? prisma.attempt.findMany({
           where: {
             examId: { in: examIds },
             studentId: { in: allEnrolledStudentIds },
@@ -144,7 +162,9 @@ export async function loadStudentClassesAndExams(params: {
           },
           select: { examId: true, studentId: true },
         })
-      : [];
+      : Promise.resolve([]),
+    getStudentExtraAttemptsMap(studentId, examIds),
+  ]);
 
   const completedStudentsByExamId = new Map<string, Set<string>>();
   for (const row of classmateAttempts) {
@@ -156,7 +176,6 @@ export async function loadStudentClassesAndExams(params: {
     set.add(row.studentId);
   }
 
-  const now = new Date();
   const exams = await Promise.all(
     rawExams.map(async (exam): Promise<NormalizedStudentExamItem> => {
       const attempts = await Promise.all(
@@ -169,15 +188,26 @@ export async function loadStudentClassesAndExams(params: {
         })
       );
 
+      const extraAttempts = extraAttemptsMap.get(exam.id) ?? 0;
+      const effectiveMaxAttempts = exam.maxAttempts + extraAttempts;
+      const hasActiveClass = exam.allowedClasses.some((ac) =>
+        activeClassIdSet.has(ac.class.id)
+      );
+      const isDirect = exam.allowedStudents.length > 0;
+      const isBatchExpired =
+        !isDirect && !hasActiveClass && exam.allowedClasses.length > 0;
+
       const submitted = attempts.filter((a) => a.status !== "IN_PROGRESS");
       const active = attempts.find((a) => a.status === "IN_PROGRESS");
       const isUpcoming = Boolean(exam.openAt && now < exam.openAt);
       const isClosedByTime = Boolean(exam.closeAt && now >= exam.closeAt);
       const isClosed = exam.status === "CLOSED" || isClosedByTime;
-      const exhausted = submitted.length >= exam.maxAttempts && !active;
+      const exhausted =
+        submitted.length >= effectiveMaxAttempts && !active;
 
       let group: "OPEN" | "UPCOMING" | "COMPLETED" | "CLOSED" = "OPEN";
-      if (isUpcoming && !isClosed) group = "UPCOMING";
+      if (isBatchExpired) group = submitted.length > 0 ? "COMPLETED" : "CLOSED";
+      else if (isUpcoming && !isClosed) group = "UPCOMING";
       else if (isClosed) group = submitted.length > 0 ? "COMPLETED" : "CLOSED";
       else if (exhausted) group = "COMPLETED";
       else group = "OPEN";
@@ -202,10 +232,10 @@ export async function loadStudentClassesAndExams(params: {
 
       const todoBucket: StudentTodoBucket = resolveStudentTodoBucket({
         isUpcoming,
-        isClosed,
-        hasActiveAttempt: Boolean(active),
+        isClosed: isClosed || isBatchExpired,
+        hasActiveAttempt: Boolean(active) && !isBatchExpired,
         submittedCount: submitted.length,
-        maxAttempts: exam.maxAttempts,
+        maxAttempts: effectiveMaxAttempts,
       });
 
       const assignedClassIds = exam.allowedClasses.map((ac) => ac.class.id);
@@ -245,7 +275,9 @@ export async function loadStudentClassesAndExams(params: {
         shareCode: exam.shareCode,
         creatorName: exam.creator.fullName,
         durationMinutes: exam.durationMinutes,
-        maxAttempts: exam.maxAttempts,
+        maxAttempts: effectiveMaxAttempts,
+        extraAttempts,
+        isBatchExpired,
         displayMode: exam.displayMode,
         revealMode: exam.revealMode,
         antiCheatMode: exam.antiCheatMode,
