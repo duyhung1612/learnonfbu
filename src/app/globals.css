@@ -683,6 +683,17 @@ body {
   .no-print {
     display: none !important;
   }
+  body.fbu-exam-active > * {
+    display: none !important;
+  }
+  body.fbu-exam-active::before {
+    content: "Chế độ bảo mật kỳ thi Learn on FBU: Nội dung bài thi đã được ẩn khi in hoặc xuất PDF.";
+    display: block;
+    padding: 32px;
+    font-size: 16px;
+    font-weight: 700;
+    color: #b91c1c;
+  }
   body {
     background: #ffffff !important;
     color: #0f172a !important;
@@ -695,4 +706,42 @@ body {
     box-shadow: none !important;
     break-inside: avoid-page;
   }
+}
+
+@keyframes fbuSnowFall {
+  0% {
+    transform: translate3d(0, -12vh, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(18px, 50vh, 0) rotate(180deg);
+  }
+  100% {
+    transform: translate3d(-12px, 108vh, 0) rotate(360deg);
+  }
+}
+
+@keyframes fbuCharFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes fbuPetBob {
+  0%, 100% {
+    transform: translateY(0px) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(3deg);
+  }
+}
+
+.fbu-char-float {
+  animation: fbuCharFloat 3s ease-in-out infinite;
+}
+
+.fbu-pet-bob {
+  animation: fbuPetBob 2.4s ease-in-out infinite;
 }

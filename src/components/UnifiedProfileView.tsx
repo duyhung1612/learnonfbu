@@ -5,7 +5,7 @@ import {
   getEffectiveStreak,
   getLeaderboardData,
 } from "@/lib/gamification";
-import { buildAvatarShopState } from "@/app/api/avatar/shop/route";
+import { buildAvatarShopState } from "@/lib/avatar-shop-server";
 import { Navbar } from "@/components/Navbar";
 import { StudentProfileClient } from "@/components/StudentProfileClient";
 

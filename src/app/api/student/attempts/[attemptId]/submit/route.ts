@@ -3,7 +3,11 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { finalizeAttempt } from "@/lib/attempt-service";
-import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
 
 const submitSchema = z
   .object({
@@ -18,6 +22,18 @@ export async function POST(
 ) {
   const guard = await guardApi(["STUDENT"]);
   if (!guard.ok) return guard.response;
+
+  const submitBurst = await consumeDistributedRateLimit({
+    key: `exam_submit:${guard.user.id}`,
+    maxRequests: 15,
+    windowMs: 60_000,
+  });
+  if (!submitBurst.allowed) {
+    return burstRateLimitResponse(
+      "Bạn gửi yêu cầu nộp bài quá nhanh. Vui lòng đợi ít giây rồi thử lại.",
+      submitBurst.retryAfterSeconds
+    );
+  }
 
   const { attemptId } = await context.params;
   const rawBody = await request.json().catch(() => ({}));
@@ -152,7 +168,7 @@ export async function POST(
         targetStatus === "AUTO_SUBMITTED" ? "AUTO_SUBMIT_EXAM" : "SUBMIT_EXAM",
       examId: attempt.examId,
       detail: `Nộp bài "${attempt.exam.title}" - Điểm: ${finalized.score}/10 (${finalized.correctCount}/${finalized.totalQuestions})`,
-      ipAddress: extractClientIp(request),
+      ...extractClientIpInfo(request),
     });
   }
 

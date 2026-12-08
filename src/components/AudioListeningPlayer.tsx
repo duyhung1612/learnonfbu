@@ -23,7 +23,6 @@ export function AudioListeningPlayer(props: {
   onPlayCountChange: (audioKey: string, nextCount: number) => void;
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const playbackStartedRef = useRef(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [inActiveListen, setInActiveListen] = useState(false);
   const [streamReady, setStreamReady] = useState(false);
@@ -34,31 +33,6 @@ export function AudioListeningPlayer(props: {
 
   const remaining = Math.max(0, MAX_LISTENS - props.playCount);
   const exhausted = remaining <= 0 && !inActiveListen;
-
-  async function refundFailedPlay() {
-    if (playbackStartedRef.current) return;
-    try {
-      const res = await fetch(
-        `/api/student/attempts/${props.attemptId}/audio-play`,
-        {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            audioKey: props.audioKey,
-            questionId: props.questionId,
-          }),
-        }
-      );
-      if (res.ok) {
-        const data = await res.json();
-        if (typeof data?.playCount === "number") {
-          props.onPlayCountChange(props.audioKey, data.playCount);
-        }
-      }
-    } catch {
-      // Best-effort refund
-    }
-  }
 
   async function handleTogglePlay() {
     const el = audioRef.current;
@@ -85,7 +59,6 @@ export function AudioListeningPlayer(props: {
 
     // Bắt đầu một lượt nghe mới -> kiểm tra & ghi nhận lên server (tối đa 2 lượt)
     setRequesting(true);
-    playbackStartedRef.current = false;
     try {
       const res = await fetch(
         `/api/student/attempts/${props.attemptId}/audio-play`,
@@ -118,10 +91,9 @@ export function AudioListeningPlayer(props: {
       await el.play();
       setIsPlaying(true);
     } catch {
-      await refundFailedPlay();
       setInActiveListen(false);
       setStreamReady(false);
-      setError("Không thể phát file nghe. Lượt vừa rồi chưa bị trừ — vui lòng thử lại.");
+      setError("Không thể phát file nghe. Vui lòng kiểm tra kết nối và thử lại.");
     } finally {
       setRequesting(false);
     }
@@ -137,13 +109,10 @@ export function AudioListeningPlayer(props: {
         onContextMenu={(e) => e.preventDefault()}
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
         onTimeUpdate={(e) => {
-          const t = e.currentTarget.currentTime || 0;
-          if (t > 0.2) playbackStartedRef.current = true;
-          setCurrentTime(t);
+          setCurrentTime(e.currentTarget.currentTime || 0);
         }}
         onPause={() => setIsPlaying(false)}
         onPlaying={() => {
-          playbackStartedRef.current = true;
           setIsPlaying(true);
         }}
         onPlay={() => setIsPlaying(true)}
@@ -168,12 +137,9 @@ export function AudioListeningPlayer(props: {
         onError={() => {
           if (!streamReady) return;
           setIsPlaying(false);
-          if (!playbackStartedRef.current && inActiveListen) {
-            void refundFailedPlay();
-          }
           setInActiveListen(false);
           setStreamReady(false);
-          setError("Không thể tải tệp âm thanh. Đã hoàn lượt nghe chưa phát.");
+          setError("Không thể tải tệp âm thanh. Vui lòng kiểm tra kết nối mạng.");
         }}
       />
 

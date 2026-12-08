@@ -1,14 +1,16 @@
-import { EssaySubtypeKind, QuestionKind } from "./parsers/types";
+import { EssaySubtypeKind, ParsedQuestion, QuestionKind } from "./parsers/types";
 
 export const DEFAULT_SECTION_POINTS: Record<QuestionKind, number> = {
-  MULTIPLE_CHOICE: 4,
-  ESSAY: 2,
+  MULTIPLE_CHOICE: 2,
+  READING: 2,
   LISTENING: 2,
+  ESSAY: 2,
   MATCHING: 2,
 };
 
 export const SECTION_ORDER: QuestionKind[] = [
   "MULTIPLE_CHOICE",
+  "READING",
   "LISTENING",
   "ESSAY",
   "MATCHING",
@@ -16,6 +18,7 @@ export const SECTION_ORDER: QuestionKind[] = [
 
 export const SECTION_LABELS: Record<QuestionKind, string> = {
   MULTIPLE_CHOICE: "Phần Trắc nghiệm",
+  READING: "Phần Bài đọc (Reading)",
   LISTENING: "Phần Nghe (Listening)",
   ESSAY: "Phần Tự luận (Dịch & Viết lại câu)",
   MATCHING: "Phần Matching (Nối cặp)",
@@ -79,8 +82,8 @@ export function rebalanceSectionsTo10(
     return [{ ...sections[0], points: 10 }];
   }
 
-  const allFourPresent = sections.length === 4;
-  if (allFourPresent) {
+  const allFivePresent = sections.length === SECTION_ORDER.length;
+  if (allFivePresent) {
     return sections.map((s) => ({
       ...s,
       points: DEFAULT_SECTION_POINTS[s.type],
@@ -101,4 +104,22 @@ export function rebalanceSectionsTo10(
     remaining = Math.round((remaining - rounded) * 100) / 100;
     return { ...s, points: rounded };
   });
+}
+
+export function buildSmartSectionTitle(
+  type: QuestionKind,
+  questions: Pick<ParsedQuestion, "questionType" | "importCategory">[]
+): string {
+  const ofType = questions.filter((q) => q.questionType === type);
+  if (ofType.length === 0) return SECTION_LABELS[type];
+
+  if (type === "MULTIPLE_CHOICE") {
+    return SECTION_LABELS.MULTIPLE_CHOICE;
+  }
+
+  if (type === "READING") {
+    return SECTION_LABELS.READING;
+  }
+
+  return SECTION_LABELS[type];
 }

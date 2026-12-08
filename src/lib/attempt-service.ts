@@ -27,7 +27,7 @@ import type { RunnerAttemptData, RunnerQuestion } from "@/components/StudentExam
 
 /**
  * Chốt bài và chấm điểm một lượt làm (atomic transaction chống nộp trùng 2 lần).
- * Hỗ trợ đủ 4 phần: Trắc nghiệm, Nghe, Matching (tự động) và Tự luận (chấm sơ bộ chờ GV chốt).
+ * Hỗ trợ đủ 5 phần: Trắc nghiệm, Bài đọc, Nghe, Matching (tự động) và Tự luận (chấm sơ bộ chờ GV chốt).
  */
 export async function finalizeAttempt(
   attemptId: string,
@@ -453,6 +453,7 @@ export async function buildActiveAttemptRunnerData(
     const showMcqPracticeFeedback =
       isPractice &&
       (q.questionType === "MULTIPLE_CHOICE" ||
+        q.questionType === "READING" ||
         q.questionType === "LISTENING") &&
       Boolean(savedAns?.selectedChoiceId);
 
@@ -479,6 +480,7 @@ export async function buildActiveAttemptRunnerData(
       id: q.id,
       displayNumber: idx + 1,
       questionType: q.questionType as ExamSectionType,
+      readingPassage: q.readingPassage || null,
       essaySubtype: (q.essaySubtype as EssaySubtype | null) ?? null,
       essayPromptHint: q.essayPromptHint || null,
       content: q.content,
@@ -491,6 +493,13 @@ export async function buildActiveAttemptRunnerData(
       audioFileName: q.audioFileName || null,
       audioUrl: q.audioFileKey
         ? `/api/audio?attemptId=${encodeURIComponent(
+            attempt.id
+          )}&questionId=${encodeURIComponent(q.id)}`
+        : null,
+      imageKey: q.imageFileKey || null,
+      imageFileName: q.imageFileName || null,
+      imageUrl: q.imageFileKey
+        ? `/api/question-image?attemptId=${encodeURIComponent(
             attempt.id
           )}&questionId=${encodeURIComponent(q.id)}`
         : null,

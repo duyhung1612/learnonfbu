@@ -255,10 +255,14 @@ export async function GET(
           status,
           timeSpentSeconds: spent,
           studentAnswer: picked
-            ? `${picked.label}. ${picked.content}`
+            ? picked.content
+              ? `${picked.label}. ${picked.content}`
+              : `(${picked.label})`
             : "Chưa chọn đáp án",
           correctAnswer: correct
-            ? `${correct.label}. ${correct.content}`
+            ? correct.content
+              ? `${correct.label}. ${correct.content}`
+              : `(${correct.label})`
             : q.correctOptionLabel || "—",
         };
       }

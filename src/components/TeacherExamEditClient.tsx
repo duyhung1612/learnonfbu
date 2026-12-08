@@ -228,12 +228,16 @@ export function TeacherExamEditClient({
         }));
         payload.questions = questions.map((q) => ({
           questionType: q.questionType,
+          readingPassage:
+            q.questionType === "READING" ? q.readingPassage?.trim() || null : null,
           content: q.content.trim(),
           explanation: q.explanation.trim(),
           correctOption: q.correctOption ?? null,
-          choices: q.choices
-            .filter((c) => c.content.trim().length > 0)
-            .map((c) => ({ label: c.label, content: c.content.trim() })),
+          choices: (
+            q.questionType === "LISTENING" && Boolean(q.imageFileKey)
+              ? q.choices
+              : q.choices.filter((c) => c.content.trim().length > 0)
+          ).map((c) => ({ label: c.label, content: c.content.trim() })),
           essaySubtype: q.essaySubtype ?? null,
           essayPromptHint: q.essayPromptHint || null,
           essaySampleAnswer: q.essaySampleAnswer || null,
@@ -243,6 +247,10 @@ export function TeacherExamEditClient({
           audioFileKey: q.audioFileKey || null,
           audioFileSize: q.audioFileSize ?? null,
           audioMimeType: q.audioMimeType || null,
+          imageFileName: q.imageFileName || null,
+          imageFileKey: q.imageFileKey || null,
+          imageFileSize: q.imageFileSize ?? null,
+          imageMimeType: q.imageMimeType || null,
         }));
       }
 

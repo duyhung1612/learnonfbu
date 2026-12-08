@@ -70,6 +70,8 @@ export default async function TeacherExamEditPage({
     index: q.orderIndex,
     sourceLabel: `Câu ${q.orderIndex}`,
     questionType: q.questionType,
+    importCategory: q.questionType,
+    readingPassage: q.readingPassage || "",
     content: q.content,
     choices: q.choices.map((c) => ({
       label: c.label as ChoiceLabel,
@@ -89,6 +91,10 @@ export default async function TeacherExamEditPage({
     audioFileKey: q.audioFileKey,
     audioFileSize: q.audioFileSize,
     audioMimeType: q.audioMimeType,
+    imageFileName: q.imageFileName,
+    imageFileKey: q.imageFileKey,
+    imageFileSize: q.imageFileSize,
+    imageMimeType: q.imageMimeType,
     explanation: q.explanation || "",
     errors: [],
   }));

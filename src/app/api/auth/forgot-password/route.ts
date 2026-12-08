@@ -2,8 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { normalizeUsername } from "@/lib/auth/password";
-import { extractClientIp, recordAccessLog } from "@/lib/access-log";
-import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
+import { extractClientIp, extractXffChain, recordAccessLog } from "@/lib/access-log";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
 
 const forgotPasswordSchema = z.object({
   username: z.string().trim().min(2, "Vui lòng nhập mã đăng nhập."),
@@ -40,10 +43,11 @@ async function isRateLimitedByDb(ip: string, username: string): Promise<boolean>
 
 export async function POST(request: Request) {
   const ip = extractClientIp(request) || "unknown";
+  const xffChain = extractXffChain(request);
   if (ip !== "unknown") {
-    const burst = consumeBurstRateLimit({
+    const burst = await consumeDistributedRateLimit({
       key: `forgot_ip:${ip}`,
-      maxRequests: 30,
+      maxRequests: 20,
       windowMs: 60_000,
     });
     if (!burst.allowed) {
@@ -92,6 +96,7 @@ export async function POST(request: Request) {
         note ? ` — Ghi chú: ${note}` : ""
       }`,
       ipAddress: ip,
+      xffChain,
     });
   } else {
     await recordAccessLog({
@@ -101,6 +106,7 @@ export async function POST(request: Request) {
         note ? ` — Ghi chú: ${note}` : ""
       }`,
       ipAddress: ip,
+      xffChain,
     });
   }
 

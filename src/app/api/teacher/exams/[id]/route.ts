@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { DisplayMode, ExamStatus, RevealMode } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageExam } from "@/lib/exam-access";
 import { cleanupUnusedExamAssets, getExamPurgeDate } from "@/lib/exam-trash";
-import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import {
   buildQuestionCreateData,
   questionInputSchema,
@@ -244,30 +245,35 @@ export async function PATCH(
         d.allowedStudentIds.some((sid) => !prevStudents.includes(sid))));
 
   if (nextStatus === "PUBLISHED" && audienceOrStatusChanged) {
-    const [activeTargetedStudents, activeClassStudents] = await Promise.all([
-      nextStudents.length > 0
+    const uniqueClassIds = Array.from(new Set(nextClasses));
+    const uniqueStudentIds = Array.from(new Set(nextStudents));
+    const [validClassCount, activeTargetedStudents] = await Promise.all([
+      uniqueClassIds.length > 0
+        ? prisma.class.count({
+            where: { id: { in: uniqueClassIds } },
+          })
+        : Promise.resolve(0),
+      uniqueStudentIds.length > 0
         ? prisma.user.count({
             where: {
-              id: { in: nextStudents },
+              id: { in: uniqueStudentIds },
               role: "STUDENT",
               status: "ACTIVE",
             },
           })
         : Promise.resolve(0),
-      nextClasses.length > 0
-        ? prisma.classEnrollment.count({
-            where: {
-              classId: { in: nextClasses },
-              student: { role: "STUDENT", status: "ACTIVE" },
-            },
-          })
-        : Promise.resolve(0),
     ]);
-    if (activeTargetedStudents + activeClassStudents === 0) {
+    if (uniqueClassIds.length > 0 && validClassCount < uniqueClassIds.length) {
+      return NextResponse.json(
+        { error: "Một hoặc nhiều lớp học phần được chọn không còn tồn tại." },
+        { status: 400 }
+      );
+    }
+    if (uniqueClassIds.length === 0 && activeTargetedStudents === 0) {
       return NextResponse.json(
         {
           error:
-            "Các lớp hoặc danh sách học sinh được chọn hiện chưa có sinh viên nào đang hoạt động (ACTIVE). Không thể xuất bản bài kiểm tra cho lớp rỗng.",
+            "Vui lòng chọn ít nhất 1 lớp học phần hoặc 1 sinh viên đang hoạt động (ACTIVE) để xuất bản bài kiểm tra.",
         },
         { status: 400 }
       );
@@ -293,6 +299,8 @@ export async function PATCH(
         matchingPairs: q.matchingPairs || [],
         audioFileKey: q.audioFileKey || null,
         audioFileName: q.audioFileName || null,
+        imageFileKey: q.imageFileKey || null,
+        imageFileName: q.imageFileName || null,
         explanation: q.explanation || "",
       });
       if (semantic.errors.length > 0) {
@@ -332,6 +340,10 @@ export async function PATCH(
         audioFileKey: q.audioFileKey,
         audioFileSize: q.audioFileSize,
         audioMimeType: q.audioMimeType,
+        imageFileName: q.imageFileName,
+        imageFileKey: q.imageFileKey,
+        imageFileSize: q.imageFileSize,
+        imageMimeType: q.imageMimeType,
       }));
 
     validatedSectionsResult = resolveValidatedSections({
@@ -497,12 +509,26 @@ export async function PATCH(
         .map((q) => q.audioFileKey)
         .filter((k): k is string => Boolean(k))
     );
+    const oldImageKeys = Array.from(
+      new Set(
+        existing.questions
+          .map((q) => q.imageFileKey)
+          .filter((k): k is string => Boolean(k))
+      )
+    );
+    const nextImageKeySet = new Set(
+      d.questions
+        .map((q) => q.imageFileKey)
+        .filter((k): k is string => Boolean(k))
+    );
     await cleanupUnusedExamAssets({
       sourceFileKey: null,
       audioKeys: oldKeys.filter((k) => !nextKeySet.has(k)),
+      imageKeys: oldImageKeys.filter((k) => !nextImageKeySet.has(k)),
     });
   }
 
+  revalidateTag("home-public", { expire: 0 });
   return NextResponse.json({ exam: updated });
 }
 
@@ -532,7 +558,7 @@ export async function DELETE(
       creatorId: true,
       deletedAt: true,
       sourceFileKey: true,
-      questions: { select: { audioFileKey: true } },
+      questions: { select: { audioFileKey: true, imageFileKey: true } },
       _count: { select: { attempts: true } },
     },
   });
@@ -568,17 +594,26 @@ export async function DELETE(
           .filter((k): k is string => Boolean(k))
       )
     );
+    const imageKeys = Array.from(
+      new Set(
+        examMeta.questions
+          .map((q) => q.imageFileKey)
+          .filter((k): k is string => Boolean(k))
+      )
+    );
     await cleanupUnusedExamAssets({
       sourceFileKey: examMeta.sourceFileKey,
       audioKeys,
+      imageKeys,
     });
 
+    revalidateTag("home-public", { expire: 0 });
     recordAccessLogAsync({
       userId: guard.user.id,
       username: guard.user.username,
       action: "EXAM_PERMANENT_DELETE",
       detail: `Xóa vĩnh viễn bài "${examMeta.title}" (${examMeta.shareCode}, ${examMeta._count.attempts} lượt làm) khỏi thùng rác.`,
-      ipAddress: extractClientIp(request),
+      ...extractClientIpInfo(request),
     });
 
     return NextResponse.json({ ok: true, permanent: true });
@@ -602,13 +637,14 @@ export async function DELETE(
   });
 
   const purgeAt = getExamPurgeDate(now);
+  revalidateTag("home-public", { expire: 0 });
   recordAccessLogAsync({
     userId: guard.user.id,
     username: guard.user.username,
     examId: examMeta.id,
     action: "EXAM_MOVE_TO_TRASH",
     detail: `Đưa bài "${examMeta.title}" (${examMeta.shareCode}, giữ ${examMeta._count.attempts} lượt làm) vào thùng rác 30 ngày.`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({

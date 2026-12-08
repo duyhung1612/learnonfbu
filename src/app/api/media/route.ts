@@ -3,7 +3,12 @@ import { MediaKind, MediaLevel } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
-import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
+import { isSafeExternalHttpUrl } from "@/lib/url-safety";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
 
 const createMediaSchema = z.object({
   title: z.string().trim().min(2, "Vui lòng nhập tiêu đề.").max(180),
@@ -15,19 +20,8 @@ const createMediaSchema = z.object({
     .trim()
     .url("Vui lòng nhập đường dẫn hợp lệ (https://...).")
     .refine(
-      (u) => {
-        try {
-          const parsedUrl = new URL(u);
-          return (
-            (parsedUrl.protocol === "https:" || parsedUrl.protocol === "http:") &&
-            !parsedUrl.username &&
-            !parsedUrl.password
-          );
-        } catch {
-          return false;
-        }
-      },
-      "Chỉ chấp nhận đường dẫn web http(s):// hợp lệ."
+      (u) => isSafeExternalHttpUrl(u),
+      "Chỉ chấp nhận đường dẫn web http(s):// công khai hợp lệ (không trỏ nội bộ)."
     ),
   description: z.string().trim().max(1000).optional(),
   lyricsOrNotes: z.string().trim().max(4000).optional(),
@@ -87,6 +81,18 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
   if (!guard.ok) return guard.response;
+
+  const burst = await consumeDistributedRateLimit({
+    key: `media_share:${guard.user.id}`,
+    maxRequests: 20,
+    windowMs: 60_000,
+  });
+  if (!burst.allowed) {
+    return burstRateLimitResponse(
+      "Bạn gửi yêu cầu chia sẻ học liệu quá nhanh. Vui lòng đợi ít giây.",
+      burst.retryAfterSeconds
+    );
+  }
 
   if (guard.user.role === "STUDENT") {
     const windowStart = new Date(Date.now() - 10 * 60 * 1000);
@@ -152,7 +158,7 @@ export async function POST(request: Request) {
     username: guard.user.username,
     action: isStaff ? "ADD_MEDIA_RESOURCE" : "SHARE_MEDIA_RESOURCE",
     detail: `${d.title} (${d.externalUrl})`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json(

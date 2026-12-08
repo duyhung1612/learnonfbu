@@ -8,7 +8,7 @@ import {
   mapAndSortClassStudents,
   normalizeClassCode,
 } from "@/lib/class-service";
-import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 
 const patchTeacherClassSchema = z.object({
   code: z
@@ -40,6 +40,28 @@ const patchTeacherClassSchema = z.object({
     )
     .optional(),
   isOpen: z.boolean().optional(),
+  materialPurchaseEnabled: z.boolean().optional(),
+  materialPrice: z
+    .preprocess(
+      (val) => {
+        if (val === undefined) return undefined;
+        if (val === null || val === "") return null;
+        return Number(val);
+      },
+      z
+        .number({ message: "Giá tài liệu phải là số nguyên không âm" })
+        .int("Giá tài liệu phải là số nguyên VNĐ")
+        .min(0, "Giá tài liệu không được âm")
+        .max(50_000_000, "Giá tài liệu tối đa 50.000.000đ")
+        .nullable()
+    )
+    .optional(),
+  materialPaymentNote: z
+    .string()
+    .trim()
+    .max(1000, "Ghi chú thanh toán tối đa 1000 ký tự.")
+    .optional()
+    .nullable(),
 });
 
 export async function PATCH(
@@ -129,6 +151,23 @@ export async function PATCH(
         ? { maxCapacity: parsed.data.maxCapacity }
         : {}),
       ...(parsed.data.isOpen !== undefined ? { isOpen: parsed.data.isOpen } : {}),
+      ...(parsed.data.materialPurchaseEnabled !== undefined
+        ? { materialPurchaseEnabled: parsed.data.materialPurchaseEnabled }
+        : {}),
+      ...(parsed.data.materialPrice !== undefined
+        ? {
+            materialPrice:
+              parsed.data.materialPrice && parsed.data.materialPrice > 0
+                ? parsed.data.materialPrice
+                : null,
+          }
+        : {}),
+      ...(parsed.data.materialPaymentNote !== undefined
+        ? {
+            materialPaymentNote:
+              parsed.data.materialPaymentNote?.trim() || null,
+          }
+        : {}),
     },
     include: {
       teacher: { select: { id: true, fullName: true, username: true } },
@@ -165,7 +204,7 @@ export async function PATCH(
     username: guard.user.username,
     action: "TEACHER_UPDATE_CLASS",
     detail: `Cập nhật lớp ${updated.code} (tối đa ${updated.maxCapacity}, ${updated.isOpen ? "Mở" : "Đóng"})`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({
@@ -176,6 +215,9 @@ export async function PATCH(
       teacherId: updated.teacherId,
       maxCapacity: updated.maxCapacity,
       isOpen: updated.isOpen,
+      materialPurchaseEnabled: updated.materialPurchaseEnabled,
+      materialPrice: updated.materialPrice,
+      materialPaymentNote: updated.materialPaymentNote,
       isMyClass: updated.teacherId === guard.user.id,
       teacher: updated.teacher,
       _count: {
@@ -232,7 +274,7 @@ export async function DELETE(
     username: guard.user.username,
     action: "TEACHER_DELETE_CLASS",
     detail: `Xóa lớp học phần trống ${existing.code}`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({

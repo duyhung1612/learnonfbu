@@ -1,8 +1,66 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/jwt";
+import { extractClientIp } from "@/lib/client-ip";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
 
 const MUTATING_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
+
+const PUBLIC_API_EXACT_PATHS = new Set([
+  "/api/auth/login",
+  "/api/auth/logout",
+  "/api/auth/register",
+  "/api/auth/forgot-password",
+  "/api/theme",
+]);
+
+const PUBLIC_API_PREFIXES = ["/api/public/", "/api/cron/"];
+
+const PROTECTED_PAGE_PREFIXES = [
+  "/student",
+  "/teacher",
+  "/admin",
+  "/account",
+  "/profile",
+  "/leaderboard",
+  "/feedback",
+  "/media",
+];
+
+function isPublicApiPath(pathname: string): boolean {
+  if (PUBLIC_API_EXACT_PATHS.has(pathname)) return true;
+  return PUBLIC_API_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
+function isProtectedPagePath(pathname: string): boolean {
+  return PROTECTED_PAGE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+}
+
+function buildPageCspHeader(nonce: string): string {
+  const isDev = process.env.NODE_ENV === "development";
+  const isVercel = process.env.VERCEL === "1";
+
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com${isDev ? " 'unsafe-eval'" : ""}`,
+    `style-src 'self' 'nonce-${nonce}'`,
+    "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
+    "font-src 'self' data:",
+    "connect-src 'self' blob: https://challenges.cloudflare.com",
+    "object-src 'none'",
+    "frame-src https://challenges.cloudflare.com",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    ...(isVercel ? ["upgrade-insecure-requests"] : []),
+  ].join("; ");
+}
 
 function isSameOriginBrowserRequest(request: NextRequest): boolean {
   const secFetchSite = request.headers.get("sec-fetch-site")?.toLowerCase();
@@ -43,6 +101,7 @@ function isSameOriginBrowserRequest(request: NextRequest): boolean {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
 
   if (pathname.startsWith("/api/")) {
     if (MUTATING_METHODS.has(request.method) && !isSameOriginBrowserRequest(request)) {
@@ -51,49 +110,122 @@ export async function proxy(request: NextRequest) {
         { status: 403 }
       );
     }
+
+    const clientIp = extractClientIp(request);
+    if (clientIp && clientIp !== "unknown") {
+      // Trần bảo vệ tổng mức độ IP (1200 req/phút/IP ≈ 20 req/giây) đủ rộng cho phòng thi chung Wi-Fi FBU nhưng chặn flood
+      const ipShield = await consumeDistributedRateLimit({
+        key: `api_ip_flood:${clientIp}`,
+        maxRequests: 1200,
+        windowMs: 60_000,
+      });
+      if (!ipShield.allowed) {
+        return burstRateLimitResponse(
+          "Hệ thống ghi nhận lưu lượng bất thường từ địa chỉ mạng này. Vui lòng thử lại sau ít giây.",
+          ipShield.retryAfterSeconds
+        );
+      }
+    }
+
+    if (!isPublicApiPath(pathname)) {
+      const session = token ? await verifySessionToken(token) : null;
+      if (!session) {
+        return NextResponse.json(
+          { error: "Bạn chưa đăng nhập hoặc phiên đăng nhập đã hết hạn." },
+          { status: 401, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+
+      if (session.role) {
+        if (pathname.startsWith("/api/admin") && session.role !== "ADMIN") {
+          return NextResponse.json(
+            { error: "Bạn không có quyền thực hiện thao tác quản trị." },
+            { status: 403 }
+          );
+        }
+        if (
+          pathname.startsWith("/api/teacher") &&
+          session.role !== "TEACHER" &&
+          session.role !== "ADMIN"
+        ) {
+          return NextResponse.json(
+            { error: "Bạn không có quyền truy cập tài nguyên giảng viên." },
+            { status: 403 }
+          );
+        }
+        if (pathname.startsWith("/api/student") && session.role !== "STUDENT") {
+          return NextResponse.json(
+            { error: "Chỉ tài khoản sinh viên mới được truy cập endpoint này." },
+            { status: 403 }
+          );
+        }
+      }
+    }
+
     return NextResponse.next();
   }
 
-  const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
-  const session = token ? await verifySessionToken(token) : null;
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const cspHeader = buildPageCspHeader(nonce);
 
-  if (!session) {
-    const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("reason", "auth_required");
-    return NextResponse.redirect(loginUrl);
+  if (isProtectedPagePath(pathname)) {
+    const session = token ? await verifySessionToken(token) : null;
+
+    if (!session) {
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("reason", "auth_required");
+      const redirectRes = NextResponse.redirect(loginUrl);
+      redirectRes.headers.set("Content-Security-Policy", cspHeader);
+      return redirectRes;
+    }
+
+    if (session.role) {
+      if (pathname.startsWith("/admin") && session.role !== "ADMIN") {
+        const forbiddenRes = NextResponse.redirect(
+          new URL("/forbidden", request.url)
+        );
+        forbiddenRes.headers.set("Content-Security-Policy", cspHeader);
+        return forbiddenRes;
+      }
+      if (
+        pathname.startsWith("/teacher") &&
+        session.role !== "TEACHER" &&
+        session.role !== "ADMIN"
+      ) {
+        const forbiddenRes = NextResponse.redirect(
+          new URL("/forbidden", request.url)
+        );
+        forbiddenRes.headers.set("Content-Security-Policy", cspHeader);
+        return forbiddenRes;
+      }
+      if (pathname.startsWith("/student") && session.role !== "STUDENT") {
+        const forbiddenRes = NextResponse.redirect(
+          new URL("/forbidden", request.url)
+        );
+        forbiddenRes.headers.set("Content-Security-Policy", cspHeader);
+        return forbiddenRes;
+      }
+    }
   }
 
-  if (session.role) {
-    if (pathname.startsWith("/admin") && session.role !== "ADMIN") {
-      return NextResponse.redirect(new URL("/forbidden", request.url));
-    }
-    if (
-      pathname.startsWith("/teacher") &&
-      session.role !== "TEACHER" &&
-      session.role !== "ADMIN"
-    ) {
-      return NextResponse.redirect(new URL("/forbidden", request.url));
-    }
-    if (pathname.startsWith("/student") && session.role !== "STUDENT") {
-      return NextResponse.redirect(new URL("/forbidden", request.url));
-    }
-  }
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("Content-Security-Policy", cspHeader);
 
-  const res = NextResponse.next();
-  res.headers.set("Cache-Control", "private, no-store, max-age=0");
+  const res = NextResponse.next({
+    request: {
+      headers: requestHeaders,
+    },
+  });
+  res.headers.set("Content-Security-Policy", cspHeader);
+  if (isProtectedPagePath(pathname)) {
+    res.headers.set("Cache-Control", "private, no-store, max-age=0");
+  }
   return res;
 }
 
 export const config = {
   matcher: [
-    "/teacher/:path*",
-    "/student/:path*",
-    "/admin/:path*",
-    "/account/:path*",
-    "/profile/:path*",
-    "/leaderboard/:path*",
-    "/feedback/:path*",
-    "/media/:path*",
-    "/api/:path*",
+    "/((?!_next/static|_next/image|favicon\\.ico|icon\\.png|apple-icon\\.png|templates/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map)$).*)",
   ],
 };

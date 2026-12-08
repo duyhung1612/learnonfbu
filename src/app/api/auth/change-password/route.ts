@@ -3,13 +3,17 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
+import {
   hashPassword,
   STRONG_PASSWORD_MESSAGE,
   STRONG_PASSWORD_REGEX,
   verifyPassword,
 } from "@/lib/auth/password";
 import { setSessionCookie } from "@/lib/auth/session";
-import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 
 const changePasswordSchema = z
   .object({
@@ -29,6 +33,18 @@ const changePasswordSchema = z
 export async function POST(request: Request) {
   const guard = await guardApi(undefined, { allowForcePasswordChange: true });
   if (!guard.ok) return guard.response;
+
+  const burst = await consumeDistributedRateLimit({
+    key: `change_password:${guard.user.id}`,
+    maxRequests: 10,
+    windowMs: 60_000,
+  });
+  if (!burst.allowed) {
+    return burstRateLimitResponse(
+      "Bạn thử đổi mật khẩu quá nhiều lần. Vui lòng đợi ít phút rồi thử lại.",
+      burst.retryAfterSeconds
+    );
+  }
 
   try {
     const body = await request.json().catch(() => null);
@@ -79,7 +95,7 @@ export async function POST(request: Request) {
         username: dbUser.username,
         action: "CHANGE_PASSWORD_FAILED",
         detail: "Nhập sai mật khẩu hiện tại khi đổi mật khẩu",
-        ipAddress: extractClientIp(request),
+        ...extractClientIpInfo(request),
       });
       return NextResponse.json(
         { error: "Mật khẩu hiện tại không đúng." },
@@ -121,7 +137,7 @@ export async function POST(request: Request) {
       username: dbUser.username,
       action: "PASSWORD_CHANGED",
       detail: "Người dùng tự đổi mật khẩu",
-      ipAddress: extractClientIp(request),
+      ...extractClientIpInfo(request),
     });
 
     return NextResponse.json({

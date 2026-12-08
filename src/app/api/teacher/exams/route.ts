@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { DisplayMode, ExamStatus, RevealMode } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { generateShareCode } from "@/lib/auth/password";
 import { getAppSettings, getStartOfTodayVietnamUtc } from "@/lib/app-settings";
-import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 import { buildQuestionCreateData, questionInputSchema, resolveValidatedSections, sectionInputSchema } from "@/lib/exam-payload";
 import { ChoiceLabel, validateParsedQuestion } from "@/lib/parsers/types";
 import { sanitizeExamCoverInput } from "@/lib/exam-cover";
@@ -23,7 +24,7 @@ const createExamSchema = z
     revealMode: z.nativeEnum(RevealMode).default(RevealMode.EXAM_AFTER_SUBMIT),
     shuffleQuestions: z.boolean().default(false),
     shuffleChoices: z.boolean().default(false),
-    antiCheatMode: z.enum(["WARN_ONLY", "AUTO_SUBMIT_3", "OFF"]).default("WARN_ONLY"),
+    antiCheatMode: z.enum(["WARN_ONLY", "AUTO_SUBMIT_3", "OFF"]).optional(),
     blockCopyPaste: z.boolean().default(true),
     isMiniTest: z.boolean().default(false),
     openAt: z.string().nullable().optional(),
@@ -164,6 +165,8 @@ export async function POST(request: Request) {
         matchingPairs: q.matchingPairs || [],
         audioFileKey: q.audioFileKey || null,
         audioFileName: q.audioFileName || null,
+        imageFileKey: q.imageFileKey || null,
+        imageFileName: q.imageFileName || null,
         explanation: q.explanation || "",
       });
       if (semantic.errors.length > 0) {
@@ -186,30 +189,35 @@ export async function POST(request: Request) {
     }
 
     if (d.status === "PUBLISHED") {
-      const [activeTargetedStudents, activeClassStudents] = await Promise.all([
-        d.allowedStudentIds.length > 0
+      const uniqueClassIds = Array.from(new Set(d.allowedClassIds));
+      const uniqueStudentIds = Array.from(new Set(d.allowedStudentIds));
+      const [validClassCount, activeTargetedStudents] = await Promise.all([
+        uniqueClassIds.length > 0
+          ? prisma.class.count({
+              where: { id: { in: uniqueClassIds } },
+            })
+          : Promise.resolve(0),
+        uniqueStudentIds.length > 0
           ? prisma.user.count({
               where: {
-                id: { in: d.allowedStudentIds },
+                id: { in: uniqueStudentIds },
                 role: "STUDENT",
                 status: "ACTIVE",
               },
             })
           : Promise.resolve(0),
-        d.allowedClassIds.length > 0
-          ? prisma.classEnrollment.count({
-              where: {
-                classId: { in: d.allowedClassIds },
-                student: { role: "STUDENT", status: "ACTIVE" },
-              },
-            })
-          : Promise.resolve(0),
       ]);
-      if (activeTargetedStudents + activeClassStudents === 0) {
+      if (uniqueClassIds.length > 0 && validClassCount < uniqueClassIds.length) {
+        return NextResponse.json(
+          { error: "Một hoặc nhiều lớp học phần được chọn không còn tồn tại." },
+          { status: 400 }
+        );
+      }
+      if (uniqueClassIds.length === 0 && activeTargetedStudents === 0) {
         return NextResponse.json(
           {
             error:
-              "Các lớp hoặc danh sách học sinh được chọn hiện chưa có sinh viên nào đang hoạt động (ACTIVE). Không thể xuất bản bài kiểm tra cho lớp rỗng.",
+              "Vui lòng chọn ít nhất 1 lớp học phần hoặc 1 sinh viên đang hoạt động (ACTIVE) để xuất bản bài kiểm tra.",
           },
           { status: 400 }
         );
@@ -248,7 +256,11 @@ export async function POST(request: Request) {
           revealMode: d.revealMode,
           shuffleQuestions: d.shuffleQuestions,
           shuffleChoices: d.shuffleChoices,
-          antiCheatMode: d.antiCheatMode,
+          antiCheatMode:
+            d.antiCheatMode ??
+            (d.revealMode !== "PRACTICE_IMMEDIATE" && !d.isMiniTest
+              ? "AUTO_SUBMIT_3"
+              : "WARN_ONLY"),
           blockCopyPaste: d.blockCopyPaste,
           isMiniTest: d.isMiniTest,
           openAt,
@@ -330,6 +342,7 @@ export async function POST(request: Request) {
       });
     });
 
+    revalidateTag("home-public", { expire: 0 });
     await recordAccessLog({
       userId: guard.user.id,
       username: guard.user.username,
@@ -338,7 +351,7 @@ export async function POST(request: Request) {
       detail: `${d.status === "PUBLISHED" ? "Xuất bản" : "Lưu nháp"} bài "${
         exam.title
       }" (${d.questions.length} câu)`,
-      ipAddress: extractClientIp(request),
+      ...extractClientIpInfo(request),
     });
 
     return NextResponse.json({ exam }, { status: 201 });

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
-import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 
 const collabSchema = z.object({
   teacherId: z.string().min(1),
@@ -60,7 +60,7 @@ export async function POST(
     action: "ADMIN_GRANT_EXAM_COLLABORATOR",
     examId,
     detail: `Cấp quyền cho GV ${teacher.username} (${parsed.data.canEdit ? "Xem & Sửa" : "Chỉ xem kết quả"})`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({ collaborator });

@@ -17,6 +17,10 @@ import {
 import { AuthFlipCard, useCardFlipNav } from "./AuthFlipCard";
 import { UX_SPRING } from "./MotionPrimitives";
 import { ThemeModeSwitcher } from "./ColorThemeProvider";
+import {
+  IS_TURNSTILE_CLIENT_ENABLED,
+  TurnstileWidget,
+} from "./TurnstileWidget";
 
 interface ClassOption {
   id: string;
@@ -42,6 +46,8 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
   const [shakeTick, setShakeTick] = useState(0);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
 
   const selectedClass = classes.find((c) => c.id === classId) || null;
   const parsedOrder = studentOrder.trim() ? Number(studentOrder) : null;
@@ -97,6 +103,12 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
       return;
     }
 
+    if (IS_TURNSTILE_CLIENT_ENABLED && !turnstileToken) {
+      setError("Vui lòng hoàn tất xác minh bảo mật trước khi đăng ký.");
+      setShakeTick((k) => k + 1);
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await fetch("/api/auth/register", {
@@ -110,11 +122,13 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
           studentOrder: selectedClass ? parsedOrder : null,
           password,
           confirmPassword,
+          turnstileToken,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Đăng ký không thành công.");
+        setTurnstileReset((k) => k + 1);
         setShakeTick((k) => k + 1);
         setLoading(false);
         return;
@@ -126,8 +140,10 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
       setStudentOrder("");
       setPassword("");
       setConfirmPassword("");
+      setTurnstileReset((k) => k + 1);
     } catch {
       setError("Không thể kết nối máy chủ. Vui lòng thử lại.");
+      setTurnstileReset((k) => k + 1);
       setShakeTick((k) => k + 1);
     } finally {
       setLoading(false);
@@ -403,6 +419,12 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
+
+              <TurnstileWidget
+                onTokenChange={setTurnstileToken}
+                resetSignal={turnstileReset}
+                className="pt-1"
+              />
 
               <button
                 type="submit"

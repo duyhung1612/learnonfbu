@@ -7,8 +7,11 @@ import { finalizeAttempt } from "@/lib/attempt-service";
 import { shuffleArray } from "@/lib/grading";
 import { SECTION_ORDER } from "@/lib/exam-sections";
 import { MatchingPairItem } from "@/lib/parsers/types";
-import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
-import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
+import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
 
 export async function POST(
   request: Request,
@@ -17,7 +20,7 @@ export async function POST(
   const guard = await guardApi(["STUDENT"]);
   if (!guard.ok) return guard.response;
 
-  const burst = consumeBurstRateLimit({
+  const burst = await consumeDistributedRateLimit({
     key: `exam_start:${guard.user.id}`,
     maxRequests: 25,
     windowMs: 60_000,
@@ -103,7 +106,7 @@ export async function POST(
     );
   }
 
-  // Luôn tách riêng theo 4 phần (và tách 2 dạng EN_TO_VI / VI_TO_EN trong Tự luận); nếu bật xáo trộn thì chỉ xáo trộn trong từng phần
+  // Luôn tách riêng theo 5 phần (và tách 3 dạng trong Tự luận; nhóm Bài đọc giữ nguyên nhóm cùng đoạn văn khi xáo trộn)
   const orderedQuestionIds: string[] = [];
   for (const secType of SECTION_ORDER) {
     const inSec = questions.filter((q) => q.questionType === secType);
@@ -119,6 +122,27 @@ export async function POST(
         orderedQuestionIds.push(
           ...(exam.shuffleQuestions ? shuffleArray(ids) : ids)
         );
+      }
+    } else if (secType === "READING" && exam.shuffleQuestions) {
+      // Nhóm các câu có cùng đoạn văn readingPassage với nhau để không tách rời bài đọc khi xáo trộn
+      const groups: string[][] = [];
+      const groupByKey = new Map<string, string[]>();
+      let freeBucketIdx = 0;
+      for (const rq of inSec) {
+        const passageKey = rq.readingPassage?.trim()
+          ? `p:${rq.readingPassage.trim()}`
+          : `free:${freeBucketIdx++}`;
+        let bucket = groupByKey.get(passageKey);
+        if (!bucket) {
+          bucket = [];
+          groupByKey.set(passageKey, bucket);
+          groups.push(bucket);
+        }
+        bucket.push(rq.id);
+      }
+      const shuffledGroups = shuffleArray(groups);
+      for (const g of shuffledGroups) {
+        orderedQuestionIds.push(...(g.length > 1 ? shuffleArray(g) : g));
       }
     } else {
       const ids = inSec.map((q) => q.id);
@@ -225,7 +249,7 @@ export async function POST(
     action: "START_EXAM",
     examId: exam.id,
     detail: `Bắt đầu lượt ${created.attemptNumber} bài "${exam.title}"`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({ attemptId: created.id, resumed: false }, { status: 201 });

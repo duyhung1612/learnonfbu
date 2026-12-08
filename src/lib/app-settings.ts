@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
 import { getTodayVietnamDateKey } from "./dashboard-analytics";
 
@@ -23,23 +24,25 @@ export interface AppSettingValues {
   freeTeacherMaxUploadsPerDay: number;
 }
 
-export async function getAppSettings(): Promise<AppSettingValues> {
-  try {
+const DEFAULT_APP_SETTINGS: AppSettingValues = {
+  top1BonusPoints: 5,
+  top2BonusPoints: 3,
+  top3BonusPoints: 2,
+  teacherNote: DEFAULT_TEACHER_NOTE,
+  premiumEnabled: false,
+  christmasThemeEnabled: true,
+  colorThemeEnabled: true,
+  freeStudentMaxScore: 8,
+  freeTeacherMaxUploadsPerDay: 5,
+};
+
+const fetchCachedAppSettings = unstable_cache(
+  async (): Promise<AppSettingValues> => {
     const row = await prisma.appSetting.findUnique({
       where: { id: "default" },
     });
     if (!row) {
-      return {
-        top1BonusPoints: 5,
-        top2BonusPoints: 3,
-        top3BonusPoints: 2,
-        teacherNote: DEFAULT_TEACHER_NOTE,
-        premiumEnabled: false,
-        christmasThemeEnabled: true,
-        colorThemeEnabled: true,
-        freeStudentMaxScore: 8,
-        freeTeacherMaxUploadsPerDay: 5,
-      };
+      return DEFAULT_APP_SETTINGS;
     }
     return {
       top1BonusPoints: row.top1BonusPoints,
@@ -52,18 +55,16 @@ export async function getAppSettings(): Promise<AppSettingValues> {
       freeStudentMaxScore: row.freeStudentMaxScore,
       freeTeacherMaxUploadsPerDay: row.freeTeacherMaxUploadsPerDay,
     };
+  },
+  ["app-settings-default"],
+  { revalidate: 60, tags: ["app-settings"] }
+);
+
+export async function getAppSettings(): Promise<AppSettingValues> {
+  try {
+    return await fetchCachedAppSettings();
   } catch {
-    return {
-      top1BonusPoints: 5,
-      top2BonusPoints: 3,
-      top3BonusPoints: 2,
-      teacherNote: DEFAULT_TEACHER_NOTE,
-      premiumEnabled: false,
-      christmasThemeEnabled: true,
-      colorThemeEnabled: true,
-      freeStudentMaxScore: 8,
-      freeTeacherMaxUploadsPerDay: 5,
-    };
+    return DEFAULT_APP_SETTINGS;
   }
 }
 

@@ -10,7 +10,7 @@ import {
   getClassWithEnrollmentCount,
   validateAndCheckStudentOrder,
 } from "@/lib/class-service";
-import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 
 const postStudentSchema = z.discriminatedUnion("action", [
   z.object({
@@ -156,7 +156,7 @@ export async function POST(
         username: guard.user.username,
         action: "TEACHER_ADD_STUDENT_CLASS",
         detail: `Thêm ${result.student.username} vào lớp ${result.cls.code}`,
-        ipAddress: extractClientIp(request),
+        ...extractClientIpInfo(request),
       });
 
       return NextResponse.json({
@@ -274,7 +274,7 @@ export async function POST(
       username: guard.user.username,
       action: "TEACHER_TRANSFER_STUDENT",
       detail: `Chuyển ${result.student.username} từ ${result.sourceCls.code} sang ${result.targetCls.code}`,
-      ipAddress: extractClientIp(request),
+      ...extractClientIpInfo(request),
     });
 
     return NextResponse.json({
@@ -383,7 +383,7 @@ export async function DELETE(
     username: guard.user.username,
     action: "TEACHER_REMOVE_STUDENT_CLASS",
     detail: `Xóa studentId=${studentId} khỏi lớp ${cls.code} (đã rời lớp, ${result.submittedCount} bài làm)`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({
@@ -484,7 +484,7 @@ export async function PATCH(
       username: guard.user.username,
       action: "TEACHER_UPDATE_STUDENT_ORDER",
       detail: `Cập nhật STT ${normalizedOrder ?? "chưa gán"} cho ${result.student.username} ở lớp ${result.cls.code}`,
-      ipAddress: extractClientIp(request),
+      ...extractClientIpInfo(request),
     });
 
     return NextResponse.json({

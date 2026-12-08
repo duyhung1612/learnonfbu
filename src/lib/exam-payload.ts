@@ -11,7 +11,7 @@ import { QuestionKind } from "./parsers/types";
 
 export const choiceInputSchema = z.object({
   label: z.enum(["A", "B", "C", "D"]),
-  content: z.string().trim().min(1, "Nội dung lựa chọn không được để trống."),
+  content: z.string().trim(),
 });
 
 export const matchingPairInputSchema = z.object({
@@ -23,6 +23,7 @@ export const matchingPairInputSchema = z.object({
 export const questionInputSchema = z
   .object({
     questionType: z.nativeEnum(ExamSectionType).default("MULTIPLE_CHOICE"),
+    readingPassage: z.string().optional().nullable(),
     content: z.string().trim().min(1, "Nội dung câu hỏi không được để trống."),
     explanation: z.string().optional().default(""),
     choices: z.array(choiceInputSchema).optional().default([]),
@@ -36,6 +37,10 @@ export const questionInputSchema = z
     audioFileKey: z.string().nullable().optional(),
     audioFileSize: z.number().int().nullable().optional(),
     audioMimeType: z.string().nullable().optional(),
+    imageFileName: z.string().nullable().optional(),
+    imageFileKey: z.string().nullable().optional(),
+    imageFileSize: z.number().int().nullable().optional(),
+    imageMimeType: z.string().nullable().optional(),
   })
   .superRefine((q, ctx) => {
     if (q.questionType === "ESSAY") {
@@ -77,11 +82,22 @@ export const questionInputSchema = z
       return;
     }
 
-    // MULTIPLE_CHOICE hoặc LISTENING
+    // MULTIPLE_CHOICE, READING hoặc LISTENING
+    const allowEmptyChoiceText =
+      q.questionType === "LISTENING" && Boolean(q.imageFileKey?.trim());
+    if (!allowEmptyChoiceText) {
+      const emptyChoice = q.choices.find((c) => !c.content.trim());
+      if (emptyChoice) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Nội dung lựa chọn không được để trống.",
+        });
+      }
+    }
     if (q.choices.length < 2 || q.choices.length > 4) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Câu trắc nghiệm/nghe cần từ 2 đến 4 lựa chọn A/B/C/D.",
+        message: "Câu trắc nghiệm / bài đọc / nghe cần từ 2 đến 4 lựa chọn A/B/C/D.",
       });
     }
     const labels = q.choices.map((c) => c.label);
@@ -193,10 +209,14 @@ export function buildQuestionCreateData(params: {
     sectionId: params.sectionId,
     orderIndex: params.orderIndex,
     questionType: q.questionType,
+    readingPassage:
+      q.questionType === "READING" ? q.readingPassage?.trim() || null : null,
     content: q.content.trim(),
     explanation: q.explanation?.trim() || null,
     correctOptionLabel:
-      q.questionType === "MULTIPLE_CHOICE" || q.questionType === "LISTENING"
+      q.questionType === "MULTIPLE_CHOICE" ||
+      q.questionType === "READING" ||
+      q.questionType === "LISTENING"
         ? q.correctOption ?? null
         : null,
     essaySubtype: q.questionType === "ESSAY" ? q.essaySubtype ?? null : null,
@@ -216,5 +236,9 @@ export function buildQuestionCreateData(params: {
     audioFileKey: q.questionType === "LISTENING" ? q.audioFileKey || null : null,
     audioFileSize: q.questionType === "LISTENING" ? q.audioFileSize ?? null : null,
     audioMimeType: q.questionType === "LISTENING" ? q.audioMimeType || null : null,
+    imageFileName: q.questionType === "LISTENING" ? q.imageFileName || null : null,
+    imageFileKey: q.questionType === "LISTENING" ? q.imageFileKey || null : null,
+    imageFileSize: q.questionType === "LISTENING" ? q.imageFileSize ?? null : null,
+    imageMimeType: q.questionType === "LISTENING" ? q.imageMimeType || null : null,
   };
 }

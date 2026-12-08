@@ -14,8 +14,12 @@ import {
   checkClassJoinError,
   validateAndCheckStudentOrder,
 } from "@/lib/class-service";
-import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
-import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
+import { extractClientIp, extractXffChain, recordAccessLogAsync } from "@/lib/access-log";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
+import { verifyTurnstileToken } from "@/lib/turnstile";
 
 const registerSchema = z
   .object({
@@ -44,6 +48,7 @@ const registerSchema = z
       .max(100, "Mật khẩu quá dài.")
       .regex(STRONG_PASSWORD_REGEX, STRONG_PASSWORD_MESSAGE),
     confirmPassword: z.string().min(1, "Vui lòng nhập lại mật khẩu xác nhận."),
+    turnstileToken: z.string().optional().nullable(),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: "Mật khẩu xác nhận không khớp.",
@@ -53,10 +58,31 @@ const registerSchema = z
 export async function POST(request: Request) {
   try {
     const ipAddress = extractClientIp(request);
+    const xffChain = extractXffChain(request);
+    const body = await request.json().catch(() => null);
+    const parsed = registerSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Thông tin đăng ký không hợp lệ." },
+        { status: 400 }
+      );
+    }
+
+    const turnstile = await verifyTurnstileToken({
+      token: parsed.data.turnstileToken,
+      remoteIp: ipAddress,
+    });
+    if (!turnstile.ok) {
+      return NextResponse.json(
+        { error: turnstile.error || "Xác minh bảo mật thất bại." },
+        { status: 400 }
+      );
+    }
+
     if (ipAddress && ipAddress !== "unknown") {
-      const burst = consumeBurstRateLimit({
+      const burst = await consumeDistributedRateLimit({
         key: `register_ip:${ipAddress}`,
-        maxRequests: 30,
+        maxRequests: 20,
         windowMs: 60_000,
       });
       if (!burst.allowed) {
@@ -84,15 +110,6 @@ export async function POST(request: Request) {
           { status: 429 }
         );
       }
-    }
-
-    const body = await request.json().catch(() => null);
-    const parsed = registerSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "Thông tin đăng ký không hợp lệ." },
-        { status: 400 }
-      );
     }
 
     const username = normalizeUsername(parsed.data.username);
@@ -250,6 +267,7 @@ export async function POST(request: Request) {
       action: "REGISTER_PENDING",
       detail: `Học sinh tự đăng ký (${created.fullName}), đang chờ duyệt`,
       ipAddress,
+      xffChain,
     });
 
     return NextResponse.json(

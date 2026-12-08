@@ -11,8 +11,9 @@ import {
   normalizeVietnameseFullName,
 } from "@/lib/auth/password";
 import { checkClassJoinError } from "@/lib/class-service";
+import { isLikelyPlainTextCsv, isZipMagicBytes } from "@/lib/parsers";
 import { parseCsvRows } from "@/lib/parsers/xlsx";
-import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 
 function normalizeHeader(raw: string): string {
   return raw
@@ -83,8 +84,20 @@ export async function POST(request: Request) {
     let rows: string[][] = [];
 
     if (filename.endsWith(".csv")) {
+      if (!isLikelyPlainTextCsv(buffer)) {
+        return NextResponse.json(
+          { error: "Nội dung tệp không phải văn bản CSV hợp lệ." },
+          { status: 400 }
+        );
+      }
       rows = parseCsvRows(buffer.toString("utf8"));
     } else {
+      if (!isZipMagicBytes(buffer)) {
+        return NextResponse.json(
+          { error: "Nội dung tệp không khớp chữ ký ZIP chuẩn của Excel (.xlsx)." },
+          { status: 400 }
+        );
+      }
       const workbook = new ExcelJS.Workbook();
       await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
       const sheet = workbook.worksheets[0];
@@ -269,7 +282,7 @@ export async function POST(request: Request) {
       username: guard.user.username,
       action: "ADMIN_IMPORT_USERS",
       detail: `Import hàng loạt: tạo ${createdAccounts.length} tài khoản, lỗi/bỏ qua ${errors.length} dòng`,
-      ipAddress: extractClientIp(request),
+      ...extractClientIpInfo(request),
     });
 
     return NextResponse.json({

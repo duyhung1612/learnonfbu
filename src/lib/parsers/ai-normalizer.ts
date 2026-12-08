@@ -12,6 +12,7 @@ import {
   HINT_LINE_RE,
   parseQuestionTextLines,
   QUESTION_HEADER_RE,
+  READING_PASSAGE_LINE_RE,
   stripAudioTagsFromText,
 } from "./common";
 import {
@@ -19,6 +20,7 @@ import {
   CHOICE_LABELS,
   ChoiceLabel,
   EssaySubtypeKind,
+  inferImportCategory,
   MAX_QUESTIONS_PER_FILE,
   ParsedChoice,
   ParsedQuestion,
@@ -64,7 +66,7 @@ function decodeHtml(input: string): string {
  * Trích xuất văn bản thô từ các định dạng Word / PDF / PowerPoint / Excel / CSV
  * để AI Normalizer phân tích và sửa định dạng bị lệch chuẩn.
  */
-async function extractRawTextLines(params: {
+export async function extractRawTextLines(params: {
   ext: "docx" | "pdf" | "pptx" | "xlsx" | "csv";
   buffer: Buffer;
 }): Promise<string[]> {
@@ -384,9 +386,11 @@ function convertSpreadsheetRowsToTextLines(rows: string[][]): string[] {
   return lines;
 }
 
-interface ExtractedAnswerKeys {
+export interface ExtractedAnswerKeys {
   mcKeys: Map<number, ChoiceLabel>;
   mcUnknownNums: Set<number>;
+  readingKeys: Map<number, ChoiceLabel>;
+  readingUnknownNums: Set<number>;
   listeningKeys: Map<number, ChoiceLabel>;
   listeningUnknownNums: Set<number>;
   essayKeys: Map<number, string>;
@@ -398,6 +402,8 @@ interface ExtractedAnswerKeys {
 export function extractAnswerKeySection(rawLines: string[]): ExtractedAnswerKeys {
   const mcKeys = new Map<number, ChoiceLabel>();
   const mcUnknownNums = new Set<number>();
+  const readingKeys = new Map<number, ChoiceLabel>();
+  const readingUnknownNums = new Set<number>();
   const listeningKeys = new Map<number, ChoiceLabel>();
   const listeningUnknownNums = new Set<number>();
   const essayKeys = new Map<number, string>();
@@ -424,6 +430,8 @@ export function extractAnswerKeySection(rawLines: string[]): ExtractedAnswerKeys
     return {
       mcKeys,
       mcUnknownNums,
+      readingKeys,
+      readingUnknownNums,
       listeningKeys,
       listeningUnknownNums,
       essayKeys,
@@ -433,22 +441,29 @@ export function extractAnswerKeySection(rawLines: string[]): ExtractedAnswerKeys
     };
   }
 
-  let keySection: "MC" | "LISTENING" | "ESSAY" | "MATCHING" = "MC";
+  let keySection: "MC" | "READING" | "LISTENING" | "ESSAY" | "MATCHING" = "MC";
   const keyLines = rawLines.slice(splitIdx + 1);
   for (const rawLine of keyLines) {
     let clean = rawLine.trim();
     if (!clean) continue;
 
-    // Xác định phân vùng đáp án: Trắc nghiệm / Tự luận / Nghe / Matching
+    // Xác định phân vùng đáp án: Trắc nghiệm / Bài đọc / Tự luận / Viết / Nghe / Matching
     const secLabelM = clean.match(
-      /^(trắc\s*nghiệm|trac\s*nghiem|multiple\s*choice|tự\s*luận|tu\s*luan|essay|writing|nghe|listening|matching|nối\s*từ)\s*[:.\-–]?\s*(.*)$/i
+      /^(trắc\s*nghiệm|trac\s*nghiem|multiple\s*choice|bài\s*đọc|đọc\s*hiểu|reading|tự\s*luận|tu\s*luan|bài\s*viết|viết|essay|writing|nghe|listening|matching|nối\s*từ)\s*[:.\-–]?\s*(.*)$/i
     );
     if (secLabelM) {
       const label = secLabelM[1].toLowerCase();
-      if (/tự\s*luận|tu\s*luan|essay|writing/.test(label)) keySection = "ESSAY";
-      else if (/nghe|listening/.test(label)) keySection = "LISTENING";
-      else if (/matching|nối\s*từ/.test(label)) keySection = "MATCHING";
-      else keySection = "MC";
+      if (/tự\s*luận|tu\s*luan|bài\s*viết|viết|essay|writing/.test(label)) {
+        keySection = "ESSAY";
+      } else if (/bài\s*đọc|đọc\s*hiểu|reading/.test(label)) {
+        keySection = "READING";
+      } else if (/nghe|listening/.test(label)) {
+        keySection = "LISTENING";
+      } else if (/matching|nối\s*từ/.test(label)) {
+        keySection = "MATCHING";
+      } else {
+        keySection = "MC";
+      }
       clean = (secLabelM[2] || "").trim();
       if (!clean) continue;
     }
@@ -486,10 +501,19 @@ export function extractAnswerKeySection(rawLines: string[]): ExtractedAnswerKeys
       continue;
     }
 
-    // MC hoặc LISTENING: bắt "1-B, 2-a, 3-C, 5-?, 6-A, 7-A"
-    const targetMap = keySection === "LISTENING" ? listeningKeys : mcKeys;
+    // MC, READING hoặc LISTENING: bắt "1-B, 2-a, 3-C, 5-?, 6-A, 7-A"
+    const targetMap =
+      keySection === "LISTENING"
+        ? listeningKeys
+        : keySection === "READING"
+        ? readingKeys
+        : mcKeys;
     const targetUnknown =
-      keySection === "LISTENING" ? listeningUnknownNums : mcUnknownNums;
+      keySection === "LISTENING"
+        ? listeningUnknownNums
+        : keySection === "READING"
+        ? readingUnknownNums
+        : mcUnknownNums;
     const pairMatches = Array.from(
       clean.matchAll(
         /(?:^|[\s,;|])(\d{1,3})\s*(?:[.)\-:=–]|\s+)\s*([A-D?])(?=$|[\s,;|.])/gi
@@ -512,6 +536,8 @@ export function extractAnswerKeySection(rawLines: string[]): ExtractedAnswerKeys
   return {
     mcKeys,
     mcUnknownNums,
+    readingKeys,
+    readingUnknownNums,
     listeningKeys,
     listeningUnknownNums,
     essayKeys,
@@ -519,6 +545,7 @@ export function extractAnswerKeySection(rawLines: string[]): ExtractedAnswerKeys
     bodyLines: rawLines.slice(0, splitIdx),
     hadAnswerKeySection:
       mcKeys.size > 0 ||
+      readingKeys.size > 0 ||
       listeningKeys.size > 0 ||
       essayKeys.size > 0 ||
       matchingKeys.size > 0,
@@ -608,8 +635,9 @@ export function preprocessMessyLines(
   let justSawBlankLine = false;
   const sectionCounters: Record<QuestionKind, number> = {
     MULTIPLE_CHOICE: 0,
-    ESSAY: 0,
+    READING: 0,
     LISTENING: 0,
+    ESSAY: 0,
     MATCHING: 0,
   };
   let boldCandidatesForCurrentQ: ChoiceLabel[] = [];
@@ -748,6 +776,17 @@ export function preprocessMessyLines(
       !/^[A-D]\s*[.)]/i.test(line)
     ) {
       if (
+        /^(?:[IVX\d]+\s*[.)\-:]\s*)?(?:bài\s*đọc|đọc\s*hiểu|reading(?:\s+comprehension)?)\b/i.test(
+          line
+        )
+      ) {
+        flushCurrentQHint();
+        currentSection = "READING";
+        matchingBlockCreated = false;
+        normalizedLines.push("PHẦN 5. BÀI ĐỌC");
+        continue;
+      }
+      if (
         /^(?:[IVX\d]+\s*[.)\-:]\s*)?(?:trắc\s*nghiệm|multiple\s*choice|grammar\s*&?\s*vocabulary|vocabulary\s*&?\s*grammar)\b/i.test(
           line
         )
@@ -848,8 +887,14 @@ export function preprocessMessyLines(
       continue;
     }
 
-    if (currentQNum > 0) {
+    if (currentQNum > 0 && !READING_PASSAGE_LINE_RE.test(line)) {
       currentRawSnippet.push(line);
+    }
+
+    if (READING_PASSAGE_LINE_RE.test(line)) {
+      flushCurrentQHint();
+      normalizedLines.push(line);
+      continue;
     }
 
     // 3. Tách riêng dòng thẻ [Audio: ...] nếu đứng độc lập
@@ -1052,7 +1097,7 @@ export function mapGeminiItemsToParsedQuestions(
           ? (rawItem as Record<string, unknown>)
           : {};
       const qType = (
-        ["MULTIPLE_CHOICE", "ESSAY", "LISTENING", "MATCHING"].includes(
+        ["MULTIPLE_CHOICE", "READING", "ESSAY", "LISTENING", "MATCHING"].includes(
           String(item.questionType)
         )
           ? String(item.questionType)
@@ -1081,6 +1126,10 @@ export function mapGeminiItemsToParsedQuestions(
         index: startIndex + idx,
         sourceLabel: `Câu ${startIndex + idx} (AI)`,
         questionType: qType,
+        readingPassage:
+          typeof item.readingPassage === "string" && item.readingPassage.trim()
+            ? item.readingPassage.trim()
+            : undefined,
         content: String(item.content || "").trim(),
         choices,
         correctOption: corr,
@@ -1204,8 +1253,8 @@ async function tryGeminiRefine(params: {
     "CRITICAL RULES:",
     "1. NEVER invent, guess, or alter correct answers. If a question has NO clear answer key in the source text, set correctOption=null (or essaySampleAnswer='') and set aiUncertain=true with aiUncertaintyReason in Vietnamese.",
     "2. Preserve ALL original questions without dropping or inventing new questions.",
-    "3. Allowed questionType values: MULTIPLE_CHOICE, ESSAY, LISTENING, MATCHING.",
-    "4. Output ONLY a valid JSON array of question objects with fields: index, questionType, content, choices ([{label:'A'|'B'|'C'|'D', content}]), correctOption, essaySubtype ('EN_TO_VI'|'VI_TO_EN'|'SENTENCE_REWRITE'|null), essaySampleAnswer, matchingPairs ([{id,left,right}]), explanation, aiChanges (string[] in Vietnamese), aiUncertain (boolean), aiUncertaintyReason (string).",
+    "3. Allowed questionType values: MULTIPLE_CHOICE, READING, LISTENING, ESSAY, MATCHING.",
+    "4. Output ONLY a valid JSON array of question objects with fields: index, questionType, readingPassage (string, optional for READING), content, choices ([{label:'A'|'B'|'C'|'D', content}]), correctOption, essaySubtype ('EN_TO_VI'|'VI_TO_EN'|'SENTENCE_REWRITE'|null), essaySampleAnswer, matchingPairs ([{id,left,right}]), explanation, aiChanges (string[] in Vietnamese), aiUncertain (boolean), aiUncertaintyReason (string).",
     "",
     "RAW EXAM TEXT:",
     params.rawTextSample.slice(0, 18000),
@@ -1319,14 +1368,22 @@ export async function runAiExamImportNormalizer(params: {
     const secPos = meta?.sectionPos ?? qOrder;
     const rawSetForSec = rawNumsBySection.get(q.questionType) || new Set<number>();
 
-    if (q.questionType === "MULTIPLE_CHOICE" || q.questionType === "LISTENING") {
+    if (
+      q.questionType === "MULTIPLE_CHOICE" ||
+      q.questionType === "READING" ||
+      q.questionType === "LISTENING"
+    ) {
       const keyMap =
         q.questionType === "LISTENING"
           ? extracted.listeningKeys
+          : q.questionType === "READING" && extracted.readingKeys.size > 0
+          ? extracted.readingKeys
           : extracted.mcKeys;
       const unknownSet =
         q.questionType === "LISTENING"
           ? extracted.listeningUnknownNums
+          : q.questionType === "READING" && extracted.readingKeys.size > 0
+          ? extracted.readingUnknownNums
           : extracted.mcUnknownNums;
 
       let tableKey: ChoiceLabel | undefined;
@@ -1526,7 +1583,7 @@ export async function runAiExamImportNormalizer(params: {
   }
   if (extracted.hadAnswerKeySection) {
     highlights.push(
-      `Đã đối chiếu bảng Đáp án cuối file (${extracted.mcKeys.size} Trắc nghiệm, ${extracted.listeningKeys.size} Nghe, ${extracted.essayKeys.size} Tự luận, ${extracted.matchingKeys.size} Matching).`
+      `Đã đối chiếu bảng Đáp án cuối file (${extracted.mcKeys.size} Trắc nghiệm, ${extracted.readingKeys.size} Bài đọc, ${extracted.listeningKeys.size} Nghe, ${extracted.essayKeys.size} Tự luận, ${extracted.matchingKeys.size} Matching).`
     );
   }
   const uniqueChangeTexts = new Set<string>();
@@ -1576,5 +1633,152 @@ export async function runAiExamImportNormalizer(params: {
       ),
     ],
     aiReport,
+  };
+}
+
+export function buildFallbackRawSnippet(q: ParsedQuestion): string {
+  const lines: string[] = [];
+  if (q.questionType === "READING" && q.readingPassage?.trim()) {
+    lines.push(`[Đoạn văn]: ${q.readingPassage.trim()}`);
+  }
+  if (q.content) {
+    lines.push(`${q.sourceLabel || `Câu ${q.index}`}: ${q.content}`);
+  }
+  if (q.questionType === "MATCHING" && q.matchingPairs?.length) {
+    q.matchingPairs.forEach((p, idx) => {
+      lines.push(`${idx + 1}. ${p.left} -> ${p.right}`);
+    });
+  } else if (q.questionType === "ESSAY") {
+    if (q.essayPromptHint) lines.push(`Gợi ý: ${q.essayPromptHint}`);
+    if (q.essaySampleAnswer) lines.push(`Đáp án: ${q.essaySampleAnswer}`);
+    if (q.essayAcceptableAnswers?.length) {
+      lines.push(`Đáp án chấp nhận: ${q.essayAcceptableAnswers.join(" | ")}`);
+    }
+  } else {
+    for (const c of q.choices) {
+      lines.push(`${c.label}. ${c.content}`);
+    }
+    if (q.correctOption) lines.push(`Đáp án đúng: ${q.correctOption}`);
+  }
+  if (q.audioFileName) lines.push(`[Audio: ${q.audioFileName}]`);
+  if (q.explanation) lines.push(`Giải thích: ${q.explanation}`);
+  return lines.join("\n").trim();
+}
+
+/**
+ * Bước 1 (Upload & Trích xuất nhanh): chỉ đọc & tách câu hỏi thô cùng rawSnippet
+ * để giáo viên duyệt phân loại từng phần/khoảng câu ở Bước 2 trước khi AI chuẩn hóa.
+ */
+export async function extractInitialExamPreview(params: {
+  ext: "docx" | "pdf" | "pptx" | "xlsx" | "csv";
+  buffer: Buffer;
+  strictResult: ParseResult;
+}): Promise<ParseResult> {
+  const { ext, buffer, strictResult } = params;
+  if (isUnrecoverableFatalError(strictResult.fatalError)) {
+    return strictResult;
+  }
+
+  let rawLines: string[] = [];
+  try {
+    rawLines = await extractRawTextLines({ ext, buffer });
+  } catch {
+    rawLines = [];
+  }
+
+  const strictHasNoErrors =
+    strictResult.success &&
+    strictResult.questions.length > 0 &&
+    !strictResult.questions.some((q) => q.errors.length > 0);
+
+  if (rawLines.length === 0) {
+    if (strictResult.questions.length === 0) {
+      return strictResult;
+    }
+    return {
+      ...strictResult,
+      success: true,
+      fatalError: undefined,
+      questions: strictResult.questions.map((q) => ({
+        ...q,
+        importCategory: q.importCategory || inferImportCategory(q),
+        rawSnippet: q.rawSnippet || buildFallbackRawSnippet(q),
+      })),
+    };
+  }
+
+  const extracted = extractAnswerKeySection(rawLines);
+  let bundle = preprocessMessyLines(extracted.bodyLines, extracted.matchingKeys);
+  let heuristicParsed = parseQuestionTextLines(bundle.normalizedLines);
+
+  if (heuristicParsed.questions.length === 0) {
+    const fallbackLines = buildUnnumberedFallbackLines(extracted.bodyLines);
+    if (fallbackLines.length > 0) {
+      bundle = preprocessMessyLines(fallbackLines, extracted.matchingKeys);
+      heuristicParsed = parseQuestionTextLines(bundle.normalizedLines);
+    }
+  }
+
+  if (strictHasNoErrors) {
+    const canPairByOrder =
+      strictResult.questions.length === bundle.rawSnippetByOrder.size;
+    return {
+      ...strictResult,
+      questions: strictResult.questions.map((q, idx) => ({
+        ...q,
+        importCategory: q.importCategory || inferImportCategory(q),
+        rawSnippet:
+          q.rawSnippet ||
+          (canPairByOrder
+            ? (bundle.rawSnippetByOrder.get(idx + 1) || []).join("\n")
+            : "") ||
+          buildFallbackRawSnippet(q),
+      })),
+    };
+  }
+
+  const useHeuristic =
+    heuristicParsed.questions.length > 0 &&
+    (strictResult.questions.length === 0 ||
+      heuristicParsed.questions.length >= strictResult.questions.length);
+
+  const chosenQuestions = useHeuristic
+    ? heuristicParsed.questions
+    : strictResult.questions;
+
+  if (chosenQuestions.length === 0) {
+    return strictResult;
+  }
+
+  const snippetCanAlign = useHeuristic || chosenQuestions.length === bundle.rawSnippetByOrder.size;
+
+  const annotated: ParsedQuestion[] = chosenQuestions.map((q, idx) => {
+    const snippet = snippetCanAlign
+      ? (bundle.rawSnippetByOrder.get(idx + 1) || []).join("\n")
+      : "";
+    return {
+      ...q,
+      index: idx + 1,
+      importCategory: q.importCategory || inferImportCategory(q),
+      rawSnippet: q.rawSnippet || snippet || buildFallbackRawSnippet(q),
+    };
+  });
+
+  const warnings = Array.from(
+    new Set([
+      ...strictResult.warnings,
+      ...(useHeuristic
+        ? heuristicParsed.warnings.filter(
+            (w) => !w.includes("Đáp án") && !w.includes("chỉ mục")
+          )
+        : []),
+    ])
+  );
+
+  return {
+    success: true,
+    fileType: ext,
+    questions: annotated,
+    warnings,
   };
 }

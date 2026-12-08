@@ -1,7 +1,9 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireUser } from "@/lib/auth/session";
 import {
+  buildLeaderboardViewerPayload,
   getLeaderboardData,
+  LEADERBOARD_TOP_LIMIT,
   LeaderboardPeriod,
   LeaderboardSortBy,
 } from "@/lib/gamification";
@@ -10,8 +12,6 @@ import { LeaderboardClient } from "@/components/LeaderboardClient";
 
 export const dynamic = "force-dynamic";
 
-const LEADERBOARD_PAGE_SIZE = 30;
-
 export default async function LeaderboardPage({
   searchParams,
 }: {
@@ -19,16 +19,12 @@ export default async function LeaderboardPage({
     period?: string;
     sortBy?: string;
     classId?: string;
-    page?: string;
   }>;
 }) {
   const [user, resolvedParams] = await Promise.all([
     requireUser(),
     searchParams,
   ]);
-  const rawPage = Number(resolvedParams.page);
-  const requestedPage =
-    Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
 
   const explicitPeriod: LeaderboardPeriod | null =
     resolvedParams.period === "week" ||
@@ -68,40 +64,37 @@ export default async function LeaderboardPage({
           currentUserId: user.id,
         });
 
-  const totalCount = data.ranked.length;
-  const totalPages = Math.max(1, Math.ceil(totalCount / LEADERBOARD_PAGE_SIZE));
-  const safePage = Math.min(requestedPage, totalPages);
-  const topThree = data.ranked.slice(0, 3);
-  const pagedRanked = data.ranked.slice(
-    (safePage - 1) * LEADERBOARD_PAGE_SIZE,
-    safePage * LEADERBOARD_PAGE_SIZE
-  );
+  const payload = buildLeaderboardViewerPayload({
+    data,
+    viewerUserId: user.id,
+    topN: LEADERBOARD_TOP_LIMIT,
+  });
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
         <LeaderboardClient
-          initialPeriod={data.period}
-          initialSortBy={data.sortBy}
+          initialPeriod={payload.period}
+          initialSortBy={payload.sortBy}
           initialClassId={classId || ""}
-          monthKey={data.monthKey}
-          topThree={topThree}
-          ranked={pagedRanked}
-          mine={data.mine}
-          awards={data.awards}
+          monthKey={payload.monthKey}
+          topThree={payload.topThree}
+          ranked={payload.ranked}
+          mine={payload.mine}
+          awards={payload.awards}
           classes={classes}
           settings={{
-            top1BonusPoints: data.settings.top1BonusPoints,
-            top2BonusPoints: data.settings.top2BonusPoints,
-            top3BonusPoints: data.settings.top3BonusPoints,
+            top1BonusPoints: payload.settings.top1BonusPoints,
+            top2BonusPoints: payload.settings.top2BonusPoints,
+            top3BonusPoints: payload.settings.top3BonusPoints,
           }}
           canConfigure={user.role === "ADMIN" || user.role === "TEACHER"}
           currentUserId={user.id}
-          page={safePage}
-          totalPages={totalPages}
-          totalCount={totalCount}
-          pageSize={LEADERBOARD_PAGE_SIZE}
+          page={payload.page}
+          totalPages={payload.totalPages}
+          totalCount={payload.totalCount}
+          pageSize={payload.pageSize}
         />
       </main>
     </div>

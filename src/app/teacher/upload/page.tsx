@@ -51,7 +51,7 @@ export default async function TeacherUploadPage() {
             Upload tài liệu thành bài kiểm tra
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Hỗ trợ Word (.docx), PDF (.pdf), PowerPoint (.pptx), Excel (.xlsx / .csv) → Xem trước & sửa lỗi → Cài đặt → Xuất bản.
+            Hỗ trợ Word (.docx), PDF (.pdf), PowerPoint (.pptx), Excel (.xlsx / .csv) → Duyệt phần &amp; AI chuẩn hóa → Xem trước &amp; Media → Cài đặt → Xuất bản.
           </p>
         </div>
 

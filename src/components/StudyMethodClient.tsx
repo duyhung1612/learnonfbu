@@ -29,7 +29,7 @@ const NINE_HABITS = [
   {
     num: 5,
     title: "Ghi vở tay & Sổ tay lỗi sai",
-    desc: "Chép lại những câu làm sai ở Phần Tự luận, Trắc nghiệm hay Matching vào sổ tay giúp tăng khả năng ghi nhớ vận động sâu hơn gấp đôi.",
+    desc: "Chép lại những câu làm sai ở Phần Tự luận, Trắc nghiệm, Bài đọc hay Matching vào sổ tay giúp tăng khả năng ghi nhớ vận động sâu hơn gấp đôi.",
   },
   {
     num: 6,

@@ -7,7 +7,10 @@ import {
   buildVisibleReviewCardWhere,
 } from "@/lib/gamification";
 import { getTodayVietnamDateKey } from "@/lib/dashboard-analytics";
-import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
 
 const reviewSubmitSchema = z.object({
   cardId: z.string().min(1),
@@ -43,6 +46,7 @@ export async function GET(request: Request) {
             id: true,
             questionType: true,
             content: true,
+            imageFileKey: true,
             explanation: true,
             correctOptionLabel: true,
             essaySampleAnswer: true,
@@ -60,14 +64,26 @@ export async function GET(request: Request) {
     }),
   ]);
 
-  return NextResponse.json({ cards, dueCount });
+  const enrichedCards = cards.map((c) => ({
+    ...c,
+    question: {
+      ...c.question,
+      imageUrl: c.question.imageFileKey
+        ? `/api/question-image?reviewCardId=${encodeURIComponent(
+            c.id
+          )}&questionId=${encodeURIComponent(c.question.id)}`
+        : null,
+    },
+  }));
+
+  return NextResponse.json({ cards: enrichedCards, dueCount });
 }
 
 export async function POST(request: Request) {
   const guard = await guardApi(["STUDENT"]);
   if (!guard.ok) return guard.response;
 
-  const burst = consumeBurstRateLimit({
+  const burst = await consumeDistributedRateLimit({
     key: `review_post:${guard.user.id}`,
     maxRequests: 60,
     windowMs: 60_000,

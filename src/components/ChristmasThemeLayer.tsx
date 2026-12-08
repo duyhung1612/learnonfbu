@@ -45,20 +45,6 @@ export function ChristmasThemeLayer() {
 
   return (
     <>
-      <style>{`
-        @keyframes fbuSnowFall {
-          0% {
-            transform: translate3d(0, -12vh, 0) rotate(0deg);
-          }
-          50% {
-            transform: translate3d(18px, 50vh, 0) rotate(180deg);
-          }
-          100% {
-            transform: translate3d(-12px, 108vh, 0) rotate(360deg);
-          }
-        }
-      `}</style>
-
       {/* Dải màu Noel nhẹ trên cùng — pointer-events-none */}
       <div
         aria-hidden="true"

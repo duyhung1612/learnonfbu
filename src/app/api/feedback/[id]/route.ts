@@ -8,7 +8,7 @@ import {
   awardDiligencePoints,
   BUG_REPORT_BONUS_POINTS,
 } from "@/lib/gamification";
-import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 
 const updateFeedbackSchema = z.object({
   status: z.nativeEnum(FeedbackStatus),
@@ -133,7 +133,7 @@ export async function PATCH(
     detail: `Cập nhật phản hồi #${existing.id} → ${d.status}${
       awardedPoints > 0 ? ` (+${awardedPoints}đ Chăm)` : ""
     }`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({

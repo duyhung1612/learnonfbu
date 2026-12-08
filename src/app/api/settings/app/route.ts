@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { getAppSettings } from "@/lib/app-settings";
-import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 
 const updateSettingsSchema = z.object({
   top1BonusPoints: z.number().min(0).max(20).optional(),
@@ -76,6 +77,8 @@ export async function PATCH(request: Request) {
     },
   });
 
+  revalidateTag("app-settings", { expire: 0 });
+  revalidateTag("home-public", { expire: 0 });
   await recordAccessLog({
     userId: guard.user.id,
     username: guard.user.username,
@@ -83,7 +86,7 @@ export async function PATCH(request: Request) {
     detail: `Cập nhật cấu hình hệ thống (Premium: ${
       updated.premiumEnabled ? "Bật" : "Tắt"
     }, Top 3: +${updated.top1BonusPoints}/+${updated.top2BonusPoints}/+${updated.top3BonusPoints})`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({ settings: updated });

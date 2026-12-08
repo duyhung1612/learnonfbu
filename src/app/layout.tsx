@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { Be_Vietnam_Pro, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { MotionProvider } from "@/components/MotionPrimitives";
@@ -45,14 +45,16 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [settings, user, cookieStore] = await Promise.all([
+  const [settings, user, cookieStore, headerStore] = await Promise.all([
     getAppSettings().catch(() => ({
       colorThemeEnabled: true,
       christmasThemeEnabled: true,
     })),
     getCurrentUser().catch(() => null),
     cookies().catch(() => null),
+    headers().catch(() => null),
   ]);
+  const nonce = headerStore?.get("x-nonce") ?? undefined;
 
   const colorThemeEnabled = settings.colorThemeEnabled !== false;
   const userDbTheme = user ? normalizeColorTheme(user.colorTheme) : null;
@@ -74,7 +76,7 @@ export default async function RootLayout({
       }`}
     >
       <body className="min-h-full flex flex-col bg-[var(--background)] text-[var(--foreground)]">
-        <MotionProvider>
+        <MotionProvider nonce={nonce}>
           <ToastProvider>
             <ColorThemeProvider
               initialTheme={initialTheme}

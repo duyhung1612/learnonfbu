@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canUserManageClass } from "@/lib/class-service";
 import { canTeacherManageExam } from "@/lib/exam-access";
-import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 
 const classExamBodySchema = z.object({
   examId: z.string().min(1, "Vui lòng chọn bài tập / đề kiểm tra."),
@@ -103,7 +103,7 @@ export async function POST(
     username: guard.user.username,
     action: "TEACHER_ASSIGN_EXAM_CLASS",
     detail: `Giao bài "${exam.title}" (${exam.shareCode}) cho lớp ${cls.code}`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({
@@ -200,7 +200,7 @@ export async function DELETE(
     username: guard.user.username,
     action: "TEACHER_UNASSIGN_EXAM_CLASS",
     detail: `Gỡ bài "${exam.title}" (${exam.shareCode}) khỏi lớp ${cls.code}`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({

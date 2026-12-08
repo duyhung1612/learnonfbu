@@ -1,6 +1,7 @@
 import {
   ChoiceLabel,
   EssaySubtypeKind,
+  ImportCategory,
   MAX_QUESTIONS_PER_FILE,
   MatchingPairItem,
   ParsedChoice,
@@ -36,6 +37,9 @@ export const HINT_LINE_RE =
 
 export const EXPLANATION_LINE_RE =
   /^(?:giải\s*thích|giai\s*thich|explanation|explain|lời\s*giải)\s*[:.\-–]?\s*(.*)$/i;
+
+export const READING_PASSAGE_LINE_RE =
+  /^(?:\[?\s*(?:đoạn\s*văn(?:\s*bài\s*đọc)?|bài\s*đọc(?:\s*(?:tham\s*khảo|sau))?|ngữ\s*cảnh|reading\s*(?:passage|text)(?:\s*\d+)?|passage(?:\s*\d+)?)\s*\]?\s*[:.\-–]|read\s+the\s+(?:following\s+)?passage(?:\s+and\s+answer.*)?[:.]?)\s*(.*)$/i;
 
 export const AUDIO_TAG_LINE_RE =
   /^\[?\s*audio(?:\s*file)?\s*[:=]\s*([^\]\n]+?)\s*\]?$/i;
@@ -78,6 +82,7 @@ const MATCH_PAIR_PLAIN_RE =
 function detectSectionDirective(line: string): {
   questionType?: QuestionKind;
   essaySubtype?: EssaySubtypeKind;
+  importCategory?: ImportCategory;
   isTopBanner?: boolean;
 } | null {
   const clean = line.trim();
@@ -89,10 +94,10 @@ function detectSectionDirective(line: string): {
     /^\[?(?:phần|phan|part|mục|muc|section)(?:\s+(?:[IVX\d]+|[A-Z]))?(?:\s*[.:–\-]|\s|$)/i.test(
       clean
     ) ||
-    /^\[(?:trắc\s*nghiệm|tự\s*luận|nghe|listening|matching|nối\s*(?:từ|cặp)|english|vietnamese).*\]$/i.test(
+    /^\[(?:trắc\s*nghiệm|tự\s*luận|nghe|listening|đọc(?:\s*hiểu)?|bài\s*đọc|reading|viết|writing|matching|nối\s*(?:từ|cặp)|english|vietnamese).*\]$/i.test(
       clean
     ) ||
-    /^(?:trắc\s*nghiệm|multiple\s*choice|tự\s*luận|listening|nghe(?:\s*\(\s*listening\s*\))?|matching|nối\s*(?:từ|cặp)|ghép\s*cột)(?:\s*\([^)]{1,25}\))?\s*[:\-–]?\s*$/i.test(
+    /^(?:trắc\s*nghiệm|multiple\s*choice|tự\s*luận|listening|nghe(?:\s*\(\s*listening\s*\))?|đọc(?:\s*hiểu)?|bài\s*đọc|reading(?:\s+comprehension)?|viết(?:\s+lại\s+câu)?|bài\s*viết|writing|matching|nối\s*(?:từ|cặp)|ghép\s*cột)(?:\s*\([^)]{1,25}\))?\s*[:\-–]?\s*$/i.test(
       clean
     );
 
@@ -103,31 +108,93 @@ function detectSectionDirective(line: string): {
     !/\b(?:is|are|was|were|can|could|will|would|should|has|have|had|helps?|makes?|means?|does|do|là|được|có\s+thể|giúp)\b/i.test(
       clean
     ) &&
-    /^(?:[IVX]+|\d+)\s*[.)\-–:]\s*(?:phần\s*)?(?:trắc\s*nghiệm|trac\s*nghiem|multiple\s*choice|tự\s*luận|tu\s*luan|essay|writing|bài\s*nghe|nghe(?:\s*\(\s*listening\s*\))?|listening(?:\s+section|\s+part)?|matching|nối\s*(?:từ|cặp)|noi\s*(?:tu|cap)|ghép\s*nối)(?:\s*[:–\-]\s*.*|\s*\([^)]{0,25}\))?$/i.test(
+    /^(?:[IVX]+|\d+)\s*[.)\-–:]\s*(?:phần\s*)?(?:trắc\s*nghiệm|trac\s*nghiem|multiple\s*choice|tự\s*luận|tu\s*luan|essay|bài\s*viết|viết(?:\s+lại\s+câu)?|writing(?:\s+part|\s+section)?|bài\s*đọc|đọc(?:\s*hiểu)?|reading(?:\s+comprehension|\s+part|\s+section)?|bài\s*nghe|nghe(?:\s*\(\s*listening\s*\))?|listening(?:\s+section|\s+part)?|matching|nối\s*(?:từ|cặp)|noi\s*(?:tu|cap)|ghép\s*nối)(?:\s*[:–\-]\s*.*|\s*\([^)]{0,25}\))?$/i.test(
       clean
     );
 
   if (looksLikeExplicitPartBanner || looksLikeNumberedPureHeader) {
     if (/(?:nghe|listening)/i.test(clean)) {
-      return { questionType: "LISTENING", isTopBanner: true };
+      return {
+        questionType: "LISTENING",
+        importCategory: "LISTENING",
+        isTopBanner: true,
+      };
     }
     if (/(?:matching|nối\s*(?:từ|cặp)|noi\s*(?:tu|cap)|ghép\s*nối)/i.test(clean)) {
-      return { questionType: "MATCHING", isTopBanner: true };
+      return {
+        questionType: "MATCHING",
+        importCategory: "MATCHING",
+        isTopBanner: true,
+      };
+    }
+    if (/(?:bài\s*đọc|đọc\s*hiểu|\bđọc\b|reading)/i.test(clean)) {
+      return {
+        questionType: "READING",
+        importCategory: "READING",
+        isTopBanner: true,
+      };
+    }
+    if (/(?:bài\s*viết|\bviết\b|writing|viết\s*lại\s*câu|sentence\s*rewrite)/i.test(clean) && !/(?:tự\s*luận|tu\s*luan)/i.test(clean)) {
+      if (/(?:english|anh)\s*(?:->|→|-|sang)\s*(?:vietnamese|việt|viet)/i.test(clean)) {
+        return {
+          questionType: "ESSAY",
+          essaySubtype: "EN_TO_VI",
+          importCategory: "ESSAY",
+          isTopBanner: true,
+        };
+      }
+      if (/(?:vietnamese|việt|viet)\s*(?:->|→|-|sang)\s*(?:english|anh)/i.test(clean)) {
+        return {
+          questionType: "ESSAY",
+          essaySubtype: "VI_TO_EN",
+          importCategory: "ESSAY",
+          isTopBanner: true,
+        };
+      }
+      return {
+        questionType: "ESSAY",
+        essaySubtype: "SENTENCE_REWRITE",
+        importCategory: "WRITING",
+        isTopBanner: true,
+      };
     }
     if (/(?:tự\s*luận|tu\s*luan|essay|writing|dịch|viết\s*lại)/i.test(clean)) {
       if (/(?:english|anh)\s*(?:->|→|-|sang)\s*(?:vietnamese|việt|viet)/i.test(clean)) {
-        return { questionType: "ESSAY", essaySubtype: "EN_TO_VI", isTopBanner: true };
+        return {
+          questionType: "ESSAY",
+          essaySubtype: "EN_TO_VI",
+          importCategory: "ESSAY",
+          isTopBanner: true,
+        };
       }
       if (/(?:vietnamese|việt|viet)\s*(?:->|→|-|sang)\s*(?:english|anh)/i.test(clean)) {
-        return { questionType: "ESSAY", essaySubtype: "VI_TO_EN", isTopBanner: true };
+        return {
+          questionType: "ESSAY",
+          essaySubtype: "VI_TO_EN",
+          importCategory: "ESSAY",
+          isTopBanner: true,
+        };
       }
       if (/(?:viết\s*lại\s*câu|sentence\s*rewrite)/i.test(clean)) {
-        return { questionType: "ESSAY", essaySubtype: "SENTENCE_REWRITE", isTopBanner: true };
+        return {
+          questionType: "ESSAY",
+          essaySubtype: "SENTENCE_REWRITE",
+          importCategory: "WRITING",
+          isTopBanner: true,
+        };
       }
-      return { questionType: "ESSAY", isTopBanner: true };
+      return {
+        questionType: "ESSAY",
+        importCategory: "ESSAY",
+        isTopBanner: true,
+      };
     }
     if (/(?:trắc\s*nghiệm|trac\s*nghiem|multiple\s*choice)/i.test(clean)) {
-      return { questionType: "MULTIPLE_CHOICE", isTopBanner: true };
+      return {
+        questionType: "MULTIPLE_CHOICE",
+        importCategory: "MULTIPLE_CHOICE",
+        isTopBanner: true,
+      };
     }
   }
 
@@ -177,6 +244,9 @@ function stripInlineQuestionTags(rawText: string): {
     const rest = bracketMatch[2].trim();
     if (/nghe|listening/i.test(tag)) {
       tagType = "LISTENING";
+      text = rest;
+    } else if (/bài\s*đọc|đọc\s*hiểu|reading/i.test(tag)) {
+      tagType = "READING";
       text = rest;
     } else if (/matching|nối\s*cặp/i.test(tag)) {
       tagType = "MATCHING";
@@ -614,6 +684,8 @@ export function parseQuestionTextLines(
     initialContent: string;
     questionType: QuestionKind;
     essaySubtype?: EssaySubtypeKind;
+    importCategory?: ImportCategory;
+    readingPassage?: string;
     bodyLines: string[];
     implicitMatching?: boolean;
   };
@@ -624,6 +696,9 @@ export function parseQuestionTextLines(
     options?.defaultQuestionType || "MULTIPLE_CHOICE";
   let activeEssaySubtype: EssaySubtypeKind | undefined =
     options?.defaultEssaySubtype;
+  let activeImportCategory: ImportCategory | undefined = undefined;
+  let activeReadingPassageLines: string[] = [];
+  let capturingPassageHeader = false;
   const orphanLinesBeforeFirstQuestion: string[] = [];
 
   for (const line of lines) {
@@ -645,7 +720,16 @@ export function parseQuestionTextLines(
         current = null;
       }
 
+      if (dir.isTopBanner || (dir.questionType && dir.questionType !== "READING")) {
+        activeReadingPassageLines = [];
+        capturingPassageHeader = false;
+      }
       if (dir.questionType) activeType = dir.questionType;
+      if (dir.importCategory) {
+        activeImportCategory = dir.importCategory;
+      } else if (dir.questionType) {
+        activeImportCategory = undefined;
+      }
       if (dir.essaySubtype) activeEssaySubtype = dir.essaySubtype;
       else if (dir.questionType && dir.questionType !== "ESSAY") {
         activeEssaySubtype = undefined;
@@ -655,6 +739,7 @@ export function parseQuestionTextLines(
 
     const qMatch = line.match(QUESTION_HEADER_RE);
     if (qMatch) {
+      capturingPassageHeader = false;
       if (current) {
         // Nếu đang ở chế độ Matching ngầm định mà chưa có term/cặp nối nào trước "Câu X:", gộp phần hướng dẫn ngắn vào câu mới hoặc bỏ block rỗng
         const hasMatchingContent =
@@ -683,8 +768,30 @@ export function parseQuestionTextLines(
         initialContent: cleaned,
         questionType: qType,
         essaySubtype: eSubtype,
+        importCategory: !tagType ? activeImportCategory : undefined,
+        readingPassage:
+          qType === "READING" && activeReadingPassageLines.length > 0
+            ? activeReadingPassageLines.join("\n").trim()
+            : undefined,
         bodyLines: [],
       };
+    } else if (activeType === "READING" && READING_PASSAGE_LINE_RE.test(line)) {
+      if (current) {
+        blocks.push(current);
+        current = null;
+      }
+      const pMatch = line.match(READING_PASSAGE_LINE_RE);
+      activeReadingPassageLines = [];
+      if (pMatch?.[1]?.trim()) {
+        activeReadingPassageLines.push(pMatch[1].trim());
+      }
+      capturingPassageHeader = true;
+    } else if (
+      activeType === "READING" &&
+      !current &&
+      (capturingPassageHeader || !options?.allowImplicitSingleQuestion)
+    ) {
+      activeReadingPassageLines.push(line);
     } else if (current) {
       current.bodyLines.push(line);
     } else if (activeType === "MATCHING") {
@@ -698,6 +805,7 @@ export function parseQuestionTextLines(
         sourceLabel: options?.sourceLabelOverride || "Phần Matching",
         initialContent: isMatchingContent ? "" : line,
         questionType: "MATCHING",
+        importCategory: "MATCHING",
         bodyLines: isMatchingContent ? [line] : [],
         implicitMatching: true,
       };
@@ -710,9 +818,9 @@ export function parseQuestionTextLines(
     blocks.push(current);
   }
 
-  if (blocks.length === 0 && options?.allowImplicitSingleQuestion) {
+    if (blocks.length === 0 && options?.allowImplicitSingleQuestion) {
     const remainingNonBanner = lines.filter(
-      (l) => !detectSectionDirective(l)
+      (l) => !detectSectionDirective(l) && !READING_PASSAGE_LINE_RE.test(l)
     );
     if (remainingNonBanner.length > 0) {
       blocks.push({
@@ -720,6 +828,10 @@ export function parseQuestionTextLines(
         initialContent: remainingNonBanner[0],
         questionType: activeType,
         essaySubtype: activeEssaySubtype,
+        readingPassage:
+          activeType === "READING" && activeReadingPassageLines.length > 0
+            ? activeReadingPassageLines.join("\n").trim()
+            : undefined,
         bodyLines: remainingNonBanner.slice(1),
       });
     } else {
@@ -798,6 +910,7 @@ export function parseQuestionTextLines(
         index: idx + 1,
         sourceLabel: block.sourceLabel,
         questionType: "MATCHING",
+        importCategory: block.importCategory || "MATCHING",
         matchingPairs: mRes.pairs.length > 0 ? mRes.pairs : undefined,
         content: mRes.stem,
         choices: [],
@@ -938,6 +1051,8 @@ export function parseQuestionTextLines(
       index: idx + 1,
       sourceLabel: block.sourceLabel,
       questionType: block.questionType,
+      importCategory: block.importCategory,
+      readingPassage: block.readingPassage,
       essaySubtype: block.essaySubtype || null,
       essayPromptHint: hintLines.join("\n").trim() || undefined,
       essaySampleAnswer: sampleAnswerLines.join(" ").trim() || undefined,

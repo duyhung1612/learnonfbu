@@ -43,6 +43,11 @@ export default async function StudentReviewPage() {
       id: c.question.id,
       questionType: c.question.questionType,
       content: c.question.content,
+      imageUrl: c.question.imageFileKey
+        ? `/api/question-image?reviewCardId=${encodeURIComponent(
+            c.id
+          )}&questionId=${encodeURIComponent(c.question.id)}`
+        : null,
       explanation: c.question.explanation,
       correctOptionLabel: c.question.correctOptionLabel,
       essaySampleAnswer: c.question.essaySampleAnswer,

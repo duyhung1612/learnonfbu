@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { AttemptStatus } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
@@ -5,34 +6,59 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { purgeExpiredTrashedExams } from "@/lib/exam-trash";
 import { sweepExpiredDraftFiles } from "@/lib/storage/cleanup";
-import { recordAccessLogAsync } from "@/lib/access-log";
+import {
+  extractClientIp,
+  extractClientIpInfo,
+  recordAccessLogAsync,
+} from "@/lib/access-log";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
 
-async function isAuthorizedCron(request: Request): Promise<boolean> {
+function safeSecretCompare(provided: string, expected: string): boolean {
+  const hashA = crypto.createHash("sha256").update(provided).digest();
+  const hashB = crypto.createHash("sha256").update(expected).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+async function authorizeCron(
+  request: Request
+): Promise<{ ok: boolean; actor: string }> {
   const cronSecret = process.env.CRON_SECRET?.trim().replace(/^["']|["']$/g, "");
   const authHeader = (request.headers.get("authorization") || "").trim();
-  if (cronSecret) {
-    if (
-      authHeader.slice(0, 7).toLowerCase() === "bearer " &&
-      authHeader.slice(7).trim() === cronSecret
-    ) {
-      return true;
-    }
-  }
-
-  // Cho phép Vercel Scheduled Cron chạy khi triển khai trên Vercel mà chưa cấu hình CRON_SECRET
-  const isVercelCron =
-    process.env.VERCEL === "1" &&
-    request.headers.get("x-vercel-cron") === "1";
-  if (!cronSecret && isVercelCron) {
-    return true;
+  if (
+    cronSecret &&
+    authHeader.slice(0, 7).toLowerCase() === "bearer " &&
+    safeSecretCompare(authHeader.slice(7).trim(), cronSecret)
+  ) {
+    return { ok: true, actor: "VERCEL_CRON" };
   }
 
   const session = await getCurrentUser();
-  return Boolean(session && session.role === "ADMIN");
+  if (session && session.role === "ADMIN") {
+    return { ok: true, actor: session.username || "ADMIN_CRON" };
+  }
+
+  return { ok: false, actor: "" };
 }
 
-async function handleSweep(request: Request) {
-  if (!(await isAuthorizedCron(request))) {
+export async function POST(request: Request) {
+  const ip = extractClientIp(request) || "unknown";
+  const burst = await consumeDistributedRateLimit({
+    key: `cron_sweep:${ip}`,
+    maxRequests: 12,
+    windowMs: 60_000,
+  });
+  if (!burst.allowed) {
+    return burstRateLimitResponse(
+      "Yêu cầu dọn lịch nền quá nhanh.",
+      burst.retryAfterSeconds
+    );
+  }
+
+  const auth = await authorizeCron(request);
+  if (!auth.ok) {
     return NextResponse.json(
       { error: "Unauthorized cron execution" },
       { status: 401 }
@@ -60,9 +86,10 @@ async function handleSweep(request: Request) {
   const trashPurge = await purgeExpiredTrashedExams({ now });
 
   recordAccessLogAsync({
-    username: request.headers.get("x-vercel-cron") === "1" ? "VERCEL_CRON" : "ADMIN_CRON",
+    username: auth.actor,
     action: "CRON_EXPIRE_ATTEMPTS",
     detail: `Quét lịch nền: ${overdue.length} lượt quá hạn (${finalizedCount} đã chốt), ${orphanSweep.deletedCount} file nháp mồ côi đã dọn, ${trashPurge.purgedCount} bài trong thùng rác quá 30 ngày đã xóa vĩnh viễn.`,
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({
@@ -72,12 +99,4 @@ async function handleSweep(request: Request) {
     cleanedOrphanDrafts: orphanSweep.deletedCount,
     purgedTrashedExams: trashPurge.purgedCount,
   });
-}
-
-export async function GET(request: Request) {
-  return handleSweep(request);
-}
-
-export async function POST(request: Request) {
-  return handleSweep(request);
 }

@@ -48,6 +48,7 @@ enum ExamSectionType {
   ESSAY
   LISTENING
   MATCHING
+  READING
 }
 
 enum EssaySubtype {
@@ -108,6 +109,21 @@ enum Gender {
   FEMALE
 }
 
+enum MaterialKind {
+  DOCUMENT
+  SLIDE
+  AUDIO
+  VIDEO
+  PRACTICE_PACK
+  OTHER
+}
+
+enum MaterialOrderStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
+
 model User {
   id                String     @id @default(cuid())
   fullName          String
@@ -148,26 +164,73 @@ model User {
   approvedMedia      MediaResource[]      @relation("MediaApprover")
   mediaPracticeLogs  MediaPracticeLog[]
   avatarPurchases    UserAvatarPurchase[]
-  studentDepartures  ClassDepartureLog[]  @relation("StudentDepartures")
-  removedDepartures  ClassDepartureLog[]  @relation("ActorDepartures")
+  studentDepartures     ClassDepartureLog[]  @relation("StudentDepartures")
+  removedDepartures     ClassDepartureLog[]  @relation("ActorDepartures")
+  createdClassMaterials ClassMaterial[]      @relation("ClassMaterialAuthor")
+  materialOrders        ClassMaterialOrder[] @relation("ClassMaterialBuyer")
 
   @@index([role, status, isTestAccount])
 }
 
 model Class {
-  id          String   @id @default(cuid())
-  name        String
-  code        String   @unique
-  teacherId   String?
-  maxCapacity Int      @default(60)
-  isOpen      Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id                      String   @id @default(cuid())
+  name                    String
+  code                    String   @unique
+  teacherId               String?
+  maxCapacity             Int      @default(60)
+  isOpen                  Boolean  @default(true)
+  materialPurchaseEnabled Boolean  @default(true)
+  materialPrice           Int?
+  materialPaymentNote     String?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
 
-  teacher         User?               @relation("ClassTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
+  teacher         User?                @relation("ClassTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
   enrollments     ClassEnrollment[]
   examAssignments ExamClass[]
   departureLogs   ClassDepartureLog[]
+  materials       ClassMaterial[]
+  materialOrders  ClassMaterialOrder[]
+}
+
+model ClassMaterial {
+  id          String       @id @default(cuid())
+  classId     String
+  title       String
+  description String?
+  kind        MaterialKind @default(DOCUMENT)
+  formatLabel String?
+  sortOrder   Int          @default(0)
+  isVisible   Boolean      @default(true)
+  createdById String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  class     Class @relation(fields: [classId], references: [id], onDelete: Cascade)
+  createdBy User? @relation("ClassMaterialAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([classId, sortOrder])
+}
+
+model ClassMaterialOrder {
+  id           String              @id @default(cuid())
+  orderCode    String              @unique
+  classId      String
+  userId       String?
+  buyerName    String
+  buyerContact String
+  studentCode  String?
+  note         String?
+  amountVnd    Int?
+  status       MaterialOrderStatus @default(PENDING)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  class Class @relation(fields: [classId], references: [id], onDelete: Cascade)
+  user  User? @relation("ClassMaterialBuyer", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([classId, createdAt])
+  @@index([status, createdAt])
 }
 
 model ClassEnrollment {
@@ -217,7 +280,7 @@ model Exam {
   revealMode       RevealMode @default(EXAM_AFTER_SUBMIT)
   shuffleQuestions Boolean    @default(false)
   shuffleChoices   Boolean    @default(false)
-  antiCheatMode    String     @default("WARN_ONLY")
+  antiCheatMode    String     @default("AUTO_SUBMIT_3")
   blockCopyPaste   Boolean    @default(true)
   isMiniTest       Boolean    @default(false)
   openAt           DateTime?
@@ -318,10 +381,15 @@ model Question {
   essaySampleAnswer      String?
   essayAcceptableAnswers Json?
   matchingPairs          Json?
+  readingPassage         String?
   audioFileName          String?
   audioFileKey           String?
   audioFileSize          Int?
   audioMimeType          String?
+  imageFileName          String?
+  imageFileKey           String?
+  imageFileSize          Int?
+  imageMimeType          String?
   createdAt              DateTime        @default(now())
   updatedAt              DateTime        @updatedAt
 

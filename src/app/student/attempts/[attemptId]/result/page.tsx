@@ -173,7 +173,7 @@ export default async function StudentResultPage({
                   breakdown.sectionBreakdown.some(
                     (s) => s.type !== "MULTIPLE_CHOICE"
                   )) && (
-                  <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                     {breakdown.sectionBreakdown.map((sec) => (
                       <div
                         key={sec.type}
@@ -447,8 +447,12 @@ export default async function StudentResultPage({
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                       <span className="text-sm font-bold text-slate-900">
                         Câu {idx + 1}
-                        {q.questionType === "LISTENING" ? " (Phần Nghe)" : ""}:{" "}
-                        {q.content}
+                        {q.questionType === "LISTENING"
+                          ? " (Phần Nghe)"
+                          : q.questionType === "READING"
+                          ? " (Phần Bài đọc)"
+                          : ""}
+                        : {q.content}
                       </span>
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
@@ -471,6 +475,28 @@ export default async function StudentResultPage({
                       </span>
                     </div>
 
+                    {q.questionType === "READING" && q.readingPassage && (
+                      <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 text-xs leading-relaxed text-slate-800 whitespace-pre-line">
+                        <div className="mb-1 font-bold text-emerald-900">
+                          Đoạn văn bài đọc:
+                        </div>
+                        {q.readingPassage}
+                      </div>
+                    )}
+
+                    {q.imageFileKey && (
+                      <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={`/api/question-image?attemptId=${encodeURIComponent(
+                            full.id
+                          )}&questionId=${encodeURIComponent(q.id)}`}
+                          alt={`Ảnh minh họa Câu ${idx + 1}`}
+                          className="mx-auto max-h-60 w-auto rounded-lg object-contain"
+                        />
+                      </div>
+                    )}
+
                     <div className="grid gap-2 sm:grid-cols-2 text-xs">
                       {orderedChoices.map((c, cIdx) => {
                         const label = displayLabels[cIdx] || c.label;
@@ -489,7 +515,7 @@ export default async function StudentResultPage({
                             }`}
                           >
                             <span>
-                              {label}. {c.content}
+                              {c.content ? `${label}. ${c.content}` : `(${label})`}
                             </span>
                             {isPicked && (
                               <span

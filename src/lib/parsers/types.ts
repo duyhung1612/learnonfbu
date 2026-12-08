@@ -1,13 +1,127 @@
 export const MAX_FILE_SIZE_BYTES = 4 * 1024 * 1024; // 4 MB
 export const MAX_AUDIO_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB
-export const MAX_QUESTIONS_PER_FILE = 200;
+export const MAX_QUESTION_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+export const MAX_QUESTIONS_PER_FILE = 500;
 
 export type ChoiceLabel = "A" | "B" | "C" | "D";
 
 export const CHOICE_LABELS: ChoiceLabel[] = ["A", "B", "C", "D"];
 
-export type QuestionKind = "MULTIPLE_CHOICE" | "ESSAY" | "LISTENING" | "MATCHING";
+export type QuestionKind =
+  | "MULTIPLE_CHOICE"
+  | "READING"
+  | "LISTENING"
+  | "ESSAY"
+  | "MATCHING";
 export type EssaySubtypeKind = "EN_TO_VI" | "VI_TO_EN" | "SENTENCE_REWRITE";
+
+/**
+ * 5 phần chính thức trên web:
+ * Trắc nghiệm, Bài đọc, Nghe, Tự luận, Nối (Matching).
+ * (Giữ "WRITING" tương thích ngược cho draft cũ -> ánh xạ về Tự luận / Viết lại câu.)
+ */
+export type ImportCategory =
+  | "MULTIPLE_CHOICE"
+  | "READING"
+  | "LISTENING"
+  | "ESSAY"
+  | "MATCHING"
+  | "WRITING";
+
+export const IMPORT_CATEGORY_OPTIONS: Array<{
+  value: ImportCategory;
+  label: string;
+  shortLabel: string;
+  questionType: QuestionKind;
+  defaultEssaySubtype?: EssaySubtypeKind;
+  badgeCls: string;
+}> = [
+  {
+    value: "MULTIPLE_CHOICE",
+    label: "Trắc nghiệm",
+    shortLabel: "Trắc nghiệm",
+    questionType: "MULTIPLE_CHOICE",
+    badgeCls: "bg-blue-100 text-blue-800 border-blue-200",
+  },
+  {
+    value: "READING",
+    label: "Bài đọc (Reading)",
+    shortLabel: "Bài đọc",
+    questionType: "READING",
+    badgeCls: "bg-emerald-100 text-emerald-800 border-emerald-200",
+  },
+  {
+    value: "LISTENING",
+    label: "Nghe (Listening)",
+    shortLabel: "Nghe",
+    questionType: "LISTENING",
+    badgeCls: "bg-indigo-100 text-indigo-800 border-indigo-200",
+  },
+  {
+    value: "ESSAY",
+    label: "Tự luận (Dịch & Viết)",
+    shortLabel: "Tự luận",
+    questionType: "ESSAY",
+    defaultEssaySubtype: "EN_TO_VI",
+    badgeCls: "bg-purple-100 text-purple-800 border-purple-200",
+  },
+  {
+    value: "MATCHING",
+    label: "Nối (Matching)",
+    shortLabel: "Nối",
+    questionType: "MATCHING",
+    badgeCls: "bg-amber-100 text-amber-800 border-amber-200",
+  },
+];
+
+export function mapImportCategoryToQuestionType(category: ImportCategory): {
+  questionType: QuestionKind;
+  defaultEssaySubtype?: EssaySubtypeKind;
+} {
+  switch (category) {
+    case "READING":
+      return { questionType: "READING" };
+    case "WRITING":
+      return { questionType: "ESSAY", defaultEssaySubtype: "SENTENCE_REWRITE" };
+    case "ESSAY":
+      return { questionType: "ESSAY", defaultEssaySubtype: "EN_TO_VI" };
+    case "LISTENING":
+      return { questionType: "LISTENING" };
+    case "MATCHING":
+      return { questionType: "MATCHING" };
+    default:
+      return { questionType: "MULTIPLE_CHOICE" };
+  }
+}
+
+export function inferImportCategory(q: {
+  questionType?: QuestionKind;
+  essaySubtype?: EssaySubtypeKind | null;
+  importCategory?: ImportCategory;
+  content?: string;
+  sourceLabel?: string;
+  readingPassage?: string;
+}): ImportCategory {
+  if (q.questionType === "READING") return "READING";
+  if (
+    q.importCategory &&
+    IMPORT_CATEGORY_OPTIONS.some((opt) => opt.value === q.importCategory)
+  ) {
+    return q.importCategory;
+  }
+  if (q.questionType === "LISTENING") return "LISTENING";
+  if (q.questionType === "MATCHING") return "MATCHING";
+  if (q.questionType === "ESSAY") return "ESSAY";
+  if (
+    q.readingPassage?.trim() ||
+    /\b(?:bài\s*đọc|đọc\s*hiểu|reading|read\s+the\s+(?:passage|text))\b/i.test(
+      `${q.sourceLabel || ""} ${q.content || ""}`
+    )
+  ) {
+    return "READING";
+  }
+  return "MULTIPLE_CHOICE";
+}
 
 export interface ParsedChoice {
   label: ChoiceLabel;
@@ -24,6 +138,8 @@ export interface ParsedQuestion {
   index: number; // Số thứ tự 1-based hiển thị cho giáo viên
   sourceLabel?: string; // Ví dụ "Câu 3" hoặc "Slide 4" hoặc "Dòng 5"
   questionType: QuestionKind;
+  importCategory?: ImportCategory;
+  readingPassage?: string;
   content: string;
   choices: ParsedChoice[];
   correctOption: ChoiceLabel | null;
@@ -36,7 +152,12 @@ export interface ParsedQuestion {
   audioFileKey?: string | null;
   audioFileSize?: number | null;
   audioMimeType?: string | null;
+  imageFileName?: string | null;
+  imageFileKey?: string | null;
+  imageFileSize?: number | null;
+  imageMimeType?: string | null;
   explanation: string;
+  rawSnippet?: string;
   aiNormalized?: boolean;
   aiChanges?: string[];
   aiUncertain?: boolean;
@@ -113,16 +234,20 @@ export function validateParsedQuestion(
       }
     });
   } else {
-    // MULTIPLE_CHOICE & LISTENING: A/B bắt buộc, C/D tùy chọn (bỏ trống C/D không bị coi là lỗi)
-    const nonEmptyChoices = q.choices.filter((c) => c.content.trim().length > 0);
-    if (nonEmptyChoices.length < 2) {
+    // MULTIPLE_CHOICE & LISTENING: nếu câu Nghe có ảnh minh họa (Picture Description) cho phép để trống text A/B/C/D (chọn theo audio), còn lại cần ít nhất 2 lựa chọn có chữ
+    const isListeningPictureQuestion =
+      questionType === "LISTENING" && Boolean(q.imageFileKey?.trim());
+    const validChoices = q.choices.filter((c) =>
+      isListeningPictureQuestion ? true : c.content.trim().length > 0
+    );
+    if (validChoices.length < 2) {
       errors.push(
-        `${prefix}Cần ít nhất 2 lựa chọn hợp lệ (hiện chỉ đọc được ${nonEmptyChoices.length} lựa chọn).`
+        `${prefix}Cần ít nhất 2 lựa chọn hợp lệ (hiện chỉ đọc được ${validChoices.length} lựa chọn).`
       );
     }
 
     const labelSet = new Set<string>();
-    for (const choice of nonEmptyChoices) {
+    for (const choice of validChoices) {
       if (labelSet.has(choice.label)) {
         errors.push(`${prefix}Lựa chọn ${choice.label} bị trùng lặp.`);
       }
@@ -131,7 +256,7 @@ export function validateParsedQuestion(
 
     if (!q.correctOption) {
       errors.push(`${prefix}Thiếu dòng "Đáp án đúng: A/B/C/D".`);
-    } else if (!nonEmptyChoices.some((c) => c.label === q.correctOption)) {
+    } else if (!validChoices.some((c) => c.label === q.correctOption)) {
       errors.push(
         `${prefix}Đáp án đúng là ${q.correctOption} nhưng lựa chọn ${q.correctOption} đang trống.`
       );

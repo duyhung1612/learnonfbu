@@ -8,8 +8,18 @@ export const UX_EASE = [0.2, 0.8, 0.2, 1] as const;
 export const UX_SPRING = [0.34, 1.45, 0.64, 1] as const;
 export const UX_STD = [0.22, 1, 0.36, 1] as const;
 
-export function MotionProvider({ children }: { children: ReactNode }) {
-  return <MotionConfig reducedMotion="never">{children}</MotionConfig>;
+export function MotionProvider({
+  children,
+  nonce,
+}: {
+  children: ReactNode;
+  nonce?: string;
+}) {
+  return (
+    <MotionConfig reducedMotion="never" nonce={nonce}>
+      {children}
+    </MotionConfig>
+  );
 }
 
 /**

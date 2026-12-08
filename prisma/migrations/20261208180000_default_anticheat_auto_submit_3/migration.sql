@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "Exam" ALTER COLUMN "antiCheatMode" SET DEFAULT 'AUTO_SUBMIT_3';

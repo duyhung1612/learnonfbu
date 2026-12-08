@@ -6,6 +6,10 @@ import { guardApi } from "@/lib/auth/api-guard";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { computeMatchingRatio, isEssayAutoMatch } from "@/lib/grading";
 import { MatchingPairItem } from "@/lib/parsers/types";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
 
 const saveAnswerSchema = z.object({
   questionId: z.string().min(1),
@@ -75,6 +79,18 @@ export async function PATCH(
 ) {
   const guard = await guardApi(["STUDENT"]);
   if (!guard.ok) return guard.response;
+
+  const answerBurst = await consumeDistributedRateLimit({
+    key: `exam_answer:${guard.user.id}`,
+    maxRequests: 60,
+    windowMs: 60_000,
+  });
+  if (!answerBurst.allowed) {
+    return burstRateLimitResponse(
+      "Bạn thao tác lưu đáp án quá nhanh. Vui lòng đợi vài giây rồi thử lại.",
+      answerBurst.retryAfterSeconds
+    );
+  }
 
   const { attemptId } = await context.params;
   const body = await request.json().catch(() => null);
@@ -362,7 +378,7 @@ export async function PATCH(
     });
   }
 
-  // MULTIPLE_CHOICE hoặc LISTENING
+  // MULTIPLE_CHOICE, READING hoặc LISTENING
   if (!parsed.data.choiceId) {
     return NextResponse.json(
       { error: "Thiếu lựa chọn đáp án." },

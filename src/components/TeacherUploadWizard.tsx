@@ -20,6 +20,8 @@ import {
   FileSpreadsheet,
   FileText,
   FileUp,
+  Headphones,
+  Image as ImageIcon,
   Loader2,
   Lock,
   Presentation,
@@ -29,9 +31,18 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import { AiImportReport, ParsedQuestion } from "@/lib/parsers/types";
+import {
+  AiImportReport,
+  CHOICE_LABELS,
+  inferImportCategory,
+  MAX_QUESTIONS_PER_FILE,
+  ParsedQuestion,
+  validateParsedQuestion,
+} from "@/lib/parsers/types";
+import type { WebValidationReport } from "@/lib/parsers/classified-normalizer";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import {
+  buildDefaultSectionsForTypes,
   ExamSectionConfig,
   rebalanceSectionsTo10,
   sumSectionPoints,
@@ -39,6 +50,7 @@ import {
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 import { QuestionListEditor } from "./QuestionListEditor";
+import { Step2ReviewAndClassifyPanel } from "./Step2ReviewAndClassifyPanel";
 import {
   SectionPointsEditor,
   syncSectionsWithQuestions,
@@ -50,9 +62,9 @@ import {
 } from "./ExamAudiencePicker";
 import { ExamCoverPicker } from "./ExamCoverPicker";
 
-type WizardStep = 1 | 3 | 4 | 6 | 5;
+type WizardStep = 1 | 2 | 3 | 4 | 5 | 6;
 
-const WIZARD_DRAFT_STORAGE_KEY = "fbu_upload_wizard_draft_v1";
+const WIZARD_DRAFT_STORAGE_KEY = "fbu_upload_wizard_draft_v2";
 
 const SAMPLE_TEMPLATES = [
   {
@@ -188,6 +200,10 @@ export function TeacherUploadWizard({
 
   const [step, setStep] = useState<WizardStep>(1);
   const [slideDir, setSlideDir] = useState<1 | -1>(1);
+  const [step2Validated, setStep2Validated] = useState(false);
+  const [normalizing, setNormalizing] = useState(false);
+  const [validationReport, setValidationReport] =
+    useState<WebValidationReport | null>(null);
   const [step3Confirmed, setStep3Confirmed] = useState(false);
 
   const [dragging, setDragging] = useState(false);
@@ -206,12 +222,14 @@ export function TeacherUploadWizard({
 
   const [downloadingTpl, setDownloadingTpl] = useState<string | null>(null);
   const [downloadedTpl, setDownloadedTpl] = useState<string | null>(null);
+  const [pictureFormCount, setPictureFormCount] = useState<number>(4);
 
   const step1Ctrl = useAnimationControls();
+  const step2Ctrl = useAnimationControls();
   const step3Ctrl = useAnimationControls();
   const step4Ctrl = useAnimationControls();
-  const step6Ctrl = useAnimationControls();
   const step5Ctrl = useAnimationControls();
+  const step6Ctrl = useAnimationControls();
 
   const [fileMeta, setFileMeta] = useState<{
     fileName: string;
@@ -244,7 +262,8 @@ export function TeacherUploadWizard({
   const [shuffleChoices, setShuffleChoices] = useState(false);
   const [antiCheatMode, setAntiCheatMode] = useState<
     "WARN_ONLY" | "AUTO_SUBMIT_3" | "OFF"
-  >("WARN_ONLY");
+  >("AUTO_SUBMIT_3");
+  const antiCheatTouchedRef = useRef(false);
   const [blockCopyPaste, setBlockCopyPaste] = useState(true);
   const [openAt, setOpenAt] = useState("");
   const [closeAt, setCloseAt] = useState("");
@@ -329,19 +348,26 @@ export function TeacherUploadWizard({
           saved.antiCheatMode === "OFF"
         ) {
           setAntiCheatMode(saved.antiCheatMode);
+          antiCheatTouchedRef.current = true;
         }
         if (typeof saved.blockCopyPaste === "boolean") {
           setBlockCopyPaste(saved.blockCopyPaste);
         }
         if (typeof saved.openAt === "string") setOpenAt(saved.openAt);
         if (typeof saved.closeAt === "string") setCloseAt(saved.closeAt);
+        if (typeof saved.step2Validated === "boolean") {
+          setStep2Validated(saved.step2Validated);
+        }
+        if (saved.validationReport) {
+          setValidationReport(saved.validationReport);
+        }
         if (typeof saved.step3Confirmed === "boolean") {
           setStep3Confirmed(saved.step3Confirmed);
         }
         if (typeof saved.step4Confirmed === "boolean") {
           setStep4Confirmed(saved.step4Confirmed);
         }
-        if ([1, 3, 4, 6].includes(saved.step)) {
+        if ([1, 2, 3, 4, 5].includes(saved.step)) {
           setStep(saved.step as WizardStep);
         }
       } catch {
@@ -361,7 +387,9 @@ export function TeacherUploadWizard({
       window.sessionStorage.setItem(
         WIZARD_DRAFT_STORAGE_KEY,
         JSON.stringify({
-          step: step === 5 ? 6 : step,
+          step: step === 6 ? 5 : step,
+          step2Validated,
+          validationReport,
           step3Confirmed,
           step4Confirmed,
           fileMeta,
@@ -398,6 +426,8 @@ export function TeacherUploadWizard({
     }
   }, [
     step,
+    step2Validated,
+    validationReport,
     step3Confirmed,
     step4Confirmed,
     fileMeta,
@@ -427,14 +457,15 @@ export function TeacherUploadWizard({
     publishedExam,
   ]);
 
-  const isStep1Done = Boolean(fileMeta);
+  const isStep1Done = Boolean(fileMeta) && questions.length > 0;
+  const isStep2Done = isStep1Done && step2Validated;
   const isStep3Done =
-    isStep1Done &&
+    isStep2Done &&
     step3Confirmed &&
     questions.length > 0 &&
     errorQuestions.length === 0;
   const isStep4Done = isStep3Done && step4Confirmed;
-  const isStep6Done = Boolean(publishedExam);
+  const isStep5Done = Boolean(publishedExam);
 
   function goToStep(nextStep: WizardStep) {
     if (nextStep === step) return;
@@ -464,6 +495,8 @@ export function TeacherUploadWizard({
     setWarnings([]);
     setAiReport(null);
     setAiReviewConfirmed(true);
+    setStep2Validated(false);
+    setValidationReport(null);
     setStep3Confirmed(false);
     setStep4Confirmed(false);
     setPublishedExam(null);
@@ -497,6 +530,7 @@ export function TeacherUploadWizard({
     try {
       const fd = new FormData();
       fd.append("file", selectedFile);
+      fd.append("mode", "extract");
       const res = await fetch("/api/teacher/upload", {
         method: "POST",
         body: fd,
@@ -509,7 +543,12 @@ export function TeacherUploadWizard({
         return;
       }
 
-      const parsedList = (data.questions || []) as ParsedQuestion[];
+      const parsedList = ((data.questions || []) as ParsedQuestion[]).map(
+        (q) => ({
+          ...q,
+          importCategory: q.importCategory || inferImportCategory(q),
+        })
+      );
       setFileMeta({
         fileName: data.fileName,
         fileType: data.fileType,
@@ -523,34 +562,18 @@ export function TeacherUploadWizard({
         rebalanceSectionsTo10(syncSectionsWithQuestions(parsedList, []))
       );
       setWarnings(data.warnings || []);
-      const report = (data.aiReport || null) as AiImportReport | null;
-      setAiReport(report);
-      const needsManualReview =
-        Boolean(report?.aiAssisted) &&
-        ((report?.uncertainCount ?? 0) > 0 ||
-          (report?.skippedCount ?? 0) > 0 ||
-          parsedList.some((q) => q.errors.length > 0));
-      setAiReviewConfirmed(!needsManualReview);
+      setAiReport(null);
+      setValidationReport(null);
+      setAiReviewConfirmed(true);
+      setStep2Validated(false);
       setStep3Confirmed(false);
       setStep4Confirmed(false);
       setPublishedExam(null);
-      goToStep(3);
-      const hasIssues =
-        parsedList.some((q) => q.errors.length > 0) ||
-        (report?.uncertainCount ?? 0) > 0 ||
-        (report?.skippedCount ?? 0) > 0;
+      goToStep(2);
       showToast(
-        report?.aiAssisted
-          ? hasIssues
-            ? `AI đã đọc & tách ${parsedList.length} câu hỏi từ ${data.fileName}. Còn mục lỗi/cảnh báo — bạn có thể bấm "AI sửa nhanh" trên từng câu hoặc Import nâng cao ở cuối trang.`
-            : `AI đã tự động sửa định dạng sai chuẩn thành công cho ${parsedList.length} câu hỏi từ ${data.fileName}.`
-          : `Kiểm tra Bước 1–2 đạt chuẩn: đã đọc ${parsedList.length} câu hỏi từ file ${data.fileName}.`,
-        hasIssues ? "warn" : "ok",
-        report?.aiAssisted
-          ? hasIssues
-            ? "AI đã tách đề (cần kiểm tra)"
-            : "AI chuẩn hóa hoàn tất"
-          : "Đạt chuẩn — Vượt qua Bước 1–2"
+        `Đã tải lên ${parsedList.length} câu từ ${data.fileName}. Hãy duyệt phân loại từng phần/khoảng câu ở Bước 2 rồi chạy AI chuẩn hóa.`,
+        "ok",
+        "Bước 1 hoàn tất — Sang Bước 2"
       );
     } catch {
       const msg = "Lỗi kết nối máy chủ khi tải file lên.";
@@ -559,6 +582,166 @@ export function TeacherUploadWizard({
     } finally {
       setUploading(false);
     }
+  }
+
+  async function handleRunAiNormalizeAndValidate() {
+    if (normalizing || questions.length === 0) return;
+    setErrorBanner("");
+    setNormalizing(true);
+    try {
+      const res = await fetch("/api/teacher/upload/normalize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fileType:
+            fileMeta?.fileType && fileMeta.fileType !== "manual"
+              ? fileMeta.fileType
+              : undefined,
+          sourceFileKey: fileMeta?.sourceFileKey || null,
+          questions: questions.map((q, idx) => ({
+            index: idx + 1,
+            sourceLabel: q.sourceLabel,
+            importCategory: q.importCategory || inferImportCategory(q),
+            questionType: q.questionType,
+            readingPassage: q.readingPassage || null,
+            content: q.content,
+            choices: q.choices,
+            correctOption: q.correctOption ?? null,
+            essaySubtype: q.essaySubtype ?? null,
+            essayPromptHint: q.essayPromptHint || "",
+            essaySampleAnswer: q.essaySampleAnswer || "",
+            essayAcceptableAnswers: q.essayAcceptableAnswers || [],
+            matchingPairs: q.matchingPairs || [],
+            audioFileName: q.audioFileName || null,
+            audioFileKey: q.audioFileKey || null,
+            audioFileSize: q.audioFileSize ?? null,
+            audioMimeType: q.audioMimeType || null,
+            imageFileName: q.imageFileName || null,
+            imageFileKey: q.imageFileKey || null,
+            imageFileSize: q.imageFileSize ?? null,
+            imageMimeType: q.imageMimeType || null,
+            explanation: q.explanation || "",
+            rawSnippet: q.rawSnippet || "",
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg = data.error || "Không thể chuẩn hóa và kiểm tra dữ liệu.";
+        setErrorBanner(msg);
+        showToast(msg, "err", "Chuẩn hóa AI thất bại");
+        return;
+      }
+
+      const normalizedList = (data.questions || []) as ParsedQuestion[];
+      const report = (data.aiReport || null) as AiImportReport | null;
+      const vReport = (data.validationReport ||
+        null) as WebValidationReport | null;
+
+      setQuestions(normalizedList);
+      setSections(
+        rebalanceSectionsTo10(syncSectionsWithQuestions(normalizedList, []))
+      );
+      setAiReport(report);
+      setValidationReport(vReport);
+      setStep2Validated(true);
+      setStep3Confirmed(false);
+      setStep4Confirmed(false);
+
+      const needsManualReview =
+        (vReport?.uncertainCount ?? 0) > 0 ||
+        normalizedList.some((q) => q.errors.length > 0);
+      setAiReviewConfirmed(!needsManualReview);
+
+      if (vReport?.readyForImport) {
+        goToStep(3);
+        showToast(
+          `AI & Web đã chuẩn hóa xong ${normalizedList.length}/${normalizedList.length} câu đạt chuẩn dữ liệu! Hãy kiểm tra chi tiết & gắn Ảnh/Audio ở Bước 3.`,
+          "ok",
+          "Đạt 100% chuẩn web — Sang Bước 3"
+        );
+      } else {
+        showToast(
+          `AI & Web đã kiểm tra ${normalizedList.length} câu: ${
+            vReport?.validCount ?? 0
+          } câu đạt chuẩn, còn ${
+            vReport?.errorCount ?? 0
+          } câu thiếu dữ liệu hoặc chưa đúng phân loại.`,
+          "warn",
+          "Đã chạy AI & Kiểm tra web"
+        );
+      }
+    } catch {
+      const msg = "Lỗi kết nối máy chủ khi chạy AI chuẩn hóa & kiểm tra web.";
+      setErrorBanner(msg);
+      showToast(msg, "err", "Lỗi kết nối");
+    } finally {
+      setNormalizing(false);
+    }
+  }
+
+  function handleStartPictureListeningForm() {
+    const safeCount = Math.max(1, Math.min(20, pictureFormCount));
+    const templateQuestions: ParsedQuestion[] = Array.from(
+      { length: safeCount },
+      (_, idx) =>
+        validateParsedQuestion(
+          {
+            index: idx + 1,
+            sourceLabel: `Câu ${idx + 1} (Picture Description)`,
+            questionType: "LISTENING",
+            content:
+              "Choose the statement that best describes what you see in the picture.",
+            choices: CHOICE_LABELS.map((label) => ({ label, content: "" })),
+            correctOption: null,
+            audioFileName: null,
+            audioFileKey: null,
+            audioFileSize: null,
+            audioMimeType: null,
+            imageFileName: null,
+            imageFileKey: null,
+            imageFileSize: null,
+            imageMimeType: null,
+            explanation: "",
+          },
+          { requireListeningAudio: true }
+        )
+    );
+
+    const baseSecs = buildDefaultSectionsForTypes(["LISTENING"]).map((sec) => ({
+      ...sec,
+      title: "Part IV: Listening — 1. Picture Description",
+      instructions:
+        "Choose the statement that best describes what you see in the picture.",
+    }));
+
+    setErrorBanner("");
+    setUploadFieldError("");
+    setFileMeta({
+      fileName: "Form mẫu: Bài Nghe + Ảnh (Picture Description)",
+      fileType: "manual",
+      fileSize: 0,
+      sourceFileKey: "",
+    });
+    setQuestions(templateQuestions);
+    setSections(rebalanceSectionsTo10(baseSecs));
+    setWarnings([]);
+    setAiReport(null);
+    setValidationReport(null);
+    setAiReviewConfirmed(true);
+    setStep2Validated(true);
+    setStep3Confirmed(false);
+    setStep4Confirmed(false);
+    setTitle((cur) =>
+      cur.trim() ? cur : "Listening Practice — Picture Description"
+    );
+    setCoverImageUrl((cur) => cur || "/images/exam-covers/cover-listening.svg");
+    goToStep(3);
+    showToast(
+      `Đã tạo form mẫu ${safeCount} câu Nghe mô tả tranh. Hãy tải file nghe chung (hoặc từng câu) và tải ảnh cho mỗi câu.`,
+      "ok",
+      "Đã mở Form mẫu Bài Nghe + Ảnh"
+    );
   }
 
   function goToSettings() {
@@ -593,17 +776,17 @@ export function TeacherUploadWizard({
     goToStep(4);
   }
 
-  function goToStep6Points() {
+  function goToStep5Points() {
     setErrorBanner("");
     if (!title.trim()) {
-      const msg = "Vui lòng nhập tên bài kiểm tra trước khi sang Bước 6.";
+      const msg = "Vui lòng nhập tên bài kiểm tra trước khi sang Bước 5.";
       setErrorBanner(msg);
       showToast(msg, "warn", "Thiếu tên bài");
       return;
     }
     if (selectedClassIds.length === 0 && selectedStudentIds.length === 0) {
       const msg =
-        "Vui lòng chọn ít nhất 1 lớp học phần hoặc 1 sinh viên được giao bài (*) trước khi sang Bước 6.";
+        "Vui lòng chọn ít nhất 1 lớp học phần hoặc 1 sinh viên được giao bài (*) trước khi sang Bước 5.";
       setErrorBanner(msg);
       showToast(msg, "warn", "Chưa chọn lớp / sinh viên");
       return;
@@ -615,7 +798,7 @@ export function TeacherUploadWizard({
         ? rebalanceSectionsTo10(synced)
         : synced;
     });
-    goToStep(6);
+    goToStep(5);
   }
 
   async function handleSaveExam(status: "DRAFT" | "PUBLISHED") {
@@ -684,12 +867,16 @@ export function TeacherUploadWizard({
         })),
         questions: questions.map((q) => ({
           questionType: q.questionType,
+          readingPassage:
+            q.questionType === "READING" ? q.readingPassage?.trim() || null : null,
           content: q.content.trim(),
           explanation: q.explanation.trim(),
           correctOption: q.correctOption ?? null,
-          choices: q.choices
-            .filter((c) => c.content.trim().length > 0)
-            .map((c) => ({ label: c.label, content: c.content.trim() })),
+          choices: (
+            q.questionType === "LISTENING" && Boolean(q.imageFileKey)
+              ? q.choices
+              : q.choices.filter((c) => c.content.trim().length > 0)
+          ).map((c) => ({ label: c.label, content: c.content.trim() })),
           essaySubtype: q.essaySubtype ?? null,
           essayPromptHint: q.essayPromptHint || null,
           essaySampleAnswer: q.essaySampleAnswer || null,
@@ -699,6 +886,10 @@ export function TeacherUploadWizard({
           audioFileKey: q.audioFileKey || null,
           audioFileSize: q.audioFileSize ?? null,
           audioMimeType: q.audioMimeType || null,
+          imageFileName: q.imageFileName || null,
+          imageFileKey: q.imageFileKey || null,
+          imageFileSize: q.imageFileSize ?? null,
+          imageMimeType: q.imageMimeType || null,
         })),
       };
 
@@ -716,7 +907,7 @@ export function TeacherUploadWizard({
       }
 
       setPublishedExam(data.exam);
-      goToStep(5);
+      goToStep(6);
       showToast(
         status === "PUBLISHED"
           ? `Đã xuất bản bài "${data.exam.title}" (mã ${data.exam.shareCode}).`
@@ -764,10 +955,11 @@ export function TeacherUploadWizard({
 
     const ctrls: Record<WizardStep, ReturnType<typeof useAnimationControls>> = {
       1: step1Ctrl,
+      2: step2Ctrl,
       3: step3Ctrl,
       4: step4Ctrl,
-      6: step6Ctrl,
       5: step5Ctrl,
+      6: step6Ctrl,
     };
 
     if (targetStep === 1) {
@@ -782,7 +974,26 @@ export function TeacherUploadWizard({
         transition: { duration: 0.3, ease: UX_EASE },
       });
       showToast(
-        "Vui lòng hoàn thành Bước 1–2 (Upload & Đọc file) trước khi vào bước tiếp theo.",
+        "Vui lòng hoàn thành Bước 1 (Upload & trích xuất file) trước khi vào bước tiếp theo.",
+        "warn",
+        "Bước chưa mở khóa"
+      );
+      return;
+    }
+
+    if (targetStep === 2) {
+      setErrorBanner("");
+      goToStep(2);
+      return;
+    }
+
+    if (!isStep2Done) {
+      void ctrls[targetStep].start({
+        x: [0, -8, 8, -5, 5, -2, 0],
+        transition: { duration: 0.3, ease: UX_EASE },
+      });
+      showToast(
+        "Vui lòng hoàn thành Bước 2 (Duyệt phần & bấm AI chuẩn hóa + Kiểm tra dữ liệu web) trước khi sang Bước 3.",
         "warn",
         "Bước chưa mở khóa"
       );
@@ -820,26 +1031,26 @@ export function TeacherUploadWizard({
         transition: { duration: 0.3, ease: UX_EASE },
       });
       showToast(
-        "Vui lòng hoàn thành Bước 4–5 (Cài đặt bài & Giao lớp) trước khi sang Bước 6.",
+        "Vui lòng hoàn thành Bước 4 (Cài đặt bài & Giao lớp) trước khi sang Bước 5.",
         "warn",
         "Bước chưa mở khóa"
       );
       return;
     }
 
-    if (targetStep === 6) {
+    if (targetStep === 5) {
       setErrorBanner("");
-      goToStep(6);
+      goToStep(5);
       return;
     }
 
-    if (!isStep6Done) {
+    if (!isStep5Done) {
       void ctrls[targetStep].start({
         x: [0, -8, 8, -5, 5, -2, 0],
         transition: { duration: 0.3, ease: UX_EASE },
       });
       showToast(
-        "Vui lòng hoàn thành Bước 6 (Chỉnh điểm từng phần & Xuất bản).",
+        "Vui lòng hoàn thành Bước 5 (Chỉnh điểm từng phần & Xuất bản).",
         "warn",
         "Bước chưa mở khóa"
       );
@@ -847,7 +1058,7 @@ export function TeacherUploadWizard({
     }
 
     setErrorBanner("");
-    goToStep(5);
+    goToStep(6);
   }
 
   const stepConfigs: Array<{
@@ -860,35 +1071,43 @@ export function TeacherUploadWizard({
   }> = [
     {
       num: 1,
-      shortLabel: "1–2. Upload",
-      label: "1–2. Upload & Đọc file",
+      shortLabel: "1. Upload",
+      label: "1. Upload file",
       accessible: true,
       completed: isStep1Done,
       ctrl: step1Ctrl,
     },
     {
-      num: 3,
-      shortLabel: "3. Xem & Audio",
-      label: "3. Xem trước & Audio",
+      num: 2,
+      shortLabel: "2. Duyệt & AI",
+      label: "2. Duyệt & Chuẩn hóa AI",
       accessible: isStep1Done,
+      completed: isStep2Done,
+      ctrl: step2Ctrl,
+    },
+    {
+      num: 3,
+      shortLabel: "3. Xem & Media",
+      label: "3. Xem trước, Ảnh & Audio",
+      accessible: isStep2Done,
       completed: isStep3Done,
       ctrl: step3Ctrl,
     },
     {
       num: 4,
-      shortLabel: "4–5. Cài đặt",
-      label: "4–5. Cài đặt & Giao lớp",
+      shortLabel: "4. Cài đặt",
+      label: "4. Cài đặt & Giao lớp",
       accessible: isStep3Done,
       completed: isStep4Done,
       ctrl: step4Ctrl,
     },
     {
-      num: 6,
-      shortLabel: "6. Chỉnh điểm",
-      label: "6. Chỉnh điểm & Xuất bản",
+      num: 5,
+      shortLabel: "5. Chỉnh điểm",
+      label: "5. Chỉnh điểm & Xuất bản",
       accessible: isStep4Done,
-      completed: isStep6Done,
-      ctrl: step6Ctrl,
+      completed: isStep5Done,
+      ctrl: step5Ctrl,
     },
   ];
 
@@ -907,9 +1126,9 @@ export function TeacherUploadWizard({
 
   return (
     <div className="space-y-6">
-      {/* Thanh điều hướng 4 bước */}
+      {/* Thanh điều hướng 5 bước */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 text-xs font-semibold">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 text-xs font-semibold">
           {stepConfigs.map((s) => {
             const active = step === s.num;
             const locked = !s.accessible;
@@ -979,7 +1198,10 @@ export function TeacherUploadWizard({
                 <strong>PDF (.pdf có chữ thật)</strong>,{" "}
                 <strong>PowerPoint (.pptx)</strong>,{" "}
                 <strong>Excel (.xlsx / .csv)</strong>. Giới hạn:{" "}
-                <strong>tối đa 4 MB</strong> và <strong>200 câu hỏi/file</strong>.
+                <strong>tối đa 4 MB</strong> và{" "}
+                <strong>{MAX_QUESTIONS_PER_FILE} câu hỏi/file</strong>. Sau khi
+                upload xong, bạn sẽ duyệt &amp; phân loại rõ ràng cả 5 phần
+                (Trắc nghiệm, Bài đọc, Nghe, Tự luận, Nối) ở Bước 2.
               </p>
 
               <form onSubmit={handleFileUpload} noValidate className="mt-6 space-y-4">
@@ -1134,7 +1356,7 @@ export function TeacherUploadWizard({
                       <div className="h-full w-2/3 fbu-shimmer rounded-full bg-blue-600" />
                     </div>
                     <p className="text-xs font-medium text-blue-700">
-                      Đang kiểm tra định dạng, phân tích câu hỏi &amp; chuẩn hóa AI (nếu cần)...
+                      Đang kiểm tra định dạng &amp; trích xuất danh sách câu hỏi từ tài liệu...
                     </p>
                   </div>
                 )}
@@ -1150,7 +1372,9 @@ export function TeacherUploadWizard({
                     <FileUp className="h-4 w-4" />
                   )}
                   <span>
-                    {uploading ? "Đang đọc file..." : "Tải lên & Đọc câu hỏi"}
+                    {uploading
+                      ? "Đang trích xuất file..."
+                      : "Tải lên & Duyệt phân loại ở Bước 2"}
                   </span>
                 </button>
               </form>
@@ -1243,7 +1467,133 @@ export function TeacherUploadWizard({
                 })}
               </div>
             </motion.section>
+
+            {/* Thẻ Tạo nhanh Bài Nghe có Ảnh theo form mẫu Picture Description */}
+            <motion.section
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: 0.22,
+                delay: 0.12,
+                ease: "easeOut",
+              }}
+              className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50/70 via-sky-50/60 to-white p-6 shadow-sm"
+            >
+              <div className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
+                <div className="space-y-3">
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-[11px] font-bold text-indigo-800">
+                    <ImageIcon className="h-3.5 w-3.5" />
+                    <span>Form mẫu mới · Bài Nghe + Ảnh (Picture Description)</span>
+                  </div>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    Tạo nhanh Bài Nghe mô tả tranh có Ảnh &amp; File nghe
+                  </h2>
+                  <p className="text-xs leading-relaxed text-slate-600">
+                    Không cần soạn file Word trước. Khởi tạo ngay khung đề Nghe gồm{" "}
+                    <strong>Ảnh minh họa từng câu</strong> +{" "}
+                    <strong>1 file nghe chung (hoặc từng câu)</strong> +{" "}
+                    <strong>đáp án (A) (B) (C) (D)</strong> hiển thị giống hệt đề Picture Description.
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                      <span>Số câu ảnh ban đầu:</span>
+                      <select
+                        value={pictureFormCount}
+                        onChange={(e) => setPictureFormCount(Number(e.target.value))}
+                        className="rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-bold text-indigo-900 outline-none focus:border-indigo-600"
+                      >
+                        {[2, 4, 6, 8, 10].map((n) => (
+                          <option key={n} value={n}>
+                            {n} câu Picture Description
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={handleStartPictureListeningForm}
+                      className="inline-flex items-center gap-2 rounded-xl bg-indigo-700 px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-800 active:scale-[0.98]"
+                    >
+                      <Headphones className="h-4 w-4" />
+                      <span>Mở Form mẫu Bài Nghe + Ảnh</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Minh họa thu nhỏ bố cục form mẫu như đề Picture Description */}
+                <div className="rounded-xl border border-slate-200 bg-white p-4 text-[11px] text-slate-700 shadow-2xs space-y-2.5">
+                  <div className="border-b border-slate-100 pb-2">
+                    <div className="font-bold text-slate-900">
+                      PART IV: LISTENING · 1. PICTURE DESCRIPTION
+                    </div>
+                    <div className="italic text-slate-500">
+                      Choose the statement that best describes what you see in the picture
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3 rounded-lg bg-slate-50 px-3 py-2">
+                    <span className="font-bold text-slate-900">1.</span>
+                    <div className="flex h-10 items-center justify-center gap-1 rounded border border-dashed border-sky-300 bg-sky-50/70 text-[10px] font-semibold text-sky-800">
+                      <ImageIcon className="h-3.5 w-3.5" />
+                      <span>Ảnh câu 1</span>
+                    </div>
+                    <div className="font-mono text-[10px] font-semibold text-slate-700">
+                      (A) (B) (C) (D)
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-[auto_auto_1fr] items-center gap-3 rounded-lg bg-slate-50 px-3 py-2">
+                    <span className="font-bold text-slate-900">2.</span>
+                    <div className="font-mono text-[10px] font-semibold text-slate-700">
+                      (A) (B) (C) (D)
+                    </div>
+                    <div className="flex h-10 items-center justify-center gap-1 rounded border border-dashed border-sky-300 bg-sky-50/70 text-[10px] font-semibold text-sky-800">
+                      <ImageIcon className="h-3.5 w-3.5" />
+                      <span>Ảnh câu 2</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </motion.section>
           </motion.div>
+        )}
+
+        {step === 2 && fileMeta && (
+          <motion.section
+            key="upload-step-2"
+            custom={slideDir}
+            initial={{ opacity: 0, x: slideDir * 12 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: slideDir * -12 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8"
+          >
+            <Step2ReviewAndClassifyPanel
+              fileName={fileMeta.fileName}
+              fileType={fileMeta.fileType}
+              questions={questions}
+              warnings={warnings}
+              normalizing={normalizing}
+              step2Validated={step2Validated}
+              validationReport={validationReport}
+              onQuestionsChange={(nextQ, invalidate) => {
+                setQuestions(nextQ);
+                setSections((curSec) =>
+                  syncSectionsWithQuestions(nextQ, curSec)
+                );
+                if (invalidate) {
+                  setStep2Validated(false);
+                  setValidationReport(null);
+                  setStep3Confirmed(false);
+                  setStep4Confirmed(false);
+                }
+              }}
+              onBackToStep1={() => goToStep(1)}
+              onRunAiNormalizeAndValidate={handleRunAiNormalizeAndValidate}
+              onProceedToStep3={() => goToStep(3)}
+            />
+          </motion.section>
         )}
 
         {step === 3 && (
@@ -1267,7 +1617,7 @@ export function TeacherUploadWizard({
                     Bước 3: Xem trước câu hỏi đã đọc từ file
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-600">
-                    File: <strong>{fileMeta?.fileName}</strong> · Tổng đọc được:{" "}
+                    Nguồn: <strong>{fileMeta?.fileName}</strong> · Tổng số:{" "}
                     <strong>{questions.length} câu</strong>{" "}
                     · Hợp lệ:{" "}
                     <strong className="text-emerald-700">
@@ -1282,11 +1632,15 @@ export function TeacherUploadWizard({
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => goToStep(1)}
+                    onClick={() =>
+                      goToStep(fileMeta?.fileType === "manual" ? 1 : 2)
+                    }
                     className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97]"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" />
-                    Chọn file khác
+                    {fileMeta?.fileType === "manual"
+                      ? "Quay lại Bước 1"
+                      : "Quay lại Bước 2 (Duyệt phần)"}
                   </button>
                   <button
                     type="button"
@@ -1304,7 +1658,7 @@ export function TeacherUploadWizard({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 font-bold text-emerald-900">
                       <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                      Kiểm tra Bước 1–2: File đầu vào đã đúng chuẩn hệ thống
+                      Kiểm tra &amp; Chuẩn hóa dữ liệu: File đầu vào đã đúng chuẩn hệ thống
                     </span>
                     <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
                       Vượt qua tự động (0 lỗi)
@@ -1547,9 +1901,10 @@ export function TeacherUploadWizard({
                 </label>
                 <select
                   value={antiCheatMode}
-                  onChange={(e) =>
-                    setAntiCheatMode(e.target.value as typeof antiCheatMode)
-                  }
+                  onChange={(e) => {
+                    antiCheatTouchedRef.current = true;
+                    setAntiCheatMode(e.target.value as typeof antiCheatMode);
+                  }}
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
                 >
                   <option value="WARN_ONLY">
@@ -1619,9 +1974,17 @@ export function TeacherUploadWizard({
                 </label>
                 <select
                   value={revealMode}
-                  onChange={(e) =>
-                    setRevealMode(e.target.value as typeof revealMode)
-                  }
+                  onChange={(e) => {
+                    const nextReveal = e.target.value as typeof revealMode;
+                    setRevealMode(nextReveal);
+                    if (!antiCheatTouchedRef.current) {
+                      setAntiCheatMode(
+                        nextReveal !== "PRACTICE_IMMEDIATE" && !isMiniTest
+                          ? "AUTO_SUBMIT_3"
+                          : "WARN_ONLY"
+                      );
+                    }
+                  }}
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
                 >
                   <option value="EXAM_AFTER_SUBMIT">
@@ -1709,7 +2072,17 @@ export function TeacherUploadWizard({
                 <input
                   type="checkbox"
                   checked={isMiniTest}
-                  onChange={(e) => setIsMiniTest(e.target.checked)}
+                  onChange={(e) => {
+                    const nextMini = e.target.checked;
+                    setIsMiniTest(nextMini);
+                    if (!antiCheatTouchedRef.current) {
+                      setAntiCheatMode(
+                        revealMode !== "PRACTICE_IMMEDIATE" && !nextMini
+                          ? "AUTO_SUBMIT_3"
+                          : "WARN_ONLY"
+                      );
+                    }
+                  }}
                   className="h-4 w-4 accent-amber-600"
                 />
                 <span>
@@ -1743,10 +2116,10 @@ export function TeacherUploadWizard({
               <div className="flex flex-wrap gap-3">
                 <button
                   type="button"
-                  onClick={goToStep6Points}
+                  onClick={goToStep5Points}
                   className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
                 >
-                  <span>Bước 6: Chỉnh điểm từng phần</span>
+                  <span>Bước 5: Chỉnh điểm từng phần</span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
@@ -1754,9 +2127,9 @@ export function TeacherUploadWizard({
           </motion.section>
         )}
 
-        {step === 6 && (
+        {step === 5 && (
           <motion.section
-            key="upload-step-6"
+            key="upload-step-5"
             custom={slideDir}
             initial={{ opacity: 0, x: slideDir * 12 }}
             animate={{ opacity: 1, x: 0 }}
@@ -1767,7 +2140,7 @@ export function TeacherUploadWizard({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-lg font-bold text-slate-900">
-                  Bước 6: Chỉnh điểm từng phần & Xuất bản
+                  Bước 5: Chỉnh điểm từng phần &amp; Xuất bản
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-600">
                   Điều chỉnh trọng số điểm cho từng phần trong bài kiểm tra <strong>{title || "mới"}</strong> (tổng điểm bắt buộc bằng 10).
@@ -1846,9 +2219,9 @@ export function TeacherUploadWizard({
           </motion.section>
         )}
 
-        {step === 5 && publishedExam && (
+        {step === 6 && publishedExam && (
           <motion.section
-            key="upload-step-5"
+            key="upload-step-6-done"
             custom={slideDir}
             initial={{ opacity: 0, x: slideDir * 12 }}
             animate={{ opacity: 1, x: 0 }}

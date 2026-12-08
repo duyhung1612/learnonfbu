@@ -33,6 +33,11 @@ import {
 } from "lucide-react";
 import { InlineStudentOrderCell } from "./InlineStudentOrderCell";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
+import {
+  TeacherClassMaterialsSection,
+  type TeacherClassMaterialItem,
+  type TeacherClassMaterialOrderItem,
+} from "./TeacherClassMaterialsSection";
 import { useToast } from "./ToastProvider";
 import { withDisplayOrders } from "@/lib/student-order";
 
@@ -92,10 +97,15 @@ export interface CourseClassItem {
   teacherId: string | null;
   maxCapacity: number;
   isOpen: boolean;
+  materialPurchaseEnabled?: boolean;
+  materialPrice?: number | null;
+  materialPaymentNote?: string | null;
   teacher: { id: string; fullName: string; username: string } | null;
   examCount: number;
   exams: ClassAssignedExam[];
   students: ClassStudentSummary[];
+  materials?: TeacherClassMaterialItem[];
+  materialOrders?: TeacherClassMaterialOrderItem[];
   departures?: ClassDepartureItem[];
 }
 
@@ -393,7 +403,7 @@ export function TeacherClassesClient(props: {
   // Quản lý học sinh & bài giao trong lớp (mở bằng modal theo classId)
   const [managingClassId, setManagingClassId] = useState<string | null>(null);
   const [modalSectionMode, setModalSectionMode] = useState<
-    "all" | "students" | "exams"
+    "all" | "students" | "exams" | "materials"
   >("all");
   const [studentSearch, setStudentSearch] = useState("");
   const [selectedStudentIdToAdd, setSelectedStudentIdToAdd] = useState("");
@@ -506,10 +516,15 @@ export function TeacherClassesClient(props: {
         teacherId: data.class.teacherId,
         maxCapacity: data.class.maxCapacity,
         isOpen: data.class.isOpen,
+        materialPurchaseEnabled: data.class.materialPurchaseEnabled ?? true,
+        materialPrice: data.class.materialPrice ?? null,
+        materialPaymentNote: data.class.materialPaymentNote ?? null,
         teacher: data.class.teacher,
         examCount: data.class._count?.examAssignments ?? 0,
         exams: [],
         students: [],
+        materials: [],
+        materialOrders: [],
       };
       setClasses((prev) =>
         [...prev, created].sort((a, b) => a.code.localeCompare(b.code))
@@ -614,10 +629,25 @@ export function TeacherClassesClient(props: {
         teacherId: data.class.teacherId,
         maxCapacity: data.class.maxCapacity,
         isOpen: data.class.isOpen,
+        materialPurchaseEnabled:
+          data.class.materialPurchaseEnabled ??
+          editingClass.materialPurchaseEnabled ??
+          true,
+        materialPrice:
+          data.class.materialPrice !== undefined
+            ? data.class.materialPrice
+            : editingClass.materialPrice ?? null,
+        materialPaymentNote:
+          data.class.materialPaymentNote !== undefined
+            ? data.class.materialPaymentNote
+            : editingClass.materialPaymentNote ?? null,
         teacher: data.class.teacher,
         examCount: editingClass.exams.length,
         exams: editingClass.exams,
         students: data.class.students ?? editingClass.students,
+        materials: editingClass.materials ?? [],
+        materialOrders: editingClass.materialOrders ?? [],
+        departures: editingClass.departures,
       };
       setClasses((prev) =>
         prev
@@ -681,7 +711,7 @@ export function TeacherClassesClient(props: {
 
   function openClassWorkspace(
     cls: CourseClassItem,
-    mode: "all" | "students" | "exams" = "all"
+    mode: "all" | "students" | "exams" | "materials" = "all"
   ) {
     setManagingClassId(cls.id);
     setModalSectionMode(mode);
@@ -1799,6 +1829,8 @@ export function TeacherClassesClient(props: {
                         ? `Quản lý bài giao lớp ${managingClass.code} — ${managingClass.name}`
                         : modalSectionMode === "students"
                         ? `Học sinh lớp ${managingClass.code} — ${managingClass.name}`
+                        : modalSectionMode === "materials"
+                        ? `Tài liệu & Yêu cầu mua lớp ${managingClass.code} — ${managingClass.name}`
                         : `Lớp ${managingClass.code} — ${managingClass.name}`}
                     </h3>
                     <p className="text-xs text-slate-600">
@@ -1855,7 +1887,7 @@ export function TeacherClassesClient(props: {
                         : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                     }`}
                   >
-                    Tất cả (2 phần)
+                    Tất cả (3 phần)
                   </button>
                   <button
                     type="button"
@@ -1889,6 +1921,33 @@ export function TeacherClassesClient(props: {
                     <span>
                       Phần 2 · Bài tập đã giao ({managingClass.exams.length})
                     </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModalSectionMode("materials")}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                      modalSectionMode === "materials"
+                        ? "bg-amber-600 text-white shadow-xs"
+                        : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    <span>
+                      Phần 3 · Tài liệu &amp; Bán (
+                      {(managingClass.materials ?? []).length})
+                    </span>
+                    {(managingClass.materialOrders ?? []).filter(
+                      (o) => o.status === "PENDING"
+                    ).length > 0 && (
+                      <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        {
+                          (managingClass.materialOrders ?? []).filter(
+                            (o) => o.status === "PENDING"
+                          ).length
+                        }{" "}
+                        đơn
+                      </span>
+                    )}
                   </button>
                 </div>
               </div>
@@ -2626,6 +2685,45 @@ export function TeacherClassesClient(props: {
                       </div>
                     )}
                   </section>
+                )}
+
+                {/* PHẦN 3: Tài liệu lớp công khai trên trang chủ & Yêu cầu mua tài liệu */}
+                {(modalSectionMode === "all" ||
+                  modalSectionMode === "materials") && (
+                  <div
+                    className={
+                      modalSectionMode === "all"
+                        ? "border-t border-slate-200 pt-5"
+                        : ""
+                    }
+                  >
+                    <TeacherClassMaterialsSection
+                      key={managingClass.id}
+                      cls={{
+                        id: managingClass.id,
+                        code: managingClass.code,
+                        name: managingClass.name,
+                        materialPurchaseEnabled:
+                          managingClass.materialPurchaseEnabled ?? true,
+                        materialPrice: managingClass.materialPrice ?? null,
+                        materialPaymentNote:
+                          managingClass.materialPaymentNote ?? null,
+                        materials: managingClass.materials ?? [],
+                        materialOrders: managingClass.materialOrders ?? [],
+                      }}
+                      canEdit={canManage(managingClass)}
+                      onError={(err) => setModalErr(err)}
+                      onPatchClass={(patch) =>
+                        setClasses((prev) =>
+                          prev.map((item) =>
+                            item.id === managingClass.id
+                              ? { ...item, ...patch }
+                              : item
+                          )
+                        )
+                      }
+                    />
+                  </div>
                 )}
               </div>
             </motion.div>

@@ -39,6 +39,8 @@ export async function GET(request: Request) {
         studentId: true,
         examId: true,
         status: true,
+        expiresAt: true,
+        exam: { select: { deletedAt: true } },
       },
     });
     if (!attempt) {
@@ -48,6 +50,21 @@ export async function GET(request: Request) {
     if (user.role === "STUDENT") {
       if (attempt.studentId !== user.id) {
         return NextResponse.json({ error: "Không có quyền truy cập." }, { status: 403 });
+      }
+      if (attempt.exam.deletedAt) {
+        return NextResponse.json(
+          { error: "Bài kiểm tra này đã bị xóa hoặc thu hồi." },
+          { status: 403 }
+        );
+      }
+      if (attempt.status !== "IN_PROGRESS" || new Date() >= attempt.expiresAt) {
+        return NextResponse.json(
+          {
+            error:
+              "Lượt làm bài đã kết thúc hoặc hết giờ, không thể tải lại tệp âm thanh.",
+          },
+          { status: 403 }
+        );
       }
     } else {
       const access = await canTeacherManageExam({
@@ -72,7 +89,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Câu hỏi không có file nghe." }, { status: 404 });
     }
 
-    if (user.role === "STUDENT" && attempt.status === "IN_PROGRESS") {
+    if (user.role === "STUDENT") {
       const now = new Date();
       const activeGrant = await prisma.attemptAudioPlay.findFirst({
         where: {
@@ -192,6 +209,7 @@ export async function GET(request: Request) {
           "Accept-Ranges": "bytes",
           "Content-Length": String(chunk.length),
           "Cache-Control": cacheHeader,
+          "X-Content-Type-Options": "nosniff",
         },
       });
     }
@@ -204,6 +222,7 @@ export async function GET(request: Request) {
         "Accept-Ranges": "bytes",
         "Content-Length": String(totalLength),
         "Cache-Control": cacheHeader,
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (err) {

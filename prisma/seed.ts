@@ -54,31 +54,112 @@ async function main() {
         status: "ACTIVE",
         approvedAt: new Date(),
         isDefaultPassword: true,
+        mustChangePassword: true,
       },
     });
   }
 
-  // 3 Lớp học phần mặc định của giảng viên
+  // 4 Lớp học phần mặc định của giảng viên
   const courseClasses = [
     {
       code: "DTA204901",
       name: "Tiếng Anh Tổng Quát – DTA204901",
       maxCapacity: 60,
+      materialPrice: 49000,
+      materialPaymentNote:
+        "Đăng ký mua trọn bộ giáo trình & đề cương lớp DTA204901. Giảng viên sẽ liên hệ xác nhận và gửi bộ tài liệu qua email/Zalo.",
+      materials: [
+        {
+          title: "Giáo trình Ngữ pháp & Cấu trúc câu cốt lõi (Unit 1–5)",
+          description: "Tổng hợp 12 chuyên đề ngữ pháp trọng tâm kèm ví dụ minh họa và bài tập tự luyện có đáp án.",
+          kind: "DOCUMENT" as const,
+          formatLabel: "PDF · 36 trang",
+        },
+        {
+          title: "Bộ 250 từ vựng giao tiếp & Audio luyện nghe chậm",
+          description: "Danh sách từ vựng theo chủ đề kèm phiên âm IPA và file nghe chuẩn giọng Anh–Mỹ.",
+          kind: "AUDIO" as const,
+          formatLabel: "MP3 + PDF",
+        },
+        {
+          title: "Slide tóm tắt kỹ năng Đọc hiểu & Viết lại câu",
+          description: "Chiến thuật làm bài trắc nghiệm nhanh và mẹo tránh bẫy thường gặp trong đề kiểm tra.",
+          kind: "SLIDE" as const,
+          formatLabel: "PPTX · 42 slide",
+        },
+      ],
     },
     {
       code: "DTA204904",
       name: "Tiếng Anh Tổng Quát – DTA204904",
       maxCapacity: 60,
+      materialPrice: 49000,
+      materialPaymentNote:
+        "Trọn bộ tài liệu ôn tập & luyện đề lớp DTA204904. Để lại thông tin để giảng viên duyệt và gửi link tải tài liệu.",
+      materials: [
+        {
+          title: "Sổ tay Từ vựng & Ngữ pháp Tiếng Anh Tổng Quát (Bản đầy đủ)",
+          description: "Hệ thống kiến thức nền tảng Unit 1–6 kèm bảng động từ bất quy tắc và cụm giới từ hay thi.",
+          kind: "DOCUMENT" as const,
+          formatLabel: "PDF · 44 trang",
+        },
+        {
+          title: "Bộ đề cương ôn tập Giữa kỳ & Cuối kỳ (Có giải thích)",
+          description: "Tuyển tập câu hỏi trắc nghiệm, tự luận dịch câu và nối cặp từ vựng sát đề thi thật.",
+          kind: "PRACTICE_PACK" as const,
+          formatLabel: "Word + PDF",
+        },
+      ],
     },
     {
       code: "DTA204905",
       name: "Tiếng Anh Tổng Quát – DTA204905",
       maxCapacity: 60,
+      materialPrice: 49000,
+      materialPaymentNote:
+        "Đăng ký nhận trọn bộ học liệu lớp DTA204905 từ giảng viên phụ trách.",
+      materials: [
+        {
+          title: "Tài liệu Luyện Nghe & Transcript hội thoại cơ bản",
+          description: "Gồm 10 đoạn hội thoại đời sống kèm transcript đối chiếu Anh – Việt và từ khóa cần nhớ.",
+          kind: "AUDIO" as const,
+          formatLabel: "Audio MP3 + PDF",
+        },
+        {
+          title: "Bộ bài tập Ngữ pháp theo chuyên đề (Cơ bản – Nâng cao)",
+          description: "Bài tập phân loại theo thì, câu điều kiện, bị động và mệnh đề quan hệ.",
+          kind: "DOCUMENT" as const,
+          formatLabel: "PDF · 30 trang",
+        },
+      ],
     },
     {
       code: "CN-CNTT1",
       name: "Chuyên ngành Công nghệ thông tin 1",
       maxCapacity: 60,
+      materialPrice: 59000,
+      materialPaymentNote:
+        "Gói tài liệu Tiếng Anh chuyên ngành CNTT (thuật ngữ IT, đọc hiểu tài liệu kỹ thuật & bài mẫu thuyết trình).",
+      materials: [
+        {
+          title: "Từ điển Thuật ngữ Tiếng Anh Chuyên ngành CNTT (IT Glossary)",
+          description: "Hơn 400 thuật ngữ phần mềm, mạng máy tính, cơ sở dữ liệu và AI kèm giải thích dễ hiểu.",
+          kind: "DOCUMENT" as const,
+          formatLabel: "PDF · 52 trang",
+        },
+        {
+          title: "Slide Đọc hiểu Tài liệu Kỹ thuật & Viết Email IT",
+          description: "Mẫu câu chuyên nghiệp khi báo cáo tiến độ, mô tả bug và trao đổi trong dự án phần mềm.",
+          kind: "SLIDE" as const,
+          formatLabel: "PPTX · 38 slide",
+        },
+        {
+          title: "Bộ bài tập Matching & Dịch thuật chuyên ngành CNTT",
+          description: "Tổng hợp bài tập nối thuật ngữ chuyên ngành và luyện dịch đoạn mô tả hệ thống.",
+          kind: "PRACTICE_PACK" as const,
+          formatLabel: "Word · 20 trang",
+        },
+      ],
     },
   ];
 
@@ -86,15 +167,39 @@ async function main() {
   for (const c of courseClasses) {
     const cls = await prisma.class.upsert({
       where: { code: c.code },
-      update: teacher ? { teacherId: teacher.id } : {},
+      update: {
+        ...(teacher ? { teacherId: teacher.id } : {}),
+        materialPrice: c.materialPrice,
+        materialPaymentNote: c.materialPaymentNote,
+      },
       create: {
         code: c.code,
         name: c.name,
         teacherId: teacher?.id ?? null,
         maxCapacity: c.maxCapacity,
         isOpen: true,
+        materialPurchaseEnabled: true,
+        materialPrice: c.materialPrice,
+        materialPaymentNote: c.materialPaymentNote,
       },
     });
+    const existingMaterialsCount = await prisma.classMaterial.count({
+      where: { classId: cls.id },
+    });
+    if (existingMaterialsCount === 0 && c.materials.length > 0) {
+      await prisma.classMaterial.createMany({
+        data: c.materials.map((m, idx) => ({
+          classId: cls.id,
+          title: m.title,
+          description: m.description,
+          kind: m.kind,
+          formatLabel: m.formatLabel,
+          sortOrder: idx + 1,
+          isVisible: true,
+          createdById: teacher?.id ?? admin.id,
+        })),
+      });
+    }
     seededClasses.push(cls);
   }
   const sampleClass = seededClasses[1];
@@ -120,6 +225,7 @@ async function main() {
           status: "ACTIVE",
           approvedAt: new Date(),
           isDefaultPassword: true,
+          mustChangePassword: true,
         },
       });
       seededDemoStudents.push(user.username);
@@ -275,6 +381,7 @@ async function main() {
         maxAttempts: 5,
         displayMode: "ONE_BY_ONE",
         revealMode: "PRACTICE_IMMEDIATE",
+        antiCheatMode: "WARN_ONLY",
         shuffleQuestions: false,
         shuffleChoices: false,
         status: "PUBLISHED",

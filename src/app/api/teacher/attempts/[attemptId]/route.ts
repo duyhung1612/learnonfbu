@@ -102,6 +102,11 @@ export async function GET(
           id: q.id,
           orderIndex: q.orderIndex,
           content: q.content,
+          imageUrl: q.imageFileKey
+            ? `/api/question-image?attemptId=${encodeURIComponent(
+                full.id
+              )}&questionId=${encodeURIComponent(q.id)}`
+            : null,
           explanation: q.explanation,
           correctOptionLabel: q.correctOptionLabel,
           selectedChoiceId: ans?.selectedChoiceId ?? null,

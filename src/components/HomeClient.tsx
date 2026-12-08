@@ -7,7 +7,6 @@ import {
   ArrowRight,
   BookOpenCheck,
   CheckCircle2,
-  Compass,
   Crown,
   FileSpreadsheet,
   Headphones,
@@ -16,8 +15,10 @@ import {
   Trophy,
   UploadCloud,
 } from "lucide-react";
+import type { PublicClassShowcaseItem } from "@/lib/class-materials";
 import { UX_EASE } from "./MotionPrimitives";
 import { AvatarCharacter } from "./AvatarCharacter";
+import { HomeClassesSection, type PrefillBuyerInfo } from "./HomeClassesSection";
 
 export interface HeroTopThreeItem {
   rank: 1 | 2 | 3;
@@ -36,7 +37,7 @@ export interface HomeLiveStats {
 const CORE_FEATURES = [
   {
     title: "Upload file tạo đề đa định dạng",
-    desc: "Chỉ cần 1 file Word (.docx), PDF, PowerPoint hoặc Excel — hệ thống tự tách đủ 4 phần Trắc nghiệm, Tự luận, Nghe và Matching.",
+    desc: "Chỉ cần 1 file Word (.docx), PDF, PowerPoint hoặc Excel — duyệt và chuẩn hóa đủ 5 phần Trắc nghiệm, Bài đọc, Tự luận, Nghe và Matching.",
     badge: "Word · PDF · PPTX · Excel",
     icon: UploadCloud,
     cardBg: "from-blue-50 via-white to-sky-50/70",
@@ -46,7 +47,7 @@ const CORE_FEATURES = [
   },
   {
     title: "Chấm tự động & Chốt điểm Tự luận",
-    desc: "Trắc nghiệm, Nghe, Matching chấm chuẩn theo từng phần (tổng 10đ). Tự luận được đối chiếu sơ bộ và chờ giảng viên chốt điểm chính thức.",
+    desc: "Trắc nghiệm, Bài đọc, Nghe, Matching chấm chuẩn theo từng phần (tổng 10đ). Tự luận được đối chiếu sơ bộ và chờ giảng viên chốt điểm chính thức.",
     badge: "Chính xác · Lưu tự động",
     icon: CheckCircle2,
     cardBg: "from-emerald-50 via-white to-teal-50/70",
@@ -206,10 +207,14 @@ export function HomeClient({
   targetHref,
   topThreeHero = [],
   liveStats,
+  classes = [],
+  prefillBuyer = null,
 }: {
   targetHref: string | null;
   topThreeHero?: HeroTopThreeItem[];
   liveStats?: HomeLiveStats;
+  classes?: PublicClassShowcaseItem[];
+  prefillBuyer?: PrefillBuyerInfo | null;
 }) {
   return (
     <main className="flex-1 overflow-x-hidden">
@@ -281,8 +286,8 @@ export function HomeClient({
               </div>
             )}
 
-            <div className="mt-6 flex flex-wrap items-center gap-3">
-              {targetHref && (
+            {targetHref && (
+              <div className="mt-6 flex flex-wrap items-center gap-3">
                 <Link
                   href={targetHref}
                   className="ux-sheen-btn group inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-950/20 transition-all hover:bg-amber-300 active:scale-[0.97]"
@@ -291,23 +296,8 @@ export function HomeClient({
                   <span>Vào khu vực làm việc của tôi</span>
                   <ArrowRight className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-1" />
                 </Link>
-              )}
-
-              <Link
-                href="/study-method"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300/40 bg-emerald-500/20 px-4 py-3 text-xs font-bold text-emerald-100 transition-colors hover:bg-emerald-500/30"
-              >
-                <Compass className="h-3.5 w-3.5 shrink-0" />
-                <span>Cách học tiếng Anh</span>
-              </Link>
-              <Link
-                href="/guide"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 px-4 py-3 text-xs font-semibold text-blue-100 transition-colors hover:bg-white/10"
-              >
-                <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                <span>Mẫu file đề</span>
-              </Link>
-            </div>
+              </div>
+            )}
           </div>
 
           <div>
@@ -316,7 +306,10 @@ export function HomeClient({
         </div>
       </section>
 
-      {/* 2. 4 THẺ TÍNH NĂNG CHÍNH — MỖI THẺ MỘT MÀU & ICON RIÊNG */}
+      {/* 2. DANH SÁCH CÁC LỚP HỌC PHẦN & XEM TRONG LỚP CÓ GÌ (CHỈ XEM / MUA TÀI LIỆU) */}
+      <HomeClassesSection classes={classes} prefillBuyer={prefillBuyer} />
+
+      {/* 3. 4 THẺ TÍNH NĂNG CHÍNH — MỖI THẺ MỘT MÀU & ICON RIÊNG */}
       <section className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -329,7 +322,7 @@ export function HomeClient({
             </h2>
           </div>
           <span className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-800">
-            Thang điểm 10 · 4 phần chuẩn hóa
+            Thang điểm 10 · 5 phần chuẩn hóa
           </span>
         </div>
 

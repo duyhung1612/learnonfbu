@@ -5,13 +5,16 @@ import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import {
   AVATAR_ITEM_BY_KEY,
-  AVATAR_SHOP_CATALOG,
   EquippedCharacter,
   getDefaultEquippedCharacter,
   normalizeEquippedCharacter,
 } from "@/lib/avatar-shop";
-import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
-import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
+import { buildAvatarShopState } from "@/lib/avatar-shop-server";
+import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
 
 const shopActionSchema = z.discriminatedUnion("action", [
   z.object({
@@ -28,55 +31,6 @@ const shopActionSchema = z.discriminatedUnion("action", [
   }),
 ]);
 
-export async function buildAvatarShopState(userId: string) {
-  const [user, earnedAgg, purchases] = await Promise.all([
-    prisma.user.findUniqueOrThrow({
-      where: { id: userId },
-      select: {
-        id: true,
-        role: true,
-        gender: true,
-        spentVirtualCoins: true,
-        equippedCharacter: true,
-      },
-    }),
-    prisma.diligenceLog.aggregate({
-      where: { userId },
-      _sum: { points: true },
-    }),
-    prisma.userAvatarPurchase.findMany({
-      where: { userId },
-      select: { itemId: true },
-    }),
-  ]);
-
-  const totalEarnedCoins = earnedAgg._sum.points ?? 0;
-  const availableCoins = Math.max(0, totalEarnedCoins - user.spentVirtualCoins);
-  const freeKeys = AVATAR_SHOP_CATALOG.filter((i) => i.priceCoins === 0).map(
-    (i) => i.key
-  );
-  const isStaff = user.role !== "STUDENT";
-  const unlockedKeys = isStaff
-    ? AVATAR_SHOP_CATALOG.map((i) => i.key)
-    : Array.from(
-        new Set([...freeKeys, ...purchases.map((p) => p.itemId)])
-      );
-
-  return {
-    totalEarnedCoins,
-    spentCoins: user.spentVirtualCoins,
-    availableCoins,
-    staffFreeUnlock: isStaff,
-    gender: user.gender,
-    equippedCharacter: normalizeEquippedCharacter(
-      user.equippedCharacter,
-      user.gender
-    ),
-    unlockedKeys,
-    catalog: AVATAR_SHOP_CATALOG,
-  };
-}
-
 export async function GET() {
   const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
   if (!guard.ok) return guard.response;
@@ -89,7 +43,7 @@ export async function POST(request: Request) {
   const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
   if (!guard.ok) return guard.response;
 
-  const burst = consumeBurstRateLimit({
+  const burst = await consumeDistributedRateLimit({
     key: `avatar_shop:${guard.user.id}`,
     maxRequests: 45,
     windowMs: 60_000,
@@ -297,7 +251,7 @@ export async function POST(request: Request) {
       username: guard.user.username,
       action: "BUY_AVATAR_ITEM",
       detail: `Đổi ${item.priceCoins} Xu Chăm lấy "${item.name}" (${item.key})`,
-      ipAddress: extractClientIp(request),
+      ...extractClientIpInfo(request),
     });
 
     const state = await buildAvatarShopState(guard.user.id);

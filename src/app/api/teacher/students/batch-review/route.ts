@@ -3,7 +3,7 @@ import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
-import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 
 const batchReviewSchema = z.object({
   action: z.enum(["APPROVE", "REJECT"]),
@@ -115,7 +115,7 @@ export async function POST(request: Request) {
       action === "APPROVE"
         ? `Duyệt hàng loạt ${processedIds.length} tài khoản: ${summaryNames}${suffixMore}`
         : `Từ chối hàng loạt ${processedIds.length} tài khoản (${summaryNames}${suffixMore}) — Lý do: ${cleanReason}`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({

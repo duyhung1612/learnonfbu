@@ -481,10 +481,13 @@ export function LeaderboardClient(props: Props) {
                   <div className="text-base font-bold text-slate-900 pt-1">
                     {item.fullName}
                   </div>
-                  <div className="text-xs font-mono text-slate-500">
-                    {item.username}{" "}
-                    {item.classes.length > 0 ? `· ${item.classes.join(", ")}` : ""}
-                  </div>
+                  {(item.username || item.classes.length > 0) && (
+                    <div className="text-xs font-mono text-slate-500">
+                      {[item.username, item.classes.join(", ")]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                  )}
                   <div className="pt-1 whitespace-nowrap text-xl font-extrabold text-blue-700 tabular-nums">
                     {sortBy === "diligence"
                       ? `${item.diligencePoints} Điểm Chăm`
@@ -540,9 +543,11 @@ export function LeaderboardClient(props: Props) {
                 <div className="text-base font-bold text-blue-800">
                   {aw.user.fullName}
                 </div>
-                <div className="text-xs font-mono text-slate-500">
-                  MSSV: {aw.user.username}
-                </div>
+                {aw.user.username && (
+                  <div className="text-xs font-mono text-slate-500">
+                    MSSV: {aw.user.username}
+                  </div>
+                )}
                 <div className="pt-1 text-xs font-bold text-emerald-700">
                   {aw.diligencePoints} Điểm Chăm · Thưởng +{aw.bonusPoints} điểm kiểm tra học phần
                 </div>
@@ -657,7 +662,7 @@ export function LeaderboardClient(props: Props) {
       {/* Bảng xếp hạng đầy đủ */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="text-base font-bold text-slate-900 mb-3">
-          Bảng xếp hạng toàn bộ sinh viên ({totalCount}{" "}bạn)
+          Bảng xếp hạng Top {totalCount}{" "}sinh viên
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs sm:text-sm">
@@ -700,9 +705,11 @@ export function LeaderboardClient(props: Props) {
                           <div className="font-semibold text-slate-900">
                             {r.fullName} {isMe && <span className="text-blue-700">(Bạn)</span>}
                           </div>
-                          <div className="font-mono text-[11px] text-slate-500">
-                            {r.username}
-                          </div>
+                          {r.username && (
+                            <div className="font-mono text-[11px] text-slate-500">
+                              {r.username}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </td>

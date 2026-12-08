@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 
-const BCRYPT_ROUNDS = 10;
+const BCRYPT_ROUNDS = 12;
 
 /**
  * Chuẩn hóa họ tên tiếng Việt: bỏ khoảng trắng thừa, viết hoa chữ cái đầu mỗi từ,

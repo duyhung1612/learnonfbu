@@ -12,12 +12,13 @@ export function getExamPurgeDate(
 }
 
 /**
- * Dọn các file gốc / file audio không còn bài kiểm tra hoặc câu hỏi nào tham chiếu.
+ * Dọn các file gốc / file audio / ảnh câu hỏi không còn bài kiểm tra hoặc câu hỏi nào tham chiếu.
  * Chỉ gọi khi bài kiểm tra bị xóa vĩnh viễn (không gọi khi chuyển vào thùng rác).
  */
 export async function cleanupUnusedExamAssets(params: {
   sourceFileKey: string | null;
   audioKeys: string[];
+  imageKeys?: string[];
 }): Promise<void> {
   if (params.sourceFileKey) {
     const refCount = await prisma.exam.count({
@@ -33,6 +34,14 @@ export async function cleanupUnusedExamAssets(params: {
     });
     if (refCount === 0) {
       await deleteUploadedStorageFile(aKey).catch(() => {});
+    }
+  }
+  for (const imgKey of params.imageKeys || []) {
+    const refCount = await prisma.question.count({
+      where: { imageFileKey: imgKey },
+    });
+    if (refCount === 0) {
+      await deleteUploadedStorageFile(imgKey).catch(() => {});
     }
   }
 }
@@ -64,7 +73,7 @@ export async function purgeExpiredTrashedExams(params?: {
       id: true,
       title: true,
       sourceFileKey: true,
-      questions: { select: { audioFileKey: true } },
+      questions: { select: { audioFileKey: true, imageFileKey: true } },
     },
     take: 50,
     orderBy: { deletedAt: "asc" },
@@ -90,10 +99,18 @@ export async function purgeExpiredTrashedExams(params?: {
           .filter((k): k is string => Boolean(k))
       )
     );
+    const imageKeys = Array.from(
+      new Set(
+        exam.questions
+          .map((q) => q.imageFileKey)
+          .filter((k): k is string => Boolean(k))
+      )
+    );
     await prisma.exam.delete({ where: { id: exam.id } });
     await cleanupUnusedExamAssets({
       sourceFileKey: exam.sourceFileKey,
       audioKeys,
+      imageKeys,
     });
     purgedCount++;
     purgedTitles.push(exam.title);

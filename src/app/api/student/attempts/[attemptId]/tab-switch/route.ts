@@ -5,7 +5,11 @@ import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { computeAttemptAntiCheatFlags } from "@/lib/gamification";
-import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
 
 const tabSwitchSchema = z
   .object({
@@ -21,6 +25,17 @@ export async function POST(
   if (!guard.ok) return guard.response;
 
   const { attemptId } = await context.params;
+  const burst = await consumeDistributedRateLimit({
+    key: `tab_switch:${guard.user.id}:${attemptId}`,
+    maxRequests: 60,
+    windowMs: 60_000,
+  });
+  if (!burst.allowed) {
+    return burstRateLimitResponse(
+      "Ghi nhận vi phạm quá nhanh.",
+      burst.retryAfterSeconds
+    );
+  }
   const rawBody = await request.json().catch(() => ({}));
   const parsed = tabSwitchSchema.safeParse(rawBody);
   const reason =
@@ -110,7 +125,7 @@ export async function POST(
       action: "ANTI_CHEAT_AUTO_SUBMIT",
       examId: attempt.examId,
       detail: `Tự động nộp bài "${attempt.exam.title}" do chuyển tab ${nextCount} lần`,
-      ipAddress: extractClientIp(request),
+      ...extractClientIpInfo(request),
     });
   }
 

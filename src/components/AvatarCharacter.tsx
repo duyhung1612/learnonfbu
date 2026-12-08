@@ -60,20 +60,9 @@ export function AvatarCharacter(props: {
 
   return (
     <div className={`relative inline-flex items-center justify-center ${dims} ${props.className || ""}`}>
-      <style>{`
-        @keyframes fbuCharFloat {
-          0%, 100% { transform: translateY(0px); }
-          50% { transform: translateY(-4px); }
-        }
-        @keyframes fbuPetBob {
-          0%, 100% { transform: translateY(0px) rotate(-2deg); }
-          50% { transform: translateY(-3px) rotate(3deg); }
-        }
-      `}</style>
       <svg
         viewBox="0 0 120 148"
-        className="h-full w-full drop-shadow-sm"
-        style={{ animation: "fbuCharFloat 3s ease-in-out infinite" }}
+        className="h-full w-full drop-shadow-sm fbu-char-float"
         role="img"
         aria-label={`Nhân vật ${gender === "FEMALE" ? "Nữ" : "Nam"}`}
       >
@@ -227,7 +216,7 @@ export function AvatarCharacter(props: {
 
         {/* Thú cưng đồng hành bên phải */}
         {eq.pet !== "pet_none" && (
-          <g style={{ animation: "fbuPetBob 2.4s ease-in-out infinite" }}>
+          <g className="fbu-pet-bob">
             {eq.pet === "pet_owl" && (
               <g transform="translate(88, 92)">
                 <ellipse cx="14" cy="18" rx="11" ry="13" fill="#92400e" />

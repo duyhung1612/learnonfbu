@@ -3,11 +3,13 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import {
+  buildLeaderboardViewerPayload,
   getLeaderboardData,
+  LEADERBOARD_TOP_LIMIT,
   LeaderboardPeriod,
   LeaderboardSortBy,
 } from "@/lib/gamification";
-import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 
 function parsePeriod(raw: string | null): LeaderboardPeriod {
   if (raw === "week" || raw === "all" || raw === "month") return raw;
@@ -19,8 +21,6 @@ function parseSortBy(raw: string | null): LeaderboardSortBy {
   return "avg";
 }
 
-const LEADERBOARD_PAGE_SIZE = 30;
-
 export async function GET(request: Request) {
   const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
   if (!guard.ok) return guard.response;
@@ -29,14 +29,13 @@ export async function GET(request: Request) {
   const period = parsePeriod(searchParams.get("period"));
   const sortBy = parseSortBy(searchParams.get("sortBy"));
   const classId = searchParams.get("classId")?.trim() || undefined;
-  const rawPage = Number(searchParams.get("page"));
-  const requestedPage =
-    Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
-  const rawPageSize = Number(searchParams.get("pageSize"));
-  const pageSize =
-    Number.isFinite(rawPageSize) && rawPageSize >= 1
-      ? Math.min(100, Math.floor(rawPageSize))
-      : LEADERBOARD_PAGE_SIZE;
+  const rawLimit = Number(
+    searchParams.get("limit") ?? searchParams.get("pageSize")
+  );
+  const topN =
+    Number.isFinite(rawLimit) && rawLimit >= 1
+      ? Math.min(LEADERBOARD_TOP_LIMIT, Math.floor(rawLimit))
+      : LEADERBOARD_TOP_LIMIT;
 
   const [data, classes] = await Promise.all([
     getLeaderboardData({
@@ -51,23 +50,14 @@ export async function GET(request: Request) {
     }),
   ]);
 
-  const totalCount = data.ranked.length;
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const safePage = Math.min(requestedPage, totalPages);
-  const topThree = data.ranked.slice(0, 3);
-  const rankedPage = data.ranked.slice(
-    (safePage - 1) * pageSize,
-    safePage * pageSize
-  );
+  const payload = buildLeaderboardViewerPayload({
+    data,
+    viewerUserId: guard.user.id,
+    topN,
+  });
 
   return NextResponse.json({
-    ...data,
-    topThree,
-    ranked: rankedPage,
-    totalCount,
-    page: safePage,
-    totalPages,
-    pageSize,
+    ...payload,
     classes,
   });
 }
@@ -172,12 +162,19 @@ export async function POST(request: Request) {
     username: guard.user.username,
     action: "AWARD_MONTHLY_TOP3",
     detail: `Chốt Bảng Phong Thần tháng ${data.monthKey} (${awards.length} bằng khen)`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   const refreshed = await getLeaderboardData({ period, sortBy, classId });
+  const sanitizedAwards = refreshed.awards.map((aw) => ({
+    ...aw,
+    user: {
+      ...aw.user,
+      username: aw.user.id === guard.user.id ? aw.user.username : "",
+    },
+  }));
   return NextResponse.json({
-    awards: refreshed.awards,
+    awards: sanitizedAwards,
     message: `Đã chốt Top ${awards.length} Bảng Phong Thần Toàn trường (theo Điểm TB kiểm tra) và cấp Bằng khen online tháng ${data.monthKey}!`,
   });
 }

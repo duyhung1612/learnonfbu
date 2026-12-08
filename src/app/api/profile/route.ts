@@ -16,8 +16,12 @@ import {
   buildStudentProgressSummary,
   getLeaderboardData,
 } from "@/lib/gamification";
-import { buildAvatarShopState } from "@/app/api/avatar/shop/route";
-import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+import { buildAvatarShopState } from "@/lib/avatar-shop-server";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
+import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 
 const SAFE_AVATAR_DATA_URI =
   /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
@@ -111,6 +115,18 @@ export async function GET() {
 export async function PATCH(request: Request) {
   const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
   if (!guard.ok) return guard.response;
+
+  const burst = await consumeDistributedRateLimit({
+    key: `profile_patch:${guard.user.id}`,
+    maxRequests: 20,
+    windowMs: 60_000,
+  });
+  if (!burst.allowed) {
+    return burstRateLimitResponse(
+      "Bạn cập nhật hồ sơ quá nhanh. Vui lòng đợi ít giây rồi thử lại.",
+      burst.retryAfterSeconds
+    );
+  }
 
   const body = await request.json().catch(() => null);
   const parsed = updateProfileSchema.safeParse(body);
@@ -206,7 +222,7 @@ export async function PATCH(request: Request) {
         username: dbUser.username,
         action: "PROFILE_PASSWORD_FAILED",
         detail: "Nhập sai mật khẩu hiện tại khi cập nhật hồ sơ",
-        ipAddress: extractClientIp(request),
+        ...extractClientIpInfo(request),
       });
       return NextResponse.json(
         { error: "Mật khẩu hiện tại không đúng." },
@@ -277,7 +293,7 @@ export async function PATCH(request: Request) {
       username: updated.username,
       action: "UPDATE_PROFILE",
       detail: `Cập nhật hồ sơ cá nhân (${updated.fullName} · ${updated.username})`,
-      ipAddress: extractClientIp(request),
+      ...extractClientIpInfo(request),
     });
 
     const { tokenVersion: _tv, ...safeUpdated } = updated;

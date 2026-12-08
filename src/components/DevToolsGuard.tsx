@@ -4,6 +4,21 @@ import { useEffect, useRef } from "react";
 import { useToast } from "./ToastProvider";
 
 const WARN_COOLDOWN_MS = 2600;
+const DOCKED_DEVTOOLS_THRESHOLD_PX = 260;
+const DOCKED_WARN_COOLDOWN_MS = 15_000;
+
+function isActiveExamPath(): boolean {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return false;
+  }
+  if (document.body.classList.contains("fbu-exam-active")) {
+    return true;
+  }
+  const path = window.location.pathname || "";
+  return (
+    path.startsWith("/student/attempts/") && !path.endsWith("/result")
+  );
+}
 const INSPECT_COMBO_CODES = new Set(["KeyI", "KeyJ", "KeyC", "KeyK", "KeyM"]);
 const INSPECT_COMBO_KEYS = new Set(["I", "J", "C", "K", "M"]);
 const MAC_INSPECT_CODES = new Set(["KeyI", "KeyJ", "KeyC", "KeyU", "KeyK"]);
@@ -23,7 +38,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 function classifyBlockedShortcut(
   event: KeyboardEvent
-): "INSPECT" | "SAVE" | null {
+): "INSPECT" | "SAVE" | "PRINT" | null {
   const code = event.code || "";
   const key = (event.key || "").toUpperCase();
 
@@ -59,6 +74,7 @@ function classifyBlockedShortcut(
   if (hasCtrlOrMeta && !event.shiftKey && !event.altKey) {
     if (code === "KeyU" || key === "U") return "INSPECT";
     if (code === "KeyS" || key === "S") return "SAVE";
+    if (code === "KeyP" || key === "P") return "PRINT";
   }
 
   return null;
@@ -74,6 +90,10 @@ function silenceProductionDebugConsole(): void {
       "debug",
       "table",
       "dir",
+      "trace",
+      "group",
+      "groupCollapsed",
+      "groupEnd",
     ];
     for (const m of methods) {
       try {
@@ -98,6 +118,8 @@ function silenceProductionDebugConsole(): void {
 export function DevToolsGuard() {
   const { showToast } = useToast();
   const lastWarnAtRef = useRef(0);
+  const lastDockedWarnAtRef = useRef(0);
+  const dockedWasOpenRef = useRef(false);
   const consoleWarnedRef = useRef(false);
 
   useEffect(() => {
@@ -123,17 +145,77 @@ export function DevToolsGuard() {
     const handleKeyDown = (event: KeyboardEvent) => {
       const blockedKind = classifyBlockedShortcut(event);
       if (!blockedKind) return;
+
+      if (blockedKind === "PRINT") {
+        if (!isActiveExamPath()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        window.dispatchEvent(
+          new CustomEvent("fbu:devtools-attempt", {
+            detail: { reason: "Cố in / xuất PDF đề thi" },
+          })
+        );
+        notifyRestricted(
+          "Tính năng in hoặc xuất PDF bị khóa trong lúc đang làm bài thi."
+        );
+        return;
+      }
+
       event.preventDefault();
       event.stopPropagation();
 
       if (blockedKind === "INSPECT") {
-        window.dispatchEvent(new CustomEvent("fbu:devtools-attempt"));
+        window.dispatchEvent(
+          new CustomEvent("fbu:devtools-attempt", {
+            detail: { reason: "Cố mở công cụ kiểm tra (F12 / xem mã nguồn)" },
+          })
+        );
         notifyRestricted(
           "Thao tác F12 / kiểm tra mã nguồn bị hạn chế để bảo vệ dữ liệu bài thi."
         );
       } else {
         notifyRestricted(
           "Tính năng lưu trang đã bị tắt để bảo vệ nội dung hệ thống."
+        );
+      }
+    };
+
+    const handleBeforePrint = () => {
+      if (!isActiveExamPath()) return;
+      notifyRestricted(
+        "Nội dung đề thi bị ẩn khi in / xuất PDF để bảo mật kỳ thi."
+      );
+    };
+
+    const checkDockedDevTools = () => {
+      if (!isActiveExamPath()) {
+        dockedWasOpenRef.current = false;
+        return;
+      }
+      if (!window.matchMedia("(pointer: fine)").matches) {
+        return;
+      }
+      const widthDelta = window.outerWidth - window.innerWidth;
+      const heightDelta = window.outerHeight - window.innerHeight;
+      const suspectedOpen =
+        widthDelta > DOCKED_DEVTOOLS_THRESHOLD_PX ||
+        heightDelta > DOCKED_DEVTOOLS_THRESHOLD_PX;
+
+      if (!suspectedOpen) {
+        dockedWasOpenRef.current = false;
+        return;
+      }
+
+      const now = Date.now();
+      if (
+        !dockedWasOpenRef.current ||
+        now - lastDockedWarnAtRef.current >= DOCKED_WARN_COOLDOWN_MS
+      ) {
+        dockedWasOpenRef.current = true;
+        lastDockedWarnAtRef.current = now;
+        window.dispatchEvent(new CustomEvent("fbu:devtools-detected"));
+        notifyRestricted(
+          "Phát hiện cửa sổ kiểm tra trình duyệt đang mở. Vui lòng đóng DevTools khi làm bài thi."
         );
       }
     };
@@ -155,6 +237,9 @@ export function DevToolsGuard() {
     window.addEventListener("keydown", handleKeyDown, { capture: true });
     window.addEventListener("contextmenu", handleContextMenu, { capture: true });
     window.addEventListener("dragstart", handleDragStart, { capture: true });
+    window.addEventListener("beforeprint", handleBeforePrint);
+    window.addEventListener("resize", checkDockedDevTools);
+    const dockedTimer = window.setInterval(checkDockedDevTools, 2500);
 
     return () => {
       window.removeEventListener("keydown", handleKeyDown, { capture: true });
@@ -164,6 +249,9 @@ export function DevToolsGuard() {
       window.removeEventListener("dragstart", handleDragStart, {
         capture: true,
       });
+      window.removeEventListener("beforeprint", handleBeforePrint);
+      window.removeEventListener("resize", checkDockedDevTools);
+      window.clearInterval(dockedTimer);
     };
   }, [showToast]);
 

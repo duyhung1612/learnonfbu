@@ -692,6 +692,51 @@ export async function getLeaderboardData(params: {
   };
 }
 
+export const LEADERBOARD_TOP_LIMIT = 20;
+
+export function buildLeaderboardViewerPayload<
+  TData extends Awaited<ReturnType<typeof getLeaderboardData>>
+>(params: {
+  data: TData;
+  viewerUserId: string;
+  topN?: number;
+}) {
+  const safeTopN = Math.min(
+    LEADERBOARD_TOP_LIMIT,
+    Math.max(1, Math.floor(params.topN ?? LEADERBOARD_TOP_LIMIT))
+  );
+  const maskEntry = (entry: TData["ranked"][number]) => ({
+    ...entry,
+    username: entry.userId === params.viewerUserId ? entry.username : "",
+  });
+
+  const topRanked = params.data.ranked.slice(0, safeTopN).map(maskEntry);
+  const topThree = topRanked.slice(0, 3);
+  const mine = params.data.mine ? maskEntry(params.data.mine) : null;
+  const awards = params.data.awards.map((aw) => ({
+    ...aw,
+    user: {
+      ...aw.user,
+      username: aw.user.id === params.viewerUserId ? aw.user.username : "",
+    },
+  }));
+
+  return {
+    monthKey: params.data.monthKey,
+    period: params.data.period,
+    sortBy: params.data.sortBy,
+    settings: params.data.settings,
+    topThree,
+    ranked: topRanked,
+    mine,
+    awards,
+    totalCount: topRanked.length,
+    page: 1,
+    totalPages: 1,
+    pageSize: safeTopN,
+  };
+}
+
 export async function buildStudentProgressSummary(userId: string) {
   const todayKey = getTodayVietnamDateKey();
   const startHeatmapKey = shiftVietnamDateKey(todayKey, -111); // 16 tuần = 112 ngày

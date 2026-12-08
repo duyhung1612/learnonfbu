@@ -1,28 +1,31 @@
 import { NextResponse } from "next/server";
+import { Ratelimit } from "@upstash/ratelimit";
+import { Redis } from "@upstash/redis";
 
 interface RateBucket {
   timestamps: number[];
 }
 
 const MAX_TRACKED_BUCKETS = 4000;
-const buckets = new Map<string, RateBucket>();
+const emergencyBuckets = new Map<string, RateBucket>();
+let warnedMissingRedis = false;
 
 function pruneExpiredBuckets(now: number, maxWindowMs: number): void {
-  if (buckets.size <= MAX_TRACKED_BUCKETS) return;
-  for (const [k, bucket] of buckets.entries()) {
+  if (emergencyBuckets.size <= MAX_TRACKED_BUCKETS) return;
+  for (const [k, bucket] of emergencyBuckets.entries()) {
     const latest = bucket.timestamps[bucket.timestamps.length - 1] ?? 0;
     if (now - latest > maxWindowMs) {
-      buckets.delete(k);
+      emergencyBuckets.delete(k);
     }
-    if (buckets.size <= MAX_TRACKED_BUCKETS / 2) break;
+    if (emergencyBuckets.size <= MAX_TRACKED_BUCKETS / 2) break;
   }
 }
 
 /**
- * Bộ giới hạn tốc độ trượt (sliding window) gọn trong bộ nhớ để chặn spam / brute-force
- * từ DevTools Console hoặc script trước khi chạm tới tác vụ nặng (bcrypt, DB, Excel, Upload).
+ * Fallback khẩn cấp trong bộ nhớ cục bộ chỉ dùng khi chưa cấu hình Vercel KV / Upstash Redis
+ * hoặc Redis tạm mất kết nối, nhằm tránh làm gián đoạn giờ thi của sinh viên.
  */
-export function consumeBurstRateLimit(params: {
+function consumeEmergencyMemoryFallback(params: {
   key: string;
   maxRequests: number;
   windowMs: number;
@@ -30,7 +33,7 @@ export function consumeBurstRateLimit(params: {
   const now = Date.now();
   pruneExpiredBuckets(now, params.windowMs);
 
-  const existing = buckets.get(params.key) ?? { timestamps: [] };
+  const existing = emergencyBuckets.get(params.key) ?? { timestamps: [] };
   const windowStart = now - params.windowMs;
   const freshTimestamps = existing.timestamps.filter((t) => t > windowStart);
 
@@ -41,14 +44,105 @@ export function consumeBurstRateLimit(params: {
       Math.ceil((oldest + params.windowMs - now) / 1000)
     );
     existing.timestamps = freshTimestamps;
-    buckets.set(params.key, existing);
+    emergencyBuckets.set(params.key, existing);
     return { allowed: false, retryAfterSeconds };
   }
 
   freshTimestamps.push(now);
   existing.timestamps = freshTimestamps;
-  buckets.set(params.key, existing);
+  emergencyBuckets.set(params.key, existing);
   return { allowed: true, retryAfterSeconds: 0 };
+}
+
+let cachedRedis: Redis | null | undefined;
+const sharedLimiters = new Map<string, Ratelimit>();
+
+function getSharedRedisClient(): Redis | null {
+  if (cachedRedis !== undefined) return cachedRedis;
+
+  const url =
+    process.env.UPSTASH_REDIS_REST_URL?.trim() ||
+    process.env.KV_REST_API_URL?.trim();
+  const token =
+    process.env.UPSTASH_REDIS_REST_TOKEN?.trim() ||
+    process.env.KV_REST_API_TOKEN?.trim();
+
+  if (!url || !token) {
+    if (!warnedMissingRedis && (process.env.VERCEL === "1" || process.env.NODE_ENV === "production")) {
+      warnedMissingRedis = true;
+      console.warn(
+        "[RateLimit] Chưa cấu hình UPSTASH_REDIS_REST_URL/TOKEN hoặc KV_REST_API_URL/TOKEN — rate limit đang dùng fallback bộ nhớ từng instance."
+      );
+    }
+    cachedRedis = null;
+    return null;
+  }
+  cachedRedis = new Redis({ url, token });
+  return cachedRedis;
+}
+
+function getSharedLimiter(maxRequests: number, windowMs: number): Ratelimit | null {
+  const redis = getSharedRedisClient();
+  if (!redis) return null;
+
+  const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
+  const limiterKey = `${maxRequests}:${windowSec}`;
+  const existing = sharedLimiters.get(limiterKey);
+  if (existing) return existing;
+
+  const created = new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(maxRequests, `${windowSec} s`),
+    prefix: "fbu_rl",
+  });
+  sharedLimiters.set(limiterKey, created);
+  return created;
+}
+
+/**
+ * Giới hạn tốc độ phân tán qua Vercel KV / Upstash Redis (đồng bộ giữa mọi serverless instance trên Vercel).
+ * Nếu chưa cấu hình biến môi trường Redis/KV hoặc Redis timeout (>1.2s), tự fallback khẩn cấp về bộ nhớ cục bộ.
+ */
+export async function consumeDistributedRateLimit(params: {
+  key: string;
+  maxRequests: number;
+  windowMs: number;
+}): Promise<{ allowed: boolean; retryAfterSeconds: number; backend: "redis" | "memory" }> {
+  const limiter = getSharedLimiter(params.maxRequests, params.windowMs);
+  if (!limiter) {
+    const mem = consumeEmergencyMemoryFallback(params);
+    return { ...mem, backend: "memory" };
+  }
+
+  try {
+    let timerId: ReturnType<typeof setTimeout> | undefined;
+    const result = await Promise.race([
+      limiter.limit(params.key),
+      new Promise<null>((resolve) => {
+        timerId = setTimeout(() => resolve(null), 1200);
+      }),
+    ]);
+    if (timerId !== undefined) clearTimeout(timerId);
+
+    if (!result) {
+      console.warn("[RateLimit] Redis timeout (>1200ms), fallback về bộ nhớ tạm.");
+      const mem = consumeEmergencyMemoryFallback(params);
+      return { ...mem, backend: "memory" };
+    }
+
+    if (!result.success) {
+      const retryAfterSeconds = Math.max(
+        1,
+        Math.ceil((result.reset - Date.now()) / 1000)
+      );
+      return { allowed: false, retryAfterSeconds, backend: "redis" };
+    }
+    return { allowed: true, retryAfterSeconds: 0, backend: "redis" };
+  } catch (err) {
+    console.warn("[RateLimit] Lỗi kết nối Redis, fallback về bộ nhớ tạm:", err);
+    const mem = consumeEmergencyMemoryFallback(params);
+    return { ...mem, backend: "memory" };
+  }
 }
 
 export function burstRateLimitResponse(

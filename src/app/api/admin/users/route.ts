@@ -13,7 +13,7 @@ import {
   STRONG_PASSWORD_MESSAGE,
 } from "@/lib/auth/password";
 import { checkClassJoinError } from "@/lib/class-service";
-import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 
 const createUserSchema = z.object({
   fullName: z.string().trim().min(2, "Họ tên phải có ít nhất 2 ký tự."),
@@ -247,7 +247,7 @@ export async function POST(request: Request) {
       username: guard.user.username,
       action: "ADMIN_CREATE_USER",
       detail: `Tạo tài khoản ${user.username} (${user.role})`,
-      ipAddress: extractClientIp(request),
+      ...extractClientIpInfo(request),
     });
 
     return NextResponse.json(

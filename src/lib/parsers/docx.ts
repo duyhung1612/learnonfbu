@@ -174,7 +174,13 @@ function htmlToStructuredLines(html: string): string[] {
 }
 
 export async function parseDocxBuffer(buffer: Buffer): Promise<ParseResult> {
-  if (buffer.length < 4 || buffer[0] !== 0x50 || buffer[1] !== 0x4b) {
+  if (
+    buffer.length < 4 ||
+    buffer[0] !== 0x50 ||
+    buffer[1] !== 0x4b ||
+    buffer[2] !== 0x03 ||
+    buffer[3] !== 0x04
+  ) {
     return {
       success: false,
       fileType: "docx",

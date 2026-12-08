@@ -139,7 +139,14 @@ export async function GET(
           id: q.id,
           displayNumber: idx + 1,
           questionType: q.questionType,
+          readingPassage: q.readingPassage || null,
           content: q.content,
+          imageFileName: q.imageFileName || null,
+          imageUrl: q.imageFileKey
+            ? `/api/question-image?attemptId=${encodeURIComponent(
+                full.id
+              )}&questionId=${encodeURIComponent(q.id)}`
+            : null,
           selectedChoiceId: ans?.selectedChoiceId ?? null,
           textAnswer: ans?.textAnswer ?? null,
           matchingAnswers: ans?.matchingAnswers ?? null,

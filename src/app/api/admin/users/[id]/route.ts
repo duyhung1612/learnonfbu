@@ -11,7 +11,7 @@ import {
   STRONG_PASSWORD_MESSAGE,
   STRONG_PASSWORD_REGEX,
 } from "@/lib/auth/password";
-import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 
 const patchUserSchema = z.object({
   status: z.nativeEnum(UserStatus).optional(),
@@ -237,7 +237,7 @@ export async function PATCH(
           ? `isTestAccount=${parsed.data.isTestAccount} `
           : ""
       }${newPlainPassword ? "cấp lại mật khẩu tạm" : ""}`.trim(),
-      ipAddress: extractClientIp(request),
+      ...extractClientIpInfo(request),
     });
 
     if (
@@ -330,7 +330,7 @@ export async function DELETE(
       target.status === "PENDING"
         ? `Từ chối và xóa yêu cầu đăng ký chờ duyệt: ${target.username} (${target.fullName})`
         : `Xóa tài khoản ${target.username} (${target.fullName}, ${target.role}, ${target._count.attempts} lượt làm bài)`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({

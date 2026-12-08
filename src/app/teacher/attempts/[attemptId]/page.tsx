@@ -281,7 +281,7 @@ export default async function TeacherAttemptDetailPage({
 
         {/* Thống kê điểm tách riêng từng phần */}
         {breakdown.sectionBreakdown.length > 0 && (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             {breakdown.sectionBreakdown.map((sec) => (
               <div
                 key={sec.type}
@@ -316,7 +316,7 @@ export default async function TeacherAttemptDetailPage({
           />
         )}
 
-        {/* Các phần Trắc nghiệm, Nghe, Matching */}
+        {/* Các phần Trắc nghiệm, Bài đọc, Nghe, Matching */}
         <div className="space-y-4">
           {nonEssayQuestions.map((q) => {
             const ans = answerMap.get(q.id);
@@ -430,8 +430,12 @@ export default async function TeacherAttemptDetailPage({
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                   <span className="text-sm font-bold text-slate-900">
                     Câu {q.orderIndex}
-                    {q.questionType === "LISTENING" ? " (Phần Nghe)" : ""}:{" "}
-                    {q.content}
+                    {q.questionType === "LISTENING"
+                      ? " (Phần Nghe)"
+                      : q.questionType === "READING"
+                      ? " (Phần Bài đọc)"
+                      : ""}
+                    : {q.content}
                   </span>
                   <div className="flex flex-wrap shrink-0 items-center gap-1.5">
                     {q.questionType === "LISTENING" && listenCount !== null && (
@@ -472,6 +476,19 @@ export default async function TeacherAttemptDetailPage({
                   </div>
                 </div>
 
+                {q.imageFileKey && (
+                  <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={`/api/question-image?attemptId=${encodeURIComponent(
+                        full.id
+                      )}&questionId=${encodeURIComponent(q.id)}`}
+                      alt={`Ảnh minh họa Câu ${q.orderIndex}`}
+                      className="mx-auto max-h-56 w-auto rounded-lg object-contain"
+                    />
+                  </div>
+                )}
+
                 <div className="grid gap-2 sm:grid-cols-2 text-xs mt-3">
                   {q.choices.map((c) => {
                     const isPicked = ans?.selectedChoiceId === c.id;
@@ -487,7 +504,9 @@ export default async function TeacherAttemptDetailPage({
                         }`}
                       >
                         <span>
-                          {c.label}. {c.content}
+                          {c.content
+                            ? `${c.label}. ${c.content}`
+                            : `(${c.label})`}
                         </span>
                         {isPicked && (
                           <span className="ml-2 text-[11px] underline">

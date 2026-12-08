@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { guardApi } from "@/lib/auth/api-guard";
 import { repairSectionSnippet } from "@/lib/parsers/ai-section-repair";
-import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
 
 const repairSchema = z.object({
   rawText: z
@@ -10,7 +13,7 @@ const repairSchema = z.object({
     .trim()
     .min(1, "Vui lòng dán nội dung văn bản cần AI xử lý định dạng.")
     .max(25000, "Đoạn văn bản quá dài (tối đa 25.000 ký tự)."),
-  targetType: z.enum(["MULTIPLE_CHOICE", "LISTENING", "ESSAY", "MATCHING"]),
+  targetType: z.enum(["MULTIPLE_CHOICE", "READING", "LISTENING", "ESSAY", "MATCHING"]),
   defaultEssaySubtype: z
     .enum(["EN_TO_VI", "VI_TO_EN", "SENTENCE_REWRITE"])
     .optional(),
@@ -21,7 +24,7 @@ export async function POST(request: Request) {
   const guard = await guardApi(["TEACHER", "ADMIN"]);
   if (!guard.ok) return guard.response;
 
-  const burst = consumeBurstRateLimit({
+  const burst = await consumeDistributedRateLimit({
     key: `ai_repair:${guard.user.id}`,
     maxRequests: 40,
     windowMs: 60_000,

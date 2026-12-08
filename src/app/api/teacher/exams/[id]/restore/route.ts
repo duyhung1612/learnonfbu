@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
-import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 
 export async function POST(
   request: Request,
@@ -65,13 +66,14 @@ export async function POST(
     },
   });
 
+  revalidateTag("home-public", { expire: 0 });
   recordAccessLogAsync({
     userId: guard.user.id,
     username: guard.user.username,
     examId: restored.id,
     action: "EXAM_RESTORE_FROM_TRASH",
     detail: `Khôi phục bài "${restored.title}" (${restored.shareCode}) từ thùng rác về trạng thái ${restored.status}.`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({ ok: true, exam: restored });

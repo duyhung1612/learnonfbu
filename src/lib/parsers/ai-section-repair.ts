@@ -36,6 +36,9 @@ export interface SectionRepairResult {
 function sanitizeRepairedQuestion(q: ParsedQuestion): ParsedQuestion {
   return {
     ...q,
+    readingPassage: q.readingPassage
+      ? stripUnsafeMarkup(q.readingPassage)
+      : q.readingPassage,
     content: stripUnsafeMarkup(q.content),
     explanation: stripUnsafeMarkup(q.explanation),
     essayPromptHint: q.essayPromptHint
@@ -337,7 +340,7 @@ function repairMatchingSnippet(params: {
 
 function repairMcqOrListeningSnippet(params: {
   rawText: string;
-  targetType: "MULTIPLE_CHOICE" | "LISTENING";
+  targetType: "MULTIPLE_CHOICE" | "READING" | "LISTENING";
   startIndex: number;
 }): { questions: ParsedQuestion[]; changes: string[] } {
   const changes: string[] = [];
@@ -349,7 +352,11 @@ function repairMcqOrListeningSnippet(params: {
 
   const extracted = extractAnswerKeySection(rawLines);
   const typeBanner =
-    params.targetType === "LISTENING" ? "PHẦN 3. LISTENING" : "PHẦN 1. TRẮC NGHIỆM";
+    params.targetType === "LISTENING"
+      ? "PHẦN 3. LISTENING"
+      : params.targetType === "READING"
+      ? "PHẦN 5. BÀI ĐỌC"
+      : "PHẦN 1. TRẮC NGHIỆM";
   let bundle = preprocessMessyLines([typeBanner, ...extracted.bodyLines]);
   let parsed = parseQuestionTextLines(bundle.normalizedLines, {
     defaultQuestionType: params.targetType,
@@ -376,6 +383,8 @@ function repairMcqOrListeningSnippet(params: {
           ? extracted.listeningKeys.size > 0
             ? extracted.listeningKeys
             : extracted.mcKeys
+          : params.targetType === "READING" && extracted.readingKeys.size > 0
+          ? extracted.readingKeys
           : extracted.mcKeys;
       const lookupNum = meta?.rawNum ?? qOrder;
       if (!correctOption && keyMap.has(lookupNum)) {
@@ -620,6 +629,7 @@ export async function repairSectionSnippet(params: {
     changes = mRes.changes;
   } else if (
     params.targetType === "MULTIPLE_CHOICE" ||
+    params.targetType === "READING" ||
     params.targetType === "LISTENING"
   ) {
     const mcRes = repairMcqOrListeningSnippet({

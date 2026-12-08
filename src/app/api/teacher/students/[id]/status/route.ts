@@ -4,7 +4,7 @@ import { UserStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
-import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 
 const updateStudentStatusSchema = z.object({
   status: z.enum([UserStatus.ACTIVE, UserStatus.PENDING, UserStatus.LOCKED]),
@@ -127,7 +127,7 @@ export async function PATCH(
         ? "Khóa"
         : "Mở khóa"
     } học sinh ${updated.username} (${updated.fullName})`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({
@@ -222,7 +222,7 @@ export async function DELETE(
     username: guard.user.username,
     action: "TEACHER_REJECT_STUDENT",
     detail: `Từ chối đăng ký chờ duyệt: ${target.username} (${target.fullName}) — Lý do: ${parsed.data.reason}`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({

@@ -1,0 +1,624 @@
+"use client";
+
+import { useState } from "react";
+import type { MaterialKind, MaterialOrderStatus } from "@prisma/client";
+import {
+  Check,
+  Eye,
+  EyeOff,
+  FileText,
+  Loader2,
+  Plus,
+  Save,
+  ShoppingBag,
+  Trash2,
+  XCircle,
+} from "lucide-react";
+import {
+  formatMaterialPriceVnd,
+  MATERIAL_KIND_META,
+  MATERIAL_KIND_OPTIONS,
+  MATERIAL_ORDER_STATUS_META,
+} from "@/lib/class-materials";
+import { useToast } from "./ToastProvider";
+
+export interface TeacherClassMaterialItem {
+  id: string;
+  title: string;
+  description: string | null;
+  kind: MaterialKind;
+  formatLabel: string | null;
+  sortOrder: number;
+  isVisible: boolean;
+  createdAt: string;
+}
+
+export interface TeacherClassMaterialOrderItem {
+  id: string;
+  orderCode: string;
+  buyerName: string;
+  buyerContact: string;
+  studentCode: string | null;
+  note: string | null;
+  amountVnd: number | null;
+  status: MaterialOrderStatus;
+  createdAt: string;
+}
+
+export interface TeacherClassMaterialsTarget {
+  id: string;
+  code: string;
+  name: string;
+  materialPurchaseEnabled: boolean;
+  materialPrice: number | null;
+  materialPaymentNote: string | null;
+  materials: TeacherClassMaterialItem[];
+  materialOrders: TeacherClassMaterialOrderItem[];
+}
+
+export function TeacherClassMaterialsSection({
+  cls,
+  canEdit,
+  onPatchClass,
+  onError,
+}: {
+  cls: TeacherClassMaterialsTarget;
+  canEdit: boolean;
+  onPatchClass: (patch: Partial<TeacherClassMaterialsTarget>) => void;
+  onError: (msg: string) => void;
+}) {
+  const { showToast } = useToast();
+
+  // Cấu hình bán tài liệu của lớp
+  const [purchaseEnabled, setPurchaseEnabled] = useState(
+    cls.materialPurchaseEnabled
+  );
+  const [priceRaw, setPriceRaw] = useState(
+    cls.materialPrice && cls.materialPrice > 0 ? String(cls.materialPrice) : ""
+  );
+  const [paymentNote, setPaymentNote] = useState(
+    cls.materialPaymentNote ?? ""
+  );
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  // Form thêm tài liệu mới
+  const [newTitle, setNewTitle] = useState("");
+  const [newKind, setNewKind] = useState<MaterialKind>("DOCUMENT");
+  const [newFormatLabel, setNewFormatLabel] = useState("");
+  const [newDescription, setNewDescription] = useState("");
+  const [newIsVisible, setNewIsVisible] = useState(true);
+  const [addingMaterial, setAddingMaterial] = useState(false);
+  const [busyMaterialId, setBusyMaterialId] = useState<string | null>(null);
+  const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+
+  async function handleSaveMaterialSettings(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canEdit || savingSettings) return;
+    onError("");
+    const parsedPrice = priceRaw.trim() ? Number(priceRaw.trim()) : null;
+    if (
+      parsedPrice !== null &&
+      (!Number.isInteger(parsedPrice) || parsedPrice < 0)
+    ) {
+      onError("Giá gói tài liệu phải là số nguyên VNĐ không âm.");
+      return;
+    }
+
+    setSavingSettings(true);
+    try {
+      const res = await fetch(`/api/teacher/classes/${cls.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          materialPurchaseEnabled: purchaseEnabled,
+          materialPrice: parsedPrice,
+          materialPaymentNote: paymentNote.trim() || null,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        const msg = data?.error || "Không thể lưu cấu hình tài liệu lớp.";
+        onError(msg);
+        showToast(msg, "err");
+        return;
+      }
+
+      onPatchClass({
+        materialPurchaseEnabled: data.class.materialPurchaseEnabled,
+        materialPrice: data.class.materialPrice,
+        materialPaymentNote: data.class.materialPaymentNote,
+      });
+      showToast(`Đã lưu cấu hình tài liệu trang chủ cho lớp ${cls.code}.`, "ok");
+    } catch {
+      onError("Lỗi kết nối máy chủ.");
+    } finally {
+      setSavingSettings(false);
+    }
+  }
+
+  async function handleAddMaterial(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canEdit || addingMaterial) return;
+    if (newTitle.trim().length < 2) {
+      onError("Tên tài liệu phải có ít nhất 2 ký tự.");
+      return;
+    }
+
+    onError("");
+    setAddingMaterial(true);
+    try {
+      const res = await fetch(`/api/teacher/classes/${cls.id}/materials`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: newTitle.trim(),
+          kind: newKind,
+          formatLabel: newFormatLabel.trim() || null,
+          description: newDescription.trim() || null,
+          isVisible: newIsVisible,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        const msg = data?.error || "Không thể thêm tài liệu vào lớp.";
+        onError(msg);
+        showToast(msg, "err");
+        return;
+      }
+
+      onPatchClass({
+        materials: [...cls.materials, data.material],
+      });
+      setNewTitle("");
+      setNewFormatLabel("");
+      setNewDescription("");
+      setNewIsVisible(true);
+      showToast(data.message || "Đã thêm tài liệu vào lớp.", "ok");
+    } catch {
+      onError("Lỗi kết nối máy chủ.");
+    } finally {
+      setAddingMaterial(false);
+    }
+  }
+
+  async function handleToggleMaterialVisible(mat: TeacherClassMaterialItem) {
+    if (!canEdit || busyMaterialId) return;
+    onError("");
+    setBusyMaterialId(mat.id);
+    try {
+      const res = await fetch(`/api/teacher/classes/${cls.id}/materials`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          materialId: mat.id,
+          isVisible: !mat.isVisible,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        const msg = data?.error || "Không thể cập nhật hiển thị tài liệu.";
+        onError(msg);
+        showToast(msg, "err");
+        return;
+      }
+
+      onPatchClass({
+        materials: cls.materials.map((m) =>
+          m.id === mat.id ? data.material : m
+        ),
+      });
+      showToast(
+        data.material.isVisible
+          ? `Đã bật hiển thị "${mat.title}" trên trang chủ.`
+          : `Đã ẩn "${mat.title}" khỏi trang chủ.`,
+        "ok"
+      );
+    } catch {
+      onError("Lỗi kết nối máy chủ.");
+    } finally {
+      setBusyMaterialId(null);
+    }
+  }
+
+  async function handleDeleteMaterial(mat: TeacherClassMaterialItem) {
+    if (!canEdit || busyMaterialId) return;
+    onError("");
+    setBusyMaterialId(mat.id);
+    try {
+      const res = await fetch(`/api/teacher/classes/${cls.id}/materials`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ materialId: mat.id }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        const msg = data?.error || "Không thể xóa tài liệu.";
+        onError(msg);
+        showToast(msg, "err");
+        return;
+      }
+
+      onPatchClass({
+        materials: cls.materials.filter((m) => m.id !== mat.id),
+      });
+      showToast(data.message || "Đã xóa tài liệu.", "ok");
+    } catch {
+      onError("Lỗi kết nối máy chủ.");
+    } finally {
+      setBusyMaterialId(null);
+    }
+  }
+
+  async function handleUpdateOrderStatus(
+    order: TeacherClassMaterialOrderItem,
+    nextStatus: MaterialOrderStatus
+  ) {
+    if (!canEdit || busyOrderId) return;
+    onError("");
+    setBusyOrderId(order.id);
+    try {
+      const res = await fetch(
+        `/api/teacher/classes/${cls.id}/material-orders`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderId: order.id, status: nextStatus }),
+        }
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        const msg = data?.error || "Không thể cập nhật trạng thái đơn.";
+        onError(msg);
+        showToast(msg, "err");
+        return;
+      }
+
+      onPatchClass({
+        materialOrders: cls.materialOrders.map((o) =>
+          o.id === order.id ? data.order : o
+        ),
+      });
+      showToast(data.message || "Đã cập nhật đơn mua tài liệu.", "ok");
+    } catch {
+      onError("Lỗi kết nối máy chủ.");
+    } finally {
+      setBusyOrderId(null);
+    }
+  }
+
+  return (
+    <section
+      data-testid="class-materials-management-section"
+      className="space-y-5"
+    >
+      {/* 1. Cấu hình hiển thị & Mua tài liệu trên trang chủ */}
+      <form
+        onSubmit={handleSaveMaterialSettings}
+        className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+            <ShoppingBag className="h-4 w-4 text-amber-600" />
+            <span>
+              Cài đặt nút &ldquo;Mua tài liệu của lớp này&rdquo; trên trang chủ
+            </span>
+          </div>
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-amber-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800">
+            <input
+              type="checkbox"
+              disabled={!canEdit}
+              checked={purchaseEnabled}
+              onChange={(e) => setPurchaseEnabled(e.target.checked)}
+              className="h-4 w-4 accent-amber-600"
+            />
+            <span>
+              {purchaseEnabled
+                ? "Đang bật nút Mua tài liệu"
+                : "Đang tắt (chỉ xem danh mục)"}
+            </span>
+          </label>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-12">
+          <div className="sm:col-span-4">
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Giá gói tài liệu (VNĐ)
+            </label>
+            <input
+              type="number"
+              min={0}
+              max={50000000}
+              step={1000}
+              disabled={!canEdit}
+              value={priceRaw}
+              onChange={(e) => setPriceRaw(e.target.value)}
+              placeholder="Để trống = Liên hệ báo giá"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+            />
+          </div>
+          <div className="sm:col-span-6">
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Hướng dẫn thanh toán / nhận tài liệu
+            </label>
+            <input
+              type="text"
+              maxLength={1000}
+              disabled={!canEdit}
+              value={paymentNote}
+              onChange={(e) => setPaymentNote(e.target.value)}
+              placeholder="Ví dụ: Liên hệ Zalo cô hoặc nhận link tải sau khi xác nhận..."
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+            />
+          </div>
+          <div className="sm:col-span-2 flex items-end">
+            <button
+              type="submit"
+              disabled={!canEdit || savingSettings}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-3 py-2 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-50"
+            >
+              {savingSettings ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Save className="h-3.5 w-3.5" />
+              )}
+              <span>Lưu giá</span>
+            </button>
+          </div>
+        </div>
+      </form>
+
+      {/* 2. Danh mục tài liệu học tập của lớp */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900">
+            <FileText className="h-4 w-4 text-blue-700" />
+            <span>
+              Tài liệu học tập trong lớp {cls.code} ({cls.materials.length})
+            </span>
+          </h4>
+          <span className="text-[11px] text-slate-500">
+            Hiển thị ở chế độ chỉ xem khi khách nhấn vào lớp ngoài trang chủ
+          </span>
+        </div>
+
+        {canEdit && (
+          <form
+            onSubmit={handleAddMaterial}
+            className="grid gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 sm:grid-cols-12"
+          >
+            <div className="sm:col-span-5">
+              <input
+                type="text"
+                required
+                maxLength={160}
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                placeholder="Tên tài liệu (VD: Giáo trình Unit 1–5 PDF)..."
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <select
+                value={newKind}
+                onChange={(e) => setNewKind(e.target.value as MaterialKind)}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+              >
+                {MATERIAL_KIND_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="sm:col-span-4">
+              <input
+                type="text"
+                maxLength={60}
+                value={newFormatLabel}
+                onChange={(e) => setNewFormatLabel(e.target.value)}
+                placeholder="Định dạng / Quy mô (VD: PDF · 28 trang)"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+              />
+            </div>
+            <div className="sm:col-span-8">
+              <input
+                type="text"
+                maxLength={600}
+                value={newDescription}
+                onChange={(e) => setNewDescription(e.target.value)}
+                placeholder="Mô tả ngắn nội dung tài liệu (tùy chọn)..."
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+              />
+            </div>
+            <div className="sm:col-span-2 flex items-center">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={newIsVisible}
+                  onChange={(e) => setNewIsVisible(e.target.checked)}
+                  className="h-4 w-4 accent-blue-700"
+                />
+                <span>Công khai</span>
+              </label>
+            </div>
+            <div className="sm:col-span-2">
+              <button
+                type="submit"
+                disabled={addingMaterial}
+                className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+              >
+                {addingMaterial ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Plus className="h-3.5 w-3.5" />
+                )}
+                <span>Thêm</span>
+              </button>
+            </div>
+          </form>
+        )}
+
+        {cls.materials.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500">
+            Lớp {cls.code} chưa có tài liệu học tập riêng nào (các bộ đề đã giao ở Phần 2 vẫn được hiển thị kèm bên ngoài trang chủ).
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {cls.materials.map((mat) => {
+              const meta = MATERIAL_KIND_META[mat.kind];
+              const busy = busyMaterialId === mat.id;
+              return (
+                <div
+                  key={mat.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs"
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${meta.badgeCls}`}
+                      >
+                        {meta.shortLabel}
+                      </span>
+                      {mat.formatLabel && (
+                        <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                          {mat.formatLabel}
+                        </span>
+                      )}
+                      {!mat.isVisible && (
+                        <span className="rounded bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                          Đang ẩn
+                        </span>
+                      )}
+                    </div>
+                    <div className="font-bold text-slate-900">{mat.title}</div>
+                    {mat.description && (
+                      <div className="text-[11px] text-slate-600">
+                        {mat.description}
+                      </div>
+                    )}
+                  </div>
+
+                  {canEdit && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleToggleMaterialVisible(mat)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                      >
+                        {mat.isVisible ? (
+                          <Eye className="h-3 w-3 text-emerald-600" />
+                        ) : (
+                          <EyeOff className="h-3 w-3 text-slate-400" />
+                        )}
+                        <span>{mat.isVisible ? "Đang hiện" : "Đang ẩn"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleDeleteMaterial(mat)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>Xóa</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 3. Yêu cầu mua tài liệu gửi từ trang chủ */}
+      <div className="space-y-2.5 border-t border-slate-200 pt-4">
+        <h4 className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900">
+          <ShoppingBag className="h-4 w-4 text-amber-600" />
+          <span>
+            Yêu cầu mua tài liệu lớp {cls.code} ({cls.materialOrders.length})
+          </span>
+        </h4>
+
+        {cls.materialOrders.length === 0 ? (
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs text-slate-500">
+            Chưa có yêu cầu đăng ký mua tài liệu nào cho lớp {cls.code}.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {cls.materialOrders.map((order) => {
+              const stMeta = MATERIAL_ORDER_STATUS_META[order.status];
+              const busy = busyOrderId === order.id;
+              return (
+                <div
+                  key={order.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-bold text-blue-700">
+                        {order.orderCode}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${stMeta.badgeCls}`}
+                      >
+                        {stMeta.label}
+                      </span>
+                      <span className="font-semibold text-slate-800">
+                        {formatMaterialPriceVnd(order.amountVnd)}
+                      </span>
+                    </div>
+                    <div className="text-slate-700">
+                      <strong>{order.buyerName}</strong>
+                      {order.studentCode ? ` (${order.studentCode})` : ""} · Liên hệ:{" "}
+                      <strong>{order.buyerContact}</strong>
+                    </div>
+                    {order.note && (
+                      <div className="text-[11px] text-slate-500">
+                        Ghi chú: {order.note}
+                      </div>
+                    )}
+                    <div className="text-[11px] text-slate-400">
+                      {new Date(order.createdAt).toLocaleString("vi-VN")}
+                    </div>
+                  </div>
+
+                  {canEdit && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {order.status !== "CONFIRMED" && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void handleUpdateOrderStatus(order, "CONFIRMED")
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          <Check className="h-3 w-3" />
+                          <span>Xác nhận</span>
+                        </button>
+                      )}
+                      {order.status !== "CANCELLED" && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void handleUpdateOrderStatus(order, "CANCELLED")
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                        >
+                          <XCircle className="h-3 w-3" />
+                          <span>Hủy</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

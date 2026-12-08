@@ -1,0 +1,863 @@
+"use client";
+
+import { useState } from "react";
+import { motion } from "framer-motion";
+import type { MaterialKind } from "@prisma/client";
+import {
+  AlertCircle,
+  ArrowLeft,
+  BookOpenCheck,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
+  Eye,
+  FileText,
+  Film,
+  FolderOpen,
+  GraduationCap,
+  Headphones,
+  Loader2,
+  Lock,
+  Presentation,
+  ShoppingBag,
+  Users,
+  X,
+  Zap,
+} from "lucide-react";
+import {
+  formatMaterialPriceVnd,
+  getSectionTypeViLabel,
+  getSourceFormatLabel,
+  MATERIAL_KIND_META,
+  type PublicClassShowcaseItem,
+} from "@/lib/class-materials";
+import { getRevealModeMeta } from "@/lib/exam-meta";
+import { AnimatedModal, UX_EASE } from "./MotionPrimitives";
+import {
+  IS_TURNSTILE_CLIENT_ENABLED,
+  TurnstileWidget,
+} from "./TurnstileWidget";
+
+export interface PrefillBuyerInfo {
+  fullName: string;
+  studentCode: string;
+}
+
+interface CreatedOrderInfo {
+  orderCode: string;
+  classCode: string;
+  className: string;
+  buyerName: string;
+  buyerContact: string;
+  amountVnd: number | null;
+  paymentNote: string | null;
+}
+
+function renderMaterialIcon(kind: MaterialKind, className: string) {
+  switch (kind) {
+    case "DOCUMENT":
+      return <FileText className={className} />;
+    case "SLIDE":
+      return <Presentation className={className} />;
+    case "AUDIO":
+      return <Headphones className={className} />;
+    case "VIDEO":
+      return <Film className={className} />;
+    case "PRACTICE_PACK":
+      return <BookOpenCheck className={className} />;
+    case "OTHER":
+    default:
+      return <FolderOpen className={className} />;
+  }
+}
+
+export function HomeClassesSection({
+  classes,
+  prefillBuyer = null,
+}: {
+  classes: PublicClassShowcaseItem[];
+  prefillBuyer?: PrefillBuyerInfo | null;
+}) {
+  const [selectedClass, setSelectedClass] =
+    useState<PublicClassShowcaseItem | null>(null);
+  const [modalView, setModalView] = useState<"inspect" | "purchase" | "success">(
+    "inspect"
+  );
+
+  const [buyerName, setBuyerName] = useState(prefillBuyer?.fullName ?? "");
+  const [buyerContact, setBuyerContact] = useState("");
+  const [studentCode, setStudentCode] = useState(prefillBuyer?.studentCode ?? "");
+  const [note, setNote] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [createdOrder, setCreatedOrder] = useState<CreatedOrderInfo | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
+
+  function openClassInspect(cls: PublicClassShowcaseItem) {
+    setSelectedClass(cls);
+    setModalView("inspect");
+    setFormError("");
+    setCreatedOrder(null);
+  }
+
+  function closeModal() {
+    if (submitting) return;
+    setSelectedClass(null);
+    setModalView("inspect");
+    setFormError("");
+  }
+
+  function openPurchaseForm() {
+    setFormError("");
+    setBuyerName((prev) => prev || prefillBuyer?.fullName || "");
+    setStudentCode((prev) => prev || prefillBuyer?.studentCode || "");
+    setModalView("purchase");
+  }
+
+  async function handleSubmitOrder(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedClass || submitting) return;
+    if (IS_TURNSTILE_CLIENT_ENABLED && !turnstileToken) {
+      setFormError("Vui lòng hoàn tất xác minh bảo mật trước khi gửi yêu cầu.");
+      return;
+    }
+    setFormError("");
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/public/material-orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          classId: selectedClass.id,
+          buyerName,
+          buyerContact,
+          studentCode: studentCode || null,
+          note: note || null,
+          turnstileToken,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setFormError(
+          data?.error || "Không thể gửi yêu cầu mua tài liệu. Vui lòng thử lại."
+        );
+        setTurnstileReset((k) => k + 1);
+        return;
+      }
+      setCreatedOrder(data.order);
+      setNote("");
+      setTurnstileReset((k) => k + 1);
+      setModalView("success");
+    } catch {
+      setFormError("Lỗi kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.");
+      setTurnstileReset((k) => k + 1);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <section
+      id="classes-showcase"
+      data-testid="home-classes-section"
+      className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10"
+    >
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-100 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wide text-blue-800">
+            <GraduationCap className="h-3.5 w-3.5" />
+            Danh sách lớp học phần
+          </span>
+          <h2 className="mt-2 text-xl font-extrabold text-slate-900 sm:text-2xl">
+            Các lớp học &amp; Tài liệu bên trong từng lớp
+          </h2>
+          <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-600 sm:text-sm">
+            Người chưa vào lớp có thể nhấn vào một lớp bất kỳ để xem bên trong lớp đang có những tài liệu và học liệu gì.
+          </p>
+        </div>
+
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-700 shadow-2xs">
+          <Eye className="h-3.5 w-3.5 text-blue-600" />
+          <span>{classes.length} lớp công khai · Chế độ chỉ xem</span>
+        </span>
+      </div>
+
+      {classes.length === 0 ? (
+        <div className="mt-5 rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
+          Hiện chưa có lớp học phần nào được tạo trên hệ thống.
+        </div>
+      ) : (
+        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {classes.map((cls, idx) => {
+            const totalItems = cls.materials.length + cls.examPreviews.length;
+            const previewTitles = [
+              ...cls.materials.map((m) => ({
+                id: `m-${m.id}`,
+                title: m.title,
+                tag: MATERIAL_KIND_META[m.kind].shortLabel,
+              })),
+              ...cls.examPreviews.map((ex) => ({
+                id: `e-${ex.id}`,
+                title: ex.title,
+                tag: getRevealModeMeta(ex.revealMode).shortLabel,
+              })),
+            ];
+            const visiblePreviews = previewTitles.slice(0, 2);
+            const hasFixedPrice =
+              typeof cls.materialPrice === "number" && cls.materialPrice > 0;
+
+            return (
+              <motion.button
+                key={cls.id}
+                type="button"
+                data-testid={`home-class-card-${cls.code}`}
+                onClick={() => openClassInspect(cls)}
+                initial={{ opacity: 0, y: 14 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.12 }}
+                transition={{
+                  duration: 0.26,
+                  delay: Math.min(idx * 0.05, 0.25),
+                  ease: UX_EASE,
+                }}
+                className="group relative flex w-full flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-blue-400 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                <div
+                  className={`h-1.5 w-full ${
+                    cls.isOpen
+                      ? "bg-gradient-to-r from-blue-600 via-indigo-600 to-emerald-500"
+                      : "bg-slate-300"
+                  }`}
+                />
+
+                <div className="flex flex-1 flex-col justify-between p-5">
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="rounded-lg bg-blue-700 px-2.5 py-1 font-mono text-xs font-extrabold tracking-wide text-white shadow-2xs">
+                        {cls.code}
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          cls.isOpen
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : "bg-slate-100 text-slate-600 border border-slate-200"
+                        }`}
+                      >
+                        {cls.isOpen ? "Đang mở lớp" : "Đã đóng"}
+                      </span>
+                    </div>
+
+                    <h3 className="mt-3 line-clamp-2 text-base font-extrabold leading-snug text-slate-900 transition-colors group-hover:text-blue-700">
+                      {cls.name}
+                    </h3>
+
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                      <span>
+                        GV:{" "}
+                        <strong className="text-slate-800">
+                          {cls.teacherName || "Giảng viên FBU"}
+                        </strong>
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Users className="h-3.5 w-3.5 text-slate-400" />
+                        <span>
+                          {cls.studentCount}/{cls.maxCapacity}
+                        </span>
+                      </span>
+                    </div>
+
+                    {/* Tóm tắt những gì đang có bên trong lớp */}
+                    <div className="mt-4 rounded-xl border border-slate-100 bg-slate-50/80 p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-700">
+                        <span className="inline-flex items-center gap-1">
+                          <FileText className="h-3.5 w-3.5 text-blue-600" />
+                          {cls.materials.length} tài liệu
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <BookOpenCheck className="h-3.5 w-3.5 text-indigo-600" />
+                          {cls.examPreviews.length} bộ đề &amp; bài ôn
+                        </span>
+                      </div>
+
+                      {visiblePreviews.length > 0 ? (
+                        <ul className="space-y-1 border-t border-slate-200/70 pt-2">
+                          {visiblePreviews.map((item) => (
+                            <li
+                              key={item.id}
+                              className="flex items-center gap-1.5 text-[11px] text-slate-600"
+                            >
+                              <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-700 border border-slate-200">
+                                {item.tag}
+                              </span>
+                              <span className="truncate">{item.title}</span>
+                            </li>
+                          ))}
+                          {totalItems > visiblePreviews.length && (
+                            <li className="text-[11px] font-medium text-blue-700">
+                              +{totalItems - visiblePreviews.length} mục tài liệu khác bên trong...
+                            </li>
+                          )}
+                        </ul>
+                      ) : (
+                        <p className="border-t border-slate-200/70 pt-2 text-[11px] text-slate-500">
+                          Giảng viên đang cập nhật tài liệu cho lớp này.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs">
+                    {cls.materialPurchaseEnabled ? (
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 border border-amber-200">
+                        <ShoppingBag className="h-3 w-3 shrink-0" />
+                        <span>
+                          {hasFixedPrice
+                            ? formatMaterialPriceVnd(cls.materialPrice)
+                            : "Có gói tài liệu"}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
+                        <Lock className="h-3 w-3" />
+                        <span>Chỉ xem danh mục</span>
+                      </span>
+                    )}
+
+                    <span className="inline-flex items-center gap-1 font-bold text-blue-700">
+                      <span>Xem bên trong</span>
+                      <ChevronRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" />
+                    </span>
+                  </div>
+                </div>
+              </motion.button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Modal xem bên trong lớp (chỉ xem) & Mua tài liệu của lớp này */}
+      <AnimatedModal
+        open={Boolean(selectedClass)}
+        onClose={closeModal}
+        maxWidthClass="max-w-3xl"
+        panelClassName="p-0 overflow-hidden flex flex-col"
+      >
+        {selectedClass && (
+          <div className="flex max-h-[88vh] flex-col">
+            {/* Header Modal */}
+            <div className="shrink-0 border-b border-slate-200 bg-white px-5 py-4 sm:px-6">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-lg bg-blue-700 px-2.5 py-0.5 font-mono text-xs font-extrabold text-white">
+                      {selectedClass.code}
+                    </span>
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                        selectedClass.isOpen
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                          : "border-slate-200 bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {selectedClass.isOpen ? "Đang mở lớp" : "Đã đóng"}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
+                      <Eye className="h-3 w-3" />
+                      <span>
+                        {modalView === "inspect"
+                          ? "Chế độ chỉ xem"
+                          : "Mua tài liệu của lớp"}
+                      </span>
+                    </span>
+                  </div>
+
+                  <h3 className="text-lg font-extrabold text-slate-900 sm:text-xl">
+                    {selectedClass.name}
+                  </h3>
+                  <p className="text-xs text-slate-600">
+                    Giảng viên phụ trách:{" "}
+                    <strong className="text-slate-900">
+                      {selectedClass.teacherName || "Giảng viên FBU"}
+                    </strong>{" "}
+                    · Sĩ số: {selectedClass.studentCount}/
+                    {selectedClass.maxCapacity} ·{" "}
+                    <strong>{selectedClass.materials.length} tài liệu</strong> ·{" "}
+                    <strong>
+                      {selectedClass.examPreviews.length} bộ đề &amp; bài ôn
+                    </strong>
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  aria-label="Đóng cửa sổ xem lớp"
+                  className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Body Modal */}
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6 space-y-5 fbu-palette-scroll">
+              {modalView === "inspect" && (
+                <>
+                  <div className="flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 text-xs leading-relaxed text-blue-950">
+                    <Eye className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
+                    <span>
+                      Bạn đang xem danh mục nội dung bên trong lớp{" "}
+                      <strong>{selectedClass.code}</strong> ở chế độ{" "}
+                      <strong>chỉ xem</strong>. Không có thao tác làm bài hay tải tài liệu trực tiếp tại đây.
+                    </span>
+                  </div>
+
+                  {/* Tài liệu học tập của lớp */}
+                  <section className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="inline-flex items-center gap-2 text-sm font-extrabold text-slate-900">
+                        <FileText className="h-4 w-4 text-blue-700" />
+                        <span>
+                          Tài liệu học tập trong lớp (
+                          {selectedClass.materials.length})
+                        </span>
+                      </h4>
+                    </div>
+
+                    {selectedClass.materials.length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 p-4 text-xs text-slate-500">
+                        Chưa có tài liệu học tập riêng được liệt kê cho lớp này.
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {selectedClass.materials.map((mat) => {
+                          const meta = MATERIAL_KIND_META[mat.kind];
+                          return (
+                            <div
+                              key={mat.id}
+                              data-testid={`class-material-item-${mat.id}`}
+                              className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5"
+                            >
+                              <div className="flex min-w-0 flex-1 items-start gap-3">
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700 border border-blue-100">
+                                  {renderMaterialIcon(mat.kind, "h-4 w-4")}
+                                </div>
+                                <div className="min-w-0 space-y-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span
+                                      className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${meta.badgeCls}`}
+                                    >
+                                      {meta.shortLabel}
+                                    </span>
+                                    {mat.formatLabel && (
+                                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                                        {mat.formatLabel}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-sm font-bold text-slate-900">
+                                    {mat.title}
+                                  </div>
+                                  {mat.description && (
+                                    <p className="text-xs leading-relaxed text-slate-600">
+                                      {mat.description}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+
+                              <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+                                <Lock className="h-3 w-3 text-slate-400" />
+                                <span>Chỉ xem</span>
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+
+                  {/* Học liệu & Bộ đề đang có trong lớp */}
+                  <section className="space-y-3 border-t border-slate-200 pt-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="inline-flex items-center gap-2 text-sm font-extrabold text-slate-900">
+                        <BookOpenCheck className="h-4 w-4 text-indigo-700" />
+                        <span>
+                          Bộ đề &amp; Bài ôn tập trong lớp (
+                          {selectedClass.examPreviews.length})
+                        </span>
+                      </h4>
+                    </div>
+
+                    {selectedClass.examPreviews.length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 p-4 text-xs text-slate-500">
+                        Chưa có bộ đề ôn tập hay bài kiểm tra nào được công bố trong lớp này.
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {selectedClass.examPreviews.map((ex) => {
+                          const revealMeta = getRevealModeMeta(ex.revealMode);
+                          const formatBadge = getSourceFormatLabel(
+                            ex.sourceFileType
+                          );
+                          return (
+                            <div
+                              key={ex.id}
+                              data-testid={`class-exam-preview-${ex.id}`}
+                              className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5"
+                            >
+                              <div className="min-w-0 flex-1 space-y-1.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${revealMeta.badgeTone}`}
+                                  >
+                                    {revealMeta.shortLabel}
+                                  </span>
+                                  {ex.isMiniTest && (
+                                    <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                      <Zap className="h-2.5 w-2.5" />
+                                      Mini Test
+                                    </span>
+                                  )}
+                                  {formatBadge && (
+                                    <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 border border-slate-200">
+                                      Nguồn: {formatBadge}
+                                    </span>
+                                  )}
+                                  <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 border border-slate-200">
+                                    {ex.language}
+                                  </span>
+                                </div>
+
+                                <div className="text-sm font-bold text-slate-900">
+                                  {ex.title}
+                                </div>
+
+                                {ex.description && (
+                                  <p className="text-xs leading-relaxed text-slate-600">
+                                    {ex.description}
+                                  </p>
+                                )}
+
+                                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
+                                  <span>
+                                    <strong>{ex.questionCount}</strong> câu hỏi
+                                  </span>
+                                  <span>·</span>
+                                  <span className="inline-flex items-center gap-1">
+                                    <Clock className="h-3 w-3 text-slate-400" />
+                                    {ex.durationMinutes} phút
+                                  </span>
+                                  {ex.sections.length > 0 && (
+                                    <>
+                                      <span>·</span>
+                                      <span className="flex flex-wrap items-center gap-1">
+                                        {ex.sections.map((sec, idx) => (
+                                          <span
+                                            key={`${ex.id}-${sec.type}-${idx}`}
+                                            className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700"
+                                          >
+                                            {getSectionTypeViLabel(sec.type)}
+                                          </span>
+                                        ))}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+
+                              <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+                                <Lock className="h-3 w-3 text-slate-400" />
+                                <span>Nội bộ lớp</span>
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                </>
+              )}
+
+              {modalView === "purchase" && (
+                <form
+                  id="class-material-purchase-form"
+                  onSubmit={handleSubmitOrder}
+                  className="space-y-4"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setModalView("inspect")}
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 hover:underline"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span>Quay lại xem tài liệu trong lớp {selectedClass.code}</span>
+                  </button>
+
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-sm font-extrabold text-slate-900">
+                        Trọn bộ tài liệu lớp {selectedClass.code}
+                      </div>
+                      <span className="rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-extrabold text-white">
+                        {formatMaterialPriceVnd(selectedClass.materialPrice)}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-700">
+                      Bao gồm{" "}
+                      <strong>{selectedClass.materials.length} tài liệu học tập</strong>{" "}
+                      và{" "}
+                      <strong>
+                        {selectedClass.examPreviews.length} bộ đề &amp; bài ôn tập
+                      </strong>{" "}
+                      thuộc lớp <strong>{selectedClass.name}</strong>.
+                    </p>
+                    {selectedClass.materialPaymentNote && (
+                      <p className="border-t border-amber-200/80 pt-2 text-xs leading-relaxed text-amber-950">
+                        {selectedClass.materialPaymentNote}
+                      </p>
+                    )}
+                  </div>
+
+                  {formError && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900"
+                    >
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                      <span>{formError}</span>
+                    </div>
+                  )}
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="buyer-name"
+                        className="mb-1 block text-xs font-semibold text-slate-700"
+                      >
+                        Họ và tên người mua *
+                      </label>
+                      <input
+                        id="buyer-name"
+                        type="text"
+                        required
+                        maxLength={100}
+                        value={buyerName}
+                        onChange={(e) => setBuyerName(e.target.value)}
+                        placeholder="Ví dụ: Nguyễn Văn An"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="buyer-contact"
+                        className="mb-1 block text-xs font-semibold text-slate-700"
+                      >
+                        SĐT / Zalo hoặc Email nhận tài liệu *
+                      </label>
+                      <input
+                        id="buyer-contact"
+                        type="text"
+                        required
+                        maxLength={120}
+                        value={buyerContact}
+                        onChange={(e) => setBuyerContact(e.target.value)}
+                        placeholder="Số Zalo hoặc email liên hệ"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="buyer-student-code"
+                        className="mb-1 block text-xs font-semibold text-slate-700"
+                      >
+                        Mã sinh viên (nếu có)
+                      </label>
+                      <input
+                        id="buyer-student-code"
+                        type="text"
+                        maxLength={30}
+                        value={studentCode}
+                        onChange={(e) => setStudentCode(e.target.value)}
+                        placeholder="Ví dụ: SV2026001"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="buyer-note"
+                        className="mb-1 block text-xs font-semibold text-slate-700"
+                      >
+                        Ghi chú thêm (tùy chọn)
+                      </label>
+                      <input
+                        id="buyer-note"
+                        type="text"
+                        maxLength={400}
+                        value={note}
+                        onChange={(e) => setNote(e.target.value)}
+                        placeholder="Ví dụ: Nhận bản PDF qua email"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                      />
+                    </div>
+                  </div>
+
+                  <TurnstileWidget
+                    onTokenChange={setTurnstileToken}
+                    resetSignal={turnstileReset}
+                  />
+                </form>
+              )}
+
+              {modalView === "success" && createdOrder && (
+                <div
+                  data-testid="material-order-success"
+                  className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 space-y-3"
+                >
+                  <div className="flex items-center gap-2.5 text-emerald-800">
+                    <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-600" />
+                    <div>
+                      <h4 className="text-base font-extrabold text-slate-900">
+                        Đã gửi yêu cầu mua tài liệu thành công!
+                      </h4>
+                      <p className="text-xs text-slate-600">
+                        Mã yêu cầu của bạn:{" "}
+                        <strong className="font-mono text-emerald-800">
+                          {createdOrder.orderCode}
+                        </strong>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-emerald-200 bg-white p-3.5 text-xs text-slate-700 space-y-1">
+                    <div>
+                      Lớp học phần:{" "}
+                      <strong>
+                        {createdOrder.classCode} — {createdOrder.className}
+                      </strong>
+                    </div>
+                    <div>
+                      Người đăng ký: <strong>{createdOrder.buyerName}</strong> · Liên hệ:{" "}
+                      <strong>{createdOrder.buyerContact}</strong>
+                    </div>
+                    <div>
+                      Mức giá:{" "}
+                      <strong>
+                        {formatMaterialPriceVnd(createdOrder.amountVnd)}
+                      </strong>
+                    </div>
+                    {createdOrder.paymentNote && (
+                      <div className="border-t border-slate-100 pt-1.5 text-slate-600">
+                        {createdOrder.paymentNote}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Footer Modal */}
+            <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3.5 sm:px-6">
+              {modalView === "inspect" && (
+                <>
+                  <div className="text-xs text-slate-600">
+                    {selectedClass.materialPurchaseEnabled ? (
+                      <span>
+                        Gói tài liệu lớp{" "}
+                        <strong className="text-slate-900">
+                          {selectedClass.code}
+                        </strong>
+                        :{" "}
+                        <strong className="text-amber-700">
+                          {formatMaterialPriceVnd(selectedClass.materialPrice)}
+                        </strong>
+                      </span>
+                    ) : (
+                      <span>Tài liệu chỉ dành cho học viên đã tham gia lớp.</span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={closeModal}
+                      className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      Đóng
+                    </button>
+                    {selectedClass.materialPurchaseEnabled && (
+                      <button
+                        type="button"
+                        data-testid="buy-class-materials-btn"
+                        onClick={openPurchaseForm}
+                        className="ux-sheen-btn inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-extrabold text-slate-950 shadow-sm transition hover:bg-amber-400 active:scale-[0.97]"
+                      >
+                        <ShoppingBag className="h-4 w-4" />
+                        <span>Mua tài liệu của lớp này</span>
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {modalView === "purchase" && (
+                <>
+                  <span className="text-[11px] text-slate-500">
+                    Giảng viên phụ trách sẽ xác nhận yêu cầu của bạn.
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => setModalView("inspect")}
+                      className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                    >
+                      Quay lại
+                    </button>
+                    <button
+                      type="submit"
+                      form="class-material-purchase-form"
+                      disabled={submitting}
+                      data-testid="submit-material-order-btn"
+                      className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-800 disabled:opacity-60"
+                    >
+                      {submitting ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <ShoppingBag className="h-3.5 w-3.5" />
+                      )}
+                      <span>
+                        {submitting
+                          ? "Đang gửi yêu cầu..."
+                          : "Xác nhận mua tài liệu"}
+                      </span>
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {modalView === "success" && (
+                <>
+                  <span className="text-[11px] text-emerald-700 font-semibold">
+                    Lưu lại mã yêu cầu để đối chiếu khi nhận tài liệu.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={closeModal}
+                    className="rounded-xl bg-blue-700 px-5 py-2 text-xs font-bold text-white hover:bg-blue-800"
+                  >
+                    Đóng
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </AnimatedModal>
+    </section>
+  );
+}

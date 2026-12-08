@@ -20,6 +20,7 @@ export interface ReviewCardItem {
     id: string;
     questionType: string;
     content: string;
+    imageUrl?: string | null;
     explanation: string | null;
     correctOptionLabel: string | null;
     essaySampleAnswer: string | null;
@@ -199,6 +200,17 @@ export function StudentReviewClient(props: {
               {current.question.content}
             </div>
 
+            {current.question.imageUrl && (
+              <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={current.question.imageUrl}
+                  alt="Ảnh câu hỏi ôn tập"
+                  className="mx-auto max-h-56 w-auto rounded-lg object-contain"
+                />
+              </div>
+            )}
+
             {current.question.choices.length > 0 && (
               <div className="grid gap-2 sm:grid-cols-2 text-xs">
                 {current.question.choices.map((c) => {
@@ -222,7 +234,7 @@ export function StudentReviewClient(props: {
                           : "border-slate-200 bg-white text-slate-800 hover:border-blue-400 hover:bg-blue-50/40"
                       }`}
                     >
-                      {c.label}. {c.content}
+                      {c.content ? `${c.label}. ${c.content}` : `(${c.label})`}
                     </button>
                   );
                 })}

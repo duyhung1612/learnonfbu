@@ -7,7 +7,7 @@ import {
   mapAndSortClassStudents,
   normalizeClassCode,
 } from "@/lib/class-service";
-import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 
 const createCourseClassSchema = z.object({
   code: z
@@ -84,6 +84,9 @@ export async function GET() {
       teacherId: c.teacherId,
       maxCapacity: c.maxCapacity,
       isOpen: c.isOpen,
+      materialPurchaseEnabled: c.materialPurchaseEnabled,
+      materialPrice: c.materialPrice,
+      materialPaymentNote: c.materialPaymentNote,
       isMyClass: c.teacherId === guard.user.id,
       teacher: c.teacher,
       _count: {
@@ -148,7 +151,7 @@ export async function POST(request: Request) {
     username: guard.user.username,
     action: "TEACHER_CREATE_CLASS",
     detail: `Tạo lớp học phần ${created.code} (sĩ số tối đa: ${created.maxCapacity})`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json(

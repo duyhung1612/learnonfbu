@@ -5,14 +5,20 @@ import { normalizeUsername, verifyPassword } from "@/lib/auth/password";
 import { getHomePathForRole, setSessionCookie } from "@/lib/auth/session";
 import {
   extractClientIp,
+  extractXffChain,
   recordAccessLog,
   recordAccessLogAsync,
 } from "@/lib/access-log";
-import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
+import { verifyTurnstileToken } from "@/lib/turnstile";
 
 const loginSchema = z.object({
   username: z.string().trim().min(1, "Vui lòng nhập MSSV hoặc tên đăng nhập."),
   password: z.string().min(1, "Vui lòng nhập mật khẩu."),
+  turnstileToken: z.string().optional().nullable(),
 });
 
 export async function POST(request: Request) {
@@ -28,16 +34,44 @@ export async function POST(request: Request) {
 
     const username = normalizeUsername(parsed.data.username);
     const ipAddress = extractClientIp(request);
+    const xffChain = extractXffChain(request);
+
+    // 1. Chặn botnet qua Turnstile trước khi chạm vào Redis/Database
+    const turnstile = await verifyTurnstileToken({
+      token: parsed.data.turnstileToken,
+      remoteIp: ipAddress,
+    });
+    if (!turnstile.ok) {
+      return NextResponse.json(
+        { error: turnstile.error || "Xác minh bảo mật thất bại." },
+        { status: 400 }
+      );
+    }
+
+    // 2. Giới hạn tần suất phân tán: ngưỡng IP rộng (an toàn cho phòng thi FBU chung Wi-Fi) + ngưỡng chặt theo (IP + tài khoản)
     if (ipAddress && ipAddress !== "unknown") {
-      const burst = consumeBurstRateLimit({
-        key: `login_ip:${ipAddress}`,
-        maxRequests: 60,
-        windowMs: 60_000,
-      });
-      if (!burst.allowed) {
+      const [ipBurst, pairBurst] = await Promise.all([
+        consumeDistributedRateLimit({
+          key: `login_ip:${ipAddress}`,
+          maxRequests: 180,
+          windowMs: 60_000,
+        }),
+        consumeDistributedRateLimit({
+          key: `login_pair:${ipAddress}:${username}`,
+          maxRequests: 10,
+          windowMs: 60_000,
+        }),
+      ]);
+      if (!pairBurst.allowed) {
         return burstRateLimitResponse(
-          "Quá nhiều yêu cầu đăng nhập trong thời gian ngắn. Vui lòng thử lại sau ít giây.",
-          burst.retryAfterSeconds
+          "Bạn thử đăng nhập tài khoản này quá nhanh. Vui lòng đợi ít giây rồi thử lại.",
+          pairBurst.retryAfterSeconds
+        );
+      }
+      if (!ipBurst.allowed) {
+        return burstRateLimitResponse(
+          "Quá nhiều yêu cầu đăng nhập từ địa chỉ mạng này. Vui lòng thử lại sau ít giây.",
+          ipBurst.retryAfterSeconds
         );
       }
     }
@@ -94,6 +128,7 @@ export async function POST(request: Request) {
         action: "LOGIN_FAILED",
         detail: "Đăng nhập thất bại",
         ipAddress,
+        xffChain,
       });
       return NextResponse.json(
         { error: "Sai mã đăng nhập hoặc mật khẩu. Vui lòng kiểm tra lại." },
@@ -109,6 +144,7 @@ export async function POST(request: Request) {
         action: "LOGIN_FAILED",
         detail: "Sai mật khẩu",
         ipAddress,
+        xffChain,
       });
       return NextResponse.json(
         { error: "Sai mã đăng nhập hoặc mật khẩu. Vui lòng kiểm tra lại." },
@@ -123,6 +159,7 @@ export async function POST(request: Request) {
         action: "LOGIN_BLOCKED_PENDING",
         detail: "Đăng nhập khi tài khoản chưa được duyệt",
         ipAddress,
+        xffChain,
       });
       return NextResponse.json(
         {
@@ -140,6 +177,7 @@ export async function POST(request: Request) {
         action: "LOGIN_FAILED",
         detail: "Tài khoản bị khóa",
         ipAddress,
+        xffChain,
       });
       return NextResponse.json(
         {
@@ -162,6 +200,7 @@ export async function POST(request: Request) {
       action: "LOGIN_SUCCESS",
       detail: `Đăng nhập thành công (${user.role})`,
       ipAddress,
+      xffChain,
     });
 
     return NextResponse.json(

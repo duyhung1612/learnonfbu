@@ -5,7 +5,10 @@ import {
   deleteUploadedStorageFile,
   saveUploadedAudioFile,
 } from "@/lib/storage";
-import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
 
 function hasValidAudioSignature(buffer: Buffer, mimeType: string): boolean {
   if (buffer.length < 4) return false;
@@ -79,7 +82,7 @@ export async function POST(request: Request) {
   const guard = await guardApi(["TEACHER", "ADMIN"]);
   if (!guard.ok) return guard.response;
 
-  const burst = consumeBurstRateLimit({
+  const burst = await consumeDistributedRateLimit({
     key: `audio_upload:${guard.user.id}`,
     maxRequests: 30,
     windowMs: 60_000,

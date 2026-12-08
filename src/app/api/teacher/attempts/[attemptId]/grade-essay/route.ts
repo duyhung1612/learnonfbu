@@ -10,7 +10,7 @@ import {
   awardDiligencePoints,
   syncAttemptReviewCards,
 } from "@/lib/gamification";
-import { extractClientIp, recordAccessLog } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 
 const gradeEssaySchema = z.object({
   grades: z.array(
@@ -306,7 +306,7 @@ export async function POST(
         ? `${previousScore}đ → ${result.totalScore}đ`
         : `${result.totalScore}/10`
     }`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({

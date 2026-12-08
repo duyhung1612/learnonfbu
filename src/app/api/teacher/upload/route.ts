@@ -4,18 +4,23 @@ import { guardApi } from "@/lib/auth/api-guard";
 import { prisma } from "@/lib/db/prisma";
 import { getAppSettings, getStartOfTodayVietnamUtc } from "@/lib/app-settings";
 import {
+  detectSupportedExtension,
   MAX_FILE_SIZE_BYTES,
   parseUploadedExamFile,
+  validateExamFileMagicBytes,
 } from "@/lib/parsers";
 import { saveUploadedSourceFile } from "@/lib/storage";
 import { sweepExpiredDraftFiles } from "@/lib/storage/cleanup";
-import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
   const guard = await guardApi(["TEACHER", "ADMIN"]);
   if (!guard.ok) return guard.response;
 
-  const burst = consumeBurstRateLimit({
+  const burst = await consumeDistributedRateLimit({
     key: `upload_user:${guard.user.id}`,
     maxRequests: 30,
     windowMs: 60_000,
@@ -53,6 +58,8 @@ export async function POST(request: Request) {
 
     const formData = await request.formData();
     const file = formData.get("file");
+    const rawMode = formData.get("mode");
+    const mode = rawMode === "extract" ? "extract" : "full";
 
     if (!(file instanceof File)) {
       return NextResponse.json(
@@ -75,9 +82,31 @@ export async function POST(request: Request) {
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
+    const ext = detectSupportedExtension(file.name);
+    if (
+      ext === "docx" ||
+      ext === "xlsx" ||
+      ext === "pptx" ||
+      ext === "pdf" ||
+      ext === "csv"
+    ) {
+      const magicCheck = validateExamFileMagicBytes(ext, buffer);
+      if (!magicCheck.valid) {
+        return NextResponse.json(
+          {
+            error:
+              magicCheck.error ||
+              "Nội dung tệp không khớp định dạng đề thi hợp lệ.",
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     const parseResult = await parseUploadedExamFile({
       filename: file.name,
       buffer,
+      mode,
     });
 
     if (!parseResult.success || parseResult.fatalError) {

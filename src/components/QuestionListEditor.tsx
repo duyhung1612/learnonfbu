@@ -9,7 +9,6 @@ import {
   Headphones,
   Loader2,
   Plus,
-  RefreshCw,
   Sparkles,
   Trash2,
   Upload,
@@ -25,11 +24,20 @@ import {
 } from "@/lib/parsers/types";
 import { ESSAY_SUBTYPE_LABELS } from "@/lib/exam-sections";
 import { useToast } from "./ToastProvider";
+import {
+  ListeningAudioRef,
+  ListeningImageRef,
+  ListeningMediaEditor,
+} from "./ListeningMediaEditor";
 
 const TYPE_BADGE: Record<QuestionKind, { label: string; cls: string }> = {
   MULTIPLE_CHOICE: {
     label: "Trắc nghiệm",
     cls: "bg-blue-100 text-blue-800",
+  },
+  READING: {
+    label: "Bài đọc",
+    cls: "bg-emerald-100 text-emerald-800",
   },
   LISTENING: {
     label: "Phần Nghe",
@@ -54,8 +62,13 @@ export function QuestionListEditor(props: {
   const [uploadingAudioIdx, setUploadingAudioIdx] = useState<number | null>(
     null
   );
+  const [uploadingImageIdx, setUploadingImageIdx] = useState<number | null>(
+    null
+  );
+  const [uploadingGlobalAudio, setUploadingGlobalAudio] = useState(false);
   const [draftNewQ, setDraftNewQ] = useState<ParsedQuestion | null>(null);
   const [uploadingDraftAudio, setUploadingDraftAudio] = useState(false);
+  const [uploadingDraftImage, setUploadingDraftImage] = useState(false);
   const [draftAiRawText, setDraftAiRawText] = useState("");
   const [draftAiRepairing, setDraftAiRepairing] = useState(false);
   const [draftAiBatch, setDraftAiBatch] = useState<ParsedQuestion[]>([]);
@@ -69,6 +82,8 @@ export function QuestionListEditor(props: {
         index: idx + 1,
         sourceLabel: next.sourceLabel || `Câu ${idx + 1}`,
         questionType: next.questionType,
+        importCategory: next.importCategory,
+        readingPassage: next.readingPassage,
         content: next.content,
         choices: next.choices,
         correctOption: next.correctOption,
@@ -81,6 +96,10 @@ export function QuestionListEditor(props: {
         audioFileKey: next.audioFileKey,
         audioFileSize: next.audioFileSize,
         audioMimeType: next.audioMimeType,
+        imageFileName: next.imageFileName,
+        imageFileKey: next.imageFileKey,
+        imageFileSize: next.imageFileSize,
+        imageMimeType: next.imageMimeType,
         explanation: next.explanation,
         aiNormalized: next.aiNormalized,
         aiChanges: next.aiChanges,
@@ -110,6 +129,7 @@ export function QuestionListEditor(props: {
         return {
           ...cur,
           questionType: "ESSAY",
+          importCategory: "ESSAY",
           essaySubtype: cur.essaySubtype || "EN_TO_VI",
           essaySampleAnswer: cur.essaySampleAnswer || "",
           essayAcceptableAnswers: cur.essayAcceptableAnswers || [],
@@ -119,6 +139,7 @@ export function QuestionListEditor(props: {
         return {
           ...cur,
           questionType: "MATCHING",
+          importCategory: "MATCHING",
           matchingPairs:
             cur.matchingPairs && cur.matchingPairs.length >= 2
               ? cur.matchingPairs
@@ -140,9 +161,41 @@ export function QuestionListEditor(props: {
       return {
         ...cur,
         questionType: nextType,
+        importCategory: nextType,
+        readingPassage:
+          nextType === "READING" ? cur.readingPassage || "" : cur.readingPassage,
         choices: fallbackChoices,
       };
     });
+  }
+
+  function applyReadingPassageToFollowing(sourceIdx: number) {
+    const passage = (props.questions[sourceIdx]?.readingPassage || "").trim();
+    if (!passage) return;
+    let filled = 0;
+    const nextList = props.questions.map((q, idx) => {
+      if (
+        idx > sourceIdx &&
+        q.questionType === "READING" &&
+        !q.readingPassage?.trim()
+      ) {
+        filled++;
+        return revalidateAt(idx, { ...q, readingPassage: passage });
+      }
+      return q;
+    });
+    if (filled > 0) {
+      props.onChange(nextList);
+      showToast(
+        `Đã gắn đoạn văn cho ${filled} câu Bài đọc phía sau đang trống đoạn văn.`,
+        "ok"
+      );
+    } else {
+      showToast(
+        "Không có câu Bài đọc trống đoạn văn nào nằm ngay phía sau.",
+        "warn"
+      );
+    }
   }
 
   function updateChoice(qIdx: number, label: ChoiceLabel, content: string) {
@@ -190,12 +243,16 @@ export function QuestionListEditor(props: {
       index: nextIdx + 1,
       sourceLabel: `Câu ${nextIdx + 1} (thêm mới)`,
       questionType: kind,
+      importCategory: kind,
+      readingPassage: kind === "READING" ? "" : undefined,
       content:
         kind === "MATCHING"
           ? "Nối các mục ở cột trái với cặp phù hợp ở cột phải:"
           : "",
       choices:
-        kind === "MULTIPLE_CHOICE" || kind === "LISTENING"
+        kind === "MULTIPLE_CHOICE" ||
+        kind === "READING" ||
+        kind === "LISTENING"
           ? [
               { label: "A" as ChoiceLabel, content: "" },
               { label: "B" as ChoiceLabel, content: "" },
@@ -221,6 +278,9 @@ export function QuestionListEditor(props: {
 
   function buildSeedTextFromQuestion(q: ParsedQuestion): string {
     const parts: string[] = [];
+    if (q.questionType === "READING" && q.readingPassage?.trim()) {
+      parts.push(`[Đoạn văn]: ${q.readingPassage.trim()}`);
+    }
     if (q.content.trim()) parts.push(q.content.trim());
     if (q.questionType === "MATCHING" && q.matchingPairs?.length) {
       q.matchingPairs.forEach((p, idx) => {
@@ -281,17 +341,39 @@ export function QuestionListEditor(props: {
       });
       if (!result || result.questions.length === 0) return;
 
-      const preservedAudio = {
+      const preservedMedia = {
         audioFileKey: targetQ.audioFileKey ?? null,
         audioFileName: targetQ.audioFileName ?? null,
         audioFileSize: targetQ.audioFileSize ?? null,
         audioMimeType: targetQ.audioMimeType ?? null,
+        imageFileKey: targetQ.imageFileKey ?? null,
+        imageFileName: targetQ.imageFileName ?? null,
+        imageFileSize: targetQ.imageFileSize ?? null,
+        imageMimeType: targetQ.imageMimeType ?? null,
       };
 
       const repaired = result.questions.map((rq, offset) => {
         const merged =
-          rq.questionType === "LISTENING" && !rq.audioFileKey
-            ? { ...rq, ...preservedAudio }
+          rq.questionType === "LISTENING"
+            ? {
+                ...rq,
+                ...(!rq.audioFileKey
+                  ? {
+                      audioFileKey: preservedMedia.audioFileKey,
+                      audioFileName: preservedMedia.audioFileName,
+                      audioFileSize: preservedMedia.audioFileSize,
+                      audioMimeType: preservedMedia.audioMimeType,
+                    }
+                  : {}),
+                ...(!rq.imageFileKey
+                  ? {
+                      imageFileKey: preservedMedia.imageFileKey,
+                      imageFileName: preservedMedia.imageFileName,
+                      imageFileSize: preservedMedia.imageFileSize,
+                      imageMimeType: preservedMedia.imageMimeType,
+                    }
+                  : {}),
+              }
             : rq;
         return revalidateAt(qIdx + offset, merged);
       });
@@ -337,21 +419,50 @@ export function QuestionListEditor(props: {
       });
       if (!result || result.questions.length === 0) return;
 
-      const preservedDraftAudio =
-        draftNewQ.questionType === "LISTENING" && draftNewQ.audioFileKey
+      const preservedDraftMedia =
+        draftNewQ.questionType === "LISTENING"
           ? {
-              audioFileKey: draftNewQ.audioFileKey,
-              audioFileName: draftNewQ.audioFileName,
-              audioFileSize: draftNewQ.audioFileSize,
-              audioMimeType: draftNewQ.audioMimeType,
+              ...(draftNewQ.audioFileKey
+                ? {
+                    audioFileKey: draftNewQ.audioFileKey,
+                    audioFileName: draftNewQ.audioFileName,
+                    audioFileSize: draftNewQ.audioFileSize,
+                    audioMimeType: draftNewQ.audioMimeType,
+                  }
+                : {}),
+              ...(draftNewQ.imageFileKey
+                ? {
+                    imageFileKey: draftNewQ.imageFileKey,
+                    imageFileName: draftNewQ.imageFileName,
+                    imageFileSize: draftNewQ.imageFileSize,
+                    imageMimeType: draftNewQ.imageMimeType,
+                  }
+                : {}),
             }
           : {};
 
       const prepared = result.questions.map((rq, offset) =>
         revalidateAt(props.questions.length + offset, {
           ...rq,
-          ...(rq.questionType === "LISTENING" && !rq.audioFileKey
-            ? preservedDraftAudio
+          ...(rq.questionType === "LISTENING"
+            ? {
+                ...(!rq.audioFileKey && preservedDraftMedia.audioFileKey
+                  ? {
+                      audioFileKey: preservedDraftMedia.audioFileKey,
+                      audioFileName: preservedDraftMedia.audioFileName,
+                      audioFileSize: preservedDraftMedia.audioFileSize,
+                      audioMimeType: preservedDraftMedia.audioMimeType,
+                    }
+                  : {}),
+                ...(!rq.imageFileKey && preservedDraftMedia.imageFileKey
+                  ? {
+                      imageFileKey: preservedDraftMedia.imageFileKey,
+                      imageFileName: preservedDraftMedia.imageFileName,
+                      imageFileSize: preservedDraftMedia.imageFileSize,
+                      imageMimeType: preservedDraftMedia.imageMimeType,
+                    }
+                  : {}),
+              }
             : {}),
         })
       );
@@ -429,38 +540,62 @@ export function QuestionListEditor(props: {
     showToast(`Đã thêm Câu ${validated.index} vào đề.`, "ok");
   }
 
+  async function postMediaUpload<T>(
+    endpoint: string,
+    file: File,
+    fallbackError: string
+  ): Promise<T | null> {
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch(endpoint, { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || fallbackError, "err");
+        return null;
+      }
+      return data as T;
+    } catch {
+      showToast("Lỗi kết nối khi tải tệp lên máy chủ.", "err");
+      return null;
+    }
+  }
+
   async function handleDraftAudioUpload(file: File | null) {
     if (!file || uploadingDraftAudio || !draftNewQ) return;
     setUploadingDraftAudio(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/teacher/audio", {
-        method: "POST",
-        body: fd,
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        showToast(data.error || "Không thể tải file nghe lên.", "err");
-        return;
-      }
+      const data = await postMediaUpload<ListeningAudioRef>(
+        "/api/teacher/audio",
+        file,
+        "Không thể tải file nghe lên."
+      );
+      if (!data) return;
       setDraftNewQ((cur) =>
-        cur
-          ? {
-              ...cur,
-              audioFileKey: data.audioFileKey,
-              audioFileName: data.audioFileName,
-              audioFileSize: data.audioFileSize,
-              audioMimeType: data.audioMimeType,
-              errors: [],
-            }
-          : cur
+        cur ? revalidateAt(props.questions.length, { ...cur, ...data }) : cur
       );
       showToast(`Đã tải file nghe "${data.audioFileName}" thành công.`, "ok");
-    } catch {
-      showToast("Lỗi kết nối khi tải file nghe lên.", "err");
     } finally {
       setUploadingDraftAudio(false);
+    }
+  }
+
+  async function handleDraftImageUpload(file: File | null) {
+    if (!file || uploadingDraftImage || !draftNewQ) return;
+    setUploadingDraftImage(true);
+    try {
+      const data = await postMediaUpload<ListeningImageRef>(
+        "/api/teacher/question-image",
+        file,
+        "Không thể tải ảnh câu nghe lên."
+      );
+      if (!data) return;
+      setDraftNewQ((cur) =>
+        cur ? revalidateAt(props.questions.length, { ...cur, ...data }) : cur
+      );
+      showToast(`Đã tải ảnh "${data.imageFileName}" thành công.`, "ok");
+    } finally {
+      setUploadingDraftImage(false);
     }
   }
 
@@ -468,30 +603,63 @@ export function QuestionListEditor(props: {
     if (!file || uploadingAudioIdx !== null) return;
     setUploadingAudioIdx(qIdx);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/teacher/audio", {
-        method: "POST",
-        body: fd,
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        showToast(data.error || "Không thể tải file nghe lên.", "err");
-        return;
-      }
-
-      updateQuestion(qIdx, (cur) => ({
-        ...cur,
-        audioFileKey: data.audioFileKey,
-        audioFileName: data.audioFileName,
-        audioFileSize: data.audioFileSize,
-        audioMimeType: data.audioMimeType,
-      }));
+      const data = await postMediaUpload<ListeningAudioRef>(
+        "/api/teacher/audio",
+        file,
+        "Không thể tải file nghe lên."
+      );
+      if (!data) return;
+      updateQuestion(qIdx, (cur) => ({ ...cur, ...data }));
       showToast(`Đã tải file nghe "${data.audioFileName}" thành công.`, "ok");
-    } catch {
-      showToast("Lỗi kết nối khi tải file nghe lên.", "err");
     } finally {
       setUploadingAudioIdx(null);
+    }
+  }
+
+  async function handleImageUpload(qIdx: number, file: File | null) {
+    if (!file || uploadingImageIdx !== null) return;
+    setUploadingImageIdx(qIdx);
+    try {
+      const data = await postMediaUpload<ListeningImageRef>(
+        "/api/teacher/question-image",
+        file,
+        "Không thể tải ảnh câu nghe lên."
+      );
+      if (!data) return;
+      updateQuestion(qIdx, (cur) => ({ ...cur, ...data }));
+      showToast(`Đã tải ảnh "${data.imageFileName}" thành công.`, "ok");
+    } finally {
+      setUploadingImageIdx(null);
+    }
+  }
+
+  async function handleUploadGlobalListeningAudio(file: File | null) {
+    if (!file || uploadingGlobalAudio) return;
+    setUploadingGlobalAudio(true);
+    try {
+      const data = await postMediaUpload<ListeningAudioRef>(
+        "/api/teacher/audio",
+        file,
+        "Không thể tải file nghe chung lên."
+      );
+      if (!data) return;
+      let count = 0;
+      const next = props.questions.map((q, idx) => {
+        if (q.questionType === "LISTENING") {
+          count++;
+          return revalidateAt(idx, { ...q, ...data });
+        }
+        return q;
+      });
+      if (count > 0) {
+        props.onChange(next);
+        showToast(
+          `Đã gắn file nghe "${data.audioFileName}" cho toàn bộ ${count} câu Nghe.`,
+          "ok"
+        );
+      }
+    } finally {
+      setUploadingGlobalAudio(false);
     }
   }
 
@@ -520,11 +688,42 @@ export function QuestionListEditor(props: {
     }
   }
 
-  function applyAudioToEmptyListening(sourceQ: ParsedQuestion) {
+  async function handleRemoveImage(qIdx: number) {
+    const target = props.questions[qIdx];
+    const oldKey = target?.imageFileKey;
+    updateQuestion(qIdx, (cur) => ({
+      ...cur,
+      imageFileKey: null,
+      imageFileName: null,
+      imageFileSize: null,
+      imageMimeType: null,
+    }));
+
+    if (oldKey) {
+      const usedElsewhere = props.questions.some(
+        (other, i) => i !== qIdx && other.imageFileKey === oldKey
+      );
+      if (!usedElsewhere) {
+        await fetch("/api/teacher/question-image", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ imageFileKey: oldKey }),
+        }).catch(() => {});
+      }
+    }
+  }
+
+  function applyAudioToListening(
+    sourceQ: ParsedQuestion,
+    mode: "EMPTY_ONLY" | "ALL"
+  ) {
     if (!sourceQ.audioFileKey) return;
     let updatedCount = 0;
     const next = props.questions.map((q, idx) => {
-      if (q.questionType === "LISTENING" && !q.audioFileKey) {
+      if (
+        q.questionType === "LISTENING" &&
+        (mode === "ALL" || !q.audioFileKey)
+      ) {
         updatedCount++;
         return revalidateAt(idx, {
           ...q,
@@ -539,7 +738,9 @@ export function QuestionListEditor(props: {
     if (updatedCount > 0) {
       props.onChange(next);
       showToast(
-        `Đã gắn file nghe "${sourceQ.audioFileName}" cho ${updatedCount} câu Nghe chưa có audio.`,
+        mode === "ALL"
+          ? `Đã dùng chung file nghe "${sourceQ.audioFileName}" cho ${updatedCount} câu Nghe.`
+          : `Đã gắn file nghe "${sourceQ.audioFileName}" cho ${updatedCount} câu Nghe chưa có audio.`,
         "ok"
       );
     } else {
@@ -547,7 +748,34 @@ export function QuestionListEditor(props: {
     }
   }
 
-  const existingAudios = Array.from(
+  function applyImageToEmptyListening(sourceQ: ParsedQuestion) {
+    if (!sourceQ.imageFileKey) return;
+    let updatedCount = 0;
+    const next = props.questions.map((q, idx) => {
+      if (q.questionType === "LISTENING" && !q.imageFileKey) {
+        updatedCount++;
+        return revalidateAt(idx, {
+          ...q,
+          imageFileKey: sourceQ.imageFileKey,
+          imageFileName: sourceQ.imageFileName,
+          imageFileSize: sourceQ.imageFileSize,
+          imageMimeType: sourceQ.imageMimeType,
+        });
+      }
+      return q;
+    });
+    if (updatedCount > 0) {
+      props.onChange(next);
+      showToast(
+        `Đã gắn ảnh "${sourceQ.imageFileName}" cho ${updatedCount} câu Nghe chưa có ảnh.`,
+        "ok"
+      );
+    } else {
+      showToast("Tất cả các câu Nghe khác đều đã có ảnh.", "warn");
+    }
+  }
+
+  const existingAudios: ListeningAudioRef[] = Array.from(
     new Map(
       props.questions
         .filter((q) => q.audioFileKey && q.audioFileName)
@@ -563,8 +791,91 @@ export function QuestionListEditor(props: {
     ).values()
   );
 
+  const existingImages: ListeningImageRef[] = Array.from(
+    new Map(
+      props.questions
+        .filter((q) => q.imageFileKey && q.imageFileName)
+        .map((q) => [
+          q.imageFileKey!,
+          {
+            imageFileKey: q.imageFileKey!,
+            imageFileName: q.imageFileName!,
+            imageFileSize: q.imageFileSize ?? null,
+            imageMimeType: q.imageMimeType ?? null,
+          },
+        ])
+    ).values()
+  );
+
+  const listeningQuestions = props.questions.filter(
+    (q) => q.questionType === "LISTENING"
+  );
+  const listeningWithAudioCount = listeningQuestions.filter((q) =>
+    Boolean(q.audioFileKey?.trim())
+  ).length;
+  const listeningWithImageCount = listeningQuestions.filter((q) =>
+    Boolean(q.imageFileKey?.trim())
+  ).length;
+
   return (
     <div className="space-y-4">
+      {listeningQuestions.length > 0 && (
+        <div className="rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50/80 via-sky-50/70 to-white p-4 shadow-2xs space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2 text-xs font-bold text-indigo-950 sm:text-sm">
+                <Headphones className="h-4 w-4 text-indigo-700" />
+                <span>
+                  Thiết lập nhanh Bài Nghe + Ảnh (Form mẫu Picture Description)
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11px] text-slate-600">
+                Tổng <strong>{listeningQuestions.length} câu Nghe</strong> · Đã có
+                Audio:{" "}
+                <strong className="text-indigo-700">
+                  {listeningWithAudioCount}/{listeningQuestions.length}
+                </strong>{" "}
+                · Đã có Ảnh:{" "}
+                <strong className="text-sky-700">
+                  {listeningWithImageCount}/{listeningQuestions.length}
+                </strong>
+              </p>
+            </div>
+
+            {!props.disabled && (
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-indigo-700 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-indigo-800">
+                {uploadingGlobalAudio ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Upload className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {uploadingGlobalAudio
+                    ? "Đang tải Audio..."
+                    : `Tải 1 File Nghe chung cho cả ${listeningQuestions.length} câu`}
+                </span>
+                <input
+                  type="file"
+                  accept=".mp3,.wav,.m4a,audio/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    void handleUploadGlobalListeningAudio(
+                      e.target.files?.[0] || null
+                    );
+                    e.currentTarget.value = "";
+                  }}
+                />
+              </label>
+            )}
+          </div>
+          <p className="text-[11px] text-slate-600">
+            Mỗi câu Nghe hỗ trợ gắn cả <strong>file âm thanh</strong> lẫn{" "}
+            <strong>ảnh minh họa</strong> (hiển thị luân phiên trái/phải với đáp án{" "}
+            <code>(A) (B) (C) (D)</code> giống đề Picture Description; không bắt buộc nhập chữ nếu đáp án đọc trong Audio).
+          </p>
+        </div>
+      )}
+
       <AnimatePresence initial={false}>
         {props.questions.map((q, qIdx) => {
           const missingListeningAudio =
@@ -650,6 +961,7 @@ export function QuestionListEditor(props: {
                         className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 outline-none focus:border-blue-600"
                       >
                         <option value="MULTIPLE_CHOICE">Loại: Trắc nghiệm</option>
+                        <option value="READING">Loại: Bài đọc</option>
                         <option value="LISTENING">Loại: Phần Nghe</option>
                         <option value="ESSAY">Loại: Tự luận</option>
                         <option value="MATCHING">Loại: Matching</option>
@@ -797,136 +1109,69 @@ export function QuestionListEditor(props: {
               )}
 
               <div className="space-y-3">
-                {/* Nội dung file nghe cho phần Nghe */}
+                {/* Nội dung file nghe & ảnh minh họa cho phần Nghe */}
                 {q.questionType === "LISTENING" && (
-                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-xs font-bold text-indigo-950">
-                        <Headphones className="h-4 w-4 text-indigo-700" />
-                        <span>File nghe đính kèm (.mp3, .wav, .m4a · tối đa 15 MB)</span>
-                      </div>
+                  <ListeningMediaEditor
+                    questionNumber={qIdx + 1}
+                    question={q}
+                    disabled={props.disabled}
+                    uploadingAudio={uploadingAudioIdx === qIdx}
+                    uploadingImage={uploadingImageIdx === qIdx}
+                    existingAudios={existingAudios}
+                    existingImages={existingImages}
+                    onUploadAudio={(file) => void handleAudioUpload(qIdx, file)}
+                    onSelectExistingAudio={(picked) =>
+                      updateQuestion(qIdx, (cur) => ({ ...cur, ...picked }))
+                    }
+                    onRemoveAudio={() => void handleRemoveAudio(qIdx)}
+                    onApplyAudioToEmpty={() =>
+                      applyAudioToListening(q, "EMPTY_ONLY")
+                    }
+                    onApplyAudioToAll={() => applyAudioToListening(q, "ALL")}
+                    onUploadImage={(file) => void handleImageUpload(qIdx, file)}
+                    onSelectExistingImage={(picked) =>
+                      updateQuestion(qIdx, (cur) => ({ ...cur, ...picked }))
+                    }
+                    onRemoveImage={() => void handleRemoveImage(qIdx)}
+                    onApplyImageToEmpty={() => applyImageToEmptyListening(q)}
+                    onPickCorrectOption={(lbl) =>
+                      updateQuestion(qIdx, (cur) => ({
+                        ...cur,
+                        correctOption: lbl,
+                      }))
+                    }
+                  />
+                )}
 
-                      {!props.disabled && q.audioFileKey && (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => applyAudioToEmptyListening(q)}
-                            className="rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100"
-                          >
-                            Gắn cho các câu Nghe chưa có file
-                          </button>
-                          <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">
-                            <RefreshCw className="h-3 w-3" />
-                            <span>Thay file</span>
-                            <input
-                              type="file"
-                              accept=".mp3,.wav,.m4a,audio/*"
-                              className="hidden"
-                              onChange={(e) =>
-                                void handleAudioUpload(
-                                  qIdx,
-                                  e.target.files?.[0] || null
-                                )
-                              }
-                            />
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => void handleRemoveAudio(qIdx)}
-                            className="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50"
-                          >
-                            Xóa file
-                          </button>
-                        </div>
+                {q.questionType === "READING" && (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-emerald-900">
+                        Đoạn văn bài đọc (tùy chọn — hiển thị phía trên câu hỏi)
+                      </label>
+                      {!props.disabled && Boolean(q.readingPassage?.trim()) && (
+                        <button
+                          type="button"
+                          onClick={() => applyReadingPassageToFollowing(qIdx)}
+                          className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                        >
+                          Áp dụng cho các câu Bài đọc trống phía sau
+                        </button>
                       )}
                     </div>
-
-                    {uploadingAudioIdx === qIdx ? (
-                      <div className="flex items-center gap-2 text-xs font-medium text-indigo-800">
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>Đang tải file âm thanh lên Cloud Storage...</span>
-                      </div>
-                    ) : q.audioFileKey ? (
-                      <div className="space-y-1.5">
-                        <div className="text-xs font-medium text-indigo-900">
-                          Tệp hiện tại:{" "}
-                          <code className="font-mono font-bold">
-                            {q.audioFileName}
-                          </code>
-                          {q.audioFileSize
-                            ? ` (${(q.audioFileSize / 1024).toFixed(1)} KB)`
-                            : ""}
-                        </div>
-                        <audio
-                          controls
-                          preload="metadata"
-                          src={`/api/audio?key=${encodeURIComponent(
-                            q.audioFileKey
-                          )}`}
-                          className="h-9 w-full"
-                        />
-                      </div>
-                    ) : (
-                      <div className="space-y-1.5">
-                        {q.audioFileName && (
-                          <div className="text-[11px] font-medium text-amber-800">
-                            Gợi ý từ file đề:{" "}
-                            <code className="font-mono font-bold">
-                              {q.audioFileName}
-                            </code>{" "}
-                            (chưa tải file âm thanh thật lên hệ thống)
-                          </div>
-                        )}
-                        <div className="flex flex-wrap items-center gap-2">
-                        {!props.disabled && (
-                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-indigo-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-800">
-                            <Upload className="h-3.5 w-3.5" />
-                            <span>Thêm file nghe (.mp3 / .wav / .m4a)</span>
-                            <input
-                              type="file"
-                              accept=".mp3,.wav,.m4a,audio/*"
-                              className="hidden"
-                              onChange={(e) =>
-                                void handleAudioUpload(
-                                  qIdx,
-                                  e.target.files?.[0] || null
-                                )
-                              }
-                            />
-                          </label>
-                        )}
-
-                        {!props.disabled && existingAudios.length > 0 && (
-                          <select
-                            defaultValue=""
-                            onChange={(e) => {
-                              const picked = existingAudios.find(
-                                (a) => a.audioFileKey === e.target.value
-                              );
-                              if (!picked) return;
-                              updateQuestion(qIdx, (cur) => ({
-                                ...cur,
-                                ...picked,
-                              }));
-                            }}
-                            className="rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-medium text-indigo-900 outline-none"
-                          >
-                            <option value="">
-                              -- Hoặc chọn lại file nghe có sẵn --
-                            </option>
-                            {existingAudios.map((a) => (
-                              <option
-                                key={a.audioFileKey}
-                                value={a.audioFileKey}
-                              >
-                                Dùng lại: {a.audioFileName}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                        </div>
-                      </div>
-                    )}
+                    <textarea
+                      rows={4}
+                      disabled={props.disabled}
+                      value={q.readingPassage || ""}
+                      onChange={(e) =>
+                        updateQuestion(qIdx, (cur) => ({
+                          ...cur,
+                          readingPassage: e.target.value,
+                        }))
+                      }
+                      placeholder="Dán đoạn văn đọc hiểu tại đây (nếu có). Có thể bấm nút bên trên để gắn nhanh cho nhiều câu liên tiếp."
+                      className="w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs leading-relaxed outline-none focus:border-emerald-600 disabled:bg-slate-50"
+                    />
                   </div>
                 )}
 
@@ -1147,8 +1392,9 @@ export function QuestionListEditor(props: {
                   </div>
                 )}
 
-                {/* Giao diện Trắc nghiệm & Phần Nghe */}
+                {/* Giao diện Trắc nghiệm, Bài đọc & Phần Nghe */}
                 {(q.questionType === "MULTIPLE_CHOICE" ||
+                  q.questionType === "READING" ||
                   q.questionType === "LISTENING") && (
                   <div className="grid gap-2.5 sm:grid-cols-2">
                     {CHOICE_LABELS.map((label) => {
@@ -1186,9 +1432,15 @@ export function QuestionListEditor(props: {
                             type="text"
                             disabled={props.disabled}
                             value={choiceObj?.content ?? ""}
-                            placeholder={`Lựa chọn ${label}${
-                              label === "C" || label === "D" ? " (tùy chọn)" : ""
-                            }`}
+                            placeholder={
+                              q.questionType === "LISTENING" && q.imageFileKey
+                                ? `Nội dung ${label} (tùy chọn — bỏ trống để chỉ hiện (${label}))`
+                                : `Lựa chọn ${label}${
+                                    label === "C" || label === "D"
+                                      ? " (tùy chọn)"
+                                      : ""
+                                  }`
+                            }
                             onChange={(e) =>
                               updateChoice(qIdx, label, e.target.value)
                             }
@@ -1300,6 +1552,8 @@ export function QuestionListEditor(props: {
                 ? "Dán toàn bộ đoạn Matching (kể cả sai mẫu: 2 cột 1../A.., 'từ - nghĩa', 'từ -> nghĩa', bảng Word, dấu chấm phẩy hoặc chưa có dòng Đáp án) — AI tự xử lý thành cặp Matching chuẩn và import vào bài."
                 : draftNewQ.questionType === "LISTENING"
                 ? "Dán đoạn câu hỏi Nghe lộn xộn (kèm A/B/C/D dính dòng, [Audio: ...], đáp án *) — AI tự chuẩn hóa và giữ lại file audio bạn vừa chọn."
+                : draftNewQ.questionType === "READING"
+                ? "Dán đoạn văn ([Đoạn văn]: ...) cùng 1 hoặc nhiều câu hỏi đọc hiểu A/B/C/D phía dưới — AI tự gắn đoạn văn và chuẩn hóa câu hỏi Bài đọc."
                 : draftNewQ.questionType === "ESSAY"
                 ? "Dán 1 hoặc nhiều câu Tự luận thô (VD: 'Câu gốc -> Đáp án mẫu', 'Dịch sang tiếng Việt...', hoặc danh sách đánh số tự do) — AI tự nhận diện hướng dịch & đáp án mẫu."
                 : "Dán 1 hoặc nhiều câu Trắc nghiệm dính dòng, chữ thường a/b/c/d, thiếu 'Câu X:', đáp án * hoặc bảng key — AI tự tách về đúng định dạng Trắc nghiệm."}
@@ -1312,6 +1566,8 @@ export function QuestionListEditor(props: {
               placeholder={
                 draftNewQ.questionType === "MATCHING"
                   ? "Ví dụ dán:\n1. algorithm - thuật toán\n2. database -> cơ sở dữ liệu\nhoặc Cột 1: 1. book 2. pen | Cột 2: A. bút B. sách | Đáp án: 1-B, 2-A"
+                  : draftNewQ.questionType === "READING"
+                  ? "Ví dụ dán:\n[Đoạn văn]: Reading helps students grow vocabulary...\nCâu 1: What helps students grow vocabulary? a) Sleep b) Reading* c) Gaming d) Skipping"
                   : draftNewQ.questionType === "ESSAY"
                   ? "Ví dụ dán:\n1. Dịch sang tiếng Việt: Technology changes our lives. -> Công nghệ thay đổi cuộc sống của chúng ta."
                   : "Ví dụ dán:\n1) She ____ to school every day. a) go b) goes* c) going d) gone"
@@ -1351,50 +1607,81 @@ export function QuestionListEditor(props: {
           </div>
 
           {draftNewQ.questionType === "LISTENING" && (
-            <div className="rounded-xl border border-indigo-200 bg-white p-3.5 space-y-2">
-              <div className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
-                <Headphones className="h-4 w-4 text-indigo-700" />
-                File nghe bắt buộc (.mp3, .wav, .m4a · tối đa 15 MB)
-              </div>
-              {draftNewQ.audioFileKey ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-900">
-                  <span className="font-mono font-bold">{draftNewQ.audioFileName}</span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraftNewQ({
-                        ...draftNewQ,
+            <ListeningMediaEditor
+              questionNumber={props.questions.length + 1}
+              question={draftNewQ}
+              uploadingAudio={uploadingDraftAudio}
+              uploadingImage={uploadingDraftImage}
+              existingAudios={existingAudios}
+              existingImages={existingImages}
+              onUploadAudio={(file) => void handleDraftAudioUpload(file)}
+              onSelectExistingAudio={(picked) =>
+                setDraftNewQ((cur) =>
+                  cur
+                    ? revalidateAt(props.questions.length, { ...cur, ...picked })
+                    : cur
+                )
+              }
+              onRemoveAudio={() =>
+                setDraftNewQ((cur) =>
+                  cur
+                    ? {
+                        ...cur,
                         audioFileKey: null,
                         audioFileName: null,
-                      })
-                    }
-                    className="rounded-lg border border-red-200 px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50"
-                  >
-                    Bỏ file
-                  </button>
-                </div>
-              ) : (
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-indigo-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-800">
-                  {uploadingDraftAudio ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Upload className="h-3.5 w-3.5" />
-                  )}
-                  <span>
-                    {uploadingDraftAudio
-                      ? "Đang tải lên..."
-                      : "Chọn file nghe (.mp3 / .wav / .m4a)"}
-                  </span>
-                  <input
-                    type="file"
-                    accept=".mp3,.wav,.m4a,audio/*"
-                    className="hidden"
-                    onChange={(e) =>
-                      void handleDraftAudioUpload(e.target.files?.[0] || null)
-                    }
-                  />
-                </label>
-              )}
+                        audioFileSize: null,
+                        audioMimeType: null,
+                      }
+                    : cur
+                )
+              }
+              onUploadImage={(file) => void handleDraftImageUpload(file)}
+              onSelectExistingImage={(picked) =>
+                setDraftNewQ((cur) =>
+                  cur
+                    ? revalidateAt(props.questions.length, { ...cur, ...picked })
+                    : cur
+                )
+              }
+              onRemoveImage={() =>
+                setDraftNewQ((cur) =>
+                  cur
+                    ? {
+                        ...cur,
+                        imageFileKey: null,
+                        imageFileName: null,
+                        imageFileSize: null,
+                        imageMimeType: null,
+                      }
+                    : cur
+                )
+              }
+              onPickCorrectOption={(lbl) =>
+                setDraftNewQ((cur) =>
+                  cur ? { ...cur, correctOption: lbl, errors: [] } : cur
+                )
+              }
+            />
+          )}
+
+          {draftNewQ.questionType === "READING" && (
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-emerald-900">
+                Đoạn văn bài đọc (tùy chọn)
+              </label>
+              <textarea
+                rows={4}
+                value={draftNewQ.readingPassage || ""}
+                onChange={(e) =>
+                  setDraftNewQ({
+                    ...draftNewQ,
+                    readingPassage: e.target.value,
+                    errors: [],
+                  })
+                }
+                placeholder="Dán đoạn văn đọc hiểu cho câu Bài đọc mới..."
+                className="w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs leading-relaxed outline-none focus:border-emerald-600"
+              />
             </div>
           )}
 
@@ -1524,9 +1811,14 @@ export function QuestionListEditor(props: {
                     <input
                       type="text"
                       value={cObj?.content ?? ""}
-                      placeholder={`Lựa chọn ${label}${
-                        label === "C" || label === "D" ? " (tùy chọn)" : ""
-                      }`}
+                      placeholder={
+                        draftNewQ.questionType === "LISTENING" &&
+                        draftNewQ.imageFileKey
+                          ? `Nội dung ${label} (tùy chọn — bỏ trống để chỉ hiện (${label}))`
+                          : `Lựa chọn ${label}${
+                              label === "C" || label === "D" ? " (tùy chọn)" : ""
+                            }`
+                      }
                       onChange={(e) => {
                         const val = e.target.value;
                         const exists = draftNewQ.choices.some((c) => c.label === label);
@@ -1578,11 +1870,19 @@ export function QuestionListEditor(props: {
           </button>
           <button
             type="button"
+            onClick={() => openNewQuestionDraft("READING")}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 transition-all duration-150 hover:bg-emerald-100 active:scale-[0.97]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Thêm Bài đọc
+          </button>
+          <button
+            type="button"
             onClick={() => openNewQuestionDraft("LISTENING")}
             className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-800 transition-all duration-150 hover:bg-indigo-100 active:scale-[0.97]"
           >
             <Plus className="h-3.5 w-3.5" />
-            Thêm câu Nghe (Audio)
+            Thêm câu Nghe (Ảnh + Audio)
           </button>
           <button
             type="button"

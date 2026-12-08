@@ -21,6 +21,10 @@ import {
 import { AuthFlipCard, useCardFlipNav } from "@/components/AuthFlipCard";
 import { UX_SPRING } from "@/components/MotionPrimitives";
 import { ThemeModeSwitcher } from "@/components/ColorThemeProvider";
+import {
+  IS_TURNSTILE_CLIENT_ENABLED,
+  TurnstileWidget,
+} from "@/components/TurnstileWidget";
 
 function AuthRequiredNotice() {
   const searchParams = useSearchParams();
@@ -51,6 +55,8 @@ function LoginForm() {
   const [leaving, setLeaving] = useState(false);
   const [shakeTick, setShakeTick] = useState(0);
   const [error, setError] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const redirectTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -64,6 +70,11 @@ function LoginForm() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (loading || leaving || loginSuccess) return;
+    if (IS_TURNSTILE_CLIENT_ENABLED && !turnstileToken) {
+      setError("Vui lòng hoàn tất xác minh bảo mật trước khi đăng nhập.");
+      setShakeTick((k) => k + 1);
+      return;
+    }
     setError("");
     setLoading(true);
 
@@ -71,12 +82,13 @@ function LoginForm() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username, password, turnstileToken }),
       });
 
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Đăng nhập không thành công.");
+        setTurnstileReset((k) => k + 1);
         setShakeTick((k) => k + 1);
         setLoading(false);
         return;
@@ -91,6 +103,7 @@ function LoginForm() {
       }, 200);
     } catch {
       setError("Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.");
+      setTurnstileReset((k) => k + 1);
       setShakeTick((k) => k + 1);
       setLoading(false);
     }
@@ -217,6 +230,12 @@ function LoginForm() {
                 </button>
               </div>
             </div>
+
+            <TurnstileWidget
+              onTokenChange={setTurnstileToken}
+              resetSignal={turnstileReset}
+              className="pt-1"
+            />
 
             <button
               type="submit"

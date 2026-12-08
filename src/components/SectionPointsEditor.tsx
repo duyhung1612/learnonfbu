@@ -3,6 +3,7 @@
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import {
   buildDefaultSectionsForTypes,
+  buildSmartSectionTitle,
   DEFAULT_SECTION_POINTS,
   ExamSectionConfig,
   rebalanceSectionsTo10,
@@ -39,7 +40,7 @@ export function syncSectionsWithQuestions(
     return [
       {
         type: only,
-        title: existing?.title || SECTION_LABELS[only],
+        title: existing?.title || buildSmartSectionTitle(only, questions),
         instructions: existing?.instructions,
         orderIndex: 1,
         points: 10,
@@ -57,7 +58,7 @@ export function syncSectionsWithQuestions(
     }
     return {
       type,
-      title: SECTION_LABELS[type],
+      title: buildSmartSectionTitle(type, questions),
       orderIndex: idx + 1,
       points: DEFAULT_SECTION_POINTS[type],
     };
@@ -135,7 +136,7 @@ export function SectionPointsEditor(props: {
             <div className="mt-0.5 text-blue-800">Chưa có phần nào</div>
           )}
           <p className="mt-1.5 text-blue-800">
-            Mặc định đủ 4 phần là 4/2/2/2. Bạn có thể tự chỉnh điểm từng phần bên dưới sao cho tổng đúng <strong>10 điểm</strong> (điểm thật tính theo tỷ lệ chính xác, không làm tròn mất phần lẻ).
+            Mặc định đủ 5 phần là 2/2/2/2/2đ (Trắc nghiệm · Bài đọc · Nghe · Tự luận · Matching). Bạn có thể tự chỉnh điểm từng phần bên dưới sao cho tổng đúng <strong>10 điểm</strong> (điểm thật tính theo tỷ lệ chính xác, không làm tròn mất phần lẻ).
           </p>
         </div>
 

@@ -4,7 +4,12 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canStudentAccessExam } from "@/lib/exam-access";
-import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
+import { isSafeDisplayPageUrl } from "@/lib/url-safety";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
 
 const createFeedbackSchema = z.object({
   category: z.nativeEnum(FeedbackCategory).default("GENERAL"),
@@ -14,7 +19,15 @@ const createFeedbackSchema = z.object({
     .trim()
     .min(5, "Nội dung góp ý/mô tả lỗi cần ít nhất 5 ký tự.")
     .max(3000),
-  pageUrl: z.string().max(300).optional(),
+  pageUrl: z
+    .string()
+    .trim()
+    .max(300)
+    .refine(
+      (u) => isSafeDisplayPageUrl(u),
+      "Đường dẫn trang không hợp lệ."
+    )
+    .optional(),
   examId: z.string().optional(),
   questionId: z.string().optional(),
   attemptId: z.string().optional(),
@@ -83,6 +96,18 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
   if (!guard.ok) return guard.response;
+
+  const burst = await consumeDistributedRateLimit({
+    key: `feedback_post:${guard.user.id}`,
+    maxRequests: 15,
+    windowMs: 60_000,
+  });
+  if (!burst.allowed) {
+    return burstRateLimitResponse(
+      "Bạn gửi góp ý quá nhanh. Vui lòng đợi ít giây rồi thử lại.",
+      burst.retryAfterSeconds
+    );
+  }
 
   if (guard.user.role === "STUDENT") {
     const windowStart = new Date(Date.now() - 10 * 60 * 1000);
@@ -184,7 +209,9 @@ export async function POST(request: Request) {
       });
       if (attAns) {
         if (attAns.selectedChoice) {
-          studentAnswerText = `${attAns.selectedChoice.label}. ${attAns.selectedChoice.content}`;
+          studentAnswerText = attAns.selectedChoice.content
+            ? `${attAns.selectedChoice.label}. ${attAns.selectedChoice.content}`
+            : `(${attAns.selectedChoice.label})`;
         } else if (attAns.textAnswer) {
           studentAnswerText = attAns.textAnswer;
         } else if (attAns.matchingAnswers) {
@@ -206,7 +233,9 @@ export async function POST(request: Request) {
           : q.questionType === "MATCHING"
           ? JSON.stringify(q.matchingPairs || [])
           : q.correctOptionLabel || "",
-      choices: q.choices.map((c) => `${c.label}. ${c.content}`),
+      choices: q.choices.map((c) =>
+        c.content ? `${c.label}. ${c.content}` : `(${c.label})`
+      ),
       studentAnswer: studentAnswerText || "(Chưa trả lời)",
       systemGraded,
     } as Prisma.InputJsonValue;
@@ -240,7 +269,7 @@ export async function POST(request: Request) {
     action: d.category === "QUESTION_BUG" ? "REPORT_QUESTION_BUG" : "SUBMIT_FEEDBACK",
     examId: effectiveExamId,
     detail: `${d.title}`,
-    ipAddress: extractClientIp(request),
+    ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({ report: created }, { status: 201 });

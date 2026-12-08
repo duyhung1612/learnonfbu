@@ -5,7 +5,10 @@ import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageExam } from "@/lib/exam-access";
 import { formatDuration } from "@/lib/grading";
 import { sanitizeExcelRow } from "@/lib/excel-safe";
-import { burstRateLimitResponse, consumeBurstRateLimit } from "@/lib/rate-limit";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
 
 export async function GET(
   request: Request,
@@ -14,7 +17,7 @@ export async function GET(
   const guard = await guardApi(["TEACHER", "ADMIN"]);
   if (!guard.ok) return guard.response;
 
-  const burst = consumeBurstRateLimit({
+  const burst = await consumeDistributedRateLimit({
     key: `export_exam:${guard.user.id}`,
     maxRequests: 20,
     windowMs: 60_000,

@@ -47,13 +47,16 @@ export function ExamAudiencePicker(props: {
   return (
     <div className="space-y-4">
       <ClassCheckboxGroup
-        label="Chọn lớp học phần được phép làm bài (có thể chọn nhiều lớp) *"
+        label="Chọn lớp học phần được phép làm bài (có thể chọn nhiều lớp — kể cả lớp chưa có học sinh) *"
         classes={props.classes}
         selectedClassIds={props.selectedClassIds}
         onChange={props.onClassesChange}
         disabled={props.disabled}
         emptyText="Chưa có lớp học phần nào trong hệ thống. Vui lòng tạo lớp ở mục Lớp học phần hoặc chọn học sinh cụ thể bên dưới."
       />
+      <p className="text-[11px] text-slate-500">
+        Ghi chú: Bạn có thể giao bài ngay cho lớp mới chưa có học sinh (0 HS) — sinh viên tham gia lớp sau này sẽ tự động thấy bài kiểm tra.
+      </p>
 
       <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">

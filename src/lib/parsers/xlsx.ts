@@ -116,6 +116,7 @@ export function parseCsvRows(csvText: string): string[][] {
 type ColumnMap = {
   section?: number;
   subtype?: number;
+  passage?: number;
   question?: number;
   hint?: number;
   A?: number;
@@ -162,6 +163,16 @@ function mapHeaderColumns(headers: string[]): ColumnMap {
         norm === "prompt")
     ) {
       colMap.question = idx;
+    } else if (
+      colMap.passage === undefined &&
+      (norm === "doanvan" ||
+        norm === "baidoc" ||
+        norm === "passage" ||
+        norm === "readingpassage" ||
+        norm === "vanban" ||
+        norm === "ngucanh")
+    ) {
+      colMap.passage = idx;
     } else if (
       colMap.hint === undefined &&
       (norm === "caugoc" || norm === "goiy" || norm === "hint" || norm === "source")
@@ -239,6 +250,7 @@ function detectSheetDefaultType(name: string): QuestionKind | null {
   const n = normalizeHeader(name);
   if (/(matching|noitu|noicap|ghepnoi)/.test(n)) return "MATCHING";
   if (/(listening|nghe)/.test(n)) return "LISTENING";
+  if (/(reading|baidoc|dochieu)/.test(n)) return "READING";
   if (/(essay|tuluan|writing)/.test(n)) return "ESSAY";
   if (/(multiplechoice|tracnghiem|mcq)/.test(n)) return "MULTIPLE_CHOICE";
   return null;
@@ -251,6 +263,9 @@ function resolveSectionKind(
   const clean = rawValue.trim();
   if (!clean) return { kind: fallback };
   if (/nghe|listening/i.test(clean)) return { kind: "LISTENING" };
+  if (/bài\s*đọc|bai\s*doc|đọc\s*hiểu|doc\s*hieu|\bđọc\b|reading/i.test(clean)) {
+    return { kind: "READING" };
+  }
   if (/matching|nối|noi|ghép|ghep/i.test(clean)) return { kind: "MATCHING" };
   if (/en[_\s->→]*vi|anh\s*(?:->|→|-|sang)\s*việt/i.test(clean)) {
     return { kind: "ESSAY", essaySubtype: "EN_TO_VI" };
@@ -484,6 +499,7 @@ function parseTableRows(
   }
 
   const questions: ParsedQuestion[] = [];
+  let lastReadingPassage = "";
   let pendingMatchPairs: MatchingPairItem[] = [];
   let pendingMatchStem = "";
   let pendingMatchExp: string[] = [];
@@ -604,10 +620,25 @@ function parseTableRows(
     pushIfPresent("D", optD, false);
 
     const parsedAns = normalizeCorrectOption(rawAns);
+    let readingPassage: string | undefined;
+    if (sectionRes.kind === "READING") {
+      const cellPassage =
+        (colMap.passage !== undefined ? cells[colMap.passage] : "") ||
+        (colMap.hint !== undefined ? cells[colMap.hint] : "") ||
+        "";
+      if (cellPassage.trim()) {
+        lastReadingPassage = cellPassage.trim();
+      }
+      if (lastReadingPassage) {
+        readingPassage = lastReadingPassage;
+      }
+    }
+
     const validated = validateParsedQuestion({
       index: (options?.startIndex ?? 0) + questions.length + 1,
       sourceLabel,
       questionType: sectionRes.kind,
+      readingPassage,
       content: qText,
       choices,
       correctOption: parsedAns.label,
@@ -637,9 +668,35 @@ export async function parseSpreadsheetBuffer(
 ): Promise<ParseResult> {
   try {
     if (ext === "csv") {
+      if (buffer.length === 0 || buffer.includes(0x00)) {
+        return {
+          success: false,
+          fileType: "csv",
+          questions: [],
+          warnings: [],
+          fatalError: "Nội dung tệp không phải văn bản CSV hợp lệ.",
+        };
+      }
       const text = buffer.toString("utf8");
       const rows = parseCsvRows(text);
       return parseTableRows(rows, "csv");
+    }
+
+    if (
+      buffer.length < 4 ||
+      buffer[0] !== 0x50 ||
+      buffer[1] !== 0x4b ||
+      buffer[2] !== 0x03 ||
+      buffer[3] !== 0x04
+    ) {
+      return {
+        success: false,
+        fileType: "xlsx",
+        questions: [],
+        warnings: [],
+        fatalError:
+          "File không đúng chuẩn Excel (.xlsx). Vui lòng kiểm tra lại định dạng trước khi tải lên.",
+      };
     }
 
     const workbook = new ExcelJS.Workbook();

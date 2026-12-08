@@ -18,14 +18,13 @@ function sanitizeFilename(filename: string): string {
   return filename.replace(/[^a-zA-Z0-9._-]/g, "_");
 }
 
-export async function saveUploadedSourceFile(params: {
-  examId: string;
-  originalName: string;
+async function saveUploadedObjectFile(params: {
+  objectKey: string;
   buffer: Buffer;
   contentType: string;
+  cloudErrorPrefix: string;
+  vercelMissingConfigMessage: string;
 }): Promise<string> {
-  const safeName = sanitizeFilename(params.originalName);
-  const objectKey = `exams/${params.examId}/${Date.now()}-${safeName}`;
   const sb = getSupabaseConfig();
 
   if (sb) {
@@ -34,27 +33,43 @@ export async function saveUploadedSourceFile(params: {
     });
     const { error } = await client.storage
       .from(sb.bucket)
-      .upload(objectKey, params.buffer, {
+      .upload(params.objectKey, params.buffer, {
         contentType: params.contentType,
         upsert: true,
       });
 
     if (error) {
-      throw new Error(`Không thể lưu file lên Cloud Storage: ${error.message}`);
+      throw new Error(`${params.cloudErrorPrefix}: ${error.message}`);
     }
-    return `supabase://${sb.bucket}/${objectKey}`;
+    return `supabase://${sb.bucket}/${params.objectKey}`;
   }
 
   if (process.env.VERCEL) {
-    throw new Error(
-      "Chưa cấu hình SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY để lưu file bền vững trên môi trường deploy."
-    );
+    throw new Error(params.vercelMissingConfigMessage);
   }
 
-  const targetPath = path.join(LOCAL_UPLOAD_DIR, objectKey);
+  const targetPath = path.join(LOCAL_UPLOAD_DIR, params.objectKey);
   await fs.mkdir(path.dirname(targetPath), { recursive: true });
   await fs.writeFile(targetPath, params.buffer);
-  return `local://${objectKey}`;
+  return `local://${params.objectKey}`;
+}
+
+export async function saveUploadedSourceFile(params: {
+  examId: string;
+  originalName: string;
+  buffer: Buffer;
+  contentType: string;
+}): Promise<string> {
+  const safeName = sanitizeFilename(params.originalName);
+  const objectKey = `exams/${params.examId}/${Date.now()}-${safeName}`;
+  return saveUploadedObjectFile({
+    objectKey,
+    buffer: params.buffer,
+    contentType: params.contentType,
+    cloudErrorPrefix: "Không thể lưu file lên Cloud Storage",
+    vercelMissingConfigMessage:
+      "Chưa cấu hình SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY để lưu file bền vững trên môi trường deploy.",
+  });
 }
 
 export async function saveUploadedAudioFile(params: {
@@ -65,35 +80,32 @@ export async function saveUploadedAudioFile(params: {
 }): Promise<string> {
   const safeName = sanitizeFilename(params.originalName);
   const objectKey = `audio/${params.scopeId}/${Date.now()}-${safeName}`;
-  const sb = getSupabaseConfig();
+  return saveUploadedObjectFile({
+    objectKey,
+    buffer: params.buffer,
+    contentType: params.contentType,
+    cloudErrorPrefix: "Không thể lưu file nghe lên Cloud Storage",
+    vercelMissingConfigMessage:
+      "Chưa cấu hình SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY để lưu file nghe trên môi trường deploy.",
+  });
+}
 
-  if (sb) {
-    const client = createClient(sb.url, sb.key, {
-      auth: { persistSession: false },
-    });
-    const { error } = await client.storage
-      .from(sb.bucket)
-      .upload(objectKey, params.buffer, {
-        contentType: params.contentType,
-        upsert: true,
-      });
-
-    if (error) {
-      throw new Error(`Không thể lưu file nghe lên Cloud Storage: ${error.message}`);
-    }
-    return `supabase://${sb.bucket}/${objectKey}`;
-  }
-
-  if (process.env.VERCEL) {
-    throw new Error(
-      "Chưa cấu hình SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY để lưu file nghe trên môi trường deploy."
-    );
-  }
-
-  const targetPath = path.join(LOCAL_UPLOAD_DIR, objectKey);
-  await fs.mkdir(path.dirname(targetPath), { recursive: true });
-  await fs.writeFile(targetPath, params.buffer);
-  return `local://${objectKey}`;
+export async function saveUploadedQuestionImageFile(params: {
+  scopeId: string;
+  originalName: string;
+  buffer: Buffer;
+  contentType: string;
+}): Promise<string> {
+  const safeName = sanitizeFilename(params.originalName);
+  const objectKey = `question-images/${params.scopeId}/${Date.now()}-${safeName}`;
+  return saveUploadedObjectFile({
+    objectKey,
+    buffer: params.buffer,
+    contentType: params.contentType,
+    cloudErrorPrefix: "Không thể lưu ảnh câu hỏi lên Cloud Storage",
+    vercelMissingConfigMessage:
+      "Chưa cấu hình SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY để lưu ảnh bài nghe trên môi trường deploy.",
+  });
 }
 
 export async function deleteUploadedStorageFile(fileKey: string): Promise<void> {

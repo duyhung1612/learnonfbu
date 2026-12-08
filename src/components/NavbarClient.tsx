@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -142,25 +149,39 @@ export function NavbarClient({
   const pathname = usePathname();
   const router = useRouter();
   const [openForPath, setOpenForPath] = useState<string | null>(null);
+  const [moreOpenForPath, setMoreOpenForPath] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState<number | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [pendingNav, setPendingNav] = useState<{
     href: string;
     fromPath: string;
   } | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const moreDropdownRef = useRef<HTMLDivElement>(null);
+  const navAreaRef = useRef<HTMLDivElement>(null);
+  const measureRowRef = useRef<HTMLDivElement>(null);
+  const moreMeasureRef = useRef<HTMLSpanElement>(null);
   const menuOpen = openForPath === pathname;
+  const moreOpen = moreOpenForPath === pathname;
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(e.target as Node)
-      ) {
+      const target = e.target as Node;
+      if (dropdownRef.current && !dropdownRef.current.contains(target)) {
         setOpenForPath(null);
+      }
+      if (
+        moreDropdownRef.current &&
+        !moreDropdownRef.current.contains(target)
+      ) {
+        setMoreOpenForPath(null);
       }
     }
     function handleEsc(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpenForPath(null);
+      if (e.key === "Escape") {
+        setOpenForPath(null);
+        setMoreOpenForPath(null);
+      }
     }
     document.addEventListener("mousedown", handleOutside);
     document.addEventListener("keydown", handleEsc);
@@ -170,46 +191,167 @@ export function NavbarClient({
     };
   }, []);
 
-  const navLinks: Array<{
-    href: string;
-    label: string;
-    icon: NavIconName;
-    badge?: number;
-  }> = user
-    ? user.role === "ADMIN"
-      ? [
-          { href: "/admin", label: "Tổng quan", icon: "dashboard" },
-          { href: "/admin/users", label: "Tài khoản", icon: "users" },
-          { href: "/admin/classes", label: "Lớp học", icon: "classes" },
-          { href: "/admin/exams", label: "Bài kiểm tra", icon: "exams" },
-          { href: "/admin/feedback", label: "Góp ý", icon: "feedback" },
-          { href: "/admin/settings", label: "Cài đặt", icon: "settings" },
-          { href: "/admin/logs", label: "Nhật ký", icon: "logs" },
-        ]
-      : user.role === "TEACHER"
-      ? [
-          { href: "/teacher", label: "Tổng quan", icon: "dashboard" },
-          { href: "/teacher/classes", label: "Lớp học", icon: "classes" },
-          { href: "/teacher/classes/summary", label: "Tổng hợp lớp", icon: "layers" },
-          { href: "/teacher/upload", label: "Upload đề", icon: "upload" },
-          { href: "/teacher/exams", label: "Bài của tôi", icon: "exams" },
-          { href: "/leaderboard", label: "Phong Thần", icon: "leaderboard" },
-        ]
-      : [
-          { href: "/student", label: "Bài kiểm tra", icon: "studentExams" },
-          { href: "/student/classes", label: "Lớp", icon: "classes" },
-          {
-            href: "/student/review",
-            label: "Ôn tập",
-            icon: "review",
-            badge: dueReviewCount > 0 ? dueReviewCount : undefined,
-          },
-          { href: "/student/progress", label: "Tiến độ", icon: "progress" },
-          { href: "/media", label: "Nhạc & Phim", icon: "media" },
-          { href: "/study-method", label: "Cách học", icon: "study" },
-          { href: "/leaderboard", label: "Phong Thần", icon: "leaderboard" },
-        ]
-    : [{ href: "/study-method", label: "Cách học tiếng Anh", icon: "study" }];
+  const navLinks = useMemo<
+    Array<{
+      href: string;
+      label: string;
+      icon: NavIconName;
+      badge?: number;
+    }>
+  >(
+    () =>
+      user
+        ? user.role === "ADMIN"
+          ? [
+              { href: "/admin", label: "Tổng quan", icon: "dashboard" },
+              { href: "/admin/users", label: "Tài khoản", icon: "users" },
+              { href: "/admin/classes", label: "Lớp học", icon: "classes" },
+              { href: "/admin/exams", label: "Bài kiểm tra", icon: "exams" },
+              { href: "/admin/feedback", label: "Góp ý", icon: "feedback" },
+              { href: "/admin/settings", label: "Cài đặt", icon: "settings" },
+              { href: "/admin/logs", label: "Nhật ký", icon: "logs" },
+            ]
+          : user.role === "TEACHER"
+          ? [
+              { href: "/teacher", label: "Tổng quan", icon: "dashboard" },
+              { href: "/teacher/classes", label: "Lớp học", icon: "classes" },
+              {
+                href: "/teacher/classes/summary",
+                label: "Tổng hợp lớp",
+                icon: "layers",
+              },
+              { href: "/teacher/upload", label: "Upload đề", icon: "upload" },
+              { href: "/teacher/exams", label: "Bài của tôi", icon: "exams" },
+              { href: "/leaderboard", label: "Phong Thần", icon: "leaderboard" },
+            ]
+          : [
+              { href: "/student", label: "Bài kiểm tra", icon: "studentExams" },
+              { href: "/student/classes", label: "Lớp", icon: "classes" },
+              {
+                href: "/student/review",
+                label: "Ôn tập",
+                icon: "review",
+                badge: dueReviewCount > 0 ? dueReviewCount : undefined,
+              },
+              { href: "/student/progress", label: "Tiến độ", icon: "progress" },
+              { href: "/media", label: "Nhạc & Phim", icon: "media" },
+              { href: "/study-method", label: "Cách học", icon: "study" },
+              { href: "/leaderboard", label: "Phong Thần", icon: "leaderboard" },
+            ]
+        : [{ href: "/study-method", label: "Cách học tiếng Anh", icon: "study" }],
+    [user, dueReviewCount]
+  );
+
+  const activeHref = useMemo(
+    () => resolveActiveNavHref(pathname, navLinks),
+    [pathname, navLinks]
+  );
+
+  const recomputeVisibleCount = useCallback(() => {
+    const area = navAreaRef.current;
+    const row = measureRowRef.current;
+    const moreEl = moreMeasureRef.current;
+    if (!area || !row || !moreEl) return;
+
+    const avail = area.clientWidth - 4;
+    if (avail <= 0) return;
+
+    const children = Array.from(row.children) as HTMLElement[];
+    if (children.length === 0) return;
+
+    const last = children[children.length - 1];
+    if (last.offsetLeft + last.offsetWidth <= avail) {
+      setVisibleCount((prev) =>
+        prev === children.length ? prev : children.length
+      );
+      return;
+    }
+
+    const computedGap = parseFloat(window.getComputedStyle(row).columnGap || "");
+    const gapPx = Number.isFinite(computedGap)
+      ? computedGap
+      : window.innerWidth >= 1536
+      ? 6
+      : window.innerWidth >= 1280
+      ? 4
+      : 2;
+    const reservedForMore = (moreEl.offsetWidth || 72) + gapPx;
+
+    let nextCount = 0;
+    for (let i = 0; i < children.length; i++) {
+      const itemRight = children[i].offsetLeft + children[i].offsetWidth;
+      if (itemRight + reservedForMore <= avail) {
+        nextCount = i + 1;
+      } else {
+        break;
+      }
+    }
+
+    setVisibleCount((prev) => (prev === nextCount ? prev : nextCount));
+  }, []);
+
+  useLayoutEffect(() => {
+    const area = navAreaRef.current;
+    if (!area) return;
+
+    let cancelled = false;
+    const run = () => {
+      if (!cancelled) recomputeVisibleCount();
+    };
+
+    const rafId = window.requestAnimationFrame(run);
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(run) : null;
+    observer?.observe(area);
+    window.addEventListener("resize", run);
+    if (typeof document !== "undefined" && document.fonts?.ready) {
+      void document.fonts.ready.then(run);
+    }
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      observer?.disconnect();
+      window.removeEventListener("resize", run);
+    };
+  }, [recomputeVisibleCount, navLinks, activeHref]);
+
+  const getNavItemClasses = (isActive: boolean, isPending: boolean) =>
+    `inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 active:scale-[0.97] xl:px-2 xl:text-[13px] 2xl:gap-1.5 2xl:px-2.5 2xl:text-sm ${
+      isActive
+        ? "bg-blue-50 text-blue-700 font-semibold shadow-2xs ring-1 ring-blue-200/70"
+        : isPending
+        ? "bg-slate-100 text-slate-800"
+        : "text-slate-600 hover:bg-blue-50/70 hover:text-blue-700"
+    }`;
+
+  const renderDesktopNavContent = (item: (typeof navLinks)[number]) => (
+    <>
+      {renderNavIcon(
+        item.icon,
+        "hidden h-3.5 w-3.5 shrink-0 xl:inline-block 2xl:h-4 2xl:w-4"
+      )}
+      <span>{item.label}</span>
+      {item.badge !== undefined && (
+        <span className="ml-1 rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
+          {item.badge}
+        </span>
+      )}
+    </>
+  );
+
+  const effectiveVisibleCount =
+    visibleCount === null
+      ? navLinks.length
+      : Math.min(visibleCount, navLinks.length);
+  const visibleNavLinks = navLinks.slice(0, effectiveVisibleCount);
+  const overflowNavLinks = navLinks.slice(effectiveVisibleCount);
+  const hasActiveOverflow = overflowNavLinks.some(
+    (item) => item.href === activeHref
+  );
+  const hasOverflowBadge = overflowNavLinks.some(
+    (item) => item.badge !== undefined
+  );
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -231,9 +373,9 @@ export function NavbarClient({
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-4 py-2.5 sm:px-6 lg:gap-3">
-        <div className="flex flex-1 items-center gap-1.5 lg:gap-2 xl:gap-3 min-w-0">
-          <Link href="/" className="flex items-center gap-2 shrink-0">
+      <div className="mx-auto flex max-w-[1560px] items-center justify-between gap-2 px-4 py-2.5 sm:px-6 lg:gap-3 xl:gap-4">
+        <div className="flex flex-1 items-center gap-2 lg:gap-3 xl:gap-4 min-w-0">
+          <Link href="/" className="flex items-center gap-2 shrink-0 pr-1">
             <Image
               src="/images/learn-english-logo.jpg"
               alt="Logo Learn on FBU"
@@ -243,60 +385,176 @@ export function NavbarClient({
               className="h-8 w-8 xl:h-9 xl:w-9 rounded-full object-cover shadow-xs ring-1 ring-slate-200 shrink-0"
             />
             <div className="leading-tight">
-              <span className="block text-[15px] font-bold tracking-tight text-slate-900 xl:text-lg whitespace-nowrap">
+              <span className="block text-[15px] font-bold tracking-tight text-slate-900 xl:text-base 2xl:text-lg whitespace-nowrap">
                 Learn on FBU
               </span>
-              <span className="hidden text-[11px] font-medium text-slate-500 xl:block whitespace-nowrap">
+              <span className="hidden text-[11px] font-medium text-slate-500 2xl:block whitespace-nowrap">
                 Ôn tập &amp; Kiểm tra Tiếng Anh
               </span>
             </div>
           </Link>
 
-          {navLinks.length > 0 && (() => {
-            const activeHref = resolveActiveNavHref(pathname, navLinks);
-            return (
-            <nav className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto overflow-y-hidden pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex xl:gap-1 xl:pr-2">
-              {navLinks.map((item) => {
-                const isActive = item.href === activeHref;
-                const isPending =
-                  !isActive &&
-                  pendingNav?.fromPath === pathname &&
-                  pendingNav?.href === item.href;
+          {navLinks.length > 0 && (
+            <div
+              ref={navAreaRef}
+              className="relative hidden min-w-0 flex-1 items-center lg:flex"
+            >
+              {/* Lớp đo ẩn: luôn đo toàn bộ mục để tách các mục tràn sang menu Thêm */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none invisible absolute inset-0 overflow-hidden"
+              >
+                <div
+                  ref={measureRowRef}
+                  className="flex w-max items-center gap-0.5 xl:gap-1 2xl:gap-1.5"
+                >
+                  {navLinks.map((item) => {
+                    const isActive = item.href === activeHref;
+                    const isPending =
+                      !isActive &&
+                      pendingNav?.fromPath === pathname &&
+                      pendingNav?.href === item.href;
 
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => {
-                      if (pathname !== item.href) {
-                        setPendingNav({ href: item.href, fromPath: pathname });
-                      }
-                    }}
-                    className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 active:scale-[0.97] xl:gap-1.5 xl:px-2.5 xl:text-[13px] 2xl:px-3 2xl:text-sm ${
-                      isActive
-                        ? "bg-blue-50 text-blue-700 font-semibold shadow-2xs ring-1 ring-blue-200/70"
-                        : isPending
-                        ? "bg-slate-100 text-slate-800"
-                        : "text-slate-600 hover:bg-blue-50/70 hover:text-blue-700"
-                    }`}
-                  >
-                    {renderNavIcon(item.icon, "hidden h-4 w-4 shrink-0 xl:inline-block")}
-                    <span>{item.label}</span>
-                    {item.badge !== undefined && (
-                      <span className="ml-0.5 rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
-                        {item.badge}
+                    return (
+                      <span
+                        key={item.href}
+                        className={getNavItemClasses(isActive, isPending)}
+                      >
+                        {renderDesktopNavContent(item)}
                       </span>
-                    )}
-                  </Link>
-                );
-              })}
-            </nav>
-            );
-          })()}
+                    );
+                  })}
+                </div>
+                <span
+                  ref={moreMeasureRef}
+                  className={getNavItemClasses(true, false)}
+                >
+                  <span>Thêm</span>
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-600" />
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+                </span>
+              </div>
+
+              <nav
+                aria-label="Điều hướng chính"
+                className={`flex min-w-0 items-center gap-0.5 xl:gap-1 2xl:gap-1.5 ${
+                  visibleCount === null ? "overflow-hidden" : "overflow-visible"
+                }`}
+              >
+                {visibleNavLinks.map((item) => {
+                  const isActive = item.href === activeHref;
+                  const isPending =
+                    !isActive &&
+                    pendingNav?.fromPath === pathname &&
+                    pendingNav?.href === item.href;
+
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => {
+                        setMoreOpenForPath(null);
+                        if (pathname !== item.href) {
+                          setPendingNav({ href: item.href, fromPath: pathname });
+                        }
+                      }}
+                      className={getNavItemClasses(isActive, isPending)}
+                    >
+                      {renderDesktopNavContent(item)}
+                    </Link>
+                  );
+                })}
+
+                {overflowNavLinks.length > 0 && (
+                  <div className="relative shrink-0" ref={moreDropdownRef}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMoreOpenForPath((prev) =>
+                          prev === pathname ? null : pathname
+                        )
+                      }
+                      aria-expanded={moreOpen}
+                      aria-haspopup="menu"
+                      className={getNavItemClasses(
+                        hasActiveOverflow || moreOpen,
+                        false
+                      )}
+                    >
+                      <span>Thêm</span>
+                      {hasOverflowBadge && (
+                        <span
+                          className="h-1.5 w-1.5 rounded-full bg-amber-600"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
+                          moreOpen ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
+
+                    <AnimatePresence>
+                      {moreOpen && (
+                        <motion.div
+                          key="nav-overflow-menu"
+                          role="menu"
+                          initial={{ opacity: 0, scale: 0.94, y: -6 }}
+                          animate={{ opacity: 1, scale: 1, y: 0 }}
+                          exit={{ opacity: 0, scale: 0.95, y: -6 }}
+                          transition={{ duration: 0.16, ease: UX_SPRING }}
+                          className="origin-top-right absolute right-0 mt-2 w-52 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg z-50"
+                        >
+                          {overflowNavLinks.map((item) => {
+                            const isActive = item.href === activeHref;
+                            return (
+                              <Link
+                                key={item.href}
+                                href={item.href}
+                                role="menuitem"
+                                onClick={() => {
+                                  setMoreOpenForPath(null);
+                                  if (pathname !== item.href) {
+                                    setPendingNav({
+                                      href: item.href,
+                                      fromPath: pathname,
+                                    });
+                                  }
+                                }}
+                                className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
+                                  isActive
+                                    ? "bg-blue-50 text-blue-700 font-semibold"
+                                    : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                                }`}
+                              >
+                                <span className="flex items-center gap-2 min-w-0">
+                                  {renderNavIcon(
+                                    item.icon,
+                                    "h-4 w-4 shrink-0"
+                                  )}
+                                  <span className="truncate">{item.label}</span>
+                                </span>
+                                {item.badge !== undefined && (
+                                  <span className="rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
+                                    {item.badge}
+                                  </span>
+                                )}
+                              </Link>
+                            );
+                          })}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                )}
+              </nav>
+            </div>
+          )}
         </div>
 
         {/* Góc phải trên: Nút đổi màu nền 3 chế độ + Góp ý + Avatar dropdown hoặc nút Tài khoản */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pl-1">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pl-1 lg:border-l lg:border-slate-200 lg:pl-3">
           <ThemeModeSwitcher compact />
           {user && <FeedbackNavButton />}
           {user && user.role === "STUDENT" && (user.currentStreak ?? 0) > 0 && (
@@ -313,12 +571,15 @@ export function NavbarClient({
             <div className="relative" ref={dropdownRef}>
               <button
                 type="button"
-                onClick={() =>
-                  setOpenForPath((prev) => (prev === pathname ? null : pathname))
-                }
+                onClick={() => {
+                  setMoreOpenForPath(null);
+                  setOpenForPath((prev) =>
+                    prev === pathname ? null : pathname
+                  );
+                }}
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
-                className="flex items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-2 xl:gap-2.5 xl:pl-1.5 xl:pr-3 shadow-xs transition-all duration-150 hover:border-blue-300 hover:bg-slate-50 active:scale-[0.97]"
+                className="flex items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-2 xl:gap-2 xl:pl-1.5 xl:pr-2.5 2xl:gap-2.5 2xl:pr-3 shadow-xs transition-all duration-150 hover:border-blue-300 hover:bg-slate-50 active:scale-[0.97]"
               >
                 {user.avatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -332,12 +593,12 @@ export function NavbarClient({
                     {getInitials(user.fullName)}
                   </span>
                 )}
-                <div className="hidden min-w-0 max-w-[96px] text-left leading-tight sm:block xl:max-w-[180px]">
+                <div className="hidden min-w-0 max-w-[100px] text-left leading-tight sm:block md:max-w-[140px] lg:max-w-[96px] xl:max-w-[132px] 2xl:max-w-[185px]">
                   <div className="truncate text-xs font-semibold text-slate-900">
                     {user.fullName}
                   </div>
                   <div className="hidden truncate text-[11px] text-slate-500 xl:block">
-                    {user.username} ·{" "}
+                    <span className="hidden 2xl:inline">{user.username} · </span>
                     <span className="font-medium text-blue-700">
                       {ROLE_LABELS[user.role]}
                     </span>
@@ -361,11 +622,11 @@ export function NavbarClient({
                     transition={{ duration: 0.18, ease: UX_SPRING }}
                     className="origin-top-right absolute right-0 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg z-50"
                   >
-                    <div className="border-b border-slate-100 px-3 py-2 sm:hidden">
-                      <div className="text-xs font-semibold text-slate-900">
+                    <div className="border-b border-slate-100 px-3 py-2 2xl:hidden">
+                      <div className="truncate text-xs font-semibold text-slate-900">
                         {user.fullName}
                       </div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="truncate text-[11px] text-slate-500">
                         {user.username} · {ROLE_LABELS[user.role]}
                       </div>
                     </div>
@@ -511,13 +772,14 @@ export function NavbarClient({
         </div>
       </div>
 
-      {/* Menu di động */}
-      {navLinks.length > 0 && (() => {
-        const mobileActiveHref = resolveActiveNavHref(pathname, navLinks);
-        return (
-        <nav className="flex gap-1 overflow-x-auto overflow-y-hidden border-t border-slate-100 px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:hidden">
+      {/* Menu di động & tablet (< 1024px) */}
+      {navLinks.length > 0 && (
+        <nav
+          aria-label="Điều hướng di động"
+          className="flex gap-1.5 overflow-x-auto overflow-y-hidden border-t border-slate-100 px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-6 lg:hidden"
+        >
           {navLinks.map((item) => {
-            const isActive = item.href === mobileActiveHref;
+            const isActive = item.href === activeHref;
             return (
               <Link
                 key={item.href}
@@ -531,7 +793,7 @@ export function NavbarClient({
                 {renderNavIcon(item.icon, "h-3.5 w-3.5")}
                 <span>{item.label}</span>
                 {item.badge !== undefined && (
-                  <span className="rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                  <span className="ml-0.5 rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
                     {item.badge}
                   </span>
                 )}
@@ -539,8 +801,7 @@ export function NavbarClient({
             );
           })}
         </nav>
-        );
-      })()}
+      )}
     </header>
   );
 }
