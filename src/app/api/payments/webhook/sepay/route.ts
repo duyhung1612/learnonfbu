@@ -46,6 +46,7 @@ export async function POST(request: Request) {
     signatureHeader: request.headers.get("x-sepay-signature"),
     timestampHeader: request.headers.get("x-sepay-timestamp"),
     authorizationHeader: request.headers.get("authorization"),
+    apiKeyHeader: request.headers.get("x-api-key"),
   });
 
   if (!sigVerify.ok) {

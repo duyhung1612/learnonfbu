@@ -146,7 +146,7 @@ export async function PATCH(
         _count: {
           select: {
             enrollments: { where: { student: { isTestAccount: false } } },
-            examAssignments: true,
+            examAssignments: { where: { exam: { deletedAt: null } } },
           },
         },
       },

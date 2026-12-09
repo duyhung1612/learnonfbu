@@ -35,7 +35,9 @@ export function AdminClassesClient(props: {
   initialClasses: ClassItem[];
   teachers: TeacherOption[];
   allStudents: StudentOption[];
+  defaultSingleModulePrice?: number;
 }) {
+  const defaultBatchPrice = props.defaultSingleModulePrice ?? 20000;
   const [classes, setClasses] = useState<ClassItem[]>(props.initialClasses);
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
@@ -290,9 +292,13 @@ export function AdminClassesClient(props: {
                   <td className="py-3 pr-4 text-xs text-slate-600 whitespace-nowrap">
                     {c.materialPurchaseEnabled === false ? (
                       <span className="text-slate-400">Đã tắt bán</span>
-                    ) : (
+                    ) : c.materialPrice && c.materialPrice > 0 ? (
                       <span className="rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 font-bold text-amber-800">
                         {formatMaterialPriceVnd(c.materialPrice)}
+                      </span>
+                    ) : (
+                      <span className="rounded-md bg-blue-50 border border-blue-200 px-2 py-0.5 font-semibold text-blue-800">
+                        {formatMaterialPriceVnd(defaultBatchPrice)} (Mặc định)
                       </span>
                     )}
                   </td>
@@ -424,7 +430,7 @@ export function AdminClassesClient(props: {
                     step={1000}
                     value={editMaterialPrice}
                     onChange={(e) => setEditMaterialPrice(e.target.value)}
-                    placeholder="VD: 40000"
+                    placeholder={`VD: 40000 (trống = Mặc định ${defaultBatchPrice.toLocaleString("vi-VN")}đ)`}
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-blue-600"
                   />
                 </div>

@@ -271,7 +271,7 @@ export function StudentExamCard({ exam }: { exam: StudentExamCardData }) {
 
               {exam.bestScore !== null ? (
                 <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">
-                  Điểm cao nhất: {exam.bestScore}/10
+                  Điểm cao nhất của bạn: {exam.bestScore}/10
                 </span>
               ) : exam.hasPendingEssayReview ? (
                 <span className="rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">

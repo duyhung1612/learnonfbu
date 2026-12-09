@@ -221,13 +221,36 @@ export async function PATCH(
       const nextStatus: MaterialOrderStatus =
         effectiveAction === "cancel" ? "CANCELLED" : "CONFIRMED";
 
-      const updated = await tx.classMaterialOrder.update({
-        where: { id: existingOrder.id },
+      if (existingOrder.status === "CANCELLED") {
+        throw new DomainError(
+          409,
+          `Đơn ${existingOrder.orderCode} đã bị hủy trước đó, không thể cập nhật lại.`
+        );
+      }
+      if (existingOrder.status === "CONFIRMED") {
+        throw new DomainError(
+          409,
+          `Đơn ${existingOrder.orderCode} đã được xác nhận trước đó.`
+        );
+      }
+
+      const claim = await tx.classMaterialOrder.updateMany({
+        where: { id: existingOrder.id, status: MaterialOrderStatus.PENDING },
         data: {
           status: nextStatus,
           reviewedById: guard.user.id,
           reviewedAt: now,
         },
+      });
+      if (claim.count === 0) {
+        throw new DomainError(
+          409,
+          `Đơn ${existingOrder.orderCode} đã thay đổi trạng thái trước đó. Vui lòng tải lại.`
+        );
+      }
+
+      const updated = await tx.classMaterialOrder.findUniqueOrThrow({
+        where: { id: existingOrder.id },
         select: {
           id: true,
           orderCode: true,

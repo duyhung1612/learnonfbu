@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminClassesPage() {
   const user = await requireRole(["ADMIN"]);
-  await getActiveSaleBatch();
+  const activeBatch = await getActiveSaleBatch();
 
   const [classes, teachers, allStudents, batchesRaw] = await Promise.all([
     prisma.class.findMany({
@@ -25,7 +25,7 @@ export default async function AdminClassesPage() {
         _count: {
           select: {
             enrollments: { where: { student: { isTestAccount: false } } },
-            examAssignments: true,
+            examAssignments: { where: { exam: { deletedAt: null } } },
           },
         },
       },
@@ -105,6 +105,7 @@ export default async function AdminClassesPage() {
           initialClasses={formattedClasses}
           teachers={teachers}
           allStudents={allStudents}
+          defaultSingleModulePrice={activeBatch.singleModulePrice}
         />
       </main>
     </div>

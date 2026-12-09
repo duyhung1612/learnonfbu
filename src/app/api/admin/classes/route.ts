@@ -31,7 +31,7 @@ export async function GET() {
       _count: {
         select: {
           enrollments: { where: { student: { isTestAccount: false } } },
-          examAssignments: true,
+          examAssignments: { where: { exam: { deletedAt: null } } },
         },
       },
     },
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
       _count: {
         select: {
           enrollments: { where: { student: { isTestAccount: false } } },
-          examAssignments: true,
+          examAssignments: { where: { exam: { deletedAt: null } } },
         },
       },
     },

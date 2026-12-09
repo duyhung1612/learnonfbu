@@ -33,7 +33,19 @@ export interface AdminBatchItem {
 
 function defaultEndsAtInput(): string {
   const dt = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000);
-  return dt.toISOString().slice(0, 16);
+  // Luôn quy đổi sang múi giờ Việt Nam (UTC+7) cho ô datetime-local
+  const vnDt = new Date(dt.getTime() + 7 * 60 * 60 * 1000);
+  return vnDt.toISOString().slice(0, 16);
+}
+
+function parseVietnamDatetimeLocalToIso(raw: string): string {
+  const clean = raw.trim();
+  if (!clean) return new Date().toISOString();
+  if (/[zZ]|[+-]\d{2}:\d{2}$/.test(clean)) {
+    return new Date(clean).toISOString();
+  }
+  const normalized = clean.length === 16 ? `${clean}:00` : clean;
+  return new Date(`${normalized}+07:00`).toISOString();
 }
 
 function shiftIsoFromNow(offsetMs: number): string {
@@ -83,7 +95,7 @@ export function AdminBatchesPanel({
         body: JSON.stringify({
           code,
           name,
-          endsAt: new Date(endsAt).toISOString(),
+          endsAt: parseVietnamDatetimeLocalToIso(endsAt),
           singleModulePrice: singlePrice,
           bundle2ModulesPrice: bundlePrice,
           extraAttemptsPrice: extraPrice,
@@ -231,7 +243,8 @@ export function AdminBatchesPanel({
           required
           value={endsAt}
           onChange={(e) => setEndsAt(e.target.value)}
-          aria-label="Ngày hết hạn đợt"
+          aria-label="Ngày hết hạn đợt (giờ Việt Nam UTC+7)"
+          title="Hạn đợt tính theo giờ Việt Nam (UTC+7)"
           className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
         />
         <div className="flex items-center gap-1.5">
@@ -248,7 +261,7 @@ export function AdminBatchesPanel({
             min={1000}
             value={bundlePrice}
             onChange={(e) => setBundlePrice(Number(e.target.value) || 40000)}
-            title="Giá 2 học phần (35k–40k)"
+            title="Giá Combo 2 học phần (VNĐ)"
             className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-blue-600"
           />
         </div>

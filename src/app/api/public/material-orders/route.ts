@@ -110,6 +110,19 @@ export async function POST(request: Request) {
         materialPurchaseEnabled: true,
         materialPrice: true,
         materialPaymentNote: true,
+        _count: {
+          select: {
+            materials: { where: { isVisible: true } },
+            examAssignments: {
+              where: {
+                exam: {
+                  deletedAt: null,
+                  status: { in: ["PUBLISHED", "CLOSED"] },
+                },
+              },
+            },
+          },
+        },
       },
     }),
     parsed.data.extraClassId &&
@@ -121,6 +134,19 @@ export async function POST(request: Request) {
             code: true,
             name: true,
             materialPurchaseEnabled: true,
+            _count: {
+              select: {
+                materials: { where: { isVisible: true } },
+                examAssignments: {
+                  where: {
+                    exam: {
+                      deletedAt: null,
+                      status: { in: ["PUBLISHED", "CLOSED"] },
+                    },
+                  },
+                },
+              },
+            },
           },
         })
       : Promise.resolve(null),
@@ -145,12 +171,32 @@ export async function POST(request: Request) {
 
   const orderType = parsed.data.orderType as MaterialOrderType;
 
+  if (
+    orderType !== "EXTRA_ATTEMPTS" &&
+    cls._count.materials + cls._count.examAssignments === 0
+  ) {
+    return NextResponse.json(
+      {
+        error: `Học phần ${cls.code} hiện chưa có bài ôn tập hoặc tài liệu công khai nên tạm chưa mở mua.`,
+      },
+      { status: 400 }
+    );
+  }
+
   if (orderType === "BUNDLE_2_MODULES") {
     if (!extraCls || !extraCls.materialPurchaseEnabled) {
       return NextResponse.json(
         {
           error:
             "Vui lòng chọn học phần thứ 2 hợp lệ để áp dụng gói 2 học phần.",
+        },
+        { status: 400 }
+      );
+    }
+    if (extraCls._count.materials + extraCls._count.examAssignments === 0) {
+      return NextResponse.json(
+        {
+          error: `Học phần ${extraCls.code} hiện chưa có bài ôn tập hoặc tài liệu công khai nên chưa thể ghép combo.`,
         },
         { status: 400 }
       );

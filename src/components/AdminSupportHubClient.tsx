@@ -474,7 +474,8 @@ export function AdminSupportHubClient({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      {(order.status !== "CONFIRMED" || !order.enrolledAt) && (
+                      {(order.status === "PENDING" ||
+                        (order.status === "CONFIRMED" && !order.enrolledAt)) && (
                         <button
                           type="button"
                           disabled={busy}
@@ -491,7 +492,7 @@ export function AdminSupportHubClient({
                           <span>Xác nhận CK &amp; Duyệt vào lớp</span>
                         </button>
                       )}
-                      {order.status !== "CONFIRMED" && (
+                      {order.status === "PENDING" && (
                         <button
                           type="button"
                           disabled={busy}
@@ -504,7 +505,7 @@ export function AdminSupportHubClient({
                           <span>Chỉ xác nhận</span>
                         </button>
                       )}
-                      {order.status !== "CANCELLED" && (
+                      {order.status === "PENDING" && (
                         <button
                           type="button"
                           disabled={busy}

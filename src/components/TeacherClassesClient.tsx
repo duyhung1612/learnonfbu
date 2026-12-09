@@ -1397,7 +1397,8 @@ export function TeacherClassesClient(props: {
                           <span>Xem bill</span>
                         </button>
                       )}
-                      {(order.status !== "CONFIRMED" || !order.enrolledAt) && (
+                      {(order.status === "PENDING" ||
+                        (order.status === "CONFIRMED" && !order.enrolledAt)) && (
                         <button
                           type="button"
                           disabled={busy}

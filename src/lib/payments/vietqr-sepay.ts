@@ -128,6 +128,7 @@ export function verifySePayWebhookSignature(params: {
   signatureHeader: string | null;
   timestampHeader: string | null;
   authorizationHeader?: string | null;
+  apiKeyHeader?: string | null;
   maxSkewSeconds?: number;
   nowUnixSeconds?: number;
 }): { ok: boolean; error?: string } {
@@ -142,7 +143,7 @@ export function verifySePayWebhookSignature(params: {
   const sigRaw = (params.signatureHeader || "").trim();
   const tsRaw = (params.timestampHeader || "").trim();
 
-  // Kiểm tra HMAC-SHA256 chính thức của SePay
+  // 1) Kiểm tra HMAC-SHA256 kèm Timestamp (chuẩn chính thức mới của SePay)
   if (sigRaw && tsRaw) {
     const tsNum = Number(tsRaw);
     const nowSec = params.nowUnixSeconds ?? Math.floor(Date.now() / 1000);
@@ -179,11 +180,49 @@ export function verifySePayWebhookSignature(params: {
     return { ok: true };
   }
 
-  // Chế độ API Key (nếu SePay gửi `Authorization: Apikey <secret>` khi không dùng HMAC header)
+  // 2) Hỗ trợ HMAC-SHA256 chỉ gửi `X-SePay-Signature` trên rawBody (hex hoặc base64)
+  if (sigRaw) {
+    const candidate = sigRaw.toLowerCase().startsWith("sha256=")
+      ? sigRaw.slice(7).trim()
+      : sigRaw;
+    if (/^[a-f0-9]{64}$/i.test(candidate)) {
+      const expectedHex = crypto
+        .createHmac("sha256", secret)
+        .update(params.rawBody)
+        .digest("hex");
+      const a = Buffer.from(candidate.toLowerCase(), "hex");
+      const b = Buffer.from(expectedHex.toLowerCase(), "hex");
+      if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+        return { ok: true };
+      }
+      return { ok: false, error: "Chữ ký HMAC SePay không khớp." };
+    }
+    const expectedB64 = crypto
+      .createHmac("sha256", secret)
+      .update(params.rawBody)
+      .digest("base64");
+    const a = crypto.createHash("sha256").update(candidate).digest();
+    const b = crypto.createHash("sha256").update(expectedB64).digest();
+    if (crypto.timingSafeEqual(a, b)) {
+      return { ok: true };
+    }
+    return { ok: false, error: "Chữ ký HMAC SePay không khớp." };
+  }
+
+  // 3) Chế độ API Key / Bearer Token / X-API-Key
   const auth = (params.authorizationHeader || "").trim();
-  if (auth.toLowerCase().startsWith("apikey ")) {
-    const provided = auth.slice(7).trim();
-    const a = crypto.createHash("sha256").update(provided).digest();
+  const authLower = auth.toLowerCase();
+  let providedToken = "";
+  if (authLower.startsWith("apikey ")) {
+    providedToken = auth.slice(7).trim();
+  } else if (authLower.startsWith("bearer ")) {
+    providedToken = auth.slice(7).trim();
+  } else if ((params.apiKeyHeader || "").trim()) {
+    providedToken = (params.apiKeyHeader || "").trim();
+  }
+
+  if (providedToken) {
+    const a = crypto.createHash("sha256").update(providedToken).digest();
     const b = crypto.createHash("sha256").update(secret).digest();
     if (crypto.timingSafeEqual(a, b)) {
       return { ok: true };
@@ -193,6 +232,6 @@ export function verifySePayWebhookSignature(params: {
 
   return {
     ok: false,
-    error: "Thiếu header xác thực X-SePay-Signature / X-SePay-Timestamp.",
+    error: "Thiếu header xác thực X-SePay-Signature / X-SePay-Timestamp hoặc Authorization Apikey.",
   };
 }

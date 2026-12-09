@@ -70,7 +70,16 @@ export function OrderCheckoutPanel(props: {
 }) {
   const router = useRouter();
   const [status, setStatus] = useState<"PENDING" | "CONFIRMED" | "CANCELLED">("PENDING");
-  const [checkingStatus, setCheckingStatus] = useState(false);
+  const [manualChecking, setManualChecking] = useState(false);
+  const [manualCheckNotice, setManualCheckNotice] = useState<string>("");
+  const [loadedQrUrl, setLoadedQrUrl] = useState<string | null>(null);
+  const [errorQrUrl, setErrorQrUrl] = useState<string | null>(null);
+  const qrImgState: "loading" | "loaded" | "error" =
+    props.order.vietQrUrl && errorQrUrl === props.order.vietQrUrl
+      ? "error"
+      : props.order.vietQrUrl && loadedQrUrl === props.order.vietQrUrl
+      ? "loaded"
+      : "loading";
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedCred, setCopiedCred] = useState<"user" | "pass" | null>(null);
 
@@ -140,9 +149,17 @@ export function OrderCheckoutPanel(props: {
   const messenger = resolveMessengerChatHref(props.messengerUrl);
   const zalo = resolveZaloChatHref(props.zaloPhone);
 
-  async function checkOrderStatusOnce() {
-    if (!props.order.statusToken) return;
-    setCheckingStatus(true);
+  async function checkOrderStatusOnce(manual = false) {
+    if (!props.order.statusToken) {
+      if (manual) {
+        setManualCheckNotice("Thiếu mã kiểm tra trạng thái đơn.");
+      }
+      return;
+    }
+    if (manual) {
+      setManualChecking(true);
+      setManualCheckNotice("");
+    }
     try {
       const qs = new URLSearchParams({
         orderCode: props.order.orderCode,
@@ -184,21 +201,41 @@ export function OrderCheckoutPanel(props: {
           setTransferBuyerContact((prev) => prev || data.buyerContact);
         }
         if (data.status === "CONFIRMED") {
+          setManualCheckNotice("");
           props.onFulfilled?.();
+        } else if (manual) {
+          const timeLabel = new Date().toLocaleTimeString("vi-VN", {
+            timeZone: "Asia/Ho_Chi_Minh",
+          });
+          setManualCheckNotice(
+            data.status === "CANCELLED"
+              ? `Đơn ${props.order.orderCode} đã bị hủy.`
+              : `Kiểm tra lúc ${timeLabel}: Chưa ghi nhận chuyển khoản mới cho mã ${props.order.orderCode}. Nếu bạn vừa chuyển xong, vui lòng đợi thêm 5–10 giây hoặc điền thông tin xác nhận chuyển khoản bên dưới.`
+          );
         }
+      } else if (manual) {
+        setManualCheckNotice(
+          data?.error || "Không kiểm tra được trạng thái đơn lúc này."
+        );
+      }
+    } catch {
+      if (manual) {
+        setManualCheckNotice("Lỗi kết nối máy chủ khi kiểm tra giao dịch.");
       }
     } finally {
-      setCheckingStatus(false);
+      if (manual) {
+        setManualChecking(false);
+      }
     }
   }
 
   useEffect(() => {
     if (status !== "PENDING" || !props.order.statusToken) return;
     const immediate = setTimeout(() => {
-      void checkOrderStatusOnce();
+      void checkOrderStatusOnce(false);
     }, 0);
     const timer = setInterval(() => {
-      void checkOrderStatusOnce();
+      void checkOrderStatusOnce(false);
     }, 3500);
     return () => {
       clearTimeout(immediate);
@@ -812,14 +849,20 @@ export function OrderCheckoutPanel(props: {
 
           <button
             type="button"
-            onClick={() => void checkOrderStatusOnce()}
-            disabled={checkingStatus}
-            className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            onClick={() => void checkOrderStatusOnce(true)}
+            disabled={manualChecking}
+            className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${checkingStatus ? "animate-spin" : ""}`} />
-            <span>Kiểm tra tự động</span>
+            <RefreshCw className={`h-3.5 w-3.5 ${manualChecking ? "animate-spin" : ""}`} />
+            <span>{manualChecking ? "Đang kiểm tra..." : "Kiểm tra tự động"}</span>
           </button>
         </div>
+
+        {manualCheckNotice && (
+          <div className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-950">
+            {manualCheckNotice}
+          </div>
+        )}
 
         <div className="grid gap-3 md:grid-cols-2">
           {/* CỘT 1: VIETQR + SEPAY TỰ ĐỘNG */}
@@ -831,12 +874,28 @@ export function OrderCheckoutPanel(props: {
 
             {props.order.vietQrUrl ? (
               <div className="flex flex-col items-center gap-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={props.order.vietQrUrl}
-                  alt={`QR chuyển khoản ${props.order.orderCode}`}
-                  className="h-44 w-44 rounded-lg border border-slate-200 object-contain bg-white"
-                />
+                <div className="relative h-44 w-44 rounded-lg border border-slate-200 bg-white overflow-hidden flex items-center justify-center">
+                  {qrImgState === "loading" && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-slate-50 text-[11px] font-medium text-slate-500">
+                      <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
+                      <span>Đang tải mã QR...</span>
+                    </div>
+                  )}
+                  {qrImgState === "error" ? (
+                    <div className="p-3 text-center text-[11px] text-rose-700">
+                      Không tải được ảnh QR tự động. Vui lòng chuyển khoản theo STK bên dưới.
+                    </div>
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={props.order.vietQrUrl}
+                      alt={`QR chuyển khoản ${props.order.orderCode}`}
+                      onLoad={() => setLoadedQrUrl(props.order.vietQrUrl || null)}
+                      onError={() => setErrorQrUrl(props.order.vietQrUrl || null)}
+                      className="h-44 w-44 object-contain"
+                    />
+                  )}
+                </div>
                 {props.order.vietQrConfig && (
                   <div className="text-[11px] text-center text-slate-600">
                     {props.order.vietQrConfig.bankCode} · STK:{" "}
@@ -1010,10 +1069,17 @@ export function OrderCheckoutPanel(props: {
         {/* Form điền thông tin & Nút "Em đã chuyển khoản" nằm SAU bước hiện QR */}
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs font-bold text-slate-800">
-              {paymentConfirmed
-                ? "✓ Bạn đã gửi xác nhận chuyển khoản — Giáo viên đã nhận thông tin."
-                : "Đã quét QR chuyển khoản xong nhưng sau 15 giây chưa tự mở?"}
+            <div className="space-y-0.5">
+              <div className="text-xs font-bold text-slate-800">
+                {paymentConfirmed
+                  ? "✓ Bạn đã gửi xác nhận chuyển khoản — Giáo viên đã nhận thông tin."
+                  : "Đã quét QR chuyển khoản xong nhưng sau 15 giây chưa tự mở?"}
+              </div>
+              {!transferBuyerContact.trim() && !paymentConfirmed && (
+                <div className="text-[11px] text-amber-800">
+                  Chưa có Email/SĐT liên hệ — bấm nút bên phải nếu muốn lưu thông tin để nhận Gmail biên nhận và khôi phục đơn trên máy khác.
+                </div>
+              )}
             </div>
             <button
               type="button"

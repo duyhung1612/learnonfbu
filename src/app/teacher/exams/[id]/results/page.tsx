@@ -25,7 +25,8 @@ export default async function TeacherExamResultsPage({
     redirect("/forbidden");
   }
 
-  const exam = await prisma.exam.findUnique({
+  const [exam, testExamAttemptsCount] = await Promise.all([
+    prisma.exam.findUnique({
     where: { id },
     include: {
       allowedClasses: {
@@ -89,7 +90,11 @@ export default async function TeacherExamResultsPage({
         },
       },
     },
-  });
+  }),
+    prisma.attempt.count({
+      where: { examId: id, student: { isTestAccount: true } },
+    }),
+  ]);
 
   if (!exam) notFound();
 
@@ -218,7 +223,7 @@ export default async function TeacherExamResultsPage({
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">
               Kết quả bài kiểm tra: {exam.title}
@@ -228,6 +233,11 @@ export default async function TeacherExamResultsPage({
               phút · Mã bài:{" "}
               <code className="font-mono font-bold">{exam.shareCode}</code>
             </p>
+            {testExamAttemptsCount > 0 && (
+              <p className="mt-2 inline-block rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900">
+                Đề này có thêm {testExamAttemptsCount} lượt làm từ tài khoản Test (đã tách khỏi bảng điểm &amp; sĩ số thật).
+              </p>
+            )}
           </div>
           <Link
             href="/teacher/exams"

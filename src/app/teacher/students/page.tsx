@@ -18,7 +18,7 @@ export default async function TeacherStudentsPage({
   const isAdmin = user.role === "ADMIN";
   const resolvedSearchParams = await searchParams;
 
-  const [classes, unenrolledRaw, submittedAttempts] = await Promise.all([
+  const [classes, unenrolledRaw, submittedAttempts, testAccountsRaw] = await Promise.all([
     prisma.class.findMany({
       orderBy: { code: "asc" },
       include: {
@@ -76,6 +76,15 @@ export default async function TeacherStudentsPage({
         score: true,
         essayGradingStatus: true,
         submittedAt: true,
+      },
+    }),
+    prisma.user.findMany({
+      where: { role: "STUDENT", isTestAccount: true },
+      orderBy: { username: "asc" },
+      select: {
+        username: true,
+        fullName: true,
+        _count: { select: { attempts: true } },
       },
     }),
   ]);
@@ -183,6 +192,20 @@ export default async function TeacherStudentsPage({
           <p className="mt-1 text-sm text-slate-600">
             Theo dõi tổng hợp kết quả học tập, duyệt đăng ký chờ, chuyển lớp, quản lý STT và khóa/mở tài khoản sinh viên.
           </p>
+          {testAccountsRaw.length > 0 && (
+            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900">
+              Lưu ý thống kê: Hiện có{" "}
+              <strong>{testAccountsRaw.length} tài khoản Test</strong> (
+              {testAccountsRaw
+                .map(
+                  (t) =>
+                    `${t.username} · ${t.fullName}: ${t._count.attempts} lượt làm thử`
+                )
+                .join("; ")}
+              ) đang bật cờ ẩn khỏi danh sách lớp và điểm chung (quản lý cờ tại{" "}
+              <code>/admin/users</code>).
+            </div>
+          )}
         </div>
 
         <TeacherStudentsClient

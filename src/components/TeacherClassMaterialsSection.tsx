@@ -359,7 +359,7 @@ export function TeacherClassMaterialsSection({
               disabled={!canEdit}
               value={priceRaw}
               onChange={(e) => setPriceRaw(e.target.value)}
-              placeholder="VD: 40000 (trống = Liên hệ báo giá)"
+              placeholder="VD: 40000 (trống = Mặc định đợt 20.000đ)"
               className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
             />
           </div>
@@ -653,7 +653,8 @@ export function TeacherClassMaterialsSection({
 
                   {canEdit && (
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      {(order.status !== "CONFIRMED" || !order.enrolledAt) && (
+                      {(order.status === "PENDING" ||
+                        (order.status === "CONFIRMED" && !order.enrolledAt)) && (
                         <button
                           type="button"
                           disabled={busy}
@@ -667,7 +668,7 @@ export function TeacherClassMaterialsSection({
                           <span>Xác nhận CK &amp; Vào lớp</span>
                         </button>
                       )}
-                      {order.status !== "CONFIRMED" && (
+                      {order.status === "PENDING" && (
                         <button
                           type="button"
                           disabled={busy}
@@ -680,7 +681,7 @@ export function TeacherClassMaterialsSection({
                           <span>Chỉ xác nhận</span>
                         </button>
                       )}
-                      {order.status !== "CANCELLED" && (
+                      {order.status === "PENDING" && (
                         <button
                           type="button"
                           disabled={busy}

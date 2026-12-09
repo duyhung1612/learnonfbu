@@ -109,6 +109,8 @@ export function HomeClassesSection({
     "SINGLE_MODULE"
   );
   const [extraClassId, setExtraClassId] = useState("");
+  const [guestBuyerName, setGuestBuyerName] = useState("");
+  const [guestBuyerContact, setGuestBuyerContact] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
   const [createdOrder, setCreatedOrder] = useState<CreatedOrderInfo | null>(null);
@@ -242,6 +244,8 @@ export function HomeClassesSection({
     setCreatedOrder(null);
     setOrderType("SINGLE_MODULE");
     setExtraClassId("");
+    setGuestBuyerName("");
+    setGuestBuyerContact("");
   }
 
   function openDirectBuy(cls: PublicClassShowcaseItem) {
@@ -250,6 +254,8 @@ export function HomeClassesSection({
     setCreatedOrder(null);
     setOrderType("SINGLE_MODULE");
     setExtraClassId("");
+    setGuestBuyerName("");
+    setGuestBuyerContact("");
     setModalView("purchase");
   }
 
@@ -307,6 +313,16 @@ export function HomeClassesSection({
       setFormError("Vui lòng hoàn tất xác minh bảo mật trước khi gửi yêu cầu.");
       return;
     }
+    const cleanGuestName = guestBuyerName.trim();
+    const cleanGuestContact = guestBuyerContact.trim();
+    if (cleanGuestName && cleanGuestName.length < 2) {
+      setFormError("Họ và tên (nếu nhập) cần ít nhất 2 ký tự.");
+      return;
+    }
+    if (cleanGuestContact && cleanGuestContact.length < 4) {
+      setFormError("Email hoặc SĐT Zalo (nếu nhập) cần ít nhất 4 ký tự.");
+      return;
+    }
     setFormError("");
     setSubmitting(true);
     try {
@@ -318,7 +334,8 @@ export function HomeClassesSection({
           orderType,
           extraClassId: orderType === "BUNDLE_2_MODULES" ? extraClassId : null,
           paymentProvider: "SEPAY_VIETQR",
-          buyerName: prefillBuyer?.fullName || null,
+          buyerName: prefillBuyer?.fullName || cleanGuestName || null,
+          buyerContact: !prefillBuyer && cleanGuestContact ? cleanGuestContact : null,
           studentCode: prefillBuyer?.studentCode || null,
           paymentConfirmed: false,
           turnstileToken,
@@ -359,7 +376,11 @@ export function HomeClassesSection({
     }
   }
 
-  const saleModules = classes.filter((c) => c.materialPurchaseEnabled);
+  const saleModules = classes.filter(
+    (c) =>
+      c.materialPurchaseEnabled &&
+      (c.materials.length > 0 || c.examPreviews.length > 0)
+  );
   const singleDefaultPrice = activeBatch?.singleModulePrice ?? 20000;
   const bundleDefaultPrice = activeBatch?.bundle2ModulesPrice ?? 40000;
   const extraAttemptsPrice = activeBatch?.extraAttemptsPrice ?? 15000;
@@ -424,7 +445,7 @@ export function HomeClassesSection({
                 </strong>{" "}
                 (3 lượt/bài) · Combo 2 học phần:{" "}
                 <strong className="text-emerald-700">
-                  35.000đ – {formatMaterialPriceVnd(bundleDefaultPrice)}
+                  {formatMaterialPriceVnd(bundleDefaultPrice)}
                 </strong>{" "}
                 · Mua thêm 3 lượt:{" "}
                 <strong className="text-amber-700">
@@ -704,12 +725,17 @@ export function HomeClassesSection({
                   </div>
 
                   <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs">
-                    {cls.materialPurchaseEnabled ? (
+                    {cls.materialPurchaseEnabled && totalItems > 0 ? (
                       <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 border border-amber-200">
                         <ShoppingBag className="h-3 w-3 shrink-0" />
                         <span>
                           {formatMaterialPriceVnd(resolvedCardPrice)} · Mua vào lớp
                         </span>
+                      </span>
+                    ) : cls.materialPurchaseEnabled ? (
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 border border-slate-200">
+                        <Clock className="h-3 w-3 shrink-0" />
+                        <span>Đang cập nhật · Tạm chưa bán</span>
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
@@ -1136,11 +1162,39 @@ export function HomeClassesSection({
                       . Sau khi chuyển khoản qua mã QR ở bước tiếp theo, hệ thống sẽ tự mở quyền học phần ngay cho tài khoản này.
                     </div>
                   ) : (
-                    <div className="rounded-xl border border-blue-200 bg-blue-50/80 px-4 py-3 text-xs leading-relaxed text-blue-950">
-                      <strong>Quy trình nhanh 2 bước:</strong> Bấm{" "}
-                      <strong>Tạo mã QR thanh toán</strong> để chuyển khoản ngay. Sau khi hệ thống xác nhận đã nhận tiền (hoặc sau khi quét QR xong), bạn sẽ điền thông tin người học và{" "}
-                      <strong>Tự tạo tài khoản</strong> hoặc{" "}
-                      <strong>Tạo nhanh tài khoản ngẫu nhiên</strong> để vào học ngay.
+                    <div className="space-y-3">
+                      <div className="rounded-xl border border-blue-200 bg-blue-50/80 px-4 py-3 text-xs leading-relaxed text-blue-950">
+                        <strong>Quy trình nhanh 2 bước:</strong> Bấm{" "}
+                        <strong>Tạo mã QR thanh toán</strong> để chuyển khoản ngay. Sau khi chuyển khoản, bạn có thể tạo/nhận tài khoản vào lớp luôn.
+                      </div>
+                      <div className="grid gap-2.5 sm:grid-cols-2">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                            Họ và tên (tùy chọn)
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={100}
+                            value={guestBuyerName}
+                            onChange={(e) => setGuestBuyerName(e.target.value)}
+                            placeholder="VD: Nguyễn Văn An (có thể bỏ trống)"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                            Email Gmail / SĐT Zalo (tùy chọn)
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={120}
+                            value={guestBuyerContact}
+                            onChange={(e) => setGuestBuyerContact(e.target.value)}
+                            placeholder="Để nhận mã đơn qua mail & khôi phục đơn"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                          />
+                        </div>
+                      </div>
                     </div>
                   )}
 
@@ -1176,7 +1230,9 @@ export function HomeClassesSection({
               {modalView === "inspect" && (
                 <>
                   <div className="text-xs text-slate-600">
-                    {selectedClass.materialPurchaseEnabled ? (
+                    {selectedClass.materialPurchaseEnabled &&
+                    (selectedClass.materials.length > 0 ||
+                      selectedClass.examPreviews.length > 0) ? (
                       <span>
                         Gói tài liệu lớp{" "}
                         <strong className="text-slate-900">
@@ -1188,6 +1244,14 @@ export function HomeClassesSection({
                             selectedClass.materialPrice ?? singleDefaultPrice
                           )}
                         </strong>
+                      </span>
+                    ) : selectedClass.materialPurchaseEnabled ? (
+                      <span>
+                        Lớp{" "}
+                        <strong className="text-slate-900">
+                          {selectedClass.code}
+                        </strong>{" "}
+                        chưa có bài ôn tập/tài liệu công khai — tạm chưa mở bán.
                       </span>
                     ) : (
                       <span>Tài liệu chỉ dành cho học viên đã tham gia lớp.</span>
@@ -1202,7 +1266,9 @@ export function HomeClassesSection({
                     >
                       Đóng
                     </button>
-                    {selectedClass.materialPurchaseEnabled && (
+                    {selectedClass.materialPurchaseEnabled &&
+                      (selectedClass.materials.length > 0 ||
+                        selectedClass.examPreviews.length > 0) && (
                       <button
                         type="button"
                         data-testid="buy-class-materials-btn"
