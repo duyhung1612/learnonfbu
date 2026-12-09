@@ -5,7 +5,7 @@ export const DEFAULT_SITE_TITLE =
   "Learn on FBU — Hệ thống Ôn tập & Kiểm tra Tiếng Anh";
 export const DEFAULT_SITE_DESCRIPTION =
   "Nền tảng ôn tập, luyện thi và tạo bài kiểm tra tiếng Anh tự động từ tài liệu Word, Excel, PDF, PowerPoint dành cho giảng viên và sinh viên FBU.";
-export const OG_IMAGE_PATH = "/images/og-learn-on-fbu.png";
+export const OG_IMAGE_PATH = "/images/og-learn-on-fbu.png?v=2";
 export const LOGO_IMAGE_PATH = "/images/learn-english-logo.jpg";
 
 export function resolveSiteBaseUrl(): string {
