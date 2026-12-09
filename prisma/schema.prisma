@@ -299,6 +299,8 @@ model ClassMaterialOrder {
 
   @@index([classId, createdAt])
   @@index([status, createdAt])
+  @@index([status, paymentConfirmed, createdAt])
+  @@index([userId, createdAt])
   @@index([batchId])
 }
 
@@ -320,6 +322,7 @@ model ClassEnrollment {
   @@unique([classId, studentId])
   @@unique([classId, studentOrder])
   @@index([studentId])
+  @@index([classId, studentId])
   @@index([batchId])
   @@index([expiresAt])
 }
@@ -563,6 +566,8 @@ model Attempt {
   @@unique([examId, studentId, attemptNumber])
   @@index([studentId, examId])
   @@index([examId, status])
+  @@index([examId, studentId, status])
+  @@index([status, expiresAt])
 }
 
 model AttemptAudioPlay {
@@ -619,6 +624,7 @@ model AccessLog {
 
   @@index([createdAt])
   @@index([userId])
+  @@index([action, ipAddress, createdAt])
 }
 
 model DiligenceLog {

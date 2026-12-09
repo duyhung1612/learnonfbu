@@ -321,7 +321,10 @@ export async function sendNewExamPublishedEmails(params: {
   studentIds: string[];
   maxAttempts: number;
 }): Promise<{ attempted: number; sent: number }> {
-  if (params.classIds.length === 0 && params.studentIds.length === 0) {
+  if (
+    !isEmailTransportConfigured() ||
+    (params.classIds.length === 0 && params.studentIds.length === 0)
+  ) {
     return { attempted: 0, sent: 0 };
   }
 
@@ -356,41 +359,134 @@ export async function sendNewExamPublishedEmails(params: {
       username: true,
       email: true,
     },
+    take: 250,
+    orderBy: { createdAt: "asc" },
   });
 
   if (recipients.length === 0) {
     return { attempted: 0, sent: 0 };
   }
 
-  const baseUrl = getAppBaseUrl();
-  let sent = 0;
-  for (const r of recipients) {
-    const lines = [
-      `Học phần bạn đang theo học vừa có bài kiểm tra mới: "${params.examTitle}".`,
-      `Số lượt làm bài mặc định cho đề này là ${params.maxAttempts} lượt.`,
-      "Hãy đăng nhập vào hệ thống để làm bài đúng thời gian quy định.",
-    ];
-    const res = await dispatchDeduplicatedEmail({
+  const eligible = recipients
+    .map((r) => ({
+      ...r,
+      cleanEmail: normalizeOptionalEmail(r.email),
       dedupKey: `new_exam:${params.examId}:${r.id}`,
-      eventType: "NEW_EXAM",
-      userId: r.id,
-      toEmail: r.email,
-      subject: `[Learn on FBU] Có bài kiểm tra mới: ${params.examTitle}`,
-      html: wrapEmailHtml({
-        title: "Bài kiểm tra mới đã mở",
-        greeting: `Xin chào ${r.fullName} (${r.username}),`,
-        paragraphs: lines,
-        ctaLabel: "Mở bài kiểm tra",
-        ctaUrl: `${baseUrl}/student/exams/${params.examId}`,
-      }),
-      text: `Xin chào ${r.fullName},\n\n${lines.join(
-        "\n"
-      )}\n\nVào làm bài tại: ${baseUrl}/student/exams/${params.examId}`,
-    });
-    if (res.delivered) sent += 1;
+    }))
+    .filter(
+      (
+        r
+      ): r is typeof r & {
+        cleanEmail: string;
+      } => Boolean(r.cleanEmail)
+    );
+
+  if (eligible.length === 0) {
+    return { attempted: 0, sent: 0 };
   }
 
-  return { attempted: recipients.length, sent };
+  const existingLogs = await prisma.emailNotificationLog.findMany({
+    where: { dedupKey: { in: eligible.map((r) => r.dedupKey) } },
+    select: { dedupKey: true },
+  });
+  const alreadyHandled = new Set(existingLogs.map((l) => l.dedupKey));
+  const pending = eligible.filter((r) => !alreadyHandled.has(r.dedupKey));
+
+  if (pending.length === 0) {
+    return { attempted: eligible.length, sent: 0 };
+  }
+
+  const baseUrl = getAppBaseUrl();
+  const subject = `[Learn on FBU] Có bài kiểm tra mới: ${params.examTitle}`;
+  const gmailUser = process.env.GMAIL_USER?.trim();
+  const gmailPass = process.env.GMAIL_APP_PASSWORD?.trim().replace(/\s+/g, "");
+  const pooledTransporter =
+    gmailUser && gmailPass
+      ? nodemailer.createTransport({
+          pool: true,
+          maxConnections: 3,
+          maxMessages: 100,
+          service: "gmail",
+          auth: { user: gmailUser, pass: gmailPass },
+        })
+      : null;
+
+  let sent = 0;
+  const CHUNK_SIZE = 5;
+  try {
+    for (let i = 0; i < pending.length; i += CHUNK_SIZE) {
+      const slice = pending.slice(i, i + CHUNK_SIZE);
+      const results = await Promise.all(
+        slice.map(async (r) => {
+          const lines = [
+            `Học phần bạn đang theo học vừa có bài kiểm tra mới: "${params.examTitle}".`,
+            `Số lượt làm bài mặc định cho đề này là ${params.maxAttempts} lượt.`,
+            "Hãy đăng nhập vào hệ thống để làm bài đúng thời gian quy định.",
+          ];
+          const html = wrapEmailHtml({
+            title: "Bài kiểm tra mới đã mở",
+            greeting: `Xin chào ${r.fullName} (${r.username}),`,
+            paragraphs: lines,
+            ctaLabel: "Mở bài kiểm tra",
+            ctaUrl: `${baseUrl}/student/exams/${params.examId}`,
+          });
+          const text = `Xin chào ${r.fullName},\n\n${lines.join(
+            "\n"
+          )}\n\nVào làm bài tại: ${baseUrl}/student/exams/${params.examId}`;
+
+          let delivery: { ok: boolean; status: string; error?: string };
+          if (pooledTransporter && gmailUser) {
+            try {
+              await pooledTransporter.sendMail({
+                from: `"Learn on FBU" <${gmailUser}>`,
+                to: r.cleanEmail,
+                subject,
+                text,
+                html,
+              });
+              delivery = { ok: true, status: "SENT" };
+            } catch {
+              const fallback = await deliverRawEmail({
+                to: r.cleanEmail,
+                subject,
+                html,
+                text,
+              });
+              delivery = fallback;
+            }
+          } else {
+            delivery = await deliverRawEmail({
+              to: r.cleanEmail,
+              subject,
+              html,
+              text,
+            });
+          }
+
+          await prisma.emailNotificationLog
+            .create({
+              data: {
+                dedupKey: r.dedupKey,
+                eventType: "NEW_EXAM",
+                userId: r.id,
+                toEmail: r.cleanEmail,
+                subject,
+                status: delivery.status,
+                errorDetail: delivery.error ? delivery.error.slice(0, 500) : null,
+              },
+            })
+            .catch(() => null);
+
+          return delivery.ok;
+        })
+      );
+      sent += results.filter(Boolean).length;
+    }
+  } finally {
+    pooledTransporter?.close();
+  }
+
+  return { attempted: eligible.length, sent };
 }
 
 export async function sendLowAttemptRemainingEmail(params: {

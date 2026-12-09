@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { DisplayMode, ExamStatus, RevealMode } from "@prisma/client";
 import { z } from "zod";
@@ -344,14 +344,19 @@ export async function POST(request: Request) {
     });
 
     revalidateTag("home-public", { expire: 0 });
+    revalidateTag("classes", { expire: 0 });
     if (d.status === "PUBLISHED") {
-      await sendNewExamPublishedEmails({
-        examId: exam.id,
-        examTitle: exam.title,
-        classIds: Array.from(new Set(d.allowedClassIds)),
-        studentIds: Array.from(new Set(d.allowedStudentIds)),
-        maxAttempts: d.maxAttempts,
-      }).catch(() => null);
+      const classIdsForEmail = Array.from(new Set(d.allowedClassIds));
+      const studentIdsForEmail = Array.from(new Set(d.allowedStudentIds));
+      after(async () => {
+        await sendNewExamPublishedEmails({
+          examId: exam.id,
+          examTitle: exam.title,
+          classIds: classIdsForEmail,
+          studentIds: studentIdsForEmail,
+          maxAttempts: d.maxAttempts,
+        }).catch(() => null);
+      });
     }
     await recordAccessLog({
       userId: guard.user.id,

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
@@ -164,6 +165,9 @@ export async function POST(request: Request) {
     detail: `Chốt Bảng Phong Thần tháng ${data.monthKey} (${awards.length} bằng khen)`,
     ...extractClientIpInfo(request),
   });
+
+  revalidateTag("leaderboard", { expire: 0 });
+  revalidateTag("home-public", { expire: 0 });
 
   const refreshed = await getLeaderboardData({ period, sortBy, classId });
   const sanitizedAwards = refreshed.awards.map((aw) => ({

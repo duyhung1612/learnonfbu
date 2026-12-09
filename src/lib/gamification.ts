@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { DiligenceSource, Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { getAppSettings } from "./app-settings";
@@ -350,30 +351,27 @@ function computeStreakFromDates(
   return streak;
 }
 
-export async function getLeaderboardData(params: {
-  period: LeaderboardPeriod;
-  sortBy?: LeaderboardSortBy;
-  classId?: string;
-  currentUserId?: string;
-}) {
-  const sortBy: LeaderboardSortBy =
-    params.sortBy === "diligence" ? "diligence" : "avg";
-  const todayKey = getTodayVietnamDateKey();
-  const yesterdayKey = shiftVietnamDateKey(todayKey, -1);
-  const monthKey = todayKey.slice(0, 7);
-  const sevenDaysAgoKey = shiftVietnamDateKey(todayKey, -6);
+const getCachedLeaderboardCore = unstable_cache(
+  async (
+    period: LeaderboardPeriod,
+    sortBy: LeaderboardSortBy,
+    classIdKey: string
+  ) => {
+    const classId = classIdKey || undefined;
+    const todayKey = getTodayVietnamDateKey();
+    const yesterdayKey = shiftVietnamDateKey(todayKey, -1);
+    const monthKey = todayKey.slice(0, 7);
+    const sevenDaysAgoKey = shiftVietnamDateKey(todayKey, -6);
 
-  const [settings, students, awards] = await Promise.all([
-    getAppSettings(),
-    prisma.user.findMany({
-      where: {
-        role: "STUDENT",
-        status: "ACTIVE",
-        isTestAccount: false,
-        ...(params.classId
-          ? { enrollments: { some: { classId: params.classId } } }
-          : {}),
-      },
+    const [settings, students, awards] = await Promise.all([
+      getAppSettings(),
+      prisma.user.findMany({
+        where: {
+          role: "STUDENT",
+          status: "ACTIVE",
+          isTestAccount: false,
+          ...(classId ? { enrollments: { some: { classId } } } : {}),
+        },
       select: {
         id: true,
         fullName: true,
@@ -491,7 +489,7 @@ export async function getLeaderboardData(params: {
     if (
       !isDateKeyInPeriod(
         log.dateKey,
-        params.period,
+        period,
         todayKey,
         monthKey,
         sevenDaysAgoKey
@@ -535,7 +533,7 @@ export async function getLeaderboardData(params: {
 
     const inPeriod = isDateKeyInPeriod(
       dateKey,
-      params.period,
+      period,
       todayKey,
       monthKey,
       sevenDaysAgoKey
@@ -677,18 +675,40 @@ export async function getLeaderboardData(params: {
           : 0,
     }));
 
+    return {
+      monthKey,
+      period,
+      sortBy,
+      settings,
+      ranked,
+      awards,
+    };
+  },
+  ["leaderboard-core"],
+  { revalidate: 45, tags: ["leaderboard"] }
+);
+
+export async function getLeaderboardData(params: {
+  period: LeaderboardPeriod;
+  sortBy?: LeaderboardSortBy;
+  classId?: string;
+  currentUserId?: string;
+}) {
+  const sortBy: LeaderboardSortBy =
+    params.sortBy === "diligence" ? "diligence" : "avg";
+  const core = await getCachedLeaderboardCore(
+    params.period,
+    sortBy,
+    params.classId || ""
+  );
+
   const mine = params.currentUserId
-    ? ranked.find((r) => r.userId === params.currentUserId) || null
+    ? core.ranked.find((r) => r.userId === params.currentUserId) || null
     : null;
 
   return {
-    monthKey,
-    period: params.period,
-    sortBy,
-    settings,
-    ranked,
+    ...core,
     mine,
-    awards,
   };
 }
 

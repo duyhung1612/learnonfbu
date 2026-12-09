@@ -4,7 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { finalizeAttempt } from "@/lib/attempt-service";
-import { canStudentAccessExam } from "@/lib/exam-access";
+import { isEnrollmentExpired } from "@/lib/batch-access";
 import { computeMatchingRatio, isEssayAutoMatch } from "@/lib/grading";
 import { MatchingPairItem } from "@/lib/parsers/types";
 import {
@@ -103,12 +103,47 @@ export async function PATCH(
     );
   }
 
-  const attempt = await prisma.attempt.findUnique({
-    where: { id: attemptId },
-    include: {
-      exam: { select: { id: true, revealMode: true, closeAt: true, deletedAt: true } },
-    },
-  });
+  const [attempt, enrollments, question, existing] = await Promise.all([
+    prisma.attempt.findUnique({
+      where: { id: attemptId },
+      include: {
+        exam: {
+          select: {
+            id: true,
+            status: true,
+            revealMode: true,
+            closeAt: true,
+            deletedAt: true,
+            allowedClasses: { select: { classId: true } },
+            allowedStudents: {
+              where: { studentId: guard.user.id },
+              select: { studentId: true },
+            },
+          },
+        },
+      },
+    }),
+    prisma.classEnrollment.findMany({
+      where: { studentId: guard.user.id },
+      select: {
+        classId: true,
+        expiresAt: true,
+        batch: { select: { endsAt: true, isActive: true } },
+      },
+    }),
+    prisma.question.findUnique({
+      where: { id: parsed.data.questionId },
+      include: { choices: { orderBy: { orderIndex: "asc" } } },
+    }),
+    prisma.attemptAnswer.findUnique({
+      where: {
+        attemptId_questionId: {
+          attemptId,
+          questionId: parsed.data.questionId,
+        },
+      },
+    }),
+  ]);
 
   if (!attempt) {
     return NextResponse.json(
@@ -131,16 +166,25 @@ export async function PATCH(
     );
   }
 
-  const batchAccess = await canStudentAccessExam({
-    studentId: guard.user.id,
-    examId: attempt.examId,
-  });
-  if (!batchAccess.allowed && batchAccess.expiredByBatch) {
+  const now = new Date();
+  const allowedClassSet = new Set(
+    attempt.exam.allowedClasses.map((ec) => ec.classId)
+  );
+  const matchingEnrollments = enrollments.filter((e) =>
+    allowedClassSet.has(e.classId)
+  );
+  const hasActiveClassAccess = matchingEnrollments.some(
+    (e) => !isEnrollmentExpired(e, now)
+  );
+  const hasExpiredClassOnly =
+    matchingEnrollments.length > 0 && !hasActiveClassAccess;
+  const inAllowedStudent = attempt.exam.allowedStudents.length > 0;
+
+  if (!hasActiveClassAccess && !inAllowedStudent && hasExpiredClassOnly) {
     return NextResponse.json(
       {
         error:
-          batchAccess.reason ||
-          "Gói học phần đợt này đã hết hạn làm bài.",
+          "Gói học phần đợt này đã hết hạn làm bài. Bạn vẫn có thể xem lại điểm và lịch sử đã làm, hoặc mua gói đợt mới.",
         expiredByBatch: true,
       },
       { status: 403 }
@@ -154,7 +198,6 @@ export async function PATCH(
     );
   }
 
-  const now = new Date();
   const isPastClose =
     attempt.exam.closeAt && now >= new Date(attempt.exam.closeAt.getTime() + 5000);
   if (now >= new Date(attempt.expiresAt.getTime() + 5000) || isPastClose) {
@@ -165,26 +208,12 @@ export async function PATCH(
     );
   }
 
-  const question = await prisma.question.findFirst({
-    where: { id: parsed.data.questionId, examId: attempt.examId },
-    include: { choices: { orderBy: { orderIndex: "asc" } } },
-  });
-
-  if (!question) {
+  if (!question || question.examId !== attempt.examId) {
     return NextResponse.json(
       { error: "Câu hỏi không thuộc bài kiểm tra này." },
       { status: 400 }
     );
   }
-
-  const existing = await prisma.attemptAnswer.findUnique({
-    where: {
-      attemptId_questionId: {
-        attemptId: attempt.id,
-        questionId: question.id,
-      },
-    },
-  });
 
   const elapsedFromStartSeconds = Math.max(
     0,

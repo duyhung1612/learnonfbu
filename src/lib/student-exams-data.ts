@@ -1,3 +1,5 @@
+import { unstable_cache } from "next/cache";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { resolveExamCoverUrl } from "@/lib/exam-cover";
@@ -30,6 +32,113 @@ export interface NormalizedStudentExamItem extends StudentExamCardData {
   assignedDirectly: boolean;
 }
 
+interface ClassExamPeerStat {
+  totalStudents: number;
+  completedStudents: number;
+}
+
+const getCachedClassExamPeerStats = unstable_cache(
+  async (
+    sortedClassIds: string[],
+    sortedExamIds: string[]
+  ): Promise<{
+    byExam: Record<string, ClassExamPeerStat>;
+    fallbackTotalStudents: number;
+    fallbackCompletedByExam: Record<string, number>;
+  }> => {
+    if (sortedClassIds.length === 0 || sortedExamIds.length === 0) {
+      return {
+        byExam: {},
+        fallbackTotalStudents: 0,
+        fallbackCompletedByExam: {},
+      };
+    }
+
+    const [classExamRows, fallbackTotalRows, fallbackCompletedRows] =
+      await Promise.all([
+        prisma.$queryRaw<
+          Array<{
+            examId: string;
+            totalStudents: number;
+            completedStudents: number;
+          }>
+        >(Prisma.sql`
+          SELECT
+            ec."examId" AS "examId",
+            COUNT(DISTINCT ce."studentId")::int AS "totalStudents",
+            COUNT(DISTINCT CASE
+              WHEN EXISTS (
+                SELECT 1
+                FROM "Attempt" a
+                WHERE a."examId" = ec."examId"
+                  AND a."studentId" = ce."studentId"
+                  AND a."status" <> 'IN_PROGRESS'
+              )
+              THEN ce."studentId"
+            END)::int AS "completedStudents"
+          FROM "ExamClass" ec
+          JOIN "ClassEnrollment" ce ON ce."classId" = ec."classId"
+          JOIN "User" u ON u."id" = ce."studentId"
+          WHERE ec."examId" IN (${Prisma.join(sortedExamIds)})
+            AND ec."classId" IN (${Prisma.join(sortedClassIds)})
+            AND u."role" = 'STUDENT'
+            AND u."status" = 'ACTIVE'
+            AND u."isTestAccount" = false
+          GROUP BY ec."examId"
+        `),
+        prisma.$queryRaw<Array<{ cnt: number }>>(Prisma.sql`
+          SELECT COUNT(DISTINCT ce."studentId")::int AS "cnt"
+          FROM "ClassEnrollment" ce
+          JOIN "User" u ON u."id" = ce."studentId"
+          WHERE ce."classId" IN (${Prisma.join(sortedClassIds)})
+            AND u."role" = 'STUDENT'
+            AND u."status" = 'ACTIVE'
+            AND u."isTestAccount" = false
+        `),
+        prisma.$queryRaw<Array<{ examId: string; cnt: number }>>(Prisma.sql`
+          SELECT
+            a."examId" AS "examId",
+            COUNT(DISTINCT a."studentId")::int AS "cnt"
+          FROM "Attempt" a
+          JOIN "User" u ON u."id" = a."studentId"
+          WHERE a."examId" IN (${Prisma.join(sortedExamIds)})
+            AND a."status" <> 'IN_PROGRESS'
+            AND u."role" = 'STUDENT'
+            AND u."status" = 'ACTIVE'
+            AND u."isTestAccount" = false
+            AND EXISTS (
+              SELECT 1
+              FROM "ClassEnrollment" ce
+              WHERE ce."studentId" = a."studentId"
+                AND ce."classId" IN (${Prisma.join(sortedClassIds)})
+            )
+          GROUP BY a."examId"
+        `),
+      ]);
+
+    const byExam: Record<string, ClassExamPeerStat> = {};
+    for (const row of classExamRows) {
+      byExam[row.examId] = {
+        totalStudents: Number(row.totalStudents) || 0,
+        completedStudents: Number(row.completedStudents) || 0,
+      };
+    }
+
+    const fallbackCompletedByExam: Record<string, number> = {};
+    for (const row of fallbackCompletedRows) {
+      fallbackCompletedByExam[row.examId] = Number(row.cnt) || 0;
+    }
+
+    return {
+      byExam,
+      fallbackTotalStudents: Number(fallbackTotalRows[0]?.cnt) || 0,
+      fallbackCompletedByExam,
+    };
+  },
+  ["student-class-exam-peer-stats"],
+  { revalidate: 45, tags: ["classes", "home-public"] }
+);
+
 export async function loadStudentClassesAndExams(params: {
   studentId: string;
   language?: string;
@@ -54,15 +163,18 @@ export async function loadStudentClassesAndExams(params: {
           name: true,
           maxCapacity: true,
           teacher: { select: { fullName: true } },
-          enrollments: {
-            where: {
-              student: {
-                role: "STUDENT",
-                status: "ACTIVE",
-                isTestAccount: false,
+          _count: {
+            select: {
+              enrollments: {
+                where: {
+                  student: {
+                    role: "STUDENT",
+                    status: "ACTIVE",
+                    isTestAccount: false,
+                  },
+                },
               },
             },
-            select: { studentId: true },
           },
         },
       },
@@ -71,13 +183,11 @@ export async function loadStudentClassesAndExams(params: {
 
   const now = new Date();
   const classIds = enrollments.map((e) => e.classId);
+  const enrolledClassIdSet = new Set(classIds);
   const activeClassIdSet = new Set(
     enrollments.filter((e) => !isEnrollmentExpired(e, now)).map((e) => e.classId)
   );
-  const classStudentSetByClassId = new Map<string, Set<string>>();
   const classes: StudentEnrolledClassInfo[] = enrollments.map((e) => {
-    const memberIds = new Set(e.class.enrollments.map((m) => m.studentId));
-    classStudentSetByClassId.set(e.classId, memberIds);
     const expired = isEnrollmentExpired(e, now);
     const resolvedExpiresAt = e.expiresAt ?? e.batch?.endsAt ?? null;
     return {
@@ -87,7 +197,7 @@ export async function loadStudentClassesAndExams(params: {
       maxCapacity: e.class.maxCapacity,
       teacherName: e.class.teacher?.fullName ?? null,
       studentOrder: e.studentOrder,
-      totalActiveStudents: memberIds.size,
+      totalActiveStudents: e.class._count.enrollments,
       batchName: e.batch?.name ?? null,
       expiresAt: resolvedExpiresAt ? resolvedExpiresAt.toISOString() : null,
       isExpired: expired,
@@ -143,38 +253,14 @@ export async function loadStudentClassesAndExams(params: {
     },
   });
 
-  const allEnrolledStudentIds = Array.from(
-    new Set(
-      enrollments.flatMap((e) =>
-        e.class.enrollments.map((m) => m.studentId)
-      )
-    )
-  );
   const examIds = rawExams.map((e) => e.id);
+  const sortedClassIds = Array.from(new Set(classIds)).sort();
+  const sortedExamIds = Array.from(new Set(examIds)).sort();
 
-  const [classmateAttempts, extraAttemptsMap] = await Promise.all([
-    examIds.length > 0 && allEnrolledStudentIds.length > 0
-      ? prisma.attempt.findMany({
-          where: {
-            examId: { in: examIds },
-            studentId: { in: allEnrolledStudentIds },
-            status: { not: "IN_PROGRESS" },
-          },
-          select: { examId: true, studentId: true },
-        })
-      : Promise.resolve([]),
+  const [peerStats, extraAttemptsMap] = await Promise.all([
+    getCachedClassExamPeerStats(sortedClassIds, sortedExamIds),
     getStudentExtraAttemptsMap(studentId, examIds),
   ]);
-
-  const completedStudentsByExamId = new Map<string, Set<string>>();
-  for (const row of classmateAttempts) {
-    let set = completedStudentsByExamId.get(row.examId);
-    if (!set) {
-      set = new Set<string>();
-      completedStudentsByExamId.set(row.examId, set);
-    }
-    set.add(row.studentId);
-  }
 
   const exams = await Promise.all(
     rawExams.map(async (exam): Promise<NormalizedStudentExamItem> => {
@@ -239,25 +325,16 @@ export async function loadStudentClassesAndExams(params: {
       });
 
       const assignedClassIds = exam.allowedClasses.map((ac) => ac.class.id);
-      const matchingEnrolledClassIds = assignedClassIds.filter((cid) =>
-        classStudentSetByClassId.has(cid)
+      const hasMatchingEnrolledClass = assignedClassIds.some((cid) =>
+        enrolledClassIdSet.has(cid)
       );
-      const peerSet = new Set<string>();
-      for (const cid of matchingEnrolledClassIds.length > 0
-        ? matchingEnrolledClassIds
-        : classIds) {
-        const members = classStudentSetByClassId.get(cid);
-        if (members) {
-          for (const sid of members) peerSet.add(sid);
-        }
-      }
-      const completedAll = completedStudentsByExamId.get(exam.id);
-      let classCompletedCount = 0;
-      if (completedAll) {
-        for (const sid of peerSet) {
-          if (completedAll.has(sid)) classCompletedCount++;
-        }
-      }
+      const matchedStat = peerStats.byExam[exam.id];
+      const classTotalStudents = hasMatchingEnrolledClass
+        ? matchedStat?.totalStudents ?? 0
+        : peerStats.fallbackTotalStudents;
+      const classCompletedCount = hasMatchingEnrolledClass
+        ? matchedStat?.completedStudents ?? 0
+        : peerStats.fallbackCompletedByExam[exam.id] ?? 0;
 
       return {
         id: exam.id,
@@ -298,7 +375,7 @@ export async function loadStudentClassesAndExams(params: {
           code: ac.class.code,
           name: ac.class.name,
         })),
-        classTotalStudents: peerSet.size,
+        classTotalStudents,
         classCompletedCount,
         todoBucket,
         group,
