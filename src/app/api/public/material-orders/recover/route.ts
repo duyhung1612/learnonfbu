@@ -168,6 +168,7 @@ export async function POST(request: Request) {
         })
       : null;
 
+  const statusToken = createOrderStatusToken(order.orderCode);
   return NextResponse.json({
     ok: true,
     order: {
@@ -185,6 +186,11 @@ export async function POST(request: Request) {
       batchEndsAt: order.batch?.endsAt.toISOString() ?? null,
       hasLinkedStudent: false,
       hasBill: Boolean(order.billFileKey),
+      billUrl: order.billFileKey
+        ? `/api/public/material-orders/bill?orderCode=${encodeURIComponent(
+            order.orderCode
+          )}&token=${encodeURIComponent(statusToken)}`
+        : null,
       paymentNote: order.class.materialPaymentNote || settings.supportBankInfo || null,
     },
     vietQrUrl,
@@ -196,6 +202,6 @@ export async function POST(request: Request) {
         }
       : null,
     momoAvailable: Boolean(getMomoConfig()),
-    statusToken: createOrderStatusToken(order.orderCode),
+    statusToken,
   });
 }

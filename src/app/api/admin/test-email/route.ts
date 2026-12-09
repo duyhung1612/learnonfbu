@@ -1,0 +1,58 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { guardApi } from "@/lib/auth/api-guard";
+import { testEmailDelivery } from "@/lib/email";
+import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
+
+const testEmailSchema = z.object({
+  toEmail: z
+    .string()
+    .trim()
+    .email("Địa chỉ email nhận thử nghiệm không hợp lệ.")
+    .max(120),
+});
+
+export async function POST(request: Request) {
+  const guard = await guardApi(["ADMIN"]);
+  if (!guard.ok) return guard.response;
+
+  const body = await request.json().catch(() => null);
+  const parsed = testEmailSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Email không hợp lệ." },
+      { status: 400 }
+    );
+  }
+
+  const result = await testEmailDelivery(parsed.data.toEmail);
+
+  recordAccessLogAsync({
+    userId: guard.user.id,
+    username: guard.user.username,
+    action: "ADMIN_TEST_EMAIL",
+    detail: `Gửi email kiểm tra tới ${parsed.data.toEmail} -> ${result.status} (${result.provider || "NONE"})${
+      result.error ? ` — ${result.error}` : ""
+    }`,
+    ...extractClientIpInfo(request),
+  });
+
+  if (!result.ok) {
+    return NextResponse.json(
+      {
+        ...result,
+        error:
+          result.error ||
+          "Không thể gửi email kiểm tra. Vui lòng kiểm tra GMAIL_USER / GMAIL_APP_PASSWORD hoặc RESEND_API_KEY.",
+      },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.json({
+    ...result,
+    message: `Đã gửi email kiểm tra thành công tới ${parsed.data.toEmail} qua ${
+      result.provider === "GMAIL" ? "Gmail SMTP" : "Resend"
+    }!`,
+  });
+}

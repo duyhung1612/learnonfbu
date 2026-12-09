@@ -879,63 +879,65 @@ export function OrderCheckoutPanel(props: {
             </p>
           </div>
 
-          {/* CỘT 2: MOMO BUSINESS + UPLOAD BILL NHANH + CSKH */}
-          <div className="rounded-xl border border-pink-200 bg-white p-3.5 space-y-3 flex flex-col justify-between">
+          {/* CỘT 2: UPLOAD BILL NHANH + CSKH (hiện thêm MoMo nếu được cấu hình) */}
+          <div
+            className={`rounded-xl border ${
+              props.order.momoAvailable ? "border-pink-200" : "border-slate-200"
+            } bg-white p-3.5 space-y-3 flex flex-col justify-between`}
+          >
             <div className="space-y-3">
-              <div className="space-y-2">
-                <div className="flex items-center gap-1.5 text-xs font-extrabold text-pink-800">
-                  <Smartphone className="h-4 w-4 text-pink-600" />
-                  <span>Thanh toán Ví MoMo</span>
-                </div>
+              {props.order.momoAvailable && (
+                <div className="space-y-2 border-b border-slate-100 pb-3">
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-pink-800">
+                    <Smartphone className="h-4 w-4 text-pink-600" />
+                    <span>Thanh toán Ví MoMo</span>
+                  </div>
 
-                {momoData ? (
-                  <div className="space-y-2 text-center">
-                    {momoData.qrCodeUrl && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={momoData.qrCodeUrl}
-                        alt="QR MoMo"
-                        className="mx-auto h-36 w-36 rounded-lg border border-pink-200 object-contain"
-                      />
-                    )}
-                    {momoData.payUrl && (
-                      <a
-                        href={momoData.payUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#A50064] px-3 py-2 text-xs font-bold text-white hover:brightness-110"
+                  {momoData ? (
+                    <div className="space-y-2 text-center">
+                      {momoData.qrCodeUrl && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={momoData.qrCodeUrl}
+                          alt="QR MoMo"
+                          className="mx-auto h-36 w-36 rounded-lg border border-pink-200 object-contain"
+                        />
+                      )}
+                      {momoData.payUrl && (
+                        <a
+                          href={momoData.payUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#A50064] px-3 py-2 text-xs font-bold text-white hover:brightness-110"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          <span>
+                            Mở cổng MoMo ({momoData.isProduction ? "Thật" : "Test"})
+                          </span>
+                        </a>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      <button
+                        type="button"
+                        disabled={momoLoading}
+                        onClick={() => void handleCreateMomo()}
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#A50064] px-3 py-2 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
                       >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        <span>
-                          Mở cổng MoMo ({momoData.isProduction ? "Thật" : "Test"})
-                        </span>
-                      </a>
-                    )}
-                  </div>
-                ) : (
-                  <div className="space-y-1.5">
-                    <button
-                      type="button"
-                      disabled={momoLoading || !props.order.momoAvailable}
-                      onClick={() => void handleCreateMomo()}
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#A50064] px-3 py-2 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
-                    >
-                      {momoLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                      <span>
-                        {props.order.momoAvailable
-                          ? "Lấy mã QR / Link MoMo"
-                          : "MoMo đang chờ kích hoạt (dùng VietQR)"}
-                      </span>
-                    </button>
-                    {momoError && (
-                      <p className="text-[11px] text-rose-700">{momoError}</p>
-                    )}
-                  </div>
-                )}
-              </div>
+                        {momoLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        <span>Lấy mã QR / Link MoMo</span>
+                      </button>
+                      {momoError && (
+                        <p className="text-[11px] text-rose-700">{momoError}</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Đính kèm ảnh bill nhanh */}
-              <div className="border-t border-slate-100 pt-2.5 space-y-2">
+              <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-800">
                     <ImagePlus className="h-3.5 w-3.5 text-blue-700" />

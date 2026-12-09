@@ -599,6 +599,9 @@ export function HomeClassesSection({
             const visiblePreviews = previewTitles.slice(0, 2);
             const hasFixedPrice =
               typeof cls.materialPrice === "number" && cls.materialPrice > 0;
+            const resolvedCardPrice = hasFixedPrice
+              ? cls.materialPrice
+              : singleDefaultPrice;
 
             return (
               <motion.button
@@ -705,9 +708,7 @@ export function HomeClassesSection({
                       <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 border border-amber-200">
                         <ShoppingBag className="h-3 w-3 shrink-0" />
                         <span>
-                          {hasFixedPrice
-                            ? `${formatMaterialPriceVnd(cls.materialPrice)} · Mua vào lớp`
-                            : "Có gói tài liệu"}
+                          {formatMaterialPriceVnd(resolvedCardPrice)} · Mua vào lớp
                         </span>
                       </span>
                     ) : (
@@ -807,7 +808,9 @@ export function HomeClassesSection({
                     <div className="grid gap-2 sm:grid-cols-3 text-[11px]">
                       <div className="rounded-lg bg-white/85 px-2.5 py-1.5 border border-blue-100">
                         <strong className="text-blue-800">1. Xem gói lớp:</strong>{" "}
-                        {formatMaterialPriceVnd(selectedClass.materialPrice)}
+                        {formatMaterialPriceVnd(
+                          selectedClass.materialPrice ?? singleDefaultPrice
+                        )}
                       </div>
                       <div className="rounded-lg bg-white/85 px-2.5 py-1.5 border border-blue-100">
                         <strong className="text-blue-800">2. Chuyển khoản / Nhắn CSKH:</strong>{" "}
@@ -1181,7 +1184,9 @@ export function HomeClassesSection({
                         </strong>
                         :{" "}
                         <strong className="text-amber-700">
-                          {formatMaterialPriceVnd(selectedClass.materialPrice)}
+                          {formatMaterialPriceVnd(
+                            selectedClass.materialPrice ?? singleDefaultPrice
+                          )}
                         </strong>
                       </span>
                     ) : (
@@ -1215,7 +1220,7 @@ export function HomeClassesSection({
               {modalView === "purchase" && (
                 <>
                   <span className="text-[11px] text-slate-500">
-                    Bước tiếp theo sẽ hiện mã QR MB Bank &amp; hướng dẫn chuyển khoản.
+                    Bước tiếp theo sẽ hiện mã QR VietQR &amp; hướng dẫn chuyển khoản.
                   </span>
                   <div className="flex items-center gap-2">
                     <button

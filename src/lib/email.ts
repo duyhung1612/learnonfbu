@@ -109,10 +109,18 @@ async function deliverRawEmail(params: {
   subject: string;
   html: string;
   text: string;
-}): Promise<{ ok: boolean; status: "SENT" | "SKIPPED" | "FAILED"; error?: string }> {
+}): Promise<{
+  ok: boolean;
+  status: "SENT" | "SKIPPED" | "FAILED";
+  provider?: "GMAIL" | "RESEND" | "NONE";
+  error?: string;
+  gmailError?: string;
+  resendError?: string;
+}> {
   const gmailUser = process.env.GMAIL_USER?.trim();
-  const gmailPass = process.env.GMAIL_APP_PASSWORD?.trim();
+  const gmailPass = process.env.GMAIL_APP_PASSWORD?.trim().replace(/\s+/g, "");
   const resendKey = process.env.RESEND_API_KEY?.trim();
+  let gmailError: string | undefined;
 
   if (gmailUser && gmailPass) {
     try {
@@ -130,12 +138,18 @@ async function deliverRawEmail(params: {
         text: params.text,
         html: params.html,
       });
-      return { ok: true, status: "SENT" };
+      return { ok: true, status: "SENT", provider: "GMAIL" };
     } catch (err) {
-      const message =
+      gmailError =
         err instanceof Error ? err.message : "Gmail SMTP send failed";
       if (!resendKey) {
-        return { ok: false, status: "FAILED", error: message };
+        return {
+          ok: false,
+          status: "FAILED",
+          provider: "GMAIL",
+          error: gmailError,
+          gmailError,
+        };
       }
     }
   }
@@ -160,18 +174,32 @@ async function deliverRawEmail(params: {
       });
       if (!res.ok) {
         const bodyText = await res.text().catch(() => "");
+        const resendError = `Resend HTTP ${res.status}: ${bodyText.slice(0, 180)}`;
         return {
           ok: false,
           status: "FAILED",
-          error: `Resend HTTP ${res.status}: ${bodyText.slice(0, 180)}`,
+          provider: "RESEND",
+          error: gmailError ? `${gmailError} | ${resendError}` : resendError,
+          gmailError,
+          resendError,
         };
       }
-      return { ok: true, status: "SENT" };
+      return {
+        ok: true,
+        status: "SENT",
+        provider: "RESEND",
+        gmailError,
+      };
     } catch (err) {
+      const resendError =
+        err instanceof Error ? err.message : "Resend fetch failed";
       return {
         ok: false,
         status: "FAILED",
-        error: err instanceof Error ? err.message : "Resend fetch failed",
+        provider: "RESEND",
+        error: gmailError ? `${gmailError} | ${resendError}` : resendError,
+        gmailError,
+        resendError,
       };
     }
   }
@@ -179,6 +207,7 @@ async function deliverRawEmail(params: {
   return {
     ok: false,
     status: "SKIPPED",
+    provider: "NONE",
     error: "Chưa cấu hình GMAIL_USER/GMAIL_APP_PASSWORD hoặc RESEND_API_KEY",
   };
 }
@@ -189,7 +218,9 @@ export async function dispatchDeduplicatedEmail(params: {
     | "ACCOUNT_APPROVED"
     | "NEW_EXAM"
     | "ONE_ATTEMPT_LEFT"
-    | "EXPIRING_3_DAYS";
+    | "EXPIRING_3_DAYS"
+    | "ORDER_CREATED"
+    | "ORDER_CONFIRMED";
   userId?: string | null;
   toEmail: string | null | undefined;
   subject: string;
@@ -496,4 +527,196 @@ export async function sendBatchExpiringSoonEmails(params?: {
   }
 
   return { checked: expiringEnrollments.length, sent };
+}
+
+export async function sendOrderCreatedEmail(params: {
+  orderId: string;
+  orderCode: string;
+  orderType: "SINGLE_MODULE" | "BUNDLE_2_MODULES" | "EXTRA_ATTEMPTS";
+  email: string | null | undefined;
+  recipientName: string;
+  classNameOrCode: string;
+  amountVnd: number | null;
+  bankInfoText?: string | null;
+  userId?: string | null;
+}): Promise<{ delivered: boolean; status: string }> {
+  const baseUrl = getAppBaseUrl();
+  const amountText =
+    typeof params.amountVnd === "number" && params.amountVnd > 0
+      ? `${params.amountVnd.toLocaleString("vi-VN")}đ`
+      : "Theo hướng dẫn lớp";
+  const packageLabel =
+    params.orderType === "EXTRA_ATTEMPTS"
+      ? `Mua thêm lượt làm bài (${params.classNameOrCode})`
+      : params.orderType === "BUNDLE_2_MODULES"
+      ? `Combo 2 học phần (${params.classNameOrCode})`
+      : `Gói học phần ${params.classNameOrCode}`;
+
+  const lines = [
+    `Hệ thống đã ghi nhận đơn đăng ký ${params.orderCode} cho ${packageLabel}.`,
+    `Số tiền thanh toán: ${amountText}.`,
+    `Nội dung chuyển khoản bắt buộc: ${params.orderCode}`,
+    ...(params.bankInfoText ? [`Thông tin nhận chuyển khoản: ${params.bankInfoText}`] : []),
+    "Nếu đã chuyển khoản qua QR SePay, hệ thống sẽ tự xác nhận sau vài giây; bạn cũng có thể dùng nút 'Đã từng tạo đơn / Nhập mã đơn' ở trang chủ để mở lại đơn bất cứ lúc nào.",
+  ];
+
+  return dispatchDeduplicatedEmail({
+    dedupKey: `order_created:${params.orderId}`,
+    eventType: "ORDER_CREATED",
+    userId: params.userId ?? null,
+    toEmail: params.email,
+    subject: `[Learn on FBU] Mã đơn ${params.orderCode} (${amountText}) — ${params.classNameOrCode}`,
+    html: wrapEmailHtml({
+      title: `Đã tạo mã đơn ${params.orderCode}`,
+      greeting: `Xin chào ${params.recipientName},`,
+      paragraphs: lines,
+      ctaLabel: "Mở trang chủ kiểm tra đơn",
+      ctaUrl: baseUrl,
+      footerNote:
+        "Lưu lại mã đơn và dùng đúng Email này nếu cần khôi phục đơn trên thiết bị khác.",
+    }),
+    text: `Xin chào ${params.recipientName},\n\n${lines.join("\n")}\n\nTrang chủ: ${baseUrl}`,
+  });
+}
+
+export async function sendOrderConfirmedEmail(params: {
+  orderId: string;
+  orderCode: string;
+  orderType: "SINGLE_MODULE" | "BUNDLE_2_MODULES" | "EXTRA_ATTEMPTS";
+  userId?: string | null;
+  email: string | null | undefined;
+  recipientName: string;
+  username?: string | null;
+  classNameOrCode: string;
+  amountVnd?: number | null;
+  extraAttemptsGranted?: number;
+  expiresAt?: Date | null;
+}): Promise<{ delivered: boolean; status: string }> {
+  const baseUrl = getAppBaseUrl();
+  const amountText =
+    typeof params.amountVnd === "number" && params.amountVnd > 0
+      ? ` (${params.amountVnd.toLocaleString("vi-VN")}đ)`
+      : "";
+  const expiryText = params.expiresAt
+    ? `Hạn đợt học tập hiện tại đến hết ngày ${params.expiresAt.toLocaleDateString(
+        "vi-VN",
+        { timeZone: "Asia/Ho_Chi_Minh" }
+      )}.`
+    : `Hiệu lực theo đợt học (~${DEFAULT_BATCH_DAYS} ngày).`;
+
+  const lines =
+    params.orderType === "EXTRA_ATTEMPTS"
+      ? [
+          `Đơn mua thêm lượt ${params.orderCode}${amountText} của bạn đã được xác nhận thành công.`,
+          `Hệ thống đã cộng thêm +${params.extraAttemptsGranted || 3} lượt làm bài cho học phần ${params.classNameOrCode}.`,
+          expiryText,
+        ]
+      : params.username
+      ? [
+          `Đơn đăng ký ${params.orderCode}${amountText} đã được thanh toán và mở lớp thành công.`,
+          `Tài khoản ${params.username} đã được mở quyền học phần: ${params.classNameOrCode}.`,
+          expiryText,
+        ]
+      : [
+          `Thanh toán cho đơn ${params.orderCode}${amountText} (${params.classNameOrCode}) đã được xác nhận!`,
+          "Nếu bạn chưa gắn tài khoản học, hãy bấm vào đơn trên web để Tự tạo tài khoản hoặc Nhận tài khoản ngẫu nhiên và vào lớp ngay.",
+          expiryText,
+        ];
+
+  return dispatchDeduplicatedEmail({
+    dedupKey: `order_confirmed:${params.orderId}`,
+    eventType: "ORDER_CONFIRMED",
+    userId: params.userId ?? null,
+    toEmail: params.email,
+    subject: `[Learn on FBU] Thanh toán thành công đơn ${params.orderCode} — ${params.classNameOrCode}`,
+    html: wrapEmailHtml({
+      title: `Xác nhận thanh toán đơn ${params.orderCode}`,
+      greeting: `Xin chào ${params.recipientName}${
+        params.username ? ` (${params.username})` : ""
+      },`,
+      paragraphs: lines,
+      ctaLabel: params.username ? "Vào học ngay" : "Hoàn tất nhận tài khoản & vào lớp",
+      ctaUrl: params.username ? `${baseUrl}/student` : baseUrl,
+    }),
+    text: `Xin chào ${params.recipientName},\n\n${lines.join(
+      "\n"
+    )}\n\nTruy cập: ${params.username ? `${baseUrl}/student` : baseUrl}`,
+  });
+}
+
+export async function testEmailDelivery(toEmail: string): Promise<{
+  ok: boolean;
+  status: string;
+  provider?: "GMAIL" | "RESEND" | "NONE";
+  gmailConfigured: boolean;
+  resendConfigured: boolean;
+  error?: string;
+  gmailError?: string;
+  resendError?: string;
+}> {
+  const cleanEmail = normalizeOptionalEmail(toEmail);
+  const gmailConfigured = Boolean(
+    process.env.GMAIL_USER?.trim() &&
+      process.env.GMAIL_APP_PASSWORD?.trim().replace(/\s+/g, "")
+  );
+  const resendConfigured = Boolean(process.env.RESEND_API_KEY?.trim());
+
+  if (!cleanEmail) {
+    return {
+      ok: false,
+      status: "INVALID_EMAIL",
+      gmailConfigured,
+      resendConfigured,
+      error: "Địa chỉ email không hợp lệ.",
+    };
+  }
+
+  const nowStr = new Date().toLocaleString("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+  });
+  const baseUrl = getAppBaseUrl();
+  const subject = "[Learn on FBU] Kiểm tra gửi Email tự động thành công";
+  const paragraphs = [
+    `Đây là thư kiểm tra kết nối gửi Email từ hệ thống Learn on FBU (${baseUrl}).`,
+    `Thời điểm gửi (giờ Việt Nam): ${nowStr}.`,
+    "Nếu bạn nhận được email này, cấu hình gửi thư tự động khi tạo đơn, xác nhận thanh toán, duyệt tài khoản, thông báo đề mới và nhắc sắp hết hạn đã hoạt động bình thường.",
+  ];
+
+  const delivery = await deliverRawEmail({
+    to: cleanEmail,
+    subject,
+    html: wrapEmailHtml({
+      title: "Kiểm tra kết nối gửi Email thành công",
+      greeting: "Xin chào Quản trị viên / Học viên Learn on FBU,",
+      paragraphs,
+      ctaLabel: "Mở Learn on FBU",
+      ctaUrl: baseUrl,
+    }),
+    text: `${subject}\n\n${paragraphs.join("\n")}`,
+  });
+
+  await prisma.emailNotificationLog
+    .create({
+      data: {
+        dedupKey: `test_email:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
+        eventType: "SYSTEM_TEST",
+        userId: null,
+        toEmail: cleanEmail,
+        subject,
+        status: delivery.status,
+        errorDetail: delivery.error ? delivery.error.slice(0, 500) : null,
+      },
+    })
+    .catch(() => null);
+
+  return {
+    ok: delivery.ok,
+    status: delivery.status,
+    provider: delivery.provider,
+    gmailConfigured,
+    resendConfigured,
+    error: delivery.error,
+    gmailError: delivery.gmailError,
+    resendError: delivery.resendError,
+  };
 }

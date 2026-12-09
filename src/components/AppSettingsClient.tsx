@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Headset, Loader2, Save, Shield, Sparkles } from "lucide-react";
+import { Headset, Loader2, Mail, Save, Send, Shield, Sparkles } from "lucide-react";
 import type { AppSettingValues } from "@/lib/app-settings";
 import { useToast } from "./ToastProvider";
 
@@ -13,6 +13,45 @@ export function AppSettingsClient({
   const { showToast } = useToast();
   const [settings, setSettings] = useState(initialSettings);
   const [saving, setSaving] = useState(false);
+  const [testEmailAddr, setTestEmailAddr] = useState("");
+  const [testingEmail, setTestingEmail] = useState(false);
+  const [testEmailResult, setTestEmailResult] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+
+  async function handleTestEmail() {
+    const clean = testEmailAddr.trim();
+    if (!clean) {
+      showToast("Vui lòng nhập email muốn nhận thử.", "err");
+      return;
+    }
+    setTestingEmail(true);
+    setTestEmailResult(null);
+    try {
+      const res = await fetch("/api/admin/test-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ toEmail: clean }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        const msg = data?.error || "Không thể gửi email kiểm tra.";
+        setTestEmailResult({ ok: false, message: msg });
+        showToast(msg, "err");
+        return;
+      }
+      const okMsg = data?.message || "Đã gửi email kiểm tra thành công!";
+      setTestEmailResult({ ok: true, message: okMsg });
+      showToast(okMsg, "ok");
+    } catch {
+      const msg = "Lỗi kết nối máy chủ khi gửi email kiểm tra.";
+      setTestEmailResult({ ok: false, message: msg });
+      showToast(msg, "err");
+    } finally {
+      setTestingEmail(false);
+    }
+  }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -39,6 +78,7 @@ export function AppSettingsClient({
   }
 
   return (
+    <div className="space-y-6">
     <form onSubmit={handleSave} className="space-y-6">
       {/* Chủ đề Giáng Sinh (Noel) */}
       <section className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-red-50/70 via-white to-emerald-50/80 p-6 shadow-sm">
@@ -384,5 +424,56 @@ export function AppSettingsClient({
         </button>
       </div>
     </form>
+
+    {/* Kiểm tra gửi Email hệ thống (Gmail SMTP / Resend) */}
+    <section className="rounded-2xl border border-indigo-200 bg-white p-6 shadow-sm space-y-4">
+      <div className="flex items-start gap-2.5 border-b border-slate-100 pb-3">
+        <Mail className="mt-0.5 h-5 w-5 text-indigo-700 shrink-0" />
+        <div>
+          <h2 className="text-lg font-bold text-slate-900">
+            Kiểm tra gửi Email tự động (Gmail SMTP / Resend)
+          </h2>
+          <p className="mt-1 text-xs text-slate-600">
+            Gửi thử 1 thư thật từ biến môi trường trên server để xác nhận Gmail gửi thành công (khi tạo đơn, duyệt tài khoản, phát đề mới, còn 1 lượt, nhắc hết hạn đợt).
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <input
+          type="email"
+          value={testEmailAddr}
+          onChange={(e) => setTestEmailAddr(e.target.value)}
+          placeholder="Nhập Gmail nhận thử (VD: nguyenduyhung16122005@gmail.com)"
+          className="min-w-[260px] flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-indigo-600"
+        />
+        <button
+          type="button"
+          onClick={() => void handleTestEmail()}
+          disabled={testingEmail}
+          className="inline-flex items-center gap-2 rounded-xl bg-indigo-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-800 disabled:opacity-60"
+        >
+          {testingEmail ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Send className="h-4 w-4" />
+          )}
+          <span>Gửi Email Kiểm Tra</span>
+        </button>
+      </div>
+
+      {testEmailResult && (
+        <div
+          className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+            testEmailResult.ok
+              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+              : "border-rose-200 bg-rose-50 text-rose-900"
+          }`}
+        >
+          {testEmailResult.message}
+        </div>
+      )}
+    </section>
+    </div>
   );
 }

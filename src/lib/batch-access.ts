@@ -8,7 +8,11 @@ import {
 import { revalidateTag } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
 import { normalizeUsername } from "@/lib/auth/password";
-import { extractEmailFromContact, sendAccountApprovedEmail } from "@/lib/email";
+import {
+  extractEmailFromContact,
+  sendAccountApprovedEmail,
+  sendOrderConfirmedEmail,
+} from "@/lib/email";
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
@@ -533,16 +537,38 @@ export async function fulfillOrderTransaction(params: {
     revalidateTag("classes", { expire: 0 });
     revalidateTag("home-public", { expire: 0 });
 
-    if (txOutcome.accountActivated && txOutcome.student?.email) {
+    const recipientEmail =
+      txOutcome.student?.email ||
+      extractEmailFromContact(txOutcome.order.buyerContact);
+    const resolvedClassesText =
+      txOutcome.enrolledClassCodes.length > 0
+        ? txOutcome.enrolledClassCodes.join(", ")
+        : txOutcome.order.extraClass?.code
+        ? `${txOutcome.order.class.code}, ${txOutcome.order.extraClass.code}`
+        : txOutcome.order.class.code;
+
+    if (txOutcome.accountActivated && txOutcome.student && recipientEmail) {
       await sendAccountApprovedEmail({
         userId: txOutcome.student.id,
-        email: txOutcome.student.email,
+        email: recipientEmail,
         fullName: txOutcome.student.fullName,
         username: txOutcome.student.username,
-        classNameOrCode:
-          txOutcome.enrolledClassCodes.length > 0
-            ? txOutcome.enrolledClassCodes.join(", ")
-            : txOutcome.order.class.code,
+        classNameOrCode: resolvedClassesText,
+        expiresAt: txOutcome.expiresAt,
+      }).catch(() => null);
+    } else if (recipientEmail) {
+      await sendOrderConfirmedEmail({
+        orderId: txOutcome.order.id,
+        orderCode: txOutcome.order.orderCode,
+        orderType: txOutcome.order.orderType,
+        userId: txOutcome.student?.id ?? null,
+        email: recipientEmail,
+        recipientName:
+          txOutcome.student?.fullName || txOutcome.order.buyerName,
+        username: txOutcome.student?.username ?? null,
+        classNameOrCode: resolvedClassesText,
+        amountVnd: txOutcome.order.amountVnd,
+        extraAttemptsGranted: txOutcome.extraAttemptsGranted,
         expiresAt: txOutcome.expiresAt,
       }).catch(() => null);
     }

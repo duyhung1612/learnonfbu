@@ -3,7 +3,7 @@ import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { normalizeUsername } from "@/lib/auth/password";
-import { extractEmailFromContact } from "@/lib/email";
+import { extractEmailFromContact, sendOrderCreatedEmail } from "@/lib/email";
 import { verifyOrderStatusToken } from "@/lib/payments/vietqr-sepay";
 import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 import {
@@ -64,10 +64,13 @@ export async function POST(request: Request) {
     select: {
       id: true,
       orderCode: true,
+      orderType: true,
+      amountVnd: true,
       status: true,
       userId: true,
       billFileKey: true,
       class: { select: { code: true } },
+      extraClass: { select: { code: true } },
     },
   });
   if (!existing) {
@@ -115,6 +118,22 @@ export async function POST(request: Request) {
   });
 
   revalidateTag("classes", { expire: 0 });
+
+  if (contactEmail) {
+    const classesText = existing.extraClass
+      ? `${existing.class.code}, ${existing.extraClass.code}`
+      : existing.class.code;
+    await sendOrderCreatedEmail({
+      orderId: existing.id,
+      orderCode: existing.orderCode,
+      orderType: existing.orderType,
+      email: contactEmail,
+      recipientName: parsed.data.buyerName,
+      classNameOrCode: classesText,
+      amountVnd: existing.amountVnd,
+      userId: linkedUserId,
+    }).catch(() => null);
+  }
 
   recordAccessLogAsync({
     userId: linkedUserId,

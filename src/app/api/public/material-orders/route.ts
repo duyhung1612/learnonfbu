@@ -13,7 +13,7 @@ import {
   getVietQrConfig,
 } from "@/lib/payments/vietqr-sepay";
 import { getMomoConfig } from "@/lib/payments/momo";
-import { extractEmailFromContact } from "@/lib/email";
+import { extractEmailFromContact, sendOrderCreatedEmail } from "@/lib/email";
 import { extractClientIp, extractXffChain, recordAccessLogAsync } from "@/lib/access-log";
 import {
   burstRateLimitResponse,
@@ -294,6 +294,25 @@ export async function POST(request: Request) {
   });
   const momoAvailable = Boolean(getMomoConfig());
   const statusToken = createOrderStatusToken(created.orderCode);
+  const classCodesLabel = extraCls ? `${cls.code}, ${extraCls.code}` : cls.code;
+  const recipientEmail = currentUser?.email || contactEmail;
+
+  if (recipientEmail) {
+    const bankLine = vietQrConfig
+      ? `${vietQrConfig.bankCode} - STK ${vietQrConfig.accountNumber} (${vietQrConfig.accountName})`
+      : cls.materialPaymentNote || settings.supportBankInfo || null;
+    await sendOrderCreatedEmail({
+      orderId: created.id,
+      orderCode: created.orderCode,
+      orderType,
+      email: recipientEmail,
+      recipientName: effectiveBuyerName,
+      classNameOrCode: classCodesLabel,
+      amountVnd,
+      bankInfoText: bankLine,
+      userId: currentUser?.id ?? linkedUserId,
+    }).catch(() => null);
+  }
 
   recordAccessLogAsync({
     userId: currentUser?.id ?? linkedUserId,
