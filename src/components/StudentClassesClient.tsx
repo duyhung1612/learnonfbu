@@ -197,6 +197,21 @@ export function StudentClassesClient({
                   STT của bạn: #{activeClass.studentOrder}
                 </span>
               )}
+              {activeClass.isExpired ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700">
+                  <AlertCircle className="h-3.5 w-3.5" />
+                  {activeClass.batchName ? `${activeClass.batchName} · ` : ""}
+                  Đã hết hạn đợt
+                </span>
+              ) : (activeClass.batchName || activeClass.expiresAt) ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                  <Clock className="h-3.5 w-3.5" />
+                  {activeClass.batchName || "Đợt học hiện tại"}
+                  {activeClass.expiresAt
+                    ? ` · Hạn ${new Date(activeClass.expiresAt).toLocaleDateString("vi-VN")}`
+                    : ""}
+                </span>
+              ) : null}
             </div>
             <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">
               {activeClass.name}
@@ -208,6 +223,14 @@ export function StudentClassesClient({
               </strong>{" "}
               · Tổng bài trong lớp: <strong>{classExams.length} bài</strong>
             </p>
+            {activeClass.isExpired && (
+              <p className="mt-1 rounded-xl border border-rose-200 bg-rose-50/80 px-3 py-2 text-xs text-rose-900">
+                Gói học theo đợt 20 ngày của lớp này đã hết hạn mở bài thi mới.
+                Điểm số và lịch sử làm bài của bạn vẫn được giữ ở mục Lịch sử;
+                bạn có thể đăng ký đợt mới ở phần mua lớp phía dưới để tiếp tục
+                luyện tập.
+              </p>
+            )}
           </div>
 
           {todoFilter !== "ALL" && (

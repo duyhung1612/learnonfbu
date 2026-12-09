@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Crown, Flame, KeyRound, RotateCcw, Sprout } from "lucide-react";
+import { AlertCircle, Crown, Flame, KeyRound, RotateCcw, Sprout } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
@@ -110,6 +110,34 @@ export default async function StudentHomePage({
               </Link>
             </div>
           </div>
+
+          {classes.some((c) => c.isExpired) && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900 shadow-xs">
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <div>
+                  <p className="font-bold">
+                    Có học phần đã hết hạn đợt 20 ngày (
+                    {classes
+                      .filter((c) => c.isExpired)
+                      .map((c) => c.code)
+                      .join(", ")}
+                    )
+                  </p>
+                  <p className="mt-0.5 text-rose-800">
+                    Điểm và lịch sử bài làm của bạn vẫn được giữ nguyên. Để mở
+                    làm bài lại, hãy mua gói đợt mới ở trang Lớp học phần.
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/student/classes"
+                className="rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700"
+              >
+                Xem & gia hạn lớp
+              </Link>
+            </div>
+          )}
 
           {/* Lối tắt tính năng học tập + Lọc theo ngôn ngữ */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">

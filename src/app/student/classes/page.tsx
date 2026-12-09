@@ -56,6 +56,7 @@ export default async function StudentClassesPage() {
           <div className="rounded-2xl border border-slate-200 bg-white shadow-xs">
             <HomeClassesSection
               classes={openToPurchaseClasses}
+              activeBatch={publicData.activeBatch}
               prefillBuyer={{
                 fullName: user.fullName,
                 studentCode: user.username,
