@@ -55,7 +55,7 @@ export function StudentResultStatsGrid(props: {
             cy="27"
             r={radius}
             fill="none"
-            stroke="#e2e8f0"
+            stroke="var(--fbu-border-strong)"
             strokeWidth="5"
           />
           <motion.circle

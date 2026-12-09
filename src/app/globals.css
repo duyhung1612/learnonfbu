@@ -96,6 +96,11 @@ body {
   background-color: var(--fbu-card-bg) !important;
 }
 
+/* Giữ nền trắng sạch cho thẻ <img> (ảnh đề PNG trong suốt & mã QR VietQR) */
+[data-color-theme="DARK"] img.bg-white {
+  background-color: #ffffff !important;
+}
+
 [data-color-theme="DARK"] header,
 [data-color-theme="DARK"] footer,
 [data-color-theme="DARK"] .fbu-popover {
@@ -110,6 +115,17 @@ body {
 
 [data-color-theme="DARK"] .bg-slate-200 {
   background-color: var(--fbu-pill-strong-bg) !important;
+}
+
+[data-color-theme="DARK"] .bg-slate-300 {
+  background-color: #334155 !important;
+}
+
+[data-color-theme="DARK"] .bg-slate-800,
+[data-color-theme="DARK"] .bg-slate-900 {
+  background-color: #243247 !important;
+  color: #f8fafc !important;
+  box-shadow: inset 0 0 0 1px #475569;
 }
 
 [data-color-theme="DARK"] .border-slate-100,
@@ -129,6 +145,7 @@ body {
 }
 
 /* Chữ trung tính: phân tách 4 cấp rõ ràng */
+[data-color-theme="DARK"] .text-slate-950,
 [data-color-theme="DARK"] .text-slate-900,
 [data-color-theme="DARK"] .text-slate-800 {
   color: var(--fbu-text-primary) !important;
@@ -206,6 +223,7 @@ body {
 }
 [data-color-theme="DARK"] .bg-blue-50,
 [data-color-theme="DARK"] .bg-blue-50\/90,
+[data-color-theme="DARK"] .bg-blue-50\/80,
 [data-color-theme="DARK"] .bg-blue-50\/75,
 [data-color-theme="DARK"] .bg-blue-50\/70,
 [data-color-theme="DARK"] .bg-blue-50\/60,
@@ -218,6 +236,8 @@ body {
 [data-color-theme="DARK"] .bg-blue-100\/70 {
   background-color: rgba(37, 99, 235, 0.28) !important;
 }
+[data-color-theme="DARK"] .text-blue-500,
+[data-color-theme="DARK"] .text-blue-600,
 [data-color-theme="DARK"] .text-blue-700,
 [data-color-theme="DARK"] .text-blue-800,
 [data-color-theme="DARK"] .text-blue-900 {
@@ -229,8 +249,9 @@ body {
 [data-color-theme="DARK"] .border-blue-100,
 [data-color-theme="DARK"] .border-blue-200,
 [data-color-theme="DARK"] .border-blue-200\/80,
-[data-color-theme="DARK"] .border-blue-300 {
-  border-color: rgba(59, 130, 246, 0.45) !important;
+[data-color-theme="DARK"] .border-blue-300,
+[data-color-theme="DARK"] .border-blue-400 {
+  border-color: rgba(96, 165, 250, 0.5) !important;
 }
 
 /* === NHÓM 2: SKY (Xanh da trời Thanh lam) === */
@@ -249,6 +270,7 @@ body {
 [data-color-theme="DARK"] .bg-sky-50\/70 {
   background-color: rgba(14, 165, 233, 0.17) !important;
 }
+[data-color-theme="DARK"] .text-sky-600,
 [data-color-theme="DARK"] .text-sky-700,
 [data-color-theme="DARK"] .text-sky-800,
 [data-color-theme="DARK"] .text-sky-900 {
@@ -286,6 +308,7 @@ body {
 [data-color-theme="DARK"] .bg-indigo-200\/80 {
   background-color: rgba(99, 102, 241, 0.34) !important;
 }
+[data-color-theme="DARK"] .text-indigo-600,
 [data-color-theme="DARK"] .text-indigo-700,
 [data-color-theme="DARK"] .text-indigo-800,
 [data-color-theme="DARK"] .text-indigo-800\/80,
@@ -322,6 +345,7 @@ body {
 [data-color-theme="DARK"] .bg-purple-100 {
   background-color: rgba(168, 85, 247, 0.28) !important;
 }
+[data-color-theme="DARK"] .text-purple-600,
 [data-color-theme="DARK"] .text-purple-700,
 [data-color-theme="DARK"] .text-purple-800,
 [data-color-theme="DARK"] .text-purple-900 {
@@ -335,6 +359,9 @@ body {
 [data-color-theme="DARK"] .border-purple-200\/80,
 [data-color-theme="DARK"] .border-purple-300 {
   border-color: rgba(192, 132, 252, 0.45) !important;
+}
+[data-color-theme="DARK"] .focus\:ring-purple-100:focus {
+  --tw-ring-color: rgba(192, 132, 252, 0.35) !important;
 }
 
 /* === NHÓM 5: EMERALD & TEAL (Lục Bảo Rừng sâu) === */
@@ -350,6 +377,7 @@ body {
   --tw-gradient-to: #0d2b26 !important;
 }
 [data-color-theme="DARK"] .bg-emerald-50,
+[data-color-theme="DARK"] .bg-emerald-50\/90,
 [data-color-theme="DARK"] .bg-emerald-50\/80,
 [data-color-theme="DARK"] .bg-emerald-50\/70,
 [data-color-theme="DARK"] .bg-emerald-50\/60,
@@ -363,6 +391,7 @@ body {
 [data-color-theme="DARK"] .bg-emerald-200 {
   background-color: rgba(16, 185, 129, 0.28) !important;
 }
+[data-color-theme="DARK"] .text-emerald-600,
 [data-color-theme="DARK"] .text-emerald-700,
 [data-color-theme="DARK"] .text-emerald-800,
 [data-color-theme="DARK"] .text-emerald-800\/80 {
@@ -376,8 +405,9 @@ body {
 [data-color-theme="DARK"] .border-emerald-200\/70,
 [data-color-theme="DARK"] .border-emerald-200\/80,
 [data-color-theme="DARK"] .border-emerald-300,
-[data-color-theme="DARK"] .border-emerald-300\/40 {
-  border-color: rgba(52, 211, 153, 0.45) !important;
+[data-color-theme="DARK"] .border-emerald-300\/40,
+[data-color-theme="DARK"] .border-emerald-400 {
+  border-color: rgba(52, 211, 153, 0.5) !important;
 }
 
 /* === NHÓM 6: AMBER & YELLOW (Vàng Đồng Ấm) === */
@@ -410,6 +440,8 @@ body {
 [data-color-theme="DARK"] .bg-amber-200\/80 {
   background-color: rgba(217, 119, 6, 0.28) !important;
 }
+[data-color-theme="DARK"] .text-amber-500,
+[data-color-theme="DARK"] .text-amber-600,
 [data-color-theme="DARK"] .text-amber-700,
 [data-color-theme="DARK"] .text-amber-800,
 [data-color-theme="DARK"] .text-amber-800\/80,
@@ -424,8 +456,10 @@ body {
 [data-color-theme="DARK"] .border-amber-200\/70,
 [data-color-theme="DARK"] .border-amber-200\/80,
 [data-color-theme="DARK"] .border-amber-300,
-[data-color-theme="DARK"] .border-amber-300\/80 {
-  border-color: rgba(251, 191, 36, 0.45) !important;
+[data-color-theme="DARK"] .border-amber-300\/80,
+[data-color-theme="DARK"] .border-amber-400,
+[data-color-theme="DARK"] .border-amber-400\/60 {
+  border-color: rgba(251, 191, 36, 0.5) !important;
 }
 
 /* === NHÓM 7: ORANGE (Cam Đất Sâu) === */
@@ -447,6 +481,7 @@ body {
 [data-color-theme="DARK"] .bg-orange-100 {
   background-color: rgba(234, 88, 12, 0.28) !important;
 }
+[data-color-theme="DARK"] .text-orange-600,
 [data-color-theme="DARK"] .text-orange-700,
 [data-color-theme="DARK"] .text-orange-800 {
   color: #fdba74 !important;
@@ -467,6 +502,7 @@ body {
   --tw-gradient-from: #2c121b !important;
 }
 [data-color-theme="DARK"] .bg-rose-50,
+[data-color-theme="DARK"] .bg-rose-50\/80,
 [data-color-theme="DARK"] .bg-rose-50\/60,
 [data-color-theme="DARK"] .bg-rose-50\/50,
 [data-color-theme="DARK"] .bg-red-50,
@@ -480,6 +516,7 @@ body {
 [data-color-theme="DARK"] .bg-red-100 {
   background-color: rgba(225, 29, 72, 0.28) !important;
 }
+[data-color-theme="DARK"] .text-red-500,
 [data-color-theme="DARK"] .text-red-600,
 [data-color-theme="DARK"] .text-red-700,
 [data-color-theme="DARK"] .text-red-800,
@@ -497,10 +534,11 @@ body {
 }
 [data-color-theme="DARK"] .border-red-200,
 [data-color-theme="DARK"] .border-red-300,
+[data-color-theme="DARK"] .border-red-400,
 [data-color-theme="DARK"] .border-rose-200,
 [data-color-theme="DARK"] .border-rose-200\/80,
 [data-color-theme="DARK"] .border-rose-300 {
-  border-color: rgba(251, 113, 133, 0.45) !important;
+  border-color: rgba(251, 113, 133, 0.5) !important;
 }
 [data-color-theme="DARK"] .text-pink-600,
 [data-color-theme="DARK"] .text-pink-800 {
@@ -510,15 +548,21 @@ body {
   border-color: rgba(244, 114, 182, 0.45) !important;
 }
 
-/* Giữ nguyên chữ trắng trên các nút đặc (solid accent buttons) */
+/* Giữ nguyên chữ trắng trên các nút & huy hiệu đặc (solid accent buttons) */
+[data-color-theme="DARK"] .bg-blue-600.text-white,
 [data-color-theme="DARK"] .bg-blue-700.text-white,
 [data-color-theme="DARK"] .bg-emerald-600.text-white,
+[data-color-theme="DARK"] .bg-emerald-700.text-white,
 [data-color-theme="DARK"] .bg-rose-600.text-white,
+[data-color-theme="DARK"] .bg-rose-700.text-white,
 [data-color-theme="DARK"] .bg-red-600.text-white,
+[data-color-theme="DARK"] .bg-amber-500.text-white,
 [data-color-theme="DARK"] .bg-amber-600.text-white,
 [data-color-theme="DARK"] .bg-amber-700.text-white,
 [data-color-theme="DARK"] .bg-indigo-600.text-white,
-[data-color-theme="DARK"] .bg-purple-700.text-white {
+[data-color-theme="DARK"] .bg-indigo-700.text-white,
+[data-color-theme="DARK"] .bg-purple-700.text-white,
+[data-color-theme="DARK"] .bg-slate-700.text-white {
   color: #ffffff !important;
 }
 
@@ -568,6 +612,7 @@ body {
 [data-color-theme="DARK"] .hover\:bg-red-50:hover,
 [data-color-theme="DARK"] .hover\:bg-red-50\/30:hover,
 [data-color-theme="DARK"] .hover\:bg-red-100:hover,
+[data-color-theme="DARK"] .hover\:bg-red-100\/70:hover,
 [data-color-theme="DARK"] .hover\:bg-rose-50:hover,
 [data-color-theme="DARK"] .hover\:bg-rose-100:hover {
   background-color: rgba(225, 29, 72, 0.32) !important;
@@ -599,6 +644,26 @@ body {
   background-color: #0b1220 !important;
   color: #f8fafc !important;
   border-color: #334155 !important;
+}
+
+[data-color-theme="DARK"] select option {
+  background-color: #111827;
+  color: #f8fafc;
+}
+
+[data-color-theme="DARK"] .disabled\:bg-slate-100:disabled,
+[data-color-theme="DARK"] .disabled\:bg-slate-50:disabled,
+[data-color-theme="DARK"] textarea:disabled,
+[data-color-theme="DARK"] select:disabled,
+[data-color-theme="DARK"] input:disabled {
+  background-color: #162033 !important;
+  color: #94a3b8 !important;
+  border-color: #29384e !important;
+}
+
+[data-color-theme="DARK"] .disabled\:text-slate-600:disabled,
+[data-color-theme="DARK"] .disabled\:text-slate-500:disabled {
+  color: #94a3b8 !important;
 }
 
 [data-color-theme="DARK"] input::placeholder,
@@ -640,6 +705,10 @@ body {
   background-color: var(--fbu-card-bg) !important;
 }
 
+[data-color-theme="EYE_CARE"] img.bg-white {
+  background-color: #ffffff !important;
+}
+
 [data-color-theme="EYE_CARE"] .bg-slate-50 {
   background-color: var(--fbu-page-bg) !important;
 }
@@ -662,6 +731,7 @@ body {
 }
 
 [data-color-theme="EYE_CARE"] .bg-slate-100,
+[data-color-theme="EYE_CARE"] .bg-slate-200,
 [data-color-theme="EYE_CARE"] .bg-slate-200\/80 {
   background-color: var(--fbu-pill-bg) !important;
 }
@@ -852,6 +922,22 @@ body {
 
 [data-color-theme="DARK"] .fbu-palette-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(96, 165, 250, 0.85);
+}
+
+[data-color-theme="EYE_CARE"] .fbu-palette-scroll {
+  scrollbar-color: rgba(145, 123, 86, 0.6) rgba(239, 227, 198, 0.9);
+}
+
+[data-color-theme="EYE_CARE"] .fbu-palette-scroll::-webkit-scrollbar-track {
+  background: rgba(239, 227, 198, 0.9);
+}
+
+[data-color-theme="EYE_CARE"] .fbu-palette-scroll::-webkit-scrollbar-thumb {
+  background: rgba(145, 123, 86, 0.72);
+}
+
+[data-color-theme="EYE_CARE"] .fbu-palette-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(110, 93, 68, 0.9);
 }
 
 @media print {

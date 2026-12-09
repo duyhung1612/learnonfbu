@@ -1910,7 +1910,7 @@ export function StudentExamRunner({
                         {secInfo?.title || SECTION_LABELS[q.questionType]}
                       </div>
                       {secInfo && (
-                        <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-xs font-bold">
+                        <span className="rounded-full border border-slate-200/70 bg-white/80 px-2.5 py-0.5 text-xs font-bold">
                           Thang điểm phần: {secInfo.points}đ
                         </span>
                       )}
