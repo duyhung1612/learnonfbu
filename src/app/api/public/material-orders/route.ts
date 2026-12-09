@@ -36,13 +36,15 @@ const createMaterialOrderSchema = z.object({
   buyerName: z
     .string()
     .trim()
-    .min(2, "Vui lòng nhập họ và tên (tối thiểu 2 ký tự).")
-    .max(100, "Họ và tên tối đa 100 ký tự."),
+    .max(100, "Họ và tên tối đa 100 ký tự.")
+    .optional()
+    .nullable(),
   buyerContact: z
     .string()
     .trim()
-    .min(4, "Vui lòng nhập số điện thoại, Zalo hoặc email liên hệ.")
-    .max(120, "Thông tin liên hệ tối đa 120 ký tự."),
+    .max(120, "Thông tin liên hệ tối đa 120 ký tự.")
+    .optional()
+    .nullable(),
   studentCode: z
     .string()
     .trim()
@@ -217,7 +219,32 @@ export async function POST(request: Request) {
     }
   }
 
-  const contactEmail = extractEmailFromContact(parsed.data.buyerContact);
+  const rawBuyerName = parsed.data.buyerName?.trim() || "";
+  if (rawBuyerName && rawBuyerName.length < 2) {
+    return NextResponse.json(
+      { error: "Họ và tên cần tối thiểu 2 ký tự.", field: "buyerName" },
+      { status: 400 }
+    );
+  }
+  const rawBuyerContact = parsed.data.buyerContact?.trim() || "";
+  if (rawBuyerContact && rawBuyerContact.length < 4) {
+    return NextResponse.json(
+      {
+        error: "Số điện thoại, Zalo hoặc email liên hệ cần tối thiểu 4 ký tự.",
+        field: "buyerContact",
+      },
+      { status: 400 }
+    );
+  }
+
+  const effectiveBuyerName =
+    rawBuyerName || currentUser?.fullName || "Khách chờ thanh toán";
+  const effectiveBuyerContact =
+    rawBuyerContact ||
+    currentUser?.email ||
+    (normalizedStudentCode ? `MSSV ${normalizedStudentCode}` : "Bổ sung sau thanh toán");
+
+  const contactEmail = extractEmailFromContact(effectiveBuyerContact);
   if (linkedUserId && contactEmail) {
     await prisma.user
       .updateMany({
@@ -237,8 +264,8 @@ export async function POST(request: Request) {
       orderType,
       paymentProvider: parsed.data.paymentProvider as PaymentProvider,
       userId: linkedUserId,
-      buyerName: parsed.data.buyerName,
-      buyerContact: parsed.data.buyerContact,
+      buyerName: effectiveBuyerName,
+      buyerContact: effectiveBuyerContact,
       studentCode: normalizedStudentCode,
       note: parsed.data.note?.trim() || null,
       amountVnd,
@@ -293,6 +320,8 @@ export async function POST(request: Request) {
         extraClassName: extraCls?.name ?? null,
         batchName: activeBatch.name,
         batchEndsAt: activeBatch.endsAt.toISOString(),
+        hasLinkedStudent: Boolean(linkedUserId),
+        hasBill: false,
         paymentNote:
           cls.materialPaymentNote || settings.supportBankInfo || null,
       },

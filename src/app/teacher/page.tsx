@@ -43,50 +43,111 @@ export default async function TeacherDashboardPage() {
         ],
       };
 
-  const [exams, submittedAttempts30d, studentCount, pendingOrdersCount] =
-    await Promise.all([
-      prisma.exam.findMany({
-        where: examWhere,
-        orderBy: { createdAt: "desc" },
-        include: {
-          _count: {
-            select: {
-              questions: true,
-              attempts: { where: { student: { isTestAccount: false } } },
-            },
+  const sevenDaysAgo = new Date();
+  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+
+  const teacherOrderScope = isAdmin
+    ? {}
+    : { class: { OR: [{ teacherId: user.id }, { teacherId: null }] } };
+
+  const [
+    exams,
+    submittedAttempts30d,
+    studentCount,
+    pendingOrdersCount,
+    pendingOrders,
+    recentConfirmedOrders,
+  ] = await Promise.all([
+    prisma.exam.findMany({
+      where: examWhere,
+      orderBy: { createdAt: "desc" },
+      include: {
+        _count: {
+          select: {
+            questions: true,
+            attempts: { where: { student: { isTestAccount: false } } },
           },
         },
-      }),
-      prisma.attempt.findMany({
+      },
+    }),
+    prisma.attempt.findMany({
+      where: {
+        status: { not: "IN_PROGRESS" },
+        submittedAt: { gte: thirtyDaysAgo },
+        student: { isTestAccount: false },
+        ...(isAdmin
+          ? {}
+          : {
+              exam: {
+                OR: [
+                  { creatorId: user.id },
+                  { collaborators: { some: { teacherId: user.id } } },
+                ],
+              },
+            }),
+      },
+      select: { submittedAt: true },
+    }),
+    prisma.user.count({
+      where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
+    }),
+    prisma.classMaterialOrder
+      .count({
         where: {
-          status: { not: "IN_PROGRESS" },
-          submittedAt: { gte: thirtyDaysAgo },
-          student: { isTestAccount: false },
-          ...(isAdmin
-            ? {}
-            : {
-                exam: {
-                  OR: [
-                    { creatorId: user.id },
-                    { collaborators: { some: { teacherId: user.id } } },
-                  ],
-                },
-              }),
+          status: "PENDING",
+          ...teacherOrderScope,
         },
-        select: { submittedAt: true },
-      }),
-      prisma.user.count({
-        where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
-      }),
-      prisma.classMaterialOrder
-        .count({
-          where: {
-            status: "PENDING",
-            ...(isAdmin ? {} : { class: { teacherId: user.id } }),
-          },
-        })
-        .catch(() => 0),
-    ]);
+      })
+      .catch(() => 0),
+    prisma.classMaterialOrder
+      .findMany({
+        where: {
+          status: "PENDING",
+          ...teacherOrderScope,
+        },
+        orderBy: [{ paymentConfirmed: "desc" }, { createdAt: "desc" }],
+        take: 10,
+        select: {
+          id: true,
+          orderCode: true,
+          classId: true,
+          buyerName: true,
+          buyerContact: true,
+          studentCode: true,
+          amountVnd: true,
+          paymentConfirmed: true,
+          billFileKey: true,
+          createdAt: true,
+          class: { select: { code: true, name: true } },
+          extraClass: { select: { code: true } },
+        },
+      })
+      .catch(() => []),
+    prisma.classMaterialOrder
+      .findMany({
+        where: {
+          status: "CONFIRMED",
+          createdAt: { gte: sevenDaysAgo },
+          ...teacherOrderScope,
+        },
+        orderBy: { createdAt: "desc" },
+        take: 6,
+        select: {
+          id: true,
+          orderCode: true,
+          classId: true,
+          buyerName: true,
+          buyerContact: true,
+          studentCode: true,
+          amountVnd: true,
+          billFileKey: true,
+          createdAt: true,
+          class: { select: { code: true, name: true } },
+          extraClass: { select: { code: true } },
+        },
+      })
+      .catch(() => []),
+  ]);
 
   const now = new Date();
   const closingSoon = exams.filter(
@@ -129,18 +190,109 @@ export default async function TeacherDashboardPage() {
           </div>
 
           {pendingOrdersCount > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-              <div>
-                Có{" "}
-                <strong>{pendingOrdersCount} đơn đăng ký mua học phần mới</strong>{" "}
-                đang chờ bạn kiểm tra / duyệt tay 1 chạm.
+            <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  Có{" "}
+                  <strong>{pendingOrdersCount} đơn đăng ký mua học phần mới</strong>{" "}
+                  đang chờ bạn kiểm tra / duyệt tay 1 chạm — bấm thẳng vào từng học sinh để mở đúng lớp &amp; đơn đó:
+                </div>
+                <Link
+                  href="/teacher/classes"
+                  className="rounded-xl bg-amber-700 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-800"
+                >
+                  Mở Lớp học &amp; Duyệt đơn →
+                </Link>
               </div>
-              <Link
-                href="/teacher/classes"
-                className="rounded-xl bg-amber-700 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-800"
-              >
-                Mở Lớp học &amp; Duyệt đơn →
-              </Link>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {pendingOrders.map((ord) => (
+                  <Link
+                    key={ord.id}
+                    href={`/teacher/classes?classId=${encodeURIComponent(
+                      ord.classId
+                    )}&tab=materials&orderCode=${encodeURIComponent(ord.orderCode)}`}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-white px-3.5 py-2.5 text-xs transition hover:border-amber-500 hover:bg-amber-50/40"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono font-extrabold text-blue-700">
+                          {ord.orderCode}
+                        </span>
+                        <span className="rounded bg-blue-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-800">
+                          {ord.class.code}
+                          {ord.extraClass ? `+${ord.extraClass.code}` : ""}
+                        </span>
+                        {ord.amountVnd && (
+                          <span className="font-bold text-amber-700">
+                            {ord.amountVnd.toLocaleString("vi-VN")}đ
+                          </span>
+                        )}
+                        {ord.billFileKey && (
+                          <span className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 border border-indigo-200">
+                            Có ảnh bill
+                          </span>
+                        )}
+                        {ord.paymentConfirmed && (
+                          <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
+                            Đã báo CK
+                          </span>
+                        )}
+                      </div>
+                      <div className="truncate font-semibold text-slate-900">
+                        {ord.buyerName}
+                        {ord.studentCode ? ` (${ord.studentCode})` : ""} · {ord.buyerContact}
+                      </div>
+                    </div>
+                    <span className="shrink-0 font-bold text-amber-800">
+                      Xem &amp; Duyệt →
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {recentConfirmedOrders.length > 0 && (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-emerald-950 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong className="text-sm">
+                  Học sinh vừa thanh toán &amp; xác nhận gần đây ({recentConfirmedOrders.length})
+                </strong>
+                <Link
+                  href="/teacher/classes"
+                  className="font-bold text-emerald-800 hover:underline"
+                >
+                  Xem trong Quản lý lớp học phần →
+                </Link>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {recentConfirmedOrders.map((ord) => (
+                  <Link
+                    key={ord.id}
+                    href={`/teacher/classes?classId=${encodeURIComponent(
+                      ord.classId
+                    )}&tab=materials&orderCode=${encodeURIComponent(ord.orderCode)}`}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3 py-1.5 font-medium text-slate-800 hover:border-emerald-500"
+                  >
+                    <span className="font-mono font-bold text-blue-700">
+                      {ord.orderCode}
+                    </span>
+                    <span>·</span>
+                    <strong>{ord.buyerName}</strong>
+                    {ord.studentCode ? <span>({ord.studentCode})</span> : null}
+                    <span>·</span>
+                    <span className="font-bold text-emerald-700">
+                      {ord.class.code}
+                      {ord.extraClass ? `+${ord.extraClass.code}` : ""}
+                    </span>
+                    {ord.billFileKey && (
+                      <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
+                        Bill
+                      </span>
+                    )}
+                  </Link>
+                ))}
+              </div>
             </div>
           )}
 

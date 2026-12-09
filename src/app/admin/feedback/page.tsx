@@ -125,6 +125,12 @@ export default async function AdminFeedbackManagePage() {
       note: o.note,
       amountVnd: o.amountVnd,
       paymentConfirmed: o.paymentConfirmed,
+      hasBill: Boolean(o.billFileKey),
+      billUrl: o.billFileKey
+        ? `/api/public/material-orders/bill?orderCode=${encodeURIComponent(
+            o.orderCode
+          )}`
+        : null,
       enrolledAt: o.enrolledAt?.toISOString() ?? null,
       status: o.status,
       createdAt: o.createdAt.toISOString(),

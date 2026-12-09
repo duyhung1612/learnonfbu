@@ -1,16 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Check,
   CheckCircle2,
   Copy,
   ExternalLink,
+  ImagePlus,
+  KeyRound,
   Loader2,
   MessageCircle,
   QrCode,
   RefreshCw,
+  ShieldAlert,
+  Shuffle,
   Smartphone,
+  Upload,
+  UserPlus,
 } from "lucide-react";
 import { formatMaterialPriceVnd } from "@/lib/class-materials";
 import {
@@ -40,6 +47,18 @@ export interface CheckoutOrderPayload {
   } | null;
   momoAvailable?: boolean;
   statusToken?: string;
+  hasLinkedStudent?: boolean;
+  hasBill?: boolean;
+  billUrl?: string | null;
+}
+
+interface ClaimAccountSuccess {
+  username: string;
+  fullName: string;
+  tempPassword: string | null;
+  mustChangePassword: boolean;
+  enrolledClassCodes: string[];
+  redirectTo: string;
 }
 
 export function OrderCheckoutPanel(props: {
@@ -47,11 +66,69 @@ export function OrderCheckoutPanel(props: {
   messengerUrl?: string | null;
   zaloPhone?: string | null;
   onFulfilled?: () => void;
+  onOrderClaimed?: () => void;
 }) {
+  const router = useRouter();
   const [status, setStatus] = useState<"PENDING" | "CONFIRMED" | "CANCELLED">("PENDING");
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedCred, setCopiedCred] = useState<"user" | "pass" | null>(null);
 
+  const [hasLinkedStudent, setHasLinkedStudent] = useState(
+    Boolean(props.order.hasLinkedStudent)
+  );
+  const [linkedUsername, setLinkedUsername] = useState<string | null>(
+    props.order.studentCode ?? null
+  );
+  const [hasBill, setHasBill] = useState(Boolean(props.order.hasBill));
+  const [billUrl, setBillUrl] = useState<string | null>(props.order.billUrl ?? null);
+  const [paymentConfirmed, setPaymentConfirmed] = useState(false);
+
+  // Bước 2: Gửi thông tin + ảnh bill + xác nhận đã CK sau khi quét QR
+  const [showManualTransfer, setShowManualTransfer] = useState(false);
+  const [transferBuyerName, setTransferBuyerName] = useState(
+    props.order.buyerName && props.order.buyerName !== "Khách chờ thanh toán"
+      ? props.order.buyerName
+      : ""
+  );
+  const [transferBuyerContact, setTransferBuyerContact] = useState(
+    props.order.buyerContact &&
+      props.order.buyerContact !== "Bổ sung sau thanh toán"
+      ? props.order.buyerContact
+      : ""
+  );
+  const [transferStudentCode, setTransferStudentCode] = useState(
+    props.order.studentCode ?? ""
+  );
+  const [transferNote, setTransferNote] = useState("");
+  const [selectedBillFile, setSelectedBillFile] = useState<File | null>(null);
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [transferMsg, setTransferMsg] = useState("");
+  const [transferErr, setTransferErr] = useState("");
+
+  // Bước 3: Sau thanh toán CONFIRMED — tạo hoặc nhận tài khoản
+  const [claimMode, setClaimMode] = useState<"CUSTOM" | "RANDOM">("CUSTOM");
+  const [claimName, setClaimName] = useState(
+    props.order.buyerName && props.order.buyerName !== "Khách chờ thanh toán"
+      ? props.order.buyerName
+      : ""
+  );
+  const [claimContact, setClaimContact] = useState(
+    props.order.buyerContact &&
+      props.order.buyerContact !== "Bổ sung sau thanh toán"
+      ? props.order.buyerContact
+      : ""
+  );
+  const [claimUsername, setClaimUsername] = useState(
+    props.order.studentCode ?? ""
+  );
+  const [claimPassword, setClaimPassword] = useState("");
+  const [claimConfirmPassword, setClaimConfirmPassword] = useState("");
+  const [claimBusy, setClaimBusy] = useState(false);
+  const [claimErr, setClaimErr] = useState("");
+  const [claimSuccess, setClaimSuccess] = useState<ClaimAccountSuccess | null>(null);
+
+  // MoMo
   const [momoLoading, setMomoLoading] = useState(false);
   const [momoError, setMomoError] = useState("");
   const [momoData, setMomoData] = useState<{
@@ -75,6 +152,37 @@ export function OrderCheckoutPanel(props: {
       const data = await res.json().catch(() => null);
       if (res.ok && data?.status) {
         setStatus(data.status);
+        if (typeof data.hasLinkedStudent === "boolean") {
+          setHasLinkedStudent(data.hasLinkedStudent);
+        }
+        if (data.linkedUsername) {
+          setLinkedUsername(data.linkedUsername);
+        }
+        if (typeof data.hasBill === "boolean") {
+          setHasBill(data.hasBill);
+        }
+        if (data.billUrl) {
+          setBillUrl(data.billUrl);
+        }
+        if (typeof data.paymentConfirmed === "boolean") {
+          setPaymentConfirmed(data.paymentConfirmed);
+        }
+        if (
+          data.buyerName &&
+          data.buyerName !== "Khách chờ thanh toán" &&
+          !claimName
+        ) {
+          setClaimName(data.buyerName);
+          setTransferBuyerName((prev) => prev || data.buyerName);
+        }
+        if (
+          data.buyerContact &&
+          data.buyerContact !== "Bổ sung sau thanh toán" &&
+          !claimContact
+        ) {
+          setClaimContact(data.buyerContact);
+          setTransferBuyerContact((prev) => prev || data.buyerContact);
+        }
         if (data.status === "CONFIRMED") {
           props.onFulfilled?.();
         }
@@ -86,20 +194,223 @@ export function OrderCheckoutPanel(props: {
 
   useEffect(() => {
     if (status !== "PENDING" || !props.order.statusToken) return;
+    const immediate = setTimeout(() => {
+      void checkOrderStatusOnce();
+    }, 0);
     const timer = setInterval(() => {
       void checkOrderStatusOnce();
     }, 3500);
-    return () => clearInterval(timer);
+    return () => {
+      clearTimeout(immediate);
+      clearInterval(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.order.orderCode, props.order.statusToken, status]);
 
-  async function handleCopyMemo() {
+  async function handleCopyText(text: string, kind: "code" | "user" | "pass") {
     try {
-      await navigator.clipboard.writeText(props.order.orderCode);
-      setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 2000);
+      await navigator.clipboard.writeText(text);
+      if (kind === "code") {
+        setCopiedCode(true);
+        setTimeout(() => setCopiedCode(false), 2000);
+      } else {
+        setCopiedCred(kind);
+        setTimeout(() => setCopiedCred(null), 2000);
+      }
     } catch {
       // ignore
+    }
+  }
+
+  async function handleQuickUploadBillOnly(file: File) {
+    if (!props.order.statusToken || transferBusy) return;
+    setTransferErr("");
+    setTransferMsg("");
+    setTransferBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append("orderCode", props.order.orderCode);
+      fd.append("statusToken", props.order.statusToken);
+      fd.append("file", file);
+      if (transferBuyerName.trim().length >= 2) {
+        fd.append("buyerName", transferBuyerName.trim());
+      }
+      if (transferBuyerContact.trim().length >= 4) {
+        fd.append("buyerContact", transferBuyerContact.trim());
+      }
+      if (transferStudentCode.trim()) {
+        fd.append("studentCode", transferStudentCode.trim());
+      }
+      const res = await fetch("/api/public/material-orders/bill", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setTransferErr(data?.error || "Không thể tải ảnh bill lên.");
+        return;
+      }
+      setHasBill(true);
+      setBillUrl(data.billUrl || null);
+      setSelectedBillFile(null);
+      setTransferMsg("Đã tải ảnh bill chuyển khoản lên thành công!");
+    } catch {
+      setTransferErr("Lỗi kết nối khi tải ảnh bill.");
+    } finally {
+      setTransferBusy(false);
+    }
+  }
+
+  async function handleReportTransferSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!props.order.statusToken || transferBusy) return;
+    setTransferErr("");
+    setTransferMsg("");
+
+    if (transferBuyerName.trim().length < 2) {
+      setTransferErr("Vui lòng nhập họ và tên người chuyển (ít nhất 2 ký tự).");
+      return;
+    }
+    if (transferBuyerContact.trim().length < 4) {
+      setTransferErr("Vui lòng nhập SĐT Zalo hoặc Email để giáo viên đối chiếu.");
+      return;
+    }
+
+    setTransferBusy(true);
+    try {
+      if (selectedBillFile) {
+        const fd = new FormData();
+        fd.append("orderCode", props.order.orderCode);
+        fd.append("statusToken", props.order.statusToken);
+        fd.append("markPaid", "true");
+        fd.append("buyerName", transferBuyerName.trim());
+        fd.append("buyerContact", transferBuyerContact.trim());
+        if (transferStudentCode.trim()) {
+          fd.append("studentCode", transferStudentCode.trim());
+        }
+        if (transferNote.trim()) {
+          fd.append("note", transferNote.trim());
+        }
+        fd.append("file", selectedBillFile);
+
+        const billRes = await fetch("/api/public/material-orders/bill", {
+          method: "POST",
+          body: fd,
+        });
+        const billData = await billRes.json().catch(() => null);
+        if (!billRes.ok) {
+          setTransferErr(billData?.error || "Không thể tải ảnh bill lên.");
+          return;
+        }
+        setHasBill(true);
+        setBillUrl(billData.billUrl || null);
+        setSelectedBillFile(null);
+      }
+
+      const res = await fetch("/api/public/material-orders/report-transfer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderCode: props.order.orderCode,
+          statusToken: props.order.statusToken,
+          buyerName: transferBuyerName.trim(),
+          buyerContact: transferBuyerContact.trim(),
+          studentCode: transferStudentCode.trim() || null,
+          note: transferNote.trim() || null,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setTransferErr(data?.error || "Không thể gửi xác nhận chuyển khoản.");
+        return;
+      }
+      setPaymentConfirmed(true);
+      setTransferMsg(
+        data.message ||
+          "Đã gửi xác nhận chuyển khoản & thông tin cho giáo viên kiểm tra."
+      );
+      if (data.hasLinkedStudent) {
+        setHasLinkedStudent(true);
+      }
+    } catch {
+      setTransferErr("Lỗi kết nối máy chủ. Vui lòng thử lại.");
+    } finally {
+      setTransferBusy(false);
+    }
+  }
+
+  async function handleClaimAccount(mode: "CUSTOM" | "RANDOM") {
+    if (!props.order.statusToken || claimBusy) return;
+    setClaimErr("");
+
+    if (claimName.trim().length < 2) {
+      setClaimErr("Vui lòng nhập họ và tên của bạn (ít nhất 2 ký tự).");
+      return;
+    }
+    if (claimContact.trim().length < 4) {
+      setClaimErr("Vui lòng nhập Email (Gmail) hoặc SĐT Zalo nhận tài khoản.");
+      return;
+    }
+    if (mode === "CUSTOM") {
+      if (claimUsername.trim().length < 3) {
+        setClaimErr("Tên đăng nhập / MSSV cần ít nhất 3 ký tự.");
+        return;
+      }
+      if (!claimPassword || claimPassword !== claimConfirmPassword) {
+        setClaimErr("Mật khẩu và mật khẩu xác nhận phải giống nhau.");
+        return;
+      }
+    }
+
+    setClaimBusy(true);
+    try {
+      const payload =
+        mode === "RANDOM"
+          ? {
+              mode: "RANDOM" as const,
+              orderCode: props.order.orderCode,
+              statusToken: props.order.statusToken,
+              buyerName: claimName.trim(),
+              buyerContact: claimContact.trim(),
+            }
+          : {
+              mode: "CUSTOM" as const,
+              orderCode: props.order.orderCode,
+              statusToken: props.order.statusToken,
+              buyerName: claimName.trim(),
+              buyerContact: claimContact.trim(),
+              username: claimUsername.trim(),
+              password: claimPassword,
+              confirmPassword: claimConfirmPassword,
+            };
+
+      const res = await fetch("/api/public/material-orders/claim-account", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setClaimErr(data?.error || "Không thể kích hoạt tài khoản lúc này.");
+        return;
+      }
+
+      setHasLinkedStudent(true);
+      setLinkedUsername(data.username);
+      setClaimSuccess({
+        username: data.username,
+        fullName: data.fullName,
+        tempPassword: data.tempPassword ?? null,
+        mustChangePassword: Boolean(data.mustChangePassword),
+        enrolledClassCodes: data.enrolledClassCodes ?? [props.order.classCode],
+        redirectTo: data.redirectTo || "/student",
+      });
+      props.onOrderClaimed?.();
+      router.refresh();
+    } catch {
+      setClaimErr("Lỗi kết nối máy chủ. Vui lòng thử lại.");
+    } finally {
+      setClaimBusy(false);
     }
   }
 
@@ -133,28 +444,346 @@ export function OrderCheckoutPanel(props: {
     }
   }
 
-  if (status === "CONFIRMED") {
+  if (status === "CANCELLED") {
     return (
-      <div
-        data-testid="order-fulfilled-banner"
-        className="rounded-2xl border border-emerald-300 bg-emerald-50 p-5 space-y-2 text-emerald-900"
-      >
-        <div className="flex items-center gap-2 font-extrabold text-base">
-          <CheckCircle2 className="h-6 w-6 text-emerald-600 shrink-0" />
-          <span>Thanh toán thành công — Đã tự động mở gói!</span>
-        </div>
-        <p className="text-xs leading-relaxed">
-          Đơn <strong className="font-mono">{props.order.orderCode}</strong> đã được hệ thống xác nhận tự động.
-          {props.order.orderType === "EXTRA_ATTEMPTS"
-            ? " Đã cộng thêm +3 lượt làm bài vào đề kiểm tra này."
-            : ` Đã mở quyền học phần ${props.order.classCode}${
-                props.order.extraClassCode ? ` & ${props.order.extraClassCode}` : ""
-              } (3 lượt/bài trong đợt).`}
-        </p>
+      <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-xs text-red-900 space-y-1.5">
+        <div className="font-extrabold text-sm">Đơn hàng {props.order.orderCode} đã bị hủy</div>
+        <p>Nếu bạn đã chuyển khoản cho đơn này, hãy liên hệ Messenger/Zalo kèm mã đơn hoặc ảnh bill để được hỗ trợ ngay.</p>
       </div>
     );
   }
 
+  // BƯỚC 3: ĐÃ THANH TOÁN THÀNH CÔNG
+  if (status === "CONFIRMED") {
+    if (claimSuccess) {
+      return (
+        <div
+          data-testid="order-account-issued"
+          className="rounded-2xl border border-emerald-300 bg-emerald-50 p-5 space-y-4 text-emerald-950"
+        >
+          <div className="flex items-center gap-2 font-extrabold text-base">
+            <CheckCircle2 className="h-6 w-6 text-emerald-600 shrink-0" />
+            <span>
+              {claimSuccess.tempPassword
+                ? "Đã tạo tài khoản ngẫu nhiên & mở lớp thành công!"
+                : "Tài khoản đã kích hoạt & vào lớp thành công!"}
+            </span>
+          </div>
+
+          <div className="rounded-xl border border-emerald-200 bg-white p-4 space-y-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-slate-600">
+                Tên đăng nhập:{" "}
+                <strong className="font-mono text-sm text-blue-700">
+                  {claimSuccess.username}
+                </strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleCopyText(claimSuccess.username, "user")}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-blue-50"
+              >
+                {copiedCred === "user" ? (
+                  <Check className="h-3 w-3 text-emerald-600" />
+                ) : (
+                  <Copy className="h-3 w-3" />
+                )}
+                <span>Copy</span>
+              </button>
+            </div>
+
+            {claimSuccess.tempPassword && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
+                <span className="text-slate-600">
+                  Mật khẩu tạm:{" "}
+                  <strong className="font-mono text-sm text-rose-700">
+                    {claimSuccess.tempPassword}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleCopyText(claimSuccess.tempPassword || "", "pass")
+                  }
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-blue-50"
+                >
+                  {copiedCred === "pass" ? (
+                    <Check className="h-3 w-3 text-emerald-600" />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
+                  <span>Copy</span>
+                </button>
+              </div>
+            )}
+
+            <div className="border-t border-slate-100 pt-2 text-slate-700">
+              Học phần đã mở:{" "}
+              <strong>{claimSuccess.enrolledClassCodes.join(", ")}</strong>
+            </div>
+          </div>
+
+          {claimSuccess.mustChangePassword && (
+            <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-semibold text-amber-950">
+              <ShieldAlert className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
+              <span>
+                Hãy lưu lại tên đăng nhập &amp; mật khẩu tạm ở trên! Hệ thống đã tự đăng nhập giúp bạn — ở bước tiếp theo, bạn <strong>bắt buộc phải đổi mật khẩu cá nhân mới</strong> trước khi vào làm bài.
+              </span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={claimSuccess.redirectTo}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-800"
+            >
+              <KeyRound className="h-4 w-4" />
+              <span>
+                {claimSuccess.mustChangePassword
+                  ? "Đổi mật khẩu mới & Vào lớp học →"
+                  : "Vào học & Làm bài ngay →"}
+              </span>
+            </a>
+          </div>
+        </div>
+      );
+    }
+
+    if (hasLinkedStudent) {
+      return (
+        <div
+          data-testid="order-fulfilled-banner"
+          className="rounded-2xl border border-emerald-300 bg-emerald-50 p-5 space-y-3 text-emerald-950"
+        >
+          <div className="flex items-center gap-2 font-extrabold text-base">
+            <CheckCircle2 className="h-6 w-6 text-emerald-600 shrink-0" />
+            <span>Thanh toán thành công — Đã tự động mở gói!</span>
+          </div>
+          <p className="text-xs leading-relaxed">
+            Đơn <strong className="font-mono">{props.order.orderCode}</strong> đã được xác nhận tự động
+            {linkedUsername ? (
+              <>
+                {" "}
+                cho tài khoản <strong className="font-mono">{linkedUsername}</strong>
+              </>
+            ) : null}
+            .
+            {props.order.orderType === "EXTRA_ATTEMPTS"
+              ? " Đã cộng thêm +3 lượt làm bài vào đề kiểm tra này."
+              : ` Đã mở quyền học phần ${props.order.classCode}${
+                  props.order.extraClassCode ? ` & ${props.order.extraClassCode}` : ""
+                } (3 lượt/bài trong đợt).`}
+          </p>
+          {props.order.orderType !== "EXTRA_ATTEMPTS" && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              <a
+                href="/student"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800"
+              >
+                <span>Vào trang Học sinh học ngay →</span>
+              </a>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // Khách CHƯA đăng nhập & đơn đã CONFIRMED: chọn Tự tạo tài khoản HOẶC Tạo random
+    return (
+      <div
+        data-testid="order-claim-account-panel"
+        className="rounded-2xl border border-emerald-300 bg-emerald-50/90 p-5 space-y-4 text-slate-900"
+      >
+        <div className="flex items-start gap-2.5">
+          <CheckCircle2 className="h-6 w-6 text-emerald-600 shrink-0 mt-0.5" />
+          <div>
+            <div className="font-extrabold text-base text-emerald-950">
+              Thanh toán đơn {props.order.orderCode} thành công!
+            </div>
+            <p className="text-xs text-emerald-900 mt-0.5">
+              Bước cuối cùng: Điền thông tin người học và chọn <strong>Tự tạo tài khoản</strong> hoặc <strong>Tạo tài khoản ngẫu nhiên</strong> để nhận lớp{" "}
+              <strong>
+                {props.order.classCode}
+                {props.order.extraClassCode ? ` + ${props.order.extraClassCode}` : ""}
+              </strong>{" "}
+              ngay lập tức.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Họ và tên của bạn *
+            </label>
+            <input
+              type="text"
+              required
+              maxLength={100}
+              value={claimName}
+              onChange={(e) => setClaimName(e.target.value)}
+              placeholder="Ví dụ: Nguyễn Văn An"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-emerald-600"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Email (Gmail) hoặc SĐT Zalo nhận tài khoản *
+            </label>
+            <input
+              type="text"
+              required
+              maxLength={120}
+              value={claimContact}
+              onChange={(e) => setClaimContact(e.target.value)}
+              placeholder="sinhvien@gmail.com hoặc 0912345678"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-emerald-600"
+            />
+          </div>
+        </div>
+
+        {/* 2 nút chọn chế độ rõ ràng */}
+        <div className="grid gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => {
+              setClaimMode("CUSTOM");
+              setClaimErr("");
+            }}
+            className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
+              claimMode === "CUSTOM"
+                ? "border-blue-600 bg-blue-50 text-blue-950 font-bold shadow-xs"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            <UserPlus className="h-4 w-4 text-blue-700 shrink-0" />
+            <div>
+              <div>Tự tạo tài khoản riêng</div>
+              <div className="text-[11px] font-normal text-slate-500">
+                Tự chọn tên đăng nhập (MSSV) &amp; mật khẩu
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setClaimMode("RANDOM");
+              setClaimErr("");
+            }}
+            className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
+              claimMode === "RANDOM"
+                ? "border-emerald-600 bg-white text-emerald-950 font-bold shadow-xs ring-1 ring-emerald-500"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            <Shuffle className="h-4 w-4 text-emerald-700 shrink-0" />
+            <div>
+              <div>Tự tạo tài khoản ngẫu nhiên</div>
+              <div className="text-[11px] font-normal text-slate-500">
+                Cấp nhanh 1 chạm · Bắt đổi mật khẩu khi đăng nhập
+              </div>
+            </div>
+          </button>
+        </div>
+
+        {claimErr && (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-900">
+            {claimErr}
+          </div>
+        )}
+
+        {claimMode === "CUSTOM" ? (
+          <div className="rounded-xl border border-blue-200 bg-white p-4 space-y-3">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Tên đăng nhập / MSSV *
+                </label>
+                <input
+                  type="text"
+                  maxLength={30}
+                  value={claimUsername}
+                  onChange={(e) => setClaimUsername(e.target.value)}
+                  placeholder="VD: 2354800999"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Mật khẩu * (từ 8 ký tự, chữ &amp; số)
+                </label>
+                <input
+                  type="password"
+                  maxLength={100}
+                  value={claimPassword}
+                  onChange={(e) => setClaimPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Nhập lại mật khẩu *
+                </label>
+                <input
+                  type="password"
+                  maxLength={100}
+                  value={claimConfirmPassword}
+                  onChange={(e) => setClaimConfirmPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] text-slate-500">
+                Nếu đã có tài khoản trước đó, hãy nhập đúng Tên đăng nhập/MSSV và mật khẩu cũ để kích hoạt &amp; vào lớp luôn.
+              </span>
+              <button
+                type="button"
+                disabled={claimBusy}
+                onClick={() => void handleClaimAccount("CUSTOM")}
+                data-testid="claim-custom-account-btn"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-60"
+              >
+                {claimBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <UserPlus className="h-3.5 w-3.5" />
+                )}
+                <span>Tạo tài khoản &amp; Vào lớp ngay</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-emerald-200 bg-white p-4 space-y-3">
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Hệ thống sẽ tự động sinh <strong>Tên đăng nhập ngẫu nhiên</strong> +{" "}
+              <strong>Mật khẩu tạm bảo mật</strong>, mở lớp ngay lập tức và{" "}
+              <strong>bắt buộc bạn đổi sang mật khẩu cá nhân mới</strong> ngay khi đăng nhập lần đầu.
+            </p>
+            <button
+              type="button"
+              disabled={claimBusy}
+              onClick={() => void handleClaimAccount("RANDOM")}
+              data-testid="claim-random-account-btn"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
+            >
+              {claimBusy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Shuffle className="h-3.5 w-3.5" />
+              )}
+              <span>Tự tạo tài khoản ngẫu nhiên &amp; Vào lớp</span>
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // BƯỚC 2: ĐANG CHỜ THANH TOÁN QR + TẢI BILL + XÁC NHẬN ĐÃ CHUYỂN KHOẢN
   return (
     <div className="space-y-4">
       <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
@@ -213,7 +842,8 @@ export function OrderCheckoutPanel(props: {
                     {props.order.vietQrConfig.bankCode} · STK:{" "}
                     <strong className="font-mono">
                       {props.order.vietQrConfig.accountNumber}
-                    </strong>
+                    </strong>{" "}
+                    · {props.order.vietQrConfig.accountName}
                   </div>
                 )}
               </div>
@@ -233,7 +863,7 @@ export function OrderCheckoutPanel(props: {
               </span>
               <button
                 type="button"
-                onClick={() => void handleCopyMemo()}
+                onClick={() => void handleCopyText(props.order.orderCode, "code")}
                 className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-blue-50"
               >
                 {copiedCode ? (
@@ -245,67 +875,111 @@ export function OrderCheckoutPanel(props: {
               </button>
             </div>
             <p className="text-[11px] text-slate-500">
-              Nhập đúng mã đơn &amp; đúng số tiền — hệ thống tự mở khóa trong ~5 giây sau khi chuyển khoản.
+              Nhập đúng mã đơn &amp; đúng số tiền — hệ thống tự mở khóa sau ~5 giây và cho phép tạo/nhận tài khoản ngay tại đây.
             </p>
           </div>
 
-          {/* CỘT 2: MOMO BUSINESS + CSKH DỰ PHÒNG */}
-          <div className="rounded-xl border border-pink-200 bg-white p-3.5 space-y-2.5 flex flex-col justify-between">
-            <div className="space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold text-pink-800">
-                <Smartphone className="h-4 w-4 text-pink-600" />
-                <span>Thanh toán Ví MoMo</span>
+          {/* CỘT 2: MOMO BUSINESS + UPLOAD BILL NHANH + CSKH */}
+          <div className="rounded-xl border border-pink-200 bg-white p-3.5 space-y-3 flex flex-col justify-between">
+            <div className="space-y-3">
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold text-pink-800">
+                  <Smartphone className="h-4 w-4 text-pink-600" />
+                  <span>Thanh toán Ví MoMo</span>
+                </div>
+
+                {momoData ? (
+                  <div className="space-y-2 text-center">
+                    {momoData.qrCodeUrl && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={momoData.qrCodeUrl}
+                        alt="QR MoMo"
+                        className="mx-auto h-36 w-36 rounded-lg border border-pink-200 object-contain"
+                      />
+                    )}
+                    {momoData.payUrl && (
+                      <a
+                        href={momoData.payUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#A50064] px-3 py-2 text-xs font-bold text-white hover:brightness-110"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>
+                          Mở cổng MoMo ({momoData.isProduction ? "Thật" : "Test"})
+                        </span>
+                      </a>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <button
+                      type="button"
+                      disabled={momoLoading || !props.order.momoAvailable}
+                      onClick={() => void handleCreateMomo()}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#A50064] px-3 py-2 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
+                    >
+                      {momoLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      <span>
+                        {props.order.momoAvailable
+                          ? "Lấy mã QR / Link MoMo"
+                          : "MoMo đang chờ kích hoạt (dùng VietQR)"}
+                      </span>
+                    </button>
+                    {momoError && (
+                      <p className="text-[11px] text-rose-700">{momoError}</p>
+                    )}
+                  </div>
+                )}
               </div>
 
-              {momoData ? (
-                <div className="space-y-2 text-center">
-                  {momoData.qrCodeUrl && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={momoData.qrCodeUrl}
-                      alt="QR MoMo"
-                      className="mx-auto h-36 w-36 rounded-lg border border-pink-200 object-contain"
-                    />
-                  )}
-                  {momoData.payUrl && (
+              {/* Đính kèm ảnh bill nhanh */}
+              <div className="border-t border-slate-100 pt-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-800">
+                    <ImagePlus className="h-3.5 w-3.5 text-blue-700" />
+                    <span>Ảnh bill chuyển khoản</span>
+                  </span>
+                  {hasBill && billUrl && (
                     <a
-                      href={momoData.payUrl}
+                      href={billUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#A50064] px-3 py-2 text-xs font-bold text-white hover:brightness-110"
+                      className="text-[11px] font-bold text-emerald-700 hover:underline"
                     >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      <span>
-                        Mở cổng MoMo ({momoData.isProduction ? "Thật" : "Test"})
-                      </span>
+                      Xem ảnh đã tải ✓
                     </a>
                   )}
                 </div>
-              ) : (
-                <div className="space-y-2">
-                  <button
-                    type="button"
-                    disabled={momoLoading || !props.order.momoAvailable}
-                    onClick={() => void handleCreateMomo()}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#A50064] px-3 py-2 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
-                  >
-                    {momoLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    <span>
-                      {props.order.momoAvailable
-                        ? "Lấy mã QR / Link MoMo"
-                        : "MoMo đang chờ kích hoạt (dùng VietQR)"}
-                    </span>
-                  </button>
-                  {momoError && (
-                    <p className="text-[11px] text-rose-700">{momoError}</p>
+                <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-blue-300 bg-blue-50/50 px-3 py-2 text-[11px] font-semibold text-blue-800 hover:bg-blue-50">
+                  {transferBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="h-3.5 w-3.5" />
                   )}
-                </div>
-              )}
+                  <span>
+                    {hasBill
+                      ? "Tải lại ảnh bill khác (PNG/JPG/WebP)"
+                      : "Thêm ảnh bill cho giáo viên xem (tối đa 5MB)"}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleQuickUploadBillOnly(f);
+                      e.currentTarget.value = "";
+                    }}
+                  />
+                </label>
+              </div>
             </div>
 
             <div className="border-t border-slate-100 pt-2 space-y-1.5">
               <div className="text-[11px] font-semibold text-slate-600">
-                Cần duyệt tay 1 chạm ngay? Gửi mã đơn qua CSKH:
+                Cần hỗ trợ / duyệt tay? Gửi mã đơn qua CSKH:
               </div>
               <div className="flex flex-wrap gap-2">
                 <a
@@ -329,6 +1003,121 @@ export function OrderCheckoutPanel(props: {
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Form điền thông tin & Nút "Em đã chuyển khoản" nằm SAU bước hiện QR */}
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-bold text-slate-800">
+              {paymentConfirmed
+                ? "✓ Bạn đã gửi xác nhận chuyển khoản — Giáo viên đã nhận thông tin."
+                : "Đã quét QR chuyển khoản xong nhưng sau 15 giây chưa tự mở?"}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowManualTransfer((v) => !v)}
+              className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-[11px] font-bold text-blue-800 hover:bg-blue-100"
+            >
+              {showManualTransfer
+                ? "Thu gọn"
+                : "Điền thông tin & Xác nhận đã chuyển khoản"}
+            </button>
+          </div>
+
+          {transferMsg && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+              {transferMsg}
+            </div>
+          )}
+          {transferErr && (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900">
+              {transferErr}
+            </div>
+          )}
+
+          {showManualTransfer && (
+            <form onSubmit={handleReportTransferSubmit} className="space-y-3 pt-1">
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                    Họ và tên người mua *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={100}
+                    value={transferBuyerName}
+                    onChange={(e) => setTransferBuyerName(e.target.value)}
+                    placeholder="Ví dụ: Nguyễn Văn An"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                    SĐT / Zalo hoặc Email liên hệ *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={120}
+                    value={transferBuyerContact}
+                    onChange={(e) => setTransferBuyerContact(e.target.value)}
+                    placeholder="Số Zalo hoặc Gmail của bạn"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                    Mã sinh viên (nếu đã có tài khoản)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={30}
+                    value={transferStudentCode}
+                    onChange={(e) => setTransferStudentCode(e.target.value)}
+                    placeholder="Ví dụ: 2354800660"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                    Ảnh bill chuyển khoản (nếu chưa tải ở trên)
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+                    onChange={(e) => setSelectedBillFile(e.target.files?.[0] ?? null)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-[11px]"
+                  />
+                </div>
+              </div>
+              <div>
+                <input
+                  type="text"
+                  maxLength={400}
+                  value={transferNote}
+                  onChange={(e) => setTransferNote(e.target.value)}
+                  placeholder="Ghi chú thêm cho giáo viên (tùy chọn)..."
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                />
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={transferBusy}
+                  data-testid="confirm-transfer-after-qr-btn"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
+                >
+                  {transferBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  )}
+                  <span>Em đã chuyển khoản cho lớp {props.order.classCode}</span>
+                </button>
+              </div>
+            </form>
+          )}
         </div>
       </div>
     </div>

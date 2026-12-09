@@ -240,6 +240,7 @@ export async function sendAccountApprovedEmail(params: {
   username: string;
   classNameOrCode?: string | null;
   expiresAt?: Date | null;
+  isAutoIssuedTempPassword?: boolean;
 }): Promise<{ delivered: boolean; status: string }> {
   const baseUrl = getAppBaseUrl();
   const todayKey = new Date().toISOString().slice(0, 10);
@@ -251,11 +252,16 @@ export async function sendAccountApprovedEmail(params: {
     : `Gói học phần có hiệu lực trong đợt hiện tại (~${DEFAULT_BATCH_DAYS} ngày).`;
 
   const lines = [
-    `Tài khoản Learn on FBU của bạn (MSSV: ${params.username}) đã được kích hoạt thành công.`,
+    `Tài khoản Learn on FBU của bạn (Tên đăng nhập / MSSV: ${params.username}) đã được kích hoạt thành công.`,
     params.classNameOrCode
       ? `Học phần / lớp đã mở quyền: ${params.classNameOrCode}.`
       : "Bạn đã có thể đăng nhập để làm các bài kiểm tra và xem tài liệu học phần đã đăng ký.",
     expiryText,
+    ...(params.isAutoIssuedTempPassword
+      ? [
+          "Tài khoản này được hệ thống cấp mật khẩu tạm ban đầu: khi đăng nhập lần đầu, hệ thống sẽ yêu cầu bạn đổi sang mật khẩu cá nhân mới.",
+        ]
+      : []),
   ];
 
   return dispatchDeduplicatedEmail({

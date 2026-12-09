@@ -103,16 +103,20 @@ export async function PATCH(
         select: {
           id: true,
           orderCode: true,
+          orderType: true,
+          paymentProvider: true,
           buyerName: true,
           buyerContact: true,
           studentCode: true,
           note: true,
           amountVnd: true,
           paymentConfirmed: true,
+          billFileKey: true,
           enrolledAt: true,
           reviewedAt: true,
           status: true,
           createdAt: true,
+          extraClass: { select: { code: true } },
         },
       });
 
@@ -128,10 +132,27 @@ export async function PATCH(
 
       return NextResponse.json({
         order: {
-          ...refreshed,
-          createdAt: refreshed.createdAt.toISOString(),
+          id: refreshed.id,
+          orderCode: refreshed.orderCode,
+          orderType: refreshed.orderType,
+          paymentProvider: refreshed.paymentProvider,
+          extraClassCode: refreshed.extraClass?.code ?? null,
+          buyerName: refreshed.buyerName,
+          buyerContact: refreshed.buyerContact,
+          studentCode: refreshed.studentCode,
+          note: refreshed.note,
+          amountVnd: refreshed.amountVnd,
+          paymentConfirmed: refreshed.paymentConfirmed,
+          hasBill: Boolean(refreshed.billFileKey),
+          billUrl: refreshed.billFileKey
+            ? `/api/public/material-orders/bill?orderCode=${encodeURIComponent(
+                refreshed.orderCode
+              )}`
+            : null,
           enrolledAt: refreshed.enrolledAt?.toISOString() ?? null,
           reviewedAt: refreshed.reviewedAt?.toISOString() ?? null,
+          status: refreshed.status,
+          createdAt: refreshed.createdAt.toISOString(),
         },
         accountActivated: fulfillRes.accountActivated,
         enrolledClassCodes: fulfillRes.enrolledClassCodes,
@@ -201,16 +222,20 @@ export async function PATCH(
         select: {
           id: true,
           orderCode: true,
+          orderType: true,
+          paymentProvider: true,
           buyerName: true,
           buyerContact: true,
           studentCode: true,
           note: true,
           amountVnd: true,
           paymentConfirmed: true,
+          billFileKey: true,
           enrolledAt: true,
           reviewedAt: true,
           status: true,
           createdAt: true,
+          extraClass: { select: { code: true } },
         },
       });
 
@@ -230,10 +255,27 @@ export async function PATCH(
 
     return NextResponse.json({
       order: {
-        ...result.updated,
+        id: result.updated.id,
+        orderCode: result.updated.orderCode,
+        orderType: result.updated.orderType,
+        paymentProvider: result.updated.paymentProvider,
+        extraClassCode: result.updated.extraClass?.code ?? null,
+        buyerName: result.updated.buyerName,
+        buyerContact: result.updated.buyerContact,
+        studentCode: result.updated.studentCode,
+        note: result.updated.note,
+        amountVnd: result.updated.amountVnd,
+        paymentConfirmed: result.updated.paymentConfirmed,
+        hasBill: Boolean(result.updated.billFileKey),
+        billUrl: result.updated.billFileKey
+          ? `/api/public/material-orders/bill?orderCode=${encodeURIComponent(
+              result.updated.orderCode
+            )}`
+          : null,
         createdAt: result.updated.createdAt.toISOString(),
         enrolledAt: result.updated.enrolledAt?.toISOString() ?? null,
         reviewedAt: result.updated.reviewedAt?.toISOString() ?? null,
+        status: result.updated.status,
       },
       message: `Đã cập nhật trạng thái đơn ${result.updated.orderCode}.`,
     });

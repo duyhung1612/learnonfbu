@@ -278,6 +278,10 @@ model ClassMaterialOrder {
   note             String?
   amountVnd        Int?
   paymentConfirmed Boolean             @default(false)
+  billFileKey      String?
+  billFileName     String?
+  billMimeType     String?
+  billUploadedAt   DateTime?
   enrolledAt       DateTime?
   reviewedById     String?
   reviewedAt       DateTime?

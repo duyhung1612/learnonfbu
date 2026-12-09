@@ -1,0 +1,249 @@
+import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import { prisma } from "@/lib/db/prisma";
+import { getCurrentUser } from "@/lib/auth/session";
+import { normalizeUsername } from "@/lib/auth/password";
+import { canUserManageClass } from "@/lib/class-service";
+import { verifyOrderStatusToken } from "@/lib/payments/vietqr-sepay";
+import {
+  guessImageContentType,
+  validateUploadedImageFile,
+} from "@/lib/image-validation";
+import {
+  deleteUploadedStorageFile,
+  readUploadedSourceFile,
+  saveUploadedOrderBillFile,
+} from "@/lib/storage";
+import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
+
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const orderCode = (searchParams.get("orderCode") || "").trim().toUpperCase();
+  const token = (searchParams.get("token") || "").trim();
+
+  if (!orderCode) {
+    return NextResponse.json({ error: "Thiếu orderCode." }, { status: 400 });
+  }
+
+  const [sessionUser, order] = await Promise.all([
+    getCurrentUser().catch(() => null),
+    prisma.classMaterialOrder.findUnique({
+      where: { orderCode },
+      select: {
+        orderCode: true,
+        userId: true,
+        billFileKey: true,
+        billFileName: true,
+        billMimeType: true,
+        class: { select: { teacherId: true } },
+      },
+    }),
+  ]);
+
+  if (!order) {
+    return NextResponse.json({ error: "Không tìm thấy đơn hàng." }, { status: 404 });
+  }
+
+  const hasValidToken = verifyOrderStatusToken(order.orderCode, token);
+  const hasSessionAccess =
+    sessionUser &&
+    (sessionUser.role === "ADMIN" ||
+      (sessionUser.role === "TEACHER" &&
+        canUserManageClass(sessionUser, order.class)) ||
+      (sessionUser.role === "STUDENT" && order.userId === sessionUser.id));
+
+  if (!hasValidToken && !hasSessionAccess) {
+    return NextResponse.json(
+      { error: "Bạn không có quyền xem ảnh bill đơn này." },
+      { status: 403 }
+    );
+  }
+
+  if (!order.billFileKey) {
+    return NextResponse.json(
+      { error: "Đơn hàng này chưa có ảnh bill chuyển khoản." },
+      { status: 404 }
+    );
+  }
+
+  try {
+    const buffer = await readUploadedSourceFile(order.billFileKey);
+    const contentType = guessImageContentType(order.billFileName, order.billMimeType);
+    return new NextResponse(new Uint8Array(buffer), {
+      status: 200,
+      headers: {
+        "Content-Type": contentType,
+        "Content-Length": String(buffer.length),
+        "Cache-Control": "private, max-age=300",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  } catch (err) {
+    console.error("Read order bill error:", err);
+    return NextResponse.json(
+      { error: "Không thể đọc ảnh bill từ kho lưu trữ." },
+      { status: 404 }
+    );
+  }
+}
+
+export async function POST(request: Request) {
+  const clientIp = extractClientIp(request) || "unknown";
+  const burst = await consumeDistributedRateLimit({
+    key: `order_bill_upload:${clientIp}`,
+    maxRequests: 20,
+    windowMs: 60_000,
+  });
+  if (!burst.allowed) {
+    return burstRateLimitResponse(
+      "Bạn tải ảnh bill quá nhanh. Vui lòng thử lại sau ít giây.",
+      burst.retryAfterSeconds
+    );
+  }
+
+  try {
+    const formData = await request.formData();
+    const orderCode = String(formData.get("orderCode") || "")
+      .trim()
+      .toUpperCase();
+    const statusToken = String(formData.get("statusToken") || "").trim();
+    const markPaid = String(formData.get("markPaid") || "").trim() === "true";
+    const buyerName = String(formData.get("buyerName") || "").trim().slice(0, 100);
+    const buyerContact = String(formData.get("buyerContact") || "").trim().slice(0, 120);
+    const studentCodeRaw = String(formData.get("studentCode") || "").trim().slice(0, 30);
+    const note = String(formData.get("note") || "").trim().slice(0, 400);
+    const file = formData.get("file");
+
+    if (!orderCode || !verifyOrderStatusToken(orderCode, statusToken)) {
+      return NextResponse.json(
+        { error: "Phiên đơn hàng không hợp lệ hoặc đã hết hạn." },
+        { status: 403 }
+      );
+    }
+
+    if (!(file instanceof File)) {
+      return NextResponse.json(
+        { error: "Vui lòng chọn ảnh bill chuyển khoản (.png, .jpg, .webp)." },
+        { status: 400 }
+      );
+    }
+
+    const existing = await prisma.classMaterialOrder.findUnique({
+      where: { orderCode },
+      select: {
+        id: true,
+        orderCode: true,
+        status: true,
+        userId: true,
+        billFileKey: true,
+        class: { select: { code: true } },
+      },
+    });
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Không tìm thấy đơn hàng." },
+        { status: 404 }
+      );
+    }
+    if (existing.status === "CANCELLED") {
+      return NextResponse.json(
+        { error: "Đơn hàng này đã bị hủy." },
+        { status: 409 }
+      );
+    }
+
+    const validated = await validateUploadedImageFile(file);
+    if (!validated.ok) {
+      return NextResponse.json({ error: validated.error }, { status: 400 });
+    }
+
+    const savedKey = await saveUploadedOrderBillFile({
+      orderCode: existing.orderCode,
+      originalName: validated.fileName,
+      buffer: validated.buffer,
+      contentType: validated.mimeType,
+    });
+
+    if (existing.billFileKey && existing.billFileKey !== savedKey) {
+      await deleteUploadedStorageFile(existing.billFileKey).catch(() => {});
+    }
+
+    let linkedUserId = existing.userId;
+    const normalizedStudentCode = studentCodeRaw
+      ? normalizeUsername(studentCodeRaw)
+      : null;
+    if (!linkedUserId && normalizedStudentCode) {
+      const matched = await prisma.user.findFirst({
+        where: { username: normalizedStudentCode, role: "STUDENT" },
+        select: { id: true },
+      });
+      if (matched) {
+        linkedUserId = matched.id;
+      }
+    }
+
+    const now = new Date();
+    const updated = await prisma.classMaterialOrder.update({
+      where: { id: existing.id },
+      data: {
+        billFileKey: savedKey,
+        billFileName: validated.fileName,
+        billMimeType: validated.mimeType,
+        billUploadedAt: now,
+        ...(markPaid ? { paymentConfirmed: true } : {}),
+        ...(buyerName.length >= 2 ? { buyerName } : {}),
+        ...(buyerContact.length >= 4 ? { buyerContact } : {}),
+        ...(normalizedStudentCode ? { studentCode: normalizedStudentCode } : {}),
+        ...(note ? { note } : {}),
+        ...(linkedUserId && !existing.userId ? { userId: linkedUserId } : {}),
+      },
+      select: {
+        orderCode: true,
+        billFileName: true,
+        billUploadedAt: true,
+        paymentConfirmed: true,
+      },
+    });
+
+    revalidateTag("classes", { expire: 0 });
+
+    recordAccessLogAsync({
+      userId: linkedUserId,
+      username: normalizedStudentCode || "GUEST",
+      action: "ORDER_BILL_UPLOADED",
+      detail: `Tải ảnh bill cho đơn ${existing.orderCode} (${existing.class.code})${
+        markPaid ? " [Đã báo CK]" : ""
+      }`,
+      ipAddress: clientIp === "unknown" ? null : clientIp,
+    });
+
+    const billUrl = `/api/public/material-orders/bill?orderCode=${encodeURIComponent(
+      existing.orderCode
+    )}&token=${encodeURIComponent(statusToken)}&v=${now.getTime()}`;
+
+    return NextResponse.json({
+      ok: true,
+      hasBill: true,
+      billFileName: updated.billFileName,
+      billUploadedAt: updated.billUploadedAt?.toISOString() ?? null,
+      billUrl,
+      paymentConfirmed: updated.paymentConfirmed,
+      message: "Đã tải ảnh bill chuyển khoản lên thành công! Giáo viên có thể xem trực tiếp ngay.",
+    });
+  } catch (err) {
+    console.error("Upload order bill error:", err);
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "Không thể tải ảnh bill chuyển khoản lên lúc này.",
+      },
+      { status: 500 }
+    );
+  }
+}

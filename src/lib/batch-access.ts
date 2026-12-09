@@ -189,7 +189,7 @@ export interface FulfillOrderResult {
   amountVnd: number | null;
 }
 
-async function upsertStudentClassEnrollmentTx(
+export async function upsertStudentClassEnrollmentTx(
   tx: Prisma.TransactionClient,
   params: {
     classId: string;

@@ -9,6 +9,7 @@ import {
   Headset,
   Loader2,
   MessageSquare,
+  Receipt,
   Send,
   ShoppingBag,
   UserCheck,
@@ -19,6 +20,7 @@ import {
   MATERIAL_ORDER_STATUS_META,
 } from "@/lib/class-materials";
 import { resolveZaloChatHref } from "@/lib/cskh";
+import { BillPreviewModal, type BillPreviewTarget } from "./BillPreviewModal";
 import {
   FeedbackItemRow,
   FeedbackManageClient,
@@ -37,6 +39,8 @@ export interface AdminMaterialOrderRow {
   note: string | null;
   amountVnd: number | null;
   paymentConfirmed: boolean;
+  hasBill?: boolean;
+  billUrl?: string | null;
   enrolledAt: string | null;
   status: MaterialOrderStatus;
   createdAt: string;
@@ -128,6 +132,7 @@ export function AdminSupportHubClient({
   const [orders, setOrders] = useState<AdminMaterialOrderRow[]>(initialOrders);
   const [orderClassFilter, setOrderClassFilter] = useState("");
   const [orderStatusFilter, setOrderStatusFilter] = useState("");
+  const [previewBill, setPreviewBill] = useState<BillPreviewTarget | null>(null);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
 
   // Tickets state
@@ -388,6 +393,22 @@ export function AdminSupportHubClient({
                             Đã báo chuyển khoản
                           </span>
                         )}
+                        {order.hasBill && order.billUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewBill({
+                                orderCode: order.orderCode,
+                                buyerName: order.buyerName,
+                                billUrl: order.billUrl!,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-800 hover:bg-indigo-100"
+                          >
+                            <Receipt className="h-3 w-3" />
+                            <span>Xem ảnh bill</span>
+                          </button>
+                        )}
                         {order.enrolledAt && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
                             <UserCheck className="h-3 w-3" />
@@ -629,6 +650,11 @@ export function AdminSupportHubClient({
           canModerate={true}
         />
       )}
+
+      <BillPreviewModal
+        target={previewBill}
+        onClose={() => setPreviewBill(null)}
+      />
     </div>
   );
 }

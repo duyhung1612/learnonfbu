@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { MaterialKind, MaterialOrderStatus } from "@prisma/client";
 import {
@@ -11,6 +11,7 @@ import {
   FileText,
   Loader2,
   Plus,
+  Receipt,
   Save,
   ShoppingBag,
   Trash2,
@@ -23,6 +24,7 @@ import {
   MATERIAL_KIND_OPTIONS,
   MATERIAL_ORDER_STATUS_META,
 } from "@/lib/class-materials";
+import { BillPreviewModal, type BillPreviewTarget } from "./BillPreviewModal";
 import { useToast } from "./ToastProvider";
 
 export interface TeacherClassMaterialItem {
@@ -39,12 +41,17 @@ export interface TeacherClassMaterialItem {
 export interface TeacherClassMaterialOrderItem {
   id: string;
   orderCode: string;
+  orderType?: string;
+  paymentProvider?: string;
+  extraClassCode?: string | null;
   buyerName: string;
   buyerContact: string;
   studentCode: string | null;
   note: string | null;
   amountVnd: number | null;
   paymentConfirmed?: boolean;
+  hasBill?: boolean;
+  billUrl?: string | null;
   enrolledAt?: string | null;
   status: MaterialOrderStatus;
   createdAt: string;
@@ -64,16 +71,27 @@ export interface TeacherClassMaterialsTarget {
 export function TeacherClassMaterialsSection({
   cls,
   canEdit,
+  highlightOrderCode = null,
   onPatchClass,
   onError,
 }: {
   cls: TeacherClassMaterialsTarget;
   canEdit: boolean;
+  highlightOrderCode?: string | null;
   onPatchClass: (patch: Partial<TeacherClassMaterialsTarget>) => void;
   onError: (msg: string) => void;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
+  const [previewBill, setPreviewBill] = useState<BillPreviewTarget | null>(null);
+
+  useEffect(() => {
+    if (!highlightOrderCode) return;
+    const el = document.getElementById(`teacher-order-${highlightOrderCode}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [highlightOrderCode]);
 
   // Cấu hình bán tài liệu của lớp
   const [purchaseEnabled, setPurchaseEnabled] = useState(
@@ -558,10 +576,18 @@ export function TeacherClassMaterialsSection({
             {cls.materialOrders.map((order) => {
               const stMeta = MATERIAL_ORDER_STATUS_META[order.status];
               const busy = busyOrderId === order.id;
+              const isHighlighted =
+                Boolean(highlightOrderCode) &&
+                order.orderCode.toUpperCase() === highlightOrderCode?.toUpperCase();
               return (
                 <div
                   key={order.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs"
+                  id={`teacher-order-${order.orderCode}`}
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${
+                    isHighlighted
+                      ? "border-amber-500 bg-amber-50/70 ring-2 ring-amber-400/40"
+                      : "border-slate-200 bg-white"
+                  }`}
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -576,11 +602,32 @@ export function TeacherClassMaterialsSection({
                       <span className="font-semibold text-slate-800">
                         {formatMaterialPriceVnd(order.amountVnd)}
                       </span>
+                      {order.extraClassCode && (
+                        <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-800">
+                          Combo +{order.extraClassCode}
+                        </span>
+                      )}
                       {order.paymentConfirmed && (
                         <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                           <CheckCircle2 className="h-3 w-3" />
                           Đã báo CK
                         </span>
+                      )}
+                      {order.hasBill && order.billUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewBill({
+                              orderCode: order.orderCode,
+                              buyerName: order.buyerName,
+                              billUrl: order.billUrl!,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-800 hover:bg-indigo-100"
+                        >
+                          <Receipt className="h-3 w-3" />
+                          <span>Xem ảnh bill</span>
+                        </button>
                       )}
                       {order.enrolledAt && (
                         <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
@@ -654,6 +701,11 @@ export function TeacherClassMaterialsSection({
           </div>
         )}
       </div>
+
+      <BillPreviewModal
+        target={previewBill}
+        onClose={() => setPreviewBill(null)}
+      />
     </section>
   );
 }

@@ -1,0 +1,135 @@
+import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import { z } from "zod";
+import { prisma } from "@/lib/db/prisma";
+import { normalizeUsername } from "@/lib/auth/password";
+import { extractEmailFromContact } from "@/lib/email";
+import { verifyOrderStatusToken } from "@/lib/payments/vietqr-sepay";
+import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
+
+const reportTransferSchema = z.object({
+  orderCode: z.string().trim().min(1, "Thiếu mã đơn hàng."),
+  statusToken: z.string().trim().min(1, "Thiếu mã xác thực đơn hàng."),
+  buyerName: z
+    .string()
+    .trim()
+    .min(2, "Vui lòng nhập họ và tên người mua (ít nhất 2 ký tự).")
+    .max(100),
+  buyerContact: z
+    .string()
+    .trim()
+    .min(4, "Vui lòng nhập SĐT, Zalo hoặc Email liên hệ.")
+    .max(120),
+  studentCode: z.string().trim().max(30).optional().nullable(),
+  note: z.string().trim().max(400).optional().nullable(),
+});
+
+export async function POST(request: Request) {
+  const clientIp = extractClientIp(request) || "unknown";
+  const burst = await consumeDistributedRateLimit({
+    key: `order_report_transfer:${clientIp}`,
+    maxRequests: 20,
+    windowMs: 60_000,
+  });
+  if (!burst.allowed) {
+    return burstRateLimitResponse(
+      "Bạn gửi yêu cầu quá nhanh. Vui lòng thử lại sau ít giây.",
+      burst.retryAfterSeconds
+    );
+  }
+
+  const body = await request.json().catch(() => null);
+  const parsed = reportTransferSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Thông tin không hợp lệ." },
+      { status: 400 }
+    );
+  }
+
+  const orderCode = parsed.data.orderCode.toUpperCase();
+  if (!verifyOrderStatusToken(orderCode, parsed.data.statusToken)) {
+    return NextResponse.json(
+      { error: "Phiên đơn hàng không hợp lệ hoặc đã hết hạn." },
+      { status: 403 }
+    );
+  }
+
+  const existing = await prisma.classMaterialOrder.findUnique({
+    where: { orderCode },
+    select: {
+      id: true,
+      orderCode: true,
+      status: true,
+      userId: true,
+      billFileKey: true,
+      class: { select: { code: true } },
+    },
+  });
+  if (!existing) {
+    return NextResponse.json({ error: "Không tìm thấy đơn hàng." }, { status: 404 });
+  }
+  if (existing.status === "CANCELLED") {
+    return NextResponse.json({ error: "Đơn hàng này đã bị hủy." }, { status: 409 });
+  }
+
+  const normalizedStudentCode = parsed.data.studentCode?.trim()
+    ? normalizeUsername(parsed.data.studentCode)
+    : null;
+
+  let linkedUserId = existing.userId;
+  if (!linkedUserId && normalizedStudentCode) {
+    const matched = await prisma.user.findFirst({
+      where: { username: normalizedStudentCode, role: "STUDENT" },
+      select: { id: true },
+    });
+    if (matched) {
+      linkedUserId = matched.id;
+    }
+  }
+
+  const contactEmail = extractEmailFromContact(parsed.data.buyerContact);
+  if (linkedUserId && contactEmail) {
+    await prisma.user
+      .updateMany({
+        where: { id: linkedUserId, email: null },
+        data: { email: contactEmail },
+      })
+      .catch(() => null);
+  }
+
+  await prisma.classMaterialOrder.update({
+    where: { id: existing.id },
+    data: {
+      buyerName: parsed.data.buyerName,
+      buyerContact: parsed.data.buyerContact,
+      studentCode: normalizedStudentCode,
+      note: parsed.data.note?.trim() || null,
+      paymentConfirmed: true,
+      ...(linkedUserId && !existing.userId ? { userId: linkedUserId } : {}),
+    },
+  });
+
+  revalidateTag("classes", { expire: 0 });
+
+  recordAccessLogAsync({
+    userId: linkedUserId,
+    username: normalizedStudentCode || "GUEST",
+    action: "ORDER_TRANSFER_REPORTED",
+    detail: `Khách báo đã CK đơn ${existing.orderCode} (${existing.class.code}) — ${parsed.data.buyerName}`,
+    ipAddress: clientIp === "unknown" ? null : clientIp,
+  });
+
+  return NextResponse.json({
+    ok: true,
+    paymentConfirmed: true,
+    hasLinkedStudent: Boolean(linkedUserId),
+    message: existing.billFileKey
+      ? "Đã gửi thông tin & ảnh bill cho giáo viên kiểm tra. Nếu chuyển đúng QR SePay, hệ thống cũng sẽ tự mở sau vài giây."
+      : "Đã ghi nhận xác nhận chuyển khoản của bạn. Bạn có thể đính kèm ảnh bill để giáo viên đối chiếu nhanh hơn.",
+  });
+}

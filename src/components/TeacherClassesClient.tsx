@@ -24,13 +24,21 @@ import {
   Lock,
   Pencil,
   Plus,
+  Receipt,
   Search,
+  ShoppingBag,
   Trash2,
+  UserCheck,
   UserMinus,
   UserPlus,
   Users,
   X,
 } from "lucide-react";
+import {
+  formatMaterialPriceVnd,
+  MATERIAL_ORDER_STATUS_META,
+} from "@/lib/class-materials";
+import { BillPreviewModal, type BillPreviewTarget } from "./BillPreviewModal";
 import { InlineStudentOrderCell } from "./InlineStudentOrderCell";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import {
@@ -340,6 +348,9 @@ export function TeacherClassesClient(props: {
   availableExams: AvailableExamOption[];
   currentUserId: string;
   isAdmin: boolean;
+  initialClassId?: string | null;
+  initialSectionMode?: "all" | "students" | "exams" | "materials";
+  initialOrderCode?: string | null;
 }) {
   const { showToast } = useToast();
 
@@ -350,6 +361,22 @@ export function TeacherClassesClient(props: {
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
+
+  const [orderFeedFilter, setOrderFeedFilter] = useState<"all" | "pending" | "bill">(
+    "all"
+  );
+  const [previewBill, setPreviewBill] = useState<BillPreviewTarget | null>(null);
+  const [busyTopOrderId, setBusyTopOrderId] = useState<string | null>(null);
+
+  const initialTargetClass = props.initialClassId
+    ? props.initialClasses.find(
+        (c) =>
+          c.id === props.initialClassId &&
+          (props.isAdmin ||
+            c.teacherId === props.currentUserId ||
+            c.teacherId === null)
+      ) ?? null
+    : null;
 
   // Hiệu ứng highlight hàng vừa tạo mới trong 1 giây
   const [recentlyCreatedId, setRecentlyCreatedId] = useState<string | null>(null);
@@ -401,16 +428,20 @@ export function TeacherClassesClient(props: {
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Quản lý học sinh & bài giao trong lớp (mở bằng modal theo classId)
-  const [managingClassId, setManagingClassId] = useState<string | null>(null);
+  const [managingClassId, setManagingClassId] = useState<string | null>(
+    initialTargetClass?.id ?? null
+  );
   const [modalSectionMode, setModalSectionMode] = useState<
     "all" | "students" | "exams" | "materials"
-  >("all");
+  >(initialTargetClass ? props.initialSectionMode || "materials" : "all");
   const [studentSearch, setStudentSearch] = useState("");
   const [selectedStudentIdToAdd, setSelectedStudentIdToAdd] = useState("");
   const [addStudentOrder, setAddStudentOrder] = useState("");
   const [examSearch, setExamSearch] = useState("");
   const [selectedExamIdToAdd, setSelectedExamIdToAdd] = useState("");
-  const [expandedExamId, setExpandedExamId] = useState<string | null>(null);
+  const [expandedExamId, setExpandedExamId] = useState<string | null>(
+    initialTargetClass?.exams[0]?.id ?? null
+  );
   const [confirmRemoveExam, setConfirmRemoveExam] =
     useState<ClassAssignedExam | null>(null);
   const [batchApprovingPending, setBatchApprovingPending] = useState(false);
@@ -455,6 +486,46 @@ export function TeacherClassesClient(props: {
       cls.teacherId === props.currentUserId ||
       cls.teacherId === null
     );
+  }
+
+  async function handleTopFeedApprove(
+    cls: CourseClassItem,
+    order: TeacherClassMaterialOrderItem
+  ) {
+    if (!canManage(cls) || busyTopOrderId) return;
+    setBanner(null);
+    setBusyTopOrderId(order.id);
+    try {
+      const res = await fetch(`/api/teacher/classes/${cls.id}/material-orders`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId: order.id, action: "approve_and_enroll" }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        const msg = data?.error || "Không thể duyệt đơn hàng này.";
+        setBanner({ type: "err", text: msg });
+        showToast(msg, "err");
+        return;
+      }
+      setClasses((prev) =>
+        prev.map((item) =>
+          item.id === cls.id
+            ? {
+                ...item,
+                materialOrders: (item.materialOrders ?? []).map((o) =>
+                  o.id === order.id ? data.order : o
+                ),
+              }
+            : item
+        )
+      );
+      showToast(data.message || "Đã duyệt đơn thành công!", "ok");
+    } catch {
+      showToast("Lỗi kết nối máy chủ.", "err");
+    } finally {
+      setBusyTopOrderId(null);
+    }
   }
 
   async function handleCreateClass(e: React.FormEvent) {
@@ -1143,6 +1214,35 @@ export function TeacherClassesClient(props: {
     (ex) => !assignedExamIdSet.has(ex.id)
   );
 
+  const allManageableOrders = classes
+    .filter((c) => canManage(c))
+    .flatMap((cls) =>
+      (cls.materialOrders ?? []).map((order) => ({ cls, order }))
+    )
+    .sort((a, b) => {
+      if (a.order.status === "PENDING" && b.order.status !== "PENDING") return -1;
+      if (a.order.status !== "PENDING" && b.order.status === "PENDING") return 1;
+      return (
+        new Date(b.order.createdAt).getTime() -
+        new Date(a.order.createdAt).getTime()
+      );
+    });
+
+  const pendingOrdersTotal = allManageableOrders.filter(
+    ({ order }) => order.status === "PENDING"
+  ).length;
+  const billOrdersTotal = allManageableOrders.filter(
+    ({ order }) => Boolean(order.hasBill)
+  ).length;
+
+  const visibleTopOrders = allManageableOrders
+    .filter(({ order }) => {
+      if (orderFeedFilter === "pending") return order.status === "PENDING";
+      if (orderFeedFilter === "bill") return Boolean(order.hasBill);
+      return true;
+    })
+    .slice(0, 8);
+
   return (
     <div className="space-y-6">
       {banner && (
@@ -1161,6 +1261,172 @@ export function TeacherClassesClient(props: {
           )}
           <span>{banner.text}</span>
         </div>
+      )}
+
+      {/* Bảng tổng hợp người vừa mua / đơn mới nhất ngay trên đầu Quản lý lớp học phần */}
+      {allManageableOrders.length > 0 && (
+        <motion.section
+          data-testid="recent-class-orders-feed"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
+          className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <ShoppingBag className="h-5 w-5 text-amber-600" />
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Học sinh vừa mua &amp; đăng ký lớp mới nhất ({allManageableOrders.length})
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Hiển thị trực tiếp ai vừa đặt mua lớp nào, ảnh bill đính kèm và duyệt 1 chạm — không cần tìm từng lớp.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setOrderFeedFilter("all")}
+                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                  orderFeedFilter === "all"
+                    ? "bg-slate-900 text-white"
+                    : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                Mới nhất ({allManageableOrders.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setOrderFeedFilter("pending")}
+                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                  orderFeedFilter === "pending"
+                    ? "bg-amber-600 text-white"
+                    : "border border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                }`}
+              >
+                Chờ duyệt ({pendingOrdersTotal})
+              </button>
+              <button
+                type="button"
+                onClick={() => setOrderFeedFilter("bill")}
+                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                  orderFeedFilter === "bill"
+                    ? "bg-indigo-700 text-white"
+                    : "border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100"
+                }`}
+              >
+                Có ảnh bill ({billOrdersTotal})
+              </button>
+            </div>
+          </div>
+
+          {visibleTopOrders.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center text-xs text-slate-500">
+              Không có đơn nào trong mục lọc này.
+            </div>
+          ) : (
+            <div className="max-h-72 overflow-y-auto space-y-2 pr-1 fbu-palette-scroll">
+              {visibleTopOrders.map(({ cls, order }) => {
+                const stMeta = MATERIAL_ORDER_STATUS_META[order.status];
+                const busy = busyTopOrderId === order.id;
+                return (
+                  <div
+                    key={`top-feed-${order.id}`}
+                    className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${
+                      order.status === "PENDING"
+                        ? "border-amber-200 bg-amber-50/40"
+                        : "border-slate-200 bg-slate-50/40"
+                    }`}
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono font-extrabold text-blue-700">
+                          {order.orderCode}
+                        </span>
+                        <span className="rounded bg-blue-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-900">
+                          {cls.code}
+                          {order.extraClassCode ? `+${order.extraClassCode}` : ""}
+                        </span>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${stMeta.badgeCls}`}
+                        >
+                          {stMeta.label}
+                        </span>
+                        <span className="font-bold text-amber-700">
+                          {formatMaterialPriceVnd(order.amountVnd)}
+                        </span>
+                        {order.paymentConfirmed && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                            <CheckCircle2 className="h-3 w-3" />
+                            Đã báo CK
+                          </span>
+                        )}
+                        {order.enrolledAt && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                            <UserCheck className="h-3 w-3" />
+                            Đã vào lớp
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-slate-800">
+                        <strong>{order.buyerName}</strong>
+                        {order.studentCode ? ` (${order.studentCode})` : ""} · Liên hệ:{" "}
+                        <strong>{order.buyerContact}</strong> ·{" "}
+                        <span className="text-slate-500">
+                          {new Date(order.createdAt).toLocaleString("vi-VN")}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      {order.hasBill && order.billUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewBill({
+                              orderCode: order.orderCode,
+                              buyerName: order.buyerName,
+                              billUrl: order.billUrl!,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100"
+                        >
+                          <Receipt className="h-3.5 w-3.5" />
+                          <span>Xem bill</span>
+                        </button>
+                      )}
+                      {(order.status !== "CONFIRMED" || !order.enrolledAt) && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleTopFeedApprove(cls, order)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          {busy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <UserCheck className="h-3.5 w-3.5" />
+                          )}
+                          <span>Duyệt 1 chạm</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openClassWorkspace(cls, "materials")}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                      >
+                        <span>Mở lớp {cls.code}</span>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </motion.section>
       )}
 
       {/* Tạo lớp học phần mới */}
@@ -2720,6 +2986,7 @@ export function TeacherClassesClient(props: {
                         materialOrders: managingClass.materialOrders ?? [],
                       }}
                       canEdit={canManage(managingClass)}
+                      highlightOrderCode={props.initialOrderCode}
                       onError={(err) => setModalErr(err)}
                       onPatchClass={(patch) =>
                         setClasses((prev) =>
@@ -2738,6 +3005,10 @@ export function TeacherClassesClient(props: {
           </motion.div>
         )}
       </AnimatePresence>
+      <BillPreviewModal
+        target={previewBill}
+        onClose={() => setPreviewBill(null)}
+      />
     </div>
   );
 }

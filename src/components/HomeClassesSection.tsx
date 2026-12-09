@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import type { MaterialKind } from "@prisma/client";
 import {
@@ -80,6 +80,8 @@ function renderMaterialIcon(kind: MaterialKind, className: string) {
   }
 }
 
+const SAVED_ORDER_STORAGE_KEY = "fbu_pending_material_order_v1";
+
 export function HomeClassesSection({
   classes,
   activeBatch,
@@ -102,30 +104,88 @@ export function HomeClassesSection({
     "inspect"
   );
 
-  const [buyerName, setBuyerName] = useState(prefillBuyer?.fullName ?? "");
-  const [buyerContact, setBuyerContact] = useState("");
-  const [studentCode, setStudentCode] = useState(prefillBuyer?.studentCode ?? "");
-  const [note, setNote] = useState("");
   const [orderType, setOrderType] = useState<"SINGLE_MODULE" | "BUNDLE_2_MODULES">(
     "SINGLE_MODULE"
   );
   const [extraClassId, setExtraClassId] = useState("");
-  const [paymentConfirmed, setPaymentConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
   const [createdOrder, setCreatedOrder] = useState<CreatedOrderInfo | null>(null);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileReset, setTurnstileReset] = useState(0);
 
+  const [savedGuestOrder, setSavedGuestOrder] = useState<CreatedOrderInfo | null>(
+    null
+  );
+
   const messenger = resolveMessengerChatHref(supportContact?.messengerUrl);
   const zalo = resolveZaloChatHref(supportContact?.zaloPhone);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(SAVED_ORDER_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        savedAt?: number;
+        order?: CreatedOrderInfo;
+      };
+      if (
+        !parsed?.order?.orderCode ||
+        !parsed?.order?.statusToken ||
+        !parsed?.savedAt ||
+        Date.now() - parsed.savedAt > 24 * 60 * 60 * 1000
+      ) {
+        window.localStorage.removeItem(SAVED_ORDER_STORAGE_KEY);
+        return;
+      }
+      const orderCandidate = parsed.order;
+      const qs = new URLSearchParams({
+        orderCode: orderCandidate.orderCode,
+        token: orderCandidate.statusToken || "",
+      });
+      void fetch(`/api/public/material-orders/status?${qs.toString()}`)
+        .then(async (res) => {
+          const data = await res.json().catch(() => null);
+          if (!res.ok || !data?.status || data.status === "CANCELLED") {
+            window.localStorage.removeItem(SAVED_ORDER_STORAGE_KEY);
+            return;
+          }
+          if (data.status === "CONFIRMED" && data.hasLinkedStudent) {
+            window.localStorage.removeItem(SAVED_ORDER_STORAGE_KEY);
+            return;
+          }
+          setSavedGuestOrder(orderCandidate);
+        })
+        .catch(() => {});
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  function clearSavedGuestOrder() {
+    setSavedGuestOrder(null);
+    try {
+      window.localStorage.removeItem(SAVED_ORDER_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  }
+
+  function resumeSavedOrder(orderToResume: CreatedOrderInfo) {
+    const matchedClass =
+      classes.find((c) => c.code === orderToResume.classCode) || classes[0] || null;
+    if (!matchedClass) return;
+    setSelectedClass(matchedClass);
+    setCreatedOrder(orderToResume);
+    setFormError("");
+    setModalView("success");
+  }
 
   function openClassInspect(cls: PublicClassShowcaseItem) {
     setSelectedClass(cls);
     setModalView("inspect");
     setFormError("");
     setCreatedOrder(null);
-    setPaymentConfirmed(false);
     setOrderType("SINGLE_MODULE");
     setExtraClassId("");
   }
@@ -134,9 +194,6 @@ export function HomeClassesSection({
     setSelectedClass(cls);
     setFormError("");
     setCreatedOrder(null);
-    setBuyerName((prev) => prev || prefillBuyer?.fullName || "");
-    setStudentCode((prev) => prev || prefillBuyer?.studentCode || "");
-    setPaymentConfirmed(false);
     setOrderType("SINGLE_MODULE");
     setExtraClassId("");
     setModalView("purchase");
@@ -151,9 +208,6 @@ export function HomeClassesSection({
 
   function openPurchaseForm() {
     setFormError("");
-    setBuyerName((prev) => prev || prefillBuyer?.fullName || "");
-    setStudentCode((prev) => prev || prefillBuyer?.studentCode || "");
-    setPaymentConfirmed(false);
     setOrderType("SINGLE_MODULE");
     setExtraClassId("");
     setModalView("purchase");
@@ -166,9 +220,9 @@ export function HomeClassesSection({
       className: overrideOrder?.className || selectedClass.name,
       price: overrideOrder?.amountVnd ?? selectedClass.materialPrice,
       orderCode: overrideOrder?.orderCode ?? null,
-      buyerName: overrideOrder?.buyerName || buyerName,
-      studentCode: overrideOrder?.studentCode || studentCode,
-      paymentConfirmed: paymentConfirmed,
+      buyerName: overrideOrder?.buyerName || prefillBuyer?.fullName || "",
+      studentCode: overrideOrder?.studentCode || prefillBuyer?.studentCode || "",
+      paymentConfirmed: false,
     });
     try {
       await navigator.clipboard.writeText(text);
@@ -210,30 +264,37 @@ export function HomeClassesSection({
           orderType,
           extraClassId: orderType === "BUNDLE_2_MODULES" ? extraClassId : null,
           paymentProvider: "SEPAY_VIETQR",
-          buyerName,
-          buyerContact,
-          studentCode: studentCode || null,
-          note: note || null,
-          paymentConfirmed,
+          buyerName: prefillBuyer?.fullName || null,
+          studentCode: prefillBuyer?.studentCode || null,
+          paymentConfirmed: false,
           turnstileToken,
         }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
         setFormError(
-          data?.error || "Không thể gửi yêu cầu mua tài liệu. Vui lòng thử lại."
+          data?.error || "Không thể tạo mã QR thanh toán. Vui lòng thử lại."
         );
         setTurnstileReset((k) => k + 1);
         return;
       }
-      setCreatedOrder({
+      const nextCreatedOrder: CreatedOrderInfo = {
         ...data.order,
         vietQrUrl: data.vietQrUrl,
         vietQrConfig: data.vietQrConfig,
         momoAvailable: data.momoAvailable,
         statusToken: data.statusToken,
-      });
-      setNote("");
+      };
+      setCreatedOrder(nextCreatedOrder);
+      try {
+        window.localStorage.setItem(
+          SAVED_ORDER_STORAGE_KEY,
+          JSON.stringify({ savedAt: Date.now(), order: nextCreatedOrder })
+        );
+        setSavedGuestOrder(nextCreatedOrder);
+      } catch {
+        // ignore
+      }
       setTurnstileReset((k) => k + 1);
       setModalView("success");
     } catch {
@@ -255,6 +316,38 @@ export function HomeClassesSection({
       data-testid="home-classes-section"
       className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10 space-y-8"
     >
+      {/* Thanh tiếp tục đơn hàng chưa gắn tài khoản (tránh lỡ F5 sau khi quét QR) */}
+      {savedGuestOrder && (
+        <div
+          data-testid="resume-pending-order-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 shadow-2xs"
+        >
+          <div>
+            Bạn đang có đơn hàng{" "}
+            <strong className="font-mono text-blue-700">
+              {savedGuestOrder.orderCode}
+            </strong>{" "}
+            (Lớp <strong>{savedGuestOrder.classCode}</strong>) chưa hoàn tất bước nhận tài khoản.
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => resumeSavedOrder(savedGuestOrder)}
+              className="rounded-xl bg-blue-700 px-3.5 py-1.5 font-bold text-white hover:bg-blue-800"
+            >
+              Mở lại đơn để thanh toán / nhận tài khoản →
+            </button>
+            <button
+              type="button"
+              onClick={clearSavedGuestOrder}
+              className="rounded-xl border border-amber-300 bg-white px-2.5 py-1.5 font-semibold text-amber-900 hover:bg-amber-100"
+            >
+              Ẩn
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* MỤC HỌC PHẦN ĐANG MỞ BÁN TRỰC TIẾP NGAY DƯỚI TRANG CHỦ */}
       {saleModules.length > 0 && (
         <div
@@ -919,93 +1012,22 @@ export function HomeClassesSection({
                     </div>
                   )}
 
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor="buyer-name"
-                        className="mb-1 block text-xs font-semibold text-slate-700"
-                      >
-                        Họ và tên người mua *
-                      </label>
-                      <input
-                        id="buyer-name"
-                        type="text"
-                        required
-                        maxLength={100}
-                        value={buyerName}
-                        onChange={(e) => setBuyerName(e.target.value)}
-                        placeholder="Ví dụ: Nguyễn Văn An"
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-                      />
+                  {prefillBuyer ? (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-xs text-emerald-950">
+                      Đang đặt mua bằng tài khoản:{" "}
+                      <strong>
+                        {prefillBuyer.fullName} ({prefillBuyer.studentCode})
+                      </strong>
+                      . Sau khi chuyển khoản qua mã QR ở bước tiếp theo, hệ thống sẽ tự mở quyền học phần ngay cho tài khoản này.
                     </div>
-
-                    <div>
-                      <label
-                        htmlFor="buyer-contact"
-                        className="mb-1 block text-xs font-semibold text-slate-700"
-                      >
-                        SĐT / Zalo hoặc Email nhận tài liệu *
-                      </label>
-                      <input
-                        id="buyer-contact"
-                        type="text"
-                        required
-                        maxLength={120}
-                        value={buyerContact}
-                        onChange={(e) => setBuyerContact(e.target.value)}
-                        placeholder="Số Zalo hoặc email liên hệ"
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-                      />
+                  ) : (
+                    <div className="rounded-xl border border-blue-200 bg-blue-50/80 px-4 py-3 text-xs leading-relaxed text-blue-950">
+                      <strong>Quy trình nhanh 2 bước:</strong> Bấm{" "}
+                      <strong>Tạo mã QR thanh toán</strong> để chuyển khoản ngay. Sau khi hệ thống xác nhận đã nhận tiền (hoặc sau khi quét QR xong), bạn sẽ điền thông tin người học và{" "}
+                      <strong>Tự tạo tài khoản</strong> hoặc{" "}
+                      <strong>Tạo nhanh tài khoản ngẫu nhiên</strong> để vào học ngay.
                     </div>
-
-                    <div>
-                      <label
-                        htmlFor="buyer-student-code"
-                        className="mb-1 block text-xs font-semibold text-slate-700"
-                      >
-                        Mã sinh viên (điền MSSV để duyệt vào lớp)
-                      </label>
-                      <input
-                        id="buyer-student-code"
-                        type="text"
-                        maxLength={30}
-                        value={studentCode}
-                        onChange={(e) => setStudentCode(e.target.value)}
-                        placeholder="Ví dụ: 2354800660"
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="buyer-note"
-                        className="mb-1 block text-xs font-semibold text-slate-700"
-                      >
-                        Ghi chú thêm (tùy chọn)
-                      </label>
-                      <input
-                        id="buyer-note"
-                        type="text"
-                        maxLength={400}
-                        value={note}
-                        onChange={(e) => setNote(e.target.value)}
-                        placeholder="Ví dụ: Em xin vào lớp & nhận bản PDF"
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-                      />
-                    </div>
-                  </div>
-
-                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs font-semibold text-emerald-900">
-                    <input
-                      type="checkbox"
-                      checked={paymentConfirmed}
-                      onChange={(e) => setPaymentConfirmed(e.target.checked)}
-                      className="h-4 w-4 accent-emerald-600"
-                    />
-                    <span>
-                      Em đã chuyển khoản cho lớp {selectedClass.code} (nhờ Admin/Giảng viên kiểm tra &amp; duyệt vào lớp ngay)
-                    </span>
-                  </label>
+                  )}
 
                   <TurnstileWidget
                     onTokenChange={setTurnstileToken}
@@ -1017,9 +1039,18 @@ export function HomeClassesSection({
               {modalView === "success" && createdOrder && (
                 <div data-testid="material-order-success" className="space-y-4">
                   <OrderCheckoutPanel
+                    key={createdOrder.orderCode}
                     order={createdOrder}
                     messengerUrl={supportContact?.messengerUrl}
                     zaloPhone={supportContact?.zaloPhone}
+                    onFulfilled={() => {
+                      if (createdOrder.hasLinkedStudent) {
+                        clearSavedGuestOrder();
+                      }
+                    }}
+                    onOrderClaimed={() => {
+                      clearSavedGuestOrder();
+                    }}
                   />
                 </div>
               )}
@@ -1072,7 +1103,7 @@ export function HomeClassesSection({
               {modalView === "purchase" && (
                 <>
                   <span className="text-[11px] text-slate-500">
-                    Giảng viên phụ trách sẽ xác nhận yêu cầu của bạn.
+                    Bước tiếp theo sẽ hiện mã QR MB Bank &amp; hướng dẫn chuyển khoản.
                   </span>
                   <div className="flex items-center gap-2">
                     <button
@@ -1097,8 +1128,8 @@ export function HomeClassesSection({
                       )}
                       <span>
                         {submitting
-                          ? "Đang gửi yêu cầu..."
-                          : "Xác nhận mua tài liệu"}
+                          ? "Đang tạo mã QR..."
+                          : "Tạo mã QR thanh toán →"}
                       </span>
                     </button>
                   </div>

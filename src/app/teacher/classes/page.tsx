@@ -13,8 +13,13 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export default async function TeacherClassesPage() {
+export default async function TeacherClassesPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ classId?: string; tab?: string; orderCode?: string }>;
+}) {
   const user = await requireRole(["TEACHER", "ADMIN"]);
+  const resolvedSearchParams = (await searchParams) ?? {};
 
   const [classes, allStudents, availableExamsRaw] = await Promise.all([
     prisma.class.findMany({
@@ -69,15 +74,19 @@ export default async function TeacherClassesPage() {
           select: {
             id: true,
             orderCode: true,
+            orderType: true,
+            paymentProvider: true,
             buyerName: true,
             buyerContact: true,
             studentCode: true,
             note: true,
             amountVnd: true,
             paymentConfirmed: true,
+            billFileKey: true,
             enrolledAt: true,
             status: true,
             createdAt: true,
+            extraClass: { select: { code: true } },
           },
         },
         examAssignments: {
@@ -200,9 +209,26 @@ export default async function TeacherClassesPage() {
         createdAt: m.createdAt.toISOString(),
       })),
       materialOrders: cls.materialOrders.map((o) => ({
-        ...o,
-        createdAt: o.createdAt.toISOString(),
+        id: o.id,
+        orderCode: o.orderCode,
+        orderType: o.orderType,
+        paymentProvider: o.paymentProvider,
+        extraClassCode: o.extraClass?.code ?? null,
+        buyerName: o.buyerName,
+        buyerContact: o.buyerContact,
+        studentCode: o.studentCode,
+        note: o.note,
+        amountVnd: o.amountVnd,
+        paymentConfirmed: o.paymentConfirmed,
+        hasBill: Boolean(o.billFileKey),
+        billUrl: o.billFileKey
+          ? `/api/public/material-orders/bill?orderCode=${encodeURIComponent(
+              o.orderCode
+            )}`
+          : null,
         enrolledAt: o.enrolledAt ? o.enrolledAt.toISOString() : null,
+        status: o.status,
+        createdAt: o.createdAt.toISOString(),
       })),
       departures: cls.departureLogs.map((d) => ({
         id: d.id,
@@ -223,6 +249,23 @@ export default async function TeacherClassesPage() {
     durationMinutes: ex.durationMinutes,
     questionCount: ex._count.questions,
   }));
+
+  const reqClassId =
+    typeof resolvedSearchParams.classId === "string"
+      ? resolvedSearchParams.classId
+      : null;
+  const reqTab = resolvedSearchParams.tab;
+  const initialSectionMode =
+    reqTab === "materials" ||
+    reqTab === "students" ||
+    reqTab === "exams" ||
+    reqTab === "all"
+      ? reqTab
+      : undefined;
+  const initialOrderCode =
+    typeof resolvedSearchParams.orderCode === "string"
+      ? resolvedSearchParams.orderCode.toUpperCase()
+      : null;
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -245,6 +288,9 @@ export default async function TeacherClassesPage() {
           availableExams={availableExams}
           currentUserId={user.id}
           isAdmin={user.role === "ADMIN"}
+          initialClassId={reqClassId}
+          initialSectionMode={initialSectionMode}
+          initialOrderCode={initialOrderCode}
         />
       </main>
     </div>

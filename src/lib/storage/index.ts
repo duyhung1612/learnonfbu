@@ -108,6 +108,25 @@ export async function saveUploadedQuestionImageFile(params: {
   });
 }
 
+export async function saveUploadedOrderBillFile(params: {
+  orderCode: string;
+  originalName: string;
+  buffer: Buffer;
+  contentType: string;
+}): Promise<string> {
+  const safeCode = params.orderCode.replace(/[^A-Za-z0-9_-]/g, "");
+  const safeName = sanitizeFilename(params.originalName || "bill.png");
+  const objectKey = `order-bills/${safeCode}/${Date.now()}-${safeName}`;
+  return saveUploadedObjectFile({
+    objectKey,
+    buffer: params.buffer,
+    contentType: params.contentType,
+    cloudErrorPrefix: "Không thể lưu ảnh bill chuyển khoản lên Cloud Storage",
+    vercelMissingConfigMessage:
+      "Chưa cấu hình SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY để lưu ảnh bill chuyển khoản.",
+  });
+}
+
 export async function deleteUploadedStorageFile(fileKey: string): Promise<void> {
   if (!fileKey) return;
   if (fileKey.startsWith("supabase://")) {
