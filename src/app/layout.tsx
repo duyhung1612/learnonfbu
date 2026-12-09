@@ -2,6 +2,15 @@ import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { Be_Vietnam_Pro, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+import {
+  buildSiteJsonLd,
+  DEFAULT_SITE_DESCRIPTION,
+  DEFAULT_SITE_TITLE,
+  DEFAULT_SOCIAL_IMAGES,
+  OG_IMAGE_PATH,
+  resolveSiteBaseUrl,
+  SITE_NAME,
+} from "@/lib/seo";
 import { MotionProvider } from "@/components/MotionPrimitives";
 import { ToastProvider } from "@/components/ToastProvider";
 import { DevToolsGuard } from "@/components/DevToolsGuard";
@@ -29,9 +38,47 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Learn on FBU — Hệ thống Ôn tập & Kiểm tra Tiếng Anh",
-  description:
-    "Nền tảng tạo bài kiểm tra tiếng Anh tự động từ tài liệu Word, Excel, PDF, PowerPoint dành cho giảng viên và sinh viên FBU.",
+  metadataBase: new URL(resolveSiteBaseUrl()),
+  title: {
+    default: DEFAULT_SITE_TITLE,
+    template: `%s — ${SITE_NAME}`,
+  },
+  description: DEFAULT_SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  keywords: [
+    "Learn on FBU",
+    "ôn tập tiếng Anh FBU",
+    "kiểm tra tiếng Anh online",
+    "trắc nghiệm tiếng Anh FBU",
+    "tài liệu tiếng Anh FBU",
+    "tạo đề thi tiếng Anh Word Excel PDF",
+  ],
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
+  openGraph: {
+    type: "website",
+    locale: "vi_VN",
+    siteName: SITE_NAME,
+    title: DEFAULT_SITE_TITLE,
+    description: DEFAULT_SITE_DESCRIPTION,
+    url: "/",
+    images: DEFAULT_SOCIAL_IMAGES,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: DEFAULT_SITE_TITLE,
+    description: DEFAULT_SITE_DESCRIPTION,
+    images: [OG_IMAGE_PATH],
+  },
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "16x16 32x32 48x48" },
@@ -76,6 +123,10 @@ export default async function RootLayout({
     : "LIGHT";
   // Hiệu ứng chuyển động gắn riêng theo từng tài khoản đang đăng nhập; khi đăng xuất hoặc đổi sang tài khoản khác luôn khôi phục đúng cấu hình của tài khoản đó (mặc định BẬT).
   const reduceMotion = user ? Boolean(user.reduceMotion) : false;
+  const serializedSiteJsonLd = JSON.stringify(buildSiteJsonLd()).replace(
+    /</g,
+    "\\u003c"
+  );
 
   return (
     <html
@@ -87,6 +138,12 @@ export default async function RootLayout({
       }`}
     >
       <body className="min-h-full flex flex-col bg-[var(--background)] text-[var(--foreground)]">
+        <script
+          type="application/ld+json"
+          nonce={nonce}
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: serializedSiteJsonLd }}
+        />
         <MotionProvider nonce={nonce} reduceMotion={reduceMotion}>
           <ToastProvider>
             <ColorThemeProvider

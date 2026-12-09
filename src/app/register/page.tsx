@@ -2,9 +2,18 @@ import { unstable_cache } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser, getHomePathForRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { RegisterForm } from "@/components/RegisterForm";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Đăng ký tài khoản sinh viên",
+  description:
+    "Đăng ký tài khoản sinh viên trên Learn on FBU, chọn lớp học và gửi yêu cầu tham gia lớp ôn tập tiếng Anh trực tuyến.",
+  canonicalPath: "/register",
+  keywords: ["đăng ký Learn on FBU", "đăng ký lớp tiếng Anh FBU"],
+});
 
 const getCachedClasses = unstable_cache(
   async () => {

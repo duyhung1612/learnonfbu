@@ -1,8 +1,21 @@
 import { Download, FileSpreadsheet, FileText, Presentation } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Hướng dẫn định dạng file mẫu",
+  description:
+    "Hướng dẫn chuẩn hóa file Word, Excel, PDF, PowerPoint và tải bộ mẫu đề thi tiếng Anh chuẩn 5 phần trên hệ thống Learn on FBU.",
+  canonicalPath: "/guide",
+  keywords: [
+    "hướng dẫn tải đề Learn on FBU",
+    "mẫu file đề Word Excel PDF",
+    "tạo đề thi tiếng Anh FBU",
+  ],
+});
 
 export default async function GuidePage() {
   const user = await getCurrentUser();

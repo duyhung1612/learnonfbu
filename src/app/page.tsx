@@ -1,10 +1,22 @@
 import { getCurrentUser, getHomePathForRole } from "@/lib/auth/session";
 import { getAppSettings } from "@/lib/app-settings";
 import { getCachedHomePublicData } from "@/lib/home-public-data";
+import {
+  buildPageMetadata,
+  DEFAULT_SITE_DESCRIPTION,
+  DEFAULT_SITE_TITLE,
+} from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 import { HomeClient } from "@/components/HomeClient";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: DEFAULT_SITE_TITLE,
+  absoluteTitle: true,
+  description: DEFAULT_SITE_DESCRIPTION,
+  canonicalPath: "/",
+});
 
 export default async function HomePage() {
   const [user, publicData, settings] = await Promise.all([

@@ -1,11 +1,5 @@
 import type { MetadataRoute } from "next";
-
-function resolveSiteBaseUrl(): string {
-  const raw =
-    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-    "https://learnonfbu.vercel.app";
-  return raw.replace(/\/+$/, "");
-}
+import { resolveSiteBaseUrl } from "@/lib/seo";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = resolveSiteBaseUrl();
