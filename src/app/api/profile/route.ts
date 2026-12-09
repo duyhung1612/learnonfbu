@@ -341,12 +341,14 @@ export async function PATCH(request: Request) {
       user: safeUpdated,
       message: "Đã cập nhật hồ sơ cá nhân thành công!",
     });
-    response.cookies.set("fbu_reduce_motion", updated.reduceMotion ? "1" : "0", {
+    // Dọn cookie cũ (nếu trình duyệt từng lưu) để không rò trạng thái tắt animation sang tài khoản khác trên cùng máy
+    response.cookies.set("fbu_reduce_motion", "", {
       httpOnly: false,
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
       path: "/",
-      maxAge: 60 * 60 * 24 * 365,
+      maxAge: 0,
+      expires: new Date(0),
     });
     return response;
   } catch (err) {

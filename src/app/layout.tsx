@@ -74,13 +74,8 @@ export default async function RootLayout({
   const initialTheme: ColorThemeMode = colorThemeEnabled
     ? cookieTheme || userDbTheme || "LIGHT"
     : "LIGHT";
-  const cookieReduceMotion = cookieStore?.get("fbu_reduce_motion")?.value;
-  const reduceMotion =
-    cookieReduceMotion === "1"
-      ? true
-      : cookieReduceMotion === "0"
-      ? false
-      : Boolean(user?.reduceMotion);
+  // Hiệu ứng chuyển động gắn riêng theo từng tài khoản đang đăng nhập; khi đăng xuất hoặc đổi sang tài khoản khác luôn khôi phục đúng cấu hình của tài khoản đó (mặc định BẬT).
+  const reduceMotion = user ? Boolean(user.reduceMotion) : false;
 
   return (
     <html

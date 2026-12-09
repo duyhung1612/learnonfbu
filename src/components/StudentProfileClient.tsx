@@ -134,14 +134,25 @@ export function StudentProfileClient(props: ProfileProps) {
   async function handleToggleReduceMotion() {
     if (togglingMotion) return;
     const nextValue = !reduceMotion;
-    setReduceMotion(nextValue);
-    if (typeof document !== "undefined") {
-      if (nextValue) {
-        document.documentElement.dataset.reduceMotion = "true";
-      } else {
-        delete document.documentElement.dataset.reduceMotion;
+    const applyDomAndNotify = (val: boolean) => {
+      if (typeof document !== "undefined") {
+        if (val) {
+          document.documentElement.dataset.reduceMotion = "true";
+        } else {
+          delete document.documentElement.dataset.reduceMotion;
+        }
       }
-    }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("fbu-motion-change", {
+            detail: { reduceMotion: val },
+          })
+        );
+      }
+    };
+
+    setReduceMotion(nextValue);
+    applyDomAndNotify(nextValue);
     setTogglingMotion(true);
     try {
       const res = await fetch("/api/profile", {
@@ -152,18 +163,20 @@ export function StudentProfileClient(props: ProfileProps) {
       const data = await res.json();
       if (!res.ok) {
         setReduceMotion(!nextValue);
+        applyDomAndNotify(!nextValue);
         showToast(data.error || "Không thể đổi chế độ hiệu ứng.", "err");
         return;
       }
       showToast(
         nextValue
-          ? "Đã tắt hiệu ứng chuyển động trên toàn web."
-          : "Đã bật lại hiệu ứng chuyển động.",
+          ? "Đã tắt hiệu ứng chuyển động cho riêng tài khoản này."
+          : "Đã bật lại hiệu ứng chuyển động cho tài khoản này.",
         "ok"
       );
       router.refresh();
     } catch {
       setReduceMotion(!nextValue);
+      applyDomAndNotify(!nextValue);
       showToast("Lỗi kết nối máy chủ.", "err");
     } finally {
       setTogglingMotion(false);

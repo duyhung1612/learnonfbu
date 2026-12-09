@@ -96,9 +96,25 @@ function LoginForm() {
 
       setLoading(false);
       setLoginSuccess(true);
+      const nextReduce = Boolean(data?.user?.reduceMotion);
+      if (typeof document !== "undefined") {
+        if (nextReduce) {
+          document.documentElement.dataset.reduceMotion = "true";
+        } else {
+          delete document.documentElement.dataset.reduceMotion;
+        }
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("fbu-motion-change", {
+            detail: { reduceMotion: nextReduce },
+          })
+        );
+      }
       const dest = data.redirectTo || "/";
       redirectTimerRef.current = window.setTimeout(() => {
         setLeaving(true);
+        router.refresh();
         router.push(dest);
       }, 200);
     } catch {

@@ -17,18 +17,47 @@ export function MotionProvider({
   nonce?: string;
   reduceMotion?: boolean;
 }) {
+  const [liveOverride, setLiveOverride] = useState<{
+    serverBase: boolean;
+    value: boolean;
+  } | null>(null);
+
+  const effectiveReduceMotion =
+    liveOverride && liveOverride.serverBase === reduceMotion
+      ? liveOverride.value
+      : reduceMotion;
+
+  useEffect(() => {
+    const onMotionChange = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ reduceMotion?: boolean }>).detail;
+      if (typeof detail?.reduceMotion === "boolean") {
+        setLiveOverride({
+          serverBase: reduceMotion,
+          value: detail.reduceMotion,
+        });
+      }
+    };
+    window.addEventListener("fbu-motion-change", onMotionChange);
+    return () => {
+      window.removeEventListener("fbu-motion-change", onMotionChange);
+    };
+  }, [reduceMotion]);
+
   useEffect(() => {
     if (typeof document !== "undefined") {
-      if (reduceMotion) {
+      if (effectiveReduceMotion) {
         document.documentElement.dataset.reduceMotion = "true";
       } else {
         delete document.documentElement.dataset.reduceMotion;
       }
     }
-  }, [reduceMotion]);
+  }, [effectiveReduceMotion]);
 
   return (
-    <MotionConfig reducedMotion={reduceMotion ? "always" : "never"} nonce={nonce}>
+    <MotionConfig
+      reducedMotion={effectiveReduceMotion ? "always" : "never"}
+      nonce={nonce}
+    >
       {children}
     </MotionConfig>
   );

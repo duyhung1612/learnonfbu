@@ -118,6 +118,7 @@ export async function POST(request: Request) {
         status: true,
         isDefaultPassword: true,
         mustChangePassword: true,
+        reduceMotion: true,
         tokenVersion: true,
       },
     });
@@ -203,7 +204,7 @@ export async function POST(request: Request) {
       xffChain,
     });
 
-    return NextResponse.json(
+    const response = NextResponse.json(
       {
         user: {
           id: user.id,
@@ -212,6 +213,7 @@ export async function POST(request: Request) {
           role: user.role,
           isDefaultPassword: user.isDefaultPassword,
           mustChangePassword: user.mustChangePassword,
+          reduceMotion: user.reduceMotion,
         },
         redirectTo: user.mustChangePassword
           ? "/account/password?force=1"
@@ -219,6 +221,15 @@ export async function POST(request: Request) {
       },
       { headers: { "Cache-Control": "no-store" } }
     );
+    response.cookies.set("fbu_reduce_motion", "", {
+      httpOnly: false,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 0,
+      expires: new Date(0),
+    });
+    return response;
   } catch (err) {
     console.error("Login error:", err);
     return NextResponse.json(

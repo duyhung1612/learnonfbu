@@ -376,6 +376,16 @@ export function NavbarClient({
         credentials: "same-origin",
         cache: "no-store",
       });
+      if (typeof document !== "undefined") {
+        delete document.documentElement.dataset.reduceMotion;
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("fbu-motion-change", {
+            detail: { reduceMotion: false },
+          })
+        );
+      }
       router.refresh();
       // Hard navigation xóa hoàn toàn Next.js Router Cache và đưa thẳng về trang chủ
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
