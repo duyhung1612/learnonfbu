@@ -66,7 +66,14 @@ export async function Navbar({ user }: { user: NavbarUser | null }) {
       .count({
         where: {
           status: "PENDING",
-          class: { OR: [{ teacherId: user.id }, { teacherId: null }] },
+          OR: [
+            { class: { OR: [{ teacherId: user.id }, { teacherId: null }] } },
+            {
+              extraClass: {
+                OR: [{ teacherId: user.id }, { teacherId: null }],
+              },
+            },
+          ],
         },
       })
       .catch(() => 0);

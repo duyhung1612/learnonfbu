@@ -89,6 +89,27 @@ export default async function TeacherClassesPage({
             extraClass: { select: { code: true } },
           },
         },
+        bundleExtraOrders: {
+          orderBy: { createdAt: "desc" },
+          take: 30,
+          select: {
+            id: true,
+            orderCode: true,
+            orderType: true,
+            paymentProvider: true,
+            buyerName: true,
+            buyerContact: true,
+            studentCode: true,
+            note: true,
+            amountVnd: true,
+            paymentConfirmed: true,
+            billFileKey: true,
+            enrolledAt: true,
+            status: true,
+            createdAt: true,
+            class: { select: { code: true } },
+          },
+        },
         examAssignments: {
           where: { exam: { deletedAt: null } },
           orderBy: { exam: { createdAt: "desc" } },
@@ -208,28 +229,59 @@ export default async function TeacherClassesPage({
         ...m,
         createdAt: m.createdAt.toISOString(),
       })),
-      materialOrders: cls.materialOrders.map((o) => ({
-        id: o.id,
-        orderCode: o.orderCode,
-        orderType: o.orderType,
-        paymentProvider: o.paymentProvider,
-        extraClassCode: o.extraClass?.code ?? null,
-        buyerName: o.buyerName,
-        buyerContact: o.buyerContact,
-        studentCode: o.studentCode,
-        note: o.note,
-        amountVnd: o.amountVnd,
-        paymentConfirmed: o.paymentConfirmed,
-        hasBill: Boolean(o.billFileKey),
-        billUrl: o.billFileKey
-          ? `/api/public/material-orders/bill?orderCode=${encodeURIComponent(
-              o.orderCode
-            )}`
-          : null,
-        enrolledAt: o.enrolledAt ? o.enrolledAt.toISOString() : null,
-        status: o.status,
-        createdAt: o.createdAt.toISOString(),
-      })),
+      materialOrders: [
+        ...cls.materialOrders.map((o) => ({
+          id: o.id,
+          orderCode: o.orderCode,
+          orderType: o.orderType,
+          paymentProvider: o.paymentProvider,
+          extraClassCode: o.extraClass?.code ?? null,
+          buyerName: o.buyerName,
+          buyerContact: o.buyerContact,
+          studentCode: o.studentCode,
+          note: o.note,
+          amountVnd: o.amountVnd,
+          paymentConfirmed: o.paymentConfirmed,
+          hasBill: Boolean(o.billFileKey),
+          billUrl: o.billFileKey
+            ? `/api/public/material-orders/bill?orderCode=${encodeURIComponent(
+                o.orderCode
+              )}`
+            : null,
+          enrolledAt: o.enrolledAt ? o.enrolledAt.toISOString() : null,
+          status: o.status,
+          createdAt: o.createdAt.toISOString(),
+        })),
+        ...cls.bundleExtraOrders
+          .filter(
+            (bo) => !cls.materialOrders.some((mo) => mo.id === bo.id)
+          )
+          .map((o) => ({
+            id: o.id,
+            orderCode: o.orderCode,
+            orderType: o.orderType,
+            paymentProvider: o.paymentProvider,
+            extraClassCode: o.class.code,
+            buyerName: o.buyerName,
+            buyerContact: o.buyerContact,
+            studentCode: o.studentCode,
+            note: o.note,
+            amountVnd: o.amountVnd,
+            paymentConfirmed: o.paymentConfirmed,
+            hasBill: Boolean(o.billFileKey),
+            billUrl: o.billFileKey
+              ? `/api/public/material-orders/bill?orderCode=${encodeURIComponent(
+                  o.orderCode
+                )}`
+              : null,
+            enrolledAt: o.enrolledAt ? o.enrolledAt.toISOString() : null,
+            status: o.status,
+            createdAt: o.createdAt.toISOString(),
+          })),
+      ].sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      ),
       departures: cls.departureLogs.map((d) => ({
         id: d.id,
         studentId: d.studentId,

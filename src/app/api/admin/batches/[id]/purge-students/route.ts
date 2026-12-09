@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
+import { deleteUploadedStorageFile } from "@/lib/storage";
 
 const purgeSchema = z.object({
   confirmPhrase: z.string().trim(),
@@ -111,6 +112,19 @@ export async function POST(
     }
   }
 
+  const batchOrderBills = await prisma.classMaterialOrder.findMany({
+    where: {
+      batchId,
+      billFileKey: { not: null },
+    },
+    select: { id: true, billFileKey: true },
+  });
+  for (const billRow of batchOrderBills) {
+    if (billRow.billFileKey) {
+      await deleteUploadedStorageFile(billRow.billFileKey).catch(() => {});
+    }
+  }
+
   const deleteIds = Array.from(candidateIds);
   const deletedResult = await prisma.$transaction(async (tx) => {
     let deletedCount = 0;
@@ -123,6 +137,17 @@ export async function POST(
         },
       });
       deletedCount = del.count;
+    }
+
+    if (batchOrderBills.length > 0) {
+      await tx.classMaterialOrder.updateMany({
+        where: { id: { in: batchOrderBills.map((b) => b.id) } },
+        data: {
+          billFileKey: null,
+          billFileName: null,
+          billMimeType: null,
+        },
+      });
     }
 
     await tx.saleBatch.update({

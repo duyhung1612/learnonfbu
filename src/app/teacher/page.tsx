@@ -48,7 +48,12 @@ export default async function TeacherDashboardPage() {
 
   const teacherOrderScope = isAdmin
     ? {}
-    : { class: { OR: [{ teacherId: user.id }, { teacherId: null }] } };
+    : {
+        OR: [
+          { class: { OR: [{ teacherId: user.id }, { teacherId: null }] } },
+          { extraClass: { OR: [{ teacherId: user.id }, { teacherId: null }] } },
+        ],
+      };
 
   const [
     exams,
@@ -111,6 +116,7 @@ export default async function TeacherDashboardPage() {
           id: true,
           orderCode: true,
           classId: true,
+          extraClassId: true,
           buyerName: true,
           buyerContact: true,
           studentCode: true,
@@ -118,8 +124,8 @@ export default async function TeacherDashboardPage() {
           paymentConfirmed: true,
           billFileKey: true,
           createdAt: true,
-          class: { select: { code: true, name: true } },
-          extraClass: { select: { code: true } },
+          class: { select: { code: true, name: true, teacherId: true } },
+          extraClass: { select: { code: true, teacherId: true } },
         },
       })
       .catch(() => []),
@@ -136,14 +142,15 @@ export default async function TeacherDashboardPage() {
           id: true,
           orderCode: true,
           classId: true,
+          extraClassId: true,
           buyerName: true,
           buyerContact: true,
           studentCode: true,
           amountVnd: true,
           billFileKey: true,
           createdAt: true,
-          class: { select: { code: true, name: true } },
-          extraClass: { select: { code: true } },
+          class: { select: { code: true, name: true, teacherId: true } },
+          extraClass: { select: { code: true, teacherId: true } },
         },
       })
       .catch(() => []),
@@ -205,49 +212,57 @@ export default async function TeacherDashboardPage() {
                 </Link>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
-                {pendingOrders.map((ord) => (
-                  <Link
-                    key={ord.id}
-                    href={`/teacher/classes?classId=${encodeURIComponent(
-                      ord.classId
-                    )}&tab=materials&orderCode=${encodeURIComponent(ord.orderCode)}`}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-white px-3.5 py-2.5 text-xs transition hover:border-amber-500 hover:bg-amber-50/40"
-                  >
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono font-extrabold text-blue-700">
-                          {ord.orderCode}
-                        </span>
-                        <span className="rounded bg-blue-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-800">
-                          {ord.class.code}
-                          {ord.extraClass ? `+${ord.extraClass.code}` : ""}
-                        </span>
-                        {ord.amountVnd && (
-                          <span className="font-bold text-amber-700">
-                            {ord.amountVnd.toLocaleString("vi-VN")}đ
+                {pendingOrders.map((ord) => {
+                  const targetClsId =
+                    isAdmin ||
+                    ord.class.teacherId === user.id ||
+                    ord.class.teacherId === null
+                      ? ord.classId
+                      : ord.extraClassId || ord.classId;
+                  return (
+                    <Link
+                      key={ord.id}
+                      href={`/teacher/classes?classId=${encodeURIComponent(
+                        targetClsId
+                      )}&tab=materials&orderCode=${encodeURIComponent(ord.orderCode)}`}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-white px-3.5 py-2.5 text-xs transition hover:border-amber-500 hover:bg-amber-50/40"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono font-extrabold text-blue-700">
+                            {ord.orderCode}
                           </span>
-                        )}
-                        {ord.billFileKey && (
-                          <span className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 border border-indigo-200">
-                            Có ảnh bill
+                          <span className="rounded bg-blue-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-800">
+                            {ord.class.code}
+                            {ord.extraClass ? `+${ord.extraClass.code}` : ""}
                           </span>
-                        )}
-                        {ord.paymentConfirmed && (
-                          <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
-                            Đã báo CK
-                          </span>
-                        )}
+                          {ord.amountVnd && (
+                            <span className="font-bold text-amber-700">
+                              {ord.amountVnd.toLocaleString("vi-VN")}đ
+                            </span>
+                          )}
+                          {ord.billFileKey && (
+                            <span className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 border border-indigo-200">
+                              Có ảnh bill
+                            </span>
+                          )}
+                          {ord.paymentConfirmed && (
+                            <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
+                              Đã báo CK
+                            </span>
+                          )}
+                        </div>
+                        <div className="truncate font-semibold text-slate-900">
+                          {ord.buyerName}
+                          {ord.studentCode ? ` (${ord.studentCode})` : ""} · {ord.buyerContact}
+                        </div>
                       </div>
-                      <div className="truncate font-semibold text-slate-900">
-                        {ord.buyerName}
-                        {ord.studentCode ? ` (${ord.studentCode})` : ""} · {ord.buyerContact}
-                      </div>
-                    </div>
-                    <span className="shrink-0 font-bold text-amber-800">
-                      Xem &amp; Duyệt →
-                    </span>
-                  </Link>
-                ))}
+                      <span className="shrink-0 font-bold text-amber-800">
+                        Xem &amp; Duyệt →
+                      </span>
+                    </Link>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -266,32 +281,40 @@ export default async function TeacherDashboardPage() {
                 </Link>
               </div>
               <div className="flex flex-wrap gap-2">
-                {recentConfirmedOrders.map((ord) => (
-                  <Link
-                    key={ord.id}
-                    href={`/teacher/classes?classId=${encodeURIComponent(
-                      ord.classId
-                    )}&tab=materials&orderCode=${encodeURIComponent(ord.orderCode)}`}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3 py-1.5 font-medium text-slate-800 hover:border-emerald-500"
-                  >
-                    <span className="font-mono font-bold text-blue-700">
-                      {ord.orderCode}
-                    </span>
-                    <span>·</span>
-                    <strong>{ord.buyerName}</strong>
-                    {ord.studentCode ? <span>({ord.studentCode})</span> : null}
-                    <span>·</span>
-                    <span className="font-bold text-emerald-700">
-                      {ord.class.code}
-                      {ord.extraClass ? `+${ord.extraClass.code}` : ""}
-                    </span>
-                    {ord.billFileKey && (
-                      <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
-                        Bill
+                {recentConfirmedOrders.map((ord) => {
+                  const targetClsId =
+                    isAdmin ||
+                    ord.class.teacherId === user.id ||
+                    ord.class.teacherId === null
+                      ? ord.classId
+                      : ord.extraClassId || ord.classId;
+                  return (
+                    <Link
+                      key={ord.id}
+                      href={`/teacher/classes?classId=${encodeURIComponent(
+                        targetClsId
+                      )}&tab=materials&orderCode=${encodeURIComponent(ord.orderCode)}`}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3 py-1.5 font-medium text-slate-800 hover:border-emerald-500"
+                    >
+                      <span className="font-mono font-bold text-blue-700">
+                        {ord.orderCode}
                       </span>
-                    )}
-                  </Link>
-                ))}
+                      <span>·</span>
+                      <strong>{ord.buyerName}</strong>
+                      {ord.studentCode ? <span>({ord.studentCode})</span> : null}
+                      <span>·</span>
+                      <span className="font-bold text-emerald-700">
+                        {ord.class.code}
+                        {ord.extraClass ? `+${ord.extraClass.code}` : ""}
+                      </span>
+                      {ord.billFileKey && (
+                        <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
+                          Bill
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
               </div>
             </div>
           )}

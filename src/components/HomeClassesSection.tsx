@@ -19,6 +19,7 @@ import {
   Lock,
   MessageCircle,
   Presentation,
+  Search,
   ShoppingBag,
   Users,
   X,
@@ -117,6 +118,11 @@ export function HomeClassesSection({
   const [savedGuestOrder, setSavedGuestOrder] = useState<CreatedOrderInfo | null>(
     null
   );
+  const [showRecoverBox, setShowRecoverBox] = useState(false);
+  const [recoverOrderCode, setRecoverOrderCode] = useState("");
+  const [recoverContact, setRecoverContact] = useState("");
+  const [recoverBusy, setRecoverBusy] = useState(false);
+  const [recoverErr, setRecoverErr] = useState("");
 
   const messenger = resolveMessengerChatHref(supportContact?.messengerUrl);
   const zalo = resolveZaloChatHref(supportContact?.zaloPhone);
@@ -179,6 +185,54 @@ export function HomeClassesSection({
     setCreatedOrder(orderToResume);
     setFormError("");
     setModalView("success");
+  }
+
+  async function handleRecoverOrderSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (recoverBusy) return;
+    setRecoverErr("");
+    setRecoverBusy(true);
+    try {
+      const res = await fetch("/api/public/material-orders/recover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderCode: recoverOrderCode.trim(),
+          buyerContact: recoverContact.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setRecoverErr(
+          data?.error || "Không tìm thấy đơn hàng hoặc thông tin liên hệ chưa khớp."
+        );
+        return;
+      }
+      const recoveredOrder: CreatedOrderInfo = {
+        ...data.order,
+        vietQrUrl: data.vietQrUrl,
+        vietQrConfig: data.vietQrConfig,
+        momoAvailable: data.momoAvailable,
+        statusToken: data.statusToken,
+      };
+      try {
+        window.localStorage.setItem(
+          SAVED_ORDER_STORAGE_KEY,
+          JSON.stringify({ savedAt: Date.now(), order: recoveredOrder })
+        );
+        setSavedGuestOrder(recoveredOrder);
+      } catch {
+        // ignore
+      }
+      setShowRecoverBox(false);
+      setRecoverOrderCode("");
+      setRecoverContact("");
+      resumeSavedOrder(recoveredOrder);
+    } catch {
+      setRecoverErr("Lỗi kết nối máy chủ khi tra cứu đơn.");
+    } finally {
+      setRecoverBusy(false);
+    }
   }
 
   function openClassInspect(cls: PublicClassShowcaseItem) {
@@ -389,7 +443,65 @@ export function HomeClassesSection({
                 )}
               </p>
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowRecoverBox((v) => !v);
+                setRecoverErr("");
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-3 py-1.5 text-xs font-bold text-blue-700 shadow-2xs hover:bg-blue-50"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span>Đã thanh toán? Tra cứu mã đơn FBU</span>
+            </button>
           </div>
+
+          {showRecoverBox && (
+            <form
+              onSubmit={handleRecoverOrderSubmit}
+              className="rounded-2xl border border-blue-200 bg-white p-4 space-y-3"
+            >
+              <div className="text-xs font-bold text-slate-900">
+                Mở lại đơn hàng đã tạo / đã thanh toán (trên thiết bị khác)
+              </div>
+              {recoverErr && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900">
+                  {recoverErr}
+                </div>
+              )}
+              <div className="grid gap-2.5 sm:grid-cols-3">
+                <input
+                  type="text"
+                  required
+                  value={recoverOrderCode}
+                  onChange={(e) => setRecoverOrderCode(e.target.value)}
+                  placeholder="Mã đơn (VD: FBU3A9F12)"
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-mono uppercase outline-none focus:border-blue-600"
+                />
+                <input
+                  type="text"
+                  required
+                  value={recoverContact}
+                  onChange={(e) => setRecoverContact(e.target.value)}
+                  placeholder="Email hoặc SĐT/Zalo đã điền"
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                />
+                <button
+                  type="submit"
+                  disabled={recoverBusy}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-60"
+                >
+                  {recoverBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Search className="h-3.5 w-3.5" />
+                  )}
+                  <span>Mở đơn &amp; Nhận tài khoản</span>
+                </button>
+              </div>
+            </form>
+          )}
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {saleModules.map((mod) => {

@@ -67,7 +67,7 @@ export async function PATCH(
         getClassWithEnrollmentCount(prisma, classId),
         prisma.classMaterialOrder.findUnique({
           where: { id: parsed.data.orderId },
-          select: { id: true, classId: true, orderCode: true },
+          select: { id: true, classId: true, extraClassId: true, orderCode: true },
         }),
       ]);
       if (!cls) {
@@ -85,7 +85,11 @@ export async function PATCH(
           { status: 403 }
         );
       }
-      if (!existingOrder || existingOrder.classId !== classId) {
+      if (
+        !existingOrder ||
+        (existingOrder.classId !== classId &&
+          existingOrder.extraClassId !== classId)
+      ) {
         return NextResponse.json(
           { error: "Không tìm thấy yêu cầu mua tài liệu thuộc lớp này." },
           { status: 404 }
@@ -180,6 +184,7 @@ export async function PATCH(
           select: {
             id: true,
             classId: true,
+            extraClassId: true,
             orderCode: true,
             buyerName: true,
             buyerContact: true,
@@ -201,7 +206,11 @@ export async function PATCH(
           "Bạn chỉ được xử lý yêu cầu mua tài liệu của lớp mình phụ trách."
         );
       }
-      if (!existingOrder || existingOrder.classId !== classId) {
+      if (
+        !existingOrder ||
+        (existingOrder.classId !== classId &&
+          existingOrder.extraClassId !== classId)
+      ) {
         throw new DomainError(
           404,
           "Không tìm thấy yêu cầu mua tài liệu thuộc lớp này."

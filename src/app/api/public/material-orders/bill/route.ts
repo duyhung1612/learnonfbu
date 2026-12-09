@@ -40,6 +40,7 @@ export async function GET(request: Request) {
         billFileName: true,
         billMimeType: true,
         class: { select: { teacherId: true } },
+        extraClass: { select: { teacherId: true } },
       },
     }),
   ]);
@@ -53,7 +54,9 @@ export async function GET(request: Request) {
     sessionUser &&
     (sessionUser.role === "ADMIN" ||
       (sessionUser.role === "TEACHER" &&
-        canUserManageClass(sessionUser, order.class)) ||
+        (canUserManageClass(sessionUser, order.class) ||
+          (order.extraClass &&
+            canUserManageClass(sessionUser, order.extraClass)))) ||
       (sessionUser.role === "STUDENT" && order.userId === sessionUser.id));
 
   if (!hasValidToken && !hasSessionAccess) {
