@@ -359,9 +359,14 @@ export async function fulfillOrderTransaction(params: {
         );
       }
 
-      // Khóa điều kiện PENDING -> CONFIRMED (1 lần duy nhất)
+      // Khóa điều kiện PENDING (hoặc CONFIRMED chưa fulfill) -> CONFIRMED (1 lần duy nhất)
+      // (CANCELLED đã bị chặn cứng ở kiểm tra phía trên)
       const claim = await tx.classMaterialOrder.updateMany({
-        where: { id: order.id, status: MaterialOrderStatus.PENDING },
+        where: {
+          id: order.id,
+          fulfilledAt: null,
+          status: { in: [MaterialOrderStatus.PENDING, MaterialOrderStatus.CONFIRMED] },
+        },
         data: {
           status: MaterialOrderStatus.CONFIRMED,
           paymentConfirmed: true,

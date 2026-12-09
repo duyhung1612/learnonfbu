@@ -14,6 +14,8 @@ import {
   buildLatestExamChartItems,
   getThirtyDaysAgoDate,
 } from "@/lib/dashboard-analytics";
+import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
+import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +35,7 @@ export default async function AdminDashboardPage() {
     recentLogs,
     submittedAttempts30d,
     latestExams,
+    testSummary,
   ] = await Promise.all([
     prisma.user.count({ where: { status: "PENDING" } }),
     prisma.classMaterialOrder
@@ -78,10 +81,14 @@ export default async function AdminDashboardPage() {
         },
       },
     }),
+    getTestAccountStatsSummary(),
   ]);
 
   const series30Days = buildDailySubmissionSeries(submittedAttempts30d, 30);
-  const latestExamsChart = buildLatestExamChartItems(latestExams);
+  const latestExamsChart = buildLatestExamChartItems(
+    latestExams,
+    testSummary.testAttemptsByExamId
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -159,7 +166,11 @@ export default async function AdminDashboardPage() {
               href="/admin/users?role=STUDENT"
               title="Học sinh"
               value={studentCount}
-              sublabel="Đang hoạt động"
+              sublabel={
+                testSummary.testAccountCount > 0
+                  ? `HS thật (tách ${testSummary.testAccountCount} TK Test)`
+                  : "Đang hoạt động"
+              }
               tone="blue"
               icon="users"
             />
@@ -186,11 +197,20 @@ export default async function AdminDashboardPage() {
               href="/admin/exams"
               title="Bài kiểm tra"
               value={examCount}
-              sublabel={`${attemptCount} lượt đã nộp`}
+              sublabel={
+                testSummary.totalTestAttempts > 0
+                  ? `${attemptCount} lượt thật (+${testSummary.totalTestAttempts} test)`
+                  : `${attemptCount} lượt đã nộp`
+              }
               tone="purple"
               icon="book"
             />
           </div>
+
+          <TestAccountExclusionNotice
+            summary={testSummary}
+            scopeLabel="bảng điều khiển Admin"
+          />
 
           <DashboardAnalyticsCharts
             series30Days={series30Days}

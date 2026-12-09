@@ -24,6 +24,7 @@ import {
   resolveMessengerChatHref,
   resolveZaloChatHref,
 } from "@/lib/cskh";
+import { BatchDeadlineCountdown } from "./BatchDeadlineCountdown";
 
 export interface CheckoutOrderPayload {
   orderCode: string;
@@ -836,12 +837,11 @@ export function OrderCheckoutPanel(props: {
                 {formatMaterialPriceVnd(props.order.amountVnd)}
               </strong>
               {props.order.batchEndsAt && (
-                <span>
-                  {" "}
-                  · Hạn đợt:{" "}
-                  {new Date(props.order.batchEndsAt).toLocaleDateString("vi-VN", {
-                    timeZone: "Asia/Ho_Chi_Minh",
-                  })}
+                <span className="mt-0.5 block">
+                  <BatchDeadlineCountdown
+                    endsAt={props.order.batchEndsAt}
+                    prefix="Hạn đợt: "
+                  />
                 </span>
               )}
             </div>

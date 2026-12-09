@@ -6,6 +6,8 @@ import { requireRole } from "@/lib/auth/session";
 import { getExamPurgeDate } from "@/lib/exam-trash";
 import { Navbar } from "@/components/Navbar";
 import { TeacherExamsClient } from "@/components/TeacherExamsClient";
+import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
+import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
 
 export const dynamic = "force-dynamic";
 
@@ -84,7 +86,7 @@ export default async function TeacherExamsPage({
   const currentListWhere: Prisma.ExamWhereInput =
     activeTab === "trash" ? trashWhere : activeListWhere;
 
-  const [totalCount, activeTotalCount, trashCount, closing72hCount] =
+  const [totalCount, activeTotalCount, trashCount, closing72hCount, testSummary] =
     await Promise.all([
       prisma.exam.count({ where: currentListWhere }),
       prisma.exam.count({ where: baseActiveWhere }),
@@ -92,6 +94,7 @@ export default async function TeacherExamsPage({
         ? prisma.exam.count({ where: trashWhere })
         : Promise.resolve(0),
       prisma.exam.count({ where: closing72hWhere }),
+      getTestAccountStatsSummary(),
     ]);
 
   const totalPages = Math.max(1, Math.ceil(totalCount / EXAMS_PAGE_SIZE));
@@ -105,10 +108,15 @@ export default async function TeacherExamsPage({
     take: EXAMS_PAGE_SIZE,
     include: {
       allowedClasses: { include: { class: { select: { code: true } } } },
+      collaborators: {
+        where: { teacherId: user.id },
+        select: { canEdit: true },
+      },
       sections: { orderBy: { orderIndex: "asc" }, select: { points: true } },
       _count: {
         select: {
           questions: true,
+          allowedStudents: true,
           attempts: { where: { student: { isTestAccount: false } } },
         },
       },
@@ -137,6 +145,13 @@ export default async function TeacherExamsPage({
       sectionCount: e.sections.length,
       totalPoints: e.sections.length > 0 ? Math.round(rawPts * 100) / 100 : 10,
       attemptCount: e._count.attempts,
+      testAttemptCount: testSummary.testAttemptsByExamId[e.id] ?? 0,
+      hasAudience:
+        e.allowedClasses.length > 0 || e._count.allowedStudents > 0,
+      canEdit:
+        isAdmin ||
+        e.creatorId === user.id ||
+        e.collaborators.some((c) => c.canEdit),
       canDelete: canUseTrash && e.creatorId === user.id,
     };
   });
@@ -162,6 +177,13 @@ export default async function TeacherExamsPage({
             <FileUp className="h-4 w-4" />
             <span>Upload đề mới</span>
           </Link>
+        </div>
+
+        <div className="mb-4">
+          <TestAccountExclusionNotice
+            summary={testSummary}
+            scopeLabel="danh sách Bài của tôi"
+          />
         </div>
 
         <TeacherExamsClient

@@ -2,6 +2,8 @@ import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { Navbar } from "@/components/Navbar";
 import { AdminExamsClient } from "@/components/AdminExamsClient";
+import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
+import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +23,7 @@ export default async function AdminExamsPage({
   const requestedPage =
     Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
 
-  const [totalCount, totalSubmittedAttempts, teachers] = await Promise.all([
+  const [totalCount, totalSubmittedAttempts, teachers, testSummary] = await Promise.all([
     prisma.exam.count({ where: { deletedAt: null } }),
     prisma.attempt.count({
       where: {
@@ -34,6 +36,7 @@ export default async function AdminExamsPage({
       orderBy: { fullName: "asc" },
       select: { id: true, fullName: true, username: true },
     }),
+    getTestAccountStatsSummary(),
   ]);
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
@@ -55,11 +58,18 @@ export default async function AdminExamsPage({
       _count: {
         select: {
           questions: true,
+          allowedStudents: true,
           attempts: { where: { student: { isTestAccount: false } } },
         },
       },
     },
   });
+
+  const formattedExams = exams.map((e) => ({
+    ...e,
+    testAttemptCount: testSummary.testAttemptsByExamId[e.id] ?? 0,
+    hasAudience: e.allowedClasses.length > 0 || e._count.allowedStudents > 0,
+  }));
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -73,13 +83,24 @@ export default async function AdminExamsPage({
             Admin xem toàn bộ bài kiểm tra, kết quả và cấp quyền cho giáo viên
             khác cùng xem/sửa khi cần ·{" "}
             <strong className="text-slate-900">{totalCount} bài kiểm tra</strong>{" "}
-            · {totalSubmittedAttempts} lượt đã nộp.
+            · {totalSubmittedAttempts} lượt thật đã nộp
+            {testSummary.totalTestAttempts > 0
+              ? ` (+${testSummary.totalTestAttempts} test đã tách)`
+              : ""}
+            .
           </p>
+        </div>
+
+        <div className="mb-4">
+          <TestAccountExclusionNotice
+            summary={testSummary}
+            scopeLabel="danh sách bài kiểm tra hệ thống"
+          />
         </div>
 
         <AdminExamsClient
           key={safePage}
-          initialExams={exams}
+          initialExams={formattedExams}
           teachers={teachers}
           page={safePage}
           totalPages={totalPages}

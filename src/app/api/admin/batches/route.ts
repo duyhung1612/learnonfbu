@@ -1,9 +1,11 @@
+import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { DEFAULT_BATCH_PRICING, getActiveSaleBatch } from "@/lib/batch-access";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
+import { formatVietnamDateTime, VIETNAM_TIMEZONE } from "@/lib/vn-time";
 
 const createBatchSchema = z.object({
   code: z
@@ -160,13 +162,16 @@ export async function POST(request: Request) {
     },
   });
 
+  revalidateTag("classes", { expire: 0 });
+  revalidateTag("home-public", { expire: 0 });
+
   recordAccessLogAsync({
     userId: guard.user.id,
     username: guard.user.username,
     action: "ADMIN_CREATE_BATCH",
-    detail: `Tạo đợt bán ${created.code} (${created.name}), hết hạn ${created.endsAt.toLocaleDateString(
-      "vi-VN"
-    )}`,
+    detail: `Tạo đợt bán ${created.code} (${created.name}), hết hạn ${formatVietnamDateTime(
+      created.endsAt
+    )} (Giờ VN)`,
     ...extractClientIpInfo(request),
   });
 
@@ -233,6 +238,22 @@ export async function PATCH(request: Request) {
 
     return row;
   });
+
+  revalidateTag("classes", { expire: 0 });
+  revalidateTag("home-public", { expire: 0 });
+
+  if (parsed.data.endsAt) {
+    recordAccessLogAsync({
+      userId: guard.user.id,
+      username: guard.user.username,
+      action: "ADMIN_UPDATE_BATCH",
+      detail: `Cập nhật đợt ${updated.code}: hạn cuối ${updated.endsAt.toLocaleString(
+        "vi-VN",
+        { timeZone: VIETNAM_TIMEZONE }
+      )} (Giờ VN)`,
+      ...extractClientIpInfo(request),
+    });
+  }
 
   return NextResponse.json({ batch: updated });
 }

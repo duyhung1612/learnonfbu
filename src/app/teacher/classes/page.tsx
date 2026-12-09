@@ -5,6 +5,8 @@ import { requireRole } from "@/lib/auth/session";
 import { Navbar } from "@/components/Navbar";
 import { TeacherClassesClient } from "@/components/TeacherClassesClient";
 import { TeacherClassesHeader } from "@/components/TeacherClassesHeader";
+import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
+import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
 import {
   mapAndSortClassStudents,
   VISIBLE_ENROLLMENT_COUNT_SELECT,
@@ -21,7 +23,7 @@ export default async function TeacherClassesPage({
   const user = await requireRole(["TEACHER", "ADMIN"]);
   const resolvedSearchParams = (await searchParams) ?? {};
 
-  const [classes, allStudents, availableExamsRaw] = await Promise.all([
+  const [classes, allStudents, availableExamsRaw, testSummary] = await Promise.all([
     prisma.class.findMany({
       orderBy: { code: "asc" },
       include: {
@@ -107,7 +109,7 @@ export default async function TeacherClassesPage({
             enrolledAt: true,
             status: true,
             createdAt: true,
-            class: { select: { code: true } },
+            class: { select: { id: true, code: true } },
           },
         },
         examAssignments: {
@@ -179,6 +181,7 @@ export default async function TeacherClassesPage({
         _count: { select: { questions: true } },
       },
     }),
+    getTestAccountStatsSummary(),
   ]);
 
   const formattedClasses = classes.map((cls) => {
@@ -205,6 +208,7 @@ export default async function TeacherClassesPage({
         createdAt: exam.createdAt.toISOString(),
         questionCount: exam._count.questions,
         attemptCount: exam._count.attempts,
+        testAttemptCount: testSummary.testAttemptsByExamId[exam.id] ?? 0,
         creator: exam.creator,
         canOpen,
         canEdit,
@@ -235,7 +239,10 @@ export default async function TeacherClassesPage({
           orderCode: o.orderCode,
           orderType: o.orderType,
           paymentProvider: o.paymentProvider,
+          primaryClassId: cls.id,
+          primaryClassCode: cls.code,
           extraClassCode: o.extraClass?.code ?? null,
+          isExtraClassCopy: false,
           buyerName: o.buyerName,
           buyerContact: o.buyerContact,
           studentCode: o.studentCode,
@@ -261,7 +268,10 @@ export default async function TeacherClassesPage({
             orderCode: o.orderCode,
             orderType: o.orderType,
             paymentProvider: o.paymentProvider,
-            extraClassCode: o.class.code,
+            primaryClassId: o.class.id,
+            primaryClassCode: o.class.code,
+            extraClassCode: cls.code,
+            isExtraClassCopy: true,
             buyerName: o.buyerName,
             buyerContact: o.buyerContact,
             studentCode: o.studentCode,
@@ -333,6 +343,11 @@ export default async function TeacherClassesPage({
             <span>Tổng hợp Điểm Chăm &amp; Tiến độ lớp</span>
           </Link>
         </div>
+
+        <TestAccountExclusionNotice
+          summary={testSummary}
+          scopeLabel="sĩ số lớp & lượt làm bài"
+        />
 
         <TeacherClassesClient
           initialClasses={formattedClasses}

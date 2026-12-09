@@ -117,6 +117,24 @@ export function formatMaterialPriceVnd(price: number | null | undefined): string
   return `${Math.round(price).toLocaleString("vi-VN")}đ`;
 }
 
+/**
+ * Kiểm tra thông tin liên hệ hợp lệ của người mua (SĐT 9-15 chữ số hoặc Email).
+ */
+export function isValidBuyerContact(contact: string | null | undefined): boolean {
+  const trimmed = (contact || "").trim();
+  if (!trimmed || trimmed === "Bổ sung sau thanh toán") {
+    return false;
+  }
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(trimmed)) {
+    return true;
+  }
+  const digits = trimmed.replace(/[^\d]/g, "");
+  if (/^[+\d\s().-]+$/.test(trimmed) && digits.length >= 9 && digits.length <= 15) {
+    return true;
+  }
+  return false;
+}
+
 export function getSectionTypeViLabel(type: ExamSectionType): string {
   switch (type) {
     case "MULTIPLE_CHOICE":

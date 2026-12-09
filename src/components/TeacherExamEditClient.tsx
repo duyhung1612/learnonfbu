@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, CheckCircle2, Save } from "lucide-react";
+import { AlertCircle, CheckCircle2, Save, Send } from "lucide-react";
 import { ParsedQuestion } from "@/lib/parsers/types";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import { ExamSectionConfig, sumSectionPoints } from "@/lib/exam-sections";
@@ -155,9 +155,8 @@ export function TeacherExamEditClient({
     }
   }
 
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    if (!canEdit) return;
+  async function submitWithStatus(targetStatus: "DRAFT" | "PUBLISHED" | "CLOSED") {
+    if (!canEdit || saving) return;
     setMsg(null);
     setConflictDetected(false);
 
@@ -213,7 +212,7 @@ export function TeacherExamEditClient({
         blockCopyPaste,
         openAt: openAt ? new Date(openAt).toISOString() : null,
         closeAt: closeAt ? new Date(closeAt).toISOString() : null,
-        status,
+        status: targetStatus,
         allowedClassIds,
         allowedStudentIds,
         expectedUpdatedAt,
@@ -274,8 +273,13 @@ export function TeacherExamEditClient({
       }
       setQuestionsDirty(false);
       setSectionsDirty(false);
-      setMsg({ type: "ok", text: "Đã lưu thay đổi bài kiểm tra!" });
-      showToast("Đã lưu thay đổi bài kiểm tra.", "ok", "Lưu thành công");
+      setStatus(targetStatus);
+      const okLabel =
+        targetStatus === "PUBLISHED" && exam.status === "DRAFT"
+          ? "Đã xuất bản bài nháp thành bài làm!"
+          : "Đã lưu thay đổi bài kiểm tra!";
+      setMsg({ type: "ok", text: okLabel });
+      showToast(okLabel, "ok", "Lưu thành công");
       router.refresh();
     } catch {
       const text = "Lỗi kết nối máy chủ.";
@@ -284,6 +288,11 @@ export function TeacherExamEditClient({
     } finally {
       setSaving(false);
     }
+  }
+
+  function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    void submitWithStatus(status);
   }
 
   return (
@@ -572,6 +581,18 @@ export function TeacherExamEditClient({
               >
                 {msg.text}
               </span>
+            )}
+            {canEdit && status === "DRAFT" && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void submitWithStatus("PUBLISHED")}
+                data-testid="edit-publish-draft-btn"
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+              >
+                <Send className="h-4 w-4" />
+                {saving ? "Đang xuất bản..." : "Xuất bản thành bài làm"}
+              </button>
             )}
             {canEdit && (
               <button

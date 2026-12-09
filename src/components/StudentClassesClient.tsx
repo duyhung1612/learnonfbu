@@ -20,6 +20,7 @@ import type {
 } from "@/lib/student-exams-data";
 import { StudentExamCard } from "./StudentExamCard";
 import { StaggerCard, UX_SPRING } from "./MotionPrimitives";
+import { BatchDeadlineCountdown } from "./BatchDeadlineCountdown";
 
 type ClassTodoFilter = "ALL" | "DO_NOW" | "UNCOMPLETED" | "UPCOMING" | "DONE";
 type RevealMenuTab = "ALL" | RevealModeKey;
@@ -204,12 +205,16 @@ export function StudentClassesClient({
                   Đã hết hạn đợt
                 </span>
               ) : (activeClass.batchName || activeClass.expiresAt) ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                  <Clock className="h-3.5 w-3.5" />
-                  {activeClass.batchName || "Đợt học hiện tại"}
-                  {activeClass.expiresAt
-                    ? ` · Hạn ${new Date(activeClass.expiresAt).toLocaleDateString("vi-VN")}`
-                    : ""}
+                <span className="inline-flex flex-wrap items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                  <span>{activeClass.batchName || "Đợt học hiện tại"}</span>
+                  {activeClass.expiresAt && (
+                    <BatchDeadlineCountdown
+                      endsAt={activeClass.expiresAt}
+                      prefix="· Hạn "
+                      compact
+                    />
+                  )}
                 </span>
               ) : null}
             </div>

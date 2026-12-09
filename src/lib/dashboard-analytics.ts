@@ -13,6 +13,7 @@ export interface LatestExamChartItem {
   isDuplicateTitle: boolean;
   questionCount: number;
   attemptCount: number;
+  testAttemptCount: number;
   resultsHref: string;
 }
 
@@ -145,7 +146,8 @@ export function buildLatestExamChartItems(
     title: string;
     shareCode: string;
     _count: { questions: number; attempts: number };
-  }>
+  }>,
+  testAttemptsByExamId: Record<string, number> = {}
 ): LatestExamChartItem[] {
   const fullCounts = new Map<string, number>();
   for (const e of exams) {
@@ -168,6 +170,7 @@ export function buildLatestExamChartItems(
       isDuplicateTitle,
       questionCount: e._count.questions,
       attemptCount: e._count.attempts,
+      testAttemptCount: testAttemptsByExamId[e.id] ?? 0,
       resultsHref: `/teacher/exams/${e.id}/results`,
     };
   });
@@ -181,7 +184,8 @@ export function buildMostAttemptedExamItems(
     createdAt: Date;
     _count: { questions: number; attempts: number };
   }>,
-  limit = 5
+  limit = 5,
+  testAttemptsByExamId: Record<string, number> = {}
 ): LatestExamChartItem[] {
   const sorted = [...exams].sort((a, b) => {
     if (b._count.attempts !== a._count.attempts) {
@@ -190,5 +194,5 @@ export function buildMostAttemptedExamItems(
     return b.createdAt.getTime() - a.createdAt.getTime();
   });
 
-  return buildLatestExamChartItems(sorted.slice(0, limit));
+  return buildLatestExamChartItems(sorted.slice(0, limit), testAttemptsByExamId);
 }

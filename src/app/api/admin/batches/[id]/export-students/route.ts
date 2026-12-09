@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { sanitizeExcelRow } from "@/lib/excel-safe";
+import { formatVietnamDateTime } from "@/lib/vn-time";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 
 export async function GET(
@@ -86,9 +87,7 @@ export async function GET(
         `${enr.class.code} - ${enr.class.name}`,
         scores.length,
         avg,
-        (enr.expiresAt ?? batch.endsAt).toLocaleDateString("vi-VN", {
-          timeZone: "Asia/Ho_Chi_Minh",
-        }),
+        formatVietnamDateTime(enr.expiresAt ?? batch.endsAt),
       ])
     );
   });

@@ -30,9 +30,13 @@ import { useToast } from "./ToastProvider";
 export interface AdminMaterialOrderRow {
   id: string;
   orderCode: string;
+  orderType?: string;
   classId: string;
   classCode: string;
   className: string;
+  extraClassId?: string | null;
+  extraClassCode?: string | null;
+  extraClassName?: string | null;
   buyerName: string;
   buyerContact: string;
   studentCode: string | null;
@@ -146,7 +150,13 @@ export function AdminSupportHubClient({
   const filteredOrders = useMemo(
     () =>
       orders.filter((o) => {
-        if (orderClassFilter && o.classId !== orderClassFilter) return false;
+        if (
+          orderClassFilter &&
+          o.classId !== orderClassFilter &&
+          o.extraClassId !== orderClassFilter
+        ) {
+          return false;
+        }
         if (orderStatusFilter && o.status !== orderStatusFilter) return false;
         return true;
       }),
@@ -378,6 +388,7 @@ export function AdminSupportHubClient({
                         </span>
                         <span className="rounded-md bg-blue-50 px-2 py-0.5 font-mono font-bold text-blue-800 border border-blue-200">
                           {order.classCode}
+                          {order.extraClassCode ? ` + ${order.extraClassCode}` : ""}
                         </span>
                         <span
                           className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${stMeta.badgeCls}`}
@@ -468,7 +479,8 @@ export function AdminSupportHubClient({
                       )}
 
                       <div className="text-[11px] text-slate-400">
-                        Lớp: {order.className} ·{" "}
+                        Lớp: {order.className}
+                        {order.extraClassName ? ` + ${order.extraClassName}` : ""} ·{" "}
                         {new Date(order.createdAt).toLocaleString("vi-VN")}
                       </div>
                     </div>

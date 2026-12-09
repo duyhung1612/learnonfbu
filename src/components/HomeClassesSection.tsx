@@ -29,6 +29,7 @@ import {
   formatMaterialPriceVnd,
   getSectionTypeViLabel,
   getSourceFormatLabel,
+  isValidBuyerContact,
   MATERIAL_KIND_META,
   type PublicClassShowcaseItem,
 } from "@/lib/class-materials";
@@ -40,6 +41,7 @@ import {
 import { getRevealModeMeta } from "@/lib/exam-meta";
 import type { HomeActiveBatchSummary } from "@/lib/home-public-data";
 import { AnimatedModal, UX_EASE } from "./MotionPrimitives";
+import { BatchDeadlineCountdown } from "./BatchDeadlineCountdown";
 import {
   CheckoutOrderPayload,
   OrderCheckoutPanel,
@@ -319,7 +321,13 @@ export function HomeClassesSection({
       setFormError("Họ và tên (nếu nhập) cần ít nhất 2 ký tự.");
       return;
     }
-    if (cleanGuestContact && cleanGuestContact.length < 4) {
+    if (!prefillBuyer && !isValidBuyerContact(cleanGuestContact)) {
+      setFormError(
+        "Vui lòng nhập số điện thoại (Zalo) hoặc email (Gmail) hợp lệ để nhận biên nhận và tra cứu đơn trên mọi thiết bị."
+      );
+      return;
+    }
+    if (prefillBuyer && cleanGuestContact && cleanGuestContact.length < 4) {
       setFormError("Email hoặc SĐT Zalo (nếu nhập) cần ít nhất 4 ký tự.");
       return;
     }
@@ -452,14 +460,11 @@ export function HomeClassesSection({
                   {formatMaterialPriceVnd(extraAttemptsPrice)}
                 </strong>
                 {activeBatch?.endsAt && (
-                  <span>
-                    {" "}
-                    · Hết hạn đợt:{" "}
-                    <strong>
-                      {new Date(activeBatch.endsAt).toLocaleDateString("vi-VN", {
-                        timeZone: "Asia/Ho_Chi_Minh",
-                      })}
-                    </strong>
+                  <span className="mt-1 block">
+                    <BatchDeadlineCountdown
+                      endsAt={activeBatch.endsAt}
+                      prefix="Hết hạn đợt: "
+                    />
                   </span>
                 )}
               </p>
@@ -1183,14 +1188,15 @@ export function HomeClassesSection({
                         </div>
                         <div>
                           <label className="mb-1 block text-[11px] font-semibold text-slate-700">
-                            Email Gmail / SĐT Zalo (tùy chọn)
+                            SĐT (Zalo) hoặc Email (Gmail) *
                           </label>
                           <input
                             type="text"
+                            required
                             maxLength={120}
                             value={guestBuyerContact}
                             onChange={(e) => setGuestBuyerContact(e.target.value)}
-                            placeholder="Để nhận mã đơn qua mail & khôi phục đơn"
+                            placeholder="VD: 0912345678 hoặc sinhvien@gmail.com"
                             className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
                           />
                         </div>

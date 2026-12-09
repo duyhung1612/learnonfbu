@@ -1,0 +1,62 @@
+import { prisma } from "@/lib/db/prisma";
+
+export interface TestAccountStatsSummary {
+  testAccountCount: number;
+  totalTestAttempts: number;
+  testAccounts: Array<{
+    username: string;
+    fullName: string;
+    attemptCount: number;
+  }>;
+  testAttemptsByExamId: Record<string, number>;
+}
+
+export async function getTestAccountStatsSummary(): Promise<TestAccountStatsSummary> {
+  const testUsers = await prisma.user.findMany({
+    where: { role: "STUDENT", isTestAccount: true },
+    orderBy: { username: "asc" },
+    select: { id: true, username: true, fullName: true },
+  });
+
+  if (testUsers.length === 0) {
+    return {
+      testAccountCount: 0,
+      totalTestAttempts: 0,
+      testAccounts: [],
+      testAttemptsByExamId: {},
+    };
+  }
+
+  const grouped = await prisma.attempt.groupBy({
+    by: ["studentId", "examId"],
+    where: {
+      studentId: { in: testUsers.map((u) => u.id) },
+      status: { not: "IN_PROGRESS" },
+      exam: { deletedAt: null },
+    },
+    _count: { _all: true },
+  });
+
+  const byUser = new Map<string, number>();
+  const testAttemptsByExamId: Record<string, number> = {};
+  let totalTestAttempts = 0;
+
+  for (const row of grouped) {
+    const cnt = row._count._all;
+    totalTestAttempts += cnt;
+    byUser.set(row.studentId, (byUser.get(row.studentId) || 0) + cnt);
+    testAttemptsByExamId[row.examId] =
+      (testAttemptsByExamId[row.examId] || 0) + cnt;
+  }
+
+  return {
+    testAccountCount: testUsers.length,
+    totalTestAttempts,
+    testAccounts: testUsers.map((u) => ({
+      username: u.username,
+      fullName: u.fullName,
+      attemptCount: byUser.get(u.id) || 0,
+    })),
+    testAttemptsByExamId,
+  };
+}

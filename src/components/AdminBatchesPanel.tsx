@@ -7,11 +7,19 @@ import {
   CheckCircle2,
   Download,
   Loader2,
+  Pencil,
   Plus,
+  Save,
   Trash2,
+  X,
 } from "lucide-react";
 import { AnimatedModal } from "./MotionPrimitives";
+import { BatchDeadlineCountdown } from "./BatchDeadlineCountdown";
 import { formatMaterialPriceVnd } from "@/lib/class-materials";
+import {
+  formatVietnamDatetimeLocalInput,
+  parseVietnamDatetimeLocalToIso,
+} from "@/lib/vn-time";
 
 export interface AdminBatchItem {
   id: string;
@@ -33,19 +41,7 @@ export interface AdminBatchItem {
 
 function defaultEndsAtInput(): string {
   const dt = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000);
-  // Luôn quy đổi sang múi giờ Việt Nam (UTC+7) cho ô datetime-local
-  const vnDt = new Date(dt.getTime() + 7 * 60 * 60 * 1000);
-  return vnDt.toISOString().slice(0, 16);
-}
-
-function parseVietnamDatetimeLocalToIso(raw: string): string {
-  const clean = raw.trim();
-  if (!clean) return new Date().toISOString();
-  if (/[zZ]|[+-]\d{2}:\d{2}$/.test(clean)) {
-    return new Date(clean).toISOString();
-  }
-  const normalized = clean.length === 16 ? `${clean}:00` : clean;
-  return new Date(`${normalized}+07:00`).toISOString();
+  return formatVietnamDatetimeLocalInput(dt);
 }
 
 function shiftIsoFromNow(offsetMs: number): string {
@@ -74,6 +70,52 @@ export function AdminBatchesPanel({
   const [confirmExportChecked, setConfirmExportChecked] = useState(false);
   const [confirmPhrase, setConfirmPhrase] = useState("");
   const [purging, setPurging] = useState(false);
+  const [editingBatchId, setEditingBatchId] = useState<string | null>(null);
+  const [editBatchEndsAt, setEditBatchEndsAt] = useState("");
+  const [editBatchName, setEditBatchName] = useState("");
+  const [savingBatchEdit, setSavingBatchEdit] = useState(false);
+
+  function openEditBatch(batch: AdminBatchItem) {
+    setEditingBatchId(batch.id);
+    setEditBatchName(batch.name);
+    setEditBatchEndsAt(formatVietnamDatetimeLocalInput(batch.endsAt));
+    setMsg(null);
+  }
+
+  async function handleSaveBatchEdit(e: React.FormEvent, batch: AdminBatchItem) {
+    e.preventDefault();
+    if (savingBatchEdit || !editBatchEndsAt) return;
+    setSavingBatchEdit(true);
+    setMsg(null);
+    try {
+      const iso = parseVietnamDatetimeLocalToIso(editBatchEndsAt);
+      const res = await fetch("/api/admin/batches", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: batch.id,
+          name: editBatchName.trim() || batch.name,
+          endsAt: iso,
+          isActive: new Date(iso).getTime() > Date.now(),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setMsg({ type: "err", text: data?.error || "Không thể cập nhật hạn đợt." });
+        return;
+      }
+      await refreshBatches();
+      setEditingBatchId(null);
+      setMsg({
+        type: "ok",
+        text: `Đã đồng bộ hạn cuối đợt ${batch.code} theo giờ Việt Nam.`,
+      });
+    } catch {
+      setMsg({ type: "err", text: "Lỗi kết nối máy chủ khi cập nhật hạn đợt." });
+    } finally {
+      setSavingBatchEdit(false);
+    }
+  }
 
   async function refreshBatches() {
     const res = await fetch("/api/admin/batches");
@@ -308,26 +350,39 @@ export function AdminBatchesPanel({
                   </span>
                 )}
               </div>
-              <div className="text-slate-600">
-                Hạn cuối:{" "}
-                <strong>
-                  {new Date(b.endsAt).toLocaleString("vi-VN", {
-                    timeZone: "Asia/Ho_Chi_Minh",
-                  })}
-                </strong>{" "}
-                · 1 HP: {b.singleModulePrice.toLocaleString("vi-VN")}đ · 2 HP:{" "}
-                {b.bundle2ModulesPrice.toLocaleString("vi-VN")}đ · +3 lượt:{" "}
-                {b.extraAttemptsPrice.toLocaleString("vi-VN")}đ · SV đợt này:{" "}
-                <strong>{b.studentEnrollmentsCount}</strong>
-                {b.purgedAt && (
-                  <span className="ml-2 text-slate-500">
-                    (Đã xóa {b.purgedCount} SV hết hạn)
-                  </span>
-                )}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-600">
+                <BatchDeadlineCountdown
+                  endsAt={b.endsAt}
+                  prefix="Hạn cuối: "
+                />
+                <span>
+                  · 1 HP: {b.singleModulePrice.toLocaleString("vi-VN")}đ · 2 HP:{" "}
+                  {b.bundle2ModulesPrice.toLocaleString("vi-VN")}đ · +3 lượt:{" "}
+                  {b.extraAttemptsPrice.toLocaleString("vi-VN")}đ · SV đợt này:{" "}
+                  <strong>{b.studentEnrollmentsCount}</strong>
+                  {b.purgedAt && (
+                    <span className="ml-2 text-slate-500">
+                      (Đã xóa {b.purgedCount} SV hết hạn)
+                    </span>
+                  )}
+                </span>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  editingBatchId === b.id
+                    ? setEditingBatchId(null)
+                    : openEditBatch(b)
+                }
+                className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-3 py-1.5 font-semibold text-blue-800 hover:bg-blue-100"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                <span>{editingBatchId === b.id ? "Đóng sửa hạn" : "Sửa hạn đợt"}</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => void handleToggleCloseBatch(b)}
@@ -358,6 +413,58 @@ export function AdminBatchesPanel({
                 <span>Xóa tài khoản hết hạn đợt này</span>
               </button>
             </div>
+
+            {editingBatchId === b.id && (
+              <form
+                onSubmit={(e) => void handleSaveBatchEdit(e, b)}
+                className="mt-2 flex w-full flex-wrap items-end gap-2 rounded-xl border border-blue-200 bg-blue-50/60 p-3"
+              >
+                <div className="min-w-[180px] flex-1">
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                    Tên đợt bán
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editBatchName}
+                    onChange={(e) => setEditBatchName(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-600"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                    Hạn cuối mới (Giờ Việt Nam UTC+7)
+                  </label>
+                  <input
+                    type="datetime-local"
+                    required
+                    value={editBatchEndsAt}
+                    onChange={(e) => setEditBatchEndsAt(e.target.value)}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-600"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingBatchEdit}
+                  className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-60"
+                >
+                  {savingBatchEdit ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" />
+                  )}
+                  <span>Lưu hạn đợt</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingBatchId(null)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>Hủy</span>
+                </button>
+              </form>
+            )}
           </div>
         ))}
       </div>

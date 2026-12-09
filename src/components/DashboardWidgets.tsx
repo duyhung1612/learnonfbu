@@ -192,7 +192,8 @@ function ExamBarTooltip(props: {
         Số câu hỏi: <strong>{item.questionCount} câu</strong>
       </div>
       <div className="font-semibold text-blue-700">
-        Số lượt làm: {item.attemptCount} lượt
+        Số lượt làm (HS thật): {item.attemptCount} lượt
+        {item.testAttemptCount > 0 ? ` (+${item.testAttemptCount} test)` : ""}
       </div>
     </div>
   );
@@ -688,9 +689,19 @@ export function DashboardAnalyticsCharts(props: {
                         </div>
                       </td>
                       <td className="px-3 py-3 text-center whitespace-nowrap">
-                        <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 font-bold tabular-nums text-slate-700">
-                          {ex.attemptCount} lượt
-                        </span>
+                        <div className="inline-flex flex-wrap items-center justify-center gap-1">
+                          <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 font-bold tabular-nums text-slate-700">
+                            {ex.attemptCount} lượt
+                          </span>
+                          {ex.testAttemptCount > 0 && (
+                            <span
+                              title={`Có thêm ${ex.testAttemptCount} lượt làm từ tài khoản Test (đã tách khỏi số liệu thật)`}
+                              className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800"
+                            >
+                              +{ex.testAttemptCount} test
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-3.5 py-3 text-right whitespace-nowrap">
                         <Link
@@ -782,7 +793,8 @@ export function DashboardAnalyticsCharts(props: {
                   {ex.isDuplicateTitle ? ` (${ex.shareCode})` : ""}
                 </span>
                 <span className="font-bold text-blue-700">
-                  ({ex.attemptCount})
+                  ({ex.attemptCount}
+                  {ex.testAttemptCount > 0 ? ` + ${ex.testAttemptCount} test` : ""})
                 </span>
               </Link>
             ))}

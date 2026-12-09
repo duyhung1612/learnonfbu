@@ -43,7 +43,10 @@ export interface TeacherClassMaterialOrderItem {
   orderCode: string;
   orderType?: string;
   paymentProvider?: string;
+  primaryClassId?: string;
+  primaryClassCode?: string;
   extraClassCode?: string | null;
+  isExtraClassCopy?: boolean;
   buyerName: string;
   buyerContact: string;
   studentCode: string | null;
@@ -299,10 +302,15 @@ export function TeacherClassMaterialsSection({
 
       onPatchClass({
         materialOrders: cls.materialOrders.map((o) =>
-          o.id === order.id ? data.order : o
+          o.id === order.id
+            ? {
+                ...data.order,
+                isExtraClassCopy: o.isExtraClassCopy,
+              }
+            : o
         ),
       });
-      if (action === "approve_and_enroll" && data.enrolledStudent) {
+      if (action === "approve_and_enroll") {
         router.refresh();
       }
       showToast(data.message || "Đã cập nhật đơn mua tài liệu.", "ok");
@@ -604,7 +612,7 @@ export function TeacherClassMaterialsSection({
                       </span>
                       {order.extraClassCode && (
                         <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-800">
-                          Combo +{order.extraClassCode}
+                          Combo {(order.primaryClassCode || cls.code)}+{order.extraClassCode}
                         </span>
                       )}
                       {order.paymentConfirmed && (

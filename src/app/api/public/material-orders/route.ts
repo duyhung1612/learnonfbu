@@ -12,6 +12,7 @@ import {
   createOrderStatusToken,
   getVietQrConfig,
 } from "@/lib/payments/vietqr-sepay";
+import { isValidBuyerContact } from "@/lib/class-materials";
 import { getMomoConfig } from "@/lib/payments/momo";
 import { extractEmailFromContact, sendOrderCreatedEmail } from "@/lib/email";
 import { extractClientIp, extractXffChain, recordAccessLogAsync } from "@/lib/access-log";
@@ -273,6 +274,16 @@ export async function POST(request: Request) {
     );
   }
   const rawBuyerContact = parsed.data.buyerContact?.trim() || "";
+  if (!currentUser && !isValidBuyerContact(rawBuyerContact)) {
+    return NextResponse.json(
+      {
+        error:
+          "Vui lòng nhập số điện thoại hoặc email hợp lệ trước khi tạo đơn hàng (dùng để nhận biên nhận & tra cứu đơn).",
+        field: "buyerContact",
+      },
+      { status: 400 }
+    );
+  }
   if (rawBuyerContact && rawBuyerContact.length < 4) {
     return NextResponse.json(
       {

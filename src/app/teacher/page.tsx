@@ -22,6 +22,8 @@ import {
   getThirtyDaysAgoDate,
   getTodayVietnamDateKey,
 } from "@/lib/dashboard-analytics";
+import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
+import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +64,7 @@ export default async function TeacherDashboardPage() {
     pendingOrdersCount,
     pendingOrders,
     recentConfirmedOrders,
+    testSummary,
   ] = await Promise.all([
     prisma.exam.findMany({
       where: examWhere,
@@ -154,6 +157,7 @@ export default async function TeacherDashboardPage() {
         },
       })
       .catch(() => []),
+    getTestAccountStatsSummary(),
   ]);
 
   const now = new Date();
@@ -170,7 +174,11 @@ export default async function TeacherDashboardPage() {
   const submitted7dCount = series30Days
     .slice(-7)
     .reduce((sum, pt) => sum + pt.count, 0);
-  const mostAttemptedExams = buildMostAttemptedExamItems(exams, 5);
+  const mostAttemptedExams = buildMostAttemptedExamItems(
+    exams,
+    5,
+    testSummary.testAttemptsByExamId
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -334,7 +342,11 @@ export default async function TeacherDashboardPage() {
               href="/teacher/students"
               title="Học sinh"
               value={studentCount}
-              sublabel="Tài khoản đang hoạt động"
+              sublabel={
+                testSummary.testAccountCount > 0
+                  ? `HS thật (đã tách ${testSummary.testAccountCount} TK Test)`
+                  : "Tài khoản đang hoạt động"
+              }
               tone="emerald"
               icon="users"
             />
@@ -343,7 +355,11 @@ export default async function TeacherDashboardPage() {
               href="/teacher/submissions?days=7"
               title="Lượt nộp gần đây"
               value={submitted7dCount}
-              sublabel="Trong 7 ngày qua"
+              sublabel={
+                testSummary.totalTestAttempts > 0
+                  ? "7 ngày qua (đã tách TK Test)"
+                  : "Trong 7 ngày qua"
+              }
               tone="purple"
               icon="check"
             />
@@ -357,6 +373,11 @@ export default async function TeacherDashboardPage() {
               icon="clock"
             />
           </div>
+
+          <TestAccountExclusionNotice
+            summary={testSummary}
+            scopeLabel="bảng điều khiển giáo viên"
+          />
 
           <DashboardAnalyticsCharts
             series30Days={series30Days}

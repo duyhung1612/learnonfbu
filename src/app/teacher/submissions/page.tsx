@@ -8,6 +8,8 @@ import {
   getTodayVietnamDateKey,
   shiftVietnamDateKey,
 } from "@/lib/dashboard-analytics";
+import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
+import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 
 export const dynamic = "force-dynamic";
 
@@ -43,15 +45,18 @@ export default async function TeacherSubmissionsPage({
         ],
       };
 
-  const exams = await prisma.exam.findMany({
-    where: examWhere,
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      title: true,
-      shareCode: true,
-    },
-  });
+  const [exams, testSummary] = await Promise.all([
+    prisma.exam.findMany({
+      where: examWhere,
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        title: true,
+        shareCode: true,
+      },
+    }),
+    getTestAccountStatsSummary(),
+  ]);
 
   const allowedExamIds = exams.map((e) => e.id);
   const todayKey = getTodayVietnamDateKey();
@@ -150,6 +155,11 @@ export default async function TeacherSubmissionsPage({
               Danh sách bài kiểm tra
             </Link>
           </div>
+
+          <TestAccountExclusionNotice
+            summary={testSummary}
+            scopeLabel="danh sách lượt nộp bài"
+          />
 
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <form

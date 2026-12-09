@@ -30,6 +30,7 @@ export default async function AdminFeedbackManagePage() {
       take: 150,
       include: {
         class: { select: { id: true, code: true, name: true } },
+        extraClass: { select: { id: true, code: true, name: true } },
         user: { select: { id: true, username: true, fullName: true, status: true } },
       },
     }),
@@ -116,9 +117,13 @@ export default async function AdminFeedbackManagePage() {
     return {
       id: o.id,
       orderCode: o.orderCode,
+      orderType: o.orderType,
       classId: o.classId,
       classCode: o.class.code,
       className: o.class.name,
+      extraClassId: o.extraClassId,
+      extraClassCode: o.extraClass?.code ?? null,
+      extraClassName: o.extraClass?.name ?? null,
       buyerName: o.buyerName,
       buyerContact: o.buyerContact,
       studentCode: o.studentCode,

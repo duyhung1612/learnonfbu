@@ -3,6 +3,8 @@ import { requireRole } from "@/lib/auth/session";
 import { buildTeacherClassSummary } from "@/lib/class-summary";
 import { Navbar } from "@/components/Navbar";
 import { TeacherClassSummaryClient } from "@/components/TeacherClassSummaryClient";
+import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
+import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
 
 export const dynamic = "force-dynamic";
 
@@ -20,10 +22,13 @@ export default async function TeacherClassSummaryPage({
   const initialPage =
     Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
 
-  const summary = await buildTeacherClassSummary({
-    classId: classId || undefined,
-    period,
-  });
+  const [summary, testSummary] = await Promise.all([
+    buildTeacherClassSummary({
+      classId: classId || undefined,
+      period,
+    }),
+    getTestAccountStatsSummary(),
+  ]);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -45,6 +50,11 @@ export default async function TeacherClassSummaryPage({
             ← Quản lý lớp học
           </Link>
         </div>
+
+        <TestAccountExclusionNotice
+          summary={testSummary}
+          scopeLabel="thống kê lớp & Điểm Chăm"
+        />
 
         <TeacherClassSummaryClient
           classes={summary.classes}

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ExamStatus, RevealMode, UserStatus } from "@prisma/client";
 import {
   AnimatePresence,
@@ -26,6 +27,7 @@ import {
   Plus,
   Receipt,
   Search,
+  Send,
   ShoppingBag,
   Trash2,
   UserCheck,
@@ -84,6 +86,7 @@ export interface ClassAssignedExam {
   createdAt: string;
   questionCount: number;
   attemptCount: number;
+  testAttemptCount?: number;
   creator: { id: string; fullName: string; username: string };
   canOpen: boolean;
   canEdit: boolean;
@@ -352,6 +355,7 @@ export function TeacherClassesClient(props: {
   initialSectionMode?: "all" | "students" | "exams" | "materials";
   initialOrderCode?: string | null;
 }) {
+  const router = useRouter();
   const { showToast } = useToast();
 
   const [classes, setClasses] = useState<CourseClassItem[]>(props.initialClasses);
@@ -444,6 +448,8 @@ export function TeacherClassesClient(props: {
   );
   const [confirmRemoveExam, setConfirmRemoveExam] =
     useState<ClassAssignedExam | null>(null);
+  const [confirmPublishExam, setConfirmPublishExam] =
+    useState<ClassAssignedExam | null>(null);
   const [batchApprovingPending, setBatchApprovingPending] = useState(false);
   const [transferTargets, setTransferTargets] = useState<Record<string, string>>({});
   const [confirmTransfer, setConfirmTransfer] = useState<{
@@ -509,18 +515,20 @@ export function TeacherClassesClient(props: {
         return;
       }
       setClasses((prev) =>
-        prev.map((item) =>
-          item.id === cls.id
-            ? {
-                ...item,
-                materialOrders: (item.materialOrders ?? []).map((o) =>
-                  o.id === order.id ? data.order : o
-                ),
-              }
-            : item
-        )
+        prev.map((item) => ({
+          ...item,
+          materialOrders: (item.materialOrders ?? []).map((o) =>
+            o.id === order.id
+              ? {
+                  ...data.order,
+                  isExtraClassCopy: o.isExtraClassCopy,
+                }
+              : o
+          ),
+        }))
       );
       showToast(data.message || "Đã duyệt đơn thành công!", "ok");
+      router.refresh();
     } catch {
       showToast("Lỗi kết nối máy chủ.", "err");
     } finally {
@@ -1113,6 +1121,43 @@ export function TeacherClassesClient(props: {
     }
   }
 
+  async function handlePublishClassExam(exam: ClassAssignedExam) {
+    if (busyStudentAction) return;
+    setModalErr("");
+    setBusyStudentAction(`publish-exam:${exam.id}`);
+    try {
+      const res = await fetch(`/api/teacher/exams/${exam.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "PUBLISHED" }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        const errText =
+          data?.error || "Không thể chuyển bài nháp thành bài làm.";
+        setModalErr(errText);
+        showToast(errText, "err");
+        return;
+      }
+      setClasses((prev) =>
+        prev.map((cls) => ({
+          ...cls,
+          exams: cls.exams.map((ex) =>
+            ex.id === exam.id ? { ...ex, status: "PUBLISHED" } : ex
+          ),
+        }))
+      );
+      const okMsg = `Đã xuất bản "${exam.title}" thành bài làm cho học sinh!`;
+      setBanner({ type: "ok", text: okMsg });
+      showToast(okMsg, "ok");
+      router.refresh();
+    } catch {
+      setModalErr("Lỗi kết nối máy chủ khi xuất bản bài.");
+    } finally {
+      setBusyStudentAction(null);
+    }
+  }
+
   async function handleUnassignExamFromClass(exam: ClassAssignedExam) {
     if (!managingClass || busyStudentAction) return;
     setModalErr("");
@@ -1214,19 +1259,34 @@ export function TeacherClassesClient(props: {
     (ex) => !assignedExamIdSet.has(ex.id)
   );
 
-  const allManageableOrders = classes
-    .filter((c) => canManage(c))
-    .flatMap((cls) =>
-      (cls.materialOrders ?? []).map((order) => ({ cls, order }))
-    )
-    .sort((a, b) => {
+  // Gộp theo order.id để đơn combo 2 học phần chỉ hiện đúng 1 dòng & 1 nút Duyệt 1 chạm
+  const manageableOrderMap = new Map<
+    string,
+    { cls: CourseClassItem; order: TeacherClassMaterialOrderItem }
+  >();
+  for (const cls of classes) {
+    if (!canManage(cls)) continue;
+    for (const order of cls.materialOrders ?? []) {
+      const existing = manageableOrderMap.get(order.id);
+      if (
+        !existing ||
+        (existing.order.isExtraClassCopy && !order.isExtraClassCopy)
+      ) {
+        manageableOrderMap.set(order.id, { cls, order });
+      }
+    }
+  }
+
+  const allManageableOrders = Array.from(manageableOrderMap.values()).sort(
+    (a, b) => {
       if (a.order.status === "PENDING" && b.order.status !== "PENDING") return -1;
       if (a.order.status !== "PENDING" && b.order.status === "PENDING") return 1;
       return (
         new Date(b.order.createdAt).getTime() -
         new Date(a.order.createdAt).getTime()
       );
-    });
+    }
+  );
 
   const pendingOrdersTotal = allManageableOrders.filter(
     ({ order }) => order.status === "PENDING"
@@ -1346,7 +1406,7 @@ export function TeacherClassesClient(props: {
                           {order.orderCode}
                         </span>
                         <span className="rounded bg-blue-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-900">
-                          {cls.code}
+                          {order.primaryClassCode || cls.code}
                           {order.extraClassCode ? `+${order.extraClassCode}` : ""}
                         </span>
                         <span
@@ -2821,7 +2881,12 @@ export function TeacherClassesClient(props: {
                                   <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
                                     <span>{ex.questionCount} câu hỏi</span>
                                     <span>· {ex.durationMinutes} phút</span>
-                                    <span>· {ex.attemptCount} lượt làm</span>
+                                    <span>
+                                      · {ex.attemptCount} lượt làm
+                                      {(ex.testAttemptCount ?? 0) > 0
+                                        ? ` (+${ex.testAttemptCount} test đã tách)`
+                                        : ""}
+                                    </span>
                                     <span>
                                       · GV tạo: {ex.creator.fullName} (
                                       {ex.creator.username})
@@ -2830,6 +2895,21 @@ export function TeacherClassesClient(props: {
                                 </div>
 
                                 <div className="flex items-center gap-2 shrink-0">
+                                  {ex.canEdit && ex.status === "DRAFT" && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setConfirmPublishExam(ex);
+                                      }}
+                                      title="Chuyển bài nháp thành bài làm cho học sinh"
+                                      data-testid={`class-publish-draft-${ex.shareCode}`}
+                                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white transition hover:bg-emerald-700"
+                                    >
+                                      <Send className="h-3.5 w-3.5" />
+                                      <span>Xuất bản</span>
+                                    </button>
+                                  )}
                                   {ex.canOpen && (
                                     <Link
                                       href={`/teacher/exams/${ex.id}/results`}
@@ -2926,6 +3006,38 @@ export function TeacherClassesClient(props: {
                             </div>
                           );
                         })}
+                      </div>
+                    )}
+
+                    {confirmPublishExam && (
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 p-3.5 text-xs text-emerald-950">
+                        <span>
+                          Chuyển bài nháp{" "}
+                          <strong>{confirmPublishExam.title}</strong> (
+                          {confirmPublishExam.questionCount} câu) thành bài làm cho học sinh trong lớp{" "}
+                          <strong>{managingClass.code}</strong> ngay?
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmPublishExam(null)}
+                            className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(busyStudentAction)}
+                            onClick={async () => {
+                              const target = confirmPublishExam;
+                              setConfirmPublishExam(null);
+                              await handlePublishClassExam(target);
+                            }}
+                            className="rounded-lg bg-emerald-600 px-3 py-1 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            Chuyển thành bài làm
+                          </button>
+                        </div>
                       </div>
                     )}
 

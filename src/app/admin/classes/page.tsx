@@ -4,6 +4,8 @@ import { getActiveSaleBatch } from "@/lib/batch-access";
 import { Navbar } from "@/components/Navbar";
 import { AdminClassesClient } from "@/components/AdminClassesClient";
 import { AdminBatchesPanel } from "@/components/AdminBatchesPanel";
+import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
+import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +13,7 @@ export default async function AdminClassesPage() {
   const user = await requireRole(["ADMIN"]);
   const activeBatch = await getActiveSaleBatch();
 
-  const [classes, teachers, allStudents, batchesRaw] = await Promise.all([
+  const [classes, teachers, allStudents, batchesRaw, testSummary] = await Promise.all([
     prisma.class.findMany({
       orderBy: { code: "asc" },
       include: {
@@ -55,6 +57,7 @@ export default async function AdminClassesPage() {
         },
       },
     }),
+    getTestAccountStatsSummary(),
   ]);
 
   const formattedClasses = classes.map((c) => ({
@@ -100,6 +103,10 @@ export default async function AdminClassesPage() {
             Cấu hình đợt ôn thi (20 ngày, bảng giá học phần), xuất Excel &amp; dọn tài khoản sinh viên hết hạn, tạo lớp và xếp học sinh.
           </p>
         </div>
+        <TestAccountExclusionNotice
+          summary={testSummary}
+          scopeLabel="sĩ số lớp & thống kê đợt bán"
+        />
         <AdminBatchesPanel initialBatches={formattedBatches} />
         <AdminClassesClient
           initialClasses={formattedClasses}

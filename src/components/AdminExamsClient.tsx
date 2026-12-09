@@ -3,9 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BarChart3, Edit, UserPlus, X } from "lucide-react";
+import { BarChart3, Edit, Loader2, Send, UserPlus, X } from "lucide-react";
 import { AnimatedModal } from "./MotionPrimitives";
 import { PaginationBar } from "./PaginationBar";
+import { useToast } from "./ToastProvider";
 
 interface CollabItem {
   id: string;
@@ -24,6 +25,8 @@ interface AdminExamRow {
   allowedClasses: Array<{ class: { code: string } }>;
   collaborators: CollabItem[];
   _count: { questions: number; attempts: number };
+  testAttemptCount?: number;
+  hasAudience?: boolean;
 }
 
 interface TeacherOption {
@@ -41,8 +44,11 @@ export function AdminExamsClient(props: {
   pageSize: number;
 }) {
   const router = useRouter();
+  const { showToast } = useToast();
   const [exams, setExams] = useState<AdminExamRow[]>(props.initialExams);
   const [activeExam, setActiveExam] = useState<AdminExamRow | null>(null);
+  const [publishTarget, setPublishTarget] = useState<AdminExamRow | null>(null);
+  const [publishing, setPublishing] = useState(false);
   const [selectedTeacherId, setSelectedTeacherId] = useState("");
   const [canEdit, setCanEdit] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -93,6 +99,41 @@ export function AdminExamsClient(props: {
       setError("Lỗi kết nối máy chủ.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleConfirmPublishDraft() {
+    if (!publishTarget || publishing) return;
+    setPublishing(true);
+    try {
+      const res = await fetch(`/api/teacher/exams/${publishTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "PUBLISHED" }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast(
+          data?.error || "Không thể chuyển bài nháp thành bài làm.",
+          "err"
+        );
+        return;
+      }
+      setExams((prev) =>
+        prev.map((ex) =>
+          ex.id === publishTarget.id ? { ...ex, status: "PUBLISHED" } : ex
+        )
+      );
+      showToast(
+        `Đã xuất bản "${publishTarget.title}" thành bài làm cho học sinh!`,
+        "ok"
+      );
+      setPublishTarget(null);
+      router.refresh();
+    } catch {
+      showToast("Lỗi kết nối máy chủ khi xuất bản bài.", "err");
+    } finally {
+      setPublishing(false);
     }
   }
 
@@ -196,7 +237,17 @@ export function AdminExamsClient(props: {
                     )}
                   </td>
                   <td className="py-3 px-1.5 xl:px-2 text-center text-xs lg:whitespace-normal xl:whitespace-nowrap">
-                    {e._count.questions} câu · {e._count.attempts} lượt
+                    <div>
+                      {e._count.questions} câu · {e._count.attempts} lượt
+                    </div>
+                    {(e.testAttemptCount ?? 0) > 0 && (
+                      <div
+                        title={`Có thêm ${e.testAttemptCount} lượt làm từ tài khoản Test (đã tách khỏi số liệu thật)`}
+                        className="mt-0.5 inline-block rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800"
+                      >
+                        +{e.testAttemptCount} test
+                      </div>
+                    )}
                   </td>
                   <td className="py-3 px-1.5 xl:px-2 text-center text-xs font-semibold whitespace-nowrap">
                     {e.status === "PUBLISHED" ? (
@@ -215,6 +266,18 @@ export function AdminExamsClient(props: {
                   </td>
                   <td className="py-3 px-1.5 xl:px-2 text-center">
                     <div className="flex flex-wrap xl:flex-nowrap items-center justify-center gap-1">
+                      {e.status === "DRAFT" && (
+                        <button
+                          type="button"
+                          onClick={() => setPublishTarget(e)}
+                          title="Chuyển bài nháp thành bài làm cho học sinh"
+                          data-testid={`admin-publish-draft-${e.shareCode}`}
+                          className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
+                        >
+                          <Send className="h-3 w-3 shrink-0" />
+                          <span>Xuất bản</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => openShareModal(e)}
@@ -355,6 +418,70 @@ export function AdminExamsClient(props: {
                 </div>
               </div>
             )}
+          </>
+        )}
+      </AnimatedModal>
+
+      <AnimatedModal
+        open={Boolean(publishTarget)}
+        onClose={() => !publishing && setPublishTarget(null)}
+        maxWidthClass="max-w-md"
+        panelClassName="p-6 space-y-4"
+      >
+        {publishTarget && (
+          <>
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                <Send className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  Xuất bản bài nháp thành bài làm?
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                  Bài{" "}
+                  <strong className="text-slate-900">
+                    &quot;{publishTarget.title}&quot;
+                  </strong>{" "}
+                  ({publishTarget._count.questions} câu) sẽ chuyển từ{" "}
+                  <strong>Nháp</strong> sang <strong>Đã xuất bản</strong> để học sinh làm bài ngay.
+                </p>
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 space-y-1">
+              <div>
+                • Lớp áp dụng:{" "}
+                <strong>
+                  {publishTarget.allowedClasses.length > 0
+                    ? publishTarget.allowedClasses.map((c) => c.class.code).join(", ")
+                    : "Chưa gán lớp"}
+                </strong>
+              </div>
+              {publishTarget.hasAudience === false && (
+                <div className="font-semibold text-amber-800">
+                  • Lưu ý: Bài chưa gán lớp/sinh viên — hãy bấm &quot;Sửa&quot; để chọn lớp trước nếu cần.
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={publishing}
+                onClick={() => setPublishTarget(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={publishing}
+                onClick={() => void handleConfirmPublishDraft()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {publishing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>Chuyển thành bài làm</span>
+              </button>
+            </div>
           </>
         )}
       </AnimatedModal>
