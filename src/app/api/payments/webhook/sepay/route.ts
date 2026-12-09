@@ -10,7 +10,7 @@ import {
   normalizeOrderCodeToken,
   verifySePayWebhookSignature,
 } from "@/lib/payments/vietqr-sepay";
-import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import { extractClientIp, recordAccessLog } from "@/lib/access-log";
 import {
   burstRateLimitResponse,
   consumeDistributedRateLimit,
@@ -87,7 +87,7 @@ export async function POST(request: Request) {
     )}, ts=${Boolean(timestampHeader)}, auth=${authScheme}, apiKey=${Boolean(
       apiKeyHeader
     )}, bodyLen=${rawBody.length}]`;
-    recordAccessLogAsync({
+    await recordAccessLog({
       username: "SEPAY_WEBHOOK",
       action: "SEPAY_WEBHOOK_REJECTED",
       detail: `${sigVerify.error || "Invalid SePay webhook signature"} ${diag}`,
@@ -106,7 +106,7 @@ export async function POST(request: Request) {
 
   const payload = parseSePayBody(rawBody, request.headers.get("content-type"));
   if (!payload) {
-    recordAccessLogAsync({
+    await recordAccessLog({
       username: "SEPAY_WEBHOOK",
       action: "SEPAY_WEBHOOK_BAD_PAYLOAD",
       detail: `Payload webhook không parse được (${rawBody.slice(0, 120)})`,
@@ -125,7 +125,7 @@ export async function POST(request: Request) {
 
   // Chỉ xử lý giao dịch tiền vào
   if ((payload.transferType || "").toLowerCase() !== "in") {
-    recordAccessLogAsync({
+    await recordAccessLog({
       username: "SEPAY_WEBHOOK",
       action: "SEPAY_WEBHOOK_IGNORED",
       detail: `Bỏ qua giao dịch transferType=${String(payload.transferType || "unknown")}`,
@@ -151,7 +151,7 @@ export async function POST(request: Request) {
     (Boolean(payloadSubAccount) && configuredAccount === payloadSubAccount);
 
   if (!accountMatched) {
-    recordAccessLogAsync({
+    await recordAccessLog({
       username: "SEPAY_WEBHOOK",
       action: "SEPAY_WEBHOOK_ACCOUNT_MISMATCH",
       detail: `Số TK nhận không khớp cấu hình (nhận=${payloadAccount.slice(0, 4)}***${payloadAccount.slice(-3)})`,
@@ -170,7 +170,7 @@ export async function POST(request: Request) {
 
   const transferAmount = Number(payload.transferAmount);
   if (!Number.isFinite(transferAmount) || transferAmount <= 0) {
-    recordAccessLogAsync({
+    await recordAccessLog({
       username: "SEPAY_WEBHOOK",
       action: "SEPAY_WEBHOOK_INVALID_AMOUNT",
       detail: `Số tiền chuyển khoản không hợp lệ: ${String(payload.transferAmount ?? "")}`,
@@ -194,7 +194,7 @@ export async function POST(request: Request) {
   });
 
   if (candidateTokens.length === 0) {
-    recordAccessLogAsync({
+    await recordAccessLog({
       username: "SEPAY_WEBHOOK",
       action: "SEPAY_ORDER_NOT_MATCHED",
       detail: `Không tìm thấy mã đơn hợp lệ trong nội dung CK (${transferAmount}đ): ${String(
@@ -233,7 +233,7 @@ export async function POST(request: Request) {
     ) ?? null;
 
   if (!matchedOrder) {
-    recordAccessLogAsync({
+    await recordAccessLog({
       username: "SEPAY_WEBHOOK",
       action: "SEPAY_ORDER_NOT_FOUND",
       detail: `SePay chuyển ${transferAmount}đ với token [${candidateTokens.join(
@@ -257,7 +257,7 @@ export async function POST(request: Request) {
     matchedOrder.amountVnd === null ||
     Math.round(transferAmount) !== matchedOrder.amountVnd
   ) {
-    recordAccessLogAsync({
+    await recordAccessLog({
       username: "SEPAY_WEBHOOK",
       action: "SEPAY_AMOUNT_MISMATCH",
       detail: `Đơn ${matchedOrder.orderCode}: nhận ${transferAmount}đ nhưng giá đơn là ${matchedOrder.amountVnd ?? 0}đ -> TỪ CHỐI tự duyệt.`,
@@ -287,7 +287,7 @@ export async function POST(request: Request) {
       expectAmountVnd: transferAmount,
     });
 
-    recordAccessLogAsync({
+    await recordAccessLog({
       userId: result.studentId,
       username: result.studentUsername || "SEPAY_WEBHOOK",
       action: result.alreadyFulfilled
@@ -312,7 +312,7 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     if (err instanceof OrderFulfillmentError) {
-      recordAccessLogAsync({
+      await recordAccessLog({
         username: "SEPAY_WEBHOOK",
         action: "SEPAY_WEBHOOK_FULFILL_ERROR",
         detail: `Đơn ${matchedOrder.orderCode}: ${err.message}`,
