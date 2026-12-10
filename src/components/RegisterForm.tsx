@@ -112,12 +112,18 @@ function RegisterFieldRow({
         {htmlFor ? (
           <label
             htmlFor={htmlFor}
-            className="block text-[13px] font-semibold text-slate-800"
+            className={`block text-[13px] font-semibold transition-colors ${
+              isOpen ? "text-blue-700" : "text-slate-800"
+            }`}
           >
             {label}
           </label>
         ) : (
-          <span className="block text-[13px] font-semibold text-slate-800">
+          <span
+            className={`block text-[13px] font-semibold transition-colors ${
+              isOpen ? "text-blue-700" : "text-slate-800"
+            }`}
+          >
             {label}
           </span>
         )}
@@ -141,7 +147,15 @@ function RegisterFieldRow({
         </button>
       </div>
 
-      {children}
+      <div
+        className={`rounded-xl transition-shadow duration-150 ${
+          isOpen
+            ? "ring-2 ring-blue-500/85 shadow-md shadow-blue-500/15"
+            : ""
+        }`}
+      >
+        {children}
+      </div>
     </div>
   );
 }
@@ -438,7 +452,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-3.5">
-                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-3">
+                <div className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
                   <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600">
                     <UserCheck className="h-3.5 w-3.5 text-blue-700" />
                     <span>1. Thông tin cá nhân &amp; Tài khoản</span>
@@ -555,7 +569,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                 </div>
 
                 {classes.length > 0 && (
-                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-3">
+                  <div className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
                     <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600">
                       <GraduationCap className="h-3.5 w-3.5 text-blue-700" />
                       <span>2. Lớp học phần &amp; Danh sách lớp</span>
@@ -649,7 +663,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   </div>
                 )}
 
-                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-3">
+                <div className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600">
                       <ShieldCheck className="h-3.5 w-3.5 text-blue-700" />
