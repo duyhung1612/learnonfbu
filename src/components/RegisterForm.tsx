@@ -468,7 +468,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
               <button
                 type="submit"
                 disabled={loading || isFlippingOut}
-                className="ux-sheen-btn inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
+                className="ux-sheen-btn inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-blue-700/20 hover:from-blue-800 hover:to-indigo-700 hover:shadow-lg active:scale-[0.97] disabled:opacity-60"
               >
                 {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                 <span>{loading ? "Đang xử lý..." : "Đăng ký tài khoản"}</span>

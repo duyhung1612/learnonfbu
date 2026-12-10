@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, LogIn, User, UserPlus } from "lucide-react";
+import { ChevronDown, KeyRound, LogIn, User, UserPlus } from "lucide-react";
 import { UX_SPRING } from "./MotionPrimitives";
 
 export function AccountDropdownButton({
@@ -34,7 +34,7 @@ export function AccountDropdownButton({
   const buttonClass =
     variant === "hero"
       ? "ux-sheen-btn inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-950/20 transition-all hover:bg-amber-300 active:scale-[0.97]"
-      : "inline-flex shrink-0 whitespace-nowrap items-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]";
+      : "ux-sheen-btn inline-flex shrink-0 whitespace-nowrap items-center gap-2 rounded-xl bg-blue-700 bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-blue-700/20 transition-all duration-150 hover:from-blue-800 hover:to-indigo-700 hover:shadow-lg active:scale-[0.97]";
 
   return (
     <div className="relative inline-block" ref={rootRef}>
@@ -65,25 +65,41 @@ export function AccountDropdownButton({
             transition={{ duration: 0.18, ease: UX_SPRING }}
             className={`absolute ${
               variant === "navbar" ? "right-0" : "left-0"
-            } z-50 mt-2 w-52 origin-top rounded-2xl border border-slate-200 bg-white p-1.5 text-slate-800 shadow-xl ring-1 ring-slate-900/5`}
+            } z-50 mt-2 w-56 origin-top rounded-2xl border border-slate-200 bg-white p-1.5 text-slate-800 shadow-xl ring-1 ring-slate-900/5`}
           >
             <Link
               href="/login"
               role="menuitem"
               onClick={() => setOpen(false)}
-              className="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-blue-50 hover:text-blue-700"
+              className="group flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-blue-50 hover:text-blue-700"
             >
-              <LogIn className="h-4 w-4 shrink-0 text-blue-700" />
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700 transition-transform duration-150 group-hover:scale-105">
+                <LogIn className="h-3.5 w-3.5" />
+              </span>
               <span>Đăng nhập</span>
             </Link>
             <Link
               href="/register"
               role="menuitem"
               onClick={() => setOpen(false)}
-              className="mt-0.5 flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-emerald-50 hover:text-emerald-700"
+              className="group mt-0.5 flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-emerald-50 hover:text-emerald-700"
             >
-              <UserPlus className="h-4 w-4 shrink-0 text-emerald-700" />
-              <span>Đăng ký</span>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-transform duration-150 group-hover:scale-105">
+                <UserPlus className="h-3.5 w-3.5" />
+              </span>
+              <span>Đăng ký tài khoản</span>
+            </Link>
+            <div className="my-1 border-t border-slate-100" />
+            <Link
+              href="/forgot-password"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="group flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-amber-50 hover:text-amber-800"
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 transition-transform duration-150 group-hover:scale-105">
+                <KeyRound className="h-3.5 w-3.5" />
+              </span>
+              <span>Quên mật khẩu</span>
             </Link>
           </motion.div>
         )}
