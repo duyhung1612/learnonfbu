@@ -487,12 +487,19 @@ export function AdminUsersClient(props: {
         showToast(msg, "err");
         return;
       }
+      const emailNote = data.emailSent
+        ? ` Đã tự động gửi mật khẩu tạm tới Gmail ${data.emailTargetMasked || "đã lưu"}.`
+        : data.emailTargetMasked
+        ? ` Cảnh báo: Gửi tự động tới Gmail ${data.emailTargetMasked} chưa thành công, vui lòng gửi tay cho người dùng.`
+        : " Tài khoản chưa lưu Gmail trong hồ sơ nên hệ thống chưa gửi email tự động — vui lòng nhắn trực tiếp cho người dùng.";
       setBanner({
         type: "ok",
-        text: `Đã cấp mật khẩu tạm mới cho ${user.username} (${user.fullName}): ${data.resetPassword} — người dùng bắt buộc phải đổi mật khẩu này ở lần đăng nhập kế tiếp.`,
+        text: `Đã cấp mật khẩu tạm mới cho ${user.username} (${user.fullName}): ${data.resetPassword} — người dùng bắt buộc phải đổi mật khẩu này ở lần đăng nhập kế tiếp.${emailNote}`,
       });
       showToast(
-        `Mật khẩu tạm mới của ${user.username}: ${data.resetPassword}`,
+        data.emailSent
+          ? `Mật khẩu tạm của ${user.username}: ${data.resetPassword} (đã gửi Gmail)`
+          : `Mật khẩu tạm của ${user.username}: ${data.resetPassword}`,
         "ok"
       );
       await refreshUsers();
@@ -1355,7 +1362,7 @@ export function AdminUsersClient(props: {
               </button>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-slate-600">
-              Hệ thống sẽ sinh ngẫu nhiên một mật khẩu tạm mới (hiển thị một lần cho Quản trị viên ngay sau khi xác nhận) cho tài khoản{" "}
+              Hệ thống sẽ sinh ngẫu nhiên một mật khẩu tạm mới (hiển thị một lần cho Quản trị viên ngay sau khi xác nhận, đồng thời tự động gửi qua Gmail nếu tài khoản đã lưu Gmail trong hồ sơ) cho tài khoản{" "}
               <strong>
                 {resetConfirmUser.fullName} ({resetConfirmUser.username})
               </strong>

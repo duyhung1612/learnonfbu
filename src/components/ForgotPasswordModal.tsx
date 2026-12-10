@@ -11,6 +11,7 @@ export function ForgotPasswordTrigger({
 }) {
   const [open, setOpen] = useState(false);
   const [username, setUsername] = useState(initialUsername);
+  const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -18,6 +19,7 @@ export function ForgotPasswordTrigger({
 
   function openModal() {
     setUsername(initialUsername);
+    setEmail("");
     setNote("");
     setError("");
     setSuccessMessage("");
@@ -28,6 +30,11 @@ export function ForgotPasswordTrigger({
     e.preventDefault();
     if (!username.trim()) {
       setError("Vui lòng nhập mã đăng nhập của bạn.");
+      return;
+    }
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(cleanEmail)) {
+      setError("Vui lòng nhập đúng địa chỉ Gmail đã liên kết với tài khoản.");
       return;
     }
 
@@ -41,6 +48,7 @@ export function ForgotPasswordTrigger({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           username: username.trim(),
+          email: cleanEmail,
           note: note.trim() || undefined,
         }),
       });
@@ -82,10 +90,10 @@ export function ForgotPasswordTrigger({
               id="forgot-password-title"
               className="text-base font-bold text-slate-900"
             >
-              Yêu cầu cấp lại mật khẩu
+              Quên mật khẩu / Cấp lại qua Gmail
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              Hệ thống không gửi email tự động. Yêu cầu của bạn sẽ được ghi nhận vào nhật ký để Quản trị viên (ADMIN) liên hệ và cấp lại mật khẩu tạm mới cho bạn.
+              Nhập đúng mã đăng nhập và Gmail đã lưu trên tài khoản (hoặc Gmail dùng khi mua đơn tài liệu). Nếu khớp, hệ thống sẽ tự gửi mật khẩu tạm qua Gmail để bạn đăng nhập và đổi mật khẩu mới; nếu chưa lưu Gmail, yêu cầu sẽ được chuyển cho Quản trị viên xử lý.
             </p>
           </div>
           <button
@@ -134,6 +142,24 @@ export function ForgotPasswordTrigger({
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Ví dụ: 2454800001 hoặc GV001"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="forgot-email"
+                className="mb-1 block text-xs font-semibold text-slate-800"
+              >
+                Gmail đã lưu của tài khoản *
+              </label>
+              <input
+                id="forgot-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Ví dụ: sinhvien@gmail.com"
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
               />
             </div>

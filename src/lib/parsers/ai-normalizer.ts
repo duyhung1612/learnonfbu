@@ -13,6 +13,7 @@ import {
   parseQuestionTextLines,
   QUESTION_HEADER_RE,
   READING_PASSAGE_LINE_RE,
+  sanitizeEssaySampleAnswer,
   stripAudioTagsFromText,
 } from "./common";
 import {
@@ -490,15 +491,15 @@ export function extractAnswerKeySection(rawLines: string[]): ExtractedAnswerKeys
     if (!clean) continue;
 
     if (keySection === "ESSAY") {
-      // Hỗ trợ nhiều câu tự luận trên cùng 1 dòng: "1. Học tiếng Anh... 2. I like..."
+      // Hỗ trợ nhiều câu tự luận trên cùng 1 dòng: "1. Học tiếng Anh... 2. I like..." hoặc "13.communication 14.believe"
       const essayItems = Array.from(
         clean.matchAll(
-          /(?:^|\s)(\d{1,3})\s*[.):\-–]\s+([\s\S]*?)(?=(?:\s+\d{1,3}\s*[.):\-–]\s+)|$)/g
+          /(?:^|\s)(\d{1,3})\s*[.):\-–](?:\s+|(?=[A-Za-zÀ-ỹ"“'(]))([\s\S]*?)(?=(?:\s+\d{1,3}\s*[.):\-–](?:\s+|[A-Za-zÀ-ỹ"“'(]))|$)/g
         )
       );
       for (const em of essayItems) {
         const qNum = Number(em[1]);
-        const val = em[2].trim();
+        const val = sanitizeEssaySampleAnswer(em[2]);
         if (qNum > 0 && val) {
           essayKeys.set(qNum, val);
         }
@@ -974,7 +975,7 @@ export function preprocessMessyLines(
           (hasUpcomingChoices ||
           currentSection === "ESSAY" ||
           currentSection === "LISTENING" ||
-          /___|……|\.\.\./.test(line)
+          /___|…|\.\.\./.test(line)
             ? line.match(/^(\d{1,3})\s*(?:[.,]\s+|[.)]\s*(?=[A-Za-zÀ-ỹ"“'(_]))(.+)$/)
             : null)
         : null;
@@ -1512,8 +1513,14 @@ export async function runAiExamImportNormalizer(params: {
           : undefined;
 
       if (!essaySampleAnswer && essayLookup) {
-        essaySampleAnswer = essayLookup;
+        essaySampleAnswer = sanitizeEssaySampleAnswer(essayLookup) || essayLookup;
         changes.push("Gắn đáp án mẫu Tự luận từ bảng Đáp án cuối file");
+      } else if (essaySampleAnswer) {
+        const cleanedSample = sanitizeEssaySampleAnswer(essaySampleAnswer);
+        if (cleanedSample && cleanedSample !== essaySampleAnswer) {
+          essaySampleAnswer = cleanedSample;
+          changes.push("Làm sạch ký tự/dòng thừa ở đáp án mẫu Tự luận");
+        }
       }
 
       // Kiểm tra chỉ dẫn dịch (chỉ xét phần ngoài ngoặc kép trước để tránh "Learning English" trong trích dẫn gây hiểu nhầm)

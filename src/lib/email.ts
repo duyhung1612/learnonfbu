@@ -1,5 +1,7 @@
+import crypto from "crypto";
 import nodemailer from "nodemailer";
 import { prisma } from "@/lib/db/prisma";
+import { formatVietnamDateTime } from "@/lib/vn-time";
 
 const DEFAULT_BATCH_DAYS = 20;
 
@@ -772,6 +774,118 @@ export async function sendOrderConfirmedEmail(params: {
       "\n"
     )}\n\nTruy cập: ${params.username ? `${baseUrl}/student` : baseUrl}`,
   });
+}
+
+/**
+ * Tìm Gmail đã lưu đáng tin cậy của tài khoản: ưu tiên `User.email` trong hồ sơ,
+ * nếu trống thì lấy email liên hệ hợp lệ từ đơn mua tài liệu đã xác nhận gắn với tài khoản.
+ */
+export async function resolveUserSavedGmail(
+  userId: string,
+  profileEmail?: string | null
+): Promise<string | null> {
+  const direct = normalizeOptionalEmail(profileEmail);
+  if (direct) return direct;
+
+  const orders = await prisma.classMaterialOrder.findMany({
+    where: {
+      userId,
+      status: { not: "CANCELLED" },
+      OR: [{ paymentConfirmed: true }, { status: "CONFIRMED" }],
+    },
+    orderBy: [{ reviewedAt: "desc" }, { fulfilledAt: "desc" }, { createdAt: "desc" }],
+    select: { buyerContact: true },
+    take: 10,
+  });
+
+  for (const ord of orders) {
+    const extracted = extractEmailFromContact(ord.buyerContact);
+    if (extracted) return extracted;
+  }
+  return null;
+}
+
+/**
+ * Gửi email cấp mật khẩu tạm thời (khi sinh viên quên mật khẩu hoặc Admin đặt lại).
+ * Không đưa mật khẩu tạm vào subject hay bản ghi EmailNotificationLog; gửi trực tiếp không bị deduplicate theo ngày.
+ */
+export async function sendPasswordResetTempEmail(params: {
+  userId: string;
+  email: string;
+  fullName: string;
+  username: string;
+  tempPassword: string;
+  source: "SELF_SERVICE" | "ADMIN_RESET";
+}): Promise<{ delivered: boolean; status: string }> {
+  const cleanEmail = normalizeOptionalEmail(params.email);
+  if (!cleanEmail) {
+    return { delivered: false, status: "NO_EMAIL" };
+  }
+
+  const baseUrl = getAppBaseUrl();
+  const issuedAtVn = formatVietnamDateTime(new Date());
+  const sourceLabel =
+    params.source === "ADMIN_RESET"
+      ? "Quản trị viên (ADMIN) đã đặt lại mật khẩu tạm mới cho tài khoản của bạn."
+      : "Hệ thống đã tiếp nhận yêu cầu tự cấp lại mật khẩu qua Gmail khớp với hồ sơ tài khoản của bạn.";
+
+  const subject = `[Learn on FBU] Mật khẩu tạm thời cho tài khoản ${params.username}`;
+  const paragraphs = [
+    sourceLabel,
+    `Thời điểm cấp (giờ Việt Nam): ${issuedAtVn}.`,
+    "Mật khẩu này chỉ là mật khẩu tạm dùng 1 lần. Các phiên đăng nhập cũ trên thiết bị khác đã được tự động đăng xuất.",
+    "Quy định bảo mật bắt buộc: Ngay sau khi đăng nhập bằng mật khẩu tạm dưới đây, hệ thống sẽ chuyển bạn tới trang đổi sang mật khẩu cá nhân mới trước khi vào học.",
+  ];
+
+  const credentialsHtml = `<div style="margin:14px 0 16px;padding:14px 16px;background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;">
+    <div style="font-size:12px;font-weight:700;color:#9a3412;margin-bottom:8px;text-transform:uppercase;letter-spacing:0.04em;">Thông tin đăng nhập tạm thời</div>
+    <div style="font-size:13px;color:#0f172a;margin-bottom:6px;">Tên đăng nhập: <code style="background:#ffffff;border:1px solid #cbd5e1;padding:3px 8px;border-radius:6px;font-weight:800;font-size:14px;color:#1d4ed8;">${escapeHtml(
+      params.username
+    )}</code></div>
+    <div style="font-size:13px;color:#0f172a;">MẬT KHẨU TẠM: <code style="background:#ffffff;border:1px solid #fecdd3;padding:3px 8px;border-radius:6px;font-weight:800;font-size:14px;color:#be123c;">${escapeHtml(
+      params.tempPassword
+    )}</code></div>
+  </div>`;
+
+  const textLines = [
+    `Xin chào ${params.fullName} (${params.username}),`,
+    "",
+    ...paragraphs,
+    `Tên đăng nhập: ${params.username}`,
+    `MẬT KHẨU TẠM: ${params.tempPassword}`,
+    "",
+    `Đăng nhập tại: ${baseUrl}/login`,
+  ];
+
+  const delivery = await deliverRawEmail({
+    to: cleanEmail,
+    subject,
+    html: wrapEmailHtml({
+      title: "Cấp mật khẩu tạm thời",
+      greeting: `Xin chào ${params.fullName} (${params.username}),`,
+      paragraphs,
+      extraHtml: credentialsHtml,
+      ctaLabel: "Đăng nhập & đổi mật khẩu ngay",
+      ctaUrl: `${baseUrl}/login`,
+    }),
+    text: textLines.join("\n"),
+  });
+
+  await prisma.emailNotificationLog
+    .create({
+      data: {
+        dedupKey: `pw_reset:${params.source}:${params.userId}:${Date.now()}:${crypto.randomUUID().slice(0, 8)}`,
+        eventType: "PASSWORD_RESET_TEMP",
+        userId: params.userId,
+        toEmail: cleanEmail,
+        subject,
+        status: delivery.status,
+        errorDetail: delivery.error ? delivery.error.slice(0, 500) : null,
+      },
+    })
+    .catch(() => null);
+
+  return { delivered: delivery.ok, status: delivery.status };
 }
 
 export async function testEmailDelivery(toEmail: string): Promise<{

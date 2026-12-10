@@ -1,6 +1,7 @@
 import {
   ANSWER_LINE_RE,
   parseQuestionTextLines,
+  sanitizeEssaySampleAnswer,
   sanitizeQuestionExplanation,
   stripAudioTagsFromText,
   stripUnsafeMarkup,
@@ -245,11 +246,11 @@ function convertStructuredDirectly(params: {
       changes.push(inferred.detectedReason);
     }
 
-    let sample = (item.essaySampleAnswer || "").trim();
+    let sample = sanitizeEssaySampleAnswer(item.essaySampleAnswer || "");
     if (!sample && item.correctOption && item.choices?.length) {
       const picked = item.choices.find((c) => c.label === item.correctOption);
       if (picked?.content?.trim()) {
-        sample = picked.content.trim();
+        sample = sanitizeEssaySampleAnswer(picked.content);
         changes.push("Chuyển đáp án đã chọn sang Đáp án mẫu Tự luận/Viết");
       }
     }
@@ -257,7 +258,7 @@ function convertStructuredDirectly(params: {
       for (const line of item.rawSnippet.split(/\r?\n/)) {
         const m = line.trim().match(ANSWER_LINE_RE);
         if (m && m[1]?.trim()) {
-          sample = m[1].trim();
+          sample = sanitizeEssaySampleAnswer(m[1]);
           changes.push("Trích xuất đáp án mẫu từ dữ liệu gốc");
           break;
         }
@@ -497,7 +498,7 @@ function sanitizeQuestionOutput(q: ParsedQuestion): ParsedQuestion {
       ? stripUnsafeMarkup(q.essayPromptHint)
       : q.essayPromptHint,
     essaySampleAnswer: q.essaySampleAnswer
-      ? stripUnsafeMarkup(q.essaySampleAnswer)
+      ? sanitizeEssaySampleAnswer(q.essaySampleAnswer)
       : q.essaySampleAnswer,
     essayAcceptableAnswers: q.essayAcceptableAnswers?.map(stripUnsafeMarkup),
     choices: q.choices.map((c) => ({

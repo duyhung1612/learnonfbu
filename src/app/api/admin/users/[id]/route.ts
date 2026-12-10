@@ -12,7 +12,12 @@ import {
   STRONG_PASSWORD_REGEX,
 } from "@/lib/auth/password";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
-import { sendAccountApprovedEmail } from "@/lib/email";
+import {
+  resolveUserSavedGmail,
+  sendAccountApprovedEmail,
+  sendPasswordResetTempEmail,
+} from "@/lib/email";
+import { maskContact } from "@/lib/mask-pii";
 
 const patchUserSchema = z.object({
   status: z.nativeEnum(UserStatus).optional(),
@@ -83,7 +88,7 @@ export async function PATCH(
     : undefined;
 
   if (parsed.data.resetToDefaultPassword) {
-    newPlainPassword = generateRandomTempPassword(8);
+    newPlainPassword = generateRandomTempPassword(10);
     passwordHashUpdate = await hashPassword(newPlainPassword);
     isDefaultPasswordUpdate = true;
     mustChangePasswordUpdate = true;
@@ -225,6 +230,29 @@ export async function PATCH(
       return u;
     });
 
+    let resetEmailSent = false;
+    let resetEmailTargetMasked: string | null = null;
+    let resetEmailStatus: string | undefined;
+
+    if (parsed.data.resetToDefaultPassword && newPlainPassword) {
+      const savedGmail = await resolveUserSavedGmail(updated.id, updated.email);
+      if (savedGmail) {
+        resetEmailTargetMasked = maskContact(savedGmail);
+        const mailRes = await sendPasswordResetTempEmail({
+          userId: updated.id,
+          email: savedGmail,
+          fullName: updated.fullName,
+          username: updated.username,
+          tempPassword: newPlainPassword,
+          source: "ADMIN_RESET",
+        }).catch(() => ({ delivered: false, status: "FAILED" }));
+        resetEmailSent = mailRes.delivered;
+        resetEmailStatus = mailRes.status;
+      } else {
+        resetEmailStatus = "NO_EMAIL";
+      }
+    }
+
     await recordAccessLog({
       userId: guard.user.id,
       username: guard.user.username,
@@ -238,7 +266,17 @@ export async function PATCH(
         parsed.data.isTestAccount !== undefined
           ? `isTestAccount=${parsed.data.isTestAccount} `
           : ""
-      }${newPlainPassword ? "cấp lại mật khẩu tạm" : ""}`.trim(),
+      }${
+        parsed.data.resetToDefaultPassword && newPlainPassword
+          ? resetEmailSent
+            ? "cấp lại mật khẩu tạm (đã gửi tự động qua Gmail đã lưu)"
+            : resetEmailTargetMasked
+            ? `cấp lại mật khẩu tạm (gửi Gmail thất bại: ${resetEmailStatus || "ERROR"})`
+            : "cấp lại mật khẩu tạm (tài khoản chưa lưu Gmail)"
+          : newPlainPassword
+          ? "đặt mật khẩu tùy chỉnh"
+          : ""
+      }`.trim(),
       ...extractClientIpInfo(request),
     });
 
@@ -262,6 +300,9 @@ export async function PATCH(
     return NextResponse.json({
       user: updated,
       resetPassword: newPlainPassword,
+      emailSent: resetEmailSent,
+      emailTargetMasked: resetEmailTargetMasked,
+      emailStatus: resetEmailStatus,
       message:
         target.status === "PENDING" && updated.status === "ACTIVE"
           ? `Đã duyệt tài khoản ${updated.username} thành công.`

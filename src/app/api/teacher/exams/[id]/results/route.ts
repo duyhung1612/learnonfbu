@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageExam } from "@/lib/exam-access";
+import {
+  computeEffectiveAttemptDurationSeconds,
+  resolveAttemptQuestionTimings,
+} from "@/lib/grading";
 
 export async function GET(
   _request: Request,
@@ -167,17 +171,66 @@ export async function GET(
     exam.attempts.filter((a) => a.status === "IN_PROGRESS").map((a) => a.studentId)
   );
 
-  // Thống kê tỉ lệ đúng theo từng câu
+  const questionIds = exam.questions.map((q) => q.id);
+  const now = new Date();
+  const effectiveDurationByAttemptId = new Map<string, number | null>();
+  const resolvedTimingsByAttemptId = new Map<
+    string,
+    { timings: Record<string, number>; estimated: boolean }
+  >();
+
+  for (const att of exam.attempts) {
+    const effDur = computeEffectiveAttemptDurationSeconds({
+      status: att.status,
+      durationSeconds: att.durationSeconds,
+      startedAt: att.startedAt,
+      submittedAt: att.submittedAt,
+      expiresAt: att.expiresAt,
+      now,
+    });
+    effectiveDurationByAttemptId.set(att.id, effDur);
+    const rawMap = Object.fromEntries(
+      att.answers.map((ans) => [ans.questionId, ans.timeSpentSeconds])
+    );
+    resolvedTimingsByAttemptId.set(
+      att.id,
+      resolveAttemptQuestionTimings(effDur, questionIds, rawMap)
+    );
+  }
+
+  // Thống kê tỉ lệ đúng và thời gian trung bình theo từng câu
   const questionStats = exam.questions.map((q) => {
     let answered = 0;
     let correct = 0;
+    let realTimeSum = 0;
+    let realTimeCount = 0;
+    let estTimeSum = 0;
+    let estTimeCount = 0;
     for (const att of submittedAttempts) {
       const ans = att.answers.find((a) => a.questionId === q.id);
       if (ans) {
         answered++;
         if (ans.isCorrect) correct++;
       }
+      const resolved = resolvedTimingsByAttemptId.get(att.id);
+      const sec = resolved?.timings[q.id];
+      if (typeof sec === "number" && sec > 0) {
+        if (resolved?.estimated) {
+          estTimeSum += sec;
+          estTimeCount++;
+        } else {
+          realTimeSum += sec;
+          realTimeCount++;
+        }
+      }
     }
+    const isEstimatedTime = realTimeCount === 0 && estTimeCount > 0;
+    const avgTimeSeconds =
+      realTimeCount > 0
+        ? Math.round(realTimeSum / realTimeCount)
+        : isEstimatedTime
+        ? Math.round(estTimeSum / estTimeCount)
+        : null;
     return {
       id: q.id,
       orderIndex: q.orderIndex,
@@ -189,6 +242,8 @@ export async function GET(
         submittedAttempts.length > 0
           ? Math.round((correct / submittedAttempts.length) * 100)
           : 0,
+      avgTimeSeconds,
+      isEstimatedTime,
     };
   });
 
@@ -258,7 +313,8 @@ export async function GET(
       attemptNumber: a.attemptNumber,
       startedAt: a.startedAt,
       submittedAt: a.submittedAt,
-      durationSeconds: a.durationSeconds,
+      durationSeconds:
+        effectiveDurationByAttemptId.get(a.id) ?? a.durationSeconds,
       score:
         a.essayGradingStatus && a.essayGradingStatus !== "TEACHER_FINALIZED"
           ? null
@@ -267,9 +323,13 @@ export async function GET(
       correctCount: a.correctCount,
       totalQuestions: a.totalQuestions,
       status: a.status,
-      questionTimings: Object.fromEntries(
-        a.answers.map((ans) => [ans.questionId, ans.timeSpentSeconds])
-      ),
+      questionTimings:
+        resolvedTimingsByAttemptId.get(a.id)?.timings ??
+        Object.fromEntries(
+          a.answers.map((ans) => [ans.questionId, ans.timeSpentSeconds])
+        ),
+      isEstimatedTiming:
+        resolvedTimingsByAttemptId.get(a.id)?.estimated ?? false,
     })),
   });
 }

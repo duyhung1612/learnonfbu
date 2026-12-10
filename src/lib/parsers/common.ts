@@ -36,6 +36,78 @@ export function sanitizeQuestionExplanation(raw: string | null | undefined): str
   return cleaned.replace(TRAILING_SECTION_BANNER_RE, "").trim();
 }
 
+const KEEP_TRAILING_UPPER_LETTER_WORDS = new Set([
+  "plan",
+  "option",
+  "vitamin",
+  "type",
+  "grade",
+  "class",
+  "level",
+  "group",
+  "part",
+  "unit",
+  "section",
+  "band",
+  "category",
+  "model",
+  "phase",
+  "stage",
+  "zone",
+  "block",
+  "room",
+  "form",
+  "table",
+  "team",
+  "series",
+  "track",
+  "list",
+  "exit",
+  "gate",
+  "tier",
+  "size",
+  "cup",
+  "line",
+  "route",
+]);
+
+/**
+ * Làm sạch đáp án mẫu Tự luận/Ngắn sau khi tách từ Word/Bảng:
+ * - Cắt bỏ dòng tiêu đề mục hoặc câu hỏi kế tiếp vô tình dính vào sau đáp án (vd: "14.We ... BELIEF")
+ * - Loại bỏ chữ cái trắc nghiệm lạc ("impressive A" -> "impressive", "C B" -> "C")
+ */
+export function sanitizeEssaySampleAnswer(raw: string | null | undefined): string {
+  if (!raw) return "";
+  let cleaned = stripUnsafeMarkup(raw)
+    .replace(TRAILING_SECTION_BANNER_RE, "")
+    .trim();
+  if (!cleaned) return "";
+
+  // Cắt bỏ câu hỏi kế tiếp bị dính sau xuống dòng hoặc khoảng trắng (vd: "14.We ... BELIEF")
+  cleaned = cleaned
+    .replace(/\r?\n\s*(?:câu(?:\s+hỏi)?\s*\d+\s*[:.)\-–]|\d{1,3}\s*[.)]\s*[A-Za-zÀ-ỹ"“'(])[\s\S]*$/i, "")
+    .replace(/\s+\d{1,3}\s*[.)]\s*[A-Za-zÀ-ỹ"“'(][\s\S]*(?:___|…|\.\.\.|[A-Z]{3,})[\s\S]*$/, "")
+    .trim();
+
+  // Hai chữ cái trắc nghiệm dính nhau kiểu "C B" -> giữ đáp án đầu tiên ("C")
+  const dualLetter = cleaned.match(/^([A-D])\s*[,;/|\s]\s*([A-D])$/);
+  if (dualLetter) {
+    return dualLetter[1];
+  }
+
+  // Đáp án từ loại viết thường bị dính 1 chữ cái trắc nghiệm A/B/C/D ở cuối (vd: "impressive A" -> "impressive")
+  const trailingSingleCap = cleaned.match(/^([a-z]{2,}(?:[\s'-][a-z]+)*)\s+([A-D])$/);
+  if (trailingSingleCap) {
+    const words = trailingSingleCap[1].toLowerCase().split(/[\s'-]+/);
+    const lastWord = words[words.length - 1] || "";
+    if (!KEEP_TRAILING_UPPER_LETTER_WORDS.has(lastWord)) {
+      cleaned = trailingSingleCap[1].trim();
+    }
+  }
+
+  return cleaned.replace(/[ \t]{2,}/g, " ").trim();
+}
+
 export const QUESTION_HEADER_RE =
   /^(?:câu(?:\s+hỏi)?|question|q)\s*(\d+)\s*[:.)\-–]?\s*(.*)$/i;
 
@@ -1083,8 +1155,23 @@ export function parseQuestionTextLines(
 
         if (cursorMode === "STEM") stemLines.push(line);
         else if (cursorMode === "HINT") hintLines.push(line);
-        else if (cursorMode === "ANSWER") sampleAnswerLines.push(line);
-        else if (cursorMode === "ACCEPTABLE") {
+        else if (cursorMode === "ANSWER") {
+          const looksLikeNextNumberedItem =
+            sampleAnswerLines.length > 0 &&
+            /^\d{1,3}\s*[.)]\s*[A-Za-zÀ-ỹ"“'(]/.test(line);
+          const looksLikeStrayChoiceLetter =
+            sampleAnswerLines.length > 0 && /^[A-D]$/i.test(line);
+          if (
+            detectSectionDirective(line) ||
+            looksLikeNextNumberedItem ||
+            looksLikeStrayChoiceLetter ||
+            Boolean(extractInlineChoices(line))
+          ) {
+            cursorMode = "DONE";
+          } else {
+            sampleAnswerLines.push(line);
+          }
+        } else if (cursorMode === "ACCEPTABLE") {
           line
             .split(/\s*[|;]\s*/)
             .map((x) => x.replace(/^[-•*]\s*/, "").trim())
@@ -1154,7 +1241,8 @@ export function parseQuestionTextLines(
       readingPassage: block.readingPassage,
       essaySubtype: block.essaySubtype || null,
       essayPromptHint: hintLines.join("\n").trim() || undefined,
-      essaySampleAnswer: sampleAnswerLines.join(" ").trim() || undefined,
+      essaySampleAnswer:
+        sanitizeEssaySampleAnswer(sampleAnswerLines.join(" ")) || undefined,
       essayAcceptableAnswers:
         acceptableAnswers.length > 0 ? acceptableAnswers : undefined,
       audioFileName: audioFileName || undefined,

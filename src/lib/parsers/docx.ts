@@ -145,7 +145,17 @@ function htmlToStructuredLines(html: string): string[] {
         if (text) cells.push(text);
       }
       if (cells.length > 0) {
-        lines.push(cells.join("   "));
+        const multiNumberedKeyCells =
+          !inMatchingSection &&
+          cells.length >= 2 &&
+          cells.every((c) =>
+            /^(?:câu(?:\s+hỏi)?\s*\d+|question\s*\d+|\d{1,3}\s*[.):\-–]\s*\S)/i.test(c)
+          );
+        if (multiNumberedKeyCells) {
+          for (const c of cells) lines.push(c);
+        } else {
+          lines.push(cells.join("   "));
+        }
       }
       continue;
     }
