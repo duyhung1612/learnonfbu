@@ -8,14 +8,17 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
   Eye,
   EyeOff,
+  HelpCircle,
+  Info,
   Loader2,
   LogIn,
   UserPlus,
 } from "lucide-react";
 import { AuthFlipCard, useCardFlipNav } from "./AuthFlipCard";
-import { UX_SPRING } from "./MotionPrimitives";
+import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { ThemeModeSwitcher } from "./ColorThemeProvider";
 import {
   IS_TURNSTILE_CLIENT_ENABLED,
@@ -30,6 +33,89 @@ interface ClassOption {
   isOpen: boolean;
   studentCount: number;
   takenOrders: number[];
+}
+
+function RegisterFieldRow({
+  fieldKey,
+  htmlFor,
+  label,
+  hint,
+  activeHintKey,
+  onOpenHint,
+  onCloseHint,
+  onToggleHint,
+  children,
+}: {
+  fieldKey: string;
+  htmlFor?: string;
+  label: string;
+  hint: string;
+  activeHintKey: string | null;
+  onOpenHint: (key: string) => void;
+  onCloseHint: (key: string) => void;
+  onToggleHint: (key: string) => void;
+  children: React.ReactNode;
+}) {
+  const isOpen = activeHintKey === fieldKey;
+  return (
+    <div
+      className="relative"
+      onMouseEnter={() => onOpenHint(fieldKey)}
+      onMouseLeave={() => onCloseHint(fieldKey)}
+    >
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        {htmlFor ? (
+          <label
+            htmlFor={htmlFor}
+            className="block text-sm font-semibold text-slate-800"
+          >
+            {label}
+          </label>
+        ) : (
+          <span className="block text-sm font-semibold text-slate-800">
+            {label}
+          </span>
+        )}
+
+        <button
+          type="button"
+          aria-label={`Giải thích ${label}`}
+          aria-expanded={isOpen}
+          onClick={() => onToggleHint(fieldKey)}
+          onFocus={() => onOpenHint(fieldKey)}
+          onBlur={() => onCloseHint(fieldKey)}
+          className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+            isOpen
+              ? "bg-blue-100 text-blue-700"
+              : "text-slate-400 hover:bg-blue-50 hover:text-blue-600"
+          }`}
+        >
+          <HelpCircle className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            role="tooltip"
+            initial={{ opacity: 0, y: 4, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 3, scale: 0.97 }}
+            transition={{ duration: 0.14, ease: UX_EASE }}
+            className="pointer-events-none absolute bottom-full right-0 z-30 mb-1.5 w-max max-w-[min(270px,calc(100vw-3rem))] rounded-xl bg-slate-900 px-3 py-2 text-xs font-normal leading-relaxed text-slate-100 shadow-lg ring-1 ring-slate-700/80"
+          >
+            <span>{hint}</span>
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-1 right-2 h-2 w-2 rotate-45 bg-slate-900"
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {children}
+    </div>
+  );
 }
 
 export function RegisterForm({ classes }: { classes: ClassOption[] }) {
@@ -49,6 +135,25 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
   const [successMessage, setSuccessMessage] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileReset, setTurnstileReset] = useState(0);
+  const [showGuide, setShowGuide] = useState(false);
+  const [hoveredHintKey, setHoveredHintKey] = useState<string | null>(null);
+  const [pinnedHintKey, setPinnedHintKey] = useState<string | null>(null);
+
+  const activeHintKey = hoveredHintKey ?? pinnedHintKey;
+
+  function openFieldHint(key: string) {
+    setHoveredHintKey(key);
+  }
+
+  function closeFieldHint(key: string) {
+    setHoveredHintKey((prev) => (prev === key ? null : prev));
+    setPinnedHintKey((prev) => (prev === key ? null : prev));
+  }
+
+  function toggleFieldHint(key: string) {
+    setHoveredHintKey(null);
+    setPinnedHintKey((prev) => (prev === key ? null : key));
+  }
 
   const selectedClass = classes.find((c) => c.id === classId) || null;
   const parsedOrder = studentOrder.trim() ? Number(studentOrder) : null;
@@ -203,10 +308,76 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
           shakeTick={shakeTick}
           className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"
         >
-          <div className="flex items-center gap-2 text-slate-800 mb-5">
-            <UserPlus className="h-5 w-5 text-blue-700" />
-            <h1 className="text-lg font-bold">Đăng ký tài khoản học sinh</h1>
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2 text-slate-800">
+            <div className="flex items-center gap-2">
+              <UserPlus className="h-5 w-5 text-blue-700" />
+              <h1 className="text-lg font-bold">Đăng ký tài khoản học sinh</h1>
+            </div>
+            <button
+              type="button"
+              aria-expanded={showGuide}
+              aria-controls="register-guide-panel"
+              onClick={() => setShowGuide((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/80 px-2.5 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 active:scale-[0.97]"
+            >
+              <Info className="h-3.5 w-3.5 shrink-0" />
+              <span>Chi tiết hướng dẫn</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
+                  showGuide ? "rotate-180" : ""
+                }`}
+              />
+            </button>
           </div>
+
+          <AnimatePresence initial={false}>
+            {showGuide && (
+              <motion.div
+                id="register-guide-panel"
+                initial={{ height: 0, opacity: 0, marginBottom: 0 }}
+                animate={{ height: "auto", opacity: 1, marginBottom: 20 }}
+                exit={{ height: 0, opacity: 0, marginBottom: 0 }}
+                transition={{ duration: 0.2, ease: UX_EASE }}
+                className="overflow-hidden"
+              >
+                <div className="rounded-xl border border-blue-200/80 bg-blue-50/60 p-3.5 text-xs leading-relaxed text-slate-700">
+                  <div className="mb-1.5 font-bold text-blue-900">
+                    Chi tiết hướng dẫn đăng ký
+                  </div>
+                  <ul className="space-y-1">
+                    <li>
+                      • Mỗi mã sinh viên chỉ được đăng ký <strong>1 lần</strong>.
+                    </li>
+                    <li>
+                      • Bắt buộc nhập <strong>Mã sinh viên</strong> và{" "}
+                      <strong>Gmail</strong> hợp lệ để hệ thống gửi thông báo
+                      duyệt tài khoản và hỗ trợ cấp lại mật khẩu qua Gmail khi
+                      bạn quên.
+                    </li>
+                    <li>
+                      •{" "}
+                      {selectedClass
+                        ? `Nhập đúng số thứ tự theo danh sách lớp ${selectedClass.code} (từ 1 đến ${selectedClass.maxCapacity}).`
+                        : "Chọn đúng lớp học phần và nhập đúng số thứ tự (STT) theo danh sách lớp."}
+                    </li>
+                    <li>
+                      • <strong>Giới tính</strong> dùng để chọn nhân vật hiển
+                      thị trên Bảng Phong Thần.
+                    </li>
+                    <li>
+                      • <strong>Mật khẩu</strong> phải có tối thiểu 8 ký tự gồm
+                      cả chữ cái và chữ số.
+                    </li>
+                    <li>
+                      • Sau khi đăng ký, tài khoản sẽ ở trạng thái{" "}
+                      <strong>Chờ duyệt</strong> — chỉ khi Quản trị viên duyệt
+                      xong bạn mới đăng nhập và làm bài được.
+                    </li>
+                  </ul>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {error && (
             <div
@@ -241,13 +412,16 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="reg-fullName"
-                  className="block text-sm font-semibold text-slate-800 mb-1.5"
-                >
-                  Tên hiển thị *
-                </label>
+              <RegisterFieldRow
+                fieldKey="fullName"
+                htmlFor="reg-fullName"
+                label="Tên hiển thị *"
+                hint="Nhập họ và tên thật của bạn để hiển thị trong lớp học và trên Bảng Phong Thần."
+                activeHintKey={activeHintKey}
+                onOpenHint={openFieldHint}
+                onCloseHint={closeFieldHint}
+                onToggleHint={toggleFieldHint}
+              >
                 <input
                   id="reg-fullName"
                   type="text"
@@ -257,15 +431,18 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   placeholder="Nguyễn Văn An"
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
-              </div>
+              </RegisterFieldRow>
 
-              <div>
-                <label
-                  htmlFor="reg-username"
-                  className="block text-sm font-semibold text-slate-800 mb-1.5"
-                >
-                  Mã sinh viên (MSSV - tài khoản) *
-                </label>
+              <RegisterFieldRow
+                fieldKey="username"
+                htmlFor="reg-username"
+                label="Mã sinh viên (MSSV - tài khoản) *"
+                hint="Đây là tên tài khoản dùng để đăng nhập. Nhập MSSV 3–30 ký tự không dấu (VD: 2454800001). Mỗi MSSV chỉ được đăng ký 1 lần."
+                activeHintKey={activeHintKey}
+                onOpenHint={openFieldHint}
+                onCloseHint={closeFieldHint}
+                onToggleHint={toggleFieldHint}
+              >
                 <input
                   id="reg-username"
                   type="text"
@@ -275,15 +452,18 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   placeholder="2454800001"
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
-              </div>
+              </RegisterFieldRow>
 
-              <div>
-                <label
-                  htmlFor="reg-email"
-                  className="block text-sm font-semibold text-slate-800 mb-1.5"
-                >
-                  Gmail *
-                </label>
+              <RegisterFieldRow
+                fieldKey="email"
+                htmlFor="reg-email"
+                label="Gmail *"
+                hint="Bắt buộc nhập Gmail đang dùng để nhận thông báo duyệt tài khoản và cấp lại mật khẩu khi quên."
+                activeHintKey={activeHintKey}
+                onOpenHint={openFieldHint}
+                onCloseHint={closeFieldHint}
+                onToggleHint={toggleFieldHint}
+              >
                 <input
                   id="reg-email"
                   type="email"
@@ -293,12 +473,17 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   placeholder="sinhvien@gmail.com"
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
-              </div>
+              </RegisterFieldRow>
 
-              <div>
-                <span className="block text-sm font-semibold text-slate-800 mb-1.5">
-                  Giới tính
-                </span>
+              <RegisterFieldRow
+                fieldKey="gender"
+                label="Giới tính"
+                hint="Dùng để chọn nhân vật đại diện hiển thị trên Bảng Phong Thần."
+                activeHintKey={activeHintKey}
+                onOpenHint={openFieldHint}
+                onCloseHint={closeFieldHint}
+                onToggleHint={toggleFieldHint}
+              >
                 <div className="grid grid-cols-2 gap-2.5">
                   {(
                     [
@@ -320,21 +505,28 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                     </button>
                   ))}
                 </div>
-              </div>
+              </RegisterFieldRow>
 
               {classes.length > 0 && (
-                <div>
-                  <label
-                    htmlFor="reg-classId"
-                    className="block text-sm font-semibold text-slate-800 mb-1.5"
-                  >
-                    Lớp học phần *
-                  </label>
+                <RegisterFieldRow
+                  fieldKey="classId"
+                  htmlFor="reg-classId"
+                  label="Lớp học phần *"
+                  hint="Chọn đúng lớp bạn đang theo học. Khi chọn lớp xong sẽ hiện thêm ô nhập số thứ tự (STT) của lớp đó."
+                  activeHintKey={activeHintKey}
+                  onOpenHint={openFieldHint}
+                  onCloseHint={closeFieldHint}
+                  onToggleHint={toggleFieldHint}
+                >
                   <select
                     id="reg-classId"
                     required
                     value={classId}
-                    onChange={(e) => setClassId(e.target.value)}
+                    onMouseDown={() => closeFieldHint("classId")}
+                    onChange={(e) => {
+                      setClassId(e.target.value);
+                      closeFieldHint("classId");
+                    }}
                     className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                   >
                     <option value="">-- Chọn lớp học phần --</option>
@@ -354,17 +546,20 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                       );
                     })}
                   </select>
-                </div>
+                </RegisterFieldRow>
               )}
 
               {selectedClass && (
-                <div>
-                  <label
-                    htmlFor="reg-studentOrder"
-                    className="block text-sm font-semibold text-slate-800 mb-1.5"
-                  >
-                    Số thứ tự (STT) trong lớp *
-                  </label>
+                <RegisterFieldRow
+                  fieldKey="studentOrder"
+                  htmlFor="reg-studentOrder"
+                  label="Số thứ tự (STT) trong lớp *"
+                  hint={`Nhập đúng số thứ tự của bạn theo danh sách lớp ${selectedClass.code} (từ 1 đến ${selectedClass.maxCapacity}). Hệ thống báo ngay nếu STT đã có bạn khác đăng ký.`}
+                  activeHintKey={activeHintKey}
+                  onOpenHint={openFieldHint}
+                  onCloseHint={closeFieldHint}
+                  onToggleHint={toggleFieldHint}
+                >
                   <input
                     id="reg-studentOrder"
                     type="number"
@@ -390,16 +585,19 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                       STT {parsedOrder} trong lớp {selectedClass.code} đã có sinh viên khác đăng ký.
                     </p>
                   )}
-                </div>
+                </RegisterFieldRow>
               )}
 
-              <div>
-                <label
-                  htmlFor="reg-password"
-                  className="block text-sm font-semibold text-slate-800 mb-1.5"
-                >
-                  Mật khẩu *
-                </label>
+              <RegisterFieldRow
+                fieldKey="password"
+                htmlFor="reg-password"
+                label="Mật khẩu *"
+                hint="Tự đặt mật khẩu bảo mật tối thiểu 8 ký tự, bắt buộc gồm cả chữ cái và chữ số."
+                activeHintKey={activeHintKey}
+                onOpenHint={openFieldHint}
+                onCloseHint={closeFieldHint}
+                onToggleHint={toggleFieldHint}
+              >
                 <div className="relative">
                   <input
                     id="reg-password"
@@ -434,15 +632,18 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                     </AnimatePresence>
                   </button>
                 </div>
-              </div>
+              </RegisterFieldRow>
 
-              <div>
-                <label
-                  htmlFor="reg-confirm"
-                  className="block text-sm font-semibold text-slate-800 mb-1.5"
-                >
-                  Xác nhận mật khẩu *
-                </label>
+              <RegisterFieldRow
+                fieldKey="confirmPassword"
+                htmlFor="reg-confirm"
+                label="Xác nhận mật khẩu *"
+                hint="Nhập lại chính xác mật khẩu vừa đặt ở trên để tránh gõ nhầm."
+                activeHintKey={activeHintKey}
+                onOpenHint={openFieldHint}
+                onCloseHint={closeFieldHint}
+                onToggleHint={toggleFieldHint}
+              >
                 <input
                   id="reg-confirm"
                   type={showPassword ? "text" : "password"}
@@ -452,7 +653,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
-              </div>
+              </RegisterFieldRow>
 
               <TurnstileWidget
                 onTokenChange={setTurnstileToken}
@@ -471,25 +672,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
             </form>
           )}
 
-          <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-600">
-            • Mỗi mã sinh viên chỉ được đăng ký <strong>1 lần</strong>.<br />
-            • Bắt buộc nhập <strong>Mã sinh viên</strong> và <strong>Gmail</strong>{" "}
-            hợp lệ để hệ thống gửi thông báo duyệt tài khoản và hỗ trợ cấp lại
-            mật khẩu qua Gmail khi bạn quên.<br />
-            •{" "}
-            {selectedClass
-              ? `Nhập đúng số thứ tự theo danh sách lớp ${selectedClass.code} (từ 1 đến ${selectedClass.maxCapacity}).`
-              : "Chọn đúng lớp học phần và nhập đúng số thứ tự (STT) theo danh sách lớp."}
-            <br />
-            • <strong>Giới tính</strong> dùng để chọn nhân vật hiển thị trên Bảng
-            Phong Thần.<br />
-            • <strong>Mật khẩu</strong> phải có tối thiểu 8 ký tự gồm cả chữ cái
-            và chữ số.<br />
-            • Sau khi đăng ký, tài khoản sẽ ở trạng thái <strong>Chờ duyệt</strong>{" "}
-            — chỉ khi Quản trị viên duyệt xong bạn mới đăng nhập và làm bài được.
-          </div>
-
-          <div className="mt-4 text-center text-sm text-slate-600">
+          <div className="mt-5 text-center text-sm text-slate-600">
             Đã có tài khoản được duyệt?{" "}
             <Link
               href="/login"

@@ -96,16 +96,18 @@ export function AuthFlipCard({
       >
         <motion.div
           animate={shakeCtrl}
-          className={`relative overflow-hidden ${className}`}
+          className={`relative ${className}`}
         >
           {/* #052 Subtle glint sweep across the card when flipping in */}
-          <motion.span
-            aria-hidden="true"
-            initial={{ x: "-120%", opacity: 0.55 }}
-            animate={{ x: "160%", opacity: 0 }}
-            transition={{ duration: 0.55, delay: 0.08, ease: UX_EASE }}
-            className="pointer-events-none absolute inset-y-0 left-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-blue-100/50 to-transparent"
-          />
+          <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
+            <motion.span
+              aria-hidden="true"
+              initial={{ x: "-120%", opacity: 0.55 }}
+              animate={{ x: "160%", opacity: 0 }}
+              transition={{ duration: 0.55, delay: 0.08, ease: UX_EASE }}
+              className="absolute inset-y-0 left-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-blue-100/50 to-transparent"
+            />
+          </div>
           {children}
         </motion.div>
       </motion.div>
