@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
   ArrowLeft,
+  Check,
   CheckCircle2,
   ChevronDown,
   Eye,
@@ -27,6 +28,11 @@ import {
   IS_TURNSTILE_CLIENT_ENABLED,
   TurnstileWidget,
 } from "./TurnstileWidget";
+import {
+  evaluatePasswordStrength,
+  STRONG_PASSWORD_MESSAGE,
+  STRONG_PASSWORD_REGEX,
+} from "@/lib/auth/password-policy";
 
 interface ClassOption {
   id: string;
@@ -169,6 +175,11 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
     parsedOrder !== null &&
     Number.isInteger(parsedOrder) &&
     selectedClass!.takenOrders.includes(parsedOrder);
+  const passwordStrength = evaluatePasswordStrength(password);
+  const passwordsMatch =
+    confirmPassword.length > 0 && password === confirmPassword;
+  const passwordsMismatch =
+    confirmPassword.length > 0 && password !== confirmPassword;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -222,8 +233,8 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
       }
     }
 
-    if (!/^(?=.*[A-Za-z])(?=.*\d).{8,100}$/.test(password)) {
-      setError("Mật khẩu phải có ít nhất 8 ký tự, bao gồm cả chữ cái và chữ số.");
+    if (!STRONG_PASSWORD_REGEX.test(password)) {
+      setError(STRONG_PASSWORD_MESSAGE);
       setShakeTick((k) => k + 1);
       return;
     }
@@ -622,16 +633,21 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                 )}
 
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-3">
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                    <ShieldCheck className="h-3.5 w-3.5 text-blue-700" />
-                    <span>3. Thiết lập mật khẩu</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                      <ShieldCheck className="h-3.5 w-3.5 text-blue-700" />
+                      <span>3. Thiết lập mật khẩu</span>
+                    </div>
+                    <span className="rounded-lg border border-blue-200 bg-blue-50/80 px-2 py-0.5 text-[11px] font-medium text-blue-800">
+                      Nên dùng: ≥ 8 ký tự · Chữ hoa · Chữ thường · Số · Ký tự đặc biệt
+                    </span>
                   </div>
                   <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                     <RegisterFieldRow
                       fieldKey="password"
                       htmlFor="reg-password"
                       label="Mật khẩu *"
-                      hint="Tự đặt mật khẩu bảo mật tối thiểu 8 ký tự, bắt buộc gồm cả chữ cái và chữ số."
+                      hint="Bắt buộc ≥ 8 ký tự gồm chữ và số. Khuyến khích đặt mật khẩu mạnh có chữ hoa, chữ thường, chữ số và ký tự đặc biệt (VD dạng: Hoa@2026)."
                       activeHintKey={activeHintKey}
                       onOpenHint={openFieldHint}
                       onCloseHint={closeFieldHint}
@@ -671,6 +687,46 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                           </AnimatePresence>
                         </button>
                       </div>
+
+                      {password.length > 0 && (
+                        <div className="mt-1.5 space-y-1">
+                          <div className="flex items-center gap-1.5">
+                            <div className="grid flex-1 grid-cols-4 gap-1">
+                              {[1, 2, 3, 4].map((step) => {
+                                const filled = passwordStrength.score >= step;
+                                const barColor = !filled
+                                  ? "bg-slate-200"
+                                  : passwordStrength.tone === "weak"
+                                  ? "bg-red-500"
+                                  : passwordStrength.tone === "medium"
+                                  ? "bg-amber-500"
+                                  : passwordStrength.tone === "good"
+                                  ? "bg-blue-500"
+                                  : "bg-emerald-500";
+                                return (
+                                  <span
+                                    key={step}
+                                    className={`h-1.5 rounded-full transition-colors ${barColor}`}
+                                  />
+                                );
+                              })}
+                            </div>
+                            <span
+                              className={`text-[11px] font-bold ${
+                                passwordStrength.tone === "weak"
+                                  ? "text-red-600"
+                                  : passwordStrength.tone === "medium"
+                                  ? "text-amber-700"
+                                  : passwordStrength.tone === "good"
+                                  ? "text-blue-700"
+                                  : "text-emerald-700"
+                              }`}
+                            >
+                              {passwordStrength.label}
+                            </span>
+                          </div>
+                        </div>
+                      )}
                     </RegisterFieldRow>
 
                     <RegisterFieldRow
@@ -692,7 +748,55 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                       />
+                      {passwordsMatch && (
+                        <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                          <Check className="h-3 w-3 shrink-0" />
+                          <span>Mật khẩu xác nhận đã khớp</span>
+                        </p>
+                      )}
+                      {passwordsMismatch && (
+                        <p className="mt-1 text-[11px] font-semibold text-red-600">
+                          Mật khẩu xác nhận chưa khớp
+                        </p>
+                      )}
                     </RegisterFieldRow>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+                    {[
+                      {
+                        ok: passwordStrength.hasMinLength,
+                        label: "Từ 8 ký tự trở lên",
+                      },
+                      {
+                        ok: passwordStrength.hasUpperAndLower,
+                        label: "Chữ hoa & chữ thường",
+                      },
+                      {
+                        ok: passwordStrength.hasDigit,
+                        label: "Có chữ số (0–9)",
+                      },
+                      {
+                        ok: passwordStrength.hasSpecial,
+                        label: "Ký tự đặc biệt (!@#$...)",
+                      },
+                    ].map((rule) => (
+                      <span
+                        key={rule.label}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-medium transition-colors ${
+                          rule.ok
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : "border-slate-200 bg-white text-slate-600"
+                        }`}
+                      >
+                        <Check
+                          className={`h-3 w-3 shrink-0 ${
+                            rule.ok ? "text-emerald-600" : "text-slate-400"
+                          }`}
+                        />
+                        <span>{rule.label}</span>
+                      </span>
+                    ))}
                   </div>
                 </div>
 

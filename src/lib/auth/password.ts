@@ -1,6 +1,12 @@
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 
+export {
+  isStrongPassword,
+  STRONG_PASSWORD_MESSAGE,
+  STRONG_PASSWORD_REGEX,
+} from "./password-policy";
+
 const BCRYPT_ROUNDS = 12;
 
 /**
@@ -36,14 +42,6 @@ export function getInitials(fullName: string): string {
   if (parts.length === 0) return "U";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
-export const STRONG_PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,100}$/;
-export const STRONG_PASSWORD_MESSAGE =
-  "Mật khẩu phải có ít nhất 8 ký tự, bao gồm cả chữ cái và chữ số.";
-
-export function isStrongPassword(password: string): boolean {
-  return STRONG_PASSWORD_REGEX.test(password);
 }
 
 /**
