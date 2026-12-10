@@ -30,8 +30,10 @@ interface ClickSnowFlake {
   id: number;
   x: number;
   y: number;
-  dx: number;
-  dy: number;
+  bx: number;
+  by: number;
+  fx: number;
+  fy: number;
   rot: number;
   size: number;
   durationMs: number;
@@ -116,7 +118,7 @@ export function ChristmasThemeLayer({
 
       if (recent.length < RAPID_CLICK_THRESHOLD) return;
 
-      const batchSize = 7;
+      const batchSize = 8;
       const spawnedIds: number[] = [];
       const nextBatch: ClickSnowFlake[] = Array.from(
         { length: batchSize },
@@ -124,17 +126,24 @@ export function ChristmasThemeLayer({
           flakeIdRef.current += 1;
           const id = flakeIdRef.current;
           spawnedIds.push(id);
-          const spread = (idx / (batchSize - 1) - 0.5) * 140;
-          const jitterX = (Math.random() - 0.5) * 34;
+          const angle =
+            (idx / batchSize) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+          const radius = 34 + Math.random() * 38;
+          const bx = Math.round(Math.cos(angle) * radius);
+          const by = Math.round(Math.sin(angle) * radius - 14);
+          const fx = Math.round(bx * 1.35 + (Math.random() - 0.5) * 26);
+          const fy = Math.round(by + 78 + Math.random() * 64);
           return {
             id,
             x: e.clientX,
             y: e.clientY,
-            dx: Math.round(spread + jitterX),
-            dy: Math.round(68 + Math.random() * 72),
-            rot: Math.round((Math.random() - 0.5) * 260),
+            bx,
+            by,
+            fx,
+            fy,
+            rot: Math.round((Math.random() - 0.5) * 280),
             size: 11 + Math.floor(Math.random() * 8),
-            durationMs: 1050 + Math.floor(Math.random() * 420),
+            durationMs: 1180 + Math.floor(Math.random() * 420),
             glyph: BURST_GLYPHS[id % BURST_GLYPHS.length],
             color: BURST_COLORS[id % BURST_COLORS.length],
           };
@@ -151,7 +160,7 @@ export function ChristmasThemeLayer({
         cleanupTimersRef.current = cleanupTimersRef.current.filter(
           (t) => t !== timerId
         );
-      }, 1550);
+      }, 1680);
       cleanupTimersRef.current.push(timerId);
     };
 
@@ -222,8 +231,10 @@ export function ChristmasThemeLayer({
                   top: `${f.y}px`,
                   fontSize: `${f.size}px`,
                   color: f.color,
-                  "--dx": `${f.dx}px`,
-                  "--dy": `${f.dy}px`,
+                  "--bx": `${f.bx}px`,
+                  "--by": `${f.by}px`,
+                  "--fx": `${f.fx}px`,
+                  "--fy": `${f.fy}px`,
                   "--rot": `${f.rot}deg`,
                   "--dur": `${f.durationMs}ms`,
                 } as CSSProperties

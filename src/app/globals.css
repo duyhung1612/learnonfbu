@@ -1053,15 +1053,19 @@ body {
 @keyframes fbuClickSnowBurst {
   0% {
     opacity: 0;
-    transform: translate3d(0, 0, 0) scale(0.45) rotate(0deg);
+    transform: translate3d(-50%, -50%, 0) scale(0.35) rotate(0deg);
   }
-  16% {
+  28% {
+    opacity: 1;
+    transform: translate3d(calc(-50% + var(--bx)), calc(-50% + var(--by)), 0) scale(1.1) rotate(calc(var(--rot) * 0.35));
+  }
+  46% {
     opacity: 0.95;
-    transform: translate3d(calc(var(--dx) * 0.35), -14px, 0) scale(1.05) rotate(calc(var(--rot) * 0.25));
+    transform: translate3d(calc(-50% + var(--bx) * 1.12), calc(-50% + var(--by) + 14px), 0) scale(1) rotate(calc(var(--rot) * 0.55));
   }
   100% {
     opacity: 0;
-    transform: translate3d(var(--dx), var(--dy), 0) scale(0.75) rotate(var(--rot));
+    transform: translate3d(calc(-50% + var(--fx)), calc(-50% + var(--fy)), 0) scale(0.7) rotate(var(--rot));
   }
 }
 
@@ -1070,7 +1074,7 @@ body {
   pointer-events: none;
   user-select: none;
   will-change: transform, opacity;
-  animation: fbuClickSnowBurst var(--dur, 1250ms) cubic-bezier(0.22, 0.8, 0.32, 1) forwards;
+  animation: fbuClickSnowBurst var(--dur, 1350ms) cubic-bezier(0.2, 0.85, 0.35, 1) forwards;
 }
 
 @keyframes fbuTextShimmer {
