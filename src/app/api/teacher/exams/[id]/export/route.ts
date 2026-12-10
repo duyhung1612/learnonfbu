@@ -422,16 +422,30 @@ export async function GET(
       submittedAttempts.length > 0
         ? Math.round((correct / submittedAttempts.length) * 100)
         : 0;
-    let timeSum = 0;
-    let timeCount = 0;
+    let realTimeSum = 0;
+    let realTimeCount = 0;
+    let estTimeSum = 0;
+    let estTimeCount = 0;
     for (const att of submittedAttempts) {
-      const sec = resolvedTimingsByAttemptId.get(att.id)?.timings[ques.id];
+      const resolved = resolvedTimingsByAttemptId.get(att.id);
+      const sec = resolved?.timings[ques.id];
       if (typeof sec === "number" && sec > 0) {
-        timeSum += sec;
-        timeCount++;
+        if (resolved?.estimated) {
+          estTimeSum += sec;
+          estTimeCount++;
+        } else {
+          realTimeSum += sec;
+          realTimeCount++;
+        }
       }
     }
-    const avgSec = timeCount > 0 ? Math.round(timeSum / timeCount) : null;
+    const useEst = realTimeCount === 0 && estTimeCount > 0;
+    const avgSec =
+      realTimeCount > 0
+        ? Math.round(realTimeSum / realTimeCount)
+        : useEst
+        ? Math.round(estTimeSum / estTimeCount)
+        : null;
     sheet3.addRow(
       sanitizeExcelRow([
         ques.orderIndex,
@@ -440,7 +454,7 @@ export async function GET(
         correct,
         submittedAttempts.length,
         rate,
-        avgSec !== null ? formatDuration(avgSec) : "—",
+        avgSec !== null ? `${useEst ? "~" : ""}${formatDuration(avgSec)}` : "—",
       ])
     );
   });

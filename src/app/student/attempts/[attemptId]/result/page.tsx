@@ -206,7 +206,9 @@ export default async function StudentResultPage({
                 Giáo viên cài đặt chỉ hiển thị đáp án đúng và giải thích sau thời
                 điểm đóng bài (
                 {full.exam.closeAt
-                  ? new Date(full.exam.closeAt).toLocaleString("vi-VN")
+                  ? new Date(full.exam.closeAt).toLocaleString("vi-VN", {
+                      timeZone: "Asia/Ho_Chi_Minh",
+                    })
                   : ""}
                 ).
               </p>

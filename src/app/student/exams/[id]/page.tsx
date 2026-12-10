@@ -612,13 +612,17 @@ export default async function StudentExamDetailPage({
                 <div className="text-slate-700">
                   <strong>Giờ mở:</strong>{" "}
                   {exam.openAt
-                    ? new Date(exam.openAt).toLocaleString("vi-VN")
+                    ? new Date(exam.openAt).toLocaleString("vi-VN", {
+                        timeZone: "Asia/Ho_Chi_Minh",
+                      })
                     : "Mở ngay (không giới hạn bắt đầu)"}
                 </div>
                 <div className="text-slate-700">
                   <strong>Giờ đóng:</strong>{" "}
                   {exam.closeAt
-                    ? new Date(exam.closeAt).toLocaleString("vi-VN")
+                    ? new Date(exam.closeAt).toLocaleString("vi-VN", {
+                        timeZone: "Asia/Ho_Chi_Minh",
+                      })
                     : "Không giới hạn thời gian đóng"}
                 </div>
               </div>
@@ -714,7 +718,10 @@ export default async function StudentExamDetailPage({
 
         {/* Tiến độ & Điểm của các bạn trong lớp */}
         {classGroups.length > 0 && (
-          <StudentClassmatesProgress groups={classGroups} />
+          <StudentClassmatesProgress
+            groups={classGroups}
+            viewerIsTestAccount={user.isTestAccount}
+          />
         )}
 
         {submittedAttempts.length > 0 && (
@@ -750,7 +757,9 @@ export default async function StudentExamDetailPage({
                       Thời gian làm: {formatDuration(att.durationSeconds)} · Nộp
                       lúc:{" "}
                       {att.submittedAt
-                        ? new Date(att.submittedAt).toLocaleString("vi-VN")
+                        ? new Date(att.submittedAt).toLocaleString("vi-VN", {
+                            timeZone: "Asia/Ho_Chi_Minh",
+                          })
                         : "—"}
                     </div>
                   </div>

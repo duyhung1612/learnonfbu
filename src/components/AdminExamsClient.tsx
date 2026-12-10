@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BarChart3, Edit, Loader2, Send, UserPlus, X } from "lucide-react";
 import { AnimatedModal } from "./MotionPrimitives";
 import { PaginationBar } from "./PaginationBar";
+import { RouteActionLink } from "./RouteActionLink";
 import { useToast } from "./ToastProvider";
 
 interface CollabItem {
@@ -287,20 +287,20 @@ export function AdminExamsClient(props: {
                         <UserPlus className="h-3 w-3 shrink-0" />
                         <span>Chia sẻ</span>
                       </button>
-                      <Link
+                      <RouteActionLink
                         href={`/teacher/exams/${e.id}/edit`}
+                        icon={<Edit className="h-3 w-3 shrink-0" />}
+                        label={<span>Sửa</span>}
+                        pendingLabel="Đang mở..."
                         className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        <Edit className="h-3 w-3 shrink-0" />
-                        <span>Sửa</span>
-                      </Link>
-                      <Link
+                      />
+                      <RouteActionLink
                         href={`/teacher/exams/${e.id}/results`}
+                        icon={<BarChart3 className="h-3 w-3 shrink-0" />}
+                        label={<span>Kết quả</span>}
+                        pendingLabel="Đang mở..."
                         className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
-                      >
-                        <BarChart3 className="h-3 w-3 shrink-0" />
-                        <span>Kết quả</span>
-                      </Link>
+                      />
                     </div>
                   </td>
                 </tr>

@@ -59,6 +59,7 @@ interface QuestionStatRow {
   correctCount: number;
   correctRate: number;
   avgTimeSeconds?: number | null;
+  avgTimeEstimated?: boolean;
 }
 
 export function TeacherExamResultsClient(props: {
@@ -566,7 +567,17 @@ export function TeacherExamResultsClient(props: {
         const hasEstimatedRows = submittedAttempts.some(
           (a) => a.timingsEstimated
         );
-        const avgTotalSecList = submittedAttempts
+        const realTimedAttempts = submittedAttempts.filter(
+          (a) =>
+            !a.timingsEstimated &&
+            Object.values(a.questionTimings || {}).some((v) => v > 0)
+        );
+        const avgPool =
+          realTimedAttempts.length > 0 ? realTimedAttempts : submittedAttempts;
+        const avgIsEstimated =
+          realTimedAttempts.length === 0 && hasEstimatedRows;
+
+        const avgTotalSecList = avgPool
           .map((a) => a.durationSeconds)
           .filter((d): d is number => typeof d === "number" && d >= 0);
         const avgTotalSec =
@@ -580,7 +591,7 @@ export function TeacherExamResultsClient(props: {
         for (const q of orderedQuestions) {
           let sum = 0;
           let count = 0;
-          for (const a of submittedAttempts) {
+          for (const a of avgPool) {
             const val = a.questionTimings?.[q.id];
             if (typeof val === "number" && val >= 0) {
               sum += val;
@@ -602,11 +613,10 @@ export function TeacherExamResultsClient(props: {
                   <span>Bảng quản lý thời gian làm bài theo từng câu</span>
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Thời gian làm từng câu, hàng trung bình theo câu và tổng thời
-                  gian làm bài (tổng thời gian các câu khớp với Tổng thời gian
-                  làm bài).
+                  Thời gian làm từng câu theo thời điểm trả lời &amp; đồng hồ câu
+                  hỏi (tổng khớp Tổng thời gian làm bài).
                   {hasEstimatedRows
-                    ? " Dữ liệu ký hiệu ~ được phân bổ đều từ tổng thời gian thật của các lượt làm trước khi bật đồng hồ từng câu."
+                    ? " Dữ liệu ký hiệu ~ là ước tính chia đều từ tổng thời gian thật cho các lượt làm cũ chưa lưu thời gian từng câu."
                     : ""}
                 </p>
               </div>
@@ -646,7 +656,11 @@ export function TeacherExamResultsClient(props: {
                       <td className="sticky left-0 z-10 border-r border-blue-200 bg-blue-50 px-3.5 py-2.5">
                         <div>⏱ Thời gian trung bình theo câu</div>
                         <div className="text-[10px] font-medium text-blue-700">
-                          Trung bình trên {submittedAttempts.length} lượt nộp
+                          {avgIsEstimated
+                            ? `~Ước tính từ ${submittedAttempts.length} lượt cũ chưa có dữ liệu từng câu`
+                            : realTimedAttempts.length < submittedAttempts.length
+                            ? `Đo thật trên ${realTimedAttempts.length} lượt (${submittedAttempts.length - realTimedAttempts.length} lượt cũ ~ước tính không gộp)`
+                            : `Đo thật trên ${realTimedAttempts.length} lượt nộp`}
                         </div>
                       </td>
                       {orderedQuestions.map((q) => {
@@ -657,12 +671,14 @@ export function TeacherExamResultsClient(props: {
                             className="px-2.5 py-2.5 text-center font-mono tabular-nums whitespace-nowrap text-blue-900"
                             title={
                               typeof avgSec === "number"
-                                ? `Trung bình Câu ${q.orderIndex}: ${avgSec} giây`
+                                ? avgIsEstimated
+                                  ? `Ước tính Câu ${q.orderIndex}: ~${avgSec} giây (chia đều từ lượt cũ)`
+                                  : `Trung bình đo thật Câu ${q.orderIndex}: ${avgSec} giây`
                                 : undefined
                             }
                           >
                             {typeof avgSec === "number"
-                              ? formatDuration(avgSec)
+                              ? `${avgIsEstimated ? "~" : ""}${formatDuration(avgSec)}`
                               : "—"}
                           </td>
                         );
@@ -751,8 +767,17 @@ export function TeacherExamResultsClient(props: {
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {typeof qs.avgTimeSeconds === "number" && qs.avgTimeSeconds > 0 && (
-                    <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                      TB {qs.avgTimeSeconds}s/câu
+                    <span
+                      className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700"
+                      title={
+                        qs.avgTimeEstimated
+                          ? "Ước tính từ lượt làm cũ chưa lưu đồng hồ từng câu"
+                          : "Thời gian trung bình đo thật từng câu"
+                      }
+                    >
+                      TB {qs.avgTimeEstimated ? "~" : ""}
+                      {qs.avgTimeSeconds}s/câu
+                      {qs.avgTimeEstimated ? " (ước tính)" : ""}
                     </span>
                   )}
                   <span

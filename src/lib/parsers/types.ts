@@ -277,3 +277,106 @@ export function validateParsedQuestion(
     errors,
   };
 }
+
+function formatQuestionIndexRanges(indices: number[]): string {
+  const sorted = Array.from(new Set(indices)).sort((a, b) => a - b);
+  if (sorted.length === 0) return "";
+  const groups: string[] = [];
+  let start = sorted[0];
+  let end = sorted[0];
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i] === end + 1) {
+      end = sorted[i];
+    } else {
+      groups.push(start === end ? `Câu ${start}` : `Câu ${start}–${end}`);
+      start = sorted[i];
+      end = sorted[i];
+    }
+  }
+  groups.push(start === end ? `Câu ${start}` : `Câu ${start}–${end}`);
+  return groups.join(", ");
+}
+
+export function getQuestionMissingReasons(q: ParsedQuestion): string[] {
+  const reasons: string[] = [];
+  if (!q.content.trim()) {
+    reasons.push("thiếu nội dung câu hỏi");
+  }
+  if (q.questionType === "LISTENING" && !q.audioFileKey?.trim()) {
+    reasons.push("thiếu file nghe");
+  }
+  if (q.questionType === "ESSAY") {
+    if (!q.essaySubtype) reasons.push("thiếu dạng Tự luận");
+    if (!q.essaySampleAnswer?.trim()) reasons.push("thiếu đáp án mẫu");
+  } else if (q.questionType === "MATCHING") {
+    if (q.errors.some((e) => /ít nhất 2 cặp|vế trái|vế phải/i.test(e))) {
+      reasons.push("thiếu cặp nối hợp lệ");
+    }
+    if (q.errors.some((e) => /trùng/i.test(e))) {
+      reasons.push("trùng nghĩa cột phải");
+    }
+  } else {
+    if (q.errors.some((e) => /ít nhất 2 lựa chọn|trùng lặp/i.test(e))) {
+      reasons.push(
+        q.questionType === "LISTENING" && !q.imageFileKey?.trim()
+          ? "thiếu lựa chọn (hoặc ảnh minh họa)"
+          : "thiếu lựa chọn"
+      );
+    }
+    if (!q.correctOption) {
+      reasons.push("thiếu đáp án đúng");
+    } else if (q.errors.some((e) => /đang trống/i.test(e))) {
+      reasons.push(`lựa chọn ${q.correctOption} đang trống`);
+    }
+  }
+  if (reasons.length === 0 && q.errors.length > 0) {
+    reasons.push(q.errors[0].replace(/^Câu\s*\d+(?:\s*\([^)]*\))?\s*:\s*/i, ""));
+  }
+  return reasons;
+}
+
+export function describeQuestionValidationBlockers(
+  questions: ParsedQuestion[],
+  actionLabel = "trước khi tiếp tục"
+): {
+  hasBlockers: boolean;
+  toastTitle: string;
+  message: string;
+} {
+  const missingAudio = questions.filter(
+    (q) => q.questionType === "LISTENING" && !q.audioFileKey?.trim()
+  );
+  const broken = questions.filter((q) => {
+    const hasMissingAudio =
+      q.questionType === "LISTENING" && !q.audioFileKey?.trim();
+    return q.errors.length > 0 || hasMissingAudio;
+  });
+
+  if (broken.length === 0) {
+    return { hasBlockers: false, toastTitle: "", message: "" };
+  }
+
+  const perQuestionDetails = broken
+    .slice(0, 8)
+    .map((q) => `Câu ${q.index}: ${getQuestionMissingReasons(q).join(", ")}`)
+    .join("; ");
+  const extraSuffix =
+    broken.length > 8 ? ` (và ${broken.length - 8} câu khác)` : "";
+
+  if (missingAudio.length > 0) {
+    const audioRange = formatQuestionIndexRanges(
+      missingAudio.map((q) => q.index)
+    );
+    return {
+      hasBlockers: true,
+      toastTitle: "Thiếu file âm thanh Nghe",
+      message: `Thiếu file nghe ở ${audioRange}, vui lòng tải file nghe (.mp3/.wav/.m4a) lên ${actionLabel}. Chi tiết: ${perQuestionDetails}${extraSuffix}.`,
+    };
+  }
+
+  return {
+    hasBlockers: true,
+    toastTitle: "Cần bổ sung dữ liệu câu hỏi",
+    message: `Còn ${broken.length} câu chưa đủ điều kiện (${perQuestionDetails}${extraSuffix}). Vui lòng sửa trước khi tiếp tục.`,
+  };
+}

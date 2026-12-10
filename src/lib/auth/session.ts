@@ -68,6 +68,7 @@ export const getCurrentUser = cache(async () => {
       tokenVersion: true,
       avatarUrl: true,
       isPremium: true,
+      isTestAccount: true,
       currentStreak: true,
       longestStreak: true,
       createdAt: true,

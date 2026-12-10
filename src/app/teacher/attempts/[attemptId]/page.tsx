@@ -10,6 +10,7 @@ import {
   computeMatchingRatio,
   formatDuration,
   isEssayAutoMatch,
+  resolveAttemptQuestionTimings,
 } from "@/lib/grading";
 import { MatchingPairItem } from "@/lib/parsers/types";
 import { SECTION_LABELS } from "@/lib/exam-sections";
@@ -107,8 +108,14 @@ export default async function TeacherAttemptDetailPage({
     expiresAt: full.expiresAt,
   });
 
+  const resolvedQuestionTimings = resolveAttemptQuestionTimings(
+    effectiveDurationSeconds,
+    full.exam.questions.map((q) => q.id),
+    Object.fromEntries(full.answers.map((a) => [a.questionId, a.timeSpentSeconds]))
+  );
+
   const avgQuestionSeconds =
-    answeredWithTiming.length > 0
+    answeredWithTiming.length > 0 && !resolvedQuestionTimings.estimated
       ? Math.round(
           answeredWithTiming.reduce((sum, a) => sum + a.timeSpentSeconds, 0) /
             answeredWithTiming.length
@@ -116,6 +123,8 @@ export default async function TeacherAttemptDetailPage({
       : effectiveDurationSeconds && full.totalQuestions > 0
       ? Math.max(1, Math.round(effectiveDurationSeconds / full.totalQuestions))
       : null;
+  const avgQuestionSecondsEstimated =
+    resolvedQuestionTimings.estimated || answeredWithTiming.length === 0;
 
   const essayQuestions = full.exam.questions.filter(
     (q) => q.questionType === "ESSAY"
@@ -232,8 +241,15 @@ export default async function TeacherAttemptDetailPage({
               TB mỗi câu
             </div>
             <div className="mt-1 text-2xl font-bold text-slate-900">
-              {avgQuestionSeconds !== null ? `${avgQuestionSeconds}s` : "—"}
+              {avgQuestionSeconds !== null
+                ? `${avgQuestionSecondsEstimated ? "~" : ""}${avgQuestionSeconds}s`
+                : "—"}
             </div>
+            {avgQuestionSeconds !== null && avgQuestionSecondsEstimated && (
+              <div className="mt-0.5 text-[11px] font-medium text-slate-500">
+                ~ước tính chia đều (lượt cũ)
+              </div>
+            )}
             {fastAnswerCount > 0 && (
               <div className="mt-0.5 text-[11px] font-semibold text-amber-700">
                 ⚡ {fastAnswerCount} câu chọn nhanh (≤ 5s)

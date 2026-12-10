@@ -43,6 +43,7 @@ import {
 import { BillPreviewModal, type BillPreviewTarget } from "./BillPreviewModal";
 import { InlineStudentOrderCell } from "./InlineStudentOrderCell";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
+import { RouteActionLink } from "./RouteActionLink";
 import {
   TeacherClassMaterialsSection,
   type TeacherClassMaterialItem,
@@ -1252,6 +1253,14 @@ export function TeacherClassesClient(props: {
   const assignableExamsForModal = props.availableExams.filter(
     (ex) => !assignedExamIdSet.has(ex.id)
   );
+
+  useEffect(() => {
+    if (!managingClass) return;
+    for (const ex of managingClass.exams.slice(0, 15)) {
+      if (ex.canEdit) router.prefetch(`/teacher/exams/${ex.id}/edit`);
+      if (ex.canOpen) router.prefetch(`/teacher/exams/${ex.id}/results`);
+    }
+  }, [managingClass, router]);
 
   // Gộp theo order.id để đơn combo 2 học phần chỉ hiện đúng 1 dòng & 1 nút Duyệt 1 chạm
   const manageableOrderMap = new Map<
@@ -2909,24 +2918,24 @@ export function TeacherClassesClient(props: {
                                     </button>
                                   )}
                                   {ex.canOpen && (
-                                    <Link
+                                    <RouteActionLink
                                       href={`/teacher/exams/${ex.id}/results`}
-                                      onClick={(e) => e.stopPropagation()}
+                                      stopPropagation
+                                      icon={<BarChart3 className="h-3.5 w-3.5" />}
+                                      label={<span>Xem kết quả</span>}
+                                      pendingLabel="Đang mở..."
                                       className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
-                                    >
-                                      <BarChart3 className="h-3.5 w-3.5" />
-                                      <span>Xem kết quả</span>
-                                    </Link>
+                                    />
                                   )}
                                   {ex.canEdit && (
-                                    <Link
+                                    <RouteActionLink
                                       href={`/teacher/exams/${ex.id}/edit`}
-                                      onClick={(e) => e.stopPropagation()}
+                                      stopPropagation
+                                      icon={<FileText className="h-3.5 w-3.5" />}
+                                      label={<span>Xem đề &amp; Sửa</span>}
+                                      pendingLabel="Đang mở..."
                                       className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
-                                    >
-                                      <FileText className="h-3.5 w-3.5" />
-                                      <span>Xem đề &amp; Sửa</span>
-                                    </Link>
+                                    />
                                   )}
                                   <ChevronDown
                                     className={`h-4 w-4 text-slate-400 transition-transform duration-200 ${

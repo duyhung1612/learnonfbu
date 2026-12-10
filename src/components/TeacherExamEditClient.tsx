@@ -4,9 +4,16 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, CheckCircle2, Save, Send } from "lucide-react";
-import { ParsedQuestion } from "@/lib/parsers/types";
+import {
+  describeQuestionValidationBlockers,
+  ParsedQuestion,
+} from "@/lib/parsers/types";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import { ExamSectionConfig, sumSectionPoints } from "@/lib/exam-sections";
+import {
+  formatVietnamDatetimeLocalInput,
+  parseVietnamDatetimeLocalToIso,
+} from "@/lib/vn-time";
 import { useToast } from "./ToastProvider";
 import { QuestionListEditor } from "./QuestionListEditor";
 import {
@@ -52,16 +59,6 @@ interface EditExamProps {
   canEdit: boolean;
 }
 
-function isoToLocalInput(iso: string): string {
-  if (!iso) return "";
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(
-    dt.getHours()
-  )}:${pad(dt.getMinutes())}`;
-}
-
 export function TeacherExamEditClient({
   exam,
   initialQuestions,
@@ -85,10 +82,18 @@ export function TeacherExamEditClient({
   const [revealMode, setRevealMode] = useState(exam.revealMode);
   const [shuffleQuestions, setShuffleQuestions] = useState(exam.shuffleQuestions);
   const [shuffleChoices, setShuffleChoices] = useState(exam.shuffleChoices);
-  const [antiCheatMode, setAntiCheatMode] = useState(exam.antiCheatMode || "WARN_ONLY");
-  const [blockCopyPaste, setBlockCopyPaste] = useState(exam.blockCopyPaste ?? true);
-  const [openAt, setOpenAt] = useState(() => isoToLocalInput(exam.openAt));
-  const [closeAt, setCloseAt] = useState(() => isoToLocalInput(exam.closeAt));
+  const [antiCheatMode, setAntiCheatMode] = useState(
+    exam.antiCheatMode || "WARN_ONLY"
+  );
+  const [blockCopyPaste, setBlockCopyPaste] = useState(
+    exam.blockCopyPaste ?? true
+  );
+  const [openAt, setOpenAt] = useState(() =>
+    exam.openAt ? formatVietnamDatetimeLocalInput(exam.openAt) : ""
+  );
+  const [closeAt, setCloseAt] = useState(() =>
+    exam.closeAt ? formatVietnamDatetimeLocalInput(exam.closeAt) : ""
+  );
   const [status, setStatus] = useState(exam.status);
   const [isMiniTest, setIsMiniTest] = useState(Boolean(exam.isMiniTest));
   const [expectedUpdatedAt, setExpectedUpdatedAt] = useState(exam.updatedAt);
@@ -163,21 +168,19 @@ export function TeacherExamEditClient({
     const shouldSendQuestionsAndSections =
       canEditQuestions && (questionsDirty || sectionsDirty);
 
-    if (shouldSendQuestionsAndSections && errorQuestions.length > 0) {
-      const text = `Còn ${errorQuestions.length} câu bị lỗi. Vui lòng sửa trước khi lưu.`;
-      setMsg({ type: "err", text });
-      showToast(text, "warn", "Chưa thể lưu thay đổi");
-      return;
-    }
-
-    if (shouldSendQuestionsAndSections && missingAudioQuestions.length > 0) {
-      const labels = missingAudioQuestions
-        .map((q) => `Câu ${q.index}`)
-        .join(", ");
-      const text = `Còn ${missingAudioQuestions.length} câu Nghe chưa có file âm thanh (${labels}). Vui lòng tải file nghe lên trước khi lưu.`;
-      setMsg({ type: "err", text });
-      showToast(text, "warn", "Thiếu file âm thanh");
-      return;
+    if (
+      shouldSendQuestionsAndSections &&
+      (errorQuestions.length > 0 || missingAudioQuestions.length > 0)
+    ) {
+      const blocker = describeQuestionValidationBlockers(
+        questions,
+        "trước khi lưu thay đổi"
+      );
+      if (blocker.hasBlockers) {
+        setMsg({ type: "err", text: blocker.message });
+        showToast(blocker.message, "warn", blocker.toastTitle);
+        return;
+      }
     }
 
     if (shouldSendQuestionsAndSections) {
@@ -210,8 +213,8 @@ export function TeacherExamEditClient({
         shuffleChoices,
         antiCheatMode,
         blockCopyPaste,
-        openAt: openAt ? new Date(openAt).toISOString() : null,
-        closeAt: closeAt ? new Date(closeAt).toISOString() : null,
+        openAt: openAt ? parseVietnamDatetimeLocalToIso(openAt) : null,
+        closeAt: closeAt ? parseVietnamDatetimeLocalToIso(closeAt) : null,
         status: targetStatus,
         allowedClassIds,
         allowedStudentIds,
@@ -479,7 +482,7 @@ export function TeacherExamEditClient({
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Giờ mở bài (để trống = mở ngay)
+              Giờ mở bài (Giờ Việt Nam UTC+7, trống = mở ngay)
             </label>
             <input
               type="datetime-local"
@@ -491,7 +494,7 @@ export function TeacherExamEditClient({
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Giờ đóng bài (để trống = không giới hạn)
+              Giờ đóng bài (Giờ Việt Nam UTC+7, trống = không giới hạn)
             </label>
             <input
               type="datetime-local"

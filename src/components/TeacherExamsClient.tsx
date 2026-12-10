@@ -19,6 +19,7 @@ import {
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import { AnimatedModal, PageFadeIn, StaggerRow } from "./MotionPrimitives";
 import { PaginationBar } from "./PaginationBar";
+import { RouteActionLink } from "./RouteActionLink";
 import { useToast } from "./ToastProvider";
 
 export interface TeacherExamRowItem {
@@ -352,18 +353,14 @@ export function TeacherExamsClient(props: {
                       index={idx}
                       className="transition-colors duration-150 hover:bg-blue-50/40"
                     >
-                      <td
-                        onClick={() => router.push(`/teacher/exams/${e.id}/edit`)}
-                        className="py-3 px-1.5 xl:px-2 cursor-pointer overflow-hidden"
-                      >
-                        <Link
+                      <td className="py-3 px-1.5 xl:px-2 overflow-hidden">
+                        <RouteActionLink
                           href={`/teacher/exams/${e.id}/edit`}
-                          onClick={(ev) => ev.stopPropagation()}
                           title={e.title}
-                          className="block truncate whitespace-nowrap font-semibold text-slate-900 transition-colors hover:text-blue-700 hover:underline"
-                        >
-                          {e.title}
-                        </Link>
+                          label={e.title}
+                          pendingLabel="Đang mở bài..."
+                          className="inline-flex max-w-full items-center gap-1.5 truncate whitespace-nowrap font-semibold text-slate-900 transition-colors hover:text-blue-700 hover:underline"
+                        />
                         <div
                           title={`${e.subject} · Mã: ${e.shareCode}${
                             e.closeAt
@@ -452,20 +449,20 @@ export function TeacherExamsClient(props: {
                               File gốc
                             </a>
                           )}
-                          <Link
+                          <RouteActionLink
                             href={`/teacher/exams/${e.id}/edit`}
+                            icon={<Edit className="h-3.5 w-3.5" />}
+                            label="Sửa"
+                            pendingLabel="Đang mở..."
                             className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 px-2 py-1 text-[11px] xl:px-2 xl:text-xs font-medium text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97]"
-                          >
-                            <Edit className="h-3.5 w-3.5" />
-                            Sửa
-                          </Link>
-                          <Link
+                          />
+                          <RouteActionLink
                             href={`/teacher/exams/${e.id}/results`}
+                            icon={<BarChart3 className="h-3.5 w-3.5" />}
+                            label="Kết quả"
+                            pendingLabel="Đang mở..."
                             className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-blue-50 px-2 py-1 text-[11px] xl:px-2 xl:text-xs font-semibold text-blue-700 transition-all duration-150 hover:bg-blue-100 active:scale-[0.97]"
-                          >
-                            <BarChart3 className="h-3.5 w-3.5" />
-                            Kết quả
-                          </Link>
+                          />
                           {e.canDelete && (
                             <button
                               type="button"

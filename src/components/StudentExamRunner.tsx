@@ -720,6 +720,57 @@ export function StudentExamRunner({
   }, [currentVisibleQId, flushQuestionTiming, initialAttempt.exam.displayMode]);
 
   useEffect(() => {
+    if (initialAttempt.exam.displayMode === "ONE_BY_ONE") return;
+    if (typeof window === "undefined" || !("IntersectionObserver" in window)) {
+      return;
+    }
+
+    const ratioMap = new Map<string, number>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const qId = entry.target.getAttribute("data-question-id");
+          if (!qId) continue;
+          if (entry.isIntersecting && entry.intersectionRatio > 0) {
+            ratioMap.set(qId, entry.intersectionRatio);
+          } else {
+            ratioMap.delete(qId);
+          }
+        }
+        if (ratioMap.size === 0) return;
+        let bestId = "";
+        let bestRatio = -1;
+        for (const [id, r] of ratioMap.entries()) {
+          if (r > bestRatio) {
+            bestRatio = r;
+            bestId = id;
+          }
+        }
+        if (
+          bestId &&
+          activeFocusRef.current?.questionId !== bestId &&
+          bestRatio >= 0.3
+        ) {
+          setActiveQuestionId(bestId);
+          flushQuestionTiming(bestId);
+        }
+      },
+      {
+        rootMargin: "-15% 0px -40% 0px",
+        threshold: [0.15, 0.3, 0.5, 0.75],
+      }
+    );
+
+    const nodes = document.querySelectorAll("[data-question-id]");
+    nodes.forEach((node) => observer.observe(node));
+    return () => observer.disconnect();
+  }, [
+    flushQuestionTiming,
+    initialAttempt.exam.displayMode,
+    questions.length,
+  ]);
+
+  useEffect(() => {
     const antiCheatMode = initialAttempt.exam.antiCheatMode || "WARN_ONLY";
 
     const reportTabLeave = (reason: string) => {
@@ -1281,6 +1332,7 @@ export function StudentExamRunner({
       <motion.div
         key={q.id}
         id={`exam-q-${q.displayNumber}`}
+        data-question-id={q.id}
         onMouseEnter={() => {
           if (!isOneByOne) flushQuestionTiming(q.id);
         }}

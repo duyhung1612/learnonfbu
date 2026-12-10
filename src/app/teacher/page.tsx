@@ -433,8 +433,8 @@ export default async function TeacherDashboardPage() {
                 },
                 {
                   href: "/media",
-                  title: "Kho nhạc & phim (duyệt link SV)",
-                  desc: "Quản lý tài nguyên giải trí học tiếng Anh được gợi ý",
+                  title: "Kho link giải trí & File nghe",
+                  desc: "Quản lý link nhạc/phim gợi ý và xem danh sách file nghe đã tải",
                   icon: Film,
                   tone: "border-indigo-200/80 bg-indigo-50/50 hover:border-indigo-300",
                   iconBox: "bg-indigo-100 text-indigo-700",

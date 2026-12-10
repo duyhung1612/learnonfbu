@@ -1,6 +1,7 @@
 import {
   ANSWER_LINE_RE,
   parseQuestionTextLines,
+  sanitizeQuestionExplanation,
   stripAudioTagsFromText,
   stripUnsafeMarkup,
 } from "./common";
@@ -220,7 +221,7 @@ function convertStructuredDirectly(params: {
         choices: [],
         correctOption: null,
         matchingPairs: pairs,
-        explanation: item.explanation || "",
+        explanation: sanitizeQuestionExplanation(item.explanation || ""),
         rawSnippet: item.rawSnippet,
       },
       { requireListeningAudio: false }
@@ -276,7 +277,7 @@ function convertStructuredDirectly(params: {
         essayPromptHint: item.essayPromptHint || "",
         essaySampleAnswer: sample,
         essayAcceptableAnswers: item.essayAcceptableAnswers || [],
-        explanation: item.explanation || "",
+        explanation: sanitizeQuestionExplanation(item.explanation || ""),
         rawSnippet: item.rawSnippet,
       },
       { requireListeningAudio: false }
@@ -491,7 +492,7 @@ function sanitizeQuestionOutput(q: ParsedQuestion): ParsedQuestion {
       ? stripUnsafeMarkup(q.readingPassage)
       : q.readingPassage,
     content: stripUnsafeMarkup(q.content),
-    explanation: stripUnsafeMarkup(q.explanation || ""),
+    explanation: sanitizeQuestionExplanation(q.explanation || ""),
     essayPromptHint: q.essayPromptHint
       ? stripUnsafeMarkup(q.essayPromptHint)
       : q.essayPromptHint,

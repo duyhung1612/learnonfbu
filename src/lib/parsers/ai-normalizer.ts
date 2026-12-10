@@ -751,7 +751,14 @@ export function preprocessMessyLines(
         if (sub !== `${upper}. ${cMatch[2]}` && currentQNum > 0) {
           changesForCurrentQ.add(`Chuẩn hóa ký hiệu lựa chọn → "${upper}."`);
         }
-        if (hasStarOrHint && currentQNum > 0) {
+        if (
+          hasStarOrHint &&
+          currentQNum > 0 &&
+          !inEmptyMetaHeaderBlock &&
+          currentSection !== "ESSAY" &&
+          currentSection !== "MATCHING" &&
+          !detectSectionDirective(`${upper}. ${cMatch[2]}`)
+        ) {
           boldCandidatesForCurrentQ.push(upper);
         }
         normalizedLines.push(`${upper}. ${cMatch[2]}`);
@@ -769,20 +776,26 @@ export function preprocessMessyLines(
       continue;
     }
 
-    // 1. Tiêu đề phần tiếng Việt/Anh chuẩn & mở rộng ("Phần 1", "PHẦN II – TỰ LUẬN", "3. Nghe (2 điểm)", "Matching (2 điểm)")
-    const looseSection = detectSectionDirective(line);
-    if (looseSection?.questionType && !QUESTION_HEADER_RE.test(line)) {
-      flushCurrentQHint();
-      currentSection = looseSection.questionType;
-      if (currentSection !== "MATCHING") matchingBlockCreated = false;
-      normalizedLines.push(line);
-      continue;
+    // 1. Tiêu đề phần tiếng Việt/Anh chuẩn & mở rộng ("Phần 1", "PHẦN II – TỰ LUẬN", "A. BÀI TẬP...", "B. BÀI TẬP...", "REVISION 1")
+    const cleanForSection = line.replaceAll(AI_CHOICE_HINT_TOKEN, "").trim();
+    const looseSection = detectSectionDirective(cleanForSection);
+    if (looseSection && !QUESTION_HEADER_RE.test(cleanForSection)) {
+      if (looseSection.questionType || looseSection.isTopBanner) {
+        flushCurrentQHint();
+        if (looseSection.questionType) {
+          currentSection = looseSection.questionType;
+          if (currentSection !== "MATCHING") matchingBlockCreated = false;
+        }
+        inEmptyMetaHeaderBlock = false;
+        normalizedLines.push(cleanForSection);
+        continue;
+      }
     }
 
-    // Tự động nhận diện tiêu đề phần tự do thuần tiêu đề (tránh nuốt câu hỏi thật kiểu "1. Dịch sang tiếng Việt: '...'")
+    // Tự động nhận diện tiêu đề phần tự do thuần tiêu đề (tránh nuốt câu hỏi thật kiểu "1. Dịch sang tiếng Việt: '...'" hay "14.We...")
     const looksLikeQuestionStemLine =
       /^\d+\s*[),]\s+/.test(line) ||
-      /^\d+\s*[.,]\s+.*['"“”?_:]/.test(line) ||
+      /^\d+\s*[.,]\s*(?=[A-Za-zÀ-ỹ"“'(_]).*['"“”?_:]/.test(line) ||
       QUESTION_HEADER_RE.test(line);
 
     if (
@@ -961,8 +974,8 @@ export function preprocessMessyLines(
           (hasUpcomingChoices ||
           currentSection === "ESSAY" ||
           currentSection === "LISTENING" ||
-          /___/.test(line)
-            ? line.match(/^(\d+)\s*[.,]\s+(.+)$/)
+          /___|……|\.\.\./.test(line)
+            ? line.match(/^(\d{1,3})\s*(?:[.,]\s+|[.)]\s*(?=[A-Za-zÀ-ỹ"“'(_]))(.+)$/)
             : null)
         : null;
 

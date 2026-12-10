@@ -384,12 +384,30 @@ export function resolveAttemptQuestionTimings(
   questionIds: string[],
   rawMap: Record<string, number>
 ): { timings: Record<string, number>; estimated: boolean } {
-  const hasRecordedPositive = questionIds.some((id) => {
-    const v = rawMap[id];
-    return typeof v === "number" && Number.isFinite(v) && v > 0;
-  });
+  const positiveVals = questionIds
+    .map((id) => rawMap[id])
+    .filter(
+      (v): v is number => typeof v === "number" && Number.isFinite(v) && v > 0
+    )
+    .map((v) => Math.round(v));
 
-  if (hasRecordedPositive) {
+  if (positiveVals.length > 0) {
+    // Phát hiện dữ liệu cũ từng bị chia đều từ tổng thời gian (mọi câu đều >0 và chênh ≤ 1s)
+    const count = questionIds.length;
+    const minV = Math.min(...positiveVals);
+    const maxV = Math.max(...positiveVals);
+    const sumV = positiveVals.reduce((s, v) => s + v, 0);
+    const targetDur =
+      typeof durationSeconds === "number" && Number.isFinite(durationSeconds)
+        ? Math.round(durationSeconds)
+        : 0;
+    const looksLikeUniformSplit =
+      count >= 4 &&
+      positiveVals.length === count &&
+      maxV - minV <= 1 &&
+      targetDur > 0 &&
+      Math.abs(sumV - targetDur) <= 1;
+
     const cleaned: Record<string, number> = {};
     for (const id of questionIds) {
       const v = rawMap[id];
@@ -398,7 +416,7 @@ export function resolveAttemptQuestionTimings(
           ? Math.round(v)
           : 0;
     }
-    return { timings: cleaned, estimated: false };
+    return { timings: cleaned, estimated: looksLikeUniformSplit };
   }
 
   if (

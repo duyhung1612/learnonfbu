@@ -34,6 +34,7 @@ import {
 import {
   AiImportReport,
   CHOICE_LABELS,
+  describeQuestionValidationBlockers,
   inferImportCategory,
   MAX_QUESTIONS_PER_FILE,
   ParsedQuestion,
@@ -41,6 +42,7 @@ import {
 } from "@/lib/parsers/types";
 import type { WebValidationReport } from "@/lib/parsers/classified-normalizer";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
+import { parseVietnamDatetimeLocalToIso } from "@/lib/vn-time";
 import {
   buildDefaultSectionsForTypes,
   ExamSectionConfig,
@@ -752,17 +754,13 @@ export function TeacherUploadWizard({
       showToast(msg, "warn", "Chưa thể tiếp tục");
       return;
     }
-    if (errorQuestions.length > 0) {
-      const msg = `Vẫn còn ${errorQuestions.length} câu bị lỗi. Vui lòng sửa hết các câu báo đỏ trước khi sang bước cài đặt.`;
-      setErrorBanner(msg);
-      showToast(msg, "warn", "Cần sửa câu hỏi lỗi");
-      return;
-    }
-    if (missingAudioQuestions.length > 0) {
-      const labels = missingAudioQuestions.map((q) => `Câu ${q.index}`).join(", ");
-      const msg = `Có ${missingAudioQuestions.length} câu Nghe chưa có file âm thanh (${labels}). Vui lòng tải file nghe (mp3/wav/m4a) lên trước khi tiếp tục.`;
-      setErrorBanner(msg);
-      showToast(msg, "warn", "Thiếu file âm thanh Nghe");
+    const blocker = describeQuestionValidationBlockers(
+      questions,
+      "trước khi tiếp tục"
+    );
+    if (blocker.hasBlockers) {
+      setErrorBanner(blocker.message);
+      showToast(blocker.message, "warn", blocker.toastTitle);
       return;
     }
     if (aiReport?.aiAssisted && !aiReviewConfirmed) {
@@ -805,12 +803,16 @@ export function TeacherUploadWizard({
     if (saving) return;
     setErrorBanner("");
 
-    if (missingAudioQuestions.length > 0) {
-      const labels = missingAudioQuestions.map((q) => `Câu ${q.index}`).join(", ");
-      const msg = `Có ${missingAudioQuestions.length} câu Nghe chưa gắn file âm thanh (${labels}). Vui lòng quay lại Bước 3 để tải file nghe lên.`;
-      setErrorBanner(msg);
-      showToast(msg, "warn", "Thiếu file âm thanh Nghe");
-      return;
+    if (missingAudioQuestions.length > 0 || errorQuestions.length > 0) {
+      const blocker = describeQuestionValidationBlockers(
+        questions,
+        "ở Bước 3 trước khi lưu bài"
+      );
+      if (blocker.hasBlockers) {
+        setErrorBanner(blocker.message);
+        showToast(blocker.message, "warn", blocker.toastTitle);
+        return;
+      }
     }
 
     const totalPoints = sumSectionPoints(sections);
@@ -850,8 +852,8 @@ export function TeacherUploadWizard({
         shuffleChoices,
         antiCheatMode,
         blockCopyPaste,
-        openAt: openAt ? new Date(openAt).toISOString() : null,
-        closeAt: closeAt ? new Date(closeAt).toISOString() : null,
+        openAt: openAt ? parseVietnamDatetimeLocalToIso(openAt) : null,
+        closeAt: closeAt ? parseVietnamDatetimeLocalToIso(closeAt) : null,
         status,
         allowedClassIds: selectedClassIds,
         allowedStudentIds: selectedStudentIds,
@@ -1011,11 +1013,20 @@ export function TeacherUploadWizard({
         x: [0, -8, 8, -5, 5, -2, 0],
         transition: { duration: 0.3, ease: UX_EASE },
       });
-      showToast(
-        "Vui lòng hoàn thành Bước 3 (Xem trước & Sửa lỗi) trước khi vào bước tiếp theo.",
-        "warn",
-        "Bước chưa mở khóa"
+      const blocker = describeQuestionValidationBlockers(
+        questions,
+        "trước khi sang Bước 4"
       );
+      if (blocker.hasBlockers) {
+        setErrorBanner(blocker.message);
+        showToast(blocker.message, "warn", blocker.toastTitle);
+      } else {
+        showToast(
+          "Vui lòng kiểm tra Bước 3 và bấm xác nhận bản chuẩn hóa AI (hoặc 'Tiếp tục cài đặt bài') để mở khóa Bước 4.",
+          "warn",
+          "Bước chưa mở khóa"
+        );
+      }
       return;
     }
 
@@ -2017,7 +2028,7 @@ export function TeacherUploadWizard({
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Giờ mở bài (để trống = mở ngay)
+                  Giờ mở bài (Giờ Việt Nam UTC+7, trống = mở ngay)
                 </label>
                 <input
                   type="datetime-local"
@@ -2029,7 +2040,7 @@ export function TeacherUploadWizard({
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Giờ đóng bài (để trống = không giới hạn)
+                  Giờ đóng bài (Giờ Việt Nam UTC+7, trống = không giới hạn)
                 </label>
                 <input
                   type="datetime-local"

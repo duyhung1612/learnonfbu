@@ -248,7 +248,7 @@ export function NavbarClient({
                 badge: dueReviewCount > 0 ? dueReviewCount : undefined,
               },
               { href: "/student/progress", label: "Tiến độ", icon: "progress" },
-              { href: "/media", label: "Nhạc & Phim", icon: "media" },
+              { href: "/media", label: "Link giải trí", icon: "media" },
               { href: "/study-method", label: "Cách học", icon: "study" },
               { href: "/leaderboard", label: "Phong Thần", icon: "leaderboard" },
             ]
@@ -717,7 +717,7 @@ export function NavbarClient({
                           className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
                         >
                           <Film className="h-4 w-4" />
-                          <span>Kho nhạc &amp; phim</span>
+                          <span>Link nhạc &amp; phim / File nghe</span>
                         </Link>
                         <Link
                           href="/study-method"

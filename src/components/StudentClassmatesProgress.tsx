@@ -31,11 +31,13 @@ export interface ExamClassParticipationGroup {
 
 export function StudentClassmatesProgress({
   groups,
+  viewerIsTestAccount = false,
 }: {
   groups: ExamClassParticipationGroup[];
+  viewerIsTestAccount?: boolean;
 }) {
   const [selectedClassId, setSelectedClassId] = useState(
-    groups[0]?.classId ?? ""
+    groups.find((g) => g.totalStudents > 0)?.classId ?? groups[0]?.classId ?? ""
   );
   const [statusFilter, setStatusFilter] = useState<"ALL" | "DONE" | "NOT_DONE">(
     "ALL"
@@ -172,6 +174,14 @@ export function StudentClassmatesProgress({
           style={{ width: `${completionPct}%` }}
         />
       </div>
+
+      {viewerIsTestAccount && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+          Bạn đang đăng nhập bằng <strong>tài khoản Test</strong>. Các lượt làm
+          của tài khoản Test được ẩn nhất quán khỏi bảng danh sách học viên thật
+          và không tính vào tỷ lệ <strong>{activeGroup.completedStudents}/{activeGroup.totalStudents}</strong> của lớp.
+        </div>
+      )}
 
       {/* Bộ lọc bạn trong lớp */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

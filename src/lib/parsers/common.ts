@@ -24,7 +24,7 @@ export function stripUnsafeMarkup(raw: string): string {
 }
 
 const TRAILING_SECTION_BANNER_RE =
-  /(?:^|\n)\s*(?:\[?\s*(?:PART\s+\d+|PHẦN\s+(?:[IVX\d]+|[A-Z])|REVISION\s+\d+|TÓM\s*TẮT\s+TỪ\s*VỰNG(?:\s+TRỌNG\s*TÂM)?|GHI\s*CHÚ\s+ÔN\s*TẬP(?:\s+NGỮ\s*PHÁP)?)(?:[\s.:–\-(]|$))[\s\S]*$/i;
+  /(?:^|\n)\s*(?:\[?\s*(?:PART\s+(?:[IVX]+|\d+)|PHẦN\s+(?:[IVX\d]+|[A-Z])|REVISION\s+\d+|[A-Z]\s*[.)]\s*(?:BÀI\s*TẬP|TỪ\s*LOẠI|CHỌN\s*ĐÁP\s*ÁN|WORD\s*FORMATION|MULTIPLE\s*CHOICE)|TÓM\s*TẮT\s+TỪ\s*VỰNG(?:\s+TRỌNG\s*TÂM)?|GHI\s*CHÚ\s+ÔN\s*TẬP(?:\s+NGỮ\s*PHÁP)?)(?:[\s.:–\-(]|$))[\s\S]*$/i;
 
 /**
  * Loại bỏ các dòng tiêu đề mục / phần tổng kết ôn tập ("PART 2...", "PART 3...",
@@ -141,7 +141,21 @@ function detectSectionDirective(line: string): SectionDirective | null {
       clean
     );
 
-  if (looksLikeExplicitPartBanner || looksLikeNumberedPureHeader) {
+  const looksLikeLetteredExerciseBanner =
+    clean.length <= 90 &&
+    !/[?]$/.test(clean) &&
+    (/^[A-Z]\s*[.)]\s*(?:bài\s*tập|từ\s*loại|chọn\s*đáp\s*án|viết\s*lại\s*câu)\b/i.test(
+      clean
+    ) ||
+      /^[A-Z]\s*[.)]\s*(?:WORD[\s\-]*FORMATION|MULTIPLE[\s\-]*CHOICE|SENTENCE[\s\-]*REWRITE|READING[\s\-]*COMPREHENSION|GRAMMAR\s*&?\s*VOCABULARY)\b/.test(
+        clean
+      ));
+
+  if (
+    looksLikeExplicitPartBanner ||
+    looksLikeNumberedPureHeader ||
+    looksLikeLetteredExerciseBanner
+  ) {
     if (/(?:nghe|listening)/i.test(clean)) {
       return {
         questionType: "LISTENING",
@@ -218,10 +232,23 @@ function detectSectionDirective(line: string): SectionDirective | null {
         isTopBanner: true,
       };
     }
-    if (/(?:trắc\s*nghiệm|trac\s*nghiem|multiple[\s\-]*choice)/i.test(clean)) {
+    if (/(?:trắc\s*nghiệm|trac\s*nghiem|multiple[\s\-]*choice|chọn\s*đáp\s*án)/i.test(clean)) {
       return {
         questionType: "MULTIPLE_CHOICE",
         importCategory: "MULTIPLE_CHOICE",
+        isTopBanner: true,
+      };
+    }
+    if (/(?:từ\s*loại|word\s*formation)/i.test(clean)) {
+      return {
+        questionType: "ESSAY",
+        essaySubtype: "EN_TO_VI",
+        importCategory: "ESSAY",
+        isTopBanner: true,
+      };
+    }
+    if (looksLikeLetteredExerciseBanner) {
+      return {
         isTopBanner: true,
       };
     }
@@ -1043,9 +1070,13 @@ export function parseQuestionTextLines(
 
         const ansMatch = line.match(ANSWER_LINE_RE);
         if (ansMatch) {
-          cursorMode = "ANSWER";
-          if (ansMatch[1]?.trim()) {
-            sampleAnswerLines.push(ansMatch[1].trim());
+          if (cursorMode === "EXPLANATION" && sampleAnswerLines.length > 0) {
+            explanationLines.push(line);
+          } else {
+            cursorMode = "ANSWER";
+            if (ansMatch[1]?.trim()) {
+              sampleAnswerLines.push(ansMatch[1].trim());
+            }
           }
           continue;
         }
@@ -1059,7 +1090,13 @@ export function parseQuestionTextLines(
             .map((x) => x.replace(/^[-•*]\s*/, "").trim())
             .filter(Boolean)
             .forEach((x) => acceptableAnswers.push(x));
-        } else if (cursorMode === "EXPLANATION") explanationLines.push(line);
+        } else if (cursorMode === "EXPLANATION") {
+          if (!detectSectionDirective(line)) {
+            explanationLines.push(line);
+          } else {
+            cursorMode = "DONE";
+          }
+        }
         continue;
       }
 

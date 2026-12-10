@@ -136,7 +136,47 @@ export function SectionPointsEditor(props: {
             <div className="mt-0.5 text-blue-800">Chưa có phần nào</div>
           )}
           <p className="mt-1.5 text-blue-800">
-            Mặc định đủ 5 phần là 2/2/2/2/2đ (Trắc nghiệm · Bài đọc · Nghe · Tự luận · Matching). Bạn có thể tự chỉnh điểm từng phần bên dưới sao cho tổng đúng <strong>10 điểm</strong> (điểm thật tính theo tỷ lệ chính xác, không làm tròn mất phần lẻ).
+            {props.sections.length === 0 ? (
+              <>
+                Bài hiện chưa có phần câu hỏi nào. Khi thêm câu hỏi, hệ thống sẽ
+                tự động phân bổ đúng <strong>10 điểm</strong> cho các phần thực
+                tế có trong bài.
+              </>
+            ) : props.sections.length === 1 ? (
+              <>
+                Bài hiện có <strong>1 phần</strong> (
+                {SECTION_LABELS[props.sections[0].type].replace("Phần ", "")}:{" "}
+                <strong>{props.sections[0].points}đ</strong>) — không bắt buộc
+                đủ 5 phần. Tổng điểm phải đúng <strong>10 điểm</strong> (điểm
+                thật tính theo tỷ lệ chính xác, không làm tròn mất phần lẻ).
+              </>
+            ) : props.sections.length < 5 ? (
+              <>
+                Bài hiện có <strong>{props.sections.length} phần</strong> (
+                {props.sections
+                  .map(
+                    (s) =>
+                      `${SECTION_LABELS[s.type].replace("Phần ", "")}: ${s.points}đ`
+                  )
+                  .join(" · ")}
+                ) — chỉ tính điểm các phần thực tế có trong bài. Bạn có thể chỉnh
+                điểm từng phần sao cho tổng đúng <strong>10 điểm</strong> (tính
+                tỷ lệ chính xác).
+              </>
+            ) : (
+              <>
+                Bài hiện có đủ <strong>5 phần</strong> (
+                {props.sections
+                  .map(
+                    (s) =>
+                      `${SECTION_LABELS[s.type].replace("Phần ", "")}: ${s.points}đ`
+                  )
+                  .join(" · ")}
+                ). Bạn có thể tự chỉnh điểm từng phần bên dưới sao cho tổng đúng{" "}
+                <strong>10 điểm</strong> (tính theo tỷ lệ chính xác, không làm
+                tròn mất phần lẻ).
+              </>
+            )}
           </p>
         </div>
 

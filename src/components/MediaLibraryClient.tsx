@@ -1,13 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Check,
   CheckCircle2,
+  Edit,
   ExternalLink,
   Film,
+  Headphones,
   Loader2,
   Mic,
   Music2,
@@ -17,7 +20,21 @@ import {
 } from "lucide-react";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
+import { RouteActionLink } from "./RouteActionLink";
 import { useToast } from "./ToastProvider";
+
+export interface UploadedExamAudioItem {
+  id: string;
+  fileName: string;
+  fileSize: number | null;
+  mimeType: string | null;
+  examId: string;
+  examTitle: string;
+  examShareCode: string;
+  examStatus: "DRAFT" | "PUBLISHED" | "CLOSED";
+  questionOrders: number[];
+  updatedAt: string;
+}
 
 export interface MediaResourceItem {
   id: string;
@@ -64,11 +81,15 @@ const STUDY_STEPS = [
 
 export function MediaLibraryClient(props: {
   initialItems: MediaResourceItem[];
+  uploadedAudioFiles?: UploadedExamAudioItem[];
   currentUserId: string;
   isStaff: boolean;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
+  const uploadedAudioFiles = props.uploadedAudioFiles ?? [];
+  const [staffTab, setStaffTab] = useState<"LINKS" | "AUDIO">("LINKS");
+  const [audioSearch, setAudioSearch] = useState("");
   const [items, setItems] = useState(props.initialItems);
   const [kindFilter, setKindFilter] = useState("");
   const [levelFilter, setLevelFilter] = useState("");
@@ -263,12 +284,140 @@ export function MediaLibraryClient(props: {
 
   return (
     <div className="space-y-6">
+      {props.isStaff && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs">
+          <button
+            type="button"
+            onClick={() => setStaffTab("LINKS")}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              staffTab === "LINKS"
+                ? "bg-indigo-700 text-white shadow-xs"
+                : "text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <Film className="h-3.5 w-3.5" />
+            <span>Kho link giải trí gợi ý ({items.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setStaffTab("AUDIO")}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              staffTab === "AUDIO"
+                ? "bg-blue-700 text-white shadow-xs"
+                : "text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <Headphones className="h-3.5 w-3.5" />
+            <span>File nghe đã tải lên ({uploadedAudioFiles.length})</span>
+          </button>
+        </div>
+      )}
+
+      {props.isStaff && staffTab === "AUDIO" ? (
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                <Headphones className="h-5 w-5 text-blue-700" />
+                <span>File nghe đề thi đã tải lên (.mp3 / .wav / .m4a)</span>
+              </h2>
+              <p className="mt-1 text-xs text-slate-600">
+                Đây là các file âm thanh thực tế giáo viên đã tải lên trực tiếp trong câu hỏi Nghe của từng đề kiểm tra (tách biệt với Kho link giải trí YouTube/TikTok). Để tải thêm file nghe mới, hãy vào{" "}
+                <Link
+                  href="/teacher/upload"
+                  className="font-semibold text-blue-700 underline hover:text-blue-800"
+                >
+                  Upload đề thi
+                </Link>{" "}
+                hoặc mở trang Sửa bài.
+              </p>
+            </div>
+            <input
+              type="text"
+              value={audioSearch}
+              onChange={(e) => setAudioSearch(e.target.value)}
+              placeholder="Tìm tên file nghe, tên bài hoặc mã đề..."
+              className="w-full sm:w-72 rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600"
+            />
+          </div>
+
+          {(() => {
+            const q = audioSearch.trim().toLowerCase();
+            const filteredAudio = uploadedAudioFiles.filter(
+              (f) =>
+                !q ||
+                f.fileName.toLowerCase().includes(q) ||
+                f.examTitle.toLowerCase().includes(q) ||
+                f.examShareCode.toLowerCase().includes(q)
+            );
+            if (filteredAudio.length === 0) {
+              return (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-xs text-slate-500">
+                  {uploadedAudioFiles.length === 0
+                    ? "Chưa có file nghe (.mp3 / .wav / .m4a) nào được tải lên trong các bài kiểm tra."
+                    : "Không tìm thấy file nghe nào khớp từ khóa."}
+                </div>
+              );
+            }
+            return (
+              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                {filteredAudio.map((file) => {
+                  const statusText =
+                    file.examStatus === "PUBLISHED"
+                      ? "Đang mở"
+                      : file.examStatus === "DRAFT"
+                      ? "Bản nháp"
+                      : "Đã đóng";
+                  const sizeMb =
+                    file.fileSize && file.fileSize > 0
+                      ? `${(file.fileSize / (1024 * 1024)).toFixed(2)} MB`
+                      : "—";
+                  return (
+                    <div
+                      key={file.id}
+                      className="flex flex-wrap items-center justify-between gap-3 p-3.5 text-xs hover:bg-slate-50/70"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 font-mono font-bold text-blue-800">
+                            {file.fileName}
+                          </span>
+                          <span className="text-slate-500">{sizeMb}</span>
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                            {statusText}
+                          </span>
+                        </div>
+                        <div className="text-slate-700">
+                          Bài: <strong>{file.examTitle}</strong> (
+                          <code className="font-mono text-indigo-700">
+                            {file.examShareCode}
+                          </code>
+                          ) · Câu{" "}
+                          {file.questionOrders.map((n) => `#${n}`).join(", ")}
+                        </div>
+                      </div>
+                      <RouteActionLink
+                        href={`/teacher/exams/${file.examId}/edit`}
+                        icon={<Edit className="h-3.5 w-3.5" />}
+                        label={<span>Mở đề &amp; Sửa</span>}
+                        pendingLabel="Đang mở..."
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-100"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
+        </section>
+      ) : (
+        <>
       {/* Banner hướng dẫn 4 bước + nút thêm/chia sẻ link */}
       <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-sm font-bold text-indigo-950">
-              Quy trình học chuẩn 4 bước (chỉ lưu đường dẫn YouTube / TikTok — nhẹ &amp; an toàn)
+              Kho link nhạc &amp; phim giải trí gợi ý (YouTube / TikTok — KHÔNG lưu file nghe đề thi)
             </div>
             <p className="mt-0.5 text-xs text-indigo-900">
               1. Nghe trọn bài → 2. Đọc lời, chép vở → 3. Shadowing → 4. Đặt câu của riêng mình (+5 Điểm Chăm).
@@ -753,6 +902,8 @@ export function MediaLibraryClient(props: {
           );
         })}
       </div>
+        </>
+      )}
     </div>
   );
 }

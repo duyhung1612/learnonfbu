@@ -103,47 +103,55 @@ export async function PATCH(
     );
   }
 
-  const [attempt, enrollments, question, existing] = await Promise.all([
-    prisma.attempt.findUnique({
-      where: { id: attemptId },
-      include: {
-        exam: {
-          select: {
-            id: true,
-            status: true,
-            revealMode: true,
-            closeAt: true,
-            deletedAt: true,
-            allowedClasses: { select: { classId: true } },
-            allowedStudents: {
-              where: { studentId: guard.user.id },
-              select: { studentId: true },
+  const [attempt, enrollments, question, existing, prevAnsweredAgg] =
+    await Promise.all([
+      prisma.attempt.findUnique({
+        where: { id: attemptId },
+        include: {
+          exam: {
+            select: {
+              id: true,
+              status: true,
+              revealMode: true,
+              closeAt: true,
+              deletedAt: true,
+              allowedClasses: { select: { classId: true } },
+              allowedStudents: {
+                where: { studentId: guard.user.id },
+                select: { studentId: true },
+              },
             },
           },
         },
-      },
-    }),
-    prisma.classEnrollment.findMany({
-      where: { studentId: guard.user.id },
-      select: {
-        classId: true,
-        expiresAt: true,
-        batch: { select: { endsAt: true, isActive: true } },
-      },
-    }),
-    prisma.question.findUnique({
-      where: { id: parsed.data.questionId },
-      include: { choices: { orderBy: { orderIndex: "asc" } } },
-    }),
-    prisma.attemptAnswer.findUnique({
-      where: {
-        attemptId_questionId: {
-          attemptId,
-          questionId: parsed.data.questionId,
+      }),
+      prisma.classEnrollment.findMany({
+        where: { studentId: guard.user.id },
+        select: {
+          classId: true,
+          expiresAt: true,
+          batch: { select: { endsAt: true, isActive: true } },
         },
-      },
-    }),
-  ]);
+      }),
+      prisma.question.findUnique({
+        where: { id: parsed.data.questionId },
+        include: { choices: { orderBy: { orderIndex: "asc" } } },
+      }),
+      prisma.attemptAnswer.findUnique({
+        where: {
+          attemptId_questionId: {
+            attemptId,
+            questionId: parsed.data.questionId,
+          },
+        },
+      }),
+      prisma.attemptAnswer.aggregate({
+        where: {
+          attemptId,
+          questionId: { not: parsed.data.questionId },
+        },
+        _max: { answeredAt: true },
+      }),
+    ]);
 
   if (!attempt) {
     return NextResponse.json(
@@ -224,13 +232,25 @@ export async function PATCH(
     parsed.data.timeSpentSeconds !== undefined
       ? Math.min(elapsedFromStartSeconds, Math.max(0, parsed.data.timeSpentSeconds))
       : undefined;
-  const resolvedTimeSpentSeconds =
+  const directTimeSpentSeconds =
     clampedReportedSeconds !== undefined
       ? Math.min(
           elapsedFromStartSeconds,
           Math.max(existing?.timeSpentSeconds ?? 0, clampedReportedSeconds)
         )
       : Math.min(elapsedFromStartSeconds, existing?.timeSpentSeconds ?? 0);
+  const fallbackAnchorMs =
+    prevAnsweredAgg._max?.answeredAt?.getTime() ?? attempt.startedAt.getTime();
+  const fallbackIntervalSeconds = Math.min(
+    elapsedFromStartSeconds,
+    Math.max(1, Math.round((now.getTime() - fallbackAnchorMs) / 1000))
+  );
+  const resolvedTimeSpentSeconds =
+    directTimeSpentSeconds > 0
+      ? directTimeSpentSeconds
+      : elapsedFromStartSeconds > 0
+      ? fallbackIntervalSeconds
+      : 0;
   const getServerRemainingSeconds = () =>
     Math.max(0, Math.floor((attempt.expiresAt.getTime() - Date.now()) / 1000));
 

@@ -89,22 +89,45 @@ export async function finalizeAttempt(
       attempt.answers.map((a) => [a.questionId, a])
     );
 
+    const answeredChrono = attempt.answers
+      .filter((a) => a.answeredAt instanceof Date)
+      .sort(
+        (a, b) =>
+          (a.answeredAt as Date).getTime() - (b.answeredAt as Date).getTime()
+      );
+    let prevAnsweredMs = attempt.startedAt.getTime();
+    const answeredDeltaMap = new Map<string, number>();
+    for (const a of answeredChrono) {
+      const atMs = (a.answeredAt as Date).getTime();
+      const deltaSec = Math.max(1, Math.round((atMs - prevAnsweredMs) / 1000));
+      answeredDeltaMap.set(a.questionId, deltaSec);
+      if (atMs > prevAnsweredMs) prevAnsweredMs = atMs;
+    }
+
     const rawTimingMap: Record<string, number> = {};
     for (const q of attempt.exam.questions) {
       const dbTime = answerByQuestionId.get(q.id)?.timeSpentSeconds ?? 0;
       const reported = options?.questionTimings?.[q.id] ?? 0;
-      rawTimingMap[q.id] = Math.max(
-        dbTime,
+      const reportedClean =
         typeof reported === "number" && Number.isFinite(reported)
           ? Math.max(0, Math.round(reported))
-          : 0
-      );
+          : 0;
+      const directPositive = Math.max(dbTime, reportedClean);
+      rawTimingMap[q.id] =
+        directPositive > 0
+          ? directPositive
+          : answeredDeltaMap.get(q.id) ?? 0;
     }
-    const reconciledTimings = reconcileQuestionTimings(
-      attempt.exam.questions.map((q) => q.id),
-      rawTimingMap,
-      durationSeconds
+    const hasRealPerQuestionTimings = Object.values(rawTimingMap).some(
+      (v) => v > 0
     );
+    const reconciledTimings = hasRealPerQuestionTimings
+      ? reconcileQuestionTimings(
+          attempt.exam.questions.map((q) => q.id),
+          rawTimingMap,
+          durationSeconds
+        )
+      : {};
 
     const evaluatedAnswers: Array<{
       questionId: string;
