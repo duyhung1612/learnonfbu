@@ -64,6 +64,24 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
     setError("");
     setSuccessMessage("");
 
+    const cleanUsername = username.trim();
+    if (cleanUsername.length < 3 || !/^[A-Za-z0-9_-]{3,30}$/.test(cleanUsername)) {
+      setError(
+        "Vui lòng nhập Mã sinh viên (MSSV) hợp lệ từ 3–30 ký tự không dấu (chữ, số, - hoặc _)."
+      );
+      setShakeTick((k) => k + 1);
+      return;
+    }
+
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(cleanEmail)) {
+      setError(
+        "Vui lòng nhập đúng địa chỉ Gmail để dùng lấy lại mật khẩu khi quên và nhận thông báo hệ thống."
+      );
+      setShakeTick((k) => k + 1);
+      return;
+    }
+
     if (classes.length > 0 && !selectedClass) {
       setError("Vui lòng chọn lớp học phần trước khi đăng ký.");
       setShakeTick((k) => k + 1);
@@ -117,8 +135,8 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fullName,
-          username,
-          email: email.trim() || null,
+          username: cleanUsername,
+          email: cleanEmail,
           gender,
           classId: classId || null,
           studentOrder: selectedClass ? parsedOrder : null,
@@ -246,7 +264,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   htmlFor="reg-username"
                   className="block text-sm font-semibold text-slate-800 mb-1.5"
                 >
-                  Mã đăng nhập (MSSV) *
+                  Mã sinh viên (MSSV — dùng đăng nhập) *
                 </label>
                 <input
                   id="reg-username"
@@ -264,14 +282,15 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   htmlFor="reg-email"
                   className="block text-sm font-semibold text-slate-800 mb-1.5"
                 >
-                  Email nhận thông báo Gmail (khuyến khích)
+                  Gmail (bắt buộc để lấy lại mật khẩu) *
                 </label>
                 <input
                   id="reg-email"
                   type="email"
+                  required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="sinhvien@gmail.com (nhận báo duyệt TK, bài mới, nhắc hạn)"
+                  placeholder="Ví dụ: sinhvien@gmail.com (dùng cấp lại mật khẩu khi quên)"
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
@@ -458,8 +477,11 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
           )}
 
           <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-600">
-            • Mỗi mã sinh viên chỉ được đăng ký <strong>1 lần</strong>.<br />•
-            Sau khi đăng ký, tài khoản sẽ ở trạng thái <strong>Chờ duyệt</strong>{" "}
+            • Mỗi mã sinh viên chỉ được đăng ký <strong>1 lần</strong>.<br />
+            • Bắt buộc nhập <strong>Mã sinh viên</strong> và <strong>Gmail</strong>{" "}
+            hợp lệ để hệ thống gửi thông báo duyệt tài khoản và hỗ trợ cấp lại
+            mật khẩu qua Gmail khi bạn quên.<br />
+            • Sau khi đăng ký, tài khoản sẽ ở trạng thái <strong>Chờ duyệt</strong>{" "}
             — chỉ khi Quản trị viên duyệt xong bạn mới đăng nhập và làm bài được.
           </div>
 

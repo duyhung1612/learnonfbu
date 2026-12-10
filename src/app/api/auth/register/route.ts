@@ -15,6 +15,7 @@ import {
   validateAndCheckStudentOrder,
 } from "@/lib/class-service";
 import { extractClientIp, extractXffChain, recordAccessLogAsync } from "@/lib/access-log";
+import { normalizeOptionalEmail } from "@/lib/email";
 import {
   burstRateLimitResponse,
   consumeDistributedRateLimit,
@@ -39,13 +40,11 @@ const registerSchema = z
       ),
     gender: z.enum(["MALE", "FEMALE"]).optional(),
     email: z
-      .string()
+      .string({ error: "Vui lòng nhập địa chỉ Gmail để dùng lấy lại mật khẩu khi quên." })
       .trim()
-      .email("Địa chỉ email không hợp lệ.")
-      .max(120, "Email tối đa 120 ký tự.")
-      .optional()
-      .or(z.literal(""))
-      .nullable(),
+      .min(1, "Vui lòng nhập địa chỉ Gmail để dùng lấy lại mật khẩu khi quên.")
+      .email("Địa chỉ Gmail không hợp lệ. Vui lòng nhập đúng định dạng (ví dụ: sinhvien@gmail.com).")
+      .max(120, "Gmail tối đa 120 ký tự."),
     classId: z.string().optional().nullable(),
     studentOrder: z
       .union([z.coerce.number().int(), z.literal(""), z.null(), z.undefined()])
@@ -119,6 +118,16 @@ export async function POST(request: Request) {
 
     const username = normalizeUsername(parsed.data.username);
     const fullName = normalizeVietnameseFullName(parsed.data.fullName);
+    const normalizedEmail = normalizeOptionalEmail(parsed.data.email);
+    if (!normalizedEmail) {
+      return NextResponse.json(
+        {
+          error:
+            "Vui lòng nhập địa chỉ Gmail hợp lệ để nhận thông báo và lấy lại mật khẩu khi quên.",
+        },
+        { status: 400 }
+      );
+    }
 
     const [existing, cls, passwordHash] = await Promise.all([
       prisma.user.findUnique({
@@ -225,9 +234,7 @@ export async function POST(request: Request) {
         data: {
           fullName,
           username,
-          email: parsed.data.email?.trim()
-            ? parsed.data.email.trim().toLowerCase()
-            : null,
+          email: normalizedEmail,
           passwordHash,
           role: "STUDENT",
           status: "PENDING",
