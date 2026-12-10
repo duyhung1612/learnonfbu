@@ -15,6 +15,7 @@ import { MotionProvider } from "@/components/MotionPrimitives";
 import { ToastProvider } from "@/components/ToastProvider";
 import { DevToolsGuard } from "@/components/DevToolsGuard";
 import { ChristmasThemeLayer } from "@/components/ChristmasThemeLayer";
+import { ScrollProgressBar } from "@/components/ScrollProgressBar";
 import { ColorThemeProvider } from "@/components/ColorThemeProvider";
 import { SupportFloatingWidget } from "@/components/SupportFloatingWidget";
 import { getAppSettings } from "@/lib/app-settings";
@@ -153,6 +154,7 @@ export default async function RootLayout({
               initialEnabled={colorThemeEnabled}
             >
               <DevToolsGuard />
+              <ScrollProgressBar />
               <ChristmasThemeLayer
                 initialEnabled={Boolean(settings.christmasThemeEnabled)}
               />

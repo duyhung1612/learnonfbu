@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  CSSProperties,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { usePathname } from "next/navigation";
 
 const emptySubscribe = () => () => {};
 
@@ -13,17 +20,58 @@ const SNOWFLAKES = Array.from({ length: 16 }, (_, i) => ({
   opacity: 0.35 + (i % 3) * 0.15,
 }));
 
+const BURST_GLYPHS = ["❄", "❅", "❆", "✦"] as const;
+const BURST_COLORS = ["#60a5fa", "#93c5fd", "#38bdf8", "#bae6fd"] as const;
+const RAPID_CLICK_WINDOW_MS = 900;
+const RAPID_CLICK_THRESHOLD = 3;
+const MAX_BURST_FLAKES = 42;
+
+interface ClickSnowFlake {
+  id: number;
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  rot: number;
+  size: number;
+  durationMs: number;
+  glyph: string;
+  color: string;
+}
+
+function isReducedMotionActive(): boolean {
+  if (typeof window === "undefined") return false;
+  if (document.documentElement.dataset.reduceMotion === "true") return true;
+  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    target.isContentEditable
+  );
+}
+
 export function ChristmasThemeLayer({
   initialEnabled = false,
 }: {
   initialEnabled?: boolean;
 }) {
+  const pathname = usePathname() || "";
   const isClient = useSyncExternalStore(
     emptySubscribe,
     () => true,
     () => false
   );
   const [enabled, setEnabled] = useState<boolean>(initialEnabled);
+  const [burstFlakes, setBurstFlakes] = useState<ClickSnowFlake[]>([]);
+  const clickTimesRef = useRef<number[]>([]);
+  const flakeIdRef = useRef(0);
+  const cleanupTimersRef = useRef<number[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -51,41 +99,141 @@ export function ChristmasThemeLayer({
     };
   }, []);
 
-  // Chỉ mount tuyết ở phía client để tránh thuộc tính inline style trong SSR HTML bị CSP chặn.
-  if (!isClient || !enabled) return null;
+  // Nhấn chuột / chạm liên tục từ 3 lần trở lên sẽ tạo hiệu ứng tuyết bung nhẹ tại vị trí nhấn
+  useEffect(() => {
+    if (!isClient || pathname.startsWith("/student/attempts/")) return;
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      if (isReducedMotionActive() || isTypingTarget(e.target)) return;
+
+      const now = performance.now();
+      const recent = clickTimesRef.current.filter(
+        (t) => now - t <= RAPID_CLICK_WINDOW_MS
+      );
+      recent.push(now);
+      clickTimesRef.current = recent;
+
+      if (recent.length < RAPID_CLICK_THRESHOLD) return;
+
+      const batchSize = 7;
+      const spawnedIds: number[] = [];
+      const nextBatch: ClickSnowFlake[] = Array.from(
+        { length: batchSize },
+        (_, idx) => {
+          flakeIdRef.current += 1;
+          const id = flakeIdRef.current;
+          spawnedIds.push(id);
+          const spread = (idx / (batchSize - 1) - 0.5) * 140;
+          const jitterX = (Math.random() - 0.5) * 34;
+          return {
+            id,
+            x: e.clientX,
+            y: e.clientY,
+            dx: Math.round(spread + jitterX),
+            dy: Math.round(68 + Math.random() * 72),
+            rot: Math.round((Math.random() - 0.5) * 260),
+            size: 11 + Math.floor(Math.random() * 8),
+            durationMs: 1050 + Math.floor(Math.random() * 420),
+            glyph: BURST_GLYPHS[id % BURST_GLYPHS.length],
+            color: BURST_COLORS[id % BURST_COLORS.length],
+          };
+        }
+      );
+
+      setBurstFlakes((prev) =>
+        [...prev, ...nextBatch].slice(-MAX_BURST_FLAKES)
+      );
+
+      const idSet = new Set(spawnedIds);
+      const timerId = window.setTimeout(() => {
+        setBurstFlakes((prev) => prev.filter((item) => !idSet.has(item.id)));
+        cleanupTimersRef.current = cleanupTimersRef.current.filter(
+          (t) => t !== timerId
+        );
+      }, 1550);
+      cleanupTimersRef.current.push(timerId);
+    };
+
+    window.addEventListener("pointerdown", handlePointerDown, {
+      passive: true,
+    });
+    return () => {
+      window.removeEventListener("pointerdown", handlePointerDown);
+      for (const timerId of cleanupTimersRef.current) {
+        window.clearTimeout(timerId);
+      }
+      cleanupTimersRef.current = [];
+    };
+  }, [isClient, pathname]);
+
+  // Chỉ mount ở phía client để tránh thuộc tính inline style trong SSR HTML bị CSP chặn.
+  if (!isClient) return null;
 
   return (
     <>
-      {/* Dải màu Noel nhẹ trên cùng — pointer-events-none */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 z-20 h-1 bg-gradient-to-r from-red-600 via-emerald-600 to-amber-400 opacity-85"
-      />
+      {enabled && (
+        <>
+          {/* Dải màu Noel nhẹ trên cùng — pointer-events-none */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-x-0 top-0 z-20 h-1 bg-gradient-to-r from-red-600 via-emerald-600 to-amber-400 opacity-85"
+          />
 
-      {/* Tuyết rơi nhẹ không cản thao tác click */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-[5] overflow-hidden select-none"
-      >
-        {SNOWFLAKES.map((f) => (
-          <span
-            key={f.id}
-            className="fbu-snow-flake"
-            style={{
-              position: "absolute",
-              left: f.left,
-              top: "-5vh",
-              fontSize: `${f.size}px`,
-              opacity: f.opacity,
-              color: f.id % 3 === 0 ? "#93c5fd" : "#bae6fd",
-              willChange: "transform",
-              animation: `fbuSnowFall ${f.duration} linear ${f.delay} infinite`,
-            }}
+          {/* Tuyết rơi nhẹ không cản thao tác click */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 z-[5] overflow-hidden select-none"
           >
-            ❄
-          </span>
-        ))}
-      </div>
+            {SNOWFLAKES.map((f) => (
+              <span
+                key={f.id}
+                className="fbu-snow-flake"
+                style={{
+                  position: "absolute",
+                  left: f.left,
+                  top: "-5vh",
+                  fontSize: `${f.size}px`,
+                  opacity: f.opacity,
+                  color: f.id % 3 === 0 ? "#93c5fd" : "#bae6fd",
+                  willChange: "transform",
+                  animation: `fbuSnowFall ${f.duration} linear ${f.delay} infinite`,
+                }}
+              >
+                ❄
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+
+      {burstFlakes.length > 0 && (
+        <div
+          aria-hidden="true"
+          className="no-print pointer-events-none fixed inset-0 z-[60] overflow-hidden select-none"
+        >
+          {burstFlakes.map((f) => (
+            <span
+              key={f.id}
+              className="fbu-click-snow"
+              style={
+                {
+                  left: `${f.x}px`,
+                  top: `${f.y}px`,
+                  fontSize: `${f.size}px`,
+                  color: f.color,
+                  "--dx": `${f.dx}px`,
+                  "--dy": `${f.dy}px`,
+                  "--rot": `${f.rot}deg`,
+                  "--dur": `${f.durationMs}ms`,
+                } as CSSProperties
+              }
+            >
+              {f.glyph}
+            </span>
+          ))}
+        </div>
+      )}
     </>
   );
 }

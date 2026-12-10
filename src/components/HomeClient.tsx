@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import type { PublicClassShowcaseItem } from "@/lib/class-materials";
 import type { HomeActiveBatchSummary } from "@/lib/home-public-data";
-import { UX_EASE } from "./MotionPrimitives";
+import { CountUpNumber, UX_EASE, UX_STD } from "./MotionPrimitives";
 import { AvatarCharacter } from "./AvatarCharacter";
 import {
   HomeClassesSection,
@@ -159,8 +159,15 @@ function HeroTopThreePodium({
                 : "bg-orange-600 text-white";
 
               return (
-                <div
+                <motion.div
                   key={slot.rank}
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.28,
+                    delay: isFirst ? 0.16 : isSecond ? 0.08 : 0.02,
+                    ease: UX_STD,
+                  }}
                   className="flex min-w-0 flex-col items-center text-center"
                 >
                   <div className="mb-1 flex items-center justify-center">
@@ -177,7 +184,9 @@ function HeroTopThreePodium({
                     <span className="line-clamp-2 break-words">{slot.fullName}</span>
                   </div>
                   <div
-                    className={`fbu-pedestal flex w-full items-center justify-center rounded-t-xl font-black shadow-xs ${stepHeight}`}
+                    className={`fbu-pedestal flex w-full items-center justify-center rounded-t-xl font-black shadow-xs ${
+                      isFirst ? "fbu-gold-shine" : ""
+                    } ${stepHeight}`}
                   >
                     <span
                       className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-extrabold shadow-2xs ${badgeCls}`}
@@ -190,7 +199,7 @@ function HeroTopThreePodium({
                       {`Hạng ${slot.rank}`}
                     </span>
                   </div>
-                </div>
+                </motion.div>
               );
             })}
           </div>
@@ -232,7 +241,11 @@ export function HomeClient({
         />
 
         <div className="relative mx-auto grid max-w-6xl items-center gap-8 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[1.08fr_0.92fr] lg:gap-8">
-          <div>
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.26, ease: UX_STD }}
+          >
             <div>
               <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/15 px-3.5 py-1 text-xs font-bold text-amber-200 backdrop-blur-xs">
                 <Lock className="h-3.5 w-3.5 text-amber-300 shrink-0" />
@@ -243,7 +256,7 @@ export function HomeClient({
             <div className="mt-4">
               <h1 className="text-3xl font-black tracking-tight text-white sm:text-5xl">
                 Learn on{" "}
-                <span className="bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300 bg-clip-text text-transparent">
+                <span className="fbu-text-shimmer bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300 bg-clip-text text-transparent">
                   FBU
                 </span>
               </h1>
@@ -276,10 +289,10 @@ export function HomeClient({
                   ].map((stat) => (
                     <div
                       key={stat.label}
-                      className="rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-center backdrop-blur-xs"
+                      className="rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-center backdrop-blur-xs transition-[transform,background-color] duration-200 hover:-translate-y-0.5 hover:bg-white/15"
                     >
                       <div className="text-lg font-black tabular-nums text-white sm:text-xl">
-                        {stat.value.toLocaleString("vi-VN")}
+                        <CountUpNumber value={stat.value} durationMs={550} />
                       </div>
                       <div className="text-[11px] font-medium text-blue-100">
                         {stat.label}
@@ -294,7 +307,7 @@ export function HomeClient({
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 <Link
                   href={targetHref}
-                  className="ux-sheen-btn group inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-950/20 transition-all hover:bg-amber-300 active:scale-[0.97]"
+                  className="ux-sheen-btn group inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-950/20 hover:bg-amber-300 active:scale-[0.97]"
                 >
                   <BookOpenCheck className="h-4 w-4 shrink-0" />
                   <span>Vào khu vực làm việc của tôi</span>
@@ -302,7 +315,7 @@ export function HomeClient({
                 </Link>
               </div>
             )}
-          </div>
+          </motion.div>
 
           <div>
             <HeroTopThreePodium items={topThreeHero} />

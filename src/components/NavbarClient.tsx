@@ -408,7 +408,7 @@ export function NavbarClient({
               width={40}
               height={40}
               priority
-              className="h-8 w-8 xl:h-9 xl:w-9 rounded-full object-cover shadow-xs ring-1 ring-slate-200 shrink-0"
+              className="h-8 w-8 xl:h-9 xl:w-9 rounded-full object-cover shadow-xs ring-1 ring-slate-200 shrink-0 transition-transform duration-200 hover:scale-105"
             />
             <div className="leading-tight">
               <span className="block text-[15px] font-bold tracking-tight text-slate-900 xl:text-base 2xl:text-lg whitespace-nowrap">
