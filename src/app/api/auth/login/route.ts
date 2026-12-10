@@ -15,6 +15,10 @@ import {
 } from "@/lib/rate-limit";
 import { verifyTurnstileToken } from "@/lib/turnstile";
 
+// Hash giả hợp lệ để cân bằng thời gian bcrypt khi tên đăng nhập không tồn tại
+const DUMMY_BCRYPT_HASH =
+  "$2b$12$C6UzMDM.H6dfI/f/IKxGhu2cJvF9JYf7aP3u76R7R7Q5O9E3jJ8Ke";
+
 const loginSchema = z.object({
   username: z.string().trim().min(1, "Vui lòng nhập MSSV hoặc tên đăng nhập."),
   password: z.string().min(1, "Vui lòng nhập mật khẩu."),
@@ -48,32 +52,31 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Giới hạn tần suất phân tán: ngưỡng IP rộng (an toàn cho phòng thi FBU chung Wi-Fi) + ngưỡng chặt theo (IP + tài khoản)
-    if (ipAddress && ipAddress !== "unknown") {
-      const [ipBurst, pairBurst] = await Promise.all([
-        consumeDistributedRateLimit({
-          key: `login_ip:${ipAddress}`,
-          maxRequests: 180,
-          windowMs: 60_000,
-        }),
-        consumeDistributedRateLimit({
-          key: `login_pair:${ipAddress}:${username}`,
-          maxRequests: 10,
-          windowMs: 60_000,
-        }),
-      ]);
-      if (!pairBurst.allowed) {
-        return burstRateLimitResponse(
-          "Bạn thử đăng nhập tài khoản này quá nhanh. Vui lòng đợi ít giây rồi thử lại.",
-          pairBurst.retryAfterSeconds
-        );
-      }
-      if (!ipBurst.allowed) {
-        return burstRateLimitResponse(
-          "Quá nhiều yêu cầu đăng nhập từ địa chỉ mạng này. Vui lòng thử lại sau ít giây.",
-          ipBurst.retryAfterSeconds
-        );
-      }
+    // 2. Giới hạn tần suất phân tán: luôn giữ cặp (rateIpKey + username) kể cả khi thiếu IP nguồn
+    const rateIpKey = ipAddress && ipAddress !== "unknown" ? ipAddress : "unknown";
+    const [ipBurst, pairBurst] = await Promise.all([
+      consumeDistributedRateLimit({
+        key: `login_ip:${rateIpKey}`,
+        maxRequests: rateIpKey === "unknown" ? 60 : 180,
+        windowMs: 60_000,
+      }),
+      consumeDistributedRateLimit({
+        key: `login_pair:${rateIpKey}:${username}`,
+        maxRequests: 10,
+        windowMs: 60_000,
+      }),
+    ]);
+    if (!pairBurst.allowed) {
+      return burstRateLimitResponse(
+        "Bạn thử đăng nhập tài khoản này quá nhanh. Vui lòng đợi ít giây rồi thử lại.",
+        pairBurst.retryAfterSeconds
+      );
+    }
+    if (!ipBurst.allowed) {
+      return burstRateLimitResponse(
+        "Quá nhiều yêu cầu đăng nhập từ địa chỉ mạng này. Vui lòng thử lại sau ít giây.",
+        ipBurst.retryAfterSeconds
+      );
     }
 
     const windowStart = new Date(Date.now() - 10 * 60 * 1000);
@@ -124,6 +127,7 @@ export async function POST(request: Request) {
     });
 
     if (!user) {
+      await verifyPassword(parsed.data.password, DUMMY_BCRYPT_HASH);
       await recordAccessLog({
         username,
         action: "LOGIN_FAILED",

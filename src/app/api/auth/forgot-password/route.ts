@@ -19,43 +19,56 @@ const MAX_ATTEMPTS_PER_USER_IP = 5;
 const MAX_ATTEMPTS_PER_IP = 30;
 
 async function isRateLimitedByDb(ip: string, username: string): Promise<boolean> {
-  if (!ip || ip === "unknown") return false;
   const since = new Date(Date.now() - WINDOW_MS);
-  const [perUserIpCount, perIpCount] = await Promise.all([
-    prisma.accessLog.count({
-      where: {
-        action: "PASSWORD_RESET_REQUEST",
-        ipAddress: ip,
-        username,
-        createdAt: { gte: since },
-      },
-    }),
-    prisma.accessLog.count({
-      where: {
-        action: "PASSWORD_RESET_REQUEST",
-        ipAddress: ip,
-        createdAt: { gte: since },
-      },
-    }),
-  ]);
-  return perUserIpCount >= MAX_ATTEMPTS_PER_USER_IP || perIpCount >= MAX_ATTEMPTS_PER_IP;
+  const perUserCount = await prisma.accessLog.count({
+    where: {
+      action: "PASSWORD_RESET_REQUEST",
+      username,
+      createdAt: { gte: since },
+    },
+  });
+  if (perUserCount >= MAX_ATTEMPTS_PER_USER_IP) {
+    return true;
+  }
+
+  if (ip && ip !== "unknown") {
+    const [perUserIpCount, perIpCount] = await Promise.all([
+      prisma.accessLog.count({
+        where: {
+          action: "PASSWORD_RESET_REQUEST",
+          ipAddress: ip,
+          username,
+          createdAt: { gte: since },
+        },
+      }),
+      prisma.accessLog.count({
+        where: {
+          action: "PASSWORD_RESET_REQUEST",
+          ipAddress: ip,
+          createdAt: { gte: since },
+        },
+      }),
+    ]);
+    return (
+      perUserIpCount >= MAX_ATTEMPTS_PER_USER_IP || perIpCount >= MAX_ATTEMPTS_PER_IP
+    );
+  }
+  return false;
 }
 
 export async function POST(request: Request) {
   const ip = extractClientIp(request) || "unknown";
   const xffChain = extractXffChain(request);
-  if (ip !== "unknown") {
-    const burst = await consumeDistributedRateLimit({
-      key: `forgot_ip:${ip}`,
-      maxRequests: 20,
-      windowMs: 60_000,
-    });
-    if (!burst.allowed) {
-      return burstRateLimitResponse(
-        "Quá nhiều yêu cầu trong thời gian ngắn. Vui lòng thử lại sau ít giây.",
-        burst.retryAfterSeconds
-      );
-    }
+  const ipBurst = await consumeDistributedRateLimit({
+    key: `forgot_ip:${ip}`,
+    maxRequests: ip === "unknown" ? 10 : 20,
+    windowMs: 60_000,
+  });
+  if (!ipBurst.allowed) {
+    return burstRateLimitResponse(
+      "Quá nhiều yêu cầu trong thời gian ngắn. Vui lòng thử lại sau ít giây.",
+      ipBurst.retryAfterSeconds
+    );
   }
   const body = await request.json().catch(() => null);
   const parsed = forgotPasswordSchema.safeParse(body);
@@ -71,6 +84,17 @@ export async function POST(request: Request) {
   }
 
   const normalized = normalizeUsername(parsed.data.username);
+  const userBurst = await consumeDistributedRateLimit({
+    key: `forgot_user:${normalized}`,
+    maxRequests: 5,
+    windowMs: 60_000,
+  });
+  if (!userBurst.allowed) {
+    return burstRateLimitResponse(
+      "Bạn đã gửi quá nhiều yêu cầu cho tài khoản này. Vui lòng thử lại sau.",
+      userBurst.retryAfterSeconds
+    );
+  }
   if (await isRateLimitedByDb(ip, normalized)) {
     return NextResponse.json(
       {

@@ -50,29 +50,24 @@ export async function POST(request: Request) {
     }),
   ]);
 
-  if (!order) {
-    return NextResponse.json(
-      { error: "Không tìm thấy đơn hàng để tạo thanh toán MoMo." },
-      { status: 404 }
-    );
-  }
-
   const isOwner =
+    Boolean(order) &&
     Boolean(sessionUser) &&
-    (order.userId === sessionUser!.id ||
+    (order!.userId === sessionUser!.id ||
       sessionUser!.role === "ADMIN" ||
       (sessionUser!.role === "TEACHER" &&
-        (canUserManageClass(sessionUser!, order.class) ||
-          (order.extraClass &&
-            canUserManageClass(sessionUser!, order.extraClass)))));
+        (canUserManageClass(sessionUser!, order!.class) ||
+          (order!.extraClass &&
+            canUserManageClass(sessionUser!, order!.extraClass)))));
   const hasValidToken = Boolean(
-    parsed.data.statusToken &&
+    order &&
+      parsed.data.statusToken &&
       verifyOrderStatusToken(order.orderCode, parsed.data.statusToken)
   );
 
-  if (!isOwner && !hasValidToken) {
+  if (!order || (!isOwner && !hasValidToken)) {
     return NextResponse.json(
-      { error: "Bạn không có quyền khởi tạo thanh toán cho đơn hàng này." },
+      { error: "Không tìm thấy đơn hàng hoặc bạn không có quyền khởi tạo thanh toán cho đơn này." },
       { status: 403 }
     );
   }

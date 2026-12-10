@@ -1,22 +1,7 @@
 import type { NextConfig } from "next";
+import { buildContentSecurityPolicy } from "./src/lib/security-csp";
 
-const isDev = process.env.NODE_ENV === "development";
-
-const cspDirectives = [
-  "default-src 'self'",
-  `script-src 'self' https://challenges.cloudflare.com${isDev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self'",
-  "img-src 'self' data: blob:",
-  "media-src 'self' blob:",
-  "font-src 'self' data:",
-  "connect-src 'self' blob: https://challenges.cloudflare.com",
-  "object-src 'none'",
-  "frame-src https://challenges.cloudflare.com",
-  "frame-ancestors 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  ...(process.env.VERCEL === "1" ? ["upgrade-insecure-requests"] : []),
-].join("; ");
+const cspDirectives = buildContentSecurityPolicy();
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,

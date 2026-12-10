@@ -3,20 +3,30 @@ import { SignJWT, jwtVerify } from "jose";
 export const SESSION_COOKIE_NAME = "fbu_session";
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 ngày
 
-let devFallbackSecret: string | null = null;
+const globalForJwtDevSecret = globalThis as typeof globalThis & {
+  __fbuDevJwtSecret?: string;
+};
+
+function generateEphemeralDevSecret(): string {
+  const bytes = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 function getSecretKey(): Uint8Array {
-  const envSecret = process.env.AUTH_SECRET;
-  if (envSecret && envSecret.length >= 16) {
+  const envSecret = process.env.AUTH_SECRET?.trim();
+  if (envSecret && envSecret.length >= 32) {
     return new TextEncoder().encode(envSecret);
   }
   if (process.env.NODE_ENV === "production") {
-    throw new Error("AUTH_SECRET chưa được cấu hình ở môi trường production.");
+    throw new Error(
+      "AUTH_SECRET chưa được cấu hình hoặc ngắn hơn 32 ký tự ở môi trường production."
+    );
   }
-  if (!devFallbackSecret) {
-    devFallbackSecret = "learn-on-fbu-dev-only-secret-key-change-in-env";
+  if (!globalForJwtDevSecret.__fbuDevJwtSecret) {
+    globalForJwtDevSecret.__fbuDevJwtSecret = generateEphemeralDevSecret();
   }
-  return new TextEncoder().encode(devFallbackSecret);
+  return new TextEncoder().encode(globalForJwtDevSecret.__fbuDevJwtSecret);
 }
 
 export type SessionRole = "ADMIN" | "TEACHER" | "STUDENT";

@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 
 const MAX_AUDIO_PLAYS = 2;
-const ACTIVE_PLAY_WINDOW_MS = 5 * 60 * 1000;
+const ACTIVE_PLAY_WINDOW_MS = 2 * 60 * 1000; // 2 phút cho mỗi lượt phát
 
 const audioPlaySchema = z.object({
   audioKey: z.string().trim().min(1),

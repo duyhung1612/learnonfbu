@@ -7,6 +7,7 @@ import {
   canStudentAccessExam,
   canTeacherManageExam,
 } from "@/lib/exam-access";
+import { canRevealFullResult } from "@/lib/grading";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import { isSafeDisplayPageUrl } from "@/lib/url-safety";
 import {
@@ -93,28 +94,63 @@ export async function GET(request: Request) {
       replier: {
         select: { id: true, fullName: true, username: true, role: true },
       },
-      exam: { select: { id: true, title: true, shareCode: true } },
+      exam: {
+        select: {
+          id: true,
+          title: true,
+          shareCode: true,
+          revealMode: true,
+          closeAt: true,
+        },
+      },
+      attempt: {
+        select: {
+          status: true,
+          essayGradingStatus: true,
+        },
+      },
     },
   });
 
-  const safeReports =
-    guard.user.role === "STUDENT"
-      ? reports.map((r) => {
-          if (
-            r.questionSnapshot &&
-            typeof r.questionSnapshot === "object" &&
-            r.status !== "RESOLVED" &&
-            r.status !== "EXPLAINED"
-          ) {
-            const snap = {
-              ...(r.questionSnapshot as Record<string, unknown>),
-            };
-            delete snap.expectedAnswer;
-            return { ...r, questionSnapshot: snap };
-          }
-          return r;
+  const now = new Date();
+  const safeReports = reports.map((r) => {
+    const cleanExam = r.exam
+      ? { id: r.exam.id, title: r.exam.title, shareCode: r.exam.shareCode }
+      : null;
+
+    if (guard.user.role !== "STUDENT") {
+      return { ...r, exam: cleanExam, attempt: undefined };
+    }
+
+    const isSolved = r.status === "RESOLVED" || r.status === "EXPLAINED";
+    const examClosed =
+      !r.exam ||
+      r.exam.revealMode !== "EXAM_AFTER_CLOSE" ||
+      !r.exam.closeAt ||
+      now >= r.exam.closeAt;
+    const attemptAllows = r.attempt
+      ? canRevealFullResult({
+          revealMode: r.exam?.revealMode ?? "EXAM_AFTER_SUBMIT",
+          attemptStatus: r.attempt.status,
+          examCloseAt: r.exam?.closeAt ?? null,
+          essayGradingStatus: r.attempt.essayGradingStatus,
+          now,
         })
-      : reports;
+      : examClosed;
+
+    if (
+      r.questionSnapshot &&
+      typeof r.questionSnapshot === "object" &&
+      (!isSolved || !examClosed || !attemptAllows)
+    ) {
+      const snap = {
+        ...(r.questionSnapshot as Record<string, unknown>),
+      };
+      delete snap.expectedAnswer;
+      return { ...r, exam: cleanExam, attempt: undefined, questionSnapshot: snap };
+    }
+    return { ...r, exam: cleanExam, attempt: undefined };
+  });
 
   return NextResponse.json({ reports: safeReports });
 }
@@ -198,6 +234,27 @@ export async function POST(request: Request) {
         { error: "Bạn không có quyền báo lỗi cho bài kiểm tra này." },
         { status: 403 }
       );
+    }
+    if (access.exam?.openAt && access.exam.openAt > new Date()) {
+      return NextResponse.json(
+        { error: "Bài kiểm tra chưa đến giờ mở đề, không thể báo lỗi câu hỏi." },
+        { status: 403 }
+      );
+    }
+    if (d.questionId) {
+      const hasAttempt = await prisma.attempt.findFirst({
+        where: { studentId: guard.user.id, examId: effectiveExamId },
+        select: { id: true },
+      });
+      if (!hasAttempt) {
+        return NextResponse.json(
+          {
+            error:
+              "Bạn chỉ có thể gửi báo lỗi câu hỏi sau khi đã mở lượt làm bài của bài kiểm tra này.",
+          },
+          { status: 403 }
+        );
+      }
     }
   } else if (effectiveExamId && guard.user.role === "TEACHER") {
     const access = await canTeacherManageExam({

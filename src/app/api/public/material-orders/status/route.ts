@@ -3,10 +3,28 @@ import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { resolveBuyerNameByContact } from "@/lib/batch-access";
 import { canUserManageClass } from "@/lib/class-service";
+import { extractClientIp } from "@/lib/client-ip";
 import { maskContact, maskUsername } from "@/lib/mask-pii";
 import { verifyOrderStatusToken } from "@/lib/payments/vietqr-sepay";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
 
 export async function GET(request: Request) {
+  const clientIp = extractClientIp(request) || "unknown";
+  const burst = await consumeDistributedRateLimit({
+    key: `order_status_get:${clientIp}`,
+    maxRequests: 60,
+    windowMs: 60_000,
+  });
+  if (!burst.allowed) {
+    return burstRateLimitResponse(
+      "Bạn kiểm tra trạng thái đơn quá nhanh. Vui lòng đợi ít giây.",
+      burst.retryAfterSeconds
+    );
+  }
+
   const { searchParams } = new URL(request.url);
   const orderCode = (searchParams.get("orderCode") || "").trim().toUpperCase();
   const token = (searchParams.get("token") || "").trim();
@@ -44,13 +62,12 @@ export async function GET(request: Request) {
     }),
   ]);
 
-  if (!order) {
-    return NextResponse.json({ error: "Không tìm thấy đơn." }, { status: 404 });
-  }
-
-  const isClaimedOrder = order.status === "CONFIRMED" && Boolean(order.userId);
+  const isClaimedOrder = Boolean(
+    order && order.status === "CONFIRMED" && order.userId
+  );
   const hasStaffManageAccess = Boolean(
-    sessionUser &&
+    order &&
+      sessionUser &&
       (sessionUser.role === "ADMIN" ||
         (sessionUser.role === "TEACHER" &&
           (canUserManageClass(sessionUser, order.class) ||
@@ -59,13 +76,17 @@ export async function GET(request: Request) {
   );
   const hasSessionAccess =
     hasStaffManageAccess ||
-    Boolean(sessionUser && order.userId === sessionUser.id);
+    Boolean(order && sessionUser && order.userId === sessionUser.id);
   const isAuthorized =
-    hasSessionAccess ||
-    (!isClaimedOrder && verifyOrderStatusToken(order.orderCode, token));
+    Boolean(order) &&
+    (hasSessionAccess ||
+      (!isClaimedOrder && verifyOrderStatusToken(order!.orderCode, token)));
 
-  if (!isAuthorized) {
-    return NextResponse.json({ error: "Không có quyền xem đơn." }, { status: 403 });
+  if (!order || !isAuthorized) {
+    return NextResponse.json(
+      { error: "Không tìm thấy đơn hàng hoặc bạn không có quyền xem đơn này." },
+      { status: 403 }
+    );
   }
 
   const canResolveCrossAccountName =

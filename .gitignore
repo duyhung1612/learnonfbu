@@ -33,14 +33,14 @@ yarn-error.log*
 .pnpm-debug.log*
 
 # env files
-.env
-.env.local
-.env.*.local
-.env.production
+.env*
 !.env.example
 DATABASE_URL*.txt
 vercel-recovery-codes*.txt
 BÁO CÁO LỖI*.txt
+Prompt*.txt
+/.lcagent/
+/security-audit/
 
 # vercel
 .vercel

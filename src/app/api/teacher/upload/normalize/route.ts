@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { guardApi } from "@/lib/auth/api-guard";
+import {
+  ALLOWED_AUDIO_MIME_INPUTS,
+  ALLOWED_IMAGE_MIME_INPUTS,
+} from "@/lib/exam-payload";
 import { normalizeClassifiedQuestions } from "@/lib/parsers/classified-normalizer";
 import { MAX_QUESTIONS_PER_FILE } from "@/lib/parsers/types";
 import {
@@ -57,11 +61,19 @@ const normalizeItemSchema = z.object({
   audioFileName: z.string().nullable().optional(),
   audioFileKey: z.string().nullable().optional(),
   audioFileSize: z.number().int().nullable().optional(),
-  audioMimeType: z.string().nullable().optional(),
+  audioMimeType: z
+    .preprocess(
+      (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+      z.enum(ALLOWED_AUDIO_MIME_INPUTS).nullable().optional()
+    ),
   imageFileName: z.string().nullable().optional(),
   imageFileKey: z.string().nullable().optional(),
   imageFileSize: z.number().int().nullable().optional(),
-  imageMimeType: z.string().nullable().optional(),
+  imageMimeType: z
+    .preprocess(
+      (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+      z.enum(ALLOWED_IMAGE_MIME_INPUTS).nullable().optional()
+    ),
   explanation: z.string().optional().default(""),
   rawSnippet: z.string().optional(),
 });
@@ -158,12 +170,7 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error("Teacher classified normalize error:", err);
     return NextResponse.json(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Đã xảy ra lỗi khi AI chuẩn hóa và kiểm tra dữ liệu.",
-      },
+      { error: "Đã xảy ra lỗi khi AI chuẩn hóa và kiểm tra dữ liệu." },
       { status: 500 }
     );
   }

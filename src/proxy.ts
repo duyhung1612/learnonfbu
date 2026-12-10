@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/jwt";
 import { extractClientIp } from "@/lib/client-ip";
+import { buildContentSecurityPolicy } from "@/lib/security-csp";
 import {
   burstRateLimitResponse,
   consumeDistributedRateLimit,
@@ -56,24 +57,7 @@ function isProtectedPagePath(pathname: string): boolean {
 }
 
 function buildPageCspHeader(nonce: string): string {
-  const isDev = process.env.NODE_ENV === "development";
-  const isVercel = process.env.VERCEL === "1";
-
-  return [
-    "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com${isDev ? " 'unsafe-eval'" : ""}`,
-    `style-src 'self' 'nonce-${nonce}'`,
-    "img-src 'self' data: blob: https://img.vietqr.io https://payment.momo.vn https://test-payment.momo.vn",
-    "media-src 'self' blob:",
-    "font-src 'self' data:",
-    "connect-src 'self' blob: https://challenges.cloudflare.com",
-    "object-src 'none'",
-    "frame-src https://challenges.cloudflare.com",
-    "frame-ancestors 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-    ...(isVercel ? ["upgrade-insecure-requests"] : []),
-  ].join("; ");
+  return buildContentSecurityPolicy({ nonce });
 }
 
 function getConfiguredSiteHost(): string | null {

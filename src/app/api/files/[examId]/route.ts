@@ -42,19 +42,17 @@ export async function GET(
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         "Content-Type": "application/octet-stream",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, no-store",
         "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(
           filename
         )}`,
       },
     });
   } catch (err) {
+    console.error("Download source file error:", err);
     return NextResponse.json(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Không thể đọc lại file tài liệu gốc.",
-      },
+      { error: "Không thể đọc lại file tài liệu gốc." },
       { status: 404 }
     );
   }

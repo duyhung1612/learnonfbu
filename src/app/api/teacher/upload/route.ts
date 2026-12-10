@@ -157,12 +157,7 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error("Teacher upload parse error:", err);
     return NextResponse.json(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Đã xảy ra lỗi khi đọc file tài liệu. Vui lòng thử lại.",
-      },
+      { error: "Đã xảy ra lỗi khi đọc file tài liệu. Vui lòng thử lại." },
       { status: 500 }
     );
   }

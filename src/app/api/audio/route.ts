@@ -8,8 +8,23 @@ import {
   readUploadedSourceFile,
 } from "@/lib/storage";
 
+const SAFE_AUDIO_MIME_TYPES = new Set([
+  "audio/mpeg",
+  "audio/mp3",
+  "audio/wav",
+  "audio/wave",
+  "audio/x-wav",
+  "audio/mp4",
+  "audio/m4a",
+  "audio/x-m4a",
+  "audio/aac",
+]);
+
 function guessAudioContentType(fileName: string | null, savedMime: string | null): string {
-  if (savedMime) return savedMime;
+  const cleanMime = (savedMime || "").trim().toLowerCase();
+  if (cleanMime && SAFE_AUDIO_MIME_TYPES.has(cleanMime)) {
+    return cleanMime;
+  }
   const lower = (fileName || "").toLowerCase();
   if (lower.endsWith(".wav")) return "audio/wav";
   if (lower.endsWith(".m4a")) return "audio/mp4";
@@ -216,6 +231,7 @@ export async function GET(request: Request) {
           "Content-Length": String(chunk.length),
           "Cache-Control": cacheHeader,
           "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": "default-src 'none'",
         },
       });
     }
@@ -229,6 +245,7 @@ export async function GET(request: Request) {
         "Content-Length": String(totalLength),
         "Cache-Control": cacheHeader,
         "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'",
       },
     });
   } catch (err) {

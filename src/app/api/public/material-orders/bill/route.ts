@@ -21,6 +21,19 @@ import {
 } from "@/lib/rate-limit";
 
 export async function GET(request: Request) {
+  const clientIp = extractClientIp(request) || "unknown";
+  const burst = await consumeDistributedRateLimit({
+    key: `order_bill_get:${clientIp}`,
+    maxRequests: 60,
+    windowMs: 60_000,
+  });
+  if (!burst.allowed) {
+    return burstRateLimitResponse(
+      "Bạn xem ảnh bill quá nhanh. Vui lòng thử lại sau ít giây.",
+      burst.retryAfterSeconds
+    );
+  }
+
   const { searchParams } = new URL(request.url);
   const orderCode = (searchParams.get("orderCode") || "").trim().toUpperCase();
   const token = (searchParams.get("token") || "").trim();
@@ -46,25 +59,28 @@ export async function GET(request: Request) {
     }),
   ]);
 
-  if (!order) {
-    return NextResponse.json({ error: "Không tìm thấy đơn hàng." }, { status: 404 });
-  }
-
-  const isClaimedOrder = order.status === "CONFIRMED" && Boolean(order.userId);
+  const isClaimedOrder = Boolean(
+    order && order.status === "CONFIRMED" && order.userId
+  );
   const hasValidToken =
-    !isClaimedOrder && verifyOrderStatusToken(order.orderCode, token);
+    Boolean(order) &&
+    !isClaimedOrder &&
+    verifyOrderStatusToken(order!.orderCode, token);
   const hasSessionAccess =
-    sessionUser &&
-    (sessionUser.role === "ADMIN" ||
-      (sessionUser.role === "TEACHER" &&
-        (canUserManageClass(sessionUser, order.class) ||
-          (order.extraClass &&
-            canUserManageClass(sessionUser, order.extraClass)))) ||
-      (sessionUser.role === "STUDENT" && order.userId === sessionUser.id));
+    Boolean(order) &&
+    Boolean(
+      sessionUser &&
+        (sessionUser.role === "ADMIN" ||
+          (sessionUser.role === "TEACHER" &&
+            (canUserManageClass(sessionUser, order!.class) ||
+              (order!.extraClass &&
+                canUserManageClass(sessionUser, order!.extraClass)))) ||
+          (sessionUser.role === "STUDENT" && order!.userId === sessionUser.id))
+    );
 
-  if (!hasValidToken && !hasSessionAccess) {
+  if (!order || (!hasValidToken && !hasSessionAccess)) {
     return NextResponse.json(
-      { error: "Bạn không có quyền xem ảnh bill đơn này." },
+      { error: "Không tìm thấy đơn hàng hoặc bạn không có quyền xem ảnh bill đơn này." },
       { status: 403 }
     );
   }
@@ -253,12 +269,7 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error("Upload order bill error:", err);
     return NextResponse.json(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Không thể tải ảnh bill chuyển khoản lên lúc này.",
-      },
+      { error: "Không thể tải ảnh bill chuyển khoản lên lúc này." },
       { status: 500 }
     );
   }

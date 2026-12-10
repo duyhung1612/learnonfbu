@@ -38,21 +38,26 @@ export function detectImageMimeBySignature(buffer: Buffer): string | null {
 
 export function resolveRequestedImageMime(
   fileName: string,
-  rawType: string
+  rawType?: string
 ): string | null {
-  const lower = fileName.toLowerCase();
+  void rawType;
+  const lower = (fileName || "").trim().toLowerCase();
   for (const [ext, mime] of Object.entries(ALLOWED_IMAGE_EXTENSIONS)) {
     if (lower.endsWith(ext)) return mime;
   }
-  const cleanType = rawType.toLowerCase().trim();
-  if (
-    cleanType === "image/png" ||
-    cleanType === "image/jpeg" ||
-    cleanType === "image/webp"
-  ) {
-    return cleanType;
-  }
   return null;
+}
+
+function normalizeImageExtension(fileName: string, mimeType: string): string {
+  const canonicalExt =
+    mimeType === "image/png"
+      ? ".png"
+      : mimeType === "image/webp"
+      ? ".webp"
+      : ".jpg";
+  const baseName = (fileName || "image").split(/[\\/]/).pop() || "image";
+  const stem = baseName.replace(/\.[^.]+$/, "") || "image";
+  return `${stem}${canonicalExt}`;
 }
 
 export function guessImageContentType(
@@ -72,11 +77,11 @@ export async function validateUploadedImageFile(
   | { ok: true; buffer: Buffer; mimeType: string; fileName: string }
   | { ok: false; error: string }
 > {
-  const declaredMime = resolveRequestedImageMime(file.name, file.type);
+  const declaredMime = resolveRequestedImageMime(file.name);
   if (!declaredMime) {
     return {
       ok: false,
-      error: "Định dạng ảnh chưa hỗ trợ. Chỉ chấp nhận PNG, JPG/JPEG hoặc WebP.",
+      error: "Định dạng ảnh chưa hỗ trợ. Chỉ chấp nhận tệp đuôi .png, .jpg, .jpeg hoặc .webp.",
     };
   }
   if (file.size === 0) {
@@ -92,16 +97,17 @@ export async function validateUploadedImageFile(
   }
   const buffer = Buffer.from(await file.arrayBuffer());
   const detectedMime = detectImageMimeBySignature(buffer);
-  if (!detectedMime) {
+  if (!detectedMime || detectedMime !== declaredMime) {
     return {
       ok: false,
-      error: "Nội dung tệp không khớp định dạng ảnh PNG, JPG hoặc WebP hợp lệ.",
+      error:
+        "Nội dung thực tế của tệp ảnh không khớp với phần mở rộng PNG, JPG hoặc WebP.",
     };
   }
   return {
     ok: true,
     buffer,
     mimeType: detectedMime,
-    fileName: file.name || "image.png",
+    fileName: normalizeImageExtension(file.name, detectedMime),
   };
 }

@@ -19,65 +19,62 @@ function hasValidAudioSignature(buffer: Buffer, mimeType: string): boolean {
   const b2 = buffer[2];
   const b3 = buffer[3];
 
-  // WAV: "RIFF" ... "WAVE"
-  if (b0 === 0x52 && b1 === 0x49 && b2 === 0x46 && b3 === 0x46) {
+  if (mimeType === "audio/wav") {
     return (
       buffer.length >= 12 &&
+      b0 === 0x52 &&
+      b1 === 0x49 &&
+      b2 === 0x46 &&
+      b3 === 0x46 &&
       buffer.subarray(8, 12).toString("ascii") === "WAVE"
     );
   }
-  // MP3: "ID3" tag hoặc MPEG audio frame sync (0xFF + top 3 bits 111)
-  if (
-    (b0 === 0x49 && b1 === 0x44 && b2 === 0x33) ||
-    (b0 === 0xff && (b1 & 0xe0) === 0xe0)
-  ) {
-    return true;
+
+  if (mimeType === "audio/mpeg") {
+    // ID3 tag hoặc frame sync MPEG audio hợp lệ (Layer III/II/I, bitrate index != 0xF)
+    const isId3 = b0 === 0x49 && b1 === 0x44 && b2 === 0x33;
+    const isMpegFrame =
+      b0 === 0xff &&
+      (b1 & 0xe0) === 0xe0 &&
+      (b1 & 0x06) !== 0x00 &&
+      (b2 & 0xf0) !== 0xf0;
+    return isId3 || isMpegFrame;
   }
-  // M4A / MP4 / AAC ISO Base Media: bytes 4..7 === "ftyp", hoặc ADTS AAC (0xFF 0xF0)
-  if (
-    (buffer.length >= 8 && buffer.subarray(4, 8).toString("ascii") === "ftyp") ||
-    (b0 === 0xff && (b1 & 0xf0) === 0xf0)
-  ) {
-    return true;
+
+  if (mimeType === "audio/mp4") {
+    // M4A ISO Base Media (`ftyp`) hoặc ADTS AAC frame sync (`0xFF` + `0xF0`/`0xF1` layer=00)
+    const isFtyp =
+      buffer.length >= 8 &&
+      buffer.subarray(4, 8).toString("ascii") === "ftyp";
+    const isAdts = b0 === 0xff && (b1 & 0xf6) === 0xf0;
+    return isFtyp || isAdts;
   }
-  // Ogg / FLAC dự phòng
-  if (
-    buffer.subarray(0, 4).toString("ascii") === "OggS" ||
-    buffer.subarray(0, 4).toString("ascii") === "fLaC"
-  ) {
-    return mimeType.includes("ogg") || mimeType.includes("flac");
-  }
+
   return false;
 }
 
-const ALLOWED_AUDIO_EXTENSIONS: Record<string, string> = {
-  ".mp3": "audio/mpeg",
-  ".wav": "audio/wav",
-  ".m4a": "audio/mp4",
-};
+const ALLOWED_AUDIO_EXTENSIONS: Array<{ ext: string; mime: string }> = [
+  { ext: ".mp3", mime: "audio/mpeg" },
+  { ext: ".wav", mime: "audio/wav" },
+  { ext: ".m4a", mime: "audio/mp4" },
+];
 
-function resolveAudioMimeType(fileName: string, rawType: string): string | null {
-  const lower = fileName.toLowerCase();
-  for (const [ext, mime] of Object.entries(ALLOWED_AUDIO_EXTENSIONS)) {
-    if (lower.endsWith(ext)) {
-      return mime;
+function resolveAudioMimeByExtension(
+  fileName: string
+): { ext: string; mime: string } | null {
+  const lower = (fileName || "").trim().toLowerCase();
+  for (const item of ALLOWED_AUDIO_EXTENSIONS) {
+    if (lower.endsWith(item.ext)) {
+      return item;
     }
   }
-  const cleanType = rawType.toLowerCase().trim();
-  if (
-    cleanType === "audio/mpeg" ||
-    cleanType === "audio/mp3" ||
-    cleanType === "audio/wav" ||
-    cleanType === "audio/x-wav" ||
-    cleanType === "audio/wave" ||
-    cleanType === "audio/mp4" ||
-    cleanType === "audio/m4a" ||
-    cleanType === "audio/x-m4a" ||
-    cleanType === "audio/aac"
-  ) {
-    return cleanType;
-  }
   return null;
+}
+
+function normalizeAudioFileName(fileName: string, canonicalExt: string): string {
+  const baseName = (fileName || "audio").split(/[\\/]/).pop() || "audio";
+  const stem = baseName.replace(/\.[^.]+$/, "") || "audio";
+  return `${stem}${canonicalExt}`;
 }
 
 export async function POST(request: Request) {
@@ -107,12 +104,12 @@ export async function POST(request: Request) {
       );
     }
 
-    const mimeType = resolveAudioMimeType(file.name, file.type);
-    if (!mimeType) {
+    const audioMeta = resolveAudioMimeByExtension(file.name);
+    if (!audioMeta) {
       return NextResponse.json(
         {
           error:
-            "Định dạng file nghe chưa hợp lệ. Chỉ hỗ trợ tệp .mp3, .wav hoặc .m4a.",
+            "Định dạng file nghe chưa hợp lệ. Chỉ hỗ trợ tệp đuôi .mp3, .wav hoặc .m4a.",
         },
         { status: 400 }
       );
@@ -137,38 +134,34 @@ export async function POST(request: Request) {
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
-    if (!hasValidAudioSignature(buffer, mimeType)) {
+    if (!hasValidAudioSignature(buffer, audioMeta.mime)) {
       return NextResponse.json(
         {
           error:
-            "Nội dung tệp không khớp định dạng âm thanh .mp3, .wav hoặc .m4a hợp lệ.",
+            "Nội dung tệp không khớp với phần mở rộng âm thanh .mp3, .wav hoặc .m4a.",
         },
         { status: 400 }
       );
     }
+    const safeFileName = normalizeAudioFileName(file.name, audioMeta.ext);
     const audioFileKey = await saveUploadedAudioFile({
       scopeId: guard.user.id,
-      originalName: file.name,
+      originalName: safeFileName,
       buffer,
-      contentType: mimeType,
+      contentType: audioMeta.mime,
     });
 
     return NextResponse.json({
       audioFileKey,
-      audioFileName: file.name,
+      audioFileName: safeFileName,
       audioFileSize: file.size,
-      audioMimeType: mimeType,
+      audioMimeType: audioMeta.mime,
       previewUrl: `/api/audio?key=${encodeURIComponent(audioFileKey)}`,
     });
   } catch (err) {
     console.error("Audio upload error:", err);
     return NextResponse.json(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Không thể tải file nghe lên lúc này.",
-      },
+      { error: "Không thể tải file nghe lên lúc này." },
       { status: 500 }
     );
   }

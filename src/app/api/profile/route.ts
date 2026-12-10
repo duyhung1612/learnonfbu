@@ -26,7 +26,7 @@ import { normalizeOptionalEmail } from "@/lib/email";
 
 const SAFE_AVATAR_DATA_URI =
   /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
-const SAFE_INTERNAL_PATH = /^\/(?!\/)[a-zA-Z0-9._\-\/]+$/;
+const SAFE_INTERNAL_PATH = /^\/images\/[a-zA-Z0-9._\-\/]+$/;
 
 function sanitizeAvatarInput(
   raw: string | null | undefined
@@ -34,6 +34,9 @@ function sanitizeAvatarInput(
   if (raw === undefined) return { valid: true, value: undefined };
   if (raw === null || raw === "") return { valid: true, value: null };
   const trimmed = raw.trim();
+  if (trimmed.includes("..")) {
+    return { valid: false };
+  }
   if (SAFE_AVATAR_DATA_URI.test(trimmed) || SAFE_INTERNAL_PATH.test(trimmed)) {
     return { valid: true, value: trimmed };
   }

@@ -88,14 +88,10 @@ export async function POST(
   }
 
   const now = new Date();
-  const graceDeadlineMs = attempt.expiresAt.getTime() + 15000;
-  const closedBeyondGrace =
-    attempt.exam.closeAt &&
-    now.getTime() > attempt.exam.closeAt.getTime() + 15000;
-  const targetStatus =
-    isAuto || now.getTime() > graceDeadlineMs || closedBeyondGrace
-      ? "AUTO_SUBMITTED"
-      : "SUBMITTED";
+  const expiredByServerClock =
+    now.getTime() > attempt.expiresAt.getTime() ||
+    (attempt.exam.closeAt !== null && now.getTime() > attempt.exam.closeAt.getTime());
+  const targetStatus = isAuto || expiredByServerClock ? "AUTO_SUBMITTED" : "SUBMITTED";
 
   const wasInProgress = attempt.status === "IN_PROGRESS";
 

@@ -146,7 +146,23 @@ export async function POST(request: Request) {
   }
 
   let effectiveRemembered = parsed.data.remembered;
-  if (
+  if (card.question.choices.length > 0 && effectiveRemembered) {
+    if (!parsed.data.selectedChoiceLabel) {
+      return NextResponse.json(
+        {
+          error:
+            "Với câu có phương án lựa chọn, vui lòng chọn đáp án trực tiếp để hệ thống kiểm tra trước khi xác nhận đã nhớ.",
+        },
+        { status: 400 }
+      );
+    }
+    const picked = card.question.choices.find(
+      (c) =>
+        c.label.toUpperCase() ===
+        parsed.data.selectedChoiceLabel!.toUpperCase()
+    );
+    effectiveRemembered = Boolean(picked && picked.isCorrect);
+  } else if (
     parsed.data.selectedChoiceLabel &&
     card.question.choices.length > 0
   ) {

@@ -26,6 +26,7 @@ import { getAppSettings } from "@/lib/app-settings";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { formatDuration } from "@/lib/grading";
 import { resolveExamCoverUrl } from "@/lib/exam-cover";
+import { maskUsername } from "@/lib/mask-pii";
 import { withDisplayOrders } from "@/lib/student-order";
 import {
   getAntiCheatModeLabel,
@@ -332,15 +333,18 @@ export default async function StudentExamDetailPage({
       const members: ClassmateProgressRow[] = membersRaw
         .map((m) => {
           const st = peerStatsByStudent.get(m.student.id);
+          const isCurrentUser = m.student.id === user.id;
           return {
             studentId: m.student.id,
             fullName: m.student.fullName,
-            username: m.student.username,
+            username: isCurrentUser
+              ? m.student.username
+              : maskUsername(m.student.username),
             avatarUrl: m.student.avatarUrl,
             studentOrder: m.studentOrder,
             displayOrder:
               canonicalOrderMap.get(m.student.id) ?? m.studentOrder ?? null,
-            isCurrentUser: m.student.id === user.id,
+            isCurrentUser,
             submittedCount: st?.submittedCount ?? 0,
             hasInProgress: st?.hasInProgress ?? false,
             hasExpiredInProgress: st?.hasExpiredInProgress ?? false,

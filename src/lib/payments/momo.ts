@@ -82,7 +82,8 @@ export interface MomoIpnPayload {
 
 export function verifyMomoIpnSignature(
   payload: MomoIpnPayload,
-  cfg?: MomoConfig | null
+  cfg?: MomoConfig | null,
+  nowMs = Date.now()
 ): { ok: boolean; error?: string } {
   const config = cfg ?? getMomoConfig();
   if (!config) {
@@ -127,6 +128,22 @@ export function verifyMomoIpnSignature(
   const b = Buffer.from(expectedHex, "hex");
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
     return { ok: false, error: "Chữ ký HMAC-SHA256 IPN MoMo không khớp." };
+  }
+
+  const rawRt =
+    payload.responseTime !== undefined && payload.responseTime !== null
+      ? String(payload.responseTime).trim()
+      : "";
+  if (rawRt) {
+    const numRt = Number(rawRt);
+    if (!Number.isFinite(numRt) || numRt <= 0) {
+      return { ok: false, error: "Dấu thời gian responseTime MoMo không hợp lệ." };
+    }
+    const rtMs = rawRt.replace(/\D/g, "").length <= 10 ? numRt * 1000 : numRt;
+    const maxSkewMs = 15 * 60 * 1000;
+    if (Math.abs(nowMs - rtMs) > maxSkewMs) {
+      return { ok: false, error: "Thông báo IPN MoMo đã quá hạn thời gian cho phép." };
+    }
   }
 
   return { ok: true };
@@ -235,12 +252,10 @@ export async function createMomoWalletPayment(params: {
       isProduction: config.isProduction,
     };
   } catch (err) {
+    console.error("Create MoMo wallet payment error:", err);
     return {
       ok: false,
-      error:
-        err instanceof Error
-          ? err.message
-          : "Không thể kết nối cổng thanh toán MoMo.",
+      error: "Không thể kết nối cổng thanh toán MoMo.",
     };
   } finally {
     clearTimeout(timer);

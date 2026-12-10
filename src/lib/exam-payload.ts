@@ -21,6 +21,25 @@ export const matchingPairInputSchema = z.object({
   right: z.string().trim().min(1, "Vế phải của cặp nối không được để trống."),
 });
 
+export const ALLOWED_AUDIO_MIME_INPUTS = [
+  "audio/mpeg",
+  "audio/mp3",
+  "audio/wav",
+  "audio/wave",
+  "audio/x-wav",
+  "audio/mp4",
+  "audio/m4a",
+  "audio/x-m4a",
+  "audio/aac",
+] as const;
+
+export const ALLOWED_IMAGE_MIME_INPUTS = [
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/webp",
+] as const;
+
 export const questionInputSchema = z
   .object({
     questionType: z.nativeEnum(ExamSectionType).default("MULTIPLE_CHOICE"),
@@ -37,11 +56,19 @@ export const questionInputSchema = z
     audioFileName: z.string().nullable().optional(),
     audioFileKey: z.string().nullable().optional(),
     audioFileSize: z.number().int().nullable().optional(),
-    audioMimeType: z.string().nullable().optional(),
+    audioMimeType: z
+      .preprocess(
+        (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+        z.enum(ALLOWED_AUDIO_MIME_INPUTS).nullable().optional()
+      ),
     imageFileName: z.string().nullable().optional(),
     imageFileKey: z.string().nullable().optional(),
     imageFileSize: z.number().int().nullable().optional(),
-    imageMimeType: z.string().nullable().optional(),
+    imageMimeType: z
+      .preprocess(
+        (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+        z.enum(ALLOWED_IMAGE_MIME_INPUTS).nullable().optional()
+      ),
   })
   .superRefine((q, ctx) => {
     if (q.questionType === "ESSAY") {
@@ -127,7 +154,7 @@ export type NormalizedQuestionInput = z.infer<typeof questionInputSchema>;
 export type NormalizedSectionInput = z.infer<typeof sectionInputSchema>;
 
 export function resolveValidatedSections(params: {
-  questions: NormalizedQuestionInput[];
+  questions: Array<{ questionType: ExamSectionType }>;
   sectionsInput?: NormalizedSectionInput[];
 }):
   | {

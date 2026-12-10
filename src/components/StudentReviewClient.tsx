@@ -308,7 +308,10 @@ export function StudentReviewClient(props: {
 
               <div
                 className={`grid gap-3 ${
-                  answeredWrongByPick ? "sm:grid-cols-1" : "sm:grid-cols-2"
+                  answeredWrongByPick ||
+                  (current.question.choices.length > 0 && !pickedChoiceLabel)
+                    ? "sm:grid-cols-1"
+                    : "sm:grid-cols-2"
                 }`}
               >
                 <button
@@ -325,10 +328,13 @@ export function StudentReviewClient(props: {
                   <span>
                     {answeredWrongByPick
                       ? "Chọn sai — Ôn lại sớm (+0đ)"
+                      : current.question.choices.length > 0 && !pickedChoiceLabel
+                      ? "Đã xem đáp án — Ôn lại sớm (+0đ)"
                       : "Chưa nhớ — Ôn lại sớm (+0đ)"}
                   </span>
                 </button>
-                {!answeredWrongByPick && (
+                {!answeredWrongByPick &&
+                  !(current.question.choices.length > 0 && !pickedChoiceLabel) && (
                   <button
                     type="button"
                     disabled={submitting}

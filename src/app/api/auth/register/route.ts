@@ -87,37 +87,34 @@ export async function POST(request: Request) {
       );
     }
 
-    if (ipAddress && ipAddress !== "unknown") {
-      const burst = await consumeDistributedRateLimit({
-        key: `register_ip:${ipAddress}`,
-        maxRequests: 20,
-        windowMs: 60_000,
-      });
-      if (!burst.allowed) {
-        return burstRateLimitResponse(
-          "Quá nhiều yêu cầu đăng ký từ địa chỉ mạng này. Vui lòng thử lại sau ít giây.",
-          burst.retryAfterSeconds
-        );
-      }
+    const rateIpKey = ipAddress && ipAddress !== "unknown" ? ipAddress : "unknown";
+    const burst = await consumeDistributedRateLimit({
+      key: `register_ip:${rateIpKey}`,
+      maxRequests: rateIpKey === "unknown" ? 10 : 20,
+      windowMs: 60_000,
+    });
+    if (!burst.allowed) {
+      return burstRateLimitResponse(
+        "Quá nhiều yêu cầu đăng ký từ địa chỉ mạng này. Vui lòng thử lại sau ít giây.",
+        burst.retryAfterSeconds
+      );
     }
-    if (ipAddress && ipAddress !== "unknown") {
-      const windowStart = new Date(Date.now() - 10 * 60 * 1000);
-      const recentRegistrations = await prisma.accessLog.count({
-        where: {
-          action: "REGISTER_PENDING",
-          ipAddress,
-          createdAt: { gte: windowStart },
+    const windowStart = new Date(Date.now() - 10 * 60 * 1000);
+    const recentRegistrations = await prisma.accessLog.count({
+      where: {
+        action: "REGISTER_PENDING",
+        ipAddress: ipAddress && ipAddress !== "unknown" ? ipAddress : "unknown",
+        createdAt: { gte: windowStart },
+      },
+    });
+    if (recentRegistrations >= 20) {
+      return NextResponse.json(
+        {
+          error:
+            "Địa chỉ mạng đã gửi quá nhiều yêu cầu đăng ký trong thời gian ngắn. Vui lòng thử lại sau 10 phút.",
         },
-      });
-      if (recentRegistrations >= 20) {
-        return NextResponse.json(
-          {
-            error:
-              "Địa chỉ mạng đã gửi quá nhiều yêu cầu đăng ký trong thời gian ngắn. Vui lòng thử lại sau 10 phút.",
-          },
-          { status: 429 }
-        );
-      }
+        { status: 429 }
+      );
     }
 
     const username = normalizeUsername(parsed.data.username);
@@ -148,25 +145,10 @@ export async function POST(request: Request) {
     ]);
 
     if (existing) {
-      if (existing.status === "PENDING") {
-        return NextResponse.json(
-          {
-            error: `Mã sinh viên "${username}" đã đăng ký và đang chờ Quản trị viên duyệt. Mỗi mã sinh viên chỉ được đăng ký một lần.`,
-          },
-          { status: 409 }
-        );
-      }
-      if (existing.status === "LOCKED") {
-        return NextResponse.json(
-          {
-            error: `Tài khoản mang mã sinh viên "${username}" hiện đang bị khóa. Vui lòng liên hệ Quản trị viên.`,
-          },
-          { status: 409 }
-        );
-      }
       return NextResponse.json(
         {
-          error: `Mã sinh viên "${username}" đã có tài khoản trong hệ thống. Mỗi mã sinh viên chỉ được đăng ký một lần — vui lòng quay lại trang Đăng nhập.`,
+          error:
+            "Mã sinh viên này đã được đăng ký hoặc hiện không khả dụng. Vui lòng quay lại trang Đăng nhập hoặc liên hệ Quản trị viên để được hỗ trợ.",
         },
         { status: 409 }
       );
