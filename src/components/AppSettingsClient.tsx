@@ -7,8 +7,10 @@ import { useToast } from "./ToastProvider";
 
 export function AppSettingsClient({
   initialSettings,
+  isAdmin = true,
 }: {
   initialSettings: AppSettingValues;
+  isAdmin?: boolean;
 }) {
   const { showToast } = useToast();
   const [settings, setSettings] = useState(initialSettings);
@@ -58,10 +60,18 @@ export function AppSettingsClient({
     if (saving) return;
     setSaving(true);
     try {
+      const payload = isAdmin
+        ? settings
+        : {
+            top1BonusPoints: settings.top1BonusPoints,
+            top2BonusPoints: settings.top2BonusPoints,
+            top3BonusPoints: settings.top3BonusPoints,
+            teacherNote: settings.teacherNote,
+          };
       const res = await fetch("/api/settings/app", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settings),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -71,7 +81,12 @@ export function AppSettingsClient({
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("fbu-theme-updated"));
       }
-      showToast("Đã lưu cấu hình hệ thống!", "ok");
+      showToast(
+        isAdmin
+          ? "Đã lưu cấu hình hệ thống!"
+          : "Đã lưu điểm cộng Top 3 Bảng Phong Thần và Lời cô gửi các em!",
+        "ok"
+      );
     } finally {
       setSaving(false);
     }
@@ -80,6 +95,8 @@ export function AppSettingsClient({
   return (
     <div className="space-y-6">
     <form onSubmit={handleSave} className="space-y-6">
+      {isAdmin && (
+        <>
       {/* Chủ đề Giáng Sinh (Noel) */}
       <section className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-red-50/70 via-white to-emerald-50/80 p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -230,6 +247,8 @@ export function AppSettingsClient({
           </div>
         </div>
       </section>
+        </>
+      )}
 
       {/* Cấu hình Bảng Phong Thần & Lời cô */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
@@ -315,7 +334,8 @@ export function AppSettingsClient({
         </div>
       </section>
 
-      {/* Cấu hình CSKH (Messenger · Zalo · Thông tin chuyển khoản mặc định) */}
+      {isAdmin && (
+      /* Cấu hình CSKH (Messenger · Zalo · Thông tin chuyển khoản mặc định) */
       <section className="rounded-2xl border border-sky-200 bg-white p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
           <div>
@@ -408,6 +428,7 @@ export function AppSettingsClient({
           />
         </div>
       </section>
+      )}
 
       <div className="flex justify-end">
         <button
@@ -420,12 +441,13 @@ export function AppSettingsClient({
           ) : (
             <Save className="h-4 w-4" />
           )}
-          <span>Lưu cấu hình hệ thống</span>
+          <span>{isAdmin ? "Lưu cấu hình hệ thống" : "Lưu điểm cộng Top 3 & Lời cô"}</span>
         </button>
       </div>
     </form>
 
-    {/* Kiểm tra gửi Email hệ thống (Gmail SMTP / Resend) */}
+    {isAdmin && (
+    /* Kiểm tra gửi Email hệ thống (Gmail SMTP / Resend) */
     <section className="rounded-2xl border border-indigo-200 bg-white p-6 shadow-sm space-y-4">
       <div className="flex items-start gap-2.5 border-b border-slate-100 pb-3">
         <Mail className="mt-0.5 h-5 w-5 text-indigo-700 shrink-0" />
@@ -474,6 +496,7 @@ export function AppSettingsClient({
         </div>
       )}
     </section>
+    )}
     </div>
   );
 }

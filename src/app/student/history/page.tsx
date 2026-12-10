@@ -1,7 +1,10 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { finalizeAttempt } from "@/lib/attempt-service";
-import { formatDuration } from "@/lib/grading";
+import {
+  computeEffectiveAttemptDurationSeconds,
+  formatDuration,
+} from "@/lib/grading";
 import { Navbar } from "@/components/Navbar";
 import { StudentHistoryTable } from "@/components/StudentHistoryTable";
 
@@ -33,6 +36,14 @@ export default async function StudentHistoryPage() {
     const waitingEssay =
       Boolean(a.essayGradingStatus) &&
       a.essayGradingStatus !== "TEACHER_FINALIZED";
+    const effDur = computeEffectiveAttemptDurationSeconds({
+      status: a.status,
+      durationSeconds: a.durationSeconds,
+      startedAt: a.startedAt,
+      submittedAt: a.submittedAt,
+      expiresAt: a.expiresAt,
+      now,
+    });
     return {
       id: a.id,
       examTitle: a.exam.title,
@@ -40,8 +51,10 @@ export default async function StudentHistoryPage() {
       attemptNumber: a.attemptNumber,
       startedAt: a.startedAt.toISOString(),
       durationFormatted:
-        a.durationSeconds !== null
-          ? formatDuration(a.durationSeconds)
+        effDur !== null
+          ? a.status === "IN_PROGRESS"
+            ? `${formatDuration(effDur)} (đang làm)`
+            : formatDuration(effDur)
           : "Đang làm",
       correctCount: waitingEssay ? null : a.correctCount,
       totalQuestions: a.totalQuestions,

@@ -1435,7 +1435,9 @@ export function TeacherClassesClient(props: {
                         {order.studentCode ? ` (${order.studentCode})` : ""} · Liên hệ:{" "}
                         <strong>{order.buyerContact}</strong> ·{" "}
                         <span className="text-slate-500">
-                          {new Date(order.createdAt).toLocaleString("vi-VN")}
+                          {new Date(order.createdAt).toLocaleString("vi-VN", {
+                            timeZone: "Asia/Ho_Chi_Minh",
+                          })}
                         </span>
                       </div>
                     </div>
@@ -2693,7 +2695,9 @@ export function TeacherClassesClient(props: {
                                 )}
                               </div>
                               <span className="text-[11px] text-slate-500">
-                                {new Date(dep.leftAt).toLocaleString("vi-VN")}
+                                {new Date(dep.leftAt).toLocaleString("vi-VN", {
+                                  timeZone: "Asia/Ho_Chi_Minh",
+                                })}
                               </span>
                             </div>
                           ))}

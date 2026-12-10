@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { guardApi } from "@/lib/auth/api-guard";
 import { buildTeacherClassSummary } from "@/lib/class-summary";
+import { prisma } from "@/lib/db/prisma";
 import { sanitizeExcelRecord } from "@/lib/excel-safe";
 import {
   burstRateLimitResponse,
@@ -25,12 +26,43 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
-  const classId = searchParams.get("classId")?.trim() || undefined;
+  const rawClassId = searchParams.get("classId")?.trim() || "";
+  const rawClassCode = searchParams.get("classCode")?.trim() || "";
+  const normalizedClassId =
+    rawClassId && rawClassId.toUpperCase() !== "ALL" ? rawClassId : undefined;
+  const normalizedClassCode =
+    rawClassCode && rawClassCode.toUpperCase() !== "ALL"
+      ? rawClassCode
+      : undefined;
+
+  let resolvedClass: { id: string; code: string } | null = null;
+  if (normalizedClassId || normalizedClassCode) {
+    resolvedClass = await prisma.class.findFirst({
+      where: normalizedClassId
+        ? { OR: [{ id: normalizedClassId }, { code: normalizedClassId }] }
+        : { code: normalizedClassCode! },
+      select: { id: true, code: true },
+    });
+    if (!resolvedClass) {
+      return NextResponse.json(
+        { error: "Không tìm thấy lớp học phần đã chọn để xuất Excel." },
+        { status: 404 }
+      );
+    }
+  }
+
   const periodRaw = searchParams.get("period");
   const period =
     periodRaw === "week" ? "week" : periodRaw === "all" ? "all" : "month";
 
-  const summary = await buildTeacherClassSummary({ classId, period });
+  const summary = await buildTeacherClassSummary({
+    classId: resolvedClass?.id,
+    period,
+  });
+
+  const exportRows = resolvedClass
+    ? summary.students.filter((s) => s.classIds.includes(resolvedClass.id))
+    : summary.students;
 
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Tổng hợp lớp");
@@ -55,7 +87,7 @@ export async function GET(request: Request) {
 
   ws.getRow(1).font = { bold: true };
 
-  for (const s of summary.students) {
+  for (const s of exportRows) {
     ws.addRow(
       sanitizeExcelRecord({
         rank: s.rank,
@@ -82,13 +114,17 @@ export async function GET(request: Request) {
     );
   }
 
+  const safeClassSlug = resolvedClass
+    ? `-${resolvedClass.code.toLowerCase().replace(/[^a-z0-9_-]+/g, "-")}`
+    : "";
   const buffer = await wb.xlsx.writeBuffer();
   return new NextResponse(buffer, {
     status: 200,
     headers: {
       "Content-Type":
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": `attachment; filename="tong-hop-lop-${period}.xlsx"`,
+      "Content-Disposition": `attachment; filename="tong-hop-lop${safeClassSlug}-${period}.xlsx"`,
+      "Cache-Control": "no-store, max-age=0",
     },
   });
 }

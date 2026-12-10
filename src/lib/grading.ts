@@ -326,3 +326,92 @@ export function reconcileQuestionTimings(
   }
   return result;
 }
+
+/**
+ * Tính tổng thời gian hiệu lực (giây) cho một lượt làm bài.
+ * Nếu bài vẫn đang làm dở (`IN_PROGRESS`, `durationSeconds` đang là `null`),
+ * tính số giây đã trôi qua từ `startedAt` đến hiện tại (giới hạn bởi `expiresAt`).
+ */
+export function computeEffectiveAttemptDurationSeconds(params: {
+  status: string;
+  durationSeconds: number | null | undefined;
+  startedAt: Date | string;
+  submittedAt?: Date | string | null;
+  expiresAt?: Date | string | null;
+  now?: Date;
+}): number | null {
+  if (
+    typeof params.durationSeconds === "number" &&
+    Number.isFinite(params.durationSeconds) &&
+    params.durationSeconds > 0
+  ) {
+    return Math.round(params.durationSeconds);
+  }
+
+  const startMs = new Date(params.startedAt).getTime();
+  if (!Number.isFinite(startMs)) {
+    return typeof params.durationSeconds === "number"
+      ? params.durationSeconds
+      : null;
+  }
+
+  if (params.status === "IN_PROGRESS") {
+    const nowMs = (params.now ?? new Date()).getTime();
+    const expMs = params.expiresAt ? new Date(params.expiresAt).getTime() : NaN;
+    const endMs = Number.isFinite(expMs) ? Math.min(nowMs, expMs) : nowMs;
+    return Math.max(0, Math.round((endMs - startMs) / 1000));
+  }
+
+  if (params.submittedAt) {
+    const subMs = new Date(params.submittedAt).getTime();
+    if (Number.isFinite(subMs) && subMs > startMs) {
+      return Math.max(0, Math.round((subMs - startMs) / 1000));
+    }
+  }
+
+  return typeof params.durationSeconds === "number"
+    ? Math.max(0, Math.round(params.durationSeconds))
+    : null;
+}
+
+/**
+ * Trả về map thời gian làm từng câu (giây). Với các lượt làm bài cũ trước
+ * khi bật đồng hồ từng câu (mọi câu đều 0s nhưng tổng thời gian > 0s), phân bổ
+ * đều từ tổng thời gian thật để bảng & trung bình theo câu phản ánh chính xác.
+ */
+export function resolveAttemptQuestionTimings(
+  durationSeconds: number | null | undefined,
+  questionIds: string[],
+  rawMap: Record<string, number>
+): { timings: Record<string, number>; estimated: boolean } {
+  const hasRecordedPositive = questionIds.some((id) => {
+    const v = rawMap[id];
+    return typeof v === "number" && Number.isFinite(v) && v > 0;
+  });
+
+  if (hasRecordedPositive) {
+    const cleaned: Record<string, number> = {};
+    for (const id of questionIds) {
+      const v = rawMap[id];
+      cleaned[id] =
+        typeof v === "number" && Number.isFinite(v) && v >= 0
+          ? Math.round(v)
+          : 0;
+    }
+    return { timings: cleaned, estimated: false };
+  }
+
+  if (
+    typeof durationSeconds === "number" &&
+    Number.isFinite(durationSeconds) &&
+    durationSeconds > 0 &&
+    questionIds.length > 0
+  ) {
+    return {
+      timings: reconcileQuestionTimings(questionIds, {}, durationSeconds),
+      estimated: true,
+    };
+  }
+
+  return { timings: {}, estimated: false };
+}

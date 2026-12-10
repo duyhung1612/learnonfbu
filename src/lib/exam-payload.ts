@@ -8,6 +8,7 @@ import {
   sumSectionPoints,
 } from "./exam-sections";
 import { QuestionKind } from "./parsers/types";
+import { sanitizeQuestionExplanation } from "./parsers/common";
 
 export const choiceInputSchema = z.object({
   label: z.enum(["A", "B", "C", "D"]),
@@ -212,7 +213,7 @@ export function buildQuestionCreateData(params: {
     readingPassage:
       q.questionType === "READING" ? q.readingPassage?.trim() || null : null,
     content: q.content.trim(),
-    explanation: q.explanation?.trim() || null,
+    explanation: sanitizeQuestionExplanation(q.explanation) || null,
     correctOptionLabel:
       q.questionType === "MULTIPLE_CHOICE" ||
       q.questionType === "READING" ||

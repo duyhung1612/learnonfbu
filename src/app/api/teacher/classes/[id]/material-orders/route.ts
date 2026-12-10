@@ -11,7 +11,9 @@ import {
 import {
   fulfillOrderTransaction,
   OrderFulfillmentError,
+  resolveBuyerNameByContact,
 } from "@/lib/batch-access";
+import { extractEmailFromContact, sendOrderConfirmedEmail } from "@/lib/email";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 
 const patchOrderSchema = z.object({
@@ -136,6 +138,11 @@ export async function PATCH(
         ...extractClientIpInfo(request),
       });
 
+      const resolvedBuyerName = await resolveBuyerNameByContact(prisma, {
+        buyerName: refreshed.buyerName,
+        buyerContact: refreshed.buyerContact,
+      });
+
       return NextResponse.json({
         order: {
           id: refreshed.id,
@@ -145,7 +152,7 @@ export async function PATCH(
           primaryClassId: refreshed.classId,
           primaryClassCode: refreshed.class.code,
           extraClassCode: refreshed.extraClass?.code ?? null,
-          buyerName: refreshed.buyerName,
+          buyerName: resolvedBuyerName,
           buyerContact: refreshed.buyerContact,
           studentCode: refreshed.studentCode,
           note: refreshed.note,
@@ -261,6 +268,7 @@ export async function PATCH(
           orderType: true,
           paymentProvider: true,
           classId: true,
+          userId: true,
           buyerName: true,
           buyerContact: true,
           studentCode: true,
@@ -272,8 +280,10 @@ export async function PATCH(
           reviewedAt: true,
           status: true,
           createdAt: true,
+          user: { select: { username: true, fullName: true, email: true } },
           class: { select: { code: true } },
           extraClass: { select: { code: true } },
+          batch: { select: { endsAt: true } },
         },
       });
 
@@ -282,6 +292,35 @@ export async function PATCH(
 
     revalidateTag("classes", { expire: 0 });
     revalidateTag("home-public", { expire: 0 });
+
+    const resolvedBuyerName = await resolveBuyerNameByContact(prisma, {
+      userId: result.updated.userId,
+      buyerName: result.updated.buyerName,
+      buyerContact: result.updated.buyerContact,
+    });
+
+    if (result.updated.status === "CONFIRMED") {
+      const recipientEmail =
+        result.updated.user?.email ||
+        extractEmailFromContact(result.updated.buyerContact);
+      if (recipientEmail) {
+        const classesText = result.updated.extraClass?.code
+          ? `${result.updated.class.code}, ${result.updated.extraClass.code}`
+          : result.updated.class.code;
+        await sendOrderConfirmedEmail({
+          orderId: result.updated.id,
+          orderCode: result.updated.orderCode,
+          orderType: result.updated.orderType,
+          userId: result.updated.userId ?? null,
+          email: recipientEmail,
+          recipientName: resolvedBuyerName,
+          username: result.updated.user?.username ?? result.updated.studentCode ?? null,
+          classNameOrCode: classesText,
+          amountVnd: result.updated.amountVnd,
+          expiresAt: result.updated.batch?.endsAt ?? null,
+        }).catch(() => null);
+      }
+    }
 
     recordAccessLogAsync({
       userId: guard.user.id,
@@ -300,7 +339,7 @@ export async function PATCH(
         primaryClassId: result.updated.classId,
         primaryClassCode: result.updated.class.code,
         extraClassCode: result.updated.extraClass?.code ?? null,
-        buyerName: result.updated.buyerName,
+        buyerName: resolvedBuyerName,
         buyerContact: result.updated.buyerContact,
         studentCode: result.updated.studentCode,
         note: result.updated.note,

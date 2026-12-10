@@ -22,6 +22,8 @@ import {
   getThirtyDaysAgoDate,
   getTodayVietnamDateKey,
 } from "@/lib/dashboard-analytics";
+import { buildBuyerNameEmailLookup } from "@/lib/batch-access";
+import { extractEmailFromContact } from "@/lib/email";
 import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 
@@ -160,6 +162,21 @@ export default async function TeacherDashboardPage() {
     getTestAccountStatsSummary(),
   ]);
 
+  const buyerNameLookup = await buildBuyerNameEmailLookup(prisma, [
+    ...pendingOrders,
+    ...recentConfirmedOrders,
+  ]);
+  const resolveOrderBuyerDisplay = (ord: {
+    buyerName: string;
+    buyerContact: string;
+  }) => {
+    if (ord.buyerName && ord.buyerName !== "Khách chờ thanh toán") {
+      return ord.buyerName;
+    }
+    const email = extractEmailFromContact(ord.buyerContact)?.toLowerCase();
+    return (email ? buyerNameLookup.get(email) : null) || ord.buyerName;
+  };
+
   const now = new Date();
   const closingSoon = exams.filter(
     (e) =>
@@ -261,7 +278,7 @@ export default async function TeacherDashboardPage() {
                           )}
                         </div>
                         <div className="truncate font-semibold text-slate-900">
-                          {ord.buyerName}
+                          {resolveOrderBuyerDisplay(ord)}
                           {ord.studentCode ? ` (${ord.studentCode})` : ""} · {ord.buyerContact}
                         </div>
                       </div>
@@ -308,7 +325,7 @@ export default async function TeacherDashboardPage() {
                         {ord.orderCode}
                       </span>
                       <span>·</span>
-                      <strong>{ord.buyerName}</strong>
+                      <strong>{resolveOrderBuyerDisplay(ord)}</strong>
                       {ord.studentCode ? <span>({ord.studentCode})</span> : null}
                       <span>·</span>
                       <span className="font-bold text-emerald-700">

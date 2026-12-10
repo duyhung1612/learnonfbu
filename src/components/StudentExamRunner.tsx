@@ -1703,7 +1703,7 @@ export function StudentExamRunner({
                 )}
               </div>
               {q.feedback.explanation && (
-                <p className="mt-2 text-xs leading-relaxed text-slate-900">
+                <p className="mt-2 text-xs leading-relaxed text-slate-900 whitespace-pre-line">
                   <strong>Giải thích:</strong> {q.feedback.explanation}
                 </p>
               )}

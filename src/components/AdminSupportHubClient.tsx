@@ -481,7 +481,9 @@ export function AdminSupportHubClient({
                       <div className="text-[11px] text-slate-400">
                         Lớp: {order.className}
                         {order.extraClassName ? ` + ${order.extraClassName}` : ""} ·{" "}
-                        {new Date(order.createdAt).toLocaleString("vi-VN")}
+                        {new Date(order.createdAt).toLocaleString("vi-VN", {
+                          timeZone: "Asia/Ho_Chi_Minh",
+                        })}
                       </div>
                     </div>
 
@@ -597,7 +599,9 @@ export function AdminSupportHubClient({
                         )}
                       </div>
                       <span className="text-slate-400">
-                        {new Date(t.createdAt).toLocaleString("vi-VN")}
+                        {new Date(t.createdAt).toLocaleString("vi-VN", {
+                          timeZone: "Asia/Ho_Chi_Minh",
+                        })}
                       </span>
                     </div>
 

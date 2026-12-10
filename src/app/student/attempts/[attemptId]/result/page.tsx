@@ -546,7 +546,7 @@ export default async function StudentResultPage({
                     )}
 
                     {q.explanation && (
-                      <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
+                      <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700 whitespace-pre-line">
                         <strong>Giải thích:</strong> {q.explanation}
                       </div>
                     )}

@@ -54,7 +54,14 @@ export async function POST(
         _count: {
           select: {
             questions: true,
-            attempts: { where: { student: { isTestAccount: false } } },
+            attempts: {
+              where: {
+                student: {
+                  isTestAccount: false,
+                  enrollments: { some: { classId } },
+                },
+              },
+            },
           },
         },
       },

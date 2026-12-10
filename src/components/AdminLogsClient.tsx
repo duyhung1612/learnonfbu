@@ -140,7 +140,9 @@ export function AdminLogsClient(props: {
               props.logs.map((l) => (
                 <tr key={l.id} className="hover:bg-slate-50/70">
                   <td className="py-2.5 px-1.5 xl:px-2 text-xs text-slate-500 lg:whitespace-normal xl:whitespace-nowrap">
-                    {new Date(l.createdAt).toLocaleString("vi-VN")}
+                    {new Date(l.createdAt).toLocaleString("vi-VN", {
+                      timeZone: "Asia/Ho_Chi_Minh",
+                    })}
                   </td>
                   <td
                     className="py-2.5 px-1.5 xl:px-2 font-mono text-[11px] font-semibold break-all text-slate-800"

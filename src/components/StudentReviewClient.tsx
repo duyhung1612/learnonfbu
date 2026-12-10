@@ -300,7 +300,7 @@ export function StudentReviewClient(props: {
                     : current.question.correctOptionLabel || "—"}
                 </div>
                 {current.question.explanation && (
-                  <p className="text-slate-700 pt-1">
+                  <p className="text-slate-700 pt-1 whitespace-pre-line">
                     <strong>Giải thích:</strong> {current.question.explanation}
                   </p>
                 )}

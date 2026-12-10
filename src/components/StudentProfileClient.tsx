@@ -830,7 +830,9 @@ export function StudentProfileClient(props: ProfileProps) {
                     <div className="text-[11px] text-slate-500">
                       {a.language} ·{" "}
                       {a.submittedAt
-                        ? new Date(a.submittedAt).toLocaleString("vi-VN")
+                        ? new Date(a.submittedAt).toLocaleString("vi-VN", {
+                            timeZone: "Asia/Ho_Chi_Minh",
+                          })
                         : ""}
                     </div>
                   </div>

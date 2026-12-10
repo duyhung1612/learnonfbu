@@ -359,7 +359,9 @@ export function TeacherEssayGraderClient(props: {
                     : "Đã lưu"}
                 </div>
                 <div className="text-[11px] font-mono text-slate-500">
-                  {new Date(h.at).toLocaleString("vi-VN")}
+                  {new Date(h.at).toLocaleString("vi-VN", {
+                    timeZone: "Asia/Ho_Chi_Minh",
+                  })}
                 </div>
               </div>
             ))}

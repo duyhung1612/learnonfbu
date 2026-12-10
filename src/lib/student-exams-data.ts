@@ -43,18 +43,20 @@ const getCachedClassExamPeerStats = unstable_cache(
     sortedExamIds: string[]
   ): Promise<{
     byExam: Record<string, ClassExamPeerStat>;
+    byClassExam: Record<string, ClassExamPeerStat>;
     fallbackTotalStudents: number;
     fallbackCompletedByExam: Record<string, number>;
   }> => {
     if (sortedClassIds.length === 0 || sortedExamIds.length === 0) {
       return {
         byExam: {},
+        byClassExam: {},
         fallbackTotalStudents: 0,
         fallbackCompletedByExam: {},
       };
     }
 
-    const [classExamRows, fallbackTotalRows, fallbackCompletedRows] =
+    const [classExamRows, perClassExamRows, fallbackTotalRows, fallbackCompletedRows] =
       await Promise.all([
         prisma.$queryRaw<
           Array<{
@@ -85,6 +87,38 @@ const getCachedClassExamPeerStats = unstable_cache(
             AND u."status" = 'ACTIVE'
             AND u."isTestAccount" = false
           GROUP BY ec."examId"
+        `),
+        prisma.$queryRaw<
+          Array<{
+            classId: string;
+            examId: string;
+            totalStudents: number;
+            completedStudents: number;
+          }>
+        >(Prisma.sql`
+          SELECT
+            ec."classId" AS "classId",
+            ec."examId" AS "examId",
+            COUNT(DISTINCT ce."studentId")::int AS "totalStudents",
+            COUNT(DISTINCT CASE
+              WHEN EXISTS (
+                SELECT 1
+                FROM "Attempt" a
+                WHERE a."examId" = ec."examId"
+                  AND a."studentId" = ce."studentId"
+                  AND a."status" <> 'IN_PROGRESS'
+              )
+              THEN ce."studentId"
+            END)::int AS "completedStudents"
+          FROM "ExamClass" ec
+          JOIN "ClassEnrollment" ce ON ce."classId" = ec."classId"
+          JOIN "User" u ON u."id" = ce."studentId"
+          WHERE ec."examId" IN (${Prisma.join(sortedExamIds)})
+            AND ec."classId" IN (${Prisma.join(sortedClassIds)})
+            AND u."role" = 'STUDENT'
+            AND u."status" = 'ACTIVE'
+            AND u."isTestAccount" = false
+          GROUP BY ec."classId", ec."examId"
         `),
         prisma.$queryRaw<Array<{ cnt: number }>>(Prisma.sql`
           SELECT COUNT(DISTINCT ce."studentId")::int AS "cnt"
@@ -124,6 +158,14 @@ const getCachedClassExamPeerStats = unstable_cache(
       };
     }
 
+    const byClassExam: Record<string, ClassExamPeerStat> = {};
+    for (const row of perClassExamRows) {
+      byClassExam[`${row.classId}:${row.examId}`] = {
+        totalStudents: Number(row.totalStudents) || 0,
+        completedStudents: Number(row.completedStudents) || 0,
+      };
+    }
+
     const fallbackCompletedByExam: Record<string, number> = {};
     for (const row of fallbackCompletedRows) {
       fallbackCompletedByExam[row.examId] = Number(row.cnt) || 0;
@@ -131,12 +173,13 @@ const getCachedClassExamPeerStats = unstable_cache(
 
     return {
       byExam,
+      byClassExam,
       fallbackTotalStudents: Number(fallbackTotalRows[0]?.cnt) || 0,
       fallbackCompletedByExam,
     };
   },
   ["student-class-exam-peer-stats"],
-  { revalidate: 45, tags: ["classes", "home-public"] }
+  { revalidate: 5, tags: ["classes", "home-public"] }
 );
 
 export async function loadStudentClassesAndExams(params: {
@@ -336,6 +379,14 @@ export async function loadStudentClassesAndExams(params: {
         ? matchedStat?.completedStudents ?? 0
         : peerStats.fallbackCompletedByExam[exam.id] ?? 0;
 
+      const peerStatsByClass: Record<string, ClassExamPeerStat> = {};
+      for (const cid of sortedClassIds) {
+        const clsStat = peerStats.byClassExam[`${cid}:${exam.id}`];
+        if (clsStat) {
+          peerStatsByClass[cid] = clsStat;
+        }
+      }
+
       return {
         id: exam.id,
         title: exam.title,
@@ -377,6 +428,7 @@ export async function loadStudentClassesAndExams(params: {
         })),
         classTotalStudents,
         classCompletedCount,
+        peerStatsByClass,
         todoBucket,
         group,
         assignedClassIds,

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
+import { resolveBuyerNameByContact } from "@/lib/batch-access";
 import { verifyOrderStatusToken } from "@/lib/payments/vietqr-sepay";
 
 export async function GET(request: Request) {
@@ -56,6 +57,12 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Không có quyền xem đơn." }, { status: 403 });
   }
 
+  const resolvedBuyerName = await resolveBuyerNameByContact(prisma, {
+    userId: order.userId,
+    buyerName: order.buyerName,
+    buyerContact: order.buyerContact,
+  });
+
   const hasBill = Boolean(order.billFileKey);
   const billUrl = hasBill
     ? token
@@ -74,7 +81,7 @@ export async function GET(request: Request) {
     status: order.status,
     paymentConfirmed: order.paymentConfirmed,
     amountVnd: order.amountVnd,
-    buyerName: order.buyerName,
+    buyerName: resolvedBuyerName,
     buyerContact: order.buyerContact,
     studentCode: order.studentCode,
     hasBill,

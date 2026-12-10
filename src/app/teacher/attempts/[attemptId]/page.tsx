@@ -6,6 +6,7 @@ import { canTeacherManageExam } from "@/lib/exam-access";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import {
   computeAttemptBreakdown,
+  computeEffectiveAttemptDurationSeconds,
   computeMatchingRatio,
   formatDuration,
   isEssayAutoMatch,
@@ -98,14 +99,22 @@ export default async function TeacherAttemptDetailPage({
       a.timeSpentSeconds > 0 &&
       a.timeSpentSeconds <= 5
   ).length;
+  const effectiveDurationSeconds = computeEffectiveAttemptDurationSeconds({
+    status: full.status,
+    durationSeconds: full.durationSeconds,
+    startedAt: full.startedAt,
+    submittedAt: full.submittedAt,
+    expiresAt: full.expiresAt,
+  });
+
   const avgQuestionSeconds =
     answeredWithTiming.length > 0
       ? Math.round(
           answeredWithTiming.reduce((sum, a) => sum + a.timeSpentSeconds, 0) /
             answeredWithTiming.length
         )
-      : full.durationSeconds && full.totalQuestions > 0
-      ? Math.max(1, Math.round(full.durationSeconds / full.totalQuestions))
+      : effectiveDurationSeconds && full.totalQuestions > 0
+      ? Math.max(1, Math.round(effectiveDurationSeconds / full.totalQuestions))
       : null;
 
   const essayQuestions = full.exam.questions.filter(
@@ -210,8 +219,13 @@ export default async function TeacherAttemptDetailPage({
               Tổng thời gian
             </div>
             <div className="mt-1 text-2xl font-bold text-slate-900">
-              {formatDuration(full.durationSeconds)}
+              {formatDuration(effectiveDurationSeconds)}
             </div>
+            {full.status === "IN_PROGRESS" && (
+              <div className="mt-0.5 text-[11px] font-medium text-amber-700">
+                Đang làm bài (tính đến hiện tại)
+              </div>
+            )}
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="text-xs font-semibold text-slate-500 uppercase">
@@ -524,7 +538,7 @@ export default async function TeacherAttemptDetailPage({
                 </div>
 
                 {q.explanation && (
-                  <div className="mt-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-700 border border-slate-200">
+                  <div className="mt-3 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-700 border border-slate-200 whitespace-pre-line">
                     <strong>Giải thích:</strong> {q.explanation}
                   </div>
                 )}

@@ -552,6 +552,34 @@ export async function fulfillOrderTransaction(params: {
         ? `${txOutcome.order.class.code}, ${txOutcome.order.extraClass.code}`
         : txOutcome.order.class.code;
 
+    const resolvedRecipientName =
+      txOutcome.student?.fullName ||
+      (txOutcome.order.buyerName &&
+      txOutcome.order.buyerName !== PLACEHOLDER_BUYER_NAME
+        ? txOutcome.order.buyerName
+        : null) ||
+      (await resolveBuyerNameByContact(prisma, {
+        userId: txOutcome.order.userId,
+        buyerName: txOutcome.order.buyerName,
+        buyerContact: txOutcome.order.buyerContact,
+      }));
+
+    if (recipientEmail) {
+      await sendOrderConfirmedEmail({
+        orderId: txOutcome.order.id,
+        orderCode: txOutcome.order.orderCode,
+        orderType: txOutcome.order.orderType,
+        userId: txOutcome.student?.id ?? null,
+        email: recipientEmail,
+        recipientName: resolvedRecipientName,
+        username: txOutcome.student?.username ?? null,
+        classNameOrCode: resolvedClassesText,
+        amountVnd: txOutcome.order.amountVnd,
+        extraAttemptsGranted: txOutcome.extraAttemptsGranted,
+        expiresAt: txOutcome.expiresAt,
+      }).catch(() => null);
+    }
+
     if (txOutcome.accountActivated && txOutcome.student && recipientEmail) {
       await sendAccountApprovedEmail({
         userId: txOutcome.student.id,
@@ -559,21 +587,6 @@ export async function fulfillOrderTransaction(params: {
         fullName: txOutcome.student.fullName,
         username: txOutcome.student.username,
         classNameOrCode: resolvedClassesText,
-        expiresAt: txOutcome.expiresAt,
-      }).catch(() => null);
-    } else if (recipientEmail) {
-      await sendOrderConfirmedEmail({
-        orderId: txOutcome.order.id,
-        orderCode: txOutcome.order.orderCode,
-        orderType: txOutcome.order.orderType,
-        userId: txOutcome.student?.id ?? null,
-        email: recipientEmail,
-        recipientName:
-          txOutcome.student?.fullName || txOutcome.order.buyerName,
-        username: txOutcome.student?.username ?? null,
-        classNameOrCode: resolvedClassesText,
-        amountVnd: txOutcome.order.amountVnd,
-        extraAttemptsGranted: txOutcome.extraAttemptsGranted,
         expiresAt: txOutcome.expiresAt,
       }).catch(() => null);
     }
@@ -594,4 +607,107 @@ export async function fulfillOrderTransaction(params: {
     expiresAt: txOutcome.expiresAt?.toISOString() ?? null,
     amountVnd: txOutcome.order.amountVnd,
   };
+}
+
+export const PLACEHOLDER_BUYER_NAME = "Khách chờ thanh toán";
+
+export async function resolveBuyerNameByContact(
+  db: Prisma.TransactionClient | typeof prisma,
+  params: {
+    userId?: string | null;
+    buyerName?: string | null;
+    buyerContact?: string | null;
+  }
+): Promise<string> {
+  const cleanName = params.buyerName?.trim() || "";
+  if (cleanName && cleanName !== PLACEHOLDER_BUYER_NAME) {
+    return cleanName;
+  }
+
+  if (params.userId) {
+    const u = await db.user.findUnique({
+      where: { id: params.userId },
+      select: { fullName: true },
+    });
+    if (u?.fullName) return u.fullName;
+  }
+
+  const email = extractEmailFromContact(params.buyerContact);
+  if (email) {
+    const [matchedUser, matchedOrder] = await Promise.all([
+      db.user.findFirst({
+        where: { email: { equals: email, mode: "insensitive" } },
+        select: { fullName: true },
+        orderBy: { createdAt: "desc" },
+      }),
+      db.classMaterialOrder.findFirst({
+        where: {
+          buyerContact: { equals: email, mode: "insensitive" },
+          buyerName: { not: PLACEHOLDER_BUYER_NAME },
+        },
+        select: { buyerName: true },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+    if (matchedUser?.fullName) return matchedUser.fullName;
+    if (matchedOrder?.buyerName?.trim()) return matchedOrder.buyerName.trim();
+  }
+
+  return cleanName || PLACEHOLDER_BUYER_NAME;
+}
+
+export async function buildBuyerNameEmailLookup(
+  db: typeof prisma,
+  orders: Array<{
+    userId?: string | null;
+    buyerName: string;
+    buyerContact: string;
+  }>
+): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  const emailsNeedingName = new Set<string>();
+
+  for (const ord of orders) {
+    if (ord.buyerName && ord.buyerName !== PLACEHOLDER_BUYER_NAME) {
+      const email = extractEmailFromContact(ord.buyerContact)?.toLowerCase();
+      if (email && !result.has(email)) {
+        result.set(email, ord.buyerName);
+      }
+      continue;
+    }
+    const email = extractEmailFromContact(ord.buyerContact)?.toLowerCase();
+    if (email) emailsNeedingName.add(email);
+  }
+
+  const unresolved = Array.from(emailsNeedingName).filter((e) => !result.has(e));
+  if (unresolved.length > 0) {
+    const [users, namedOrders] = await Promise.all([
+      db.user.findMany({
+        where: { email: { in: unresolved, mode: "insensitive" } },
+        select: { email: true, fullName: true },
+      }),
+      db.classMaterialOrder.findMany({
+        where: {
+          buyerContact: { in: unresolved, mode: "insensitive" },
+          buyerName: { not: PLACEHOLDER_BUYER_NAME },
+        },
+        select: { buyerContact: true, buyerName: true },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+    for (const u of users) {
+      const em = u.email?.toLowerCase();
+      if (em && u.fullName && !result.has(em)) {
+        result.set(em, u.fullName);
+      }
+    }
+    for (const no of namedOrders) {
+      const em = extractEmailFromContact(no.buyerContact)?.toLowerCase();
+      if (em && no.buyerName?.trim() && !result.has(em)) {
+        result.set(em, no.buyerName.trim());
+      }
+    }
+  }
+
+  return result;
 }

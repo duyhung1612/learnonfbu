@@ -10,6 +10,7 @@ export interface ClassSummaryStudentRow {
   username: string;
   fullName: string;
   classes: string[];
+  classIds: string[];
   completedExamsCount: number;
   assignedExamsCount: number;
   submittedAttemptsCount: number;
@@ -220,6 +221,7 @@ export async function buildTeacherClassSummary(params: {
       username: s.username,
       fullName: s.fullName,
       classes: s.enrollments.map((e) => e.class.code),
+      classIds: Array.from(stuClassIds),
       completedExamsCount,
       assignedExamsCount,
       submittedAttemptsCount,
@@ -232,6 +234,7 @@ export async function buildTeacherClassSummary(params: {
   });
 
   const sorted: ClassSummaryStudentRow[] = rowsRaw
+    .filter((r) => !params.classId || r.classIds.includes(params.classId))
     .sort((a, b) => {
       const aHas = a.examAvgScore !== null ? 1 : 0;
       const bHas = b.examAvgScore !== null ? 1 : 0;

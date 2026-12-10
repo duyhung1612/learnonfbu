@@ -52,6 +52,10 @@ export interface StudentExamCardData {
   classLabels: Array<{ code: string; name: string }>;
   classTotalStudents?: number;
   classCompletedCount?: number;
+  peerStatsByClass?: Record<
+    string,
+    { totalStudents: number; completedStudents: number }
+  >;
   todoBucket: StudentTodoBucket;
 }
 
@@ -259,12 +263,18 @@ export function StudentExamCard({ exam }: { exam: StudentExamCardData }) {
               <div className="text-[11px] text-slate-500 space-x-2">
                 {exam.openAt && (
                   <span>
-                    Mở: {new Date(exam.openAt).toLocaleString("vi-VN")}
+                    Mở:{" "}
+                    {new Date(exam.openAt).toLocaleString("vi-VN", {
+                      timeZone: "Asia/Ho_Chi_Minh",
+                    })}
                   </span>
                 )}
                 {exam.closeAt && (
                   <span>
-                    Đóng: {new Date(exam.closeAt).toLocaleString("vi-VN")}
+                    Đóng:{" "}
+                    {new Date(exam.closeAt).toLocaleString("vi-VN", {
+                      timeZone: "Asia/Ho_Chi_Minh",
+                    })}
                   </span>
                 )}
               </div>

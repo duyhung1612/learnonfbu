@@ -58,6 +58,7 @@ function wrapEmailHtml(params: {
   title: string;
   greeting: string;
   paragraphs: string[];
+  extraHtml?: string;
   ctaLabel?: string;
   ctaUrl?: string;
   footerNote?: string;
@@ -90,6 +91,7 @@ function wrapEmailHtml(params: {
     <div style="padding:22px 24px;">
       <p style="margin:0 0 12px;color:#0f172a;font-size:15px;font-weight:700;">${escapeHtml(params.greeting)}</p>
       ${paragraphsHtml}
+      ${params.extraHtml || ""}
       ${ctaHtml}
       <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0 12px;" />
       <p style="margin:0;color:#64748b;font-size:12px;line-height:1.5;">
@@ -272,6 +274,7 @@ export async function sendAccountApprovedEmail(params: {
   classNameOrCode?: string | null;
   expiresAt?: Date | null;
   isAutoIssuedTempPassword?: boolean;
+  tempPassword?: string | null;
 }): Promise<{ delivered: boolean; status: string }> {
   const baseUrl = getAppBaseUrl();
   const todayKey = new Date().toISOString().slice(0, 10);
@@ -282,35 +285,56 @@ export async function sendAccountApprovedEmail(params: {
       )}.`
     : `Gói học phần có hiệu lực trong đợt hiện tại (~${DEFAULT_BATCH_DAYS} ngày).`;
 
+  const hasIssuedPass = Boolean(params.tempPassword && params.tempPassword.trim());
+  const isTempPass = hasIssuedPass || Boolean(params.isAutoIssuedTempPassword);
+
   const lines = [
-    `Tài khoản Learn on FBU của bạn (Tên đăng nhập / MSSV: ${params.username}) đã được kích hoạt thành công.`,
+    `Tài khoản Learn on FBU của bạn đã được kích hoạt thành công.`,
+    `Tên đăng nhập: ${params.username}`,
+    ...(hasIssuedPass ? [`MẬT KHẨU TẠM: ${params.tempPassword}`] : []),
     params.classNameOrCode
-      ? `Học phần / lớp đã mở quyền: ${params.classNameOrCode}.`
+      ? `Lớp / học phần đã mở: ${params.classNameOrCode}.`
       : "Bạn đã có thể đăng nhập để làm các bài kiểm tra và xem tài liệu học phần đã đăng ký.",
     expiryText,
-    ...(params.isAutoIssuedTempPassword
+    ...(isTempPass
       ? [
-          "Tài khoản này được hệ thống cấp mật khẩu tạm ban đầu: khi đăng nhập lần đầu, hệ thống sẽ yêu cầu bạn đổi sang mật khẩu cá nhân mới.",
+          "Lưu ý bảo mật bắt buộc: Hệ thống yêu cầu bạn đổi sang mật khẩu cá nhân mới ngay khi đăng nhập lần đầu trước khi vào làm bài.",
         ]
       : []),
+    `Link vào học: ${baseUrl}/student`,
   ];
+
+  const credentialsHtml = hasIssuedPass
+    ? `<div style="margin:14px 0 16px;padding:14px 16px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;">
+        <div style="font-size:12px;font-weight:700;color:#166534;margin-bottom:8px;text-transform:uppercase;letter-spacing:0.04em;">Thông tin đăng nhập của bạn (dễ sao chép)</div>
+        <div style="font-size:13px;color:#0f172a;margin-bottom:6px;">Tên đăng nhập: <code style="background:#ffffff;border:1px solid #cbd5e1;padding:3px 8px;border-radius:6px;font-weight:800;font-size:14px;color:#1d4ed8;">${escapeHtml(
+          params.username
+        )}</code></div>
+        <div style="font-size:13px;color:#0f172a;">MẬT KHẨU TẠM: <code style="background:#ffffff;border:1px solid #fecdd3;padding:3px 8px;border-radius:6px;font-weight:800;font-size:14px;color:#be123c;">${escapeHtml(
+          params.tempPassword || ""
+        )}</code></div>
+      </div>`
+    : undefined;
 
   return dispatchDeduplicatedEmail({
     dedupKey: `approved:${params.userId}:${todayKey}`,
     eventType: "ACCOUNT_APPROVED",
     userId: params.userId,
     toEmail: params.email,
-    subject: `[Learn on FBU] Tài khoản ${params.username} đã được duyệt hoạt động`,
+    subject: hasIssuedPass
+      ? `[Learn on FBU] Thông tin tài khoản ${params.username} & mật khẩu tạm`
+      : `[Learn on FBU] Tài khoản ${params.username} đã được duyệt hoạt động`,
     html: wrapEmailHtml({
-      title: "Tài khoản đã được duyệt",
+      title: hasIssuedPass ? "Tài khoản học tập đã sẵn sàng" : "Tài khoản đã được duyệt",
       greeting: `Xin chào ${params.fullName} (${params.username}),`,
-      paragraphs: lines,
-      ctaLabel: "Vào học & làm bài ngay",
-      ctaUrl: `${baseUrl}/student`,
+      paragraphs: lines.filter((l) => !hasIssuedPass || (!l.startsWith("Tên đăng nhập:") && !l.startsWith("MẬT KHẨU TẠM:"))),
+      extraHtml: credentialsHtml,
+      ctaLabel: hasIssuedPass ? "Đăng nhập & đổi mật khẩu ngay" : "Vào học & làm bài ngay",
+      ctaUrl: hasIssuedPass ? `${baseUrl}/login` : `${baseUrl}/student`,
     }),
     text: `Xin chào ${params.fullName} (${params.username}),\n\n${lines.join(
       "\n"
-    )}\n\nTruy cập: ${baseUrl}/student`,
+    )}\n\nĐăng nhập: ${baseUrl}/login`,
   });
 }
 
@@ -700,22 +724,30 @@ export async function sendOrderConfirmedEmail(params: {
       )}.`
     : `Hiệu lực theo đợt học (~${DEFAULT_BATCH_DAYS} ngày).`;
 
+  const displayRecipientName =
+    params.recipientName && params.recipientName !== "Khách chờ thanh toán"
+      ? params.recipientName
+      : params.username || "bạn";
+
   const lines =
     params.orderType === "EXTRA_ATTEMPTS"
       ? [
-          `Đơn mua thêm lượt ${params.orderCode}${amountText} của bạn đã được xác nhận thành công.`,
-          `Hệ thống đã cộng thêm +${params.extraAttemptsGranted || 3} lượt làm bài cho học phần ${params.classNameOrCode}.`,
+          `Đơn mua thêm lượt ${params.orderCode}${amountText} — Trạng thái: Đã thanh toán thành công.`,
+          `Học phần áp dụng: ${params.classNameOrCode}${
+            params.username ? ` · Tài khoản: ${params.username}` : ""
+          }.`,
+          `Hệ thống đã cộng thêm +${params.extraAttemptsGranted || 3} lượt làm bài vào bài kiểm tra này.`,
           expiryText,
         ]
       : params.username
       ? [
-          `Đơn đăng ký ${params.orderCode}${amountText} đã được thanh toán và mở lớp thành công.`,
-          `Tài khoản ${params.username} đã được mở quyền học phần: ${params.classNameOrCode}.`,
+          `Đơn đăng ký ${params.orderCode}${amountText} — Trạng thái: Đã thanh toán & mở lớp thành công.`,
+          `Tên đăng nhập: ${params.username} · Lớp đã mở: ${params.classNameOrCode}.`,
           expiryText,
         ]
       : [
-          `Thanh toán cho đơn ${params.orderCode}${amountText} (${params.classNameOrCode}) đã được xác nhận!`,
-          "Nếu bạn chưa gắn tài khoản học, hãy bấm vào đơn trên web để Tự tạo tài khoản hoặc Nhận tài khoản ngẫu nhiên và vào lớp ngay.",
+          `Đơn đăng ký ${params.orderCode}${amountText} (${params.classNameOrCode}) — Trạng thái: Đã thanh toán thành công.`,
+          "Hướng dẫn nhận tài khoản: Nếu bạn chưa nhận tài khoản vào lớp, hãy mở lại đơn trên trang chủ (hoặc bấm 'Đã từng tạo đơn / Nhập mã đơn') rồi chọn 'Tạo tài khoản ngẫu nhiên' hoặc 'Tự tạo / Gắn tài khoản' để vào học ngay.",
           expiryText,
         ];
 
@@ -727,14 +759,16 @@ export async function sendOrderConfirmedEmail(params: {
     subject: `[Learn on FBU] Thanh toán thành công đơn ${params.orderCode} — ${params.classNameOrCode}`,
     html: wrapEmailHtml({
       title: `Xác nhận thanh toán đơn ${params.orderCode}`,
-      greeting: `Xin chào ${params.recipientName}${
-        params.username ? ` (${params.username})` : ""
+      greeting: `Xin chào ${displayRecipientName}${
+        params.username && displayRecipientName !== params.username
+          ? ` (${params.username})`
+          : ""
       },`,
       paragraphs: lines,
       ctaLabel: params.username ? "Vào học ngay" : "Hoàn tất nhận tài khoản & vào lớp",
       ctaUrl: params.username ? `${baseUrl}/student` : baseUrl,
     }),
-    text: `Xin chào ${params.recipientName},\n\n${lines.join(
+    text: `Xin chào ${displayRecipientName},\n\n${lines.join(
       "\n"
     )}\n\nTruy cập: ${params.username ? `${baseUrl}/student` : baseUrl}`,
   });

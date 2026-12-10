@@ -129,8 +129,13 @@ export async function POST(request: Request) {
     });
     void sweepExpiredDraftFiles().catch(() => {});
 
-    // Giữ nguyên dấu gạch ngang (-) trong tên file (P1-6 / R11.2)
-    const baseTitle = file.name.replace(/\.[^.]+$/, "").replace(/_+/g, " ").trim();
+    // Giữ nguyên dấu gạch ngang (-) trong tên file, nhưng tự bỏ hậu tố "Learn on FBU" nếu tên file nguồn chứa tên web
+    const baseTitle = file.name
+      .replace(/\.[^.]+$/, "")
+      .replace(/_+/g, " ")
+      .replace(/\s*(?:[—–\-|]\s*)?Learn\s+on\s+FBU\s*$/i, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
 
     return NextResponse.json({
       fileName: file.name,

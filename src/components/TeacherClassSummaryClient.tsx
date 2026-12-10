@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Flame, Sparkles, Users } from "lucide-react";
 import type { ClassSummaryStudentRow } from "@/lib/class-summary";
@@ -24,9 +24,21 @@ interface Props {
 
 export function TeacherClassSummaryClient(props: Props) {
   const router = useRouter();
-  const [page, setPage] = useState<number>(props.initialPage || 1);
+  const [isFiltering, startTransition] = useTransition();
+  const [pendingFilter, setPendingFilter] = useState<{
+    classId: string;
+    period: "week" | "month" | "all";
+    page: number;
+  } | null>(null);
   const [selectedStudent, setSelectedStudent] =
     useState<ClassSummaryStudentRow | null>(null);
+
+  const selectedClassId =
+    isFiltering && pendingFilter ? pendingFilter.classId : props.selectedClassId;
+  const selectedPeriod =
+    isFiltering && pendingFilter ? pendingFilter.period : props.selectedPeriod;
+  const page =
+    isFiltering && pendingFilter ? pendingFilter.page : props.initialPage || 1;
 
   const SUMMARY_PAGE_SIZE = 30;
   const totalSummaryPages = Math.max(
@@ -39,18 +51,29 @@ export function TeacherClassSummaryClient(props: Props) {
     safeSummaryPage * SUMMARY_PAGE_SIZE
   );
 
-  function applyFilter(nextClass: string, nextPeriod: string, nextPage = 1) {
+  function applyFilter(
+    nextClass: string,
+    nextPeriod: "week" | "month" | "all",
+    nextPage = 1
+  ) {
+    setPendingFilter({
+      classId: nextClass,
+      period: nextPeriod,
+      page: nextPage,
+    });
     const sp = new URLSearchParams();
     if (nextClass) sp.set("classId", nextClass);
     if (nextPeriod) sp.set("period", nextPeriod);
     if (nextPage > 1) sp.set("page", String(nextPage));
-    setPage(nextPage);
-    router.push(`/teacher/classes/summary?${sp.toString()}`);
+    startTransition(() => {
+      router.push(`/teacher/classes/summary?${sp.toString()}`);
+    });
   }
 
-  const exportHref = `/api/teacher/classes/summary/export?classId=${encodeURIComponent(
-    props.selectedClassId
-  )}&period=${encodeURIComponent(props.selectedPeriod)}`;
+  const exportParams = new URLSearchParams();
+  if (selectedClassId) exportParams.set("classId", selectedClassId);
+  exportParams.set("period", selectedPeriod);
+  const exportHref = `/api/teacher/classes/summary/export?${exportParams.toString()}`;
 
   const hardestHeading =
     props.selectedPeriod === "week"
@@ -72,8 +95,8 @@ export function TeacherClassSummaryClient(props: Props) {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
           <select
-            value={props.selectedClassId}
-            onChange={(e) => applyFilter(e.target.value, props.selectedPeriod)}
+            value={selectedClassId}
+            onChange={(e) => applyFilter(e.target.value, selectedPeriod)}
             className="w-full sm:w-auto max-w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold outline-none"
           >
             <option value="">Tất cả lớp</option>
@@ -85,8 +108,15 @@ export function TeacherClassSummaryClient(props: Props) {
           </select>
 
           <select
-            value={props.selectedPeriod}
-            onChange={(e) => applyFilter(props.selectedClassId, e.target.value)}
+            value={selectedPeriod}
+            onChange={(e) =>
+              applyFilter(
+                selectedClassId,
+                (e.target.value === "week" || e.target.value === "all"
+                  ? e.target.value
+                  : "month") as "week" | "month" | "all"
+              )
+            }
             className="w-full sm:w-auto max-w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold outline-none"
           >
             <option value="month">Tháng này</option>
@@ -97,10 +127,16 @@ export function TeacherClassSummaryClient(props: Props) {
 
         <a
           href={exportHref}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800"
+          aria-disabled={isFiltering}
+          onClick={(e) => {
+            if (isFiltering) e.preventDefault();
+          }}
+          className={`inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 ${
+            isFiltering ? "opacity-60 pointer-events-none" : ""
+          }`}
         >
           <Download className="h-4 w-4" />
-          <span>Xuất Excel (.xlsx)</span>
+          <span>{isFiltering ? "Đang lọc lớp..." : "Xuất Excel (.xlsx)"}</span>
         </a>
       </div>
 
@@ -180,7 +216,7 @@ export function TeacherClassSummaryClient(props: Props) {
                     +{s.breakdown.total}đ
                   </div>
                   <div className="text-[11px] font-bold text-orange-600">
-                    🔥 {s.currentStreak}d
+                    🔥 {s.currentStreak} ngày liên tiếp
                   </div>
                 </div>
               </StaggerCard>
@@ -292,7 +328,7 @@ export function TeacherClassSummaryClient(props: Props) {
                     <td className="py-3 pr-3 text-xs font-bold text-orange-600 whitespace-nowrap">
                       <span className="inline-flex whitespace-nowrap items-center gap-0.5">
                         <Flame className="h-3.5 w-3.5 shrink-0" />
-                        {s.currentStreak}d
+                        {s.currentStreak} ngày
                       </span>
                     </td>
                     <td className="py-3 pr-3 whitespace-nowrap">{s.breakdown.practice}</td>

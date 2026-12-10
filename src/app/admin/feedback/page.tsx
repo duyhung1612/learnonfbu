@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { getAppSettings } from "@/lib/app-settings";
+import { buildBuyerNameEmailLookup } from "@/lib/batch-access";
+import { extractEmailFromContact } from "@/lib/email";
 import { normalizeUsername } from "@/lib/auth/password";
 import { Navbar } from "@/components/Navbar";
 import type { FeedbackItemRow } from "@/components/FeedbackManageClient";
@@ -88,7 +90,17 @@ export default async function AdminFeedbackManagePage() {
     directEnrollments.map((e) => `${e.studentId}:${e.classId}`)
   );
 
+  const buyerNameLookup = await buildBuyerNameEmailLookup(prisma, orderRows);
+
   const initialOrders: AdminMaterialOrderRow[] = orderRows.map((o) => {
+    const resolvedEmail = extractEmailFromContact(o.buyerContact)?.toLowerCase();
+    const resolvedBuyerName =
+      o.user?.fullName ||
+      (o.buyerName && o.buyerName !== "Khách chờ thanh toán"
+        ? o.buyerName
+        : resolvedEmail
+        ? buyerNameLookup.get(resolvedEmail) || o.buyerName
+        : o.buyerName);
     const matchedByCode = o.studentCode
       ? matchedByUsername.get(normalizeUsername(o.studentCode))
       : undefined;
@@ -124,7 +136,7 @@ export default async function AdminFeedbackManagePage() {
       extraClassId: o.extraClassId,
       extraClassCode: o.extraClass?.code ?? null,
       extraClassName: o.extraClass?.name ?? null,
-      buyerName: o.buyerName,
+      buyerName: resolvedBuyerName,
       buyerContact: o.buyerContact,
       studentCode: o.studentCode,
       note: o.note,

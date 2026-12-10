@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
+import { resolveBuyerNameByContact } from "@/lib/batch-access";
 import { getAppSettings } from "@/lib/app-settings";
 import { extractEmailFromContact } from "@/lib/email";
 import { getMomoConfig } from "@/lib/payments/momo";
@@ -168,17 +169,24 @@ export async function POST(request: Request) {
         })
       : null;
 
+  const resolvedBuyerName = await resolveBuyerNameByContact(prisma, {
+    userId: order.userId,
+    buyerName: order.buyerName,
+    buyerContact: order.buyerContact,
+  });
+
   const statusToken = createOrderStatusToken(order.orderCode);
   return NextResponse.json({
     ok: true,
     order: {
       orderCode: order.orderCode,
       orderType: order.orderType,
+      status: order.status,
       classCode: order.class.code,
       className: order.class.name,
       extraClassCode: order.extraClass?.code ?? null,
       extraClassName: order.extraClass?.name ?? null,
-      buyerName: order.buyerName,
+      buyerName: resolvedBuyerName,
       buyerContact: order.buyerContact,
       studentCode: order.studentCode,
       amountVnd: order.amountVnd,

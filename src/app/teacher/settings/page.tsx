@@ -15,14 +15,17 @@ export default async function TeacherSettingsPage() {
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6 space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
-            Cấu hình Bảng Phong Thần, Lời cô &amp; Premium
+            Cấu hình Bảng Phong Thần &amp; Lời cô
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Giáo viên chủ động chỉnh mức điểm cộng Top 1/2/3, Lời cô gửi các em và công tắc giới hạn Premium (mặc định TẮT).
+            Giáo viên chủ động chỉnh mức điểm cộng Top 1/2/3 trên Bảng Phong Thần và Lời cô gửi các em (cấu hình hệ thống &amp; CSKH do Quản trị viên quản lý).
           </p>
         </div>
 
-        <AppSettingsClient initialSettings={settings} />
+        <AppSettingsClient
+          initialSettings={settings}
+          isAdmin={user.role === "ADMIN"}
+        />
       </main>
     </div>
   );

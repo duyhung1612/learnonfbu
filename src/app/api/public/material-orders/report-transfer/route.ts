@@ -3,7 +3,11 @@ import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { normalizeUsername } from "@/lib/auth/password";
-import { extractEmailFromContact, sendOrderCreatedEmail } from "@/lib/email";
+import {
+  extractEmailFromContact,
+  sendOrderConfirmedEmail,
+  sendOrderCreatedEmail,
+} from "@/lib/email";
 import { verifyOrderStatusToken } from "@/lib/payments/vietqr-sepay";
 import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 import {
@@ -69,8 +73,10 @@ export async function POST(request: Request) {
       status: true,
       userId: true,
       billFileKey: true,
+      user: { select: { username: true } },
       class: { select: { code: true } },
       extraClass: { select: { code: true } },
+      batch: { select: { endsAt: true } },
     },
   });
   if (!existing) {
@@ -123,16 +129,31 @@ export async function POST(request: Request) {
     const classesText = existing.extraClass
       ? `${existing.class.code}, ${existing.extraClass.code}`
       : existing.class.code;
-    await sendOrderCreatedEmail({
-      orderId: existing.id,
-      orderCode: existing.orderCode,
-      orderType: existing.orderType,
-      email: contactEmail,
-      recipientName: parsed.data.buyerName,
-      classNameOrCode: classesText,
-      amountVnd: existing.amountVnd,
-      userId: linkedUserId,
-    }).catch(() => null);
+    if (existing.status === "CONFIRMED") {
+      await sendOrderConfirmedEmail({
+        orderId: existing.id,
+        orderCode: existing.orderCode,
+        orderType: existing.orderType,
+        userId: linkedUserId,
+        email: contactEmail,
+        recipientName: parsed.data.buyerName,
+        username: existing.user?.username ?? normalizedStudentCode,
+        classNameOrCode: classesText,
+        amountVnd: existing.amountVnd,
+        expiresAt: existing.batch?.endsAt ?? null,
+      }).catch(() => null);
+    } else {
+      await sendOrderCreatedEmail({
+        orderId: existing.id,
+        orderCode: existing.orderCode,
+        orderType: existing.orderType,
+        email: contactEmail,
+        recipientName: parsed.data.buyerName,
+        classNameOrCode: classesText,
+        amountVnd: existing.amountVnd,
+        userId: linkedUserId,
+      }).catch(() => null);
+    }
   }
 
   recordAccessLogAsync({

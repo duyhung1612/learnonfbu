@@ -367,7 +367,10 @@ export function TeacherExamsClient(props: {
                         <div
                           title={`${e.subject} · Mã: ${e.shareCode}${
                             e.closeAt
-                              ? ` · Đóng: ${new Date(e.closeAt).toLocaleString("vi-VN")}`
+                              ? ` · Đóng: ${new Date(e.closeAt).toLocaleString(
+                                  "vi-VN",
+                                  { timeZone: "Asia/Ho_Chi_Minh" }
+                                )}`
                               : ""
                           }`}
                           className="mt-0.5 truncate whitespace-nowrap text-xs text-slate-500"
@@ -379,7 +382,9 @@ export function TeacherExamsClient(props: {
                               {" "}
                               · Đóng:{" "}
                               <span className="font-medium text-amber-700">
-                                {new Date(e.closeAt).toLocaleString("vi-VN")}
+                                {new Date(e.closeAt).toLocaleString("vi-VN", {
+                                  timeZone: "Asia/Ho_Chi_Minh",
+                                })}
                               </span>
                             </>
                           )}
@@ -526,12 +531,17 @@ export function TeacherExamsClient(props: {
                         </td>
                         <td className="py-3 px-1.5 xl:px-2 text-xs text-slate-600">
                           {e.deletedAt
-                            ? new Date(e.deletedAt).toLocaleString("vi-VN")
+                            ? new Date(e.deletedAt).toLocaleString("vi-VN", {
+                                timeZone: "Asia/Ho_Chi_Minh",
+                              })
                             : "—"}
                         </td>
                         <td className="py-3 px-1.5 xl:px-2 text-xs font-medium text-red-700">
                           {e.scheduledPurgeAt
-                            ? new Date(e.scheduledPurgeAt).toLocaleDateString("vi-VN")
+                            ? new Date(e.scheduledPurgeAt).toLocaleDateString(
+                                "vi-VN",
+                                { timeZone: "Asia/Ho_Chi_Minh" }
+                              )
                             : "—"}
                         </td>
                         <td className="py-3 px-1.5 xl:px-2 text-center">

@@ -69,10 +69,7 @@ export async function PATCH(request: Request) {
     d.christmasThemeEnabled !== undefined ||
     d.colorThemeEnabled !== undefined ||
     d.freeStudentMaxScore !== undefined ||
-    d.freeTeacherMaxUploadsPerDay !== undefined ||
-    d.top1BonusPoints !== undefined ||
-    d.top2BonusPoints !== undefined ||
-    d.top3BonusPoints !== undefined;
+    d.freeTeacherMaxUploadsPerDay !== undefined;
   if (guard.user.role !== "ADMIN" && adminOnlyChanged) {
     return NextResponse.json(
       { error: "Chỉ Quản trị viên mới được chỉnh cấu hình hệ thống & CSKH." },

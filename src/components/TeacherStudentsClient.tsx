@@ -788,7 +788,9 @@ export function TeacherStudentsClient(props: {
                               {st.stats.lastSubmittedAt
                                 ? new Date(
                                     st.stats.lastSubmittedAt
-                                  ).toLocaleDateString("vi-VN")
+                                  ).toLocaleDateString("vi-VN", {
+                                    timeZone: "Asia/Ho_Chi_Minh",
+                                  })
                                 : "—"}
                             </td>
                             <td className="py-2.5 pr-3 text-xs font-semibold whitespace-nowrap">

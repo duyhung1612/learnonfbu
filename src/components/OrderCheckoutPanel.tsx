@@ -3,10 +3,13 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  AlertCircle,
   Check,
   CheckCircle2,
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
   ImagePlus,
   KeyRound,
   Loader2,
@@ -17,7 +20,9 @@ import {
   Shuffle,
   Smartphone,
   Upload,
+  UserCheck,
   UserPlus,
+  X,
 } from "lucide-react";
 import { formatMaterialPriceVnd } from "@/lib/class-materials";
 import {
@@ -48,6 +53,7 @@ export interface CheckoutOrderPayload {
   } | null;
   momoAvailable?: boolean;
   statusToken?: string;
+  status?: "PENDING" | "CONFIRMED" | "CANCELLED";
   hasLinkedStudent?: boolean;
   hasBill?: boolean;
   billUrl?: string | null;
@@ -60,6 +66,7 @@ interface ClaimAccountSuccess {
   mustChangePassword: boolean;
   enrolledClassCodes: string[];
   redirectTo: string;
+  message?: string;
 }
 
 export function OrderCheckoutPanel(props: {
@@ -70,7 +77,9 @@ export function OrderCheckoutPanel(props: {
   onOrderClaimed?: () => void;
 }) {
   const router = useRouter();
-  const [status, setStatus] = useState<"PENDING" | "CONFIRMED" | "CANCELLED">("PENDING");
+  const [status, setStatus] = useState<"PENDING" | "CONFIRMED" | "CANCELLED">(
+    props.order.status ?? "PENDING"
+  );
   const [manualChecking, setManualChecking] = useState(false);
   const [manualCheckNotice, setManualCheckNotice] = useState<string>("");
   const [loadedQrUrl, setLoadedQrUrl] = useState<string | null>(null);
@@ -116,8 +125,11 @@ export function OrderCheckoutPanel(props: {
   const [transferMsg, setTransferMsg] = useState("");
   const [transferErr, setTransferErr] = useState("");
 
-  // Bước 3: Sau thanh toán CONFIRMED — tạo hoặc nhận tài khoản
+  // Bước 3: Sau thanh toán CONFIRMED — tạo mới, gắn vào TK đã có hoặc nhận tài khoản ngẫu nhiên
   const [claimMode, setClaimMode] = useState<"CUSTOM" | "RANDOM">("CUSTOM");
+  const [customFlow, setCustomFlow] = useState<"NEW" | "EXISTING">("NEW");
+  const [showClaimPw, setShowClaimPw] = useState(false);
+  const [showClaimConfirmPw, setShowClaimConfirmPw] = useState(false);
   const [claimName, setClaimName] = useState(
     props.order.buyerName && props.order.buyerName !== "Khách chờ thanh toán"
       ? props.order.buyerName
@@ -394,7 +406,11 @@ export function OrderCheckoutPanel(props: {
         setClaimErr("Tên đăng nhập / MSSV cần ít nhất 3 ký tự.");
         return;
       }
-      if (!claimPassword || claimPassword !== claimConfirmPassword) {
+      if (!claimPassword) {
+        setClaimErr("Vui lòng nhập mật khẩu.");
+        return;
+      }
+      if (customFlow === "NEW" && claimPassword !== claimConfirmPassword) {
         setClaimErr("Mật khẩu và mật khẩu xác nhận phải giống nhau.");
         return;
       }
@@ -413,13 +429,15 @@ export function OrderCheckoutPanel(props: {
             }
           : {
               mode: "CUSTOM" as const,
+              customFlow,
               orderCode: props.order.orderCode,
               statusToken: props.order.statusToken,
               buyerName: claimName.trim(),
               buyerContact: claimContact.trim(),
               username: claimUsername.trim(),
               password: claimPassword,
-              confirmPassword: claimConfirmPassword,
+              confirmPassword:
+                customFlow === "EXISTING" ? claimPassword : claimConfirmPassword,
             };
 
       const res = await fetch("/api/public/material-orders/claim-account", {
@@ -442,6 +460,7 @@ export function OrderCheckoutPanel(props: {
         mustChangePassword: Boolean(data.mustChangePassword),
         enrolledClassCodes: data.enrolledClassCodes ?? [props.order.classCode],
         redirectTo: data.redirectTo || "/student",
+        message: data.message,
       });
       props.onOrderClaimed?.();
       router.refresh();
@@ -504,7 +523,7 @@ export function OrderCheckoutPanel(props: {
             <span>
               {claimSuccess.tempPassword
                 ? "Đã tạo tài khoản ngẫu nhiên & mở lớp thành công!"
-                : "Tài khoản đã kích hoạt & vào lớp thành công!"}
+                : claimSuccess.message || "Tài khoản đã kích hoạt & vào lớp thành công!"}
             </span>
           </div>
 
@@ -686,7 +705,6 @@ export function OrderCheckoutPanel(props: {
             type="button"
             onClick={() => {
               setClaimMode("CUSTOM");
-              setClaimErr("");
             }}
             className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
               claimMode === "CUSTOM"
@@ -696,9 +714,9 @@ export function OrderCheckoutPanel(props: {
           >
             <UserPlus className="h-4 w-4 text-blue-700 shrink-0" />
             <div>
-              <div>Tự tạo tài khoản riêng</div>
+              <div>Tự tạo hoặc Gắn tài khoản riêng</div>
               <div className="text-[11px] font-normal text-slate-500">
-                Tự chọn tên đăng nhập (MSSV) &amp; mật khẩu
+                Tạo TK mới hoặc gắn đơn vào MSSV đã có
               </div>
             </div>
           </button>
@@ -707,7 +725,6 @@ export function OrderCheckoutPanel(props: {
             type="button"
             onClick={() => {
               setClaimMode("RANDOM");
-              setClaimErr("");
             }}
             className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
               claimMode === "RANDOM"
@@ -725,75 +742,184 @@ export function OrderCheckoutPanel(props: {
           </button>
         </div>
 
-        {claimErr && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-900">
-            {claimErr}
-          </div>
-        )}
-
         {claimMode === "CUSTOM" ? (
-          <div className="rounded-xl border border-blue-200 bg-white p-4 space-y-3">
-            <div className="grid gap-3 sm:grid-cols-3">
+          <form
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleClaimAccount("CUSTOM");
+            }}
+            className="rounded-xl border border-blue-200 bg-white p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomFlow("NEW");
+                }}
+                className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  customFlow === "NEW"
+                    ? "bg-white text-blue-700 shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Chưa có TK — Tạo tài khoản mới
+              </button>
+              <button
+                type="button"
+                data-testid="claim-existing-account-tab"
+                onClick={() => {
+                  setCustomFlow("EXISTING");
+                }}
+                className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  customFlow === "EXISTING"
+                    ? "bg-white text-emerald-700 shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <UserCheck className="h-3.5 w-3.5" />
+                <span>Đã có tài khoản — Gắn đơn vào MSSV</span>
+              </button>
+            </div>
+
+            <div
+              className={`grid gap-3 ${
+                customFlow === "EXISTING" ? "sm:grid-cols-2" : "sm:grid-cols-3"
+              }`}
+            >
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Tên đăng nhập / MSSV *
                 </label>
                 <input
                   type="text"
+                  name={customFlow === "EXISTING" ? "existing_username" : "new_username"}
+                  autoComplete={customFlow === "EXISTING" ? "username" : "off"}
                   maxLength={30}
                   value={claimUsername}
                   onChange={(e) => setClaimUsername(e.target.value)}
-                  placeholder="VD: 2354800999"
+                  placeholder="VD: 2354800606"
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
                 />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Mật khẩu * (từ 8 ký tự, chữ &amp; số)
+                  {customFlow === "EXISTING"
+                    ? "Mật khẩu tài khoản hiện tại *"
+                    : "Mật khẩu mới * (từ 8 ký tự, chữ & số)"}
                 </label>
-                <input
-                  type="password"
-                  maxLength={100}
-                  value={claimPassword}
-                  onChange={(e) => setClaimPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
-                />
+                <div className="relative">
+                  <input
+                    type={showClaimPw ? "text" : "password"}
+                    name={customFlow === "EXISTING" ? "existing_password" : "new_password"}
+                    autoComplete={
+                      customFlow === "EXISTING" ? "current-password" : "new-password"
+                    }
+                    maxLength={100}
+                    value={claimPassword}
+                    onChange={(e) => setClaimPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 pr-8 text-xs outline-none focus:border-blue-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowClaimPw((v) => !v)}
+                    aria-label={showClaimPw ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  >
+                    {showClaimPw ? (
+                      <EyeOff className="h-3.5 w-3.5" />
+                    ) : (
+                      <Eye className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </div>
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Nhập lại mật khẩu *
-                </label>
-                <input
-                  type="password"
-                  maxLength={100}
-                  value={claimConfirmPassword}
-                  onChange={(e) => setClaimConfirmPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
-                />
-              </div>
+              {customFlow === "NEW" && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Nhập lại mật khẩu *
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showClaimConfirmPw ? "text" : "password"}
+                      name="confirm_new_password"
+                      autoComplete="new-password"
+                      maxLength={100}
+                      value={claimConfirmPassword}
+                      onChange={(e) => setClaimConfirmPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 pr-8 text-xs outline-none focus:border-blue-600"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowClaimConfirmPw((v) => !v)}
+                      aria-label={
+                        showClaimConfirmPw
+                          ? "Ẩn mật khẩu xác nhận"
+                          : "Hiện mật khẩu xác nhận"
+                      }
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                    >
+                      {showClaimConfirmPw ? (
+                        <EyeOff className="h-3.5 w-3.5" />
+                      ) : (
+                        <Eye className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
+
+            {claimErr && (
+              <div
+                role="alert"
+                data-testid="claim-account-error"
+                className="flex items-start justify-between gap-2 rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-900"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                  <span>{claimErr}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setClaimErr("")}
+                  aria-label="Đóng thông báo lỗi"
+                  className="rounded p-0.5 text-red-500 hover:bg-red-100 hover:text-red-800"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] text-slate-500">
-                Nếu đã có tài khoản trước đó, hãy nhập đúng Tên đăng nhập/MSSV và mật khẩu cũ để kích hoạt &amp; vào lớp luôn.
+                {customFlow === "EXISTING"
+                  ? "Nhập đúng MSSV và mật khẩu đang dùng để gắn đơn này (kể cả nếu tài khoản đã ở trong lớp và cần gia hạn)."
+                  : "Hệ thống tự nhận diện nếu MSSV này đã có tài khoản trước đó."}
               </span>
               <button
-                type="button"
+                type="submit"
                 disabled={claimBusy}
-                onClick={() => void handleClaimAccount("CUSTOM")}
                 data-testid="claim-custom-account-btn"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-60"
               >
                 {claimBusy ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : customFlow === "EXISTING" ? (
+                  <UserCheck className="h-3.5 w-3.5" />
                 ) : (
                   <UserPlus className="h-3.5 w-3.5" />
                 )}
-                <span>Tạo tài khoản &amp; Vào lớp ngay</span>
+                <span>
+                  {customFlow === "EXISTING"
+                    ? "Gắn đơn vào tài khoản & Vào lớp"
+                    : "Tạo tài khoản & Vào lớp ngay"}
+                </span>
               </button>
             </div>
-          </div>
+          </form>
         ) : (
           <div className="rounded-xl border border-emerald-200 bg-white p-4 space-y-3">
             <p className="text-xs text-slate-600 leading-relaxed">
@@ -801,6 +927,26 @@ export function OrderCheckoutPanel(props: {
               <strong>Mật khẩu tạm bảo mật</strong>, mở lớp ngay lập tức và{" "}
               <strong>bắt buộc bạn đổi sang mật khẩu cá nhân mới</strong> ngay khi đăng nhập lần đầu.
             </p>
+            {claimErr && (
+              <div
+                role="alert"
+                data-testid="claim-account-error"
+                className="flex items-start justify-between gap-2 rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-900"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                  <span>{claimErr}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setClaimErr("")}
+                  aria-label="Đóng thông báo lỗi"
+                  className="rounded p-0.5 text-red-500 hover:bg-red-100 hover:text-red-800"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
             <button
               type="button"
               disabled={claimBusy}

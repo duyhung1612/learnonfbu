@@ -60,6 +60,7 @@ export default async function StudentClassesPage() {
               prefillBuyer={{
                 fullName: user.fullName,
                 studentCode: user.username,
+                email: user.email ?? null,
               }}
               supportContact={{
                 messengerUrl: settings.supportMessengerUrl,

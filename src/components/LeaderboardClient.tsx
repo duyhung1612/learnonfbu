@@ -675,7 +675,12 @@ export function LeaderboardClient(props: Props) {
                 <th className="py-2.5 pr-3 whitespace-nowrap">Tỷ lệ đúng</th>
                 <th className="py-2.5 pr-3 whitespace-nowrap">Cao nhất</th>
                 <th className="py-2.5 pr-3 whitespace-nowrap">Điểm TB (/10)</th>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Chuỗi 🔥</th>
+                <th
+                  className="py-2.5 pr-3 whitespace-nowrap"
+                  title="Số ngày học liên tiếp hiện tại (kèm tổng số ngày có hoạt động học trong kỳ nếu khác chuỗi hiện tại)"
+                >
+                  Chuỗi học 🔥
+                </th>
                 <th className="py-2.5 text-right whitespace-nowrap">Điểm Chăm</th>
               </tr>
             </thead>
@@ -740,11 +745,14 @@ export function LeaderboardClient(props: Props) {
                     <td className="py-3 pr-3 font-extrabold text-blue-700 whitespace-nowrap">
                       {r.completedExamsCount > 0 ? `${r.examAvgScore} / 10` : "—"}
                     </td>
-                    <td className="py-3 pr-3 font-bold text-orange-700 whitespace-nowrap">
-                      🔥 {r.currentStreak}d
+                    <td
+                      className="py-3 pr-3 font-bold text-orange-700 whitespace-nowrap"
+                      title={`Chuỗi học liên tiếp hiện tại: ${r.currentStreak} ngày · Tổng số ngày có hoạt động học trong kỳ: ${r.activeDaysCount} ngày`}
+                    >
+                      <span>🔥 {r.currentStreak} ngày liên tiếp</span>
                       {r.activeDaysCount > r.currentStreak && (
-                        <span className="ml-1 font-normal text-[11px] text-slate-500">
-                          ({r.activeDaysCount}n)
+                        <span className="block font-normal text-[11px] text-slate-500">
+                          Tổng {r.activeDaysCount} ngày có học
                         </span>
                       )}
                     </td>

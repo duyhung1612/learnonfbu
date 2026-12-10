@@ -6,7 +6,11 @@ import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getAppSettings } from "@/lib/app-settings";
 import { normalizeUsername } from "@/lib/auth/password";
-import { getActiveSaleBatch } from "@/lib/batch-access";
+import {
+  getActiveSaleBatch,
+  PLACEHOLDER_BUYER_NAME,
+  resolveBuyerNameByContact,
+} from "@/lib/batch-access";
 import {
   buildVietQrImageUrl,
   createOrderStatusToken,
@@ -294,12 +298,18 @@ export async function POST(request: Request) {
     );
   }
 
-  const effectiveBuyerName =
-    rawBuyerName || currentUser?.fullName || "Khách chờ thanh toán";
   const effectiveBuyerContact =
     rawBuyerContact ||
     currentUser?.email ||
     (normalizedStudentCode ? `MSSV ${normalizedStudentCode}` : "Bổ sung sau thanh toán");
+  const effectiveBuyerName =
+    rawBuyerName ||
+    currentUser?.fullName ||
+    (await resolveBuyerNameByContact(prisma, {
+      userId: linkedUserId,
+      buyerName: PLACEHOLDER_BUYER_NAME,
+      buyerContact: effectiveBuyerContact,
+    }));
 
   const contactEmail = extractEmailFromContact(effectiveBuyerContact);
   if (linkedUserId && contactEmail) {

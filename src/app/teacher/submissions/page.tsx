@@ -13,15 +13,29 @@ import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNot
 
 export const dynamic = "force-dynamic";
 
-function formatDuration(startedAt: Date, submittedAt: Date | null): string {
-  if (!submittedAt) return "—";
+function formatDuration(
+  startedAt: Date,
+  submittedAt: Date | null,
+  status?: string,
+  expiresAt?: Date | null
+): string {
+  const endDate =
+    submittedAt ??
+    (status === "IN_PROGRESS"
+      ? expiresAt && expiresAt.getTime() < Date.now()
+        ? expiresAt
+        : new Date()
+      : null);
+  if (!endDate) return "—";
   const sec = Math.max(
     0,
-    Math.round((submittedAt.getTime() - startedAt.getTime()) / 1000)
+    Math.round((endDate.getTime() - startedAt.getTime()) / 1000)
   );
   const m = Math.floor(sec / 60);
   const s = sec % 60;
-  return `${m}p ${String(s).padStart(2, "0")}s`;
+  return `${m}p ${String(s).padStart(2, "0")}s${
+    status === "IN_PROGRESS" ? " (đang làm)" : ""
+  }`;
 }
 
 export default async function TeacherSubmissionsPage({
@@ -306,12 +320,19 @@ export default async function TeacherSubmissionsPage({
                             ) : (
                               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                             )}
-                            {formatDuration(a.startedAt, a.submittedAt)}
+                            {formatDuration(
+                              a.startedAt,
+                              a.submittedAt,
+                              a.status,
+                              undefined
+                            )}
                           </span>
                         </td>
                         <td className="py-2.5 pr-3 text-xs text-slate-600 whitespace-nowrap">
                           {a.submittedAt
-                            ? a.submittedAt.toLocaleString("vi-VN")
+                            ? a.submittedAt.toLocaleString("vi-VN", {
+                                timeZone: "Asia/Ho_Chi_Minh",
+                              })
                             : "—"}
                         </td>
                         <td className="py-2.5 text-right whitespace-nowrap">

@@ -26,6 +26,7 @@ import { getAppSettings } from "@/lib/app-settings";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { formatDuration } from "@/lib/grading";
 import { resolveExamCoverUrl } from "@/lib/exam-cover";
+import { withDisplayOrders } from "@/lib/student-order";
 import {
   getAntiCheatModeLabel,
   getExamPublishStatusLabel,
@@ -210,7 +211,7 @@ export default async function StudentExamDetailPage({
   } else if (isUpcoming && exam.openAt) {
     disabledReason = `Bài kiểm tra sẽ mở vào ${new Date(
       exam.openAt
-    ).toLocaleString("vi-VN")}.`;
+    ).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}.`;
   } else if (isClosed) {
     disabledReason = "Bài kiểm tra này đã đóng.";
   } else if (exhausted) {
@@ -319,6 +320,15 @@ export default async function StudentExamDetailPage({
         (m) =>
           examAssignedClassIds.size > 0 || directTargetIds.has(m.student.id)
       );
+      const canonicalOrderMap = new Map(
+        withDisplayOrders(
+          membersRaw.map((m) => ({
+            studentId: m.student.id,
+            username: m.student.username,
+            studentOrder: m.studentOrder,
+          }))
+        ).map((row) => [row.studentId, row.displayOrder])
+      );
       const members: ClassmateProgressRow[] = membersRaw
         .map((m) => {
           const st = peerStatsByStudent.get(m.student.id);
@@ -328,6 +338,8 @@ export default async function StudentExamDetailPage({
             username: m.student.username,
             avatarUrl: m.student.avatarUrl,
             studentOrder: m.studentOrder,
+            displayOrder:
+              canonicalOrderMap.get(m.student.id) ?? m.studentOrder ?? null,
             isCurrentUser: m.student.id === user.id,
             submittedCount: st?.submittedCount ?? 0,
             hasInProgress: st?.hasInProgress ?? false,

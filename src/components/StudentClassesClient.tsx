@@ -433,11 +433,21 @@ export function StudentClassesClient({
           </div>
         ) : (
           <div className="grid gap-5 md:grid-cols-2">
-            {visibleExams.map((exam, idx) => (
-              <StaggerCard key={exam.id} index={idx}>
-                <StudentExamCard exam={exam} />
-              </StaggerCard>
-            ))}
+            {visibleExams.map((exam, idx) => {
+              const clsPeer = exam.peerStatsByClass?.[activeClass.classId];
+              const scopedExam = clsPeer
+                ? {
+                    ...exam,
+                    classTotalStudents: clsPeer.totalStudents,
+                    classCompletedCount: clsPeer.completedStudents,
+                  }
+                : exam;
+              return (
+                <StaggerCard key={exam.id} index={idx}>
+                  <StudentExamCard exam={scopedExam} />
+                </StaggerCard>
+              );
+            })}
           </div>
         )}
       </section>

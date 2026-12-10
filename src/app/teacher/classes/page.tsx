@@ -1,7 +1,13 @@
+import { Prisma } from "@prisma/client";
 import Link from "next/link";
 import { BarChart3 } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import {
+  buildBuyerNameEmailLookup,
+  PLACEHOLDER_BUYER_NAME,
+} from "@/lib/batch-access";
+import { extractEmailFromContact } from "@/lib/email";
 import { Navbar } from "@/components/Navbar";
 import { TeacherClassesClient } from "@/components/TeacherClassesClient";
 import { TeacherClassesHeader } from "@/components/TeacherClassesHeader";
@@ -23,8 +29,15 @@ export default async function TeacherClassesPage({
   const user = await requireRole(["TEACHER", "ADMIN"]);
   const resolvedSearchParams = (await searchParams) ?? {};
 
-  const [classes, allStudents, availableExamsRaw, testSummary] = await Promise.all([
-    prisma.class.findMany({
+  const [
+    classes,
+    allStudents,
+    availableExamsRaw,
+    classExamAttemptCountsRaw,
+    testSummary,
+  ] =
+    await Promise.all([
+      prisma.class.findMany({
       orderBy: { code: "asc" },
       include: {
         teacher: { select: { id: true, fullName: true, username: true } },
@@ -139,7 +152,6 @@ export default async function TeacherClassesPage({
                 _count: {
                   select: {
                     questions: true,
-                    attempts: { where: { student: { isTestAccount: false } } },
                   },
                 },
               },
@@ -181,8 +193,58 @@ export default async function TeacherClassesPage({
         _count: { select: { questions: true } },
       },
     }),
+    prisma.$queryRaw<
+      Array<{
+        classId: string;
+        examId: string;
+        isTestAccount: boolean;
+        cnt: number;
+      }>
+    >(Prisma.sql`
+      SELECT
+        ec."classId" AS "classId",
+        a."examId" AS "examId",
+        u."isTestAccount" AS "isTestAccount",
+        COUNT(a.id)::int AS "cnt"
+      FROM "ExamClass" ec
+      JOIN "ClassEnrollment" ce ON ce."classId" = ec."classId"
+      JOIN "User" u ON u."id" = ce."studentId"
+      JOIN "Attempt" a ON a."examId" = ec."examId" AND a."studentId" = ce."studentId"
+      GROUP BY ec."classId", a."examId", u."isTestAccount"
+    `),
     getTestAccountStatsSummary(),
   ]);
+
+  const classExamRealCounts = new Map<string, number>();
+  const classExamTestCounts = new Map<string, number>();
+  for (const row of classExamAttemptCountsRaw) {
+    const key = `${row.classId}:${row.examId}`;
+    const cnt = Number(row.cnt) || 0;
+    if (row.isTestAccount) {
+      classExamTestCounts.set(key, (classExamTestCounts.get(key) ?? 0) + cnt);
+    } else {
+      classExamRealCounts.set(key, (classExamRealCounts.get(key) ?? 0) + cnt);
+    }
+  }
+
+  const allMaterialOrders = classes.flatMap((c) => [
+    ...c.materialOrders,
+    ...c.bundleExtraOrders,
+  ]);
+  const buyerNameLookup = await buildBuyerNameEmailLookup(
+    prisma,
+    allMaterialOrders
+  );
+  const resolveOrderBuyerDisplay = (ord: {
+    buyerName: string;
+    buyerContact: string;
+  }) => {
+    if (ord.buyerName && ord.buyerName !== PLACEHOLDER_BUYER_NAME) {
+      return ord.buyerName;
+    }
+    const email = extractEmailFromContact(ord.buyerContact)?.toLowerCase();
+    return (email ? buyerNameLookup.get(email) : null) || ord.buyerName;
+  };
 
   const formattedClasses = classes.map((cls) => {
     const students = mapAndSortClassStudents(cls.enrollments);
@@ -207,8 +269,8 @@ export default async function TeacherClassesPage({
         closeAt: exam.closeAt ? exam.closeAt.toISOString() : null,
         createdAt: exam.createdAt.toISOString(),
         questionCount: exam._count.questions,
-        attemptCount: exam._count.attempts,
-        testAttemptCount: testSummary.testAttemptsByExamId[exam.id] ?? 0,
+        attemptCount: classExamRealCounts.get(`${cls.id}:${exam.id}`) ?? 0,
+        testAttemptCount: classExamTestCounts.get(`${cls.id}:${exam.id}`) ?? 0,
         creator: exam.creator,
         canOpen,
         canEdit,
@@ -243,7 +305,7 @@ export default async function TeacherClassesPage({
           primaryClassCode: cls.code,
           extraClassCode: o.extraClass?.code ?? null,
           isExtraClassCopy: false,
-          buyerName: o.buyerName,
+          buyerName: resolveOrderBuyerDisplay(o),
           buyerContact: o.buyerContact,
           studentCode: o.studentCode,
           note: o.note,
@@ -272,7 +334,7 @@ export default async function TeacherClassesPage({
             primaryClassCode: o.class.code,
             extraClassCode: cls.code,
             isExtraClassCopy: true,
-            buyerName: o.buyerName,
+            buyerName: resolveOrderBuyerDisplay(o),
             buyerContact: o.buyerContact,
             studentCode: o.studentCode,
             note: o.note,

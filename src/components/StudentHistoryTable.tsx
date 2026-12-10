@@ -62,7 +62,9 @@ export function StudentHistoryTable({
                     </td>
                     <td className="py-3 pr-4 text-xs whitespace-nowrap">Lần {a.attemptNumber}</td>
                     <td className="py-3 pr-4 text-xs text-slate-600 whitespace-nowrap">
-                      {new Date(a.startedAt).toLocaleString("vi-VN")}
+                      {new Date(a.startedAt).toLocaleString("vi-VN", {
+                        timeZone: "Asia/Ho_Chi_Minh",
+                      })}
                     </td>
                     <td className="py-3 pr-4 font-mono text-xs whitespace-nowrap">
                       {a.durationFormatted}

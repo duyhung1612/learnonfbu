@@ -17,6 +17,7 @@ interface SectionScoreItem {
 
 interface AttemptRow {
   id: string;
+  studentId?: string;
   studentName: string;
   studentUsername: string;
   classNames: string[];
@@ -33,6 +34,7 @@ interface AttemptRow {
   tabSwitchCount?: number;
   antiCheatFlags?: Array<{ code: string; severity: string; message: string }>;
   questionTimings?: Record<string, number>;
+  timingsEstimated?: boolean;
 }
 
 interface AssignedStudentRow {
@@ -119,20 +121,20 @@ export function TeacherExamResultsClient(props: {
     return matchQ && matchStatus && matchClass && matchScore;
   });
 
+  const filteredStudentIds = new Set(filteredStudents.map((s) => s.id));
+  const filteredStudentUsernames = new Set(
+    filteredStudents.map((s) => s.username)
+  );
+
   const filteredAttempts = props.attempts.filter((a) => {
-    const q = search.trim().toLowerCase();
-    const matchQ =
-      !q ||
-      a.studentName.toLowerCase().includes(q) ||
-      a.studentUsername.toLowerCase().includes(q) ||
-      a.classNames.some((c) => c.toLowerCase().includes(q));
-    const matchClass = !classFilter || a.classNames.includes(classFilter);
-    const matchScore =
-      bandBounds.min === null ||
-      (a.score !== null &&
-        a.score >= bandBounds.min &&
-        a.score <= (bandBounds.max ?? 10));
-    return matchQ && matchClass && matchScore;
+    const matchStudent = a.studentId
+      ? filteredStudentIds.has(a.studentId)
+      : filteredStudentUsernames.has(a.studentUsername);
+    if (!matchStudent) return false;
+    if (statusFilter === "Đã làm" && a.status === "IN_PROGRESS") return false;
+    if (statusFilter === "Đang làm" && a.status !== "IN_PROGRESS") return false;
+    if (statusFilter === "Chưa làm") return false;
+    return true;
   });
 
   const exportParams = new URLSearchParams();
@@ -350,9 +352,14 @@ export function TeacherExamResultsClient(props: {
                     {s.bestScore !== null ? `${s.bestScore}/10` : "—"}
                   </td>
                   <td className="py-3 pr-4 text-xs text-slate-600">
-                    {s.latestDurationSeconds !== null
-                      ? formatDuration(s.latestDurationSeconds)
-                      : "—"}
+                    {s.latestDurationSeconds !== null ? (
+                      <>
+                        {formatDuration(s.latestDurationSeconds)}
+                        {s.statusLabel === "Đang làm" ? " (đang làm)" : ""}
+                      </>
+                    ) : (
+                      "—"
+                    )}
                   </td>
                   <td className="py-3 text-right">
                     {s.latestAttemptId ? (
@@ -456,17 +463,26 @@ export function TeacherExamResultsClient(props: {
                     </td>
                     <td className="py-3 pr-4 text-xs whitespace-nowrap">Lần {a.attemptNumber}</td>
                     <td className="py-3 pr-4 text-xs text-slate-600 whitespace-nowrap">
-                      {new Date(a.startedAt).toLocaleString("vi-VN")}
+                      {new Date(a.startedAt).toLocaleString("vi-VN", {
+                        timeZone: "Asia/Ho_Chi_Minh",
+                      })}
                     </td>
                     <td className="py-3 pr-4 text-xs text-slate-600 whitespace-nowrap">
                       {a.submittedAt
-                        ? new Date(a.submittedAt).toLocaleString("vi-VN")
+                        ? new Date(a.submittedAt).toLocaleString("vi-VN", {
+                            timeZone: "Asia/Ho_Chi_Minh",
+                          })
                         : "Đang làm"}
                     </td>
                     <td className="py-3 pr-4 font-mono text-xs whitespace-nowrap">
-                      {a.durationSeconds !== null
-                        ? formatDuration(a.durationSeconds)
-                        : "—"}
+                      {a.durationSeconds !== null ? (
+                        <>
+                          {formatDuration(a.durationSeconds)}
+                          {a.status === "IN_PROGRESS" ? " (đang làm)" : ""}
+                        </>
+                      ) : (
+                        "—"
+                      )}
                     </td>
                     <td className="py-3 pr-4 text-xs whitespace-nowrap">
                       {a.correctCount !== null
@@ -547,6 +563,36 @@ export function TeacherExamResultsClient(props: {
         );
         if (orderedQuestions.length === 0) return null;
 
+        const hasEstimatedRows = submittedAttempts.some(
+          (a) => a.timingsEstimated
+        );
+        const avgTotalSecList = submittedAttempts
+          .map((a) => a.durationSeconds)
+          .filter((d): d is number => typeof d === "number" && d >= 0);
+        const avgTotalSec =
+          avgTotalSecList.length > 0
+            ? Math.round(
+                avgTotalSecList.reduce((acc, d) => acc + d, 0) /
+                  avgTotalSecList.length
+              )
+            : null;
+        const avgByQuestionId = new Map<string, number | null>();
+        for (const q of orderedQuestions) {
+          let sum = 0;
+          let count = 0;
+          for (const a of submittedAttempts) {
+            const val = a.questionTimings?.[q.id];
+            if (typeof val === "number" && val >= 0) {
+              sum += val;
+              count++;
+            }
+          }
+          avgByQuestionId.set(
+            q.id,
+            count > 0 ? Math.round(sum / count) : q.avgTimeSeconds ?? null
+          );
+        }
+
         return (
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -556,8 +602,12 @@ export function TeacherExamResultsClient(props: {
                   <span>Bảng quản lý thời gian làm bài theo từng câu</span>
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Thời gian làm từng câu và tổng thời gian làm bài của từng học sinh
-                  (tổng thời gian các câu luôn khớp với Tổng thời gian làm bài).
+                  Thời gian làm từng câu, hàng trung bình theo câu và tổng thời
+                  gian làm bài (tổng thời gian các câu khớp với Tổng thời gian
+                  làm bài).
+                  {hasEstimatedRows
+                    ? " Dữ liệu ký hiệu ~ được phân bổ đều từ tổng thời gian thật của các lượt làm trước khi bật đồng hồ từng câu."
+                    : ""}
                 </p>
               </div>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
@@ -592,6 +642,35 @@ export function TeacherExamResultsClient(props: {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
+                    <tr className="bg-blue-50/90 border-b-2 border-blue-200 font-bold text-blue-950">
+                      <td className="sticky left-0 z-10 border-r border-blue-200 bg-blue-50 px-3.5 py-2.5">
+                        <div>⏱ Thời gian trung bình theo câu</div>
+                        <div className="text-[10px] font-medium text-blue-700">
+                          Trung bình trên {submittedAttempts.length} lượt nộp
+                        </div>
+                      </td>
+                      {orderedQuestions.map((q) => {
+                        const avgSec = avgByQuestionId.get(q.id);
+                        return (
+                          <td
+                            key={`avg-${q.id}`}
+                            className="px-2.5 py-2.5 text-center font-mono tabular-nums whitespace-nowrap text-blue-900"
+                            title={
+                              typeof avgSec === "number"
+                                ? `Trung bình Câu ${q.orderIndex}: ${avgSec} giây`
+                                : undefined
+                            }
+                          >
+                            {typeof avgSec === "number"
+                              ? formatDuration(avgSec)
+                              : "—"}
+                          </td>
+                        );
+                      })}
+                      <td className="sticky right-0 z-10 border-l border-blue-200 bg-blue-50 px-3.5 py-2.5 text-right font-mono tabular-nums whitespace-nowrap text-blue-900">
+                        {avgTotalSec !== null ? formatDuration(avgTotalSec) : "—"}
+                      </td>
+                    </tr>
                     {submittedAttempts.map((a) => {
                       const timings = a.questionTimings || {};
                       const hasTimingValues = Object.keys(timings).length > 0;
@@ -606,6 +685,7 @@ export function TeacherExamResultsClient(props: {
                             </div>
                             <div className="text-[11px] font-mono text-slate-500">
                               {a.studentUsername} · Lần #{a.attemptNumber}
+                              {a.timingsEstimated ? " · ~chia đều" : ""}
                             </div>
                           </td>
                           {orderedQuestions.map((q) => {
@@ -623,8 +703,13 @@ export function TeacherExamResultsClient(props: {
                                         ? "bg-amber-50 text-amber-800"
                                         : "text-slate-700"
                                     }`}
-                                    title={`${sec} giây`}
+                                    title={
+                                      a.timingsEstimated
+                                        ? `~${sec} giây (ước tính chia đều từ tổng thời gian thật)`
+                                        : `${sec} giây`
+                                    }
                                   >
+                                    {a.timingsEstimated ? "~" : ""}
                                     {formatDuration(sec)}
                                   </span>
                                 ) : (

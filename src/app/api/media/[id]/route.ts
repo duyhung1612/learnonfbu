@@ -88,25 +88,30 @@ export async function PATCH(
     : 0;
 
   let quizCorrectThisCall: boolean | null = null;
+  let quizAlreadyPassed = false;
   let effectiveQuizPassed = Boolean(existingPractice?.quizPassed);
   let nextQuizAttempts = activeWrongAttempts;
   let nextLastQuizAt = existingPractice?.lastQuizAttemptAt ?? null;
 
   if (hasQuiz) {
-    if (typeof d.quizAnswerIndex === "number" && !effectiveQuizPassed) {
-      if (activeWrongAttempts >= 3) {
-        return NextResponse.json(
-          {
-            error:
-              "Bạn đã thử sai quá 3 lần cho câu kiểm tra hiểu này. Vui lòng xem lại nội dung và thử lại sau 15 phút.",
-          },
-          { status: 429 }
-        );
+    if (typeof d.quizAnswerIndex === "number") {
+      if (effectiveQuizPassed) {
+        quizAlreadyPassed = true;
+      } else {
+        if (activeWrongAttempts >= 3) {
+          return NextResponse.json(
+            {
+              error:
+                "Bạn đã thử sai quá 3 lần cho câu kiểm tra hiểu này. Vui lòng xem lại nội dung và thử lại sau 15 phút.",
+            },
+            { status: 429 }
+          );
+        }
+        quizCorrectThisCall = d.quizAnswerIndex === media.quizCorrectIndex;
+        effectiveQuizPassed = quizCorrectThisCall;
+        nextQuizAttempts = quizCorrectThisCall ? 0 : activeWrongAttempts + 1;
+        nextLastQuizAt = now;
       }
-      quizCorrectThisCall = d.quizAnswerIndex === media.quizCorrectIndex;
-      effectiveQuizPassed = quizCorrectThisCall;
-      nextQuizAttempts = quizCorrectThisCall ? 0 : activeWrongAttempts + 1;
-      nextLastQuizAt = now;
     }
   } else {
     effectiveQuizPassed = true;
@@ -141,32 +146,45 @@ export async function PATCH(
   });
 
   let awardedPoints = 0;
+  let cappedOut = false;
   const sentenceQualified = nextSentence.trim().length >= 8;
-  if (
+  const shouldAwardForFirstQuizPass =
+    hasQuiz &&
+    quizCorrectThisCall === true &&
+    !quizAlreadyPassed &&
+    guard.user.role === "STUDENT";
+  const shouldAwardForNonQuizCompletion =
+    !hasQuiz &&
     steps.length === 4 &&
-    effectiveQuizPassed &&
     sentenceQualified &&
-    guard.user.role === "STUDENT"
-  ) {
+    guard.user.role === "STUDENT";
+
+  if (shouldAwardForFirstQuizPass || shouldAwardForNonQuizCompletion) {
     const grant = await awardDiligencePoints(prisma, {
       userId: guard.user.id,
       source: "PRACTICE",
       points: 5,
       refId: `media_${id}`,
-      note: `Hoàn tất 4 bước học & kiểm tra: ${media.title}`,
+      note: shouldAwardForFirstQuizPass
+        ? `Hoàn thành Mini Quiz: ${media.title}`
+        : `Hoàn tất 4 bước học & kiểm tra: ${media.title}`,
       updateStreak: true,
     });
     awardedPoints = grant.awarded;
+    cappedOut = grant.cappedOut;
   }
 
   return NextResponse.json({
     practice,
     awardedPoints,
+    cappedOut,
     quizPassed: effectiveQuizPassed,
+    quizAlreadyPassed,
     hasQuiz,
     quizCorrect: quizCorrectThisCall,
-    needsQuizToAward:
-      steps.length === 4 && (!effectiveQuizPassed || !sentenceQualified),
+    needsQuizToAward: hasQuiz
+      ? !effectiveQuizPassed && steps.length === 4
+      : steps.length === 4 && !sentenceQualified,
   });
 }
 

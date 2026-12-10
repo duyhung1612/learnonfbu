@@ -9,6 +9,7 @@ export interface ClassmateProgressRow {
   username: string;
   avatarUrl: string | null;
   studentOrder: number | null;
+  displayOrder?: number | null;
   isCurrentUser: boolean;
   submittedCount: number;
   hasInProgress: boolean;
@@ -235,11 +236,21 @@ export function StudentClassmatesProgress({
                   }
                 >
                   <td className="px-3.5 py-2.5 text-slate-500 font-mono">
-                    {m.studentOrder ?? idx + 1}
+                    {idx + 1}
                   </td>
                   <td className="px-3.5 py-2.5 text-slate-900">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span>{m.fullName}</span>
+                      {(m.displayOrder || m.studentOrder) && (
+                        <span
+                          title={`Số thứ tự trong danh sách lớp: #${
+                            m.displayOrder ?? m.studentOrder
+                          }`}
+                          className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600"
+                        >
+                          Sổ lớp #{m.displayOrder ?? m.studentOrder}
+                        </span>
+                      )}
                       {m.isCurrentUser && (
                         <span className="rounded-full bg-blue-700 px-2 py-0.5 text-[10px] font-bold text-white">
                           Bạn

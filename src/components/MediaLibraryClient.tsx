@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Check,
@@ -66,6 +67,7 @@ export function MediaLibraryClient(props: {
   currentUserId: string;
   isStaff: boolean;
 }) {
+  const router = useRouter();
   const { showToast } = useToast();
   const [items, setItems] = useState(props.initialItems);
   const [kindFilter, setKindFilter] = useState("");
@@ -175,15 +177,29 @@ export function MediaLibraryClient(props: {
             : x
         )
       );
-      if (data.quizCorrect === false) {
+      if (data.quizAlreadyPassed) {
+        showToast(
+          "Bạn đã làm và vượt qua Mini Quiz này rồi — hệ thống chỉ cộng +5 Điểm Chăm 1 lần đầu, không cộng thêm.",
+          "warn"
+        );
+      } else if (data.quizCorrect === false) {
         showToast(
           "Đáp án câu hỏi kiểm tra chưa đúng! Hãy đọc lại lời/gợi ý rồi thử lại nhé.",
           "warn"
         );
       } else if (data.awardedPoints > 0) {
         showToast(
-          `Xuất sắc! Hoàn thành 4 bước & trả lời đúng — nhận +${data.awardedPoints} Điểm Chăm.`,
+          data.quizCorrect === true
+            ? `Chính xác! Vượt qua Mini Quiz — nhận +${data.awardedPoints} Điểm Chăm.`
+            : `Xuất sắc! Hoàn thành bài học — nhận +${data.awardedPoints} Điểm Chăm.`,
           "ok"
+        );
+      } else if (data.quizCorrect === true) {
+        showToast(
+          data.cappedOut
+            ? "Trả lời đúng Mini Quiz! Tuy nhiên bạn đã chạm trần 100 Điểm Chăm trong ngày hôm nay."
+            : "Trả lời đúng Mini Quiz! Bạn đã nhận điểm thưởng cho mục này trước đó rồi.",
+          "warn"
         );
       } else if (data.needsQuizToAward) {
         showToast(
@@ -194,6 +210,9 @@ export function MediaLibraryClient(props: {
         );
       } else {
         showToast("Đã lưu tiến độ học!", "ok");
+      }
+      if (data.awardedPoints > 0) {
+        router.refresh();
       }
     } finally {
       setBusyId(null);

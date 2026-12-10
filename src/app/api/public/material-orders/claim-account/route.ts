@@ -15,9 +15,14 @@ import {
 } from "@/lib/auth/password";
 import {
   getActiveSaleBatch,
+  PLACEHOLDER_BUYER_NAME,
   upsertStudentClassEnrollmentTx,
 } from "@/lib/batch-access";
-import { extractEmailFromContact, sendAccountApprovedEmail } from "@/lib/email";
+import {
+  extractEmailFromContact,
+  sendAccountApprovedEmail,
+  sendOrderConfirmedEmail,
+} from "@/lib/email";
 import { verifyOrderStatusToken } from "@/lib/payments/vietqr-sepay";
 import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 import {
@@ -40,6 +45,7 @@ const claimAccountSchema = z.discriminatedUnion("mode", [
       .trim()
       .min(4, "Vui lòng nhập Email Gmail hoặc SĐT Zalo nhận thông tin.")
       .max(120, "Thông tin liên hệ tối đa 120 ký tự."),
+    customFlow: z.enum(["NEW", "EXISTING"]).optional(),
     username: z
       .string()
       .trim()
@@ -51,10 +57,9 @@ const claimAccountSchema = z.discriminatedUnion("mode", [
       ),
     password: z
       .string()
-      .min(8, STRONG_PASSWORD_MESSAGE)
-      .max(100, "Mật khẩu tối đa 100 ký tự.")
-      .regex(STRONG_PASSWORD_REGEX, STRONG_PASSWORD_MESSAGE),
-    confirmPassword: z.string().min(1, "Vui lòng xác nhận mật khẩu."),
+      .min(1, "Vui lòng nhập mật khẩu.")
+      .max(100, "Mật khẩu tối đa 100 ký tự."),
+    confirmPassword: z.string().optional().default(""),
   }),
   z.object({
     mode: z.literal("RANDOM"),
@@ -107,10 +112,11 @@ export async function POST(request: Request) {
 
   if (
     parsed.data.mode === "CUSTOM" &&
-    parsed.data.password !== parsed.data.confirmPassword
+    parsed.data.customFlow !== "EXISTING" &&
+    parsed.data.confirmPassword !== parsed.data.password
   ) {
     return NextResponse.json(
-      { error: "Mật khẩu xác nhận không khớp." },
+      { error: "Mật khẩu và mật khẩu xác nhận phải giống nhau." },
       { status: 400 }
     );
   }
@@ -267,8 +273,8 @@ export async function POST(request: Request) {
             );
             if (!okPass) {
               throw new ClaimError(
-                409,
-                "Tên đăng nhập / MSSV này đã có tài khoản trước đó. Nếu là tài khoản của bạn, hãy nhập đúng mật khẩu cũ; nếu chưa có tài khoản, hãy chọn tên đăng nhập khác."
+                401,
+                "Mật khẩu của tài khoản đã có không đúng. Vui lòng kiểm tra lại mật khẩu (hoặc dùng Quên mật khẩu nếu không nhớ)."
               );
             }
             targetUser = await tx.user.update({
@@ -289,6 +295,15 @@ export async function POST(request: Request) {
               },
             });
           } else {
+            if (parsed.data.customFlow === "EXISTING") {
+              throw new ClaimError(
+                404,
+                `Không tìm thấy tài khoản nào với MSSV / tên đăng nhập "${wantedUsername}". Nếu bạn chưa có tài khoản, hãy chọn "Tạo tài khoản mới".`
+              );
+            }
+            if (!STRONG_PASSWORD_REGEX.test(parsed.data.password)) {
+              throw new ClaimError(400, STRONG_PASSWORD_MESSAGE);
+            }
             const passwordHash = await hashPassword(parsed.data.password);
             targetUser = await tx.user.create({
               data: {
@@ -314,12 +329,17 @@ export async function POST(request: Request) {
           }
         }
 
+        const resolvedOrderBuyerName =
+          cleanFullName && cleanFullName !== PLACEHOLDER_BUYER_NAME
+            ? cleanFullName
+            : targetUser.fullName;
+
         const claim = await tx.classMaterialOrder.updateMany({
           where: { id: order.id, userId: null },
           data: {
             userId: targetUser.id,
             studentCode: targetUser.username,
-            buyerName: cleanFullName,
+            buyerName: resolvedOrderBuyerName,
             buyerContact: cleanContact,
             enrolledAt: order.enrolledAt ?? now,
           },
@@ -332,6 +352,12 @@ export async function POST(request: Request) {
         }
 
         const enrolledClassCodes: string[] = [];
+        const existingPrimaryEnr = await tx.classEnrollment.findUnique({
+          where: {
+            classId_studentId: { classId: order.classId, studentId: targetUser.id },
+          },
+          select: { id: true },
+        });
         const primaryRes = await upsertStudentClassEnrollmentTx(tx, {
           classId: order.classId,
           studentId: targetUser.id,
@@ -341,11 +367,23 @@ export async function POST(request: Request) {
         });
         enrolledClassCodes.push(primaryRes.classCode);
 
+        let hadAllRequestedClasses = Boolean(existingPrimaryEnr);
+
         if (
           order.orderType === "BUNDLE_2_MODULES" &&
           order.extraClassId &&
           order.extraClassId !== order.classId
         ) {
+          const existingExtraEnr = await tx.classEnrollment.findUnique({
+            where: {
+              classId_studentId: {
+                classId: order.extraClassId,
+                studentId: targetUser.id,
+              },
+            },
+            select: { id: true },
+          });
+          hadAllRequestedClasses = hadAllRequestedClasses && Boolean(existingExtraEnr);
           const extraRes = await upsertStudentClassEnrollmentTx(tx, {
             classId: order.extraClassId,
             studentId: targetUser.id,
@@ -361,6 +399,13 @@ export async function POST(request: Request) {
           user: targetUser,
           tempPassword: issuedTempPassword,
           enrolledClassCodes,
+          hadAllRequestedClasses,
+          orderRecord: {
+            id: order.id,
+            orderCode: order.orderCode,
+            orderType: order.orderType,
+            amountVnd: order.amountVnd,
+          },
           expiresAt: batchExpiresAt,
           skipSessionCookie: false,
         };
@@ -379,15 +424,31 @@ export async function POST(request: Request) {
     revalidateTag("classes", { expire: 0 });
     revalidateTag("home-public", { expire: 0 });
 
-    if (!outcome.alreadyLinked && outcome.user.email) {
+    const notifyEmail = outcome.user.email || contactEmail;
+    if (!outcome.alreadyLinked && outcome.orderRecord && notifyEmail) {
+      const classesLabel = outcome.enrolledClassCodes.join(", ");
+      await sendOrderConfirmedEmail({
+        orderId: outcome.orderRecord.id,
+        orderCode: outcome.orderRecord.orderCode,
+        orderType: outcome.orderRecord.orderType,
+        userId: outcome.user.id,
+        email: notifyEmail,
+        recipientName: outcome.user.fullName,
+        username: outcome.user.username,
+        classNameOrCode: classesLabel,
+        amountVnd: outcome.orderRecord.amountVnd,
+        expiresAt: outcome.expiresAt,
+      }).catch(() => null);
+
       await sendAccountApprovedEmail({
         userId: outcome.user.id,
-        email: outcome.user.email,
+        email: notifyEmail,
         fullName: outcome.user.fullName,
         username: outcome.user.username,
-        classNameOrCode: outcome.enrolledClassCodes.join(", "),
+        classNameOrCode: classesLabel,
         expiresAt: outcome.expiresAt,
         isAutoIssuedTempPassword: Boolean(outcome.tempPassword),
+        tempPassword: outcome.tempPassword,
       }).catch(() => null);
     }
 
@@ -418,7 +479,11 @@ export async function POST(request: Request) {
       redirectTo,
       message: outcome.tempPassword
         ? `Đã tạo tài khoản ngẫu nhiên ${outcome.user.username} và mở lớp thành công! Vui lòng lưu mật khẩu tạm bên dưới và đổi mật khẩu mới khi vào học.`
-        : `Đã tạo tài khoản ${outcome.user.username} và mở quyền học phần ${outcome.enrolledClassCodes.join(
+        : outcome.hadAllRequestedClasses
+        ? `Đã gắn đơn ${orderCode} vào tài khoản ${outcome.user.username} (đã ở trong lớp ${outcome.enrolledClassCodes.join(
+            ", "
+          )}) và cập nhật gia hạn hạn đợt thành công!`
+        : `Đã gắn đơn ${orderCode} vào tài khoản ${outcome.user.username} và mở quyền học phần ${outcome.enrolledClassCodes.join(
             ", "
           )} thành công!`,
     });

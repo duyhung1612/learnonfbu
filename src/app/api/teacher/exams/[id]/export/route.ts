@@ -3,7 +3,11 @@ import ExcelJS from "exceljs";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageExam } from "@/lib/exam-access";
-import { formatDuration } from "@/lib/grading";
+import {
+  computeEffectiveAttemptDurationSeconds,
+  formatDuration,
+  resolveAttemptQuestionTimings,
+} from "@/lib/grading";
 import { sanitizeExcelRow } from "@/lib/excel-safe";
 import {
   burstRateLimitResponse,
@@ -52,6 +56,7 @@ export async function GET(
     minScoreParam !== null && minScoreParam !== "" ? Number(minScoreParam) : null;
   const maxScore =
     maxScoreParam !== null && maxScoreParam !== "" ? Number(maxScoreParam) : null;
+  const includeAnswers = searchParams.get("includeAnswers") === "1";
 
   const exam = await prisma.exam.findUnique({
     where: { id },
@@ -107,7 +112,9 @@ export async function GET(
               },
             },
           },
-          answers: { select: { questionId: true, isCorrect: true } },
+          answers: {
+            select: { questionId: true, isCorrect: true, timeSpentSeconds: true },
+          },
         },
       },
     },
@@ -153,11 +160,42 @@ export async function GET(
     }
   }
 
+  const now = new Date();
+  const questionIds = exam.questions.map((q) => q.id);
+  const effectiveDurationByAttemptId = new Map<string, number | null>();
+  const resolvedTimingsByAttemptId = new Map<
+    string,
+    { timings: Record<string, number>; estimated: boolean }
+  >();
+
+  for (const att of exam.attempts) {
+    const effDur = computeEffectiveAttemptDurationSeconds({
+      status: att.status,
+      durationSeconds: att.durationSeconds,
+      startedAt: att.startedAt,
+      submittedAt: att.submittedAt,
+      expiresAt: att.expiresAt,
+      now,
+    });
+    effectiveDurationByAttemptId.set(att.id, effDur);
+    resolvedTimingsByAttemptId.set(
+      att.id,
+      resolveAttemptQuestionTimings(
+        effDur,
+        questionIds,
+        Object.fromEntries(
+          att.answers.map((ans) => [ans.questionId, ans.timeSpentSeconds])
+        )
+      )
+    );
+  }
+
   const assignedRows = Array.from(studentMap.values())
     .map((s) => {
       const sAttempts = exam.attempts.filter((a) => a.studentId === s.id);
       const latestSubmitted = sAttempts.find((a) => a.status !== "IN_PROGRESS");
       const hasInProgress = sAttempts.some((a) => a.status === "IN_PROGRESS");
+      const latestRef = latestSubmitted || sAttempts[0] || null;
       const bestScore = sAttempts
         .filter(
           (a) =>
@@ -180,7 +218,9 @@ export async function GET(
         ...s,
         attemptCount: sAttempts.length,
         bestScore,
-        latestDurationSeconds: latestSubmitted?.durationSeconds ?? null,
+        latestDurationSeconds: latestRef
+          ? (effectiveDurationByAttemptId.get(latestRef.id) ?? null)
+          : null,
         latestSubmittedAt: latestSubmitted?.submittedAt ?? null,
         statusLabel,
       };
@@ -243,10 +283,21 @@ export async function GET(
           ? formatDuration(row.latestDurationSeconds)
           : "",
         row.latestSubmittedAt
-          ? new Date(row.latestSubmittedAt).toLocaleString("vi-VN")
+          ? new Date(row.latestSubmittedAt).toLocaleString("vi-VN", {
+              timeZone: "Asia/Ho_Chi_Minh",
+            })
           : "",
       ])
     );
+  });
+
+  const filteredStudentIds = new Set(assignedRows.map((r) => r.id));
+  const filteredAttempts = exam.attempts.filter((a) => {
+    if (!filteredStudentIds.has(a.studentId)) return false;
+    if (statusFilter === "Đã làm" && a.status === "IN_PROGRESS") return false;
+    if (statusFilter === "Đang làm" && a.status !== "IN_PROGRESS") return false;
+    if (statusFilter === "Chưa làm") return false;
+    return true;
   });
 
   sheet1.columns = [
@@ -284,19 +335,26 @@ export async function GET(
   ]);
   header2.font = { bold: true };
 
-  exam.attempts.forEach((a) => {
+  filteredAttempts.forEach((a) => {
     const secScores = Array.isArray(a.sectionScores)
       ? (a.sectionScores as Array<{ type: string; earnedPoints: number }>)
       : [];
+    const effDuration = effectiveDurationByAttemptId.get(a.id) ?? null;
     sheet2.addRow(
       sanitizeExcelRow([
         a.student.username,
         a.student.fullName,
         a.student.enrollments.map((e) => e.class.code).join(", "),
         a.attemptNumber,
-        new Date(a.startedAt).toLocaleString("vi-VN"),
-        a.submittedAt ? new Date(a.submittedAt).toLocaleString("vi-VN") : "",
-        a.durationSeconds !== null ? formatDuration(a.durationSeconds) : "",
+        new Date(a.startedAt).toLocaleString("vi-VN", {
+          timeZone: "Asia/Ho_Chi_Minh",
+        }),
+        a.submittedAt
+          ? new Date(a.submittedAt).toLocaleString("vi-VN", {
+              timeZone: "Asia/Ho_Chi_Minh",
+            })
+          : "",
+        effDuration !== null ? formatDuration(effDuration) : "",
         a.correctCount ?? "",
         a.totalQuestions,
         ...(hasMultiSections
@@ -341,15 +399,18 @@ export async function GET(
     { width: 18 },
   ];
 
-  const submittedAttempts = exam.attempts.filter((a) => a.status !== "IN_PROGRESS");
+  const submittedAttempts = filteredAttempts.filter(
+    (a) => a.status !== "IN_PROGRESS"
+  );
   const sheet3 = wb.addWorksheet("ThongKeTheoCau");
   const header3 = sheet3.addRow([
     "Câu số",
     "Nội dung câu hỏi",
-    "Đáp án đúng",
+    ...(includeAnswers ? ["Đáp án đúng"] : []),
     "Số lượt làm đúng",
     "Tổng lượt nộp",
     "Tỉ lệ đúng (%)",
+    "TB thời gian/câu",
   ]);
   header3.font = { bold: true };
 
@@ -361,22 +422,34 @@ export async function GET(
       submittedAttempts.length > 0
         ? Math.round((correct / submittedAttempts.length) * 100)
         : 0;
+    let timeSum = 0;
+    let timeCount = 0;
+    for (const att of submittedAttempts) {
+      const sec = resolvedTimingsByAttemptId.get(att.id)?.timings[ques.id];
+      if (typeof sec === "number" && sec > 0) {
+        timeSum += sec;
+        timeCount++;
+      }
+    }
+    const avgSec = timeCount > 0 ? Math.round(timeSum / timeCount) : null;
     sheet3.addRow(
       sanitizeExcelRow([
         ques.orderIndex,
         ques.content,
-        ques.correctOptionLabel,
+        ...(includeAnswers ? [ques.correctOptionLabel] : []),
         correct,
         submittedAttempts.length,
         rate,
+        avgSec !== null ? formatDuration(avgSec) : "—",
       ])
     );
   });
   sheet3.columns = [
     { width: 10 },
     { width: 52 },
-    { width: 14 },
+    ...(includeAnswers ? [{ width: 14 }] : []),
     { width: 18 },
+    { width: 16 },
     { width: 16 },
     { width: 16 },
   ];
@@ -389,6 +462,7 @@ export async function GET(
       "Content-Type":
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "Content-Disposition": `attachment; filename="${safeFile}"`,
+      "Cache-Control": "no-store, max-age=0",
     },
   });
 }

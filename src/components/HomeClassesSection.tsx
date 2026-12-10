@@ -55,6 +55,7 @@ import { useToast } from "./ToastProvider";
 export interface PrefillBuyerInfo {
   fullName: string;
   studentCode: string;
+  email?: string | null;
 }
 
 type CreatedOrderInfo = CheckoutOrderPayload;
@@ -246,8 +247,8 @@ export function HomeClassesSection({
     setCreatedOrder(null);
     setOrderType("SINGLE_MODULE");
     setExtraClassId("");
-    setGuestBuyerName("");
-    setGuestBuyerContact("");
+    setGuestBuyerName(prefillBuyer?.fullName ?? "");
+    setGuestBuyerContact(prefillBuyer?.email ?? "");
   }
 
   function openDirectBuy(cls: PublicClassShowcaseItem) {
@@ -256,8 +257,8 @@ export function HomeClassesSection({
     setCreatedOrder(null);
     setOrderType("SINGLE_MODULE");
     setExtraClassId("");
-    setGuestBuyerName("");
-    setGuestBuyerContact("");
+    setGuestBuyerName(prefillBuyer?.fullName ?? "");
+    setGuestBuyerContact(prefillBuyer?.email ?? "");
     setModalView("purchase");
   }
 
@@ -342,8 +343,8 @@ export function HomeClassesSection({
           orderType,
           extraClassId: orderType === "BUNDLE_2_MODULES" ? extraClassId : null,
           paymentProvider: "SEPAY_VIETQR",
-          buyerName: prefillBuyer?.fullName || cleanGuestName || null,
-          buyerContact: !prefillBuyer && cleanGuestContact ? cleanGuestContact : null,
+          buyerName: cleanGuestName || prefillBuyer?.fullName || null,
+          buyerContact: cleanGuestContact || prefillBuyer?.email || null,
           studentCode: prefillBuyer?.studentCode || null,
           paymentConfirmed: false,
           turnstileToken,
@@ -1159,12 +1160,42 @@ export function HomeClassesSection({
                   )}
 
                   {prefillBuyer ? (
-                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-xs text-emerald-950">
-                      Đang đặt mua bằng tài khoản:{" "}
-                      <strong>
-                        {prefillBuyer.fullName} ({prefillBuyer.studentCode})
-                      </strong>
-                      . Sau khi chuyển khoản qua mã QR ở bước tiếp theo, hệ thống sẽ tự mở quyền học phần ngay cho tài khoản này.
+                    <div className="space-y-3">
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-xs text-emerald-950">
+                        Đang đặt mua bằng tài khoản:{" "}
+                        <strong>
+                          {prefillBuyer.fullName} ({prefillBuyer.studentCode})
+                        </strong>
+                        . Sau khi chuyển khoản qua mã QR ở bước tiếp theo, hệ thống sẽ tự mở quyền học phần ngay cho tài khoản này.
+                      </div>
+                      <div className="grid gap-2.5 sm:grid-cols-2">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                            Họ và tên người mua
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={100}
+                            value={guestBuyerName}
+                            onChange={(e) => setGuestBuyerName(e.target.value)}
+                            placeholder="VD: Nguyễn Văn An"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                            Email (Gmail) hoặc SĐT Zalo nhận biên nhận
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={120}
+                            value={guestBuyerContact}
+                            onChange={(e) => setGuestBuyerContact(e.target.value)}
+                            placeholder="VD: 0912345678 hoặc sinhvien@gmail.com"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+                          />
+                        </div>
+                      </div>
                     </div>
                   ) : (
                     <div className="space-y-3">

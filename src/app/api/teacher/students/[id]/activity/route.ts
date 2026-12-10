@@ -3,7 +3,11 @@ import { ExamSectionType } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { finalizeAttempt } from "@/lib/attempt-service";
-import { computeMatchingRatio, isEssayAutoMatch } from "@/lib/grading";
+import {
+  computeEffectiveAttemptDurationSeconds,
+  computeMatchingRatio,
+  isEssayAutoMatch,
+} from "@/lib/grading";
 import type { MatchingPairItem } from "@/lib/parsers/types";
 
 export type QuestionResultStatus =
@@ -269,15 +273,13 @@ export async function GET(
     );
 
     const totalSec =
-      att.durationSeconds ??
-      (att.submittedAt
-        ? Math.max(
-            0,
-            Math.round(
-              (att.submittedAt.getTime() - att.startedAt.getTime()) / 1000
-            )
-          )
-        : 0);
+      computeEffectiveAttemptDurationSeconds({
+        status: att.status,
+        durationSeconds: att.durationSeconds,
+        startedAt: att.startedAt,
+        submittedAt: att.submittedAt,
+        expiresAt: att.expiresAt,
+      }) ?? 0;
 
     const avgQuestionSeconds =
       measuredQuestionCount > 0

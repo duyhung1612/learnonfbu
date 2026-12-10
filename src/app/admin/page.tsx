@@ -259,7 +259,9 @@ export default async function AdminDashboardPage() {
                         className="transition-colors hover:bg-slate-50/80"
                       >
                         <td className="py-2.5 pr-4 whitespace-nowrap text-xs text-slate-500">
-                          {new Date(log.createdAt).toLocaleString("vi-VN")}
+                          {new Date(log.createdAt).toLocaleString("vi-VN", {
+                            timeZone: "Asia/Ho_Chi_Minh",
+                          })}
                         </td>
                         <td className="py-2.5 pr-4 font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">
                           {log.username}

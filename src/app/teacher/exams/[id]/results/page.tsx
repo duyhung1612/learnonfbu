@@ -3,6 +3,10 @@ import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { canTeacherManageExam } from "@/lib/exam-access";
+import {
+  computeEffectiveAttemptDurationSeconds,
+  resolveAttemptQuestionTimings,
+} from "@/lib/grading";
 import { Navbar } from "@/components/Navbar";
 import { TeacherExamResultsClient } from "@/components/TeacherExamResultsClient";
 
@@ -144,6 +148,33 @@ export default async function TeacherExamResultsPage({
     }
   }
 
+  const questionIds = exam.questions.map((q) => q.id);
+  const now = new Date();
+  const effectiveDurationByAttemptId = new Map<string, number | null>();
+  const resolvedTimingsByAttemptId = new Map<
+    string,
+    { timings: Record<string, number>; estimated: boolean }
+  >();
+
+  for (const att of exam.attempts) {
+    const effDur = computeEffectiveAttemptDurationSeconds({
+      status: att.status,
+      durationSeconds: att.durationSeconds,
+      startedAt: att.startedAt,
+      submittedAt: att.submittedAt,
+      expiresAt: att.expiresAt,
+      now,
+    });
+    effectiveDurationByAttemptId.set(att.id, effDur);
+    const rawMap = Object.fromEntries(
+      att.answers.map((ans) => [ans.questionId, ans.timeSpentSeconds])
+    );
+    resolvedTimingsByAttemptId.set(
+      att.id,
+      resolveAttemptQuestionTimings(effDur, questionIds, rawMap)
+    );
+  }
+
   const submittedAttempts = exam.attempts.filter(
     (a) => a.status !== "IN_PROGRESS"
   );
@@ -163,10 +194,11 @@ export default async function TeacherExamResultsPage({
     const sAttempts = exam.attempts.filter((a) => a.studentId === s.id);
     const latestSubmitted = sAttempts.find((a) => a.status !== "IN_PROGRESS");
     const hasInProgress = sAttempts.some((a) => a.status === "IN_PROGRESS");
+    const latestRef = latestSubmitted || sAttempts[0] || null;
     return {
       ...s,
       attemptCount: sAttempts.length,
-      latestAttemptId: (latestSubmitted || sAttempts[0])?.id || null,
+      latestAttemptId: latestRef?.id || null,
       bestScore: sAttempts
         .filter(
           (a) =>
@@ -179,9 +211,10 @@ export default async function TeacherExamResultsPage({
           (max, cur) => (max === null || cur > max ? cur : max),
           null
         ),
-      latestDurationSeconds: latestSubmitted?.durationSeconds ?? null,
-      latestStartedAt:
-        (latestSubmitted || sAttempts[0])?.startedAt.toISOString() ?? null,
+      latestDurationSeconds: latestRef
+        ? (effectiveDurationByAttemptId.get(latestRef.id) ?? null)
+        : null,
+      latestStartedAt: latestRef?.startedAt.toISOString() ?? null,
       latestSubmittedAt: latestSubmitted?.submittedAt?.toISOString() ?? null,
       statusLabel: latestSubmitted
         ? "Đã làm"
@@ -200,8 +233,9 @@ export default async function TeacherExamResultsPage({
       if (matched?.isCorrect) {
         correct++;
       }
-      if (matched && matched.timeSpentSeconds > 0) {
-        timeSum += matched.timeSpentSeconds;
+      const sec = resolvedTimingsByAttemptId.get(att.id)?.timings[q.id];
+      if (typeof sec === "number" && sec > 0) {
+        timeSum += sec;
         timeCount++;
       }
     }
@@ -277,48 +311,51 @@ export default async function TeacherExamResultsPage({
               : null,
           }}
           assignedStudents={assignedStudents}
-          attempts={exam.attempts.map((a) => ({
-            id: a.id,
-            studentName: a.student.fullName,
-            studentUsername: a.student.username,
-            classNames: a.student.enrollments.map((e) => e.class.code),
-            attemptNumber: a.attemptNumber,
-            startedAt: a.startedAt.toISOString(),
-            submittedAt: a.submittedAt?.toISOString() ?? null,
-            durationSeconds: a.durationSeconds,
-            score:
-              a.essayGradingStatus &&
-              a.essayGradingStatus !== "TEACHER_FINALIZED"
-                ? null
-                : a.score,
-            sectionScores:
-              a.essayGradingStatus &&
-              a.essayGradingStatus !== "TEACHER_FINALIZED"
-                ? null
-                : Array.isArray(a.sectionScores)
-                ? (a.sectionScores as Array<{
-                    type: string;
-                    title: string;
-                    maxPoints: number;
-                    earnedPoints: number;
+          attempts={exam.attempts.map((a) => {
+            const resolved = resolvedTimingsByAttemptId.get(a.id);
+            return {
+              id: a.id,
+              studentId: a.studentId,
+              studentName: a.student.fullName,
+              studentUsername: a.student.username,
+              classNames: a.student.enrollments.map((e) => e.class.code),
+              attemptNumber: a.attemptNumber,
+              startedAt: a.startedAt.toISOString(),
+              submittedAt: a.submittedAt?.toISOString() ?? null,
+              durationSeconds: effectiveDurationByAttemptId.get(a.id) ?? null,
+              score:
+                a.essayGradingStatus &&
+                a.essayGradingStatus !== "TEACHER_FINALIZED"
+                  ? null
+                  : a.score,
+              sectionScores:
+                a.essayGradingStatus &&
+                a.essayGradingStatus !== "TEACHER_FINALIZED"
+                  ? null
+                  : Array.isArray(a.sectionScores)
+                  ? (a.sectionScores as Array<{
+                      type: string;
+                      title: string;
+                      maxPoints: number;
+                      earnedPoints: number;
+                    }>)
+                  : null,
+              essayGradingStatus: a.essayGradingStatus,
+              correctCount: a.correctCount,
+              totalQuestions: a.totalQuestions,
+              status: a.status,
+              tabSwitchCount: a.tabSwitchCount,
+              antiCheatFlags: Array.isArray(a.antiCheatFlags)
+                ? (a.antiCheatFlags as Array<{
+                    code: string;
+                    severity: string;
+                    message: string;
                   }>)
-                : null,
-            essayGradingStatus: a.essayGradingStatus,
-            correctCount: a.correctCount,
-            totalQuestions: a.totalQuestions,
-            status: a.status,
-            tabSwitchCount: a.tabSwitchCount,
-            antiCheatFlags: Array.isArray(a.antiCheatFlags)
-              ? (a.antiCheatFlags as Array<{
-                  code: string;
-                  severity: string;
-                  message: string;
-                }>)
-              : [],
-            questionTimings: Object.fromEntries(
-              a.answers.map((ans) => [ans.questionId, ans.timeSpentSeconds])
-            ),
-          }))}
+                : [],
+              questionTimings: resolved?.timings ?? {},
+              timingsEstimated: resolved?.estimated ?? false,
+            };
+          })}
           questionStats={questionStats}
         />
       </main>

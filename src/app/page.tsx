@@ -30,6 +30,7 @@ export default async function HomePage() {
     ? {
         fullName: user.fullName,
         studentCode: user.role === "STUDENT" ? user.username : "",
+        email: user.email ?? null,
       }
     : null;
 

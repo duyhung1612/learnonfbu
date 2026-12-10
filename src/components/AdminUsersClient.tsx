@@ -616,7 +616,11 @@ export function AdminUsersClient(props: {
                     <span className="mx-2 text-slate-300">|</span>
                     <span className="text-slate-700">{reqLog.detail}</span>
                     <span className="ml-2 text-slate-400">
-                      ({new Date(reqLog.createdAt).toLocaleString("vi-VN")})
+                      (
+                      {new Date(reqLog.createdAt).toLocaleString("vi-VN", {
+                        timeZone: "Asia/Ho_Chi_Minh",
+                      })}
+                      )
                     </span>
                   </div>
                   {matchedUser && (
@@ -749,7 +753,9 @@ export function AdminUsersClient(props: {
                         : "Chưa chọn lớp"}
                     </td>
                     <td className="px-4 py-2.5 text-xs text-slate-500 whitespace-nowrap">
-                      {new Date(pu.createdAt).toLocaleString("vi-VN")}
+                      {new Date(pu.createdAt).toLocaleString("vi-VN", {
+                        timeZone: "Asia/Ho_Chi_Minh",
+                      })}
                     </td>
                     <td className="px-4 py-2.5 text-right whitespace-nowrap">
                       <div className="inline-flex flex-nowrap items-center gap-2">

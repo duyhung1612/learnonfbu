@@ -23,6 +23,19 @@ export function stripUnsafeMarkup(raw: string): string {
     .trim();
 }
 
+const TRAILING_SECTION_BANNER_RE =
+  /(?:^|\n)\s*(?:\[?\s*(?:PART\s+\d+|PHẦN\s+(?:[IVX\d]+|[A-Z])|REVISION\s+\d+|TÓM\s*TẮT\s+TỪ\s*VỰNG(?:\s+TRỌNG\s*TÂM)?|GHI\s*CHÚ\s+ÔN\s*TẬP(?:\s+NGỮ\s*PHÁP)?)(?:[\s.:–\-(]|$))[\s\S]*$/i;
+
+/**
+ * Loại bỏ các dòng tiêu đề mục / phần tổng kết ôn tập ("PART 2...", "PART 3...",
+ * "TÓM TẮT TỪ VỰNG...", "GHI CHÚ ÔN TẬP...") bị lẫn vào cuối lời giải thích câu hỏi.
+ */
+export function sanitizeQuestionExplanation(raw: string | null | undefined): string {
+  if (!raw) return "";
+  const cleaned = stripUnsafeMarkup(raw);
+  return cleaned.replace(TRAILING_SECTION_BANNER_RE, "").trim();
+}
+
 export const QUESTION_HEADER_RE =
   /^(?:câu(?:\s+hỏi)?|question|q)\s*(\d+)\s*[:.)\-–]?\s*(.*)$/i;
 
@@ -79,15 +92,31 @@ const MATCH_PAIR_PREFIX_RE =
 const MATCH_PAIR_PLAIN_RE =
   /^(.+?)\s*(?:<->|<=>|=>|->|→|↔|\||::|\t|\s—\s|\s–\s|\s-\s|\s{2,})\s*(.+)$/;
 
-function detectSectionDirective(line: string): {
+interface SectionDirective {
   questionType?: QuestionKind;
   essaySubtype?: EssaySubtypeKind;
   importCategory?: ImportCategory;
   isTopBanner?: boolean;
-} | null {
+  isSummaryBanner?: boolean;
+}
+
+function detectSectionDirective(line: string): SectionDirective | null {
   const clean = line.trim();
-  if (!clean || clean.length > 95 || /[?]$/.test(clean)) {
+  if (!clean || clean.length > 110 || /[?]$/.test(clean)) {
     return null;
+  }
+
+  const looksLikeVocabOrGrammarSummaryBanner =
+    /^(?:TÓM\s*TẮT\s+TỪ\s*VỰNG(?:\s+TRỌNG\s*TÂM)?|GHI\s*CHÚ\s+ÔN\s*TẬP(?:\s+NGỮ\s*PHÁP)?|SUMMARY\s+OF\s+(?:VOCABULARY|GRAMMAR)|GRAMMAR\s+NOTES?|VOCABULARY\s+SUMMARY)\s*[:–\-]?\s*$/i.test(
+      clean
+    ) ||
+    /^(?:REVISION\s+\d+|TỔNG\s*HỢP\s+(?:TỪ\s*VỰNG|NGỮ\s*PHÁP))\b/i.test(clean);
+
+  if (looksLikeVocabOrGrammarSummaryBanner) {
+    return {
+      isTopBanner: true,
+      isSummaryBanner: true,
+    };
   }
 
   const looksLikeExplicitPartBanner =
@@ -97,7 +126,7 @@ function detectSectionDirective(line: string): {
     /^\[(?:trắc\s*nghiệm|tự\s*luận|nghe|listening|đọc(?:\s*hiểu)?|bài\s*đọc|reading|viết|writing|matching|nối\s*(?:từ|cặp)|english|vietnamese).*\]$/i.test(
       clean
     ) ||
-    /^(?:trắc\s*nghiệm|multiple\s*choice|tự\s*luận|listening|nghe(?:\s*\(\s*listening\s*\))?|đọc(?:\s*hiểu)?|bài\s*đọc|reading(?:\s+comprehension)?|viết(?:\s+lại\s+câu)?|bài\s*viết|writing|matching|nối\s*(?:từ|cặp)|ghép\s*cột)(?:\s*\([^)]{1,25}\))?\s*[:\-–]?\s*$/i.test(
+    /^(?:trắc\s*nghiệm|multiple[\s\-]*choice|tự\s*luận|listening|nghe(?:\s*\(\s*listening\s*\))?|đọc(?:\s*hiểu)?|bài\s*đọc|reading(?:\s+comprehension)?|viết(?:\s+lại\s+câu)?|bài\s*viết|writing|matching|nối\s*(?:từ|cặp)|ghép\s*cột)(?:\s*\([^)]{1,25}\))?\s*[:\-–]?\s*$/i.test(
       clean
     );
 
@@ -189,10 +218,19 @@ function detectSectionDirective(line: string): {
         isTopBanner: true,
       };
     }
-    if (/(?:trắc\s*nghiệm|trac\s*nghiem|multiple\s*choice)/i.test(clean)) {
+    if (/(?:trắc\s*nghiệm|trac\s*nghiem|multiple[\s\-]*choice)/i.test(clean)) {
       return {
         questionType: "MULTIPLE_CHOICE",
         importCategory: "MULTIPLE_CHOICE",
+        isTopBanner: true,
+      };
+    }
+    if (
+      /^\[?(?:phần|phan|part|mục|muc|section)\s+(?:[IVX\d]+|[A-Z])(?:\s*[.:–\-]|\s)/i.test(
+        clean
+      )
+    ) {
+      return {
         isTopBanner: true,
       };
     }
@@ -699,11 +737,21 @@ export function parseQuestionTextLines(
   let activeImportCategory: ImportCategory | undefined = undefined;
   let activeReadingPassageLines: string[] = [];
   let capturingPassageHeader = false;
+  let skippingTrailingSummarySection = false;
   const orphanLinesBeforeFirstQuestion: string[] = [];
 
   for (const line of lines) {
     const dir = detectSectionDirective(line);
     if (dir && !QUESTION_HEADER_RE.test(line)) {
+      if (dir.isSummaryBanner) {
+        if (current) {
+          blocks.push(current);
+          current = null;
+        }
+        skippingTrailingSummarySection = true;
+        continue;
+      }
+      skippingTrailingSummarySection = false;
       if (dir.questionType && dir.questionType !== activeType && current) {
         blocks.push(current);
         current = null;
@@ -739,6 +787,7 @@ export function parseQuestionTextLines(
 
     const qMatch = line.match(QUESTION_HEADER_RE);
     if (qMatch) {
+      skippingTrailingSummarySection = false;
       capturingPassageHeader = false;
       if (current) {
         // Nếu đang ở chế độ Matching ngầm định mà chưa có term/cặp nối nào trước "Câu X:", gộp phần hướng dẫn ngắn vào câu mới hoặc bỏ block rỗng
@@ -775,6 +824,8 @@ export function parseQuestionTextLines(
             : undefined,
         bodyLines: [],
       };
+    } else if (skippingTrailingSummarySection) {
+      continue;
     } else if (activeType === "READING" && READING_PASSAGE_LINE_RE.test(line)) {
       if (current) {
         blocks.push(current);
@@ -946,7 +997,8 @@ export function parseQuestionTextLines(
       | "ANSWER"
       | "EXPLANATION"
       | "HINT"
-      | "ACCEPTABLE" = "STEM";
+      | "ACCEPTABLE"
+      | "DONE" = "STEM";
 
     for (const rawBodyLine of block.bodyLines) {
       const audioRes = stripAudioTagsFromText(rawBodyLine);
@@ -1038,13 +1090,23 @@ export function parseQuestionTextLines(
           choices[choices.length - 1].content
         } ${line}`.trim();
       } else if (cursorMode === "EXPLANATION") {
-        explanationLines.push(line);
+        if (!detectSectionDirective(line)) {
+          explanationLines.push(line);
+        } else {
+          cursorMode = "DONE";
+        }
       } else if (cursorMode === "ANSWER" && !correctOption) {
         const parsedAns = normalizeCorrectOption(line);
         if (parsedAns.label) {
           correctOption = parsedAns.label;
         }
       }
+    }
+
+    if (explanationLines.length > 0) {
+      const joined = sanitizeQuestionExplanation(explanationLines.join("\n"));
+      explanationLines.length = 0;
+      if (joined) explanationLines.push(joined);
     }
 
     const validated = validateParsedQuestion({

@@ -207,7 +207,9 @@ export function FeedbackManageClient(props: {
                     )}
                   </div>
                   <span className="text-xs text-slate-500">
-                    {new Date(r.createdAt).toLocaleString("vi-VN")}
+                    {new Date(r.createdAt).toLocaleString("vi-VN", {
+                      timeZone: "Asia/Ho_Chi_Minh",
+                    })}
                   </span>
                 </div>
 
