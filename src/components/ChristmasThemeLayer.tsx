@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
-const SNOWFLAKES = Array.from({ length: 14 }, (_, i) => ({
+const emptySubscribe = () => () => {};
+
+const SNOWFLAKES = Array.from({ length: 16 }, (_, i) => ({
   id: i,
   left: `${((i * 23 + 7) % 94) + 3}%`,
   size: 10 + (i % 4) * 3,
   duration: `${10 + (i % 5) * 2.5}s`,
   delay: `${-((i * 1.7) % 10)}s`,
-  opacity: 0.32 + (i % 3) * 0.14,
+  opacity: 0.35 + (i % 3) * 0.15,
 }));
 
 export function ChristmasThemeLayer({
@@ -16,6 +18,11 @@ export function ChristmasThemeLayer({
 }: {
   initialEnabled?: boolean;
 }) {
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
   const [enabled, setEnabled] = useState<boolean>(initialEnabled);
 
   useEffect(() => {
@@ -44,7 +51,8 @@ export function ChristmasThemeLayer({
     };
   }, []);
 
-  if (!enabled) return null;
+  // Chỉ mount tuyết ở phía client để tránh thuộc tính inline style trong SSR HTML bị CSP chặn.
+  if (!isClient || !enabled) return null;
 
   return (
     <>
@@ -57,7 +65,6 @@ export function ChristmasThemeLayer({
       {/* Tuyết rơi nhẹ không cản thao tác click */}
       <div
         aria-hidden="true"
-        style={{ contain: "strict" }}
         className="pointer-events-none fixed inset-0 z-[5] overflow-hidden select-none"
       >
         {SNOWFLAKES.map((f) => (
