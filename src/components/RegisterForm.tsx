@@ -49,6 +49,19 @@ interface FieldHintEntry {
   label: string;
   hint: string;
   section: 1 | 2 | 3;
+  side: "left" | "right";
+  topPx: number;
+}
+
+function computeHintTopPx(el: HTMLElement): number {
+  const card = el.closest("[data-register-card]") as HTMLElement | null;
+  if (!card) return 80;
+  const elRect = el.getBoundingClientRect();
+  const cardRect = card.getBoundingClientRect();
+  return Math.max(
+    12,
+    Math.round(elRect.top - cardRect.top + elRect.height / 2 - 22)
+  );
 }
 
 function RegisterFieldRow({
@@ -57,6 +70,7 @@ function RegisterFieldRow({
   label,
   hint,
   section,
+  side = "right",
   activeHintKey,
   onOpenHint,
   onCloseHint,
@@ -69,6 +83,7 @@ function RegisterFieldRow({
   label: string;
   hint: string;
   section: 1 | 2 | 3;
+  side?: "left" | "right";
   activeHintKey: string | null;
   onOpenHint: (entry: FieldHintEntry) => void;
   onCloseHint: (key: string) => void;
@@ -77,10 +92,23 @@ function RegisterFieldRow({
   children: React.ReactNode;
 }) {
   const isOpen = activeHintKey === fieldKey;
-  const entry: FieldHintEntry = { key: fieldKey, label, hint, section };
+  function buildEntry(el: HTMLElement): FieldHintEntry {
+    return {
+      key: fieldKey,
+      label,
+      hint,
+      section,
+      side,
+      topPx: computeHintTopPx(el),
+    };
+  }
   return (
     <div className={className}>
-      <div className="mb-1.5 flex items-center justify-between gap-2">
+      <div
+        className={`mb-1.5 flex items-center gap-1.5 ${
+          side === "left" ? "justify-start" : "justify-between"
+        }`}
+      >
         {htmlFor ? (
           <label
             htmlFor={htmlFor}
@@ -98,11 +126,11 @@ function RegisterFieldRow({
           type="button"
           aria-label={`Giải thích ${label}`}
           aria-expanded={isOpen}
-          onMouseEnter={() => onOpenHint(entry)}
+          onMouseEnter={(e) => onOpenHint(buildEntry(e.currentTarget))}
           onMouseLeave={() => onCloseHint(fieldKey)}
-          onFocus={() => onOpenHint(entry)}
+          onFocus={(e) => onOpenHint(buildEntry(e.currentTarget))}
           onBlur={() => onCloseHint(`blur:${fieldKey}`)}
-          onClick={() => onToggleHint(entry)}
+          onClick={(e) => onToggleHint(buildEntry(e.currentTarget))}
           className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
             isOpen
               ? "bg-blue-600 text-white shadow-2xs"
@@ -114,6 +142,37 @@ function RegisterFieldRow({
       </div>
 
       {children}
+    </div>
+  );
+}
+
+function NarrowSectionHint({
+  hint,
+  section,
+  onDismiss,
+}: {
+  hint: FieldHintEntry | null;
+  section: 1 | 2 | 3;
+  onDismiss: (key: string) => void;
+}) {
+  if (!hint || hint.section !== section) return null;
+  return (
+    <div
+      role="status"
+      className="flex items-start justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/90 px-3 py-2 text-xs text-slate-700 min-[1140px]:hidden"
+    >
+      <div className="space-y-0.5">
+        <div className="font-bold text-blue-900">{hint.label}</div>
+        <p className="leading-relaxed">{hint.hint}</p>
+      </div>
+      <button
+        type="button"
+        onClick={() => onDismiss(hint.key)}
+        aria-label="Đóng giải thích"
+        className="rounded-md p-0.5 text-slate-500 hover:bg-blue-100 hover:text-slate-800"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
     </div>
   );
 }
@@ -323,7 +382,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
           </Link>
         </div>
 
-        <div className="relative">
+        <div className="relative" data-register-card>
           <AuthFlipCard
             entryFromDeg={-85}
             exitRotateY={exitRotateY}
@@ -388,6 +447,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                     <RegisterFieldRow
                       fieldKey="fullName"
                       section={1}
+                      side="left"
                       htmlFor="reg-fullName"
                       label="Tên hiển thị *"
                       hint="Nhập họ và tên thật của bạn để hiển thị trong lớp học và trên Bảng Phong Thần."
@@ -410,6 +470,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                     <RegisterFieldRow
                       fieldKey="username"
                       section={1}
+                      side="right"
                       htmlFor="reg-username"
                       label="Mã sinh viên (MSSV - tài khoản) *"
                       hint="Đây là tên tài khoản dùng để đăng nhập. Nhập MSSV 3–30 ký tự không dấu (VD: 2454800001). Mỗi MSSV chỉ được đăng ký 1 lần."
@@ -432,6 +493,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                     <RegisterFieldRow
                       fieldKey="email"
                       section={1}
+                      side="left"
                       htmlFor="reg-email"
                       label="Gmail *"
                       hint="Bắt buộc nhập Gmail đang dùng để nhận thông báo duyệt tài khoản và cấp lại mật khẩu khi quên."
@@ -454,6 +516,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                     <RegisterFieldRow
                       fieldKey="gender"
                       section={1}
+                      side="right"
                       label="Giới tính"
                       hint="Dùng để chọn nhân vật đại diện hiển thị trên Bảng Phong Thần."
                       activeHintKey={activeHintKey}
@@ -484,6 +547,11 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                       </div>
                     </RegisterFieldRow>
                   </div>
+                  <NarrowSectionHint
+                    hint={activeHint}
+                    section={1}
+                    onDismiss={dismissFieldHint}
+                  />
                 </div>
 
                 {classes.length > 0 && (
@@ -573,6 +641,11 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                         STT {parsedOrder} trong lớp {selectedClass.code} đã có sinh viên khác đăng ký.
                       </p>
                     )}
+                    <NarrowSectionHint
+                      hint={activeHint}
+                      section={2}
+                      onDismiss={dismissFieldHint}
+                    />
                   </div>
                 )}
 
@@ -629,6 +702,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                     <RegisterFieldRow
                       fieldKey="password"
                       section={3}
+                      side="left"
                       htmlFor="reg-password"
                       label="Mật khẩu *"
                       hint="Bắt buộc ≥ 8 ký tự gồm chữ và số. Khuyến khích đặt mật khẩu mạnh có chữ hoa, chữ thường, chữ số và ký tự đặc biệt (VD dạng: Hoa@2026)."
@@ -676,6 +750,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                     <RegisterFieldRow
                       fieldKey="confirmPassword"
                       section={3}
+                      side="right"
                       htmlFor="reg-confirm"
                       label="Xác nhận mật khẩu *"
                       hint="Nhập lại chính xác mật khẩu vừa đặt ở trên để tránh gõ nhầm."
@@ -747,6 +822,11 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                       </div>
                     ))}
                   </div>
+                  <NarrowSectionHint
+                    hint={activeHint}
+                    section={3}
+                    onDismiss={dismissFieldHint}
+                  />
                 </div>
 
                 <TurnstileWidget
@@ -756,8 +836,8 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                 />
 
                 <div className="flex flex-col-reverse gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-slate-600 sm:justify-start">
-                    <span>
+                  <div className="space-y-1.5 text-center sm:text-left">
+                    <div className="text-xs text-slate-600">
                       Đã có tài khoản được duyệt?{" "}
                       <Link
                         href="/login"
@@ -767,10 +847,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                       >
                         Đăng nhập ngay
                       </Link>
-                    </span>
-                    <span className="text-slate-300" aria-hidden="true">
-                      ·
-                    </span>
+                    </div>
                     <button
                       type="button"
                       onClick={() => setShowGuide(true)}
@@ -793,30 +870,6 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
               </form>
             )}
           </div>
-
-          {activeHint && (
-            <div
-              role="status"
-              className="border-t border-blue-100 bg-blue-50/80 px-5 py-3 text-xs text-slate-700 min-[1140px]:hidden sm:px-7"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="space-y-0.5">
-                  <div className="font-bold text-blue-900">
-                    {activeHint.label}
-                  </div>
-                  <p className="leading-relaxed">{activeHint.hint}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => dismissFieldHint(activeHint.key)}
-                  aria-label="Đóng giải thích"
-                  className="rounded-md p-1 text-slate-500 hover:bg-blue-100 hover:text-slate-800"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
         </AuthFlipCard>
 
           <AnimatePresence>
@@ -824,21 +877,32 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
               <motion.div
                 key={activeHint.key}
                 role="tooltip"
-                initial={{ opacity: 0, x: -6, scale: 0.97 }}
+                style={{ top: activeHint.topPx }}
+                initial={{
+                  opacity: 0,
+                  x: activeHint.side === "left" ? 6 : -6,
+                  scale: 0.97,
+                }}
                 animate={{ opacity: 1, x: 0, scale: 1 }}
-                exit={{ opacity: 0, x: -4, scale: 0.97 }}
+                exit={{
+                  opacity: 0,
+                  x: activeHint.side === "left" ? 4 : -4,
+                  scale: 0.97,
+                }}
                 transition={{ duration: 0.14, ease: UX_EASE }}
-                className={`pointer-events-none absolute left-full z-30 ml-3.5 hidden w-52 rounded-2xl border border-blue-200 bg-white p-3.5 text-xs leading-relaxed text-slate-700 shadow-lg ring-1 ring-blue-100/80 min-[1140px]:block xl:ml-4 xl:w-64 ${
-                  activeHint.section === 1
-                    ? "top-16"
-                    : activeHint.section === 2
-                    ? "top-60"
-                    : "bottom-16"
+                className={`pointer-events-none absolute z-30 hidden w-52 rounded-2xl border border-blue-200 bg-white p-3.5 text-xs leading-relaxed text-slate-700 shadow-lg ring-1 ring-blue-100/80 min-[1140px]:block xl:w-64 ${
+                  activeHint.side === "left"
+                    ? "right-full mr-3.5 xl:mr-4"
+                    : "left-full ml-3.5 xl:ml-4"
                 }`}
               >
                 <span
                   aria-hidden="true"
-                  className="absolute right-full top-5 -mr-1.5 h-3 w-3 rotate-45 border-b border-l border-blue-200 bg-white"
+                  className={`absolute top-4 h-3 w-3 rotate-45 bg-white ${
+                    activeHint.side === "left"
+                      ? "left-full -ml-1.5 border-r border-t border-blue-200"
+                      : "right-full -mr-1.5 border-b border-l border-blue-200"
+                  }`}
                 />
                 <div className="mb-1 flex items-center gap-1.5 font-bold text-blue-900">
                   <HelpCircle className="h-3.5 w-3.5 shrink-0 text-blue-600" />
