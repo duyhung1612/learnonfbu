@@ -28,6 +28,7 @@ export default async function HomePage() {
 
   const prefillBuyer = user
     ? {
+        username: user.username,
         fullName: user.fullName,
         studentCode: user.role === "STUDENT" ? user.username : "",
         email: user.email ?? null,

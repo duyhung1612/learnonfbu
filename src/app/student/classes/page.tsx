@@ -58,6 +58,7 @@ export default async function StudentClassesPage() {
               classes={openToPurchaseClasses}
               activeBatch={publicData.activeBatch}
               prefillBuyer={{
+                username: user.username,
                 fullName: user.fullName,
                 studentCode: user.username,
                 email: user.email ?? null,

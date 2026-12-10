@@ -42,6 +42,7 @@ import {
 import { FeedbackNavButton } from "./FeedbackModal";
 import { AccountDropdownButton } from "./AccountDropdownButton";
 import { ThemeModeSwitcher } from "./ColorThemeProvider";
+import { clearSavedPendingOrderStorage } from "@/lib/pending-order-storage";
 
 export interface NavbarUser {
   id?: string;
@@ -376,6 +377,7 @@ export function NavbarClient({
         credentials: "same-origin",
         cache: "no-store",
       });
+      clearSavedPendingOrderStorage();
       if (typeof document !== "undefined") {
         delete document.documentElement.dataset.reduceMotion;
       }

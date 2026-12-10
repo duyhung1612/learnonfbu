@@ -51,8 +51,15 @@ import {
   TurnstileWidget,
 } from "./TurnstileWidget";
 import { useToast } from "./ToastProvider";
+import {
+  clearSavedPendingOrderStorage,
+  readSavedPendingOrder,
+  resolvePendingOrderOwnerKey,
+  writeSavedPendingOrder,
+} from "@/lib/pending-order-storage";
 
 export interface PrefillBuyerInfo {
+  username?: string;
   fullName: string;
   studentCode: string;
   email?: string | null;
@@ -83,8 +90,6 @@ function renderMaterialIcon(kind: MaterialKind, className: string) {
       return <FolderOpen className={className} />;
   }
 }
-
-const SAVED_ORDER_STORAGE_KEY = "fbu_pending_material_order_v1";
 
 export function HomeClassesSection({
   classes,
@@ -120,9 +125,10 @@ export function HomeClassesSection({
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileReset, setTurnstileReset] = useState(0);
 
-  const [savedGuestOrder, setSavedGuestOrder] = useState<CreatedOrderInfo | null>(
-    null
-  );
+  const [savedOrderState, setSavedOrderState] = useState<{
+    ownerKey: string;
+    order: CreatedOrderInfo;
+  } | null>(null);
   const [showRecoverBox, setShowRecoverBox] = useState(false);
   const [recoverOrderCode, setRecoverOrderCode] = useState("");
   const [recoverContact, setRecoverContact] = useState("");
@@ -131,55 +137,58 @@ export function HomeClassesSection({
 
   const messenger = resolveMessengerChatHref(supportContact?.messengerUrl);
   const zalo = resolveZaloChatHref(supportContact?.zaloPhone);
+  const isLoggedIn = Boolean(prefillBuyer);
+  const currentOwnerKey = resolvePendingOrderOwnerKey(prefillBuyer);
+
+  const visibleSavedOrder =
+    isLoggedIn &&
+    currentOwnerKey &&
+    savedOrderState?.ownerKey === currentOwnerKey
+      ? savedOrderState.order
+      : null;
 
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(SAVED_ORDER_STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as {
-        savedAt?: number;
-        order?: CreatedOrderInfo;
-      };
-      if (
-        !parsed?.order?.orderCode ||
-        !parsed?.order?.statusToken ||
-        !parsed?.savedAt ||
-        Date.now() - parsed.savedAt > 24 * 60 * 60 * 1000
-      ) {
-        window.localStorage.removeItem(SAVED_ORDER_STORAGE_KEY);
-        return;
-      }
-      const orderCandidate = parsed.order;
-      const qs = new URLSearchParams({
-        orderCode: orderCandidate.orderCode,
-        token: orderCandidate.statusToken || "",
-      });
-      void fetch(`/api/public/material-orders/status?${qs.toString()}`)
-        .then(async (res) => {
-          const data = await res.json().catch(() => null);
-          if (!res.ok || !data?.status || data.status === "CANCELLED") {
-            window.localStorage.removeItem(SAVED_ORDER_STORAGE_KEY);
-            return;
-          }
-          if (data.status === "CONFIRMED" && data.hasLinkedStudent) {
-            window.localStorage.removeItem(SAVED_ORDER_STORAGE_KEY);
-            return;
-          }
-          setSavedGuestOrder(orderCandidate);
-        })
-        .catch(() => {});
-    } catch {
-      // ignore storage errors
+    if (!isLoggedIn || !currentOwnerKey) {
+      return;
     }
-  }, []);
+    let cancelled = false;
+    const orderCandidate =
+      readSavedPendingOrder<CreatedOrderInfo>(currentOwnerKey);
+    if (!orderCandidate) {
+      return;
+    }
+    const qs = new URLSearchParams({
+      orderCode: orderCandidate.orderCode,
+      token: orderCandidate.statusToken || "",
+    });
+    void fetch(`/api/public/material-orders/status?${qs.toString()}`)
+      .then(async (res) => {
+        if (cancelled) return;
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.status || data.status === "CANCELLED") {
+          clearSavedPendingOrderStorage();
+          setSavedOrderState(null);
+          return;
+        }
+        if (data.status === "CONFIRMED" && data.hasLinkedStudent) {
+          clearSavedPendingOrderStorage();
+          setSavedOrderState(null);
+          return;
+        }
+        setSavedOrderState({
+          ownerKey: currentOwnerKey,
+          order: orderCandidate,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoggedIn, currentOwnerKey]);
 
   function clearSavedGuestOrder() {
-    setSavedGuestOrder(null);
-    try {
-      window.localStorage.removeItem(SAVED_ORDER_STORAGE_KEY);
-    } catch {
-      // ignore
-    }
+    setSavedOrderState(null);
+    clearSavedPendingOrderStorage();
   }
 
   function resumeSavedOrder(orderToResume: CreatedOrderInfo) {
@@ -220,14 +229,12 @@ export function HomeClassesSection({
         momoAvailable: data.momoAvailable,
         statusToken: data.statusToken,
       };
-      try {
-        window.localStorage.setItem(
-          SAVED_ORDER_STORAGE_KEY,
-          JSON.stringify({ savedAt: Date.now(), order: recoveredOrder })
-        );
-        setSavedGuestOrder(recoveredOrder);
-      } catch {
-        // ignore
+      if (isLoggedIn && currentOwnerKey) {
+        writeSavedPendingOrder(currentOwnerKey, recoveredOrder);
+        setSavedOrderState({
+          ownerKey: currentOwnerKey,
+          order: recoveredOrder,
+        });
       }
       setShowRecoverBox(false);
       setRecoverOrderCode("");
@@ -366,14 +373,12 @@ export function HomeClassesSection({
         statusToken: data.statusToken,
       };
       setCreatedOrder(nextCreatedOrder);
-      try {
-        window.localStorage.setItem(
-          SAVED_ORDER_STORAGE_KEY,
-          JSON.stringify({ savedAt: Date.now(), order: nextCreatedOrder })
-        );
-        setSavedGuestOrder(nextCreatedOrder);
-      } catch {
-        // ignore
+      if (isLoggedIn && currentOwnerKey) {
+        writeSavedPendingOrder(currentOwnerKey, nextCreatedOrder);
+        setSavedOrderState({
+          ownerKey: currentOwnerKey,
+          order: nextCreatedOrder,
+        });
       }
       setTurnstileReset((k) => k + 1);
       setModalView("success");
@@ -400,8 +405,8 @@ export function HomeClassesSection({
       data-testid="home-classes-section"
       className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10 space-y-8"
     >
-      {/* Thanh tiếp tục đơn hàng chưa gắn tài khoản (tránh lỡ F5 sau khi quét QR) */}
-      {savedGuestOrder && (
+      {/* Thanh tiếp tục đơn hàng chưa hoàn tất (chỉ hiện khi đã đăng nhập) */}
+      {visibleSavedOrder && (
         <div
           data-testid="resume-pending-order-banner"
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 shadow-2xs"
@@ -409,14 +414,14 @@ export function HomeClassesSection({
           <div>
             Bạn đang có đơn hàng{" "}
             <strong className="font-mono text-blue-700">
-              {savedGuestOrder.orderCode}
+              {visibleSavedOrder.orderCode}
             </strong>{" "}
-            (Lớp <strong>{savedGuestOrder.classCode}</strong>) chưa hoàn tất bước nhận tài khoản.
+            (Lớp <strong>{visibleSavedOrder.classCode}</strong>) chưa hoàn tất bước nhận tài khoản.
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => resumeSavedOrder(savedGuestOrder)}
+              onClick={() => resumeSavedOrder(visibleSavedOrder)}
               className="rounded-xl bg-blue-700 px-3.5 py-1.5 font-bold text-white hover:bg-blue-800"
             >
               Mở lại đơn để thanh toán / nhận tài khoản →
