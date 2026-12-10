@@ -20,6 +20,7 @@ export default async function TeacherStudentsPage({
 
   const [classes, unenrolledRaw, submittedAttempts, testAccountsRaw] = await Promise.all([
     prisma.class.findMany({
+      where: isAdmin ? undefined : { teacherId: user.id },
       orderBy: { code: "asc" },
       include: {
         teacher: { select: { fullName: true, username: true } },
@@ -41,20 +42,22 @@ export default async function TeacherStudentsPage({
         },
       },
     }),
-    prisma.user.findMany({
-      where: {
-        role: "STUDENT",
-        isTestAccount: false,
-        enrollments: { none: {} },
-      },
-      orderBy: { username: "asc" },
-      select: {
-        id: true,
-        fullName: true,
-        username: true,
-        status: true,
-      },
-    }),
+    isAdmin
+      ? prisma.user.findMany({
+          where: {
+            role: "STUDENT",
+            isTestAccount: false,
+            enrollments: { none: {} },
+          },
+          orderBy: { username: "asc" },
+          select: {
+            id: true,
+            fullName: true,
+            username: true,
+            status: true,
+          },
+        })
+      : Promise.resolve([]),
     prisma.attempt.findMany({
       where: {
         status: { not: "IN_PROGRESS" },

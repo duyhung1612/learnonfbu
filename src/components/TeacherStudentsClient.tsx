@@ -126,11 +126,7 @@ export function TeacherStudentsClient(props: {
   } | null>(null);
 
   function canManageClass(cls: TeacherClassStudents): boolean {
-    return (
-      props.isAdmin ||
-      cls.teacherId === props.currentUserId ||
-      cls.teacherId === null
-    );
+    return props.isAdmin || cls.teacherId === props.currentUserId;
   }
 
   async function handleStatusChange(

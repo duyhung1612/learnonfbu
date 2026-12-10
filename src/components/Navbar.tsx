@@ -67,12 +67,8 @@ export async function Navbar({ user }: { user: NavbarUser | null }) {
         where: {
           status: "PENDING",
           OR: [
-            { class: { OR: [{ teacherId: user.id }, { teacherId: null }] } },
-            {
-              extraClass: {
-                OR: [{ teacherId: user.id }, { teacherId: null }],
-              },
-            },
+            { class: { teacherId: user.id } },
+            { extraClass: { teacherId: user.id } },
           ],
         },
       })

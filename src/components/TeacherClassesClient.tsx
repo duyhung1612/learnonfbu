@@ -376,9 +376,7 @@ export function TeacherClassesClient(props: {
     ? props.initialClasses.find(
         (c) =>
           c.id === props.initialClassId &&
-          (props.isAdmin ||
-            c.teacherId === props.currentUserId ||
-            c.teacherId === null)
+          (props.isAdmin || c.teacherId === props.currentUserId)
       ) ?? null
     : null;
 
@@ -487,11 +485,7 @@ export function TeacherClassesClient(props: {
   }
 
   function canManage(cls: CourseClassItem) {
-    return (
-      props.isAdmin ||
-      cls.teacherId === props.currentUserId ||
-      cls.teacherId === null
-    );
+    return props.isAdmin || cls.teacherId === props.currentUserId;
   }
 
   async function handleTopFeedApprove(

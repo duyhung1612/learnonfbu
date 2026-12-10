@@ -54,8 +54,8 @@ export default async function TeacherDashboardPage() {
     ? {}
     : {
         OR: [
-          { class: { OR: [{ teacherId: user.id }, { teacherId: null }] } },
-          { extraClass: { OR: [{ teacherId: user.id }, { teacherId: null }] } },
+          { class: { teacherId: user.id } },
+          { extraClass: { teacherId: user.id } },
         ],
       };
 
@@ -239,9 +239,7 @@ export default async function TeacherDashboardPage() {
               <div className="grid gap-2 sm:grid-cols-2">
                 {pendingOrders.map((ord) => {
                   const targetClsId =
-                    isAdmin ||
-                    ord.class.teacherId === user.id ||
-                    ord.class.teacherId === null
+                    isAdmin || ord.class.teacherId === user.id
                       ? ord.classId
                       : ord.extraClassId || ord.classId;
                   return (
@@ -308,9 +306,7 @@ export default async function TeacherDashboardPage() {
               <div className="flex flex-wrap gap-2">
                 {recentConfirmedOrders.map((ord) => {
                   const targetClsId =
-                    isAdmin ||
-                    ord.class.teacherId === user.id ||
-                    ord.class.teacherId === null
+                    isAdmin || ord.class.teacherId === user.id
                       ? ord.classId
                       : ord.extraClassId || ord.classId;
                   return (
