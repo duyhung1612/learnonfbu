@@ -1,10 +1,17 @@
 import { NextResponse } from "next/server";
+import { prisma } from "@/lib/db/prisma";
 import { clearSessionCookie, getCurrentUser } from "@/lib/auth/session";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (user) {
+    await prisma.user
+      .update({
+        where: { id: user.id },
+        data: { tokenVersion: { increment: 1 } },
+      })
+      .catch(() => null);
     recordAccessLogAsync({
       userId: user.id,
       username: user.username,

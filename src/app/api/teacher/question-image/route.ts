@@ -3,6 +3,8 @@ import { guardApi } from "@/lib/auth/api-guard";
 import { MAX_QUESTION_IMAGE_SIZE_BYTES } from "@/lib/parsers/types";
 import {
   deleteUploadedStorageFile,
+  hasStorageObjectPrefix,
+  parseAndValidateStorageKey,
   saveUploadedQuestionImageFile,
 } from "@/lib/storage";
 import {
@@ -163,6 +165,12 @@ export async function DELETE(request: Request) {
       { status: 400 }
     );
   }
+  if (!parseAndValidateStorageKey(key, ["question-images"])) {
+    return NextResponse.json(
+      { error: "Khóa ảnh không hợp lệ." },
+      { status: 400 }
+    );
+  }
 
   const { prisma } = await import("@/lib/db/prisma");
   const usedCount = await prisma.question.count({
@@ -177,8 +185,10 @@ export async function DELETE(request: Request) {
     );
   }
 
-  const expectedSegment = `/question-images/${guard.user.id}/`;
-  if (guard.user.role !== "ADMIN" && !key.includes(expectedSegment)) {
+  if (
+    guard.user.role !== "ADMIN" &&
+    !hasStorageObjectPrefix(key, "question-images", `${guard.user.id}/`)
+  ) {
     const ownedQuestion = await prisma.question.findFirst({
       where: {
         imageFileKey: key,

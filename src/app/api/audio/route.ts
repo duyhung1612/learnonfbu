@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
-import { getCurrentUser } from "@/lib/auth/session";
+import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageExam } from "@/lib/exam-access";
-import { readUploadedSourceFile } from "@/lib/storage";
+import {
+  hasStorageObjectPrefix,
+  parseAndValidateStorageKey,
+  readUploadedSourceFile,
+} from "@/lib/storage";
 
 function guessAudioContentType(fileName: string | null, savedMime: string | null): string {
   if (savedMime) return savedMime;
@@ -13,13 +17,9 @@ function guessAudioContentType(fileName: string | null, savedMime: string | null
 }
 
 export async function GET(request: Request) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json(
-      { error: "Bạn cần đăng nhập để truy cập file nghe." },
-      { status: 401 }
-    );
-  }
+  const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
+  if (!guard.ok) return guard.response;
+  const user = guard.user;
 
   const { searchParams } = new URL(request.url);
   const directKey = searchParams.get("key")?.trim() || "";
@@ -144,7 +144,13 @@ export async function GET(request: Request) {
     if (user.role === "STUDENT") {
       return NextResponse.json({ error: "Không có quyền truy cập." }, { status: 403 });
     }
-    if (user.role !== "ADMIN" && !directKey.includes(`/audio/${user.id}/`)) {
+    if (!parseAndValidateStorageKey(directKey, ["audio"])) {
+      return NextResponse.json({ error: "Khóa file nghe không hợp lệ." }, { status: 400 });
+    }
+    if (
+      user.role !== "ADMIN" &&
+      !hasStorageObjectPrefix(directKey, "audio", `${user.id}/`)
+    ) {
       const owned = await prisma.question.findFirst({
         where: {
           audioFileKey: directKey,

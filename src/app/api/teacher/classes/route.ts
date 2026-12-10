@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import {
+  canUserManageClass,
   mapAndSortClassStudents,
   normalizeClassCode,
 } from "@/lib/class-service";
@@ -75,7 +76,8 @@ export async function GET() {
   });
 
   const formatted = classes.map((c) => {
-    const students = mapAndSortClassStudents(c.enrollments);
+    const canSeeStudents = canUserManageClass(guard.user, c);
+    const students = canSeeStudents ? mapAndSortClassStudents(c.enrollments) : [];
 
     return {
       id: c.id,
@@ -90,7 +92,7 @@ export async function GET() {
       isMyClass: c.teacherId === guard.user.id,
       teacher: c.teacher,
       _count: {
-        enrollments: students.length,
+        enrollments: c._count.enrollments,
         examAssignments: c._count.examAssignments,
       },
       students,

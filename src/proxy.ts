@@ -76,16 +76,31 @@ function buildPageCspHeader(nonce: string): string {
   ].join("; ");
 }
 
+function getConfiguredSiteHost(): string | null {
+  const raw =
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.trim()}`
+      : "");
+  if (!raw) return null;
+  try {
+    return new URL(raw).host.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
 function isSameOriginBrowserRequest(request: NextRequest): boolean {
   const secFetchSite = request.headers.get("sec-fetch-site")?.toLowerCase();
   if (secFetchSite === "cross-site") {
     return false;
   }
 
+  const configuredHost = getConfiguredSiteHost();
   const candidates = [
-    request.headers.get("x-forwarded-host")?.split(",")[0]?.trim(),
-    request.headers.get("host"),
     request.nextUrl.host,
+    request.headers.get("host"),
+    configuredHost,
   ]
     .filter((h): h is string => Boolean(h))
     .map((h) => h.toLowerCase());

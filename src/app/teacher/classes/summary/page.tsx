@@ -25,6 +25,7 @@ export default async function TeacherClassSummaryPage({
   const [summary, testSummary] = await Promise.all([
     buildTeacherClassSummary({
       classId: classId || undefined,
+      teacherId: user.role === "TEACHER" ? user.id : undefined,
       period,
     }),
     getTestAccountStatsSummary(),

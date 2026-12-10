@@ -65,7 +65,7 @@ export async function PATCH(
         where: {
           studentId: existing.userId,
           class: {
-            OR: [{ teacherId: guard.user.id }, { teacherId: null }],
+            teacherId: guard.user.id,
           },
         },
       });

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
-import { resolveBuyerNameByContact } from "@/lib/batch-access";
 import { getAppSettings } from "@/lib/app-settings";
+import { maskContact } from "@/lib/mask-pii";
 import { extractEmailFromContact } from "@/lib/email";
 import { getMomoConfig } from "@/lib/payments/momo";
 import {
@@ -118,33 +118,23 @@ export async function POST(request: Request) {
     getAppSettings(),
   ]);
 
-  if (!order) {
-    return NextResponse.json(
-      { error: "Không tìm thấy đơn hàng khớp mã bạn vừa nhập." },
-      { status: 404 }
-    );
-  }
-
-  if (order.buyerContact === "Bổ sung sau thanh toán") {
+  if (
+    !order ||
+    order.buyerContact === "Bổ sung sau thanh toán" ||
+    !contactsMatch(order.buyerContact, parsed.data.buyerContact)
+  ) {
     return NextResponse.json(
       {
         error:
-          "Đơn này chưa điền SĐT/Email trước đó nên không tự mở trên thiết bị lạ được. Vui lòng mở lại trình duyệt đã tạo QR hoặc nhắn Zalo/Messenger kèm mã đơn và ảnh bill để được cấp tài khoản.",
+          "Mã đơn hàng hoặc email/SĐT xác nhận không khớp, hoặc đơn chưa đủ điều kiện khôi phục.",
       },
-      { status: 403 }
-    );
-  }
-
-  if (!contactsMatch(order.buyerContact, parsed.data.buyerContact)) {
-    return NextResponse.json(
-      { error: "Email hoặc SĐT/Zalo không khớp với đơn hàng này." },
       { status: 403 }
     );
   }
 
   if (order.status === "CANCELLED") {
     return NextResponse.json(
-      { error: `Đơn hàng ${order.orderCode} đã bị hủy trước đó.` },
+      { error: "Đơn hàng này không còn hiệu lực để khôi phục." },
       { status: 409 }
     );
   }
@@ -152,9 +142,9 @@ export async function POST(request: Request) {
   if (order.userId && order.user) {
     return NextResponse.json(
       {
-        error: `Đơn hàng ${order.orderCode} đã được gắn cho tài khoản ${order.user.username}. Vui lòng vào trang Đăng nhập để học ngay.`,
+        error:
+          "Đơn hàng này đã được gắn vào tài khoản trước đó. Vui lòng vào trang Đăng nhập để học ngay.",
         alreadyClaimed: true,
-        username: order.user.username,
       },
       { status: 409 }
     );
@@ -169,12 +159,6 @@ export async function POST(request: Request) {
         })
       : null;
 
-  const resolvedBuyerName = await resolveBuyerNameByContact(prisma, {
-    userId: order.userId,
-    buyerName: order.buyerName,
-    buyerContact: order.buyerContact,
-  });
-
   const statusToken = createOrderStatusToken(order.orderCode);
   return NextResponse.json({
     ok: true,
@@ -186,9 +170,10 @@ export async function POST(request: Request) {
       className: order.class.name,
       extraClassCode: order.extraClass?.code ?? null,
       extraClassName: order.extraClass?.name ?? null,
-      buyerName: resolvedBuyerName,
-      buyerContact: order.buyerContact,
-      studentCode: order.studentCode,
+      buyerName: order.buyerName,
+      buyerContact: null,
+      maskedContact: maskContact(order.buyerContact),
+      studentCode: null,
       amountVnd: order.amountVnd,
       batchName: order.batch?.name ?? null,
       batchEndsAt: order.batch?.endsAt.toISOString() ?? null,

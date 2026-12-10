@@ -3,6 +3,8 @@ import { guardApi } from "@/lib/auth/api-guard";
 import { MAX_AUDIO_SIZE_BYTES } from "@/lib/parsers/types";
 import {
   deleteUploadedStorageFile,
+  hasStorageObjectPrefix,
+  parseAndValidateStorageKey,
   saveUploadedAudioFile,
 } from "@/lib/storage";
 import {
@@ -184,6 +186,12 @@ export async function DELETE(request: Request) {
       { status: 400 }
     );
   }
+  if (!parseAndValidateStorageKey(key, ["audio"])) {
+    return NextResponse.json(
+      { error: "Khóa file nghe không hợp lệ." },
+      { status: 400 }
+    );
+  }
 
   const { prisma } = await import("@/lib/db/prisma");
   const usedCount = await prisma.question.count({
@@ -199,8 +207,10 @@ export async function DELETE(request: Request) {
   }
 
   // Cho phép giáo viên xóa file draft của chính mình; file đã gắn vào DB có thể cập nhật trong đề
-  const expectedSegment = `/audio/${guard.user.id}/`;
-  if (guard.user.role !== "ADMIN" && !key.includes(expectedSegment)) {
+  if (
+    guard.user.role !== "ADMIN" &&
+    !hasStorageObjectPrefix(key, "audio", `${guard.user.id}/`)
+  ) {
     const ownedQuestion = await prisma.question.findFirst({
       where: {
         audioFileKey: key,

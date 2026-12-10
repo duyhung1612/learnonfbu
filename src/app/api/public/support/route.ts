@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { normalizeUsername } from "@/lib/auth/password";
 import { getAppSettings } from "@/lib/app-settings";
+import { getActiveSaleBatch } from "@/lib/batch-access";
 import { extractClientIp, extractXffChain, recordAccessLogAsync } from "@/lib/access-log";
 import {
   burstRateLimitResponse,
@@ -128,16 +129,18 @@ export async function POST(request: Request) {
         targetClass.code.replace(/[^A-Za-z0-9]/g, "").slice(0, 6) || "FBU";
       const orderSuffix = crypto.randomBytes(3).toString("hex").toUpperCase();
       const orderCode = `TL-${safePrefix}-${orderSuffix}`;
+      const activeBatch = await getActiveSaleBatch(tx);
       const amountVnd =
         typeof targetClass.materialPrice === "number" &&
         targetClass.materialPrice > 0
           ? targetClass.materialPrice
-          : null;
+          : activeBatch.singleModulePrice;
 
       createdOrder = await tx.classMaterialOrder.create({
         data: {
           orderCode,
           classId: targetClass.id,
+          batchId: activeBatch.id,
           userId: currentUser?.id ?? null,
           buyerName: d.senderName,
           buyerContact: d.senderContact,

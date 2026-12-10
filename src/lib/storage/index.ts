@@ -14,6 +14,109 @@ function getSupabaseConfig() {
   return null;
 }
 
+export const STORAGE_PARTITIONS = [
+  "exams",
+  "audio",
+  "question-images",
+  "order-bills",
+] as const;
+
+export type StoragePartition = (typeof STORAGE_PARTITIONS)[number];
+
+export interface ParsedStorageKey {
+  scheme: "supabase" | "local";
+  bucket?: string;
+  objectKey: string;
+  partition: StoragePartition;
+}
+
+/**
+ * Kiểm tra và phân tách khóa lưu trữ chuẩn (`supabase://<bucket>/<partition>/...` hoặc `local://<partition>/...`),
+ * chặn path traversal (`..`, `\`, ký tự điều khiển, encode `%2e`/`%2f`) và kiểm tra phân vùng cho phép.
+ */
+export function parseAndValidateStorageKey(
+  fileKey: string,
+  allowedPartitions?: readonly StoragePartition[]
+): ParsedStorageKey | null {
+  if (!fileKey || typeof fileKey !== "string") return null;
+  if (fileKey !== fileKey.trim()) return null;
+  if (/[\0\\?#]/.test(fileKey) || /%(?:2e|2f|5c|00)/i.test(fileKey)) {
+    return null;
+  }
+
+  let scheme: "supabase" | "local";
+  let bucket: string | undefined;
+  let objectKey: string;
+
+  if (fileKey.startsWith("supabase://")) {
+    scheme = "supabase";
+    const withoutScheme = fileKey.slice("supabase://".length);
+    const firstSlash = withoutScheme.indexOf("/");
+    if (firstSlash <= 0) return null;
+    bucket = withoutScheme.slice(0, firstSlash);
+    objectKey = withoutScheme.slice(firstSlash + 1);
+    if (!/^[a-zA-Z0-9._-]+$/.test(bucket) || bucket.includes("..")) {
+      return null;
+    }
+  } else if (fileKey.startsWith("local://")) {
+    scheme = "local";
+    objectKey = fileKey.slice("local://".length);
+  } else {
+    return null;
+  }
+
+  if (!objectKey || objectKey.startsWith("/") || objectKey.endsWith("/")) {
+    return null;
+  }
+  const segments = objectKey.split("/");
+  if (segments.length < 2) return null;
+  if (segments.some((seg) => !seg || seg === "." || seg === "..")) {
+    return null;
+  }
+  if (path.posix.normalize(objectKey) !== objectKey) {
+    return null;
+  }
+
+  const partition = segments[0] as StoragePartition;
+  if (!(STORAGE_PARTITIONS as readonly string[]).includes(partition)) {
+    return null;
+  }
+  if (allowedPartitions && !allowedPartitions.includes(partition)) {
+    return null;
+  }
+
+  return { scheme, bucket, objectKey, partition };
+}
+
+/**
+ * Kiểm tra khóa thuộc đúng phân vùng và bắt đầu bằng tiền tố thư mục con (vd: `${userId}/`).
+ */
+export function hasStorageObjectPrefix(
+  fileKey: string,
+  partition: StoragePartition,
+  prefixWithinPartition: string
+): boolean {
+  const parsed = parseAndValidateStorageKey(fileKey, [partition]);
+  if (!parsed) return false;
+  const rest = parsed.objectKey.slice(partition.length + 1);
+  return rest.startsWith(prefixWithinPartition);
+}
+
+/**
+ * Kiểm tra khóa tệp nguồn draft thuộc quyền sở hữu của giáo viên (`exams/draft-<userId>-.../`).
+ */
+export function isOwnedDraftSourceKey(
+  fileKey: string,
+  userId: string,
+  role: string
+): boolean {
+  const parsed = parseAndValidateStorageKey(fileKey, ["exams"]);
+  if (!parsed) return false;
+  if (role === "ADMIN") return true;
+  const segments = parsed.objectKey.split("/");
+  return segments.length === 3 && segments[1].startsWith(`draft-${userId}-`);
+}
+
 function sanitizeFilename(filename: string): string {
   return filename.replace(/[^a-zA-Z0-9._-]/g, "_");
 }
@@ -25,6 +128,13 @@ async function saveUploadedObjectFile(params: {
   cloudErrorPrefix: string;
   vercelMissingConfigMessage: string;
 }): Promise<string> {
+  if (
+    !params.objectKey ||
+    params.objectKey.includes("..") ||
+    path.posix.normalize(params.objectKey) !== params.objectKey
+  ) {
+    throw new Error("Khóa lưu trữ tệp không hợp lệ.");
+  }
   const sb = getSupabaseConfig();
 
   if (sb) {
@@ -48,7 +158,11 @@ async function saveUploadedObjectFile(params: {
     throw new Error(params.vercelMissingConfigMessage);
   }
 
-  const targetPath = path.join(LOCAL_UPLOAD_DIR, params.objectKey);
+  const targetPath = path.resolve(LOCAL_UPLOAD_DIR, params.objectKey);
+  const rootResolved = path.resolve(LOCAL_UPLOAD_DIR);
+  if (!targetPath.startsWith(rootResolved + path.sep)) {
+    throw new Error("Đường dẫn lưu trữ tệp không hợp lệ.");
+  }
   await fs.mkdir(path.dirname(targetPath), { recursive: true });
   await fs.writeFile(targetPath, params.buffer);
   return `local://${params.objectKey}`;
@@ -128,29 +242,23 @@ export async function saveUploadedOrderBillFile(params: {
 }
 
 export async function deleteUploadedStorageFile(fileKey: string): Promise<void> {
-  if (!fileKey) return;
-  if (fileKey.startsWith("supabase://")) {
+  const parsed = parseAndValidateStorageKey(fileKey);
+  if (!parsed) return;
+
+  if (parsed.scheme === "supabase") {
     const sb = getSupabaseConfig();
-    if (!sb) return;
-    const withoutScheme = fileKey.slice("supabase://".length);
-    const firstSlash = withoutScheme.indexOf("/");
-    if (firstSlash <= 0) return;
-    const bucket = withoutScheme.slice(0, firstSlash);
-    const objectKey = withoutScheme.slice(firstSlash + 1);
+    if (!sb || parsed.bucket !== sb.bucket) return;
     const client = createClient(sb.url, sb.key, {
       auth: { persistSession: false },
     });
-    await client.storage.from(bucket).remove([objectKey]).catch(() => {});
+    await client.storage.from(sb.bucket).remove([parsed.objectKey]).catch(() => {});
     return;
   }
 
-  if (fileKey.startsWith("local://")) {
-    const relKey = fileKey.slice("local://".length);
-    const resolved = path.resolve(LOCAL_UPLOAD_DIR, relKey);
-    const rootResolved = path.resolve(LOCAL_UPLOAD_DIR);
-    if (!resolved.startsWith(rootResolved + path.sep)) return;
-    await fs.unlink(resolved).catch(() => {});
-  }
+  const resolved = path.resolve(LOCAL_UPLOAD_DIR, parsed.objectKey);
+  const rootResolved = path.resolve(LOCAL_UPLOAD_DIR);
+  if (!resolved.startsWith(rootResolved + path.sep)) return;
+  await fs.unlink(resolved).catch(() => {});
 }
 
 export async function listDraftStorageEntries(): Promise<
@@ -216,20 +324,24 @@ export async function listDraftStorageEntries(): Promise<
 }
 
 export async function readUploadedSourceFile(fileKey: string): Promise<Buffer> {
-  if (fileKey.startsWith("supabase://")) {
+  const parsed = parseAndValidateStorageKey(fileKey);
+  if (!parsed) {
+    throw new Error("Đường dẫn file lưu trữ không hợp lệ.");
+  }
+
+  if (parsed.scheme === "supabase") {
     const sb = getSupabaseConfig();
     if (!sb) {
       throw new Error("Thiếu cấu hình Supabase Storage để tải file gốc.");
     }
-    const withoutScheme = fileKey.slice("supabase://".length);
-    const firstSlash = withoutScheme.indexOf("/");
-    const bucket = withoutScheme.slice(0, firstSlash);
-    const objectKey = withoutScheme.slice(firstSlash + 1);
+    if (parsed.bucket !== sb.bucket) {
+      throw new Error("Bucket lưu trữ file không hợp lệ.");
+    }
 
     const client = createClient(sb.url, sb.key, {
       auth: { persistSession: false },
     });
-    const { data, error } = await client.storage.from(bucket).download(objectKey);
+    const { data, error } = await client.storage.from(sb.bucket).download(parsed.objectKey);
     if (error || !data) {
       throw new Error(`Không thể tải file từ Cloud Storage: ${error?.message ?? "Không rõ lỗi"}`);
     }
@@ -237,15 +349,10 @@ export async function readUploadedSourceFile(fileKey: string): Promise<Buffer> {
     return Buffer.from(arrayBuffer);
   }
 
-  if (fileKey.startsWith("local://")) {
-    const relKey = fileKey.slice("local://".length);
-    const resolved = path.resolve(LOCAL_UPLOAD_DIR, relKey);
-    const rootResolved = path.resolve(LOCAL_UPLOAD_DIR);
-    if (!resolved.startsWith(rootResolved + path.sep)) {
-      throw new Error("Đường dẫn file không hợp lệ.");
-    }
-    return fs.readFile(resolved);
+  const resolved = path.resolve(LOCAL_UPLOAD_DIR, parsed.objectKey);
+  const rootResolved = path.resolve(LOCAL_UPLOAD_DIR);
+  if (!resolved.startsWith(rootResolved + path.sep)) {
+    throw new Error("Đường dẫn file không hợp lệ.");
   }
-
-  throw new Error("Định dạng khóa lưu trữ file không hợp lệ.");
+  return fs.readFile(resolved);
 }

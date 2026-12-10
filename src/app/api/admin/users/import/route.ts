@@ -11,9 +11,18 @@ import {
   normalizeVietnameseFullName,
 } from "@/lib/auth/password";
 import { checkClassJoinError } from "@/lib/class-service";
-import { isLikelyPlainTextCsv, isZipMagicBytes } from "@/lib/parsers";
+import {
+  isLikelyPlainTextCsv,
+  isZipMagicBytes,
+  MAX_FILE_SIZE_BYTES,
+} from "@/lib/parsers";
+import { validateZipBufferSafety } from "@/lib/parsers/zip-safety";
 import { parseCsvRows } from "@/lib/parsers/xlsx";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
+
+const MAX_IMPORT_USERS_ROWS = 1000;
+const VALID_CLASS_CODE_RE = /^[A-Z0-9_-]{2,30}$/;
+const VALID_USERNAME_RE = /^[A-Z0-9_-]{3,30}$/;
 
 function normalizeHeader(raw: string): string {
   return raw
@@ -72,6 +81,19 @@ export async function POST(request: Request) {
       );
     }
 
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      return NextResponse.json(
+        {
+          error: `Dung lượng file (${(file.size / (1024 * 1024)).toFixed(
+            2
+          )} MB) vượt quá giới hạn tối đa ${Math.round(
+            MAX_FILE_SIZE_BYTES / (1024 * 1024)
+          )} MB.`,
+        },
+        { status: 400 }
+      );
+    }
+
     const filename = file.name.toLowerCase();
     if (!filename.endsWith(".xlsx") && !filename.endsWith(".csv")) {
       return NextResponse.json(
@@ -98,6 +120,10 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
+      const zipCheck = await validateZipBufferSafety(buffer);
+      if (!zipCheck.ok) {
+        return NextResponse.json({ error: zipCheck.error }, { status: 400 });
+      }
       const workbook = new ExcelJS.Workbook();
       await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
       const sheet = workbook.worksheets[0];
@@ -107,18 +133,40 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
+      let rowExceeded = false;
       sheet.eachRow({ includeEmpty: false }, (row) => {
+        if (rows.length > MAX_IMPORT_USERS_ROWS + 1) {
+          rowExceeded = true;
+          return;
+        }
         const vals: string[] = [];
-        for (let col = 1; col <= Math.max(row.cellCount, 4); col++) {
+        const maxCol = Math.min(Math.max(row.cellCount, 4), 20);
+        for (let col = 1; col <= maxCol; col++) {
           vals.push(getCellText(row.getCell(col).value));
         }
         if (vals.some(Boolean)) rows.push(vals);
       });
+      if (rowExceeded || rows.length - 1 > MAX_IMPORT_USERS_ROWS) {
+        return NextResponse.json(
+          {
+            error: `Mỗi lần nhập chỉ hỗ trợ tối đa ${MAX_IMPORT_USERS_ROWS} dòng tài khoản. Vui lòng chia nhỏ tệp.`,
+          },
+          { status: 400 }
+        );
+      }
     }
 
     if (rows.length < 2) {
       return NextResponse.json(
         { error: "File danh sách không có dữ liệu (cần dòng tiêu đề và ít nhất 1 dòng tài khoản)." },
+        { status: 400 }
+      );
+    }
+    if (rows.length - 1 > MAX_IMPORT_USERS_ROWS) {
+      return NextResponse.json(
+        {
+          error: `Mỗi lần nhập chỉ hỗ trợ tối đa ${MAX_IMPORT_USERS_ROWS} dòng tài khoản. Vui lòng chia nhỏ tệp.`,
+        },
         { status: 400 }
       );
     }
@@ -155,10 +203,30 @@ export async function POST(request: Request) {
     }> = [];
     const errors: Array<{ row: number; reason: string }> = [];
 
+    const uniqueValidClassCodes = new Set<string>();
+    for (let i = 1; i < rows.length; i++) {
+      const rawCls = colClass !== -1 ? (rows[i][colClass] || "").trim().toUpperCase() : "";
+      if (!rawCls) continue;
+      for (const code of rawCls.split(/[,;]/).map((c) => c.trim().toUpperCase()).filter(Boolean)) {
+        if (VALID_CLASS_CODE_RE.test(code)) {
+          uniqueValidClassCodes.add(code);
+        }
+      }
+    }
+    if (uniqueValidClassCodes.size > 0) {
+      await prisma.class.createMany({
+        data: Array.from(uniqueValidClassCodes).map((code) => ({
+          code,
+          name: `Lớp ${code}`,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
     for (let i = 1; i < rows.length; i++) {
       const rowNum = i + 1;
       const cells = rows[i];
-      const fullName = normalizeVietnameseFullName(cells[colName] || "");
+      const fullName = normalizeVietnameseFullName((cells[colName] || "").slice(0, 120));
       const rawUsername = (cells[colMssv] || "").trim();
       const classCode = colClass !== -1 ? (cells[colClass] || "").trim().toUpperCase() : "";
       const rawRole = colRole !== -1 ? (cells[colRole] || "").trim() : "";
@@ -173,10 +241,32 @@ export async function POST(request: Request) {
       }
 
       const username = normalizeUsername(rawUsername);
+      if (!VALID_USERNAME_RE.test(username)) {
+        errors.push({
+          row: rowNum,
+          reason: `MSSV / tên đăng nhập "${username}" không hợp lệ (chỉ gồm A-Z, 0-9, '-' hoặc '_', dài 3–30 ký tự).`,
+        });
+        continue;
+      }
       if (existingSet.has(username)) {
         errors.push({
           row: rowNum,
           reason: `MSSV / tên đăng nhập "${username}" đã tồn tại.`,
+        });
+        continue;
+      }
+
+      const parsedClassCodes = classCode
+        ? classCode
+            .split(/[,;]/)
+            .map((c) => c.trim().toUpperCase())
+            .filter(Boolean)
+        : [];
+      const invalidClassCode = parsedClassCodes.find((c) => !VALID_CLASS_CODE_RE.test(c));
+      if (invalidClassCode) {
+        errors.push({
+          row: rowNum,
+          reason: `Mã lớp "${invalidClassCode}" không hợp lệ (chỉ gồm chữ cái không dấu, số, '-' hoặc '_', dài 2–30 ký tự).`,
         });
         continue;
       }
@@ -208,12 +298,8 @@ export async function POST(request: Request) {
             },
           });
 
-          if (classCode) {
-            const codes = classCode
-              .split(/[,;]/)
-              .map((c) => c.trim().toUpperCase())
-              .filter(Boolean);
-            for (const code of codes) {
+          if (parsedClassCodes.length > 0) {
+            for (const code of parsedClassCodes) {
               const cls = await tx.class.upsert({
                 where: { code },
                 update: {},

@@ -24,7 +24,7 @@ export function canUserManageClass(
   cls: { teacherId: string | null }
 ): boolean {
   if (user.role === "ADMIN") return true;
-  return cls.teacherId === user.id || cls.teacherId === null;
+  return user.role === "TEACHER" && cls.teacherId === user.id;
 }
 
 export function checkClassJoinError(

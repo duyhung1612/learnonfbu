@@ -10,6 +10,7 @@ import {
   validateExamFileMagicBytes,
 } from "@/lib/parsers";
 import { saveUploadedSourceFile } from "@/lib/storage";
+import { validateZipBufferSafety } from "@/lib/parsers/zip-safety";
 import { sweepExpiredDraftFiles } from "@/lib/storage/cleanup";
 import {
   burstRateLimitResponse,
@@ -100,6 +101,12 @@ export async function POST(request: Request) {
           },
           { status: 400 }
         );
+      }
+      if (ext === "docx" || ext === "xlsx" || ext === "pptx") {
+        const zipSafety = await validateZipBufferSafety(buffer);
+        if (!zipSafety.ok) {
+          return NextResponse.json({ error: zipSafety.error }, { status: 400 });
+        }
       }
     }
 

@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
-import { deleteUploadedStorageFile } from "@/lib/storage";
+import { deleteUploadedStorageFile, parseAndValidateStorageKey } from "@/lib/storage";
 
 export const EXAM_TRASH_RETENTION_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -20,7 +20,10 @@ export async function cleanupUnusedExamAssets(params: {
   audioKeys: string[];
   imageKeys?: string[];
 }): Promise<void> {
-  if (params.sourceFileKey) {
+  if (
+    params.sourceFileKey &&
+    parseAndValidateStorageKey(params.sourceFileKey, ["exams"])
+  ) {
     const refCount = await prisma.exam.count({
       where: { sourceFileKey: params.sourceFileKey },
     });
@@ -29,6 +32,7 @@ export async function cleanupUnusedExamAssets(params: {
     }
   }
   for (const aKey of params.audioKeys) {
+    if (!parseAndValidateStorageKey(aKey, ["audio"])) continue;
     const refCount = await prisma.question.count({
       where: { audioFileKey: aKey },
     });
@@ -37,6 +41,7 @@ export async function cleanupUnusedExamAssets(params: {
     }
   }
   for (const imgKey of params.imageKeys || []) {
+    if (!parseAndValidateStorageKey(imgKey, ["question-images"])) continue;
     const refCount = await prisma.question.count({
       where: { imageFileKey: imgKey },
     });

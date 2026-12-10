@@ -24,6 +24,7 @@ import {
 import { AnimatedModal, PageFadeIn, StaggerRow } from "./MotionPrimitives";
 import { PaginationBar } from "./PaginationBar";
 import { useToast } from "./ToastProvider";
+import { sanitizeExcelCell } from "@/lib/excel-safe";
 
 export interface AdminUserRow {
   id: string;
@@ -550,13 +551,23 @@ export function AdminUsersClient(props: {
     }
   }
 
+  function escapeCsvCell(raw: string): string {
+    const safe = String(sanitizeExcelCell(raw ?? ""));
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+
   function downloadImportedAccountsCsv() {
     if (!importResult?.createdAccounts.length) return;
     const lines = [
       "\uFEFFHọ tên,Tên đăng nhập (MSSV),Mật khẩu tạm (bắt buộc đổi),Lớp,Vai trò",
-      ...importResult.createdAccounts.map(
-        (a) =>
-          `"${a.fullName.replace(/"/g, '""')}","${a.username}","${a.defaultPassword}","${a.classCode}","${ROLE_LABEL[a.role]}"`
+      ...importResult.createdAccounts.map((a) =>
+        [
+          escapeCsvCell(a.fullName),
+          escapeCsvCell(a.username),
+          escapeCsvCell(a.defaultPassword),
+          escapeCsvCell(a.classCode),
+          escapeCsvCell(ROLE_LABEL[a.role]),
+        ].join(",")
       ),
     ];
     const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });

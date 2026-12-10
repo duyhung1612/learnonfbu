@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { guardApi } from "@/lib/auth/api-guard";
+import { canUserManageClass } from "@/lib/class-service";
 import { buildTeacherClassSummary } from "@/lib/class-summary";
 import { prisma } from "@/lib/db/prisma";
 import { sanitizeExcelRecord } from "@/lib/excel-safe";
@@ -35,18 +36,24 @@ export async function GET(request: Request) {
       ? rawClassCode
       : undefined;
 
-  let resolvedClass: { id: string; code: string } | null = null;
+  let resolvedClass: { id: string; code: string; teacherId: string | null } | null = null;
   if (normalizedClassId || normalizedClassCode) {
     resolvedClass = await prisma.class.findFirst({
       where: normalizedClassId
         ? { OR: [{ id: normalizedClassId }, { code: normalizedClassId }] }
         : { code: normalizedClassCode! },
-      select: { id: true, code: true },
+      select: { id: true, code: true, teacherId: true },
     });
     if (!resolvedClass) {
       return NextResponse.json(
         { error: "Không tìm thấy lớp học phần đã chọn để xuất Excel." },
         { status: 404 }
+      );
+    }
+    if (!canUserManageClass(guard.user, resolvedClass)) {
+      return NextResponse.json(
+        { error: "Bạn không có quyền xuất báo cáo Excel của lớp không phụ trách." },
+        { status: 403 }
       );
     }
   }
@@ -57,6 +64,7 @@ export async function GET(request: Request) {
 
   const summary = await buildTeacherClassSummary({
     classId: resolvedClass?.id,
+    teacherId: guard.user.role === "TEACHER" ? guard.user.id : undefined,
     period,
   });
 

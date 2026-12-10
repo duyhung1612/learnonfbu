@@ -3,6 +3,7 @@ import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
+import { canUserManageClass } from "@/lib/class-service";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 import { sendAccountApprovedEmail } from "@/lib/email";
 
@@ -66,9 +67,7 @@ export async function POST(request: Request) {
   if (guard.user.role === "TEACHER") {
     const unauthorized = candidates.find(
       (c) =>
-        !c.enrollments.some(
-          (e) => e.class.teacherId === guard.user.id || e.class.teacherId === null
-        )
+        !c.enrollments.some((e) => canUserManageClass(guard.user, e.class))
     );
     if (unauthorized) {
       return NextResponse.json(

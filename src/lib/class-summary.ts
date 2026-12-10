@@ -31,6 +31,7 @@ export interface ClassSummaryStudentRow {
 
 export async function buildTeacherClassSummary(params: {
   classId?: string;
+  teacherId?: string;
   period: "week" | "month" | "all";
 }) {
   const todayKey = getTodayVietnamDateKey();
@@ -40,6 +41,7 @@ export async function buildTeacherClassSummary(params: {
   const [classes, students, assignedExams, attempts, logs] =
     await Promise.all([
       prisma.class.findMany({
+        where: params.teacherId ? { teacherId: params.teacherId } : undefined,
         orderBy: { code: "asc" },
         select: { id: true, code: true, name: true },
       }),
@@ -48,8 +50,17 @@ export async function buildTeacherClassSummary(params: {
           role: "STUDENT",
           status: "ACTIVE",
           isTestAccount: false,
-          ...(params.classId
-            ? { enrollments: { some: { classId: params.classId } } }
+          ...(params.classId || params.teacherId
+            ? {
+                enrollments: {
+                  some: {
+                    ...(params.classId ? { classId: params.classId } : {}),
+                    ...(params.teacherId
+                      ? { class: { teacherId: params.teacherId } }
+                      : {}),
+                  },
+                },
+              }
             : {}),
         },
         select: {
@@ -59,6 +70,9 @@ export async function buildTeacherClassSummary(params: {
           currentStreak: true,
           lastStudyDate: true,
           enrollments: {
+            where: params.teacherId
+              ? { class: { teacherId: params.teacherId } }
+              : undefined,
             select: { classId: true, class: { select: { code: true } } },
           },
         },
@@ -67,8 +81,17 @@ export async function buildTeacherClassSummary(params: {
         where: {
           deletedAt: null,
           status: { in: ["PUBLISHED", "CLOSED"] },
-          ...(params.classId
-            ? { allowedClasses: { some: { classId: params.classId } } }
+          ...(params.classId || params.teacherId
+            ? {
+                allowedClasses: {
+                  some: {
+                    ...(params.classId ? { classId: params.classId } : {}),
+                    ...(params.teacherId
+                      ? { class: { teacherId: params.teacherId } }
+                      : {}),
+                  },
+                },
+              }
             : {}),
         },
         select: {
@@ -183,9 +206,10 @@ export async function buildTeacherClassSummary(params: {
     });
 
     const rawAttempts = finalizedAttemptsByStudent.get(s.id) || [];
-    const scopedAttempts = params.classId
-      ? rawAttempts.filter((a) => assignedSet.has(a.examId))
-      : rawAttempts;
+    const scopedAttempts =
+      params.classId || params.teacherId
+        ? rawAttempts.filter((a) => assignedSet.has(a.examId))
+        : rawAttempts;
     const scoreValues = scopedAttempts
       .map((a) => a.score)
       .filter((v): v is number => v !== null);
@@ -233,8 +257,15 @@ export async function buildTeacherClassSummary(params: {
     };
   });
 
+  const allowedClassIdSet = new Set(classes.map((c) => c.id));
   const sorted: ClassSummaryStudentRow[] = rowsRaw
-    .filter((r) => !params.classId || r.classIds.includes(params.classId))
+    .filter((r) => {
+      if (params.classId && !r.classIds.includes(params.classId)) return false;
+      if (params.teacherId && !r.classIds.some((cid) => allowedClassIdSet.has(cid))) {
+        return false;
+      }
+      return true;
+    })
     .sort((a, b) => {
       const aHas = a.examAvgScore !== null ? 1 : 0;
       const bHas = b.examAvgScore !== null ? 1 : 0;

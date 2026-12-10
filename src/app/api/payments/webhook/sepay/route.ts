@@ -146,7 +146,6 @@ export async function POST(request: Request) {
   const payloadSubAccount = normalizeAccountDigits(payload.subAccount);
   const accountMatched =
     !configuredAccount ||
-    (!payloadAccount && !payloadSubAccount) ||
     configuredAccount === payloadAccount ||
     (Boolean(payloadSubAccount) && configuredAccount === payloadSubAccount);
 
@@ -276,7 +275,25 @@ export async function POST(request: Request) {
     );
   }
 
-  const gatewayTxId = payload.id !== undefined ? `sepay:${String(payload.id)}` : null;
+  if (payload.id === undefined || payload.id === null || String(payload.id).trim() === "") {
+    await recordAccessLog({
+      username: "SEPAY_WEBHOOK",
+      action: "SEPAY_WEBHOOK_MISSING_TX_ID",
+      detail: `Webhook cho đơn ${matchedOrder.orderCode} thiếu mã giao dịch duy nhất (id).`,
+      ipAddress: ip === "unknown" ? null : ip,
+    });
+    return NextResponse.json(
+      {
+        success: false,
+        ok: false,
+        approved: false,
+        error: "Webhook SePay thiếu mã giao dịch duy nhất (id).",
+      },
+      { status: 400 }
+    );
+  }
+
+  const gatewayTxId = `sepay:${String(payload.id).trim()}`;
 
   try {
     const result = await fulfillOrderTransaction({

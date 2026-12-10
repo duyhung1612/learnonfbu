@@ -8,8 +8,9 @@ import { generateShareCode } from "@/lib/auth/password";
 import { getAppSettings, getStartOfTodayVietnamUtc } from "@/lib/app-settings";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 import { buildQuestionCreateData, questionInputSchema, resolveValidatedSections, sectionInputSchema } from "@/lib/exam-payload";
-import { ChoiceLabel, validateParsedQuestion } from "@/lib/parsers/types";
+import { ChoiceLabel, MAX_QUESTIONS_PER_FILE, validateParsedQuestion } from "@/lib/parsers/types";
 import { sanitizeExamCoverInput } from "@/lib/exam-cover";
+import { verifyTeacherExamAssetKeys } from "@/lib/exam-assets";
 import { sendNewExamPublishedEmails } from "@/lib/email";
 
 const createExamSchema = z
@@ -40,7 +41,11 @@ const createExamSchema = z
     sections: z.array(sectionInputSchema).optional(),
     questions: z
       .array(questionInputSchema)
-      .min(1, "Bài kiểm tra cần có ít nhất 1 câu hỏi hợp lệ."),
+      .min(1, "Bài kiểm tra cần có ít nhất 1 câu hỏi hợp lệ.")
+      .max(
+        MAX_QUESTIONS_PER_FILE,
+        `Bài kiểm tra chỉ hỗ trợ tối đa ${MAX_QUESTIONS_PER_FILE} câu hỏi.`
+      ),
   })
   .superRefine((data, ctx) => {
     if (
@@ -187,6 +192,39 @@ export async function POST(request: Request) {
         { error: resolvedSections.error },
         { status: 400 }
       );
+    }
+
+    const assetCheck = await verifyTeacherExamAssetKeys({
+      userId: guard.user.id,
+      role: guard.user.role,
+      sourceFileKey: d.sourceFileKey,
+      audioKeys: d.questions.map((q) => q.audioFileKey),
+      imageKeys: d.questions.map((q) => q.imageFileKey),
+    });
+    if (!assetCheck.ok) {
+      return NextResponse.json(
+        { error: assetCheck.error },
+        { status: assetCheck.status }
+      );
+    }
+
+    if (guard.user.role === "TEACHER" && d.allowedClassIds.length > 0) {
+      const uniqueTargetClassIds = Array.from(new Set(d.allowedClassIds));
+      const ownedClassCount = await prisma.class.count({
+        where: {
+          id: { in: uniqueTargetClassIds },
+          teacherId: guard.user.id,
+        },
+      });
+      if (ownedClassCount < uniqueTargetClassIds.length) {
+        return NextResponse.json(
+          {
+            error:
+              "Bạn chỉ có thể giao bài kiểm tra cho lớp học phần do mình phụ trách.",
+          },
+          { status: 403 }
+        );
+      }
     }
 
     if (d.status === "PUBLISHED") {

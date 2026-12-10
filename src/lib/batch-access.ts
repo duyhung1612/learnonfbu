@@ -347,16 +347,19 @@ export async function fulfillOrderTransaction(params: {
         );
       }
 
-      if (
-        params.expectAmountVnd !== undefined &&
-        params.expectAmountVnd !== null &&
-        order.amountVnd !== null &&
-        Math.round(params.expectAmountVnd) !== order.amountVnd
-      ) {
-        throw new OrderFulfillmentError(
-          400,
-          `Số tiền thanh toán (${Math.round(params.expectAmountVnd)}đ) không khớp với giá trị đơn hàng (${order.amountVnd}đ).`
-        );
+      if (params.expectAmountVnd !== undefined && params.expectAmountVnd !== null) {
+        if (order.amountVnd === null || order.amountVnd <= 0) {
+          throw new OrderFulfillmentError(
+            400,
+            "Đơn hàng chưa có số tiền thanh toán hợp lệ, không thể xác nhận tự động qua cổng thanh toán."
+          );
+        }
+        if (Math.round(params.expectAmountVnd) !== order.amountVnd) {
+          throw new OrderFulfillmentError(
+            400,
+            `Số tiền thanh toán (${Math.round(params.expectAmountVnd)}đ) không khớp với giá trị đơn hàng (${order.amountVnd}đ).`
+          );
+        }
       }
 
       // Khóa điều kiện PENDING (hoặc CONFIRMED chưa fulfill) -> CONFIRMED (1 lần duy nhất)
@@ -442,15 +445,18 @@ export async function fulfillOrderTransaction(params: {
 
         const extractedEmail =
           student.email || extractEmailFromContact(order.buyerContact);
+        const canFillMissingUserEmail = Boolean(
+          order.userId && order.userId === student.id && !student.email && extractedEmail
+        );
 
-        if (student.status === "PENDING" || (!student.email && extractedEmail)) {
+        if (student.status === "PENDING" || canFillMissingUserEmail) {
           await tx.user.update({
             where: { id: student.id },
             data: {
               ...(student.status === "PENDING"
                 ? { status: "ACTIVE", approvedAt: now }
                 : {}),
-              ...(!student.email && extractedEmail ? { email: extractedEmail } : {}),
+              ...(canFillMissingUserEmail ? { email: extractedEmail } : {}),
             },
           });
           if (student.status === "PENDING") {

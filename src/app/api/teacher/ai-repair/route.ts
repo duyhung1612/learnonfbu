@@ -24,15 +24,28 @@ export async function POST(request: Request) {
   const guard = await guardApi(["TEACHER", "ADMIN"]);
   if (!guard.ok) return guard.response;
 
-  const burst = await consumeDistributedRateLimit({
-    key: `ai_repair:${guard.user.id}`,
-    maxRequests: 40,
-    windowMs: 60_000,
-  });
+  const [burst, hourlyQuota] = await Promise.all([
+    consumeDistributedRateLimit({
+      key: `ai_repair:${guard.user.id}`,
+      maxRequests: 25,
+      windowMs: 60_000,
+    }),
+    consumeDistributedRateLimit({
+      key: `gemini_quota_hourly:${guard.user.id}`,
+      maxRequests: 80,
+      windowMs: 3_600_000,
+    }),
+  ]);
   if (!burst.allowed) {
     return burstRateLimitResponse(
       "Bạn gửi yêu cầu AI sửa định dạng quá nhanh. Vui lòng đợi vài giây rồi thử lại.",
       burst.retryAfterSeconds
+    );
+  }
+  if (!hourlyQuota.allowed) {
+    return burstRateLimitResponse(
+      "Bạn đã dùng hết hạn mức sửa định dạng AI trong giờ này. Vui lòng thử lại sau.",
+      hourlyQuota.retryAfterSeconds
     );
   }
 

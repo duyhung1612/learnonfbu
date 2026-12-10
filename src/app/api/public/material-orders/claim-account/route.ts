@@ -24,11 +24,20 @@ import {
   sendOrderConfirmedEmail,
 } from "@/lib/email";
 import { verifyOrderStatusToken } from "@/lib/payments/vietqr-sepay";
-import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
+import {
+  extractClientIp,
+  recordAccessLog,
+  recordAccessLogAsync,
+} from "@/lib/access-log";
 import {
   burstRateLimitResponse,
   consumeDistributedRateLimit,
 } from "@/lib/rate-limit";
+import { verifyTurnstileToken } from "@/lib/turnstile";
+
+// Hash giả hợp lệ để cân bằng thời gian kiểm tra mật khẩu khi tài khoản không tồn tại
+const DUMMY_BCRYPT_HASH =
+  "$2b$12$C6UzMDM.H6dfI/f/IKxGhu2cJvF9JYf7aP3u76R7R7Q5O9E3jJ8Ke";
 
 const claimAccountSchema = z.discriminatedUnion("mode", [
   z.object({
@@ -60,6 +69,7 @@ const claimAccountSchema = z.discriminatedUnion("mode", [
       .min(1, "Vui lòng nhập mật khẩu.")
       .max(100, "Mật khẩu tối đa 100 ký tự."),
     confirmPassword: z.string().optional().default(""),
+    turnstileToken: z.string().optional().nullable(),
   }),
   z.object({
     mode: z.literal("RANDOM"),
@@ -81,7 +91,12 @@ const claimAccountSchema = z.discriminatedUnion("mode", [
 class ClaimError extends Error {
   constructor(
     public status: number,
-    message: string
+    message: string,
+    public loginFailedLog?: {
+      userId?: string | null;
+      username: string;
+      detail: string;
+    }
   ) {
     super(message);
   }
@@ -127,6 +142,67 @@ export async function POST(request: Request) {
       { error: "Phiên xác nhận đơn hàng không hợp lệ hoặc đã hết hạn." },
       { status: 403 }
     );
+  }
+
+  if (parsed.data.mode === "CUSTOM") {
+    const turnstile = await verifyTurnstileToken({
+      token: parsed.data.turnstileToken,
+      remoteIp: clientIp,
+    });
+    if (!turnstile.ok) {
+      return NextResponse.json(
+        { error: turnstile.error || "Xác minh bảo mật thất bại." },
+        { status: 400 }
+      );
+    }
+
+    const wantedUsernamePreCheck = normalizeUsername(parsed.data.username);
+    const [pairBurst, windowFailures] = await Promise.all([
+      consumeDistributedRateLimit({
+        key: `claim_existing_pair:${clientIp}:${wantedUsernamePreCheck}`,
+        maxRequests: 10,
+        windowMs: 60_000,
+      }),
+      (() => {
+        const windowStart = new Date(Date.now() - 10 * 60 * 1000);
+        return Promise.all([
+          prisma.accessLog.count({
+            where: {
+              action: "LOGIN_FAILED",
+              username: wantedUsernamePreCheck,
+              createdAt: { gte: windowStart },
+            },
+          }),
+          clientIp && clientIp !== "unknown"
+            ? prisma.accessLog.count({
+                where: {
+                  action: "LOGIN_FAILED",
+                  ipAddress: clientIp,
+                  createdAt: { gte: windowStart },
+                },
+              })
+            : Promise.resolve(0),
+        ]);
+      })(),
+    ]);
+    if (!pairBurst.allowed) {
+      return burstRateLimitResponse(
+        "Bạn thử gắn tài khoản quá nhanh. Vui lòng đợi ít giây rồi thử lại.",
+        pairBurst.retryAfterSeconds
+      );
+    }
+    const [recentUserFails, recentIpFails] = windowFailures;
+    if (recentUserFails >= 15 || recentIpFails >= 30) {
+      return NextResponse.json(
+        {
+          error:
+            recentIpFails >= 30
+              ? "Địa chỉ mạng tạm bị giới hạn do nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau 10 phút."
+              : "Tài khoản tạm bị giới hạn do nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau 10 phút.",
+        },
+        { status: 429 }
+      );
+    }
   }
 
   const sessionUser = await getCurrentUser().catch(() => null);
@@ -262,9 +338,15 @@ export async function POST(request: Request) {
 
           if (existingUser) {
             if (existingUser.role !== "STUDENT" || existingUser.status === "LOCKED") {
+              await verifyPassword(parsed.data.password, DUMMY_BCRYPT_HASH);
               throw new ClaimError(
-                409,
-                "Tên đăng nhập / MSSV này không khả dụng. Vui lòng chọn tên khác."
+                401,
+                "Tên đăng nhập hoặc mật khẩu không đúng, hoặc tài khoản không khả dụng.",
+                {
+                  userId: existingUser.id,
+                  username: existingUser.username,
+                  detail: `Gắn đơn ${orderCode} thất bại (vai trò/trạng thái không hợp lệ)`,
+                }
               );
             }
             const okPass = await verifyPassword(
@@ -274,7 +356,12 @@ export async function POST(request: Request) {
             if (!okPass) {
               throw new ClaimError(
                 401,
-                "Mật khẩu của tài khoản đã có không đúng. Vui lòng kiểm tra lại mật khẩu (hoặc dùng Quên mật khẩu nếu không nhớ)."
+                "Tên đăng nhập hoặc mật khẩu không đúng, hoặc tài khoản không khả dụng.",
+                {
+                  userId: existingUser.id,
+                  username: existingUser.username,
+                  detail: `Sai mật khẩu khi gắn đơn ${orderCode}`,
+                }
               );
             }
             targetUser = await tx.user.update({
@@ -296,9 +383,14 @@ export async function POST(request: Request) {
             });
           } else {
             if (parsed.data.customFlow === "EXISTING") {
+              await verifyPassword(parsed.data.password, DUMMY_BCRYPT_HASH);
               throw new ClaimError(
-                404,
-                `Không tìm thấy tài khoản nào với MSSV / tên đăng nhập "${wantedUsername}". Nếu bạn chưa có tài khoản, hãy chọn "Tạo tài khoản mới".`
+                401,
+                "Tên đăng nhập hoặc mật khẩu không đúng, hoặc tài khoản không khả dụng.",
+                {
+                  username: wantedUsername,
+                  detail: `Gắn đơn ${orderCode} thất bại (không tìm thấy tài khoản)`,
+                }
               );
             }
             if (!STRONG_PASSWORD_REGEX.test(parsed.data.password)) {
@@ -489,6 +581,15 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     if (err instanceof ClaimError) {
+      if (err.loginFailedLog) {
+        await recordAccessLog({
+          userId: err.loginFailedLog.userId ?? null,
+          username: err.loginFailedLog.username,
+          action: "LOGIN_FAILED",
+          detail: err.loginFailedLog.detail,
+          ipAddress: clientIp === "unknown" ? null : clientIp,
+        }).catch(() => null);
+      }
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     console.error("Claim order account error:", err);

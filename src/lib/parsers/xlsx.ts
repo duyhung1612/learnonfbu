@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { validateZipBufferSafety } from "./zip-safety";
 import {
   detectSectionDirective,
   normalizeCorrectOption,
@@ -699,6 +700,17 @@ export async function parseSpreadsheetBuffer(
       };
     }
 
+    const zipCheck = await validateZipBufferSafety(buffer);
+    if (!zipCheck.ok) {
+      return {
+        success: false,
+        fileType: ext,
+        questions: [],
+        warnings: [],
+        fatalError: zipCheck.error,
+      };
+    }
+
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
     if (!workbook.worksheets || workbook.worksheets.length === 0) {
@@ -713,16 +725,26 @@ export async function parseSpreadsheetBuffer(
 
     const allQuestions: ParsedQuestion[] = [];
     const allWarnings: string[] = [];
+    const MAX_XLSX_SCAN_ROWS = 5000;
+    let totalScannedRows = 0;
 
     for (const sheet of workbook.worksheets) {
+      if (
+        totalScannedRows >= MAX_XLSX_SCAN_ROWS ||
+        allQuestions.length > MAX_QUESTIONS_PER_FILE
+      ) {
+        break;
+      }
       const rows: string[][] = [];
       sheet.eachRow({ includeEmpty: false }, (row) => {
-        const maxCol = Math.max(row.cellCount, 14);
+        if (totalScannedRows >= MAX_XLSX_SCAN_ROWS) return;
+        const maxCol = Math.min(Math.max(row.cellCount, 14), 30);
         const rowValues: string[] = [];
         for (let col = 1; col <= maxCol; col++) {
           rowValues.push(getCellString(row.getCell(col).value));
         }
         if (rowValues.some((v) => v.length > 0)) {
+          totalScannedRows++;
           rows.push(rowValues);
         }
       });
@@ -744,6 +766,16 @@ export async function parseSpreadsheetBuffer(
 
       allQuestions.push(...sheetRes.questions);
       allWarnings.push(...sheetRes.warnings);
+    }
+
+    if (totalScannedRows >= MAX_XLSX_SCAN_ROWS && allQuestions.length === 0) {
+      return {
+        success: false,
+        fileType: "xlsx",
+        questions: [],
+        warnings: allWarnings,
+        fatalError: `File Excel vượt quá giới hạn tối đa ${MAX_XLSX_SCAN_ROWS} dòng dữ liệu.`,
+      };
     }
 
     if (allQuestions.length === 0) {

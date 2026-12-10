@@ -11,6 +11,22 @@ import {
   consumeDistributedRateLimit,
 } from "@/lib/rate-limit";
 
+const ALLOWED_TAB_SWITCH_REASONS = new Set([
+  "Chuyển sang tab khác / thu nhỏ trình duyệt",
+  "Rời khỏi cửa sổ trình duyệt",
+  "Cố mở công cụ kiểm tra (F12 / xem mã nguồn)",
+  "Cố in / xuất PDF đề thi",
+  "Rời tab / cửa sổ",
+]);
+
+function normalizeTabSwitchReason(raw: string | undefined): string {
+  const trimmed = (raw || "").trim();
+  if (ALLOWED_TAB_SWITCH_REASONS.has(trimmed)) {
+    return trimmed;
+  }
+  return "Rời tab / cửa sổ";
+}
+
 const tabSwitchSchema = z
   .object({
     reason: z.string().max(100).optional(),
@@ -38,8 +54,9 @@ export async function POST(
   }
   const rawBody = await request.json().catch(() => ({}));
   const parsed = tabSwitchSchema.safeParse(rawBody);
-  const reason =
-    parsed.success && parsed.data?.reason ? parsed.data.reason : "Rời tab / cửa sổ";
+  const reason = normalizeTabSwitchReason(
+    parsed.success ? parsed.data?.reason : undefined
+  );
 
   const attempt = await prisma.attempt.findUnique({
     where: { id: attemptId },
@@ -50,10 +67,11 @@ export async function POST(
       status: true,
       totalQuestions: true,
       startedAt: true,
+      expiresAt: true,
       tabSwitchCount: true,
       tabSwitchLogs: true,
       exam: {
-        select: { title: true, antiCheatMode: true },
+        select: { title: true, antiCheatMode: true, closeAt: true },
       },
     },
   });
@@ -77,6 +95,19 @@ export async function POST(
       tabSwitchCount: attempt.tabSwitchCount,
       forceAutoSubmit: false,
       alreadyFinished: true,
+    });
+  }
+
+  const now = new Date();
+  const isPastClose =
+    attempt.exam.closeAt && now >= new Date(attempt.exam.closeAt.getTime() + 5000);
+  if (now >= new Date(attempt.expiresAt.getTime() + 5000) || isPastClose) {
+    await finalizeAttempt(attempt.id, "AUTO_SUBMITTED");
+    return NextResponse.json({
+      tabSwitchCount: attempt.tabSwitchCount,
+      forceAutoSubmit: true,
+      alreadyFinished: true,
+      expired: true,
     });
   }
 

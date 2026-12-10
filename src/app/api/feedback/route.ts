@@ -3,7 +3,10 @@ import { FeedbackCategory, FeedbackStatus, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
-import { canStudentAccessExam } from "@/lib/exam-access";
+import {
+  canStudentAccessExam,
+  canTeacherManageExam,
+} from "@/lib/exam-access";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import { isSafeDisplayPageUrl } from "@/lib/url-safety";
 import {
@@ -47,9 +50,32 @@ export async function GET(request: Request) {
     scope === "manage" &&
     (guard.user.role === "ADMIN" || guard.user.role === "TEACHER");
 
+  const teacherScopeWhere: Prisma.FeedbackReportWhereInput =
+    isStaffManage && guard.user.role === "TEACHER"
+      ? {
+          OR: [
+            {
+              exam: {
+                OR: [
+                  { creatorId: guard.user.id },
+                  { collaborators: { some: { teacherId: guard.user.id } } },
+                ],
+              },
+            },
+            {
+              user: {
+                enrollments: {
+                  some: { class: { teacherId: guard.user.id } },
+                },
+              },
+            },
+          ],
+        }
+      : {};
+
   const reports = await prisma.feedbackReport.findMany({
     where: {
-      ...(isStaffManage ? {} : { userId: guard.user.id }),
+      ...(isStaffManage ? teacherScopeWhere : { userId: guard.user.id }),
       ...(status && Object.values(FeedbackStatus).includes(status as FeedbackStatus)
         ? { status: status as FeedbackStatus }
         : {}),
@@ -170,6 +196,18 @@ export async function POST(request: Request) {
     if (!access.allowed) {
       return NextResponse.json(
         { error: "Bạn không có quyền báo lỗi cho bài kiểm tra này." },
+        { status: 403 }
+      );
+    }
+  } else if (effectiveExamId && guard.user.role === "TEACHER") {
+    const access = await canTeacherManageExam({
+      userId: guard.user.id,
+      role: guard.user.role,
+      examId: effectiveExamId,
+    });
+    if (!access.allowed) {
+      return NextResponse.json(
+        { error: "Bạn không có quyền gửi phản hồi gắn bài kiểm tra của giáo viên khác." },
         { status: 403 }
       );
     }

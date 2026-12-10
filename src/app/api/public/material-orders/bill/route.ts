@@ -35,6 +35,7 @@ export async function GET(request: Request) {
       where: { orderCode },
       select: {
         orderCode: true,
+        status: true,
         userId: true,
         billFileKey: true,
         billFileName: true,
@@ -49,7 +50,9 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Không tìm thấy đơn hàng." }, { status: 404 });
   }
 
-  const hasValidToken = verifyOrderStatusToken(order.orderCode, token);
+  const isClaimedOrder = order.status === "CONFIRMED" && Boolean(order.userId);
+  const hasValidToken =
+    !isClaimedOrder && verifyOrderStatusToken(order.orderCode, token);
   const hasSessionAccess =
     sessionUser &&
     (sessionUser.role === "ADMIN" ||
@@ -135,17 +138,20 @@ export async function POST(request: Request) {
       );
     }
 
-    const existing = await prisma.classMaterialOrder.findUnique({
-      where: { orderCode },
-      select: {
-        id: true,
-        orderCode: true,
-        status: true,
-        userId: true,
-        billFileKey: true,
-        class: { select: { code: true } },
-      },
-    });
+    const [sessionUser, existing] = await Promise.all([
+      getCurrentUser().catch(() => null),
+      prisma.classMaterialOrder.findUnique({
+        where: { orderCode },
+        select: {
+          id: true,
+          orderCode: true,
+          status: true,
+          userId: true,
+          billFileKey: true,
+          class: { select: { code: true } },
+        },
+      }),
+    ]);
     if (!existing) {
       return NextResponse.json(
         { error: "Không tìm thấy đơn hàng." },
@@ -157,6 +163,23 @@ export async function POST(request: Request) {
         { error: "Đơn hàng này đã bị hủy." },
         { status: 409 }
       );
+    }
+    if (existing.status === "CONFIRMED" && existing.userId) {
+      const canModifyClaimed = Boolean(
+        sessionUser &&
+          (sessionUser.id === existing.userId ||
+            sessionUser.role === "ADMIN" ||
+            sessionUser.role === "TEACHER")
+      );
+      if (!canModifyClaimed) {
+        return NextResponse.json(
+          {
+            error:
+              "Đơn hàng này đã được xác nhận và gắn tài khoản. Vui lòng đăng nhập đúng tài khoản để tải ảnh bill.",
+          },
+          { status: 403 }
+        );
+      }
     }
 
     const validated = await validateUploadedImageFile(file);
@@ -175,19 +198,10 @@ export async function POST(request: Request) {
       await deleteUploadedStorageFile(existing.billFileKey).catch(() => {});
     }
 
-    let linkedUserId = existing.userId;
+    const linkedUserId = existing.userId ?? null;
     const normalizedStudentCode = studentCodeRaw
       ? normalizeUsername(studentCodeRaw)
       : null;
-    if (!linkedUserId && normalizedStudentCode) {
-      const matched = await prisma.user.findFirst({
-        where: { username: normalizedStudentCode, role: "STUDENT" },
-        select: { id: true },
-      });
-      if (matched) {
-        linkedUserId = matched.id;
-      }
-    }
 
     const now = new Date();
     const updated = await prisma.classMaterialOrder.update({
@@ -202,7 +216,6 @@ export async function POST(request: Request) {
         ...(buyerContact.length >= 4 ? { buyerContact } : {}),
         ...(normalizedStudentCode ? { studentCode: normalizedStudentCode } : {}),
         ...(note ? { note } : {}),
-        ...(linkedUserId && !existing.userId ? { userId: linkedUserId } : {}),
       },
       select: {
         orderCode: true,

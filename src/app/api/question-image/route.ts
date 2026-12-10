@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
-import { getCurrentUser } from "@/lib/auth/session";
+import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageExam } from "@/lib/exam-access";
-import { readUploadedSourceFile } from "@/lib/storage";
+import {
+  hasStorageObjectPrefix,
+  parseAndValidateStorageKey,
+  readUploadedSourceFile,
+} from "@/lib/storage";
 
 function guessImageContentType(
   fileName: string | null,
@@ -15,13 +19,9 @@ function guessImageContentType(
 }
 
 export async function GET(request: Request) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json(
-      { error: "Bạn cần đăng nhập để xem hình ảnh câu hỏi." },
-      { status: 401 }
-    );
-  }
+  const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
+  if (!guard.ok) return guard.response;
+  const user = guard.user;
 
   const { searchParams } = new URL(request.url);
   const directKey = searchParams.get("key")?.trim() || "";
@@ -95,6 +95,7 @@ export async function GET(request: Request) {
         questionId: true,
         question: {
           select: {
+            examId: true,
             imageFileKey: true,
             imageFileName: true,
             imageMimeType: true,
@@ -113,6 +114,19 @@ export async function GET(request: Request) {
         { error: "Không có quyền truy cập." },
         { status: 403 }
       );
+    }
+    if (user.role === "TEACHER") {
+      const access = await canTeacherManageExam({
+        userId: user.id,
+        role: user.role,
+        examId: card.question.examId,
+      });
+      if (!access.allowed) {
+        return NextResponse.json(
+          { error: "Không có quyền truy cập." },
+          { status: 403 }
+        );
+      }
     }
     if (!card.question.imageFileKey) {
       return NextResponse.json(
@@ -165,9 +179,15 @@ export async function GET(request: Request) {
         { status: 403 }
       );
     }
+    if (!parseAndValidateStorageKey(directKey, ["question-images"])) {
+      return NextResponse.json(
+        { error: "Khóa ảnh câu hỏi không hợp lệ." },
+        { status: 400 }
+      );
+    }
     if (
       user.role !== "ADMIN" &&
-      !directKey.includes(`/question-images/${user.id}/`)
+      !hasStorageObjectPrefix(directKey, "question-images", `${user.id}/`)
     ) {
       const owned = await prisma.question.findFirst({
         where: {

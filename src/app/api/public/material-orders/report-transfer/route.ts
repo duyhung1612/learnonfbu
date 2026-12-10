@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
+import { getCurrentUser } from "@/lib/auth/session";
 import { normalizeUsername } from "@/lib/auth/password";
 import {
   extractEmailFromContact,
@@ -63,46 +64,56 @@ export async function POST(request: Request) {
     );
   }
 
-  const existing = await prisma.classMaterialOrder.findUnique({
-    where: { orderCode },
-    select: {
-      id: true,
-      orderCode: true,
-      orderType: true,
-      amountVnd: true,
-      status: true,
-      userId: true,
-      billFileKey: true,
-      user: { select: { username: true } },
-      class: { select: { code: true } },
-      extraClass: { select: { code: true } },
-      batch: { select: { endsAt: true } },
-    },
-  });
+  const [sessionUser, existing] = await Promise.all([
+    getCurrentUser().catch(() => null),
+    prisma.classMaterialOrder.findUnique({
+      where: { orderCode },
+      select: {
+        id: true,
+        orderCode: true,
+        orderType: true,
+        amountVnd: true,
+        status: true,
+        userId: true,
+        billFileKey: true,
+        user: { select: { username: true } },
+        class: { select: { code: true } },
+        extraClass: { select: { code: true } },
+        batch: { select: { endsAt: true } },
+      },
+    }),
+  ]);
   if (!existing) {
     return NextResponse.json({ error: "Không tìm thấy đơn hàng." }, { status: 404 });
   }
   if (existing.status === "CANCELLED") {
     return NextResponse.json({ error: "Đơn hàng này đã bị hủy." }, { status: 409 });
   }
+  if (existing.status === "CONFIRMED" && existing.userId) {
+    const canModifyClaimed = Boolean(
+      sessionUser &&
+        (sessionUser.id === existing.userId ||
+          sessionUser.role === "ADMIN" ||
+          sessionUser.role === "TEACHER")
+    );
+    if (!canModifyClaimed) {
+      return NextResponse.json(
+        {
+          error:
+            "Đơn hàng này đã được xác nhận và gắn tài khoản. Vui lòng đăng nhập đúng tài khoản để cập nhật.",
+        },
+        { status: 403 }
+      );
+    }
+  }
 
   const normalizedStudentCode = parsed.data.studentCode?.trim()
     ? normalizeUsername(parsed.data.studentCode)
     : null;
 
-  let linkedUserId = existing.userId;
-  if (!linkedUserId && normalizedStudentCode) {
-    const matched = await prisma.user.findFirst({
-      where: { username: normalizedStudentCode, role: "STUDENT" },
-      select: { id: true },
-    });
-    if (matched) {
-      linkedUserId = matched.id;
-    }
-  }
-
+  const linkedUserId = existing.userId ?? null;
   const contactEmail = extractEmailFromContact(parsed.data.buyerContact);
-  if (linkedUserId && contactEmail) {
+  if (sessionUser && linkedUserId && sessionUser.id === linkedUserId && contactEmail) {
     await prisma.user
       .updateMany({
         where: { id: linkedUserId, email: null },
@@ -119,7 +130,6 @@ export async function POST(request: Request) {
       studentCode: normalizedStudentCode,
       note: parsed.data.note?.trim() || null,
       paymentConfirmed: true,
-      ...(linkedUserId && !existing.userId ? { userId: linkedUserId } : {}),
     },
   });
 

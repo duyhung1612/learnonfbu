@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
+import { canUserManageClass } from "@/lib/class-service";
 import { createMomoWalletPayment } from "@/lib/payments/momo";
 import { verifyOrderStatusToken } from "@/lib/payments/vietqr-sepay";
 import { extractClientIp } from "@/lib/client-ip";
@@ -43,7 +44,8 @@ export async function POST(request: Request) {
     prisma.classMaterialOrder.findUnique({
       where: { orderCode: parsed.data.orderCode.toUpperCase() },
       include: {
-        class: { select: { code: true, name: true } },
+        class: { select: { code: true, name: true, teacherId: true } },
+        extraClass: { select: { teacherId: true } },
       },
     }),
   ]);
@@ -59,7 +61,10 @@ export async function POST(request: Request) {
     Boolean(sessionUser) &&
     (order.userId === sessionUser!.id ||
       sessionUser!.role === "ADMIN" ||
-      sessionUser!.role === "TEACHER");
+      (sessionUser!.role === "TEACHER" &&
+        (canUserManageClass(sessionUser!, order.class) ||
+          (order.extraClass &&
+            canUserManageClass(sessionUser!, order.extraClass)))));
   const hasValidToken = Boolean(
     parsed.data.statusToken &&
       verifyOrderStatusToken(order.orderCode, parsed.data.statusToken)
@@ -91,10 +96,16 @@ export async function POST(request: Request) {
     );
   }
 
-  const origin =
-    request.headers.get("origin") ||
+  const rawSiteUrl =
     process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.trim()}`
+      : "") ||
+    (process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL.trim()}`
+      : "") ||
     "https://learnonfbu.vercel.app";
+  const origin = rawSiteUrl.replace(/\/+$/, "");
 
   const momoRes = await createMomoWalletPayment({
     orderCode: order.orderCode,

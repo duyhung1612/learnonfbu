@@ -4,6 +4,7 @@ import { UserStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
+import { canUserManageClass } from "@/lib/class-service";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import { sendAccountApprovedEmail } from "@/lib/email";
 
@@ -70,8 +71,8 @@ export async function PATCH(
   }
 
   if (guard.user.role === "TEACHER") {
-    const canManage = target.enrollments.some(
-      (e) => e.class.teacherId === guard.user.id || e.class.teacherId === null
+    const canManage = target.enrollments.some((e) =>
+      canUserManageClass(guard.user, e.class)
     );
     if (!canManage) {
       return NextResponse.json(
@@ -212,8 +213,8 @@ export async function DELETE(
   }
 
   if (guard.user.role === "TEACHER") {
-    const canManage = target.enrollments.some(
-      (e) => e.class.teacherId === guard.user.id || e.class.teacherId === null
+    const canManage = target.enrollments.some((e) =>
+      canUserManageClass(guard.user, e.class)
     );
     if (!canManage) {
       return NextResponse.json(

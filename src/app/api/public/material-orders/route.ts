@@ -9,7 +9,6 @@ import { normalizeUsername } from "@/lib/auth/password";
 import {
   getActiveSaleBatch,
   PLACEHOLDER_BUYER_NAME,
-  resolveBuyerNameByContact,
 } from "@/lib/batch-access";
 import {
   buildVietQrImageUrl,
@@ -259,16 +258,7 @@ export async function POST(request: Request) {
     ? currentUser.username
     : null;
 
-  let linkedUserId: string | null = currentUser?.id ?? null;
-  if (!linkedUserId && normalizedStudentCode) {
-    const matchedStudent = await prisma.user.findFirst({
-      where: { username: normalizedStudentCode, role: "STUDENT" },
-      select: { id: true, email: true },
-    });
-    if (matchedStudent) {
-      linkedUserId = matchedStudent.id;
-    }
-  }
+  const linkedUserId: string | null = currentUser?.id ?? null;
 
   const rawBuyerName = parsed.data.buyerName?.trim() || "";
   if (rawBuyerName && rawBuyerName.length < 2) {
@@ -303,19 +293,13 @@ export async function POST(request: Request) {
     currentUser?.email ||
     (normalizedStudentCode ? `MSSV ${normalizedStudentCode}` : "Bổ sung sau thanh toán");
   const effectiveBuyerName =
-    rawBuyerName ||
-    currentUser?.fullName ||
-    (await resolveBuyerNameByContact(prisma, {
-      userId: linkedUserId,
-      buyerName: PLACEHOLDER_BUYER_NAME,
-      buyerContact: effectiveBuyerContact,
-    }));
+    rawBuyerName || currentUser?.fullName || PLACEHOLDER_BUYER_NAME;
 
   const contactEmail = extractEmailFromContact(effectiveBuyerContact);
-  if (linkedUserId && contactEmail) {
+  if (currentUser && linkedUserId === currentUser.id && contactEmail) {
     await prisma.user
       .updateMany({
-        where: { id: linkedUserId, email: null },
+        where: { id: currentUser.id, email: null },
         data: { email: contactEmail },
       })
       .catch(() => null);

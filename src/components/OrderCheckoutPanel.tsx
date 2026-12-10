@@ -30,6 +30,7 @@ import {
   resolveZaloChatHref,
 } from "@/lib/cskh";
 import { BatchDeadlineCountdown } from "./BatchDeadlineCountdown";
+import { IS_TURNSTILE_CLIENT_ENABLED, TurnstileWidget } from "./TurnstileWidget";
 
 export interface CheckoutOrderPayload {
   orderCode: string;
@@ -39,8 +40,10 @@ export interface CheckoutOrderPayload {
   extraClassCode?: string | null;
   extraClassName?: string | null;
   buyerName: string;
-  buyerContact: string;
+  buyerContact?: string | null;
+  maskedContact?: string | null;
   studentCode?: string | null;
+  maskedStudentCode?: string | null;
   amountVnd: number | null;
   batchName?: string | null;
   batchEndsAt?: string | null;
@@ -148,6 +151,8 @@ export function OrderCheckoutPanel(props: {
   const [claimConfirmPassword, setClaimConfirmPassword] = useState("");
   const [claimBusy, setClaimBusy] = useState(false);
   const [claimErr, setClaimErr] = useState("");
+  const [claimTurnstileToken, setClaimTurnstileToken] = useState("");
+  const [claimTurnstileReset, setClaimTurnstileReset] = useState(0);
   const [claimSuccess, setClaimSuccess] = useState<ClaimAccountSuccess | null>(null);
 
   // MoMo
@@ -438,6 +443,7 @@ export function OrderCheckoutPanel(props: {
               password: claimPassword,
               confirmPassword:
                 customFlow === "EXISTING" ? claimPassword : claimConfirmPassword,
+              turnstileToken: claimTurnstileToken || null,
             };
 
       const res = await fetch("/api/public/material-orders/claim-account", {
@@ -447,6 +453,10 @@ export function OrderCheckoutPanel(props: {
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
+        if (mode === "CUSTOM") {
+          setClaimTurnstileReset((k) => k + 1);
+          setClaimTurnstileToken("");
+        }
         setClaimErr(data?.error || "Không thể kích hoạt tài khoản lúc này.");
         return;
       }
@@ -894,6 +904,14 @@ export function OrderCheckoutPanel(props: {
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2">
+              {IS_TURNSTILE_CLIENT_ENABLED && (
+                <div className="w-full">
+                  <TurnstileWidget
+                    onTokenChange={setClaimTurnstileToken}
+                    resetSignal={claimTurnstileReset}
+                  />
+                </div>
+              )}
               <span className="text-[11px] text-slate-500">
                 {customFlow === "EXISTING"
                   ? "Nhập đúng MSSV và mật khẩu đang dùng để gắn đơn này (kể cả nếu tài khoản đã ở trong lớp và cần gia hạn)."

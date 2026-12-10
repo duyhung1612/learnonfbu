@@ -96,32 +96,91 @@ export function extractCandidateOrderTokens(params: {
   return Array.from(normalized);
 }
 
-export function createOrderStatusToken(orderCode: string): string {
+export const ORDER_STATUS_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 ngày
+
+const globalForOrderTokenSecret = globalThis as typeof globalThis & {
+  __fbuDevOrderTokenSecret?: string;
+};
+
+function getOrderStatusTokenSecret(): string {
   const secret =
+    process.env.ORDER_STATUS_SECRET?.trim() ||
     process.env.AUTH_SECRET?.trim() ||
-    process.env.SEPAY_WEBHOOK_SECRET?.trim() ||
-    "fallback-order-token-secret";
-  return crypto
-    .createHmac("sha256", secret)
-    .update(`order_status:${orderCode.trim().toUpperCase()}`)
-    .digest("hex")
-    .slice(0, 32);
+    process.env.SEPAY_WEBHOOK_SECRET?.trim();
+  if (secret && secret.length >= 16) {
+    return secret;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "Thiếu biến môi trường bí mật (ORDER_STATUS_SECRET hoặc AUTH_SECRET) để ký mã xác thực đơn hàng."
+    );
+  }
+  if (!globalForOrderTokenSecret.__fbuDevOrderTokenSecret) {
+    globalForOrderTokenSecret.__fbuDevOrderTokenSecret = crypto
+      .randomBytes(32)
+      .toString("hex");
+  }
+  return globalForOrderTokenSecret.__fbuDevOrderTokenSecret;
 }
 
-export function verifyOrderStatusToken(orderCode: string, token: string): boolean {
+export function createOrderStatusToken(
+  orderCode: string,
+  ttlSeconds = ORDER_STATUS_TOKEN_TTL_SECONDS,
+  nowUnixSeconds = Math.floor(Date.now() / 1000)
+): string {
+  const secret = getOrderStatusTokenSecret();
+  const normalizedCode = orderCode.trim().toUpperCase();
+  const exp = nowUnixSeconds + Math.max(60, Math.floor(ttlSeconds));
+  const sigHex = crypto
+    .createHmac("sha256", secret)
+    .update(`order_status:${normalizedCode}:${exp}`)
+    .digest("hex")
+    .slice(0, 40);
+  return `${exp}.${sigHex}`;
+}
+
+export function verifyOrderStatusToken(
+  orderCode: string,
+  token: string,
+  nowUnixSeconds = Math.floor(Date.now() / 1000)
+): boolean {
   if (!orderCode || !token) return false;
-  const expected = createOrderStatusToken(orderCode);
-  const a = Buffer.from(token.trim(), "utf8");
-  const b = Buffer.from(expected, "utf8");
+  const parts = token.trim().split(".");
+  if (parts.length !== 2) return false;
+  const [expStr, sigHex] = parts;
+  if (!/^\d+$/.test(expStr) || !/^[0-9a-f]{32,64}$/i.test(sigHex)) {
+    return false;
+  }
+  const exp = Number(expStr);
+  if (!Number.isSafeInteger(exp) || nowUnixSeconds > exp) {
+    return false;
+  }
+
+  let secret: string;
+  try {
+    secret = getOrderStatusTokenSecret();
+  } catch {
+    return false;
+  }
+
+  const normalizedCode = orderCode.trim().toUpperCase();
+  const expectedSigHex = crypto
+    .createHmac("sha256", secret)
+    .update(`order_status:${normalizedCode}:${exp}`)
+    .digest("hex")
+    .slice(0, 40);
+
+  const a = Buffer.from(sigHex.toLowerCase(), "utf8");
+  const b = Buffer.from(expectedSigHex, "utf8");
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
 }
 
 /**
- * Xác thực webhook SePay HMAC-SHA256:
- * - Header chuẩn: `X-SePay-Signature: sha256={hex}` + `X-SePay-Timestamp` (Unix seconds, <= 300s)
- * - Chuỗi ký: `${timestamp}.${rawBody}` bằng `SEPAY_WEBHOOK_SECRET`
- * - Bảo vệ timing attack bằng crypto.timingSafeEqual
+ * Xác thực webhook SePay HMAC-SHA256 hoặc Apikey theo chế độ cấu hình (`SEPAY_WEBHOOK_AUTH_MODE`):
+ * - `hmac_timestamp`: bắt buộc `X-SePay-Signature` + `X-SePay-Timestamp` (Unix seconds, lệch <= 300s)
+ * - `apikey`: bắt buộc `Authorization: Apikey <secret>` (hoặc Bearer/X-API-Key khi bật rõ)
+ * - Mặc định (chưa đặt biến): chỉ chấp nhận `hmac_timestamp` hoặc `Authorization: Apikey <secret>` (tắt HMAC không timestamp).
  */
 export function verifySePayWebhookSignature(params: {
   rawBody: string;
@@ -141,11 +200,19 @@ export function verifySePayWebhookSignature(params: {
     };
   }
 
+  const configuredMode = (process.env.SEPAY_WEBHOOK_AUTH_MODE || "")
+    .trim()
+    .toLowerCase();
+  const allowHmacTimestamp =
+    !configuredMode || configuredMode === "hmac_timestamp";
+  const allowHmacRaw = configuredMode === "hmac_raw";
+  const allowApikey = !configuredMode || configuredMode === "apikey";
+
   const sigRaw = (params.signatureHeader || "").trim();
   const tsRaw = (params.timestampHeader || "").trim();
 
   // 1) Kiểm tra HMAC-SHA256 kèm Timestamp (chuẩn chính thức mới của SePay)
-  if (sigRaw && tsRaw) {
+  if (allowHmacTimestamp && sigRaw && tsRaw) {
     const rawTsNum = Number(tsRaw);
     const tsSec =
       Number.isFinite(rawTsNum) && tsRaw.replace(/\D/g, "").length >= 13
@@ -204,8 +271,8 @@ export function verifySePayWebhookSignature(params: {
     };
   }
 
-  // 2) Hỗ trợ HMAC-SHA256 chỉ gửi `X-SePay-Signature` trên rawBody (hex hoặc base64)
-  if (sigRaw) {
+  // 2) Chế độ HMAC-SHA256 không timestamp: chỉ bật nếu cấu hình tường minh SEPAY_WEBHOOK_AUTH_MODE=hmac_raw
+  if (allowHmacRaw && sigRaw) {
     const candidate = sigRaw.toLowerCase().startsWith("sha256=")
       ? sigRaw.slice(7).trim()
       : sigRaw;
@@ -241,34 +308,36 @@ export function verifySePayWebhookSignature(params: {
     };
   }
 
-  // 3) Chế độ API Key / Bearer Token / X-API-Key
-  const auth = (params.authorizationHeader || "").trim();
-  const authLower = auth.toLowerCase();
-  let providedToken = "";
-  let authMode = "none";
-  if (authLower.startsWith("apikey ")) {
-    providedToken = auth.slice(7).trim();
-    authMode = "auth_apikey";
-  } else if (authLower.startsWith("bearer ")) {
-    providedToken = auth.slice(7).trim();
-    authMode = "auth_bearer";
-  } else if ((params.apiKeyHeader || "").trim()) {
-    providedToken = (params.apiKeyHeader || "").trim();
-    authMode = "x_api_key";
-  }
-
-  if (providedToken) {
-    const a = crypto.createHash("sha256").update(providedToken).digest();
-    const b = crypto.createHash("sha256").update(secret).digest();
-    if (crypto.timingSafeEqual(a, b)) {
-      return { ok: true, mode: authMode };
+  // 3) Chế độ API Key (mặc định chỉ chấp nhận `Authorization: Apikey <secret>`; Bearer / X-API-Key chỉ mở khi bật SEPAY_WEBHOOK_AUTH_MODE=apikey)
+  if (allowApikey) {
+    const auth = (params.authorizationHeader || "").trim();
+    const authLower = auth.toLowerCase();
+    let providedToken = "";
+    let authMode = "none";
+    if (authLower.startsWith("apikey ")) {
+      providedToken = auth.slice(7).trim();
+      authMode = "auth_apikey";
+    } else if (configuredMode === "apikey" && authLower.startsWith("bearer ")) {
+      providedToken = auth.slice(7).trim();
+      authMode = "auth_bearer";
+    } else if (configuredMode === "apikey" && (params.apiKeyHeader || "").trim()) {
+      providedToken = (params.apiKeyHeader || "").trim();
+      authMode = "x_api_key";
     }
-    return { ok: false, mode: authMode, error: "API Key SePay không hợp lệ." };
+
+    if (providedToken) {
+      const a = crypto.createHash("sha256").update(providedToken).digest();
+      const b = crypto.createHash("sha256").update(secret).digest();
+      if (crypto.timingSafeEqual(a, b)) {
+        return { ok: true, mode: authMode };
+      }
+      return { ok: false, mode: authMode, error: "API Key SePay không hợp lệ." };
+    }
   }
 
   return {
     ok: false,
-    mode: "missing_headers",
-    error: "Thiếu header xác thực X-SePay-Signature / X-SePay-Timestamp hoặc Authorization Apikey.",
+    mode: "missing_or_disallowed_headers",
+    error: "Header xác thực webhook SePay không hợp lệ hoặc không khớp chế độ bảo mật đang bật.",
   };
 }

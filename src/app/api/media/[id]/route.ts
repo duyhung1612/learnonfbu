@@ -42,6 +42,16 @@ export async function PATCH(
         { status: 403 }
       );
     }
+    if (
+      guard.user.role === "TEACHER" &&
+      media.createdById !== guard.user.id &&
+      media.creator.role !== "STUDENT"
+    ) {
+      return NextResponse.json(
+        { error: "Bạn không có quyền thay đổi trạng thái tài liệu do Quản trị viên hoặc giáo viên khác tạo." },
+        { status: 403 }
+      );
+    }
     const updated = await prisma.mediaResource.update({
       where: { id },
       data: {

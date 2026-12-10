@@ -180,12 +180,13 @@ export async function PATCH(
     matchingEnrollments.length > 0 && !hasActiveClassAccess;
   const inAllowedStudent = attempt.exam.allowedStudents.length > 0;
 
-  if (!hasActiveClassAccess && !inAllowedStudent && hasExpiredClassOnly) {
+  if (!hasActiveClassAccess && !inAllowedStudent) {
     return NextResponse.json(
       {
-        error:
-          "Gói học phần đợt này đã hết hạn làm bài. Bạn vẫn có thể xem lại điểm và lịch sử đã làm, hoặc mua gói đợt mới.",
-        expiredByBatch: true,
+        error: hasExpiredClassOnly
+          ? "Gói học phần đợt này đã hết hạn làm bài. Bạn vẫn có thể xem lại điểm và lịch sử đã làm, hoặc mua gói đợt mới."
+          : "Bạn không còn quyền truy cập bài kiểm tra này (đã bị gỡ khỏi lớp hoặc chưa ghi danh).",
+        ...(hasExpiredClassOnly ? { expiredByBatch: true } : {}),
       },
       { status: 403 }
     );

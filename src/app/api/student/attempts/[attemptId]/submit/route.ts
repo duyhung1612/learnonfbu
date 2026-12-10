@@ -75,13 +75,13 @@ export async function POST(
     studentId: guard.user.id,
     examId: attempt.examId,
   });
-  if (!accessCheck.allowed && accessCheck.expiredByBatch) {
+  if (!accessCheck.allowed) {
     return NextResponse.json(
       {
         error:
           accessCheck.reason ||
-          "Gói học phần đợt này đã hết hạn, không thể nộp lượt mới.",
-        expiredByBatch: true,
+          "Bạn không còn quyền truy cập bài kiểm tra này.",
+        ...(accessCheck.expiredByBatch ? { expiredByBatch: true } : {}),
       },
       { status: 403 }
     );

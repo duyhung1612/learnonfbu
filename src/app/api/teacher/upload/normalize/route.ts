@@ -7,7 +7,10 @@ import {
   burstRateLimitResponse,
   consumeDistributedRateLimit,
 } from "@/lib/rate-limit";
-import { readUploadedSourceFile } from "@/lib/storage";
+import {
+  isOwnedDraftSourceKey,
+  readUploadedSourceFile,
+} from "@/lib/storage";
 
 const normalizeItemSchema = z.object({
   index: z.number().int().min(1),
@@ -75,28 +78,32 @@ const requestSchema = z.object({
     ),
 });
 
-function isAuthorizedDraftSourceKey(
-  fileKey: string,
-  userId: string,
-  role: string
-): boolean {
-  if (role === "ADMIN") return true;
-  return fileKey.includes(`/exams/draft-${userId}-`);
-}
-
 export async function POST(request: Request) {
   const guard = await guardApi(["TEACHER", "ADMIN"]);
   if (!guard.ok) return guard.response;
 
-  const burst = await consumeDistributedRateLimit({
-    key: `ai_normalize_user:${guard.user.id}`,
-    maxRequests: 25,
-    windowMs: 60_000,
-  });
+  const [burst, hourlyQuota] = await Promise.all([
+    consumeDistributedRateLimit({
+      key: `ai_normalize_user:${guard.user.id}`,
+      maxRequests: 12,
+      windowMs: 60_000,
+    }),
+    consumeDistributedRateLimit({
+      key: `gemini_quota_hourly:${guard.user.id}`,
+      maxRequests: 80,
+      windowMs: 3_600_000,
+    }),
+  ]);
   if (!burst.allowed) {
     return burstRateLimitResponse(
       "Bạn yêu cầu AI chuẩn hóa quá nhanh. Vui lòng đợi vài giây rồi thử lại.",
       burst.retryAfterSeconds
+    );
+  }
+  if (!hourlyQuota.allowed) {
+    return burstRateLimitResponse(
+      "Bạn đã dùng hết hạn mức chuẩn hóa AI trong giờ này. Vui lòng thử lại sau.",
+      hourlyQuota.retryAfterSeconds
     );
   }
 
@@ -119,7 +126,7 @@ export async function POST(request: Request) {
 
     if (sourceFileKey && fileType) {
       if (
-        !isAuthorizedDraftSourceKey(
+        !isOwnedDraftSourceKey(
           sourceFileKey,
           guard.user.id,
           guard.user.role

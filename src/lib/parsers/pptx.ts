@@ -1,5 +1,5 @@
-import JSZip from "jszip";
 import { XMLParser } from "fast-xml-parser";
+import { validateZipBufferSafety } from "./zip-safety";
 import {
   ACCEPTABLE_ANSWERS_LINE_RE,
   ANSWER_LINE_RE,
@@ -219,7 +219,17 @@ export async function parsePptxBuffer(buffer: Buffer): Promise<ParseResult> {
   }
 
   try {
-    const zip = await JSZip.loadAsync(buffer);
+    const zipCheck = await validateZipBufferSafety(buffer);
+    if (!zipCheck.ok) {
+      return {
+        success: false,
+        fileType: "pptx",
+        questions: [],
+        warnings: [],
+        fatalError: zipCheck.error,
+      };
+    }
+    const zip = zipCheck.zip;
     const slideEntries: Array<{ num: number; path: string }> = [];
 
     zip.forEach((relativePath) => {

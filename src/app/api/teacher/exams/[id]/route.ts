@@ -13,8 +13,9 @@ import {
   resolveValidatedSections,
   sectionInputSchema,
 } from "@/lib/exam-payload";
-import { ChoiceLabel, validateParsedQuestion } from "@/lib/parsers/types";
+import { ChoiceLabel, MAX_QUESTIONS_PER_FILE, validateParsedQuestion } from "@/lib/parsers/types";
 import { sanitizeExamCoverInput } from "@/lib/exam-cover";
+import { verifyTeacherExamAssetKeys } from "@/lib/exam-assets";
 import { sendNewExamPublishedEmails } from "@/lib/email";
 
 const updateExamSchema = z.object({
@@ -39,7 +40,14 @@ const updateExamSchema = z.object({
   allowedClassIds: z.array(z.string()).optional(),
   allowedStudentIds: z.array(z.string()).optional(),
   sections: z.array(sectionInputSchema).optional(),
-  questions: z.array(questionInputSchema).min(1).optional(),
+  questions: z
+    .array(questionInputSchema)
+    .min(1)
+    .max(
+      MAX_QUESTIONS_PER_FILE,
+      `Bài kiểm tra chỉ hỗ trợ tối đa ${MAX_QUESTIONS_PER_FILE} câu hỏi.`
+    )
+    .optional(),
 });
 
 export async function GET(
@@ -245,6 +253,30 @@ export async function PATCH(
       (d.allowedStudentIds.length !== prevStudents.length ||
         d.allowedStudentIds.some((sid) => !prevStudents.includes(sid))));
 
+  if (guard.user.role === "TEACHER" && d.allowedClassIds) {
+    const prevClassSet = new Set(prevClasses);
+    const newlyAddedClassIds = Array.from(new Set(d.allowedClassIds)).filter(
+      (cid) => !prevClassSet.has(cid)
+    );
+    if (newlyAddedClassIds.length > 0) {
+      const ownedAddedCount = await prisma.class.count({
+        where: {
+          id: { in: newlyAddedClassIds },
+          teacherId: guard.user.id,
+        },
+      });
+      if (ownedAddedCount < newlyAddedClassIds.length) {
+        return NextResponse.json(
+          {
+            error:
+              "Bạn chỉ có thể thêm lớp học phần do mình phụ trách vào bài kiểm tra.",
+          },
+          { status: 403 }
+        );
+      }
+    }
+  }
+
   if (nextStatus === "PUBLISHED" && audienceOrStatusChanged) {
     const uniqueClassIds = Array.from(new Set(nextClasses));
     const uniqueStudentIds = Array.from(new Set(nextStudents));
@@ -310,6 +342,27 @@ export async function PATCH(
           { status: 400 }
         );
       }
+    }
+  }
+
+  if (d.questions) {
+    const assetCheck = await verifyTeacherExamAssetKeys({
+      userId: guard.user.id,
+      role: guard.user.role,
+      audioKeys: d.questions.map((q) => q.audioFileKey),
+      imageKeys: d.questions.map((q) => q.imageFileKey),
+      existingAudioKeys: existing.questions
+        .map((q) => q.audioFileKey)
+        .filter((k): k is string => Boolean(k)),
+      existingImageKeys: existing.questions
+        .map((q) => q.imageFileKey)
+        .filter((k): k is string => Boolean(k)),
+    });
+    if (!assetCheck.ok) {
+      return NextResponse.json(
+        { error: assetCheck.error },
+        { status: assetCheck.status }
+      );
     }
   }
 

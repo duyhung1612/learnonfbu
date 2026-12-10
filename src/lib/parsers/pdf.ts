@@ -24,6 +24,16 @@ export async function parsePdfBuffer(buffer: Buffer): Promise<ParseResult> {
     const { totalPages, text } = await extractText(new Uint8Array(buffer), {
       mergePages: false,
     });
+    if (totalPages > 120) {
+      return {
+        success: false,
+        fileType: "pdf",
+        questions: [],
+        warnings: [],
+        fatalError:
+          "File PDF vượt quá giới hạn tối đa 120 trang mỗi lần tải lên.",
+      };
+    }
 
     const pages = Array.isArray(text) ? text : [String(text || "")];
     const combinedText = pages.join("\n").trim();

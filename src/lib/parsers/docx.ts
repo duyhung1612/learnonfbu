@@ -1,4 +1,5 @@
 import mammoth from "mammoth";
+import { validateZipBufferSafety } from "./zip-safety";
 import { detectSectionDirective, parseQuestionTextLines } from "./common";
 import { ParseResult } from "./types";
 
@@ -192,6 +193,17 @@ export async function parseDocxBuffer(buffer: Buffer): Promise<ParseResult> {
   }
 
   try {
+    const zipCheck = await validateZipBufferSafety(buffer);
+    if (!zipCheck.ok) {
+      return {
+        success: false,
+        fileType: "docx",
+        questions: [],
+        warnings: [],
+        fatalError: zipCheck.error,
+      };
+    }
+
     const htmlResult = await mammoth.convertToHtml({ buffer });
     let lines = htmlToStructuredLines(htmlResult.value);
 
