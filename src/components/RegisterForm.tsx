@@ -246,7 +246,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   htmlFor="reg-fullName"
                   className="block text-sm font-semibold text-slate-800 mb-1.5"
                 >
-                  Họ và tên *
+                  Tên hiển thị *
                 </label>
                 <input
                   id="reg-fullName"
@@ -254,7 +254,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Nhập họ và tên đầy đủ"
+                  placeholder="Nguyễn Văn An"
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
@@ -264,7 +264,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   htmlFor="reg-username"
                   className="block text-sm font-semibold text-slate-800 mb-1.5"
                 >
-                  Mã sinh viên (MSSV — dùng đăng nhập) *
+                  Mã sinh viên (MSSV - tài khoản) *
                 </label>
                 <input
                   id="reg-username"
@@ -272,7 +272,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Nhập mã sinh viên (dùng làm tên đăng nhập)"
+                  placeholder="2454800001"
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
@@ -282,7 +282,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   htmlFor="reg-email"
                   className="block text-sm font-semibold text-slate-800 mb-1.5"
                 >
-                  Gmail (bắt buộc để lấy lại mật khẩu) *
+                  Gmail *
                 </label>
                 <input
                   id="reg-email"
@@ -290,14 +290,14 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Ví dụ: sinhvien@gmail.com (dùng cấp lại mật khẩu khi quên)"
+                  placeholder="sinhvien@gmail.com"
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
 
               <div>
                 <span className="block text-sm font-semibold text-slate-800 mb-1.5">
-                  Giới tính (Nhân vật Bảng Phong Thần)
+                  Giới tính
                 </span>
                 <div className="grid grid-cols-2 gap-2.5">
                   {(
@@ -373,21 +373,18 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                     required
                     value={studentOrder}
                     onChange={(e) => setStudentOrder(e.target.value)}
-                    placeholder={`Nhập số thứ tự của bạn (1 – ${selectedClass.maxCapacity})`}
+                    placeholder={`1 – ${selectedClass.maxCapacity}`}
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                   />
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                    {`Nhập đúng số thứ tự theo danh sách lớp ${selectedClass.code} (từ 1 đến ${selectedClass.maxCapacity}).`}
-                    {selectedClass.takenOrders.length > 0 && (
-                      <>
-                        {" STT đã có người đăng ký: "}
-                        <span className="font-mono font-semibold text-slate-800">
-                          {selectedClass.takenOrders.join(", ")}
-                        </span>
-                        {"."}
-                      </>
-                    )}
-                  </p>
+                  {selectedClass.takenOrders.length > 0 && (
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                      {"STT đã có người đăng ký: "}
+                      <span className="font-mono font-semibold text-slate-800">
+                        {selectedClass.takenOrders.join(", ")}
+                      </span>
+                      {"."}
+                    </p>
+                  )}
                   {isTakenConflict && (
                     <p className="mt-1 text-xs font-semibold text-red-600">
                       STT {parsedOrder} trong lớp {selectedClass.code} đã có sinh viên khác đăng ký.
@@ -401,7 +398,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   htmlFor="reg-password"
                   className="block text-sm font-semibold text-slate-800 mb-1.5"
                 >
-                  Tự đặt mật khẩu (tối thiểu 8 ký tự gồm chữ &amp; số) *
+                  Mật khẩu *
                 </label>
                 <div className="relative">
                   <input
@@ -411,7 +408,6 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                     minLength={8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Ví dụ: English2026"
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 pr-11 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                   />
                   <button
@@ -445,7 +441,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   htmlFor="reg-confirm"
                   className="block text-sm font-semibold text-slate-800 mb-1.5"
                 >
-                  Nhập lại mật khẩu *
+                  Xác nhận mật khẩu *
                 </label>
                 <input
                   id="reg-confirm"
@@ -454,7 +450,6 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                   minLength={8}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Nhập lại mật khẩu"
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
@@ -481,6 +476,15 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
             • Bắt buộc nhập <strong>Mã sinh viên</strong> và <strong>Gmail</strong>{" "}
             hợp lệ để hệ thống gửi thông báo duyệt tài khoản và hỗ trợ cấp lại
             mật khẩu qua Gmail khi bạn quên.<br />
+            •{" "}
+            {selectedClass
+              ? `Nhập đúng số thứ tự theo danh sách lớp ${selectedClass.code} (từ 1 đến ${selectedClass.maxCapacity}).`
+              : "Chọn đúng lớp học phần và nhập đúng số thứ tự (STT) theo danh sách lớp."}
+            <br />
+            • <strong>Giới tính</strong> dùng để chọn nhân vật hiển thị trên Bảng
+            Phong Thần.<br />
+            • <strong>Mật khẩu</strong> phải có tối thiểu 8 ký tự gồm cả chữ cái
+            và chữ số.<br />
             • Sau khi đăng ký, tài khoản sẽ ở trạng thái <strong>Chờ duyệt</strong>{" "}
             — chỉ khi Quản trị viên duyệt xong bạn mới đăng nhập và làm bài được.
           </div>
