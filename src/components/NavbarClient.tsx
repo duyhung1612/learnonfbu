@@ -398,7 +398,7 @@ export function NavbarClient({
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
       <div className="mx-auto flex max-w-[1560px] items-center justify-between gap-2 px-4 py-2.5 sm:px-6 lg:gap-3 xl:gap-4">
         <div className="flex flex-1 items-center gap-2 lg:gap-3 xl:gap-4 min-w-0">
           <Link href="/" className="flex items-center gap-2 shrink-0 pr-1">

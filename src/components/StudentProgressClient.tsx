@@ -111,13 +111,9 @@ export function StudentProgressClient(props: ProgressProps) {
       <section className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-teal-50 p-6 shadow-sm">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
           <div className="flex justify-center">
-            <motion.div
-              animate={{ rotate: [-1.2, 1.2, -1.2], y: [0, -2, 0] }}
-              transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
-              className="origin-bottom"
-            >
+            <div className="fbu-char-float origin-bottom">
               <KnowledgeTreeIllustration stage={props.treeStage} />
-            </motion.div>
+            </div>
           </div>
 
           <div className="flex-1 min-w-0 space-y-3">
@@ -135,10 +131,11 @@ export function StudentProgressClient(props: ProgressProps) {
             <div className="space-y-1">
               <div className="h-3 w-full overflow-hidden rounded-full bg-emerald-100">
                 <motion.div
-                  initial={{ width: "0%" }}
-                  animate={{ width: `${props.treePercent}%` }}
-                  transition={{ duration: 0.7, ease: UX_EASE }}
-                  className="h-full rounded-full bg-emerald-600"
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: 1 }}
+                  transition={{ duration: 0.55, ease: UX_EASE }}
+                  style={{ width: `${props.treePercent}%` }}
+                  className="h-full origin-left rounded-full bg-emerald-600 will-change-transform"
                 />
               </div>
               <div className="flex justify-between text-[11px] font-semibold text-slate-500">

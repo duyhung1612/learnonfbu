@@ -2,17 +2,21 @@
 
 import { useEffect, useState } from "react";
 
-const SNOWFLAKES = Array.from({ length: 18 }, (_, i) => ({
+const SNOWFLAKES = Array.from({ length: 14 }, (_, i) => ({
   id: i,
-  left: `${((i * 19 + 7) % 94) + 3}%`,
+  left: `${((i * 23 + 7) % 94) + 3}%`,
   size: 10 + (i % 4) * 3,
   duration: `${10 + (i % 5) * 2.5}s`,
   delay: `${-((i * 1.7) % 10)}s`,
-  opacity: 0.35 + (i % 3) * 0.16,
+  opacity: 0.32 + (i % 3) * 0.14,
 }));
 
-export function ChristmasThemeLayer() {
-  const [enabled, setEnabled] = useState<boolean>(false);
+export function ChristmasThemeLayer({
+  initialEnabled = false,
+}: {
+  initialEnabled?: boolean;
+}) {
+  const [enabled, setEnabled] = useState<boolean>(initialEnabled);
 
   useEffect(() => {
     let active = true;
@@ -30,7 +34,6 @@ export function ChristmasThemeLayer() {
       }
     }
 
-    void loadTheme();
     const onThemeUpdated = () => {
       void loadTheme();
     };
@@ -54,11 +57,13 @@ export function ChristmasThemeLayer() {
       {/* Tuyết rơi nhẹ không cản thao tác click */}
       <div
         aria-hidden="true"
+        style={{ contain: "strict" }}
         className="pointer-events-none fixed inset-0 z-[5] overflow-hidden select-none"
       >
         {SNOWFLAKES.map((f) => (
           <span
             key={f.id}
+            className="fbu-snow-flake"
             style={{
               position: "absolute",
               left: f.left,
@@ -66,7 +71,7 @@ export function ChristmasThemeLayer() {
               fontSize: `${f.size}px`,
               opacity: f.opacity,
               color: f.id % 3 === 0 ? "#93c5fd" : "#bae6fd",
-              textShadow: "0 1px 4px rgba(15, 23, 42, 0.14)",
+              willChange: "transform",
               animation: `fbuSnowFall ${f.duration} linear ${f.delay} infinite`,
             }}
           >

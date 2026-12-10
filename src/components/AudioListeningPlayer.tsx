@@ -157,14 +157,14 @@ export function AudioListeningPlayer(props: {
               {[0, 1, 2, 3].map((bar) => (
                 <motion.span
                   key={bar}
-                  animate={{ height: ["4px", "14px", "6px", "12px", "4px"] }}
+                  animate={{ scaleY: [0.3, 1, 0.42, 0.88, 0.3] }}
                   transition={{
                     duration: 0.8 + bar * 0.12,
                     repeat: Infinity,
                     ease: "easeInOut",
                     delay: bar * 0.1,
                   }}
-                  className="w-0.5 rounded-full bg-indigo-600"
+                  className="h-3.5 w-0.5 origin-bottom rounded-full bg-indigo-600 will-change-transform"
                 />
               ))}
             </span>

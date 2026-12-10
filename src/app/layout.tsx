@@ -153,7 +153,9 @@ export default async function RootLayout({
               initialEnabled={colorThemeEnabled}
             >
               <DevToolsGuard />
-              <ChristmasThemeLayer />
+              <ChristmasThemeLayer
+                initialEnabled={Boolean(settings.christmasThemeEnabled)}
+              />
               {children}
               <SupportFloatingWidget
                 config={{

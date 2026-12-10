@@ -27,6 +27,10 @@
   --font-mono: var(--font-jetbrains-mono), monospace;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
@@ -843,15 +847,15 @@ body {
 .ux-sheen-btn {
   position: relative;
   overflow: hidden;
-  transition: transform 180ms var(--ux-spring), background-color 180ms var(--ux-ease), box-shadow 200ms var(--ux-ease);
+  transition: transform 180ms var(--ux-ease), background-color 180ms var(--ux-ease), box-shadow 200ms var(--ux-ease);
 }
 
 .ux-sheen-btn::before {
   content: "";
   position: absolute;
   top: 0;
-  left: -100%;
-  width: 60%;
+  left: 0;
+  width: 55%;
   height: 100%;
   background: linear-gradient(
     110deg,
@@ -859,13 +863,13 @@ body {
     rgba(255, 255, 255, 0.24) 50%,
     transparent 100%
   );
-  transform: skewX(-18deg);
-  transition: transform 420ms var(--ux-ease), left 420ms var(--ux-ease);
+  transform: translate3d(-165%, 0, 0) skewX(-18deg);
+  transition: transform 420ms var(--ux-ease);
   pointer-events: none;
 }
 
 .ux-sheen-btn:hover::before {
-  left: 150%;
+  transform: translate3d(280%, 0, 0) skewX(-18deg);
 }
 
 @keyframes fbu-timer-urgent {
@@ -986,27 +990,29 @@ body {
 
 @keyframes fbuCharFloat {
   0%, 100% {
-    transform: translateY(0px);
+    transform: translate3d(0, 0, 0);
   }
   50% {
-    transform: translateY(-4px);
+    transform: translate3d(0, -4px, 0);
   }
 }
 
 @keyframes fbuPetBob {
   0%, 100% {
-    transform: translateY(0px) rotate(-2deg);
+    transform: translate3d(0, 0, 0) rotate(-2deg);
   }
   50% {
-    transform: translateY(-3px) rotate(3deg);
+    transform: translate3d(0, -3px, 0) rotate(3deg);
   }
 }
 
 .fbu-char-float {
+  will-change: transform;
   animation: fbuCharFloat 3s ease-in-out infinite;
 }
 
 .fbu-pet-bob {
+  will-change: transform;
   animation: fbuPetBob 2.4s ease-in-out infinite;
 }
 
@@ -1021,32 +1027,38 @@ body {
 
 @keyframes fbuCskhPulse {
   0% {
-    transform: scale(0.96);
+    transform: scale3d(0.96, 0.96, 1);
     opacity: 0.6;
   }
   70% {
-    transform: scale(1.42);
+    transform: scale3d(1.42, 1.42, 1);
     opacity: 0;
   }
   100% {
-    transform: scale(1.42);
+    transform: scale3d(1.42, 1.42, 1);
     opacity: 0;
   }
 }
 
 .fbu-cskh-float {
+  will-change: transform;
   animation: fbuCskhFloat 3.2s var(--ux-ease) infinite;
 }
 
 .fbu-cskh-pulse {
+  will-change: transform, opacity;
   animation: fbuCskhPulse 2.6s var(--ux-ease) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   .fbu-cskh-float,
   .fbu-cskh-pulse,
   .fbu-char-float,
-  .fbu-pet-bob {
+  .fbu-pet-bob,
+  .fbu-snow-flake {
     animation: none !important;
   }
 }
@@ -1064,6 +1076,7 @@ body {
 [data-reduce-motion="true"] .fbu-cskh-float,
 [data-reduce-motion="true"] .fbu-cskh-pulse,
 [data-reduce-motion="true"] .fbu-char-float,
-[data-reduce-motion="true"] .fbu-pet-bob {
+[data-reduce-motion="true"] .fbu-pet-bob,
+[data-reduce-motion="true"] .fbu-snow-flake {
   animation: none !important;
 }

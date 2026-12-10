@@ -5,7 +5,7 @@ import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 
 /** Lucian UX/UI Prompt motion easing presets */
 export const UX_EASE = [0.2, 0.8, 0.2, 1] as const;
-export const UX_SPRING = [0.34, 1.45, 0.64, 1] as const;
+export const UX_SPRING = [0.22, 1.08, 0.36, 1] as const;
 export const UX_STD = [0.22, 1, 0.36, 1] as const;
 
 export function MotionProvider({
@@ -79,18 +79,26 @@ export function CountUpNumber({
   prefix?: string;
   suffix?: string;
 }) {
-  const safeDuration = Math.min(Math.max(durationMs, 150), 800);
+  const safeDuration = Math.min(Math.max(durationMs, 150), 700);
   const [display, setDisplay] = useState<number>(0);
 
   useEffect(() => {
     let rafId = 0;
     const start = performance.now();
+    let lastFormatted = "";
 
     const step = (now: number) => {
       const progress = Math.min(1, (now - start) / safeDuration);
       const eased = 1 - Math.pow(1 - progress, 4);
-      const current = value * eased;
-      setDisplay(progress >= 1 ? value : current);
+      const nextVal = progress >= 1 ? value : value * eased;
+      const nextFormatted =
+        decimals > 0
+          ? nextVal.toFixed(decimals)
+          : String(Math.round(nextVal));
+      if (nextFormatted !== lastFormatted || progress >= 1) {
+        lastFormatted = nextFormatted;
+        setDisplay(nextVal);
+      }
       if (progress < 1) {
         rafId = requestAnimationFrame(step);
       }
@@ -98,7 +106,7 @@ export function CountUpNumber({
 
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [value, safeDuration]);
+  }, [value, safeDuration, decimals]);
 
   const formatted =
     decimals > 0
@@ -153,9 +161,9 @@ export function PageFadeIn({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, ease: UX_EASE }}
+      transition={{ duration: 0.2, ease: UX_STD }}
       className={className}
     >
       {children}
@@ -167,7 +175,7 @@ export function StaggerRow({
   index,
   children,
   className = "",
-  delayStepMs = 35,
+  delayStepMs = 24,
   onClick,
 }: {
   index: number;
@@ -176,12 +184,12 @@ export function StaggerRow({
   delayStepMs?: number;
   onClick?: () => void;
 }) {
-  const cappedDelay = Math.min(index * (delayStepMs / 1000), 0.42);
+  const cappedDelay = Math.min(index * (delayStepMs / 1000), 0.22);
   return (
     <motion.tr
-      initial={{ opacity: 0, y: 8 }}
+      initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22, delay: cappedDelay, ease: UX_EASE }}
+      transition={{ duration: 0.18, delay: cappedDelay, ease: UX_STD }}
       onClick={onClick}
       className={className}
     >
@@ -194,7 +202,7 @@ export function StaggerCard({
   index,
   children,
   className = "",
-  delayStepMs = 55,
+  delayStepMs = 38,
   onClick,
 }: {
   index: number;
@@ -203,19 +211,19 @@ export function StaggerCard({
   delayStepMs?: number;
   onClick?: () => void;
 }) {
-  const cappedDelay = Math.min(index * (delayStepMs / 1000), 0.42);
+  const cappedDelay = Math.min(index * (delayStepMs / 1000), 0.22);
   return (
-      <motion.div
-        initial={{ opacity: 0, y: 12, scale: 0.985 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.24, delay: cappedDelay, ease: UX_EASE }}
-        onClick={onClick}
-        className={className}
-      >
-        {children}
-      </motion.div>
-    );
-  }
+    <motion.div
+      initial={{ opacity: 0, y: 10, scale: 0.99 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: 0.2, delay: cappedDelay, ease: UX_STD }}
+      onClick={onClick}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
 
 export function AnimatedModal({
   open,
@@ -257,11 +265,11 @@ export function AnimatedModal({
           className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]`}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 10 }}
+            initial={{ opacity: 0, scale: 0.96, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 6 }}
-            transition={{ duration: 0.22, ease: UX_SPRING }}
-            className={`w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl ${panelClassName}`}
+            exit={{ opacity: 0, scale: 0.97, y: 4 }}
+            transition={{ duration: 0.18, ease: UX_STD }}
+            className={`will-change-[transform,opacity] w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl ${panelClassName}`}
           >
             {children}
           </motion.div>

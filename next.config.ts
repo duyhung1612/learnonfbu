@@ -13,6 +13,9 @@ const nextConfig: NextConfig = {
         ? { exclude: ["error", "warn"] }
         : false,
   },
+  experimental: {
+    optimizePackageImports: ["framer-motion"],
+  },
   serverExternalPackages: ["mammoth", "exceljs", "bcryptjs", "unpdf"],
   turbopack: {
     rules: {

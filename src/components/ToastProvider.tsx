@@ -51,7 +51,7 @@ function ToastCard({
   onDismiss: (id: number) => void;
 }) {
   const [paused, setPaused] = useState(false);
-  const [progress, setProgress] = useState(1);
+  const barRef = useRef<HTMLDivElement>(null);
   const remainingRef = useRef(TOAST_DURATION_MS);
   const dismissedRef = useRef(false);
 
@@ -66,7 +66,9 @@ function ToastCard({
       lastTime = now;
       remainingRef.current = Math.max(0, remainingRef.current - delta);
       const ratio = remainingRef.current / TOAST_DURATION_MS;
-      setProgress(ratio);
+      if (barRef.current) {
+        barRef.current.style.transform = `scaleX(${ratio})`;
+      }
 
       if (remainingRef.current <= 0) {
         if (!dismissedRef.current) {
@@ -159,8 +161,9 @@ function ToastCard({
       </div>
       <div className="h-1 w-full bg-slate-100">
         <div
-          className={`h-full w-full origin-left ${tone.bar}`}
-          style={{ transform: `scaleX(${progress})` }}
+          ref={barRef}
+          className={`h-full w-full origin-left will-change-transform ${tone.bar}`}
+          style={{ transform: "scaleX(1)" }}
         />
       </div>
     </motion.div>

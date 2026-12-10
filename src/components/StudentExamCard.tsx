@@ -104,7 +104,7 @@ export function StudentExamCard({ exam }: { exam: StudentExamCardData }) {
   return (
     <div
       data-testid={`student-exam-card-${exam.id}`}
-      className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+      className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md"
     >
       <div>
         {/* Ảnh bìa bài kiểm tra + huy hiệu trực quan */}
@@ -113,6 +113,8 @@ export function StudentExamCard({ exam }: { exam: StudentExamCardData }) {
           <img
             src={exam.coverImageUrl}
             alt={`Ảnh bìa: ${exam.title}`}
+            loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-slate-950/35" />

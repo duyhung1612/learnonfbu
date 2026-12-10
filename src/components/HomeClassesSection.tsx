@@ -641,15 +641,16 @@ export function HomeClassesSection({
                 type="button"
                 data-testid={`home-class-card-${cls.code}`}
                 onClick={() => openClassInspect(cls)}
-                initial={{ opacity: 0, y: 14 }}
+                initial={{ opacity: 0, y: 12 }}
                 whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.12 }}
+                whileHover={{ y: -4 }}
+                viewport={{ once: true, amount: 0.08 }}
                 transition={{
-                  duration: 0.26,
-                  delay: Math.min(idx * 0.05, 0.25),
+                  duration: 0.22,
+                  delay: Math.min(idx * 0.04, 0.16),
                   ease: UX_EASE,
                 }}
-                className="group relative flex w-full flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-blue-400 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="group relative flex w-full flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition-[border-color,box-shadow] duration-200 hover:border-blue-400 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 <div
                   className={`h-1.5 w-full ${

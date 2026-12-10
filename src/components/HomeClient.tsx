@@ -112,14 +112,6 @@ function HeroTopThreePodium({
 }: {
   items: HeroTopThreeItem[];
 }) {
-  const floatTransition = (delay = 0, duration = 3.8) => ({
-    duration,
-    delay,
-    repeat: Infinity,
-    repeatType: "mirror" as const,
-    ease: "easeInOut" as const,
-  });
-
   const slotFor = (rank: 1 | 2 | 3): HeroTopThreeItem =>
     items.find((x) => x.rank === rank) || {
       rank,
@@ -132,23 +124,22 @@ function HeroTopThreePodium({
 
   return (
     <div className="relative mx-auto w-full max-w-[460px] select-none">
-      {/* Glow nền rực rỡ */}
-      <div className="absolute -inset-3 rounded-3xl bg-gradient-to-tr from-sky-400/25 via-amber-300/20 to-emerald-400/25 blur-2xl" />
+      {/* Glow nền nhẹ bằng radial gradient (không tốn GPU blur filter) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-6 rounded-3xl bg-[radial-gradient(circle_at_30%_30%,rgba(56,189,248,0.22),rgba(251,191,36,0.16)_50%,transparent_75%)]"
+      />
 
-      <div className="relative rounded-3xl border border-white/25 bg-white/12 p-4 backdrop-blur-md shadow-2xl sm:p-5">
+      <div className="relative rounded-3xl border border-white/25 bg-white/12 p-4 backdrop-blur-xs shadow-2xl sm:p-5">
         {/* Thẻ tiêu đề gọn (không lộ điểm số/lớp/MSSV) */}
-        <motion.div
-          animate={{ y: [-2, 3] }}
-          transition={floatTransition(0, 3.4)}
-          className="mb-3 flex items-center gap-2.5 rounded-2xl border border-white/30 bg-white/95 px-4 py-2 text-slate-900 shadow-lg"
-        >
+        <div className="fbu-char-float mb-3 flex items-center gap-2.5 rounded-2xl border border-white/30 bg-white/95 px-4 py-2 text-slate-900 shadow-lg">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm">
             <Crown className="h-4 w-4" />
           </span>
           <div className="text-sm font-extrabold text-slate-900">
             Bảng Phong Thần FBU
           </div>
-        </motion.div>
+        </div>
 
         {/* Bục vinh danh Top 3 thật (chỉ hiển thị Hạng + Họ và tên + Nhân vật) */}
         <div className="rounded-2xl bg-gradient-to-br from-sky-50 via-white to-indigo-50 px-3 pt-4 pb-3 shadow-inner">
@@ -230,14 +221,14 @@ export function HomeClient({
     <main className="flex-1 overflow-x-hidden">
       {/* 1. HERO RỰC RỠ & MINH HỌA SINH ĐỘNG */}
       <section className="relative overflow-hidden bg-gradient-to-br from-blue-900 via-blue-700 to-indigo-700 text-white">
-        {/* Điểm nhấn ánh sáng trang trí */}
+        {/* Điểm nhấn ánh sáng trang trí nhẹ (GPU-friendly radial gradient) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -left-24 h-72 w-72 rounded-full bg-sky-400/20 blur-3xl"
+          className="pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.22)_0%,transparent_70%)]"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 right-0 h-80 w-80 rounded-full bg-amber-400/15 blur-3xl"
+          className="pointer-events-none absolute -bottom-24 right-0 h-88 w-88 rounded-full bg-[radial-gradient(circle,rgba(251,191,36,0.18)_0%,transparent_70%)]"
         />
 
         <div className="relative mx-auto grid max-w-6xl items-center gap-8 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[1.08fr_0.92fr] lg:gap-8">
@@ -350,15 +341,16 @@ export function HomeClient({
             return (
               <motion.article
                 key={feat.title}
-                initial={{ opacity: 0, y: 16 }}
+                initial={{ opacity: 0, y: 12 }}
                 whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.15 }}
+                whileHover={{ y: -5 }}
+                viewport={{ once: true, amount: 0.08 }}
                 transition={{
-                  duration: 0.28,
-                  delay: idx * 0.06,
+                  duration: 0.22,
+                  delay: idx * 0.04,
                   ease: UX_EASE,
                 }}
-                className={`group flex flex-col justify-between rounded-2xl border bg-gradient-to-br p-5 shadow-sm transition-all duration-200 hover:-translate-y-1.5 hover:shadow-lg ${feat.cardBg} ${feat.borderCls}`}
+                className={`group flex flex-col justify-between rounded-2xl border bg-gradient-to-br p-5 shadow-sm transition-[border-color,box-shadow] duration-200 hover:shadow-lg ${feat.cardBg} ${feat.borderCls}`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -417,15 +409,16 @@ export function HomeClient({
             {WORKFLOW_STEPS.map((st, idx) => (
               <motion.div
                 key={st.num}
-                initial={{ opacity: 0, y: 14 }}
+                initial={{ opacity: 0, y: 12 }}
                 whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.15 }}
+                whileHover={{ y: -4 }}
+                viewport={{ once: true, amount: 0.08 }}
                 transition={{
-                  duration: 0.26,
-                  delay: idx * 0.08,
+                  duration: 0.22,
+                  delay: idx * 0.05,
                   ease: UX_EASE,
                 }}
-                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-1 hover:shadow-md"
+                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition-[border-color,box-shadow] duration-200 hover:shadow-md"
               >
                 <div className="flex items-center gap-2.5">
                   <span
