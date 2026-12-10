@@ -4,7 +4,26 @@ import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 
 const MAX_AUDIO_PLAYS = 2;
-const ACTIVE_PLAY_WINDOW_MS = 2 * 60 * 1000; // 2 phút cho mỗi lượt phát
+const MIN_ACTIVE_PLAY_WINDOW_MS = 2 * 60 * 1000; // Tối thiểu 2 phút
+const MAX_ACTIVE_PLAY_WINDOW_MS = 12 * 60 * 1000; // Trần an toàn 12 phút
+
+function computeActivePlayWindowMs(
+  audioFileSize: number | null | undefined,
+  audioMimeType: string | null | undefined
+): number {
+  if (!audioFileSize || audioFileSize <= 0) {
+    return MIN_ACTIVE_PLAY_WINDOW_MS;
+  }
+  const mime = (audioMimeType || "").toLowerCase();
+  const isWav = mime.includes("wav");
+  const estimatedBytesPerSecond = isWav ? 88_000 : 12_000;
+  const estimatedDurationMs = Math.ceil((audioFileSize / estimatedBytesPerSecond) * 1000);
+  const withPauseBuffer = estimatedDurationMs + 60_000;
+  return Math.max(
+    MIN_ACTIVE_PLAY_WINDOW_MS,
+    Math.min(MAX_ACTIVE_PLAY_WINDOW_MS, withPauseBuffer)
+  );
+}
 
 const audioPlaySchema = z.object({
   audioKey: z.string().trim().min(1),
@@ -66,7 +85,7 @@ export async function POST(
       questionType: "LISTENING",
       audioFileKey: parsed.data.audioKey,
     },
-    select: { id: true },
+    select: { id: true, audioFileSize: true, audioMimeType: true },
   });
 
   if (!validQuestion) {
@@ -76,7 +95,13 @@ export async function POST(
     );
   }
 
-  const activeUntil = new Date(Date.now() + ACTIVE_PLAY_WINDOW_MS);
+  const activeUntil = new Date(
+    Date.now() +
+      computeActivePlayWindowMs(
+        validQuestion.audioFileSize,
+        validQuestion.audioMimeType
+      )
+  );
 
   const result = await prisma.$transaction(async (tx) => {
     const existing = await tx.attemptAudioPlay.findUnique({

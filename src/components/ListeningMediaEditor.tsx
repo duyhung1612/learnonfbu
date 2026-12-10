@@ -63,7 +63,7 @@ export function ListeningMediaEditor(props: {
                 <span>Thay audio</span>
                 <input
                   type="file"
-                  accept=".mp3,.wav,.m4a,audio/*"
+                  accept=".mp3,.wav,.m4a,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a"
                   className="hidden"
                   onChange={(e) => {
                     props.onUploadAudio(e.target.files?.[0] || null);
@@ -142,7 +142,7 @@ export function ListeningMediaEditor(props: {
                   <span>Chọn file nghe (.mp3 / .wav / .m4a)</span>
                   <input
                     type="file"
-                    accept=".mp3,.wav,.m4a,audio/*"
+                    accept=".mp3,.wav,.m4a,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a"
                     className="hidden"
                     onChange={(e) => {
                       props.onUploadAudio(e.target.files?.[0] || null);

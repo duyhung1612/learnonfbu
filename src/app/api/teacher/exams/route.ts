@@ -154,27 +154,30 @@ export async function POST(request: Request) {
 
     for (let i = 0; i < d.questions.length; i++) {
       const q = d.questions[i];
-      const semantic = validateParsedQuestion({
-        index: i + 1,
-        sourceLabel: `Câu ${i + 1}`,
-        questionType: q.questionType,
-        content: q.content,
-        choices: q.choices.map((c) => ({
-          label: c.label as ChoiceLabel,
-          content: c.content,
-        })),
-        correctOption: (q.correctOption as ChoiceLabel | null) ?? null,
-        essaySubtype: q.essaySubtype,
-        essayPromptHint: q.essayPromptHint || undefined,
-        essaySampleAnswer: q.essaySampleAnswer || undefined,
-        essayAcceptableAnswers: q.essayAcceptableAnswers || [],
-        matchingPairs: q.matchingPairs || [],
-        audioFileKey: q.audioFileKey || null,
-        audioFileName: q.audioFileName || null,
-        imageFileKey: q.imageFileKey || null,
-        imageFileName: q.imageFileName || null,
-        explanation: q.explanation || "",
-      });
+      const semantic = validateParsedQuestion(
+        {
+          index: i + 1,
+          sourceLabel: `Câu ${i + 1}`,
+          questionType: q.questionType,
+          content: q.content,
+          choices: q.choices.map((c) => ({
+            label: c.label as ChoiceLabel,
+            content: c.content,
+          })),
+          correctOption: (q.correctOption as ChoiceLabel | null) ?? null,
+          essaySubtype: q.essaySubtype,
+          essayPromptHint: q.essayPromptHint || undefined,
+          essaySampleAnswer: q.essaySampleAnswer || undefined,
+          essayAcceptableAnswers: q.essayAcceptableAnswers || [],
+          matchingPairs: q.matchingPairs || [],
+          audioFileKey: q.audioFileKey || null,
+          audioFileName: q.audioFileName || null,
+          imageFileKey: q.imageFileKey || null,
+          imageFileName: q.imageFileName || null,
+          explanation: q.explanation || "",
+        },
+        { requireListeningAudio: d.status === "PUBLISHED" }
+      );
       if (semantic.errors.length > 0) {
         return NextResponse.json(
           { error: semantic.errors[0] },

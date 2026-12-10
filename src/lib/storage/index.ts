@@ -186,6 +186,58 @@ export async function saveUploadedSourceFile(params: {
   });
 }
 
+export function isSupabaseStorageConfigured(): boolean {
+  return getSupabaseConfig() !== null;
+}
+
+export async function createSignedAudioUploadUrl(params: {
+  scopeId: string;
+  originalName: string;
+}): Promise<{
+  signedUrl: string;
+  token: string;
+  objectKey: string;
+  audioFileKey: string;
+}> {
+  const sb = getSupabaseConfig();
+  if (!sb) {
+    throw new Error(
+      "Chưa cấu hình SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY để tạo URL tải file nghe."
+    );
+  }
+  const safeName = sanitizeFilename(params.originalName);
+  const objectKey = `audio/${params.scopeId}/${Date.now()}-${safeName}`;
+  if (
+    !objectKey ||
+    objectKey.includes("..") ||
+    path.posix.normalize(objectKey) !== objectKey
+  ) {
+    throw new Error("Khóa lưu trữ tệp không hợp lệ.");
+  }
+
+  const client = createClient(sb.url, sb.key, {
+    auth: { persistSession: false },
+  });
+  const { data, error } = await client.storage
+    .from(sb.bucket)
+    .createSignedUploadUrl(objectKey, { upsert: true });
+
+  if (error || !data?.signedUrl) {
+    throw new Error(
+      `Không thể khởi tạo phiên tải file nghe lên Cloud Storage: ${
+        error?.message || "Không rõ lỗi"
+      }`
+    );
+  }
+
+  return {
+    signedUrl: data.signedUrl,
+    token: data.token,
+    objectKey,
+    audioFileKey: `supabase://${sb.bucket}/${objectKey}`,
+  };
+}
+
 export async function saveUploadedAudioFile(params: {
   scopeId: string;
   originalName: string;

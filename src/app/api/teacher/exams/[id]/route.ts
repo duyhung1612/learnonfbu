@@ -316,32 +316,47 @@ export async function PATCH(
   if (d.questions) {
     for (let i = 0; i < d.questions.length; i++) {
       const q = d.questions[i];
-      const semantic = validateParsedQuestion({
-        index: i + 1,
-        questionType: q.questionType,
-        content: q.content,
-        choices: q.choices.map((c) => ({
-          label: c.label as ChoiceLabel,
-          content: c.content,
-        })),
-        correctOption: (q.correctOption as ChoiceLabel | null) ?? null,
-        essaySubtype: q.essaySubtype ?? null,
-        essayPromptHint: q.essayPromptHint ?? undefined,
-        essaySampleAnswer: q.essaySampleAnswer ?? undefined,
-        essayAcceptableAnswers: q.essayAcceptableAnswers || [],
-        matchingPairs: q.matchingPairs || [],
-        audioFileKey: q.audioFileKey || null,
-        audioFileName: q.audioFileName || null,
-        imageFileKey: q.imageFileKey || null,
-        imageFileName: q.imageFileName || null,
-        explanation: q.explanation || "",
-      });
+      const semantic = validateParsedQuestion(
+        {
+          index: i + 1,
+          questionType: q.questionType,
+          content: q.content,
+          choices: q.choices.map((c) => ({
+            label: c.label as ChoiceLabel,
+            content: c.content,
+          })),
+          correctOption: (q.correctOption as ChoiceLabel | null) ?? null,
+          essaySubtype: q.essaySubtype ?? null,
+          essayPromptHint: q.essayPromptHint ?? undefined,
+          essaySampleAnswer: q.essaySampleAnswer ?? undefined,
+          essayAcceptableAnswers: q.essayAcceptableAnswers || [],
+          matchingPairs: q.matchingPairs || [],
+          audioFileKey: q.audioFileKey || null,
+          audioFileName: q.audioFileName || null,
+          imageFileKey: q.imageFileKey || null,
+          imageFileName: q.imageFileName || null,
+          explanation: q.explanation || "",
+        },
+        { requireListeningAudio: nextStatus === "PUBLISHED" }
+      );
       if (semantic.errors.length > 0) {
         return NextResponse.json(
           { error: semantic.errors[0] },
           { status: 400 }
         );
       }
+    }
+  } else if (nextStatus === "PUBLISHED" && existing.status !== "PUBLISHED") {
+    const missingAudioIdx = existing.questions.findIndex(
+      (q) => q.questionType === "LISTENING" && !q.audioFileKey?.trim()
+    );
+    if (missingAudioIdx >= 0) {
+      return NextResponse.json(
+        {
+          error: `Câu ${missingAudioIdx + 1}: Câu Nghe chưa gắn file âm thanh (.mp3 / .wav / .m4a).`,
+        },
+        { status: 400 }
+      );
     }
   }
 

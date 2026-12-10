@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { UX_EASE } from "./MotionPrimitives";
 import {
@@ -18,6 +18,8 @@ import {
   ChoiceLabel,
   EssaySubtypeKind,
   MatchingPairItem,
+  MAX_AUDIO_SIZE_BYTES,
+  MAX_QUESTION_IMAGE_SIZE_BYTES,
   ParsedQuestion,
   QuestionKind,
   validateParsedQuestion,
@@ -75,6 +77,7 @@ export function QuestionListEditor(props: {
   const [cardRepairIdx, setCardRepairIdx] = useState<number | null>(null);
   const [cardRepairText, setCardRepairText] = useState("");
   const [cardRepairBusy, setCardRepairBusy] = useState(false);
+  const sessionUploadedAudioKeysRef = useRef<Set<string>>(new Set());
 
   function revalidateAt(idx: number, next: ParsedQuestion): ParsedQuestion {
     const validated = validateParsedQuestion(
@@ -220,19 +223,20 @@ export function QuestionListEditor(props: {
   }
 
   function deleteQuestion(idx: number) {
-    props.onChange(
-      props.questions
-        .filter((_, i) => i !== idx)
-        .map((q, newIdx) => {
-          const prevLabel = q.sourceLabel || "";
-          return revalidateAt(newIdx, {
-            ...q,
-            sourceLabel: /^Câu\s+\d+/.test(prevLabel)
-              ? prevLabel.replace(/^Câu\s+\d+/, `Câu ${newIdx + 1}`)
-              : prevLabel,
-          });
-        })
-    );
+    const removedAudioKey = props.questions[idx]?.audioFileKey;
+    const nextList = props.questions
+      .filter((_, i) => i !== idx)
+      .map((q, newIdx) => {
+        const prevLabel = q.sourceLabel || "";
+        return revalidateAt(newIdx, {
+          ...q,
+          sourceLabel: /^Câu\s+\d+/.test(prevLabel)
+            ? prevLabel.replace(/^Câu\s+\d+/, `Câu ${newIdx + 1}`)
+            : prevLabel,
+        });
+      });
+    props.onChange(nextList);
+    cleanupUnusedSessionAudioKey(removedAudioKey, nextList, draftNewQ);
   }
 
   function openNewQuestionDraft(kind: QuestionKind) {
@@ -540,6 +544,54 @@ export function QuestionListEditor(props: {
     showToast(`Đã thêm Câu ${validated.index} vào đề.`, "ok");
   }
 
+  async function parseJsonSafely<T>(res: Response): Promise<T | null> {
+    try {
+      return (await res.json()) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  function cleanupUnusedSessionAudioKey(
+    oldKey: string | null | undefined,
+    nextQuestions: ParsedQuestion[],
+    nextDraft?: ParsedQuestion | null
+  ) {
+    if (!oldKey) return;
+    if (!sessionUploadedAudioKeysRef.current.has(oldKey)) return;
+    const stillUsedInQuestions = nextQuestions.some(
+      (q) => q.audioFileKey === oldKey
+    );
+    const stillUsedInDraft = nextDraft?.audioFileKey === oldKey;
+    if (stillUsedInQuestions || stillUsedInDraft) return;
+    sessionUploadedAudioKeysRef.current.delete(oldKey);
+    void fetch("/api/teacher/audio", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ audioFileKey: oldKey }),
+    }).catch(() => {});
+  }
+
+  function withPickedCorrectOption(
+    q: ParsedQuestion,
+    lbl: ChoiceLabel
+  ): ParsedQuestion {
+    const hasChoice = q.choices.some((c) => c.label === lbl);
+    const nextChoices = hasChoice
+      ? q.choices
+      : [...q.choices, { label: lbl, content: "" }].sort(
+          (a, b) =>
+            CHOICE_LABELS.indexOf(a.label) - CHOICE_LABELS.indexOf(b.label)
+        );
+    return { ...q, choices: nextChoices, correctOption: lbl };
+  }
+
+  function cancelDraftQuestion() {
+    const draftAudioKey = draftNewQ?.audioFileKey;
+    setDraftNewQ(null);
+    cleanupUnusedSessionAudioKey(draftAudioKey, props.questions, null);
+  }
+
   async function postMediaUpload<T>(
     endpoint: string,
     file: File,
@@ -549,9 +601,17 @@ export function QuestionListEditor(props: {
       const fd = new FormData();
       fd.append("file", file);
       const res = await fetch(endpoint, { method: "POST", body: fd });
-      const data = await res.json();
+      const data = await parseJsonSafely<T & { error?: string }>(res);
       if (!res.ok) {
-        showToast(data.error || fallbackError, "err");
+        const msg =
+          res.status === 413
+            ? "Dung lượng tệp vượt quá giới hạn truyền tải của máy chủ."
+            : data?.error || fallbackError;
+        showToast(msg, "err");
+        return null;
+      }
+      if (!data) {
+        showToast(fallbackError, "err");
         return null;
       }
       return data as T;
@@ -561,19 +621,172 @@ export function QuestionListEditor(props: {
     }
   }
 
+  async function uploadListeningAudioFile(
+    file: File,
+    fallbackError: string
+  ): Promise<ListeningAudioRef | null> {
+    const lowerName = file.name.trim().toLowerCase();
+    if (
+      !lowerName.endsWith(".mp3") &&
+      !lowerName.endsWith(".wav") &&
+      !lowerName.endsWith(".m4a")
+    ) {
+      showToast(
+        "Định dạng file nghe chưa hợp lệ. Chỉ hỗ trợ tệp đuôi .mp3, .wav hoặc .m4a.",
+        "err"
+      );
+      return null;
+    }
+    if (file.size === 0) {
+      showToast("File âm thanh bị rỗng.", "err");
+      return null;
+    }
+    if (file.size > MAX_AUDIO_SIZE_BYTES) {
+      showToast(
+        `Dung lượng file nghe vượt quá giới hạn tối đa ${Math.round(
+          MAX_AUDIO_SIZE_BYTES / (1024 * 1024)
+        )} MB.`,
+        "err"
+      );
+      return null;
+    }
+
+    const DIRECT_SERVER_THRESHOLD_BYTES = 4 * 1024 * 1024;
+    if (file.size <= DIRECT_SERVER_THRESHOLD_BYTES) {
+      const directData = await postMediaUpload<ListeningAudioRef>(
+        "/api/teacher/audio",
+        file,
+        fallbackError
+      );
+      if (directData?.audioFileKey) {
+        sessionUploadedAudioKeysRef.current.add(directData.audioFileKey);
+      }
+      return directData;
+    }
+
+    try {
+      const initRes = await fetch("/api/teacher/audio/signed", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileName: file.name, fileSize: file.size }),
+      });
+      const initData = await parseJsonSafely<{
+        mode?: "supabase-signed" | "server";
+        signedUrl?: string;
+        audioFileKey?: string;
+        audioFileName?: string;
+        audioMimeType?: string;
+        error?: string;
+      }>(initRes);
+
+      if (!initRes.ok) {
+        showToast(initData?.error || fallbackError, "err");
+        return null;
+      }
+
+      if (initData?.mode === "supabase-signed" && initData.signedUrl && initData.audioFileKey) {
+        const uploadBody = new FormData();
+        uploadBody.append("cacheControl", "3600");
+        uploadBody.append(
+          "",
+          new File([file], initData.audioFileName || file.name, {
+            type: initData.audioMimeType || "audio/mpeg",
+          })
+        );
+        const putRes = await fetch(initData.signedUrl, {
+          method: "PUT",
+          body: uploadBody,
+        });
+        if (!putRes.ok) {
+          showToast(
+            "Không thể đẩy file nghe lớn lên Cloud Storage. Vui lòng thử lại hoặc nén file nhỏ hơn.",
+            "err"
+          );
+          return null;
+        }
+
+        const confirmRes = await fetch("/api/teacher/audio/signed", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            audioFileKey: initData.audioFileKey,
+            fileName: file.name,
+          }),
+        });
+        const confirmData = await parseJsonSafely<
+          ListeningAudioRef & { error?: string }
+        >(confirmRes);
+        if (!confirmRes.ok || !confirmData?.audioFileKey) {
+          showToast(confirmData?.error || fallbackError, "err");
+          return null;
+        }
+        sessionUploadedAudioKeysRef.current.add(confirmData.audioFileKey);
+        return confirmData;
+      }
+
+      const fallbackData = await postMediaUpload<ListeningAudioRef>(
+        "/api/teacher/audio",
+        file,
+        fallbackError
+      );
+      if (fallbackData?.audioFileKey) {
+        sessionUploadedAudioKeysRef.current.add(fallbackData.audioFileKey);
+      }
+      return fallbackData;
+    } catch {
+      showToast("Lỗi kết nối khi tải file nghe lên máy chủ.", "err");
+      return null;
+    }
+  }
+
+  function validateClientImageBeforeUpload(file: File): boolean {
+    const lowerName = file.name.trim().toLowerCase();
+    if (
+      !lowerName.endsWith(".png") &&
+      !lowerName.endsWith(".jpg") &&
+      !lowerName.endsWith(".jpeg") &&
+      !lowerName.endsWith(".webp")
+    ) {
+      showToast(
+        "Định dạng ảnh chưa hợp lệ. Chỉ hỗ trợ tệp .png, .jpg, .jpeg hoặc .webp.",
+        "err"
+      );
+      return false;
+    }
+    if (file.size === 0) {
+      showToast("File ảnh bị rỗng.", "err");
+      return false;
+    }
+    if (file.size > MAX_QUESTION_IMAGE_SIZE_BYTES) {
+      showToast(
+        `Dung lượng ảnh vượt quá giới hạn tối đa ${Math.round(
+          MAX_QUESTION_IMAGE_SIZE_BYTES / (1024 * 1024)
+        )} MB.`,
+        "err"
+      );
+      return false;
+    }
+    return true;
+  }
+
   async function handleDraftAudioUpload(file: File | null) {
     if (!file || uploadingDraftAudio || !draftNewQ) return;
+    const prevKey = draftNewQ.audioFileKey;
     setUploadingDraftAudio(true);
     try {
-      const data = await postMediaUpload<ListeningAudioRef>(
-        "/api/teacher/audio",
+      const data = await uploadListeningAudioFile(
         file,
         "Không thể tải file nghe lên."
       );
       if (!data) return;
-      setDraftNewQ((cur) =>
-        cur ? revalidateAt(props.questions.length, { ...cur, ...data }) : cur
-      );
+      const nextDraft = revalidateAt(props.questions.length, {
+        ...draftNewQ,
+        ...data,
+      });
+      setDraftNewQ(nextDraft);
+      if (prevKey && prevKey !== data.audioFileKey) {
+        cleanupUnusedSessionAudioKey(prevKey, props.questions, nextDraft);
+      }
       showToast(`Đã tải file nghe "${data.audioFileName}" thành công.`, "ok");
     } finally {
       setUploadingDraftAudio(false);
@@ -582,6 +795,7 @@ export function QuestionListEditor(props: {
 
   async function handleDraftImageUpload(file: File | null) {
     if (!file || uploadingDraftImage || !draftNewQ) return;
+    if (!validateClientImageBeforeUpload(file)) return;
     setUploadingDraftImage(true);
     try {
       const data = await postMediaUpload<ListeningImageRef>(
@@ -590,9 +804,18 @@ export function QuestionListEditor(props: {
         "Không thể tải ảnh câu nghe lên."
       );
       if (!data) return;
-      setDraftNewQ((cur) =>
-        cur ? revalidateAt(props.questions.length, { ...cur, ...data }) : cur
-      );
+      setDraftNewQ((cur) => {
+        if (!cur) return cur;
+        const nextContent =
+          cur.questionType === "LISTENING" && !cur.content.trim()
+            ? "Choose the statement that best describes what you see in the picture."
+            : cur.content;
+        return revalidateAt(props.questions.length, {
+          ...cur,
+          ...data,
+          content: nextContent,
+        });
+      });
       showToast(`Đã tải ảnh "${data.imageFileName}" thành công.`, "ok");
     } finally {
       setUploadingDraftImage(false);
@@ -601,15 +824,21 @@ export function QuestionListEditor(props: {
 
   async function handleAudioUpload(qIdx: number, file: File | null) {
     if (!file || uploadingAudioIdx !== null) return;
+    const prevKey = props.questions[qIdx]?.audioFileKey;
     setUploadingAudioIdx(qIdx);
     try {
-      const data = await postMediaUpload<ListeningAudioRef>(
-        "/api/teacher/audio",
+      const data = await uploadListeningAudioFile(
         file,
         "Không thể tải file nghe lên."
       );
       if (!data) return;
-      updateQuestion(qIdx, (cur) => ({ ...cur, ...data }));
+      const nextQuestions = props.questions.map((q, i) =>
+        i === qIdx ? revalidateAt(qIdx, { ...q, ...data }) : q
+      );
+      props.onChange(nextQuestions);
+      if (prevKey && prevKey !== data.audioFileKey) {
+        cleanupUnusedSessionAudioKey(prevKey, nextQuestions, draftNewQ);
+      }
       showToast(`Đã tải file nghe "${data.audioFileName}" thành công.`, "ok");
     } finally {
       setUploadingAudioIdx(null);
@@ -618,6 +847,7 @@ export function QuestionListEditor(props: {
 
   async function handleImageUpload(qIdx: number, file: File | null) {
     if (!file || uploadingImageIdx !== null) return;
+    if (!validateClientImageBeforeUpload(file)) return;
     setUploadingImageIdx(qIdx);
     try {
       const data = await postMediaUpload<ListeningImageRef>(
@@ -637,15 +867,18 @@ export function QuestionListEditor(props: {
     if (!file || uploadingGlobalAudio) return;
     setUploadingGlobalAudio(true);
     try {
-      const data = await postMediaUpload<ListeningAudioRef>(
-        "/api/teacher/audio",
+      const data = await uploadListeningAudioFile(
         file,
         "Không thể tải file nghe chung lên."
       );
       if (!data) return;
+      const replacedKeys = new Set<string>();
       let count = 0;
       const next = props.questions.map((q, idx) => {
         if (q.questionType === "LISTENING") {
+          if (q.audioFileKey && q.audioFileKey !== data.audioFileKey) {
+            replacedKeys.add(q.audioFileKey);
+          }
           count++;
           return revalidateAt(idx, { ...q, ...data });
         }
@@ -653,6 +886,9 @@ export function QuestionListEditor(props: {
       });
       if (count > 0) {
         props.onChange(next);
+        for (const oldKey of replacedKeys) {
+          cleanupUnusedSessionAudioKey(oldKey, next, draftNewQ);
+        }
         showToast(
           `Đã gắn file nghe "${data.audioFileName}" cho toàn bộ ${count} câu Nghe.`,
           "ok"
@@ -666,26 +902,19 @@ export function QuestionListEditor(props: {
   async function handleRemoveAudio(qIdx: number) {
     const target = props.questions[qIdx];
     const oldKey = target?.audioFileKey;
-    updateQuestion(qIdx, (cur) => ({
-      ...cur,
-      audioFileKey: null,
-      audioFileName: null,
-      audioFileSize: null,
-      audioMimeType: null,
-    }));
-
-    if (oldKey) {
-      const usedElsewhere = props.questions.some(
-        (other, i) => i !== qIdx && other.audioFileKey === oldKey
-      );
-      if (!usedElsewhere) {
-        await fetch("/api/teacher/audio", {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ audioFileKey: oldKey }),
-        }).catch(() => {});
-      }
-    }
+    const nextQuestions = props.questions.map((q, i) =>
+      i === qIdx
+        ? revalidateAt(qIdx, {
+            ...q,
+            audioFileKey: null,
+            audioFileName: null,
+            audioFileSize: null,
+            audioMimeType: null,
+          })
+        : q
+    );
+    props.onChange(nextQuestions);
+    cleanupUnusedSessionAudioKey(oldKey, nextQuestions, draftNewQ);
   }
 
   async function handleRemoveImage(qIdx: number) {
@@ -856,7 +1085,7 @@ export function QuestionListEditor(props: {
                 </span>
                 <input
                   type="file"
-                  accept=".mp3,.wav,.m4a,audio/*"
+                  accept=".mp3,.wav,.m4a,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a"
                   className="hidden"
                   onChange={(e) => {
                     void handleUploadGlobalListeningAudio(
@@ -1135,10 +1364,9 @@ export function QuestionListEditor(props: {
                     onRemoveImage={() => void handleRemoveImage(qIdx)}
                     onApplyImageToEmpty={() => applyImageToEmptyListening(q)}
                     onPickCorrectOption={(lbl) =>
-                      updateQuestion(qIdx, (cur) => ({
-                        ...cur,
-                        correctOption: lbl,
-                      }))
+                      updateQuestion(qIdx, (cur) =>
+                        withPickedCorrectOption(cur, lbl)
+                      )
                     }
                   />
                 )}
@@ -1509,7 +1737,7 @@ export function QuestionListEditor(props: {
             </div>
             <button
               type="button"
-              onClick={() => setDraftNewQ(null)}
+              onClick={cancelDraftQuestion}
               className="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
             >
               Hủy bỏ
@@ -1622,26 +1850,34 @@ export function QuestionListEditor(props: {
                     : cur
                 )
               }
-              onRemoveAudio={() =>
-                setDraftNewQ((cur) =>
-                  cur
-                    ? {
-                        ...cur,
-                        audioFileKey: null,
-                        audioFileName: null,
-                        audioFileSize: null,
-                        audioMimeType: null,
-                      }
-                    : cur
-                )
-              }
+              onRemoveAudio={() => {
+                const prevKey = draftNewQ?.audioFileKey;
+                const nextDraft = draftNewQ
+                  ? {
+                      ...draftNewQ,
+                      audioFileKey: null,
+                      audioFileName: null,
+                      audioFileSize: null,
+                      audioMimeType: null,
+                    }
+                  : null;
+                setDraftNewQ(nextDraft);
+                cleanupUnusedSessionAudioKey(prevKey, props.questions, nextDraft);
+              }}
               onUploadImage={(file) => void handleDraftImageUpload(file)}
               onSelectExistingImage={(picked) =>
-                setDraftNewQ((cur) =>
-                  cur
-                    ? revalidateAt(props.questions.length, { ...cur, ...picked })
-                    : cur
-                )
+                setDraftNewQ((cur) => {
+                  if (!cur) return cur;
+                  const nextContent =
+                    cur.questionType === "LISTENING" && !cur.content.trim()
+                      ? "Choose the statement that best describes what you see in the picture."
+                      : cur.content;
+                  return revalidateAt(props.questions.length, {
+                    ...cur,
+                    ...picked,
+                    content: nextContent,
+                  });
+                })
               }
               onRemoveImage={() =>
                 setDraftNewQ((cur) =>
@@ -1658,7 +1894,9 @@ export function QuestionListEditor(props: {
               }
               onPickCorrectOption={(lbl) =>
                 setDraftNewQ((cur) =>
-                  cur ? { ...cur, correctOption: lbl, errors: [] } : cur
+                  cur
+                    ? { ...withPickedCorrectOption(cur, lbl), errors: [] }
+                    : cur
                 )
               }
             />
@@ -1840,7 +2078,7 @@ export function QuestionListEditor(props: {
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setDraftNewQ(null)}
+              onClick={cancelDraftQuestion}
               className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               Hủy bỏ

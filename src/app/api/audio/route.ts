@@ -203,16 +203,16 @@ export async function GET(request: Request) {
     if (rangeHeader && rangeHeader.startsWith("bytes=")) {
       const [rawStart, rawEnd] = rangeHeader.replace("bytes=", "").split("-");
       const start = rawStart ? Number.parseInt(rawStart, 10) : 0;
-      const end = rawEnd
+      const requestedEnd = rawEnd
         ? Math.min(Number.parseInt(rawEnd, 10), totalLength - 1)
         : totalLength - 1;
 
       if (
         Number.isNaN(start) ||
-        Number.isNaN(end) ||
+        Number.isNaN(requestedEnd) ||
         start < 0 ||
         start >= totalLength ||
-        end < start
+        requestedEnd < start
       ) {
         return new NextResponse(null, {
           status: 416,
@@ -220,6 +220,9 @@ export async function GET(request: Request) {
         });
       }
 
+      // Giới hạn tối đa 2 MB mỗi chunk Range 206 để tương thích trần payload Vercel Functions
+      const MAX_STREAM_CHUNK_BYTES = 2 * 1024 * 1024;
+      const end = Math.min(requestedEnd, start + MAX_STREAM_CHUNK_BYTES - 1);
       const chunk = buffer.subarray(start, end + 1);
       return new NextResponse(new Uint8Array(chunk), {
         status: 206,
@@ -236,7 +239,21 @@ export async function GET(request: Request) {
       });
     }
 
-    return new NextResponse(new Uint8Array(buffer), {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const CHUNK_SIZE = 64 * 1024;
+        for (let offset = 0; offset < buffer.length; offset += CHUNK_SIZE) {
+          controller.enqueue(
+            new Uint8Array(
+              buffer.subarray(offset, Math.min(offset + CHUNK_SIZE, buffer.length))
+            )
+          );
+        }
+        controller.close();
+      },
+    });
+
+    return new NextResponse(stream, {
       status: 200,
       headers: {
         "Content-Type": contentType,
