@@ -498,6 +498,7 @@ export async function PATCH(
 
         if (
           (q.questionType === "MULTIPLE_CHOICE" ||
+            q.questionType === "READING" ||
             q.questionType === "LISTENING") &&
           q.choices.length > 0
         ) {

@@ -10,6 +10,7 @@ import {
   STRONG_PASSWORD_MESSAGE,
   STRONG_PASSWORD_REGEX,
 } from "@/lib/auth/password";
+import { validateStudentCode } from "@/lib/auth/password-policy";
 import {
   checkClassJoinError,
   validateAndCheckStudentOrder,
@@ -32,12 +33,17 @@ const registerSchema = z
     username: z
       .string()
       .trim()
-      .min(3, "Mã sinh viên (MSSV) phải có ít nhất 3 ký tự.")
-      .max(30, "Mã sinh viên tối đa 30 ký tự.")
-      .regex(
-        /^[A-Za-z0-9_-]+$/,
-        "Mã sinh viên chỉ được chứa chữ cái không dấu, chữ số, dấu gạch ngang (-) hoặc gạch dưới (_)."
-      ),
+      .superRefine((val, ctx) => {
+        const res = validateStudentCode(val);
+        if (!res.valid) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message:
+              res.error ||
+              "Mã sinh viên (MSSV) không đúng định dạng (6–20 ký tự viết liền không dấu, có chữ số).",
+          });
+        }
+      }),
     gender: z.enum(["MALE", "FEMALE"]).optional(),
     email: z
       .string({ error: "Vui lòng nhập địa chỉ Gmail để dùng lấy lại mật khẩu khi quên." })

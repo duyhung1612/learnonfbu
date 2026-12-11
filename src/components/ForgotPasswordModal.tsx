@@ -110,7 +110,12 @@ export function ForgotPasswordTrigger({
           <div className="mt-4 space-y-4">
             <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs leading-relaxed text-emerald-900">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
-              <span>{successMessage}</span>
+              <div className="space-y-1.5">
+                <span>{successMessage}</span>
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-900">
+                  Mẹo: Nếu chưa thấy email mật khẩu tạm ở Hộp thư đến, hãy kiểm tra thêm mục <strong>Thư rác (Spam)</strong> trong Gmail của bạn.
+                </p>
+              </div>
             </div>
             <button
               type="button"

@@ -641,6 +641,9 @@ export function OrderCheckoutPanel(props: {
                   props.order.extraClassCode ? ` & ${props.order.extraClassCode}` : ""
                 } (3 lượt/bài trong đợt).`}
           </p>
+          <p className="text-[11px] text-emerald-900/90">
+            Email xác nhận đơn đã được gửi tới Gmail liên hệ (nếu chưa thấy ở Hộp thư đến, vui lòng kiểm tra cả mục <strong>Thư rác / Spam</strong>).
+          </p>
           {props.order.orderType !== "EXTRA_ATTEMPTS" && (
             <div className="flex flex-wrap gap-2 pt-1">
               <a
@@ -1098,7 +1101,7 @@ export function OrderCheckoutPanel(props: {
               </button>
             </div>
             <p className="text-[11px] text-slate-500">
-              Nhập đúng mã đơn &amp; đúng số tiền — hệ thống tự mở khóa sau ~5 giây và cho phép tạo/nhận tài khoản ngay tại đây.
+              Nhập đúng mã đơn &amp; đúng số tiền — hệ thống tự mở khóa sau ~5 giây và cho phép tạo/nhận tài khoản ngay tại đây. Nếu đã nhập Gmail, mã đơn &amp; email xác nhận có thể nằm trong mục <strong>Thư rác (Spam)</strong> — hãy kiểm tra thêm nếu chưa thấy ở Hộp thư đến.
             </p>
           </div>
 

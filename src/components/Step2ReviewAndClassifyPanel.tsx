@@ -81,7 +81,7 @@ export function Step2ReviewAndClassifyPanel(props: {
   const [appliedRanges, setAppliedRanges] = useState<AppliedRangeChip[]>([]);
 
   const [activeFilter, setActiveFilter] = useState<
-    "ALL" | "ERRORS" | ImportCategory
+    "ALL" | "ERRORS" | "UNCERTAIN" | ImportCategory
   >("ALL");
   const [selectedSet, setSelectedSet] = useState<Set<number>>(new Set());
   const [lastClickedIdx, setLastClickedIdx] = useState<number | null>(null);
@@ -110,6 +110,11 @@ export function Step2ReviewAndClassifyPanel(props: {
     [props.questions]
   );
 
+  const uncertainCount = useMemo(
+    () => props.questions.filter((q) => q.aiUncertain || q.errors.length > 0).length,
+    [props.questions]
+  );
+
   const filteredRows = useMemo(() => {
     return props.questions
       .map((q, idx) => ({
@@ -120,6 +125,9 @@ export function Step2ReviewAndClassifyPanel(props: {
       }))
       .filter((item) => {
         if (activeFilter === "ERRORS") return item.q.errors.length > 0;
+        if (activeFilter === "UNCERTAIN") {
+          return Boolean(item.q.aiUncertain) || item.q.errors.length > 0;
+        }
         if (activeFilter !== "ALL") return item.cat === activeFilter;
         return true;
       });
@@ -303,6 +311,22 @@ export function Step2ReviewAndClassifyPanel(props: {
               </button>
             );
           })}
+          {uncertainCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveFilter("UNCERTAIN");
+                setPage(1);
+              }}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                activeFilter === "UNCERTAIN"
+                  ? "border-amber-700 bg-amber-600 text-white"
+                  : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+              }`}
+            >
+              Cần giáo viên xem kỹ ({uncertainCount})
+            </button>
+          )}
           {props.step2Validated && errorCount > 0 && (
             <button
               type="button"
@@ -439,12 +463,17 @@ export function Step2ReviewAndClassifyPanel(props: {
         )}
       </div>
 
-      {/* Warning banner from Step 1 if any */}
-      {props.warnings.length > 0 && !props.step2Validated && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-          <div className="font-bold">Lưu ý khi trích xuất file gốc:</div>
-          <ul className="mt-1 list-disc pl-4 space-y-0.5">
-            {props.warnings.slice(0, 4).map((w, idx) => (
+      {/* Cảnh báo minh bạch (A9): luôn hiện mọi chỗ web/AI tự suy luận sửa định dạng hoặc dòng lạc */}
+      {props.warnings.length > 0 && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950">
+          <div className="flex items-center gap-1.5 font-bold text-amber-900">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+            <span>
+              Cảnh báo &amp; các chỗ hệ thống/AI đã tự suy luận sửa định dạng ({props.warnings.length}):
+            </span>
+          </div>
+          <ul className="mt-1.5 list-disc pl-5 space-y-1">
+            {props.warnings.map((w, idx) => (
               <li key={idx}>{w}</li>
             ))}
           </ul>
@@ -706,17 +735,21 @@ export function Step2ReviewAndClassifyPanel(props: {
                           Lỗi chuẩn web: {q.errors[0]}
                         </div>
                       )}
-                      {props.step2Validated &&
-                        q.errors.length === 0 &&
-                        q.aiChanges &&
-                        q.aiChanges.length > 0 && (
-                          <div className="text-[11px] text-indigo-700">
-                            AI chuẩn hóa: {q.aiChanges[0]}
-                          </div>
-                        )}
+                      {q.aiUncertain && q.aiUncertaintyReason && (
+                        <div className="text-[11px] font-semibold text-amber-800">
+                          Cần giáo viên xem kỹ: {q.aiUncertaintyReason}
+                        </div>
+                      )}
+                      {q.aiChanges && q.aiChanges.length > 0 && (
+                        <div className="text-[11px] text-indigo-700 space-y-0.5">
+                          {q.aiChanges.map((chg, chIdx) => (
+                            <div key={chIdx}>• Tự sửa định dạng: {chg}</div>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
-                    <div className="shrink-0">
+                    <div className="shrink-0 flex flex-col items-end gap-1">
                       {!props.step2Validated ? (
                         <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
                           Chờ AI kiểm tra
@@ -730,6 +763,12 @@ export function Step2ReviewAndClassifyPanel(props: {
                         <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-semibold text-red-800">
                           <AlertTriangle className="h-3 w-3" />
                           Chưa đạt ({q.errors.length})
+                        </span>
+                      )}
+                      {q.aiUncertain && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
+                          <AlertTriangle className="h-3 w-3" />
+                          Cần xem kỹ
                         </span>
                       )}
                     </div>

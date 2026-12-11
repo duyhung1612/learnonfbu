@@ -639,11 +639,17 @@ export function TeacherUploadWizard({
       const report = (data.aiReport || null) as AiImportReport | null;
       const vReport = (data.validationReport ||
         null) as WebValidationReport | null;
+      const nextWarnings = Array.isArray(data.warnings)
+        ? (data.warnings as string[])
+        : null;
 
       setQuestions(normalizedList);
       setSections(
         rebalanceSectionsTo10(syncSectionsWithQuestions(normalizedList, []))
       );
+      if (nextWarnings) {
+        setWarnings((prev) => Array.from(new Set([...prev, ...nextWarnings])));
+      }
       setAiReport(report);
       setValidationReport(vReport);
       setStep2Validated(true);

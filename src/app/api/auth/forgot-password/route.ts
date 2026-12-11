@@ -28,7 +28,7 @@ const forgotPasswordSchema = z.object({
 });
 
 const GENERIC_FORGOT_PASSWORD_MESSAGE =
-  "Yêu cầu cấp lại mật khẩu đã được tiếp nhận. Nếu mã đăng nhập và Gmail khớp với hồ sơ đã lưu, hệ thống đã gửi mật khẩu tạm mới vào Gmail của bạn (bắt buộc đổi ngay khi đăng nhập). Nếu tài khoản chưa lưu Gmail trong hồ sơ hoặc thông tin chưa khớp, yêu cầu đã được ghi nhận để Quản trị viên (ADMIN) hỗ trợ — vui lòng liên hệ Quản trị viên.";
+  "Yêu cầu cấp lại mật khẩu đã được tiếp nhận. Nếu mã đăng nhập và Gmail khớp với hồ sơ đã lưu, hệ thống đã gửi mật khẩu tạm mới vào Gmail của bạn (bắt buộc đổi ngay khi đăng nhập — vui lòng kiểm tra cả mục Thư rác / Spam nếu chưa thấy ở Hộp thư đến). Nếu tài khoản chưa lưu Gmail trong hồ sơ hoặc thông tin chưa khớp, yêu cầu đã được ghi nhận để Quản trị viên (ADMIN) hỗ trợ — vui lòng liên hệ Quản trị viên.";
 
 // Giới hạn theo (username + IP) và trần IP tổng rộng hơn để tránh khóa nhầm Wi-Fi trường
 const WINDOW_MS = 10 * 60 * 1000;

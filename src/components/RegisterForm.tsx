@@ -32,6 +32,7 @@ import {
   evaluatePasswordStrength,
   STRONG_PASSWORD_MESSAGE,
   STRONG_PASSWORD_REGEX,
+  validateStudentCode,
 } from "@/lib/auth/password-policy";
 
 interface ClassOption {
@@ -246,6 +247,9 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
     parsedOrder !== null &&
     Number.isInteger(parsedOrder) &&
     selectedClass!.takenOrders.includes(parsedOrder);
+  const usernameCheck = username.trim()
+    ? validateStudentCode(username)
+    : { valid: true as const, error: undefined };
   const passwordStrength = evaluatePasswordStrength(password);
   const passwordsMatch =
     confirmPassword.length > 0 && password === confirmPassword;
@@ -259,9 +263,11 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
     setSuccessMessage("");
 
     const cleanUsername = username.trim();
-    if (cleanUsername.length < 3 || !/^[A-Za-z0-9_-]{3,30}$/.test(cleanUsername)) {
+    const mssvValidation = validateStudentCode(cleanUsername);
+    if (!mssvValidation.valid) {
       setError(
-        "Vui lòng nhập Mã sinh viên (MSSV) hợp lệ từ 3–30 ký tự không dấu (chữ, số, - hoặc _)."
+        mssvValidation.error ||
+          "Mã sinh viên (MSSV) không đúng định dạng. Vui lòng nhập 6–20 ký tự viết liền không dấu có chữ số (VD: 2454800001)."
       );
       setShakeTick((k) => k + 1);
       return;
@@ -438,6 +444,9 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                     <p className="mt-1 text-xs leading-relaxed">
                       {successMessage}
                     </p>
+                    <p className="mt-1.5 text-[11px] text-emerald-800">
+                      Khi Quản trị viên duyệt, hệ thống sẽ gửi thông báo về Gmail của bạn (nhớ kiểm tra cả mục <strong>Thư rác / Spam</strong> nếu chưa thấy ở Hộp thư đến).
+                    </p>
                   </div>
                 </div>
                 <Link
@@ -487,7 +496,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                       side="right"
                       htmlFor="reg-username"
                       label="Mã sinh viên (MSSV - tài khoản) *"
-                      hint="Đây là tên tài khoản dùng để đăng nhập. Nhập MSSV 3–30 ký tự không dấu (VD: 2454800001). Mỗi MSSV chỉ được đăng ký 1 lần."
+                      hint="Đây là tên tài khoản dùng để đăng nhập. Nhập MSSV 6–20 ký tự viết liền không dấu, không khoảng trắng và có chữ số (VD: 2454800001). Mỗi MSSV chỉ được đăng ký 1 lần."
                       activeHintKey={activeHintKey}
                       onOpenHint={openFieldHint}
                       onCloseHint={closeFieldHint}
@@ -497,11 +506,25 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                         id="reg-username"
                         type="text"
                         required
+                        minLength={6}
+                        maxLength={20}
+                        pattern="(?=.*\d)[A-Za-z0-9_-]{6,20}"
+                        title="MSSV gồm 6–20 ký tự viết liền không dấu, không khoảng trắng và có chữ số (VD: 2454800001)"
+                        aria-invalid={!usernameCheck.valid}
                         value={username}
                         onChange={(e) => setUsername(e.target.value)}
                         placeholder="2454800001"
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                        className={`w-full rounded-xl border bg-white px-3.5 py-2 text-sm font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-500 outline-none focus:ring-2 ${
+                          !usernameCheck.valid
+                            ? "border-red-400 focus:border-red-500 focus:ring-red-100"
+                            : "border-slate-300 focus:border-blue-600 focus:ring-blue-100"
+                        }`}
                       />
+                      {!usernameCheck.valid && usernameCheck.error && (
+                        <p className="mt-1 text-[11px] font-semibold text-red-600">
+                          {usernameCheck.error}
+                        </p>
+                      )}
                     </RegisterFieldRow>
 
                     <RegisterFieldRow

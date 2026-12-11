@@ -10,7 +10,10 @@ import {
   detectSectionDirective,
   EXPLANATION_LINE_RE,
   HINT_LINE_RE,
+  isReadingClusterHeader,
+  matchAnswerLine,
   parseQuestionTextLines,
+  PLAIN_NUMBER_LINE_RE,
   QUESTION_HEADER_RE,
   READING_PASSAGE_LINE_RE,
   sanitizeEssaySampleAnswer,
@@ -574,6 +577,9 @@ function splitInlineChoicesIfNeeded(line: string): {
   splitApplied: boolean;
   lowercased: boolean;
 } {
+  if (!line || !line.trim()) {
+    return { lines: [], splitApplied: false, lowercased: false };
+  }
   const clean = line.trim();
   const hasLowerMarkers =
     /(?:^|\s)\(?[a-d]\)\s+/.test(clean) ||
@@ -921,6 +927,15 @@ export function preprocessMessyLines(
       currentRawSnippet.push(line);
     }
 
+    if (isReadingClusterHeader(cleanForSection) && !QUESTION_HEADER_RE.test(cleanForSection)) {
+      flushCurrentQHint();
+      currentSection = "READING";
+      matchingBlockCreated = false;
+      inEmptyMetaHeaderBlock = false;
+      normalizedLines.push(cleanForSection);
+      continue;
+    }
+
     if (READING_PASSAGE_LINE_RE.test(line)) {
       flushCurrentQHint();
       normalizedLines.push(line);
@@ -939,44 +954,60 @@ export function preprocessMessyLines(
       continue;
     }
 
-    const metaHeaderMatch =
-      line.match(ANSWER_LINE_RE) ||
-      line.match(ACCEPTABLE_ANSWERS_LINE_RE) ||
-      line.match(HINT_LINE_RE) ||
-      line.match(EXPLANATION_LINE_RE);
-    if (metaHeaderMatch) {
-      inEmptyMetaHeaderBlock = (metaHeaderMatch[1] || "").trim().length === 0;
+    const ansMeta = matchAnswerLine(line);
+    const otherMeta =
+      !ansMeta
+        ? line.match(ACCEPTABLE_ANSWERS_LINE_RE) ||
+          line.match(HINT_LINE_RE) ||
+          line.match(EXPLANATION_LINE_RE)
+        : null;
+    if (ansMeta || otherMeta) {
+      const metaVal = ansMeta ? ansMeta.rawValue : (otherMeta?.[1] || "").trim();
+      inEmptyMetaHeaderBlock = metaVal.length === 0;
       pushChoiceOrTextLines(line);
       continue;
     }
 
-    // 4. Phát hiện câu hỏi chuẩn ("Câu 6:") lẫn biến thể ("1.", "2)", "(1)", "5,", "Q1.", "Bài 1.")
+    // 4. Phát hiện câu hỏi chuẩn ("Câu 6:", "Câu 5" trơ) lẫn biến thể ("1.", "2)", "(1)", "5,", "Q1.", "Bài 1.")
     const nextLookahead = bodyLines
-      .slice(i + 1, i + 4)
+      .slice(i + 1, i + 7)
       .map((l) => l.trim())
       .join(" ");
     const hasUpcomingChoices = /(?:^|\s)\(?[A-Da-d]\s*[.)]/.test(
       `${line} ${nextLookahead}`
     );
+    const hasUpcomingAnswer = bodyLines
+      .slice(i + 1, i + 7)
+      .some((l) => Boolean(matchAnswerLine(l)));
 
     const strictHeaderMatched =
-      /^(?:câu(?:\s+hỏi)?|question|q)\s*(\d+)\s*[:.)\-–]/i.test(line);
+      /^(?:câu(?:\s+hỏi)?|question|q)\s*(\d+)(?:\s*$|\s*[:.)\-–])/i.test(line);
     const stdMatch =
       !inEmptyMetaHeaderBlock || strictHeaderMatched
         ? line.match(QUESTION_HEADER_RE)
         : null;
     const blockSubBulletsInMeta = inEmptyMetaHeaderBlock && !justSawBlankLine;
+    const plainNumCandidate =
+      !stdMatch && !blockSubBulletsInMeta
+        ? line.match(PLAIN_NUMBER_LINE_RE)
+        : null;
+    const plainNumValid =
+      plainNumCandidate &&
+      (hasUpcomingChoices ||
+        hasUpcomingAnswer ||
+        (Boolean(plainNumCandidate[2]?.trim()) &&
+          (currentSection === "LISTENING" || /___|…|\.\.\./.test(line))));
+
     const looseQMatch =
       !stdMatch && !blockSubBulletsInMeta
-        ? line.match(/^(?:bài|sentence|ex(?:ercise)?|item)\s*(\d+)\s*[:.)\-–]\s*(.+)$/i) ||
+        ? (!isReadingClusterHeader(line)
+            ? line.match(/^(?:bài|sentence|item)\s*(\d+)\s*[:.)\-–]\s*(.+)$/i)
+            : null) ||
           line.match(/^#(\d+)\s*[.):\-–]\s*(.+)$/) ||
           line.match(/^[\[(](\d+)[\])]\s*(.+)$/) ||
-          line.match(/^(\d+)\)\s*(.+)$/) ||
-          (hasUpcomingChoices ||
-          currentSection === "ESSAY" ||
-          currentSection === "LISTENING" ||
-          /___|…|\.\.\./.test(line)
-            ? line.match(/^(\d{1,3})\s*(?:[.,]\s+|[.)]\s*(?=[A-Za-zÀ-ỹ"“'(_]))(.+)$/)
+          (plainNumValid ? plainNumCandidate : null) ||
+          (hasUpcomingChoices || hasUpcomingAnswer
+            ? line.match(/^(\d{1,3})\s*,\s+(.+)$/)
             : null)
         : null;
 
@@ -1021,12 +1052,14 @@ export function preprocessMessyLines(
       }
 
       // Nếu ngay trên dòng câu hỏi có dính các phương án A./B. hoặc a)/b)/c)/d), tách ra ngay!
-      if (currentSection !== "ESSAY") {
+      if (currentSection !== "ESSAY" && stem) {
         const stemSplit = splitInlineChoicesIfNeeded(stem);
         if (stemSplit.splitApplied && stemSplit.lines.length >= 2) {
           const cleanStem = stemSplit.lines[0];
           const trailingChoices = stemSplit.lines.slice(1);
-          normalizedLines.push(`Câu ${currentQNum}: ${cleanStem}`);
+          normalizedLines.push(
+            cleanStem ? `Câu ${currentQNum}: ${cleanStem}` : `Câu ${currentQNum}:`
+          );
           if (stemSplit.lowercased) {
             changesForCurrentQ.add(
               "Tách và chuẩn hóa các lựa chọn chữ thường (a/b/c/d → A/B/C/D) bị dính cùng dòng câu hỏi"
@@ -1044,7 +1077,7 @@ export function preprocessMessyLines(
         }
       }
 
-      normalizedLines.push(`Câu ${currentQNum}: ${stem}`);
+      normalizedLines.push(stem ? `Câu ${currentQNum}: ${stem}` : `Câu ${currentQNum}:`);
       if (inlineAnsLetter) {
         normalizedLines.push(`Đáp án: ${inlineAnsLetter}`);
       }
@@ -1560,7 +1593,9 @@ export async function runAiExamImportNormalizer(params: {
       aiUncertaintyReason =
         "File gốc đánh dấu/in đậm nhiều hơn 1 phương án nên AI không tự chọn — giáo viên vui lòng chọn đáp án đúng.";
     } else if (
-      (q.questionType === "MULTIPLE_CHOICE" || q.questionType === "LISTENING") &&
+      (q.questionType === "MULTIPLE_CHOICE" ||
+        q.questionType === "READING" ||
+        q.questionType === "LISTENING") &&
       !correctOption
     ) {
       aiUncertain = true;
@@ -1820,10 +1855,19 @@ export async function extractInitialExamPreview(params: {
     };
   }
 
+  const strictValidCount = strictResult.questions.filter(
+    (q) => q.errors.length === 0
+  ).length;
+  const heuristicValidCount = heuristicParsed.questions.filter(
+    (q) => q.errors.length === 0
+  ).length;
+
   const useHeuristic =
     heuristicParsed.questions.length > 0 &&
     (strictResult.questions.length === 0 ||
-      heuristicParsed.questions.length >= strictResult.questions.length);
+      heuristicValidCount > strictValidCount ||
+      (heuristicValidCount === strictValidCount &&
+        heuristicParsed.questions.length > strictResult.questions.length));
 
   const chosenQuestions = useHeuristic
     ? heuristicParsed.questions

@@ -1,4 +1,5 @@
 import {
+  CHOICE_LABELS,
   ChoiceLabel,
   EssaySubtypeKind,
   ImportCategory,
@@ -111,8 +112,21 @@ export function sanitizeEssaySampleAnswer(raw: string | null | undefined): strin
 export const QUESTION_HEADER_RE =
   /^(?:câu(?:\s+hỏi)?|question|q)\s*(\d+)\s*[:.)\-–]?\s*(.*)$/i;
 
+export const PLAIN_NUMBER_LINE_RE =
+  /^(\d{1,3})\s*[.)](?:\s+(.*)|(?=[A-D]\s*[.)])(.*))?$/;
+
 export const ANSWER_LINE_RE =
-  /^(?:đáp\s*án(?:\s*(?:đúng|mẫu))?|dap\s*an(?:\s*(?:dung|mau))?|correct\s*answer|sample\s*answer|answer|key)\s*(?:[:.=–\-]\s*(.*)|(?=\s+[A-D](?:\s*$|[.):\-\s]))\s+(.*))$/i;
+  /^(?:(?:đáp\s*án\s*đúng\s*là|dap\s*an\s*dung\s*la)\s*[:.=–\-]?\s*(.*)|(?:đáp\s*án(?:\s*(?:đúng|mẫu))?|dap\s*an(?:\s*(?:dung|mau))?|correct\s*answer|sample\s*answer|answer|key)\s*(?:[:.=–\-]\s*(.*)|(?=\s+[A-D](?:\s*$|[.):\-–—\s(\[]))\s+(.*)))$/i;
+
+export function matchAnswerLine(
+  line: string
+): { rawValue: string } | null {
+  if (!line || !line.trim()) return null;
+  const m = line.trim().match(ANSWER_LINE_RE);
+  if (!m) return null;
+  const rawValue = (m[1] ?? m[2] ?? m[3] ?? "").trim();
+  return { rawValue };
+}
 
 export const ACCEPTABLE_ANSWERS_LINE_RE =
   /^(?:(?:các\s+)?đáp\s*án\s*chấp\s*nhận(?:\s*được)?|chấp\s*nhận(?:\s*thêm)?|acceptable(?:\s*answers?)?|alternatives?)\s*[:.\-–]?\s*(.*)$/i;
@@ -121,10 +135,62 @@ export const HINT_LINE_RE =
   /^(?:câu\s*gốc|gợi\s*ý|goi\s*y|prompt|hint|source)\s*[:.\-–]?\s*(.*)$/i;
 
 export const EXPLANATION_LINE_RE =
-  /^(?:giải\s*thích|giai\s*thich|explanation|explain|lời\s*giải)\s*[:.\-–]?\s*(.*)$/i;
+  /^(?:giải\s*thích|giai\s*thich|lời\s*giải|loi\s*giai|explanation|explain)\s*[:.\-–]?\s*(.*)$/i;
+
+const INLINE_EXPLANATION_SPLIT_RE =
+  /(?:^|[\s.—–\-|;,])(?:giải\s*thích|giai\s*thich|lời\s*giải|loi\s*giai|explanation|explain)\s*[:.\-–]\s*([\s\S]*)$/i;
+
+/**
+ * Tách phần đáp án và phần giải thích nếu bị gộp chung trên cùng 1 dòng.
+ * VD: "C (did) — Giải thích: Sau 'did' dùng động từ nguyên mẫu."
+ * hoặc "C. Giải thích: ..."
+ */
+export function splitAnswerAndExplanation(raw: string): {
+  answerPart: string;
+  explanationPart: string;
+  wasCombined: boolean;
+} {
+  if (!raw || !raw.trim()) {
+    return { answerPart: "", explanationPart: "", wasCombined: false };
+  }
+  const trimmed = raw.trim();
+  const m = trimmed.match(INLINE_EXPLANATION_SPLIT_RE);
+  if (!m || m.index === undefined) {
+    return { answerPart: trimmed, explanationPart: "", wasCombined: false };
+  }
+  const answerPart = trimmed
+    .slice(0, m.index)
+    .replace(/[\s—–\-|;,]+$/, "")
+    .trim();
+  const explanationPart = (m[1] || "").trim();
+  return {
+    answerPart,
+    explanationPart,
+    wasCombined: Boolean(answerPart && explanationPart),
+  };
+}
 
 export const READING_PASSAGE_LINE_RE =
-  /^(?:\[?\s*(?:đoạn\s*văn(?:\s*bài\s*đọc)?|bài\s*đọc(?:\s*(?:tham\s*khảo|sau))?|ngữ\s*cảnh|reading\s*(?:passage|text)(?:\s*\d+)?|passage(?:\s*\d+)?)\s*\]?\s*[:.\-–]|read\s+the\s+(?:following\s+)?passage(?:\s+and\s+answer.*)?[:.]?)\s*(.*)$/i;
+  /^(?:\[?\s*(?:đoạn\s*văn(?:\s*bài\s*đọc)?|bài\s*đọc(?:\s*(?:tham\s*khảo|sau))?|ngữ\s*cảnh|reading\s*(?:passage|text)(?:\s*\d+)?|passage(?:\s*\d+)?)\s*\]?\s*[:.\-–]|read\s+the\s+(?:following\s+)?(?:passage|text|email|e-mail|notice|note|poster|message|advertisement|ad|letter|letters|article|memo|correspondence|table|announcement|information|extract|story|brochure|review|report|schedule|sign|form|chart)\b.*)\s*(.*)$/i;
+
+export const READING_CLUSTER_HEADER_RE =
+  /^(?:exercis\s*e\s*\d+(?:\s*$|\s*[:.\-–]\s*.*$)|read\s+the\s+(?:following\s+)?(?:passage|text|email|e-mail|notice|note|poster|message|advertisement|ad|letter|letters|article|memo|correspondence|table|announcement|information|extract|story|brochure|review|report|schedule|sign|form|chart)\b.*|(?:the\s+)?(?:passage|text|email|e-mail|notice|note|poster|message|advertisement|ad|letter|letters|article|memo|correspondence)\s+carefully\s+and\s+(?:then\s+)?choose\s+the\s+best\s+answer.*)$/i;
+
+export const READING_CLUSTER_CONTINUATION_RE =
+  /^(?:(?:A,\s*)?(?:B,\s*)?C\s+or\s+D\.?|or\s+D\.?|D\.|the\s+blanks\.?|completes?\s+the\s+blanks\.?|best\s+answer(?:\s+A,\s*B,\s*C\s+or\s+D)?\.?)$/i;
+
+export function isReadingClusterHeader(line: string): boolean {
+  if (!line || !line.trim()) return false;
+  const clean = line.trim();
+  if (clean.length > 180) return false;
+  return READING_CLUSTER_HEADER_RE.test(clean);
+}
+
+export function isDottedBlankLine(line: string): boolean {
+  if (!line) return false;
+  const trimmed = line.trim();
+  return trimmed.length >= 5 && /^[.\u2026_\-–—\s]+$/.test(trimmed);
+}
 
 export const AUDIO_TAG_LINE_RE =
   /^\[?\s*audio(?:\s*file)?\s*[:=]\s*([^\]\n]+?)\s*\]?$/i;
@@ -136,6 +202,9 @@ export function stripAudioTagsFromText(text: string): {
   cleaned: string;
   audioFileName: string | null;
 } {
+  if (!text || !text.trim()) {
+    return { cleaned: "", audioFileName: null };
+  }
   let foundName: string | null = null;
   const lineMatch = text.trim().match(AUDIO_TAG_LINE_RE);
   if (lineMatch) {
@@ -152,6 +221,8 @@ export function stripAudioTagsFromText(text: string): {
 }
 
 const CHOICE_START_RE = /^([A-D])\s*[.)]\s+(.*)$/i;
+const CHOICE_NO_SPACE_RE = /^([A-D])\.(?!\s*[A-Z]\.)([^\s.].*)$/;
+const BARE_CHOICE_LABEL_RE = /^([A-D])\s*[.)]\s*$/;
 const MATCH_TERM_LINE_RE = /^(\d+)\s*[.)]\s+(.+)$/;
 const MATCH_DEF_LINE_RE = /^([A-Z])\s*[.)]\s+(.+)$/;
 const MATCH_INLINE_WITH_LETTER_RE =
@@ -354,7 +425,7 @@ function detectSectionDirective(line: string): SectionDirective | null {
   }
   if (
     clean.length <= 80 &&
-    /^(?:[abc123]\s*[.)]\s*)?(?:dạng\s*)?viết\s*lại\s*câu(?:\s*\([^)]{0,30}\))?(?:\s*[:–\-].*)?$/i.test(
+    /^(?:[abc123]\s*[.)]\s*)?(?:tự\s*luận\s+)?(?:dạng\s*)?viết\s*lại\s*câu(?:\s*\([^)]{0,30}\))?(?:\s*[:.–\-].*)?$/i.test(
       clean
     )
   ) {
@@ -417,13 +488,19 @@ function stripInlineQuestionTags(rawText: string): {
  * "A. go   B. goes   C. going   D. gone"
  */
 export function extractInlineChoices(line: string): ParsedChoice[] | null {
+  if (!line || !line.trim()) {
+    return null;
+  }
   const trimmed = line.trim();
-  if (!CHOICE_START_RE.test(trimmed)) {
+  const hasStdStart = CHOICE_START_RE.test(trimmed);
+  const hasNoSpaceStart = !hasStdStart && CHOICE_NO_SPACE_RE.test(trimmed);
+  if (!hasStdStart && !hasNoSpaceStart) {
     return null;
   }
 
   // Chỉ match nhãn đáp án A./B./C./D. viết HOA để không cắt nhầm "a. m." hay "d. c." trong câu
-  const markerRe = /(?:^|\s)([A-D])\s*[.)]\s+/g;
+  // Hỗ trợ cả thiếu khoảng trắng sau dấu chấm kiểu "A.always ready are B.always are ready" (tránh cắt "A.M." / "U.S.")
+  const markerRe = /(?:^|\s)([A-D])\s*[.)](?:\s+|(?=[a-zÀ-ỹ0-9]))/g;
   const matches: Array<{
     label: ChoiceLabel;
     start: number;
@@ -456,19 +533,36 @@ export function extractInlineChoices(line: string): ParsedChoice[] | null {
 
 export function normalizeCorrectOption(raw: string): {
   label: ChoiceLabel | null;
+  parenthetical?: string;
   error?: string;
 } {
-  const cleaned = raw.trim();
+  const cleaned = (raw || "").trim();
   if (!cleaned) {
     return { label: null };
   }
-  const exact = cleaned.match(/^([A-D])(?:\s*[.):\-].*)?$/i);
+  const { answerPart } = splitAnswerAndExplanation(cleaned);
+  const target = (answerPart || cleaned).trim();
+  const exact = target.match(
+    /^[\[(]?([A-D])[\])]?(?:\s*(?:[\[(]([^\]\)]+)[\])]|[.):\-–—|,/]\s*(.*)))?$/i
+  );
   if (exact) {
-    return { label: exact[1].toUpperCase() as ChoiceLabel };
+    return {
+      label: exact[1].toUpperCase() as ChoiceLabel,
+      parenthetical: exact[2]?.trim() || undefined,
+    };
+  }
+  const withParen = target.match(
+    /^[\[(]?([A-D])[\])]?\s*[\[(]([^\]\)]+)[\])]/i
+  );
+  if (withParen) {
+    return {
+      label: withParen[1].toUpperCase() as ChoiceLabel,
+      parenthetical: withParen[2]?.trim() || undefined,
+    };
   }
   return {
     label: null,
-    error: `Giá trị đáp án đúng "${cleaned}" không hợp lệ (chỉ chấp nhận A, B, C hoặc D).`,
+    error: `Giá trị đáp án đúng "${target}" không hợp lệ (chỉ chấp nhận A, B, C hoặc D).`,
   };
 }
 
@@ -512,6 +606,7 @@ function extractMatchingKeyPairs(rawText: string): Map<number, string> {
 }
 
 function splitCompoundMatchingLine(line: string): string[] | null {
+  if (!line || !line.trim()) return null;
   const clean = line.trim();
   const strippedCol1 = clean.replace(/^(?:cột|cot|column)\s*1\s*[:.\-–]\s*/i, "").trim();
   const strippedCol2 = clean.replace(/^(?:cột|cot|column)\s*2\s*[:.\-–]\s*/i, "").trim();
@@ -592,10 +687,10 @@ function parseMatchingBodyLines(
       continue;
     }
 
-    const ansM = line.match(ANSWER_LINE_RE);
+    const ansM = matchAnswerLine(line);
     if (ansM) {
       mode = "ANSWER";
-      if (ansM[1]?.trim()) answerRawChunks.push(ansM[1].trim());
+      if (ansM.rawValue) answerRawChunks.push(ansM.rawValue);
       continue;
     }
 
@@ -783,9 +878,164 @@ function parseMatchingBodyLines(
   };
 }
 
+function isChoiceLineCandidate(line: string, nextLine?: string): boolean {
+  if (!line) return false;
+  if (CHOICE_START_RE.test(line)) return true;
+  if (CHOICE_NO_SPACE_RE.test(line)) return true;
+  if (BARE_CHOICE_LABEL_RE.test(line)) return true;
+  if (
+    /^A\s+\S.{0,45}$/.test(line) &&
+    nextLine &&
+    /^B(?:\s*[.)](?:\s|$)|\.[^\s.])/.test(nextLine)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function looksLikeChoiceSequenceAt(lines: string[], idx: number): boolean {
+  const cur = lines[idx] || "";
+  const next1 = lines[idx + 1] || "";
+  const next2 = lines[idx + 2] || "";
+  const next3 = lines[idx + 3] || "";
+  if (!cur) return false;
+  if (extractInlineChoices(cur)) {
+    const first = cur.trim()[0]?.toUpperCase();
+    if (first === "A") {
+      // Inline "A. ... B. ..." or followed by B. within 2 lines
+      if ((extractInlineChoices(cur)?.length ?? 0) >= 2) return true;
+      if (
+        /^B(?:\s*[.)](?:\s|$)|\.[^\s.])/.test(next1) ||
+        /^B(?:\s*[.)](?:\s|$)|\.[^\s.])/.test(next2)
+      ) {
+        return true;
+      }
+    }
+    // Duplicate B. start: "B. ... / B. ... / C. ..."
+    if (
+      first === "B" &&
+      /^B(?:\s*[.)](?:\s|$)|\.[^\s.])/.test(next1) &&
+      (/^C(?:\s*[.)](?:\s|$)|\.[^\s.])/.test(next2) ||
+        /^C(?:\s*[.)](?:\s|$)|\.[^\s.])/.test(next3))
+    ) {
+      return true;
+    }
+  }
+  if (
+    BARE_CHOICE_LABEL_RE.test(cur) &&
+    cur.trim().toUpperCase().startsWith("A") &&
+    (/^B\s*[.)]/.test(next2) || /^B\s*[.)]/.test(next3))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function looksLikePlainNumberQuestionStart(
+  lines: string[],
+  idx: number,
+  activeType: QuestionKind
+): { num: string; rest: string } | null {
+  if (activeType === "MATCHING") return null;
+  const line = lines[idx] || "";
+  if (!line || /^\d+\s*[–\-]\s*[A-Z]\b/.test(line)) return null;
+  if (detectSectionDirective(line) || isReadingClusterHeader(line)) return null;
+
+  const m = line.match(PLAIN_NUMBER_LINE_RE);
+  if (!m) return null;
+  const num = m[1];
+  const rest = (m[2] ?? m[3] ?? "").trim();
+
+  // Case 1: Inline choices right on the same line: "1. A. go  B. goes ..." or "1. A. were"
+  if (rest) {
+    if (extractInlineChoices(rest)) return { num, rest };
+    if (BARE_CHOICE_LABEL_RE.test(rest) && rest.toUpperCase().startsWith("A")) {
+      return { num, rest };
+    }
+    // Missing dot after A: "3. A place" followed by "B. placing"
+    if (
+      /^A\s+\S/.test(rest) &&
+      idx + 1 < lines.length &&
+      /^B(?:\s*[.)](?:\s|$)|\.[^\s.])/.test(lines[idx + 1])
+    ) {
+      return { num, rest };
+    }
+    // Missing "A." on first cloze option: "2. complained" followed by "B. suggested", "C. ...", "D. ..."
+    if (
+      idx + 2 < lines.length &&
+      /^B(?:\s*[.)](?:\s|$)|\.[^\s.])/.test(lines[idx + 1]) &&
+      /^C(?:\s*[.)](?:\s|$)|\.[^\s.])/.test(lines[idx + 2])
+    ) {
+      return { num, rest };
+    }
+  }
+
+  // Case 2: Look ahead (up to 10 lines) until next question header / section / reading cluster / another plain number
+  const maxLook = Math.min(lines.length, idx + 10);
+  for (let j = idx + 1; j < maxLook; j++) {
+    const nextLine = lines[j];
+    if (
+      QUESTION_HEADER_RE.test(nextLine) ||
+      detectSectionDirective(nextLine) ||
+      isReadingClusterHeader(nextLine)
+    ) {
+      return null;
+    }
+    if (PLAIN_NUMBER_LINE_RE.test(nextLine)) {
+      return null;
+    }
+    if (matchAnswerLine(nextLine)) {
+      return { num, rest };
+    }
+    if (isChoiceLineCandidate(nextLine, lines[j + 1])) {
+      return { num, rest };
+    }
+  }
+  return null;
+}
+
+function tryMatchMissingDotChoice(
+  line: string,
+  expectedLabels: ChoiceLabel[],
+  nextLine?: string
+): ParsedChoice | null {
+  const m = line.match(/^([A-D])\s+(\S.*)$/);
+  if (!m) return null;
+  const letter = m[1].toUpperCase() as ChoiceLabel;
+  const content = m[2].trim();
+  if (!expectedLabels.includes(letter)) return null;
+  if (letter === "A") {
+    // Tránh bắt nhầm câu tiếng Anh bắt đầu bằng mạo từ "A ..."
+    if (content.length > 45) return null;
+    if (!nextLine || !/^B(?:\s*[.)](?:\s|$)|\.[^\s.])/.test(nextLine)) {
+      return null;
+    }
+  } else if (content.length > 80) {
+    return null;
+  }
+  return { label: letter, content };
+}
+
+function matchesParentheticalToChoice(
+  parenText: string | undefined,
+  choiceContent: string | undefined
+): boolean {
+  if (!parenText || !choiceContent) return false;
+  const norm = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[.,!?;:'"“”‘’()]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const a = norm(parenText);
+  const b = norm(choiceContent);
+  if (!a || !b) return false;
+  return a === b || b.includes(a) || a.includes(b);
+}
+
 /**
- * Parse mảng dòng văn bản hỗ trợ 4 phần: Trắc nghiệm, Tự luận (EN→VI / VI→EN / Viết lại câu),
- * Nghe (Listening) và Matching (Nối từ với định nghĩa). Hoàn toàn tương thích ngược với đề Trắc nghiệm truyền thống.
+ * Parse mảng dòng văn bản hỗ trợ 5 phần: Trắc nghiệm, Bài đọc, Tự luận (EN→VI / VI→EN / Viết lại câu),
+ * Nghe (Listening) và Matching (Nối từ với định nghĩa). Hoàn toàn tương thích ngược với đề chuẩn truyền thống.
  */
 export function parseQuestionTextLines(
   rawLines: string[],
@@ -818,6 +1068,7 @@ export function parseQuestionTextLines(
 
   type RawBlock = {
     sourceLabel: string;
+    rawNumber?: number;
     initialContent: string;
     questionType: QuestionKind;
     essaySubtype?: EssaySubtypeKind;
@@ -825,6 +1076,9 @@ export function parseQuestionTextLines(
     readingPassage?: string;
     bodyLines: string[];
     implicitMatching?: boolean;
+    autoChanges: string[];
+    autoUncertain?: boolean;
+    autoUncertaintyReason?: string;
   };
 
   const blocks: RawBlock[] = [];
@@ -836,35 +1090,60 @@ export function parseQuestionTextLines(
   let activeImportCategory: ImportCategory | undefined = undefined;
   let activeReadingPassageLines: string[] = [];
   let capturingPassageHeader = false;
+  let justStartedReadingCluster = false;
   let skippingTrailingSummarySection = false;
   const orphanLinesBeforeFirstQuestion: string[] = [];
+  const strayLinesBetweenQuestions: string[] = [];
+  let recoveredMisplacedAnswerCount = 0;
 
-  for (const line of lines) {
+  const flushCurrentBlock = () => {
+    if (!current) return;
+    const hasMatchingContent =
+      current.implicitMatching &&
+      current.bodyLines.some(
+        (b) =>
+          MATCH_TERM_LINE_RE.test(b) ||
+          MATCH_DEF_LINE_RE.test(b) ||
+          Boolean(tryParseMatchingLine(b, 0))
+      );
+    if (!current.implicitMatching || hasMatchingContent) {
+      blocks.push(current);
+    }
+    current = null;
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+
+    // Bỏ qua mảnh xuống dòng ngắn của tiêu đề cụm bài đọc (vd: "C or D.", "D.", "the blanks.")
+    if (
+      justStartedReadingCluster &&
+      READING_CLUSTER_CONTINUATION_RE.test(line)
+    ) {
+      justStartedReadingCluster = false;
+      continue;
+    }
+    justStartedReadingCluster = false;
+
     const dir = detectSectionDirective(line);
     if (dir && !QUESTION_HEADER_RE.test(line)) {
       if (dir.isSummaryBanner) {
-        if (current) {
-          blocks.push(current);
-          current = null;
-        }
+        flushCurrentBlock();
         skippingTrailingSummarySection = true;
         continue;
       }
       skippingTrailingSummarySection = false;
       if (dir.questionType && dir.questionType !== activeType && current) {
-        blocks.push(current);
-        current = null;
+        flushCurrentBlock();
       } else if (dir.isTopBanner && current) {
-        blocks.push(current);
-        current = null;
+        flushCurrentBlock();
       } else if (
         dir.essaySubtype &&
         current &&
         current.questionType === "ESSAY" &&
         current.bodyLines.length > 0
       ) {
-        blocks.push(current);
-        current = null;
+        flushCurrentBlock();
       }
 
       if (dir.isTopBanner || (dir.questionType && dir.questionType !== "READING")) {
@@ -884,36 +1163,90 @@ export function parseQuestionTextLines(
       continue;
     }
 
+    // A6: Tiêu đề cụm bài đọc không có dòng "Đoạn văn bài đọc:" (vd: "Exercise 2: ...", "Read the passage...")
+    const combinedNextHeader =
+      i + 1 < lines.length && line.length <= 20
+        ? `${line} ${lines[i + 1]}`
+        : "";
+    const isWrappedClusterHeader =
+      Boolean(combinedNextHeader) &&
+      !QUESTION_HEADER_RE.test(line) &&
+      !PLAIN_NUMBER_LINE_RE.test(line) &&
+      !isChoiceLineCandidate(line, lines[i + 1]) &&
+      isReadingClusterHeader(combinedNextHeader);
+
+    if (
+      (isReadingClusterHeader(line) || isWrappedClusterHeader) &&
+      !QUESTION_HEADER_RE.test(line)
+    ) {
+      skippingTrailingSummarySection = false;
+      flushCurrentBlock();
+      activeType = "READING";
+      activeImportCategory = "READING";
+      activeEssaySubtype = undefined;
+      activeReadingPassageLines = [];
+      capturingPassageHeader = true;
+      justStartedReadingCluster = true;
+      if (isWrappedClusterHeader) {
+        i++; // tiêu thụ luôn dòng tiếp theo của tiêu đề cụm bị ngắt dòng
+      }
+      continue;
+    }
+
     const qMatch = line.match(QUESTION_HEADER_RE);
-    if (qMatch) {
+    const plainNumMatch = !qMatch
+      ? looksLikePlainNumberQuestionStart(lines, i, activeType)
+      : null;
+
+    if (qMatch || plainNumMatch) {
       skippingTrailingSummarySection = false;
       capturingPassageHeader = false;
-      if (current) {
-        // Nếu đang ở chế độ Matching ngầm định mà chưa có term/cặp nối nào trước "Câu X:", gộp phần hướng dẫn ngắn vào câu mới hoặc bỏ block rỗng
-        const hasMatchingContent =
-          current.implicitMatching &&
-          current.bodyLines.some(
-            (b) =>
-              MATCH_TERM_LINE_RE.test(b) ||
-              MATCH_DEF_LINE_RE.test(b) ||
-              Boolean(tryParseMatchingLine(b, 0))
-          );
-        if (!current.implicitMatching || hasMatchingContent) {
-          blocks.push(current);
-        }
-      }
-      const num = qMatch[1];
-      const { cleaned, tagType, tagSubtype } = stripInlineQuestionTags(
-        qMatch[2] || ""
-      );
+      flushCurrentBlock();
+
+      const num = qMatch ? qMatch[1] : plainNumMatch!.num;
+      const rawAfterNum = qMatch ? qMatch[2] || "" : plainNumMatch!.rest;
+      const { cleaned, tagType, tagSubtype } =
+        stripInlineQuestionTags(rawAfterNum);
       const qType = tagType || activeType;
       const eSubtype =
         tagSubtype ||
         (qType === "ESSAY" ? activeEssaySubtype || "EN_TO_VI" : undefined);
 
+      const autoChanges: string[] = [];
+      if (plainNumMatch) {
+        autoChanges.push(
+          `Nhận diện đầu câu đánh số trơn "${num}." thành Câu ${num}`
+        );
+      }
+
+      // Kiểm tra nếu ngay sau số câu là lựa chọn (vd: "1. A. go  B. goes..." hoặc "1. A. were" hoặc "3. A place")
+      let initialContent = cleaned;
+      const initialBodyLines: string[] = [];
+      if (qType !== "ESSAY" && qType !== "MATCHING" && cleaned) {
+        const inlineOnHeader = extractInlineChoices(cleaned);
+        if (inlineOnHeader && inlineOnHeader.length > 0) {
+          initialContent = "";
+          initialBodyLines.push(cleaned);
+        } else if (BARE_CHOICE_LABEL_RE.test(cleaned)) {
+          initialContent = "";
+          initialBodyLines.push(cleaned);
+        } else if (
+          /^A\s+\S/.test(cleaned) &&
+          i + 1 < lines.length &&
+          /^B(?:\s*[.)](?:\s|$)|\.[^\s.])/.test(lines[i + 1])
+        ) {
+          initialContent = "";
+          initialBodyLines.push(`A. ${cleaned.replace(/^A\s+/, "").trim()}`);
+          autoChanges.push(
+            'Tự chuẩn hóa nhãn lựa chọn thiếu dấu chấm ("A ..." → "A. ...")'
+          );
+        }
+      }
+
       current = {
         sourceLabel: options?.sourceLabelOverride || `Câu ${num}`,
-        initialContent: cleaned,
+        rawNumber: Number(num) || undefined,
+        initialContent,
         questionType: qType,
         essaySubtype: eSubtype,
         importCategory: !tagType ? activeImportCategory : undefined,
@@ -921,28 +1254,82 @@ export function parseQuestionTextLines(
           qType === "READING" && activeReadingPassageLines.length > 0
             ? activeReadingPassageLines.join("\n").trim()
             : undefined,
-        bodyLines: [],
+        bodyLines: initialBodyLines,
+        autoChanges,
       };
-    } else if (skippingTrailingSummarySection) {
       continue;
-    } else if (activeType === "READING" && READING_PASSAGE_LINE_RE.test(line)) {
-      if (current) {
-        blocks.push(current);
-        current = null;
-      }
+    }
+
+    if (skippingTrailingSummarySection) {
+      continue;
+    }
+
+    if (activeType === "READING" && READING_PASSAGE_LINE_RE.test(line)) {
+      flushCurrentBlock();
       const pMatch = line.match(READING_PASSAGE_LINE_RE);
       activeReadingPassageLines = [];
       if (pMatch?.[1]?.trim()) {
         activeReadingPassageLines.push(pMatch[1].trim());
       }
       capturingPassageHeader = true;
-    } else if (
+      continue;
+    }
+
+    if (
       activeType === "READING" &&
       !current &&
       (capturingPassageHeader || !options?.allowImplicitSingleQuestion)
     ) {
+      // Nếu dòng "ĐÁP ÁN: ..." bị đặt lạc sau đoạn văn của Exercise mới (thực chất là đáp án câu cuối của Exercise trước)
+      if (matchAnswerLine(line)) {
+        const prevBlock = blocks[blocks.length - 1];
+        if (
+          prevBlock &&
+          !prevBlock.bodyLines.some((b) => Boolean(matchAnswerLine(b)))
+        ) {
+          prevBlock.bodyLines.push(line);
+          prevBlock.autoChanges.push(
+            "Tự ghép lại dòng Đáp án bị đặt lạc sau đoạn văn kế tiếp về đúng câu này"
+          );
+          recoveredMisplacedAnswerCount++;
+          continue;
+        }
+      }
+
+      // Phát hiện câu hỏi bài đọc bị thiếu số thứ tự nằm ngay trước dãy lựa chọn A/B/C/D (vd: "Who wrote the advertisement?\nB. The husband\nB. The wife...")
+      if (
+        !isChoiceLineCandidate(line, lines[i + 1]) &&
+        !EXPLANATION_LINE_RE.test(line) &&
+        i + 1 < lines.length &&
+        looksLikeChoiceSequenceAt(lines, i + 1)
+      ) {
+        capturingPassageHeader = false;
+        current = {
+          sourceLabel:
+            options?.sourceLabelOverride || `Câu ${blocks.length + 1}`,
+          initialContent: line,
+          questionType: "READING",
+          importCategory: "READING",
+          readingPassage:
+            activeReadingPassageLines.length > 0
+              ? activeReadingPassageLines.join("\n").trim()
+              : undefined,
+          bodyLines: [],
+          autoChanges: [
+            "Tự nhận diện câu hỏi bài đọc thiếu số thứ tự trước cụm lựa chọn A/B/C/D",
+          ],
+          autoUncertain: true,
+          autoUncertaintyReason:
+            "Câu này trong file gốc không có số thứ tự đầu dòng — giáo viên vui lòng kiểm tra lại đề bài và đáp án.",
+        };
+        continue;
+      }
+
       activeReadingPassageLines.push(line);
-    } else if (current) {
+      continue;
+    }
+
+    if (current) {
       current.bodyLines.push(line);
     } else if (activeType === "MATCHING") {
       // Cho phép phần Matching không bắt buộc có "Câu X:" ở đầu
@@ -958,19 +1345,21 @@ export function parseQuestionTextLines(
         importCategory: "MATCHING",
         bodyLines: isMatchingContent ? [line] : [],
         implicitMatching: true,
+        autoChanges: [],
       };
     } else {
       orphanLinesBeforeFirstQuestion.push(line);
     }
   }
 
-  if (current) {
-    blocks.push(current);
-  }
+  flushCurrentBlock();
 
-    if (blocks.length === 0 && options?.allowImplicitSingleQuestion) {
+  if (blocks.length === 0 && options?.allowImplicitSingleQuestion) {
     const remainingNonBanner = lines.filter(
-      (l) => !detectSectionDirective(l) && !READING_PASSAGE_LINE_RE.test(l)
+      (l) =>
+        !detectSectionDirective(l) &&
+        !READING_PASSAGE_LINE_RE.test(l) &&
+        !isReadingClusterHeader(l)
     );
     if (remainingNonBanner.length > 0) {
       blocks.push({
@@ -983,6 +1372,7 @@ export function parseQuestionTextLines(
             ? activeReadingPassageLines.join("\n").trim()
             : undefined,
         bodyLines: remainingNonBanner.slice(1),
+        autoChanges: [],
       });
     } else {
       return {
@@ -999,7 +1389,7 @@ export function parseQuestionTextLines(
       questions: [],
       warnings: [],
       fatalError:
-        'Không tìm thấy câu hỏi nào đúng mẫu. Mỗi câu cần bắt đầu bằng "Câu 1:", "Câu 2:" hoặc "Question 1:", theo sau là A., B., C., D., "Đáp án đúng: X" (hoặc tiêu đề PART/PHẦN Tự luận, Nghe, Matching tương ứng).',
+        'Không tìm thấy câu hỏi nào đúng mẫu. Mỗi câu cần bắt đầu bằng "Câu 1:", "Question 1:" hoặc đánh số "1." / "1)" kèm lựa chọn A/B/C/D hoặc dòng Đáp án.',
       lastQuestionType: activeType,
       lastEssaySubtype: activeEssaySubtype,
     };
@@ -1015,22 +1405,42 @@ export function parseQuestionTextLines(
     );
   }
 
-  // Cảnh báo nếu đánh số Câu bị trùng hoặc không tăng dần (R11.5)
-  const seenLabels = new Map<string, number>();
-  let prevNum = 0;
-  for (let i = 0; i < blocks.length; i++) {
-    const lbl = blocks[i].sourceLabel;
-    const numMatch = lbl.match(/^(?:Câu|Question)\s+(\d+)/i);
-    if (numMatch) {
-      const n = Number(numMatch[1]);
-      const prevIdx = seenLabels.get(lbl.toLowerCase());
-      if (prevIdx !== undefined) {
-        warnings.push(`Nhãn "${lbl}" bị trùng lặp trong file (vị trí câu ${prevIdx + 1} và ${i + 1}).`);
-      } else if (n < prevNum) {
-        warnings.push(`Thứ tự đánh số không tăng dần tại "${lbl}" (đứng sau Câu ${prevNum}).`);
+  if (recoveredMisplacedAnswerCount > 0) {
+    warnings.push(
+      `Hệ thống đã tự ghép lại ${recoveredMisplacedAnswerCount} dòng ĐÁP ÁN bị đặt lạc sau đoạn văn kế tiếp về đúng câu hỏi phía trước (giáo viên nên rà soát lại ở Bước duyệt).`
+    );
+  }
+
+  // Cảnh báo nếu đánh số Câu bị trùng hoặc không tăng dần (chỉ áp dụng khi không phải bài đọc nhiều cụm đánh số lại từ 1)
+  const hasMultipleReadingClusters =
+    blocks.filter((b) => b.questionType === "READING").length > 0 &&
+    new Set(
+      blocks
+        .map((b) => b.readingPassage)
+        .filter((p): p is string => Boolean(p))
+    ).size > 1;
+
+  if (!hasMultipleReadingClusters) {
+    const seenLabels = new Map<string, number>();
+    let prevNum = 0;
+    for (let i = 0; i < blocks.length; i++) {
+      const lbl = blocks[i].sourceLabel;
+      const numMatch = lbl.match(/^(?:Câu|Question)\s+(\d+)/i);
+      if (numMatch) {
+        const n = Number(numMatch[1]);
+        const prevIdx = seenLabels.get(lbl.toLowerCase());
+        if (prevIdx !== undefined) {
+          warnings.push(
+            `Nhãn "${lbl}" bị trùng lặp trong file (vị trí câu ${prevIdx + 1} và ${i + 1}).`
+          );
+        } else if (n < prevNum) {
+          warnings.push(
+            `Thứ tự đánh số không tăng dần tại "${lbl}" (đứng sau Câu ${prevNum}).`
+          );
+        }
+        seenLabels.set(lbl.toLowerCase(), i);
+        prevNum = n;
       }
-      seenLabels.set(lbl.toLowerCase(), i);
-      prevNum = n;
     }
   }
 
@@ -1043,6 +1453,9 @@ export function parseQuestionTextLines(
       lastEssaySubtype: activeEssaySubtype,
     };
   }
+
+  const parenHintByQuestionIndex = new Map<number, string>();
+  let duplicateChoiceRelabeledCount = 0;
 
   const questions: ParsedQuestion[] = blocks.map((block, idx) => {
     const stemLines: string[] = [];
@@ -1081,6 +1494,9 @@ export function parseQuestionTextLines(
     const sampleAnswerLines: string[] = [];
     const acceptableAnswers: string[] = [];
     const extraErrors: string[] = [];
+    const autoChanges = [...block.autoChanges];
+    let autoUncertain = Boolean(block.autoUncertain);
+    let autoUncertaintyReason = block.autoUncertaintyReason;
 
     if (stemLines.length > 0) {
       stemLines.forEach((s, i) => {
@@ -1098,8 +1514,15 @@ export function parseQuestionTextLines(
       | "HINT"
       | "ACCEPTABLE"
       | "DONE" = "STEM";
+    let pendingBareChoiceLabel: ChoiceLabel | null = null;
 
-    for (const rawBodyLine of block.bodyLines) {
+    let effectiveQuestionType = block.questionType;
+    let effectiveReadingPassage = block.readingPassage;
+    let effectiveImportCategory = block.importCategory;
+    let effectiveEssaySubtype = block.essaySubtype;
+
+    for (let bi = 0; bi < block.bodyLines.length; bi++) {
+      const rawBodyLine = block.bodyLines[bi];
       const audioRes = stripAudioTagsFromText(rawBodyLine);
       if (audioRes.audioFileName && !audioFileName) {
         audioFileName = audioRes.audioFileName;
@@ -1107,8 +1530,14 @@ export function parseQuestionTextLines(
       const line = audioRes.cleaned;
       if (!line) continue;
 
+      // Bỏ qua dòng chấm điền trống thuần túy (vd: "..........." trong bài Writing)
+      if (effectiveQuestionType === "ESSAY" && isDottedBlankLine(line)) {
+        continue;
+      }
+
       const expMatch = line.match(EXPLANATION_LINE_RE);
       if (expMatch) {
+        pendingBareChoiceLabel = null;
         cursorMode = "EXPLANATION";
         if (expMatch[1]?.trim()) {
           explanationLines.push(expMatch[1].trim());
@@ -1116,7 +1545,7 @@ export function parseQuestionTextLines(
         continue;
       }
 
-      if (block.questionType === "ESSAY") {
+      if (effectiveQuestionType === "ESSAY") {
         const hintMatch = line.match(HINT_LINE_RE);
         if (hintMatch) {
           cursorMode = "HINT";
@@ -1140,22 +1569,33 @@ export function parseQuestionTextLines(
           continue;
         }
 
-        const ansMatch = line.match(ANSWER_LINE_RE);
+        const ansMatch = matchAnswerLine(line);
         if (ansMatch) {
           if (cursorMode === "EXPLANATION" && sampleAnswerLines.length > 0) {
             explanationLines.push(line);
           } else {
             cursorMode = "ANSWER";
-            if (ansMatch[1]?.trim()) {
-              sampleAnswerLines.push(ansMatch[1].trim());
+            const split = splitAnswerAndExplanation(ansMatch.rawValue);
+            if (split.answerPart) {
+              sampleAnswerLines.push(split.answerPart);
+            }
+            if (split.explanationPart) {
+              explanationLines.push(split.explanationPart);
+              cursorMode = "EXPLANATION";
+              autoChanges.push("Tách đáp án và giải thích gộp chung một dòng");
             }
           }
           continue;
         }
 
-        if (cursorMode === "STEM") stemLines.push(line);
-        else if (cursorMode === "HINT") hintLines.push(line);
-        else if (cursorMode === "ANSWER") {
+        if (cursorMode === "STEM") {
+          stemLines.push(line);
+        } else if (cursorMode === "HINT") {
+          hintLines.push(line);
+        } else if (cursorMode === "ANSWER") {
+          const prevAns = sampleAnswerLines[sampleAnswerLines.length - 1] || "";
+          const prevLooksCompleteSentence =
+            sampleAnswerLines.length > 0 && /[.?!]["'”’)]?$/.test(prevAns.trim());
           const looksLikeNextNumberedItem =
             sampleAnswerLines.length > 0 &&
             /^\d{1,3}\s*[.)]\s*[A-Za-zÀ-ỹ"“'(]/.test(line);
@@ -1165,12 +1605,21 @@ export function parseQuestionTextLines(
             detectSectionDirective(line) ||
             looksLikeNextNumberedItem ||
             looksLikeStrayChoiceLetter ||
-            Boolean(extractInlineChoices(line))
+            Boolean(extractInlineChoices(line)) ||
+            prevLooksCompleteSentence
           ) {
+            // A8: Không tự dính dòng lạc vào đáp án câu trước
+            strayLinesBetweenQuestions.push(
+              `Sau ${block.sourceLabel}: "${line.slice(0, 120)}"`
+            );
             cursorMode = "DONE";
           } else {
             sampleAnswerLines.push(line);
           }
+        } else if (cursorMode === "DONE") {
+          strayLinesBetweenQuestions.push(
+            `Sau ${block.sourceLabel}: "${line.slice(0, 120)}"`
+          );
         } else if (cursorMode === "ACCEPTABLE") {
           line
             .split(/\s*[|;]\s*/)
@@ -1187,24 +1636,111 @@ export function parseQuestionTextLines(
         continue;
       }
 
-      // MULTIPLE_CHOICE hoặc LISTENING
-      const ansMatch = line.match(ANSWER_LINE_RE);
+      // MULTIPLE_CHOICE, READING hoặc LISTENING
+      const ansMatch = matchAnswerLine(line);
       if (ansMatch) {
+        pendingBareChoiceLabel = null;
         cursorMode = "ANSWER";
-        const parsedAns = normalizeCorrectOption(ansMatch[1] || "");
+        const split = splitAnswerAndExplanation(ansMatch.rawValue);
+        const parsedAns = normalizeCorrectOption(split.answerPart);
         if (parsedAns.label) {
           correctOption = parsedAns.label;
+          if (parsedAns.parenthetical) {
+            parenHintByQuestionIndex.set(idx, parsedAns.parenthetical);
+          }
+          if (split.wasCombined) {
+            autoChanges.push(
+              "Tách đáp án và giải thích gộp chung trên cùng một dòng"
+            );
+          }
+        } else if (
+          choices.length === 0 &&
+          !correctOption &&
+          split.answerPart.trim().length > 2 &&
+          /\s/.test(split.answerPart.trim()) &&
+          (effectiveQuestionType === "READING" ||
+            effectiveQuestionType === "MULTIPLE_CHOICE")
+        ) {
+          // Câu có dòng Đáp án là cả câu/cụm từ và không có lựa chọn A/B/C/D (dù đứng sau cụm Reading/MC) -> chuyển sang ESSAY
+          effectiveQuestionType = "ESSAY";
+          effectiveReadingPassage = undefined;
+          effectiveImportCategory = "WRITING";
+          effectiveEssaySubtype = "SENTENCE_REWRITE";
+          sampleAnswerLines.push(split.answerPart.trim());
+          autoChanges.push(
+            "Tự nhận diện câu tự luận/viết câu từ dòng đáp án dạng câu đầy đủ (không có lựa chọn A-D)"
+          );
+          autoUncertain = true;
+          if (!autoUncertaintyReason) {
+            autoUncertaintyReason = `Câu ${block.sourceLabel} không có lựa chọn A-D và có đáp án dạng câu đầy đủ nên được chuyển sang Tự luận — vui lòng kiểm tra lại.`;
+          }
         } else if (parsedAns.error) {
           extraErrors.push(`${block.sourceLabel}: ${parsedAns.error}`);
         }
+        if (split.explanationPart) {
+          explanationLines.push(split.explanationPart);
+          cursorMode = "EXPLANATION";
+        }
+        continue;
+      }
+
+      // Nếu dòng trước là nhãn lựa chọn đứng một mình ("A.") thì ghép dòng hiện tại vào lựa chọn đó
+      if (pendingBareChoiceLabel) {
+        const bareAgain = line.match(BARE_CHOICE_LABEL_RE);
+        if (!bareAgain && !extractInlineChoices(line)) {
+          choices.push({ label: pendingBareChoiceLabel, content: line });
+          pendingBareChoiceLabel = null;
+          cursorMode = "CHOICE";
+          continue;
+        }
+        pendingBareChoiceLabel = null;
+      }
+
+      // Nhãn lựa chọn đứng một mình trên dòng ("A.", "B.", "C.", "D.")
+      const bareChoiceM = line.match(BARE_CHOICE_LABEL_RE);
+      if (bareChoiceM) {
+        pendingBareChoiceLabel = bareChoiceM[1].toUpperCase() as ChoiceLabel;
+        cursorMode = "CHOICE";
         continue;
       }
 
       const inlineChoices = extractInlineChoices(line);
       if (inlineChoices && inlineChoices.length > 0) {
         cursorMode = "CHOICE";
-        choices.push(...inlineChoices);
+        const cleanedChoices = inlineChoices.map((ch, cIdx) => {
+          if (cIdx === inlineChoices.length - 1) {
+            const trailingCluster = ch.content.match(
+              /^(.+?)\s+(?:exercis\s*e\s*\d+(?:\s*[:.\-–].*)?|read\s+the\s+following\b.*)$/i
+            );
+            if (trailingCluster?.[1]?.trim()) {
+              return { ...ch, content: trailingCluster[1].trim() };
+            }
+          }
+          return ch;
+        });
+        choices.push(...cleanedChoices);
         continue;
+      }
+
+      // Hỗ trợ nhãn lựa chọn thiếu dấu chấm trong ngữ cảnh đã vào cụm lựa chọn (vd: "C must", "D can")
+      if (choices.length > 0 && choices.length < 4 && cursorMode === "CHOICE") {
+        const expectedNext: ChoiceLabel[] = [];
+        const nextIdx = choices.length;
+        if (nextIdx < CHOICE_LABELS.length) {
+          expectedNext.push(CHOICE_LABELS[nextIdx]);
+        }
+        const missingDotChoice = tryMatchMissingDotChoice(
+          line,
+          expectedNext,
+          block.bodyLines[bi + 1]
+        );
+        if (missingDotChoice) {
+          choices.push(missingDotChoice);
+          autoChanges.push(
+            `Tự nhận diện lựa chọn "${missingDotChoice.label}" bị thiếu dấu chấm`
+          );
+          continue;
+        }
       }
 
       if (cursorMode === "STEM") {
@@ -1219,12 +1755,96 @@ export function parseQuestionTextLines(
         } else {
           cursorMode = "DONE";
         }
-      } else if (cursorMode === "ANSWER" && !correctOption) {
-        const parsedAns = normalizeCorrectOption(line);
-        if (parsedAns.label) {
-          correctOption = parsedAns.label;
+      } else if (cursorMode === "ANSWER") {
+        if (!correctOption) {
+          const parsedAns = normalizeCorrectOption(line);
+          if (parsedAns.label) {
+            correctOption = parsedAns.label;
+            if (parsedAns.parenthetical) {
+              parenHintByQuestionIndex.set(idx, parsedAns.parenthetical);
+            }
+          } else {
+            strayLinesBetweenQuestions.push(
+              `Sau ${block.sourceLabel}: "${line.slice(0, 120)}"`
+            );
+            cursorMode = "DONE";
+          }
+        } else {
+          strayLinesBetweenQuestions.push(
+            `Sau ${block.sourceLabel}: "${line.slice(0, 120)}"`
+          );
+          cursorMode = "DONE";
         }
+      } else if (cursorMode === "DONE") {
+        strayLinesBetweenQuestions.push(
+          `Sau ${block.sourceLabel}: "${line.slice(0, 120)}"`
+        );
       }
+    }
+
+    // A7/A8: Câu điền khuyết bài đọc bị thiếu chữ "A." ở phương án đầu (vd: "2. complained\nB. suggested\nC. returned\nD. telephoned")
+    if (
+      block.questionType === "READING" &&
+      choices.length === 3 &&
+      choices[0].label === "B" &&
+      choices[1].label === "C" &&
+      choices[2].label === "D" &&
+      stemLines.length === 1 &&
+      stemLines[0].trim().length > 0 &&
+      stemLines[0].trim().length <= 45 &&
+      !/[?_.…]/.test(stemLines[0])
+    ) {
+      const recoveredA = stemLines.shift()!.trim();
+      choices.unshift({ label: "A", content: recoveredA });
+      autoChanges.push(
+        `Tự khôi phục phương án A bị thiếu nhãn "A." ("${recoveredA}")`
+      );
+      autoUncertain = true;
+      if (!autoUncertaintyReason) {
+        autoUncertaintyReason = `Phương án A của ${block.sourceLabel} bị thiếu ký hiệu "A." trong file gốc — giáo viên vui lòng kiểm tra lại.`;
+      }
+    }
+
+    // A8: Nhãn lựa chọn trùng (vd: B., B., C., D. hoặc A., B., B., D.) → tự đánh lại A, B, C, D kèm cảnh báo
+    if (
+      block.questionType !== "ESSAY" &&
+      choices.length >= 2 &&
+      choices.length <= 4 &&
+      new Set(choices.map((c) => c.label)).size < choices.length
+    ) {
+      const origLabels = choices.map((c) => c.label).join(", ");
+      const nextLabels: ChoiceLabel[] = [];
+      for (let ci = 0; ci < choices.length; ci++) {
+        choices[ci] = {
+          label: CHOICE_LABELS[ci],
+          content: choices[ci].content,
+        };
+        nextLabels.push(CHOICE_LABELS[ci]);
+      }
+      duplicateChoiceRelabeledCount++;
+      const msg = `Phát hiện nhãn lựa chọn bị trùng (${origLabels}) — đã tự đánh lại thành ${nextLabels.join(
+        ", "
+      )}, cần giáo viên kiểm tra kỹ đáp án đúng.`;
+      autoChanges.push(msg);
+      autoUncertain = true;
+      autoUncertaintyReason = msg;
+    }
+
+    // A7: Câu điền khuyết chỉ có số + lựa chọn A/B/C/D, đề bài nằm trong đoạn văn dạng "(1) ______"
+    let finalContent = stemLines.filter(Boolean).join("\n").trim();
+    if (
+      !finalContent &&
+      (block.questionType === "READING" ||
+        block.questionType === "MULTIPLE_CHOICE") &&
+      choices.length >= 2
+    ) {
+      const blankNum = block.rawNumber ?? idx + 1;
+      finalContent = block.readingPassage?.trim()
+        ? `Chọn đáp án đúng cho chỗ trống (${blankNum}) trong đoạn văn.`
+        : `Chọn đáp án đúng cho câu (${blankNum}).`;
+      autoChanges.push(
+        `Tự tạo đề câu điền khuyết cho chỗ trống (${blankNum}) từ đoạn văn bài đọc`
+      );
     }
 
     if (explanationLines.length > 0) {
@@ -1236,20 +1856,24 @@ export function parseQuestionTextLines(
     const validated = validateParsedQuestion({
       index: idx + 1,
       sourceLabel: block.sourceLabel,
-      questionType: block.questionType,
-      importCategory: block.importCategory,
-      readingPassage: block.readingPassage,
-      essaySubtype: block.essaySubtype || null,
+      questionType: effectiveQuestionType,
+      importCategory: effectiveImportCategory,
+      readingPassage: effectiveReadingPassage,
+      essaySubtype: effectiveEssaySubtype || null,
       essayPromptHint: hintLines.join("\n").trim() || undefined,
       essaySampleAnswer:
         sanitizeEssaySampleAnswer(sampleAnswerLines.join(" ")) || undefined,
       essayAcceptableAnswers:
         acceptableAnswers.length > 0 ? acceptableAnswers : undefined,
       audioFileName: audioFileName || undefined,
-      content: stemLines.filter(Boolean).join("\n").trim(),
+      content: finalContent,
       choices,
       correctOption,
       explanation: explanationLines.join("\n").trim(),
+      aiNormalized: autoChanges.length > 0 || autoUncertain ? true : undefined,
+      aiChanges: autoChanges.length > 0 ? Array.from(new Set(autoChanges)) : undefined,
+      aiUncertain: autoUncertain || undefined,
+      aiUncertaintyReason: autoUncertaintyReason,
     });
 
     if (extraErrors.length > 0) {
@@ -1258,6 +1882,80 @@ export function parseQuestionTextLines(
 
     return validated;
   });
+
+  // Kiểm tra chéo đáp án kèm từ trong ngoặc (vd: "ĐÁP ÁN: C (send)" bị đặt sau câu kế tiếp khi câu trước thiếu đáp án)
+  for (let i = 1; i < questions.length; i++) {
+    const cur = questions[i];
+    const prev = questions[i - 1];
+    const parenText = parenHintByQuestionIndex.get(i);
+    if (
+      !parenText ||
+      !cur.correctOption ||
+      prev.correctOption ||
+      prev.questionType === "ESSAY" ||
+      prev.questionType === "MATCHING" ||
+      cur.questionType === "ESSAY" ||
+      cur.questionType === "MATCHING"
+    ) {
+      continue;
+    }
+    const curPicked = cur.choices.find((c) => c.label === cur.correctOption);
+    const prevPicked = prev.choices.find((c) => c.label === cur.correctOption);
+    if (
+      !matchesParentheticalToChoice(parenText, curPicked?.content) &&
+      matchesParentheticalToChoice(parenText, prevPicked?.content)
+    ) {
+      const movedOption = cur.correctOption;
+      const movedExplanation = cur.explanation;
+      const prevChanges = [
+        ...(prev.aiChanges || []),
+        `Tự chuyển đáp án ${movedOption} (${parenText}) từ câu kế tiếp về đúng câu này vì khớp với lựa chọn ${movedOption}`,
+      ];
+      questions[i - 1] = validateParsedQuestion({
+        ...prev,
+        correctOption: movedOption,
+        explanation: prev.explanation || movedExplanation,
+        aiNormalized: true,
+        aiChanges: Array.from(new Set(prevChanges)),
+        aiUncertain: true,
+        aiUncertaintyReason: `Đáp án ${movedOption} (${parenText}) bị đặt lệch sau câu kế tiếp trong file gốc — giáo viên vui lòng kiểm tra lại.`,
+      });
+
+      const curChanges = [
+        ...(cur.aiChanges || []),
+        `Dòng "ĐÁP ÁN: ${movedOption} (${parenText})" thuộc câu trước (khớp lựa chọn câu trước), câu này hiện chưa có đáp án trong file gốc`,
+      ];
+      questions[i] = validateParsedQuestion({
+        ...cur,
+        correctOption: null,
+        explanation: "",
+        aiNormalized: true,
+        aiChanges: Array.from(new Set(curChanges)),
+        aiUncertain: true,
+        aiUncertaintyReason: `File gốc không ghi đáp án riêng cho câu này (dòng ĐÁP ÁN đi kèm thuộc về câu trước) — cần giáo viên chọn đáp án đúng.`,
+      });
+      warnings.push(
+        `Câu ${i} và Câu ${i + 1}: phát hiện dòng ĐÁP ÁN "${movedOption} (${parenText})" bị lệch vị trí, đã chuyển về đúng Câu ${i} và đánh dấu Câu ${i + 1} cần giáo viên bổ sung đáp án.`
+      );
+    }
+  }
+
+  if (duplicateChoiceRelabeledCount > 0) {
+    warnings.push(
+      `Có ${duplicateChoiceRelabeledCount} câu bị trùng nhãn lựa chọn (vd: 2 dòng cùng nhãn B.) đã được tự đánh lại A, B, C, D — giáo viên vui lòng kiểm tra kỹ đáp án đúng.`
+    );
+  }
+
+  if (strayLinesBetweenQuestions.length > 0) {
+    const preview = strayLinesBetweenQuestions.slice(0, 3).join("; ");
+    const suffix =
+      strayLinesBetweenQuestions.length > 3
+        ? ` (và ${strayLinesBetweenQuestions.length - 3} dòng khác)`
+        : "";
+    warnings.push(
+      `Cảnh báo dòng chưa rõ thuộc câu nào (${strayLinesBetweenQuestions.length} dòng lạc giữa hai câu đã được tách riêng, không ghép vào đáp án câu trước): ${preview}${suffix}.`
+    );
+  }
 
   return {
     questions,

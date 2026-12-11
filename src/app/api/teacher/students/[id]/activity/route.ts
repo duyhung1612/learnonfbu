@@ -7,6 +7,7 @@ import {
   computeEffectiveAttemptDurationSeconds,
   computeMatchingRatio,
   isEssayAutoMatch,
+  resolveAttemptQuestionTimings,
 } from "@/lib/grading";
 import type { MatchingPairItem } from "@/lib/parsers/types";
 
@@ -39,6 +40,7 @@ export interface StudentActivityAttemptItem {
   submittedAt: string | null;
   durationSeconds: number;
   avgQuestionSeconds: number | null;
+  questionTimingsEstimated: boolean;
   score: number | null;
   correctCount: number;
   wrongCount: number;
@@ -129,6 +131,45 @@ export async function GET(
   const formattedAttempts: StudentActivityAttemptItem[] = attempts.map((att) => {
     const answerMap = new Map(att.answers.map((a) => [a.questionId, a]));
 
+    const totalSec =
+      computeEffectiveAttemptDurationSeconds({
+        status: att.status,
+        durationSeconds: att.durationSeconds,
+        startedAt: att.startedAt,
+        submittedAt: att.submittedAt,
+        expiresAt: att.expiresAt,
+      }) ?? 0;
+
+    // Xác định danh sách câu đã trả lời để phân bổ ước tính chính xác nếu lượt cũ chưa ghi thời gian từng câu
+    const rawTimeMap: Record<string, number> = {};
+    const answeredQuestionIds: string[] = [];
+    for (const q of att.exam.questions) {
+      const ans = answerMap.get(q.id);
+      rawTimeMap[q.id] = ans?.timeSpentSeconds ?? 0;
+      const hasAnswer =
+        Boolean(ans?.selectedChoiceId) ||
+        Boolean(ans?.textAnswer?.trim()) ||
+        Boolean(
+          ans?.matchingAnswers &&
+            typeof ans.matchingAnswers === "object" &&
+            Object.values(ans.matchingAnswers as Record<string, unknown>).some(
+              (v) => typeof v === "string" && v.trim().length > 0
+            )
+        );
+      if (hasAnswer) {
+        answeredQuestionIds.push(q.id);
+      }
+    }
+    const timingTargetIds =
+      answeredQuestionIds.length > 0
+        ? answeredQuestionIds
+        : att.exam.questions.map((q) => q.id);
+    const resolvedTimings = resolveAttemptQuestionTimings(
+      totalSec,
+      timingTargetIds,
+      rawTimeMap
+    );
+
     let correctCount = 0;
     let wrongCount = 0;
     let unansweredCount = 0;
@@ -138,7 +179,7 @@ export async function GET(
     const questions: StudentActivityQuestionItem[] = att.exam.questions.map(
       (q) => {
         const ans = answerMap.get(q.id);
-        const spent = ans?.timeSpentSeconds ?? 0;
+        const spent = resolvedTimings.timings[q.id] ?? ans?.timeSpentSeconds ?? 0;
         if (spent > 0) {
           measuredSecondsSum += spent;
           measuredQuestionCount += 1;
@@ -272,15 +313,6 @@ export async function GET(
       }
     );
 
-    const totalSec =
-      computeEffectiveAttemptDurationSeconds({
-        status: att.status,
-        durationSeconds: att.durationSeconds,
-        startedAt: att.startedAt,
-        submittedAt: att.submittedAt,
-        expiresAt: att.expiresAt,
-      }) ?? 0;
-
     const avgQuestionSeconds =
       measuredQuestionCount > 0
         ? Math.round(measuredSecondsSum / measuredQuestionCount)
@@ -299,6 +331,7 @@ export async function GET(
       submittedAt: att.submittedAt ? att.submittedAt.toISOString() : null,
       durationSeconds: totalSec,
       avgQuestionSeconds,
+      questionTimingsEstimated: resolvedTimings.estimated,
       score: att.score,
       correctCount,
       wrongCount,

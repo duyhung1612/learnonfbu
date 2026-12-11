@@ -137,10 +137,15 @@ async function deliverRawEmail(params: {
       });
       await transporter.sendMail({
         from: `"Learn on FBU" <${gmailUser}>`,
+        replyTo: gmailUser,
         to: params.to,
         subject: params.subject,
         text: params.text,
         html: params.html,
+        headers: {
+          "Auto-Submitted": "auto-generated",
+          "X-Auto-Response-Suppress": "OOF, AutoReply",
+        },
       });
       return { ok: true, status: "SENT", provider: "GMAIL" };
     } catch (err) {
@@ -174,6 +179,9 @@ async function deliverRawEmail(params: {
           subject: params.subject,
           html: params.html,
           text: params.text,
+          headers: {
+            "Auto-Submitted": "auto-generated",
+          },
         }),
       });
       if (!res.ok) {

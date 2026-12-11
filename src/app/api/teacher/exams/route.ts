@@ -357,6 +357,7 @@ export async function POST(request: Request) {
 
         if (
           (q.questionType === "MULTIPLE_CHOICE" ||
+            q.questionType === "READING" ||
             q.questionType === "LISTENING") &&
           q.choices.length > 0
         ) {

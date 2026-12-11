@@ -78,11 +78,17 @@ function formatTotalMinutesSeconds(seconds: number): string {
   return `${secs} giây`;
 }
 
-function formatQuestionSeconds(seconds: number): string {
-  if (seconds <= 0) return "0 giây";
+function formatQuestionSeconds(
+  seconds: number,
+  options?: { estimated?: boolean; unanswered?: boolean }
+): string {
+  if (seconds <= 0) {
+    return options?.unanswered ? "Chưa làm" : "Chưa ghi nhận";
+  }
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
-  return mins > 0 ? `${mins}p ${secs} giây` : `${secs} giây`;
+  const base = mins > 0 ? `${mins}p ${secs} giây` : `${secs} giây`;
+  return options?.estimated ? `~${base} (ước tính)` : base;
 }
 
 export function StudentActivityModal({
@@ -337,7 +343,15 @@ export function StudentActivityModal({
                             {att.avgQuestionSeconds !== null && (
                               <span>
                                 TB:{" "}
-                                <strong>{att.avgQuestionSeconds} giây/câu</strong>
+                                <strong>
+                                  {att.questionTimingsEstimated ? "~" : ""}
+                                  {att.avgQuestionSeconds} giây/câu
+                                </strong>
+                                {att.questionTimingsEstimated && (
+                                  <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                                    ước tính
+                                  </span>
+                                )}
                               </span>
                             )}
                           </div>
@@ -381,8 +395,15 @@ export function StudentActivityModal({
                       <div className="border-t border-slate-200 p-4 space-y-4">
                         {/* Lưới ô nhanh tất cả câu 1..N */}
                         <div>
-                          <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                            Tổng quan từng câu ({att.questions.length} câu — di chuột để xem số giây)
+                          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                            <span>
+                              Tổng quan từng câu ({att.questions.length} câu — di chuột để xem thời gian)
+                            </span>
+                            {att.questionTimingsEstimated && (
+                              <span className="normal-case font-medium rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] text-amber-800">
+                                Thời gian từng câu là ước tính từ tổng thời gian làm bài (lượt cũ chưa đo từng câu)
+                              </span>
+                            )}
                           </div>
                           <div className="flex flex-wrap gap-1.5">
                             {att.questions.map((q) => {
@@ -405,12 +426,16 @@ export function StudentActivityModal({
                                       : q.status === "PENDING"
                                       ? "Chờ chấm"
                                       : "Chưa làm"
-                                  } · ${formatQuestionSeconds(q.timeSpentSeconds)}`}
+                                  } · ${formatQuestionSeconds(q.timeSpentSeconds, {
+                                    estimated: att.questionTimingsEstimated,
+                                    unanswered: q.status === "UNANSWERED",
+                                  })}`}
                                   className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${cls}`}
                                 >
                                   <span>{q.orderIndex}</span>
                                   {q.timeSpentSeconds > 0 && (
                                     <span className="opacity-75 text-[10px]">
+                                      {att.questionTimingsEstimated ? "~" : ""}
                                       {q.timeSpentSeconds}s
                                     </span>
                                   )}
@@ -521,7 +546,10 @@ export function StudentActivityModal({
                                     <span>
                                       Làm trong:{" "}
                                       <strong>
-                                        {formatQuestionSeconds(q.timeSpentSeconds)}
+                                        {formatQuestionSeconds(q.timeSpentSeconds, {
+                                          estimated: att.questionTimingsEstimated,
+                                          unanswered: q.status === "UNANSWERED",
+                                        })}
                                       </strong>
                                     </span>
                                   </span>
