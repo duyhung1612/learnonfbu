@@ -117,19 +117,148 @@ export function formatMaterialPriceVnd(price: number | null | undefined): string
   return `${Math.round(price).toLocaleString("vi-VN")}đ`;
 }
 
+export const PLACEHOLDER_BUYER_NAME_TEXT = "Khách chờ thanh toán";
+export const LEGACY_PENDING_CONTACT_TEXT = "Bổ sung sau thanh toán";
+
+export function normalizeBuyerNameInput(raw: string | null | undefined): string {
+  return (raw || "").trim().replace(/\s+/g, " ");
+}
+
+export function normalizeVietnamPhoneInput(raw: string | null | undefined): string {
+  return (raw || "").trim().replace(/[\s.-]+/g, "");
+}
+
+/**
+ * Số điện thoại Việt Nam gồm đúng 10 chữ số, bắt đầu bằng số 0.
+ */
+export function isValidVietnamPhone(raw: string | null | undefined): boolean {
+  const normalized = normalizeVietnamPhoneInput(raw);
+  return /^0[1-9]\d{8}$/.test(normalized);
+}
+
+export function validateBuyerNameField(raw: string | null | undefined): string | null {
+  const clean = normalizeBuyerNameInput(raw);
+  if (!clean) {
+    return "Vui lòng nhập họ và tên.";
+  }
+  if (clean.length < 2) {
+    return "Họ và tên cần tối thiểu 2 ký tự.";
+  }
+  if (clean.length > 100) {
+    return "Họ và tên tối đa 100 ký tự.";
+  }
+  if (clean === PLACEHOLDER_BUYER_NAME_TEXT) {
+    return "Vui lòng nhập họ và tên thật của bạn.";
+  }
+  return null;
+}
+
+export function validateBuyerPhoneField(raw: string | null | undefined): string | null {
+  const clean = normalizeVietnamPhoneInput(raw);
+  if (!clean) {
+    return "Vui lòng nhập số điện thoại.";
+  }
+  if (!isValidVietnamPhone(clean)) {
+    return "Số điện thoại Việt Nam phải gồm 10 số, bắt đầu bằng số 0 (VD: 0912345678).";
+  }
+  return null;
+}
+
+export function validateBuyerEmailField(raw: string | null | undefined): string | null {
+  const clean = (raw || "").trim().toLowerCase();
+  if (!clean) {
+    return "Vui lòng nhập Gmail liên hệ.";
+  }
+  if (clean.length > 120) {
+    return "Gmail tối đa 120 ký tự.";
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(clean)) {
+    return "Gmail chưa đúng định dạng email (VD: sinhvien@gmail.com).";
+  }
+  return null;
+}
+
+export function formatBuyerContact(params: {
+  phone?: string | null;
+  email?: string | null;
+}): string {
+  const phone = normalizeVietnamPhoneInput(params.phone);
+  const email = (params.email || "").trim().toLowerCase();
+  if (phone && email) return `${phone} · ${email}`;
+  if (phone) return phone;
+  if (email) return email;
+  return "";
+}
+
+export function extractPhoneFromContact(contact: string | null | undefined): string | null {
+  const raw = (contact || "").trim();
+  if (!raw || raw === LEGACY_PENDING_CONTACT_TEXT) {
+    return null;
+  }
+  // Bỏ phần email trước khi tách số để không nhận nhầm số trong Gmail (vd hung2005@gmail.com)
+  const withoutEmails = raw.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, " ");
+  const segments = withoutEmails
+    .split(/[·|/;,\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (const seg of segments) {
+    const cleaned = seg.replace(/[\s().-]+/g, "");
+    if (/^0[1-9]\d{8}$/.test(cleaned)) {
+      return cleaned;
+    }
+    const vnMatch = cleaned.match(/(?:^|\D)(0[1-9]\d{8})(?:\D|$)/);
+    if (vnMatch?.[1]) {
+      return vnMatch[1];
+    }
+  }
+  const onlyDigits = withoutEmails.replace(/[^\d]/g, "");
+  if (
+    /^[+\d\s().·|/;,-]+$/.test(withoutEmails) &&
+    onlyDigits.length >= 9 &&
+    onlyDigits.length <= 15
+  ) {
+    return onlyDigits;
+  }
+  return null;
+}
+
+export function parseBuyerContact(contact: string | null | undefined): {
+  phone: string | null;
+  email: string | null;
+  legacyText: string | null;
+  isMissingLegacy: boolean;
+} {
+  const raw = (contact || "").trim();
+  if (!raw || raw === LEGACY_PENDING_CONTACT_TEXT) {
+    return {
+      phone: null,
+      email: null,
+      legacyText: raw || null,
+      isMissingLegacy: true,
+    };
+  }
+  const emailMatch = raw.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+  const email = emailMatch?.[0] ? emailMatch[0].trim().toLowerCase() : null;
+  const phone = extractPhoneFromContact(raw);
+  const legacyText = !email && !phone ? raw : null;
+  return {
+    phone,
+    email,
+    legacyText,
+    isMissingLegacy: false,
+  };
+}
+
 /**
  * Kiểm tra thông tin liên hệ hợp lệ của người mua (SĐT 9-15 chữ số hoặc Email).
  */
 export function isValidBuyerContact(contact: string | null | undefined): boolean {
   const trimmed = (contact || "").trim();
-  if (!trimmed || trimmed === "Bổ sung sau thanh toán") {
+  if (!trimmed || trimmed === LEGACY_PENDING_CONTACT_TEXT) {
     return false;
   }
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(trimmed)) {
-    return true;
-  }
-  const digits = trimmed.replace(/[^\d]/g, "");
-  if (/^[+\d\s().-]+$/.test(trimmed) && digits.length >= 9 && digits.length <= 15) {
+  const parsed = parseBuyerContact(trimmed);
+  if (parsed.email || parsed.phone) {
     return true;
   }
   return false;

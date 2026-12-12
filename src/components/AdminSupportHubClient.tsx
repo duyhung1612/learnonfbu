@@ -21,6 +21,7 @@ import {
 } from "@/lib/class-materials";
 import { resolveZaloChatHref } from "@/lib/cskh";
 import { BillPreviewModal, type BillPreviewTarget } from "./BillPreviewModal";
+import { BuyerContactBadges } from "./BuyerContactBadges";
 import {
   FeedbackItemRow,
   FeedbackManageClient,
@@ -370,11 +371,6 @@ export function AdminSupportHubClient({
               {filteredOrders.map((order) => {
                 const stMeta = MATERIAL_ORDER_STATUS_META[order.status];
                 const busy = busyOrderId === order.id;
-                const numericPhone = order.buyerContact.replace(/[^\d]/g, "");
-                const buyerZaloHref =
-                  numericPhone.length >= 9
-                    ? `https://zalo.me/${numericPhone}`
-                    : null;
 
                 return (
                   <div
@@ -428,28 +424,11 @@ export function AdminSupportHubClient({
                         )}
                       </div>
 
-                      <div className="text-sm text-slate-900">
-                        <strong>{order.buyerName}</strong>
-                        {order.studentCode && (
-                          <span className="ml-1.5 font-mono text-xs text-slate-600">
-                            (MSSV: {order.studentCode})
-                          </span>
-                        )}
-                        <span className="mx-1.5 text-slate-400">·</span>
-                        <span className="text-xs text-slate-700">
-                          Liên hệ: <strong>{order.buyerContact}</strong>
-                        </span>
-                        {buyerZaloHref && (
-                          <a
-                            href={buyerZaloHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="ml-2 font-bold text-sky-700 hover:underline text-[11px]"
-                          >
-                            Mở Zalo khách →
-                          </a>
-                        )}
-                      </div>
+                      <BuyerContactBadges
+                        buyerName={order.buyerName}
+                        buyerContact={order.buyerContact}
+                        studentCode={order.studentCode}
+                      />
 
                       {order.matchedStudent ? (
                         <div className="text-[11px] text-slate-600">

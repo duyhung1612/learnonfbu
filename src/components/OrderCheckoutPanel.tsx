@@ -24,12 +24,19 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
-import { formatMaterialPriceVnd } from "@/lib/class-materials";
+import {
+  formatBuyerContact,
+  formatMaterialPriceVnd,
+  LEGACY_PENDING_CONTACT_TEXT,
+  parseBuyerContact,
+  PLACEHOLDER_BUYER_NAME_TEXT,
+} from "@/lib/class-materials";
 import {
   resolveMessengerChatHref,
   resolveZaloChatHref,
 } from "@/lib/cskh";
 import { BatchDeadlineCountdown } from "./BatchDeadlineCountdown";
+import { BuyerContactBadges } from "./BuyerContactBadges";
 import { IS_TURNSTILE_CLIENT_ENABLED, TurnstileWidget } from "./TurnstileWidget";
 
 export interface CheckoutOrderPayload {
@@ -41,6 +48,8 @@ export interface CheckoutOrderPayload {
   extraClassName?: string | null;
   buyerName: string;
   buyerContact?: string | null;
+  buyerPhone?: string | null;
+  buyerEmail?: string | null;
   maskedContact?: string | null;
   studentCode?: string | null;
   maskedStudentCode?: string | null;
@@ -57,6 +66,7 @@ export interface CheckoutOrderPayload {
   momoAvailable?: boolean;
   statusToken?: string;
   status?: "PENDING" | "CONFIRMED" | "CANCELLED";
+  paymentConfirmed?: boolean;
   hasLinkedStudent?: boolean;
   hasBill?: boolean;
   billUrl?: string | null;
@@ -104,20 +114,46 @@ export function OrderCheckoutPanel(props: {
   );
   const [hasBill, setHasBill] = useState(Boolean(props.order.hasBill));
   const [billUrl, setBillUrl] = useState<string | null>(props.order.billUrl ?? null);
-  const [paymentConfirmed, setPaymentConfirmed] = useState(false);
+  const [paymentConfirmed, setPaymentConfirmed] = useState(
+    Boolean(props.order.paymentConfirmed)
+  );
+
+  const initialParsedContact = parseBuyerContact(props.order.buyerContact);
+  const initialCombinedContact =
+    formatBuyerContact({
+      phone: props.order.buyerPhone || initialParsedContact.phone,
+      email: props.order.buyerEmail || initialParsedContact.email,
+    }) ||
+    (props.order.buyerContact &&
+    props.order.buyerContact !== LEGACY_PENDING_CONTACT_TEXT
+      ? props.order.buyerContact
+      : "");
+  const initialCleanName =
+    props.order.buyerName && props.order.buyerName !== PLACEHOLDER_BUYER_NAME_TEXT
+      ? props.order.buyerName
+      : "";
+
+  const [displayBuyerName, setDisplayBuyerName] = useState(
+    initialCleanName || props.order.buyerName
+  );
+  const [displayBuyerContact, setDisplayBuyerContact] = useState(
+    initialCombinedContact
+  );
+  const [displayBuyerPhone, setDisplayBuyerPhone] = useState<string | null>(
+    props.order.buyerPhone ?? initialParsedContact.phone
+  );
+  const [displayBuyerEmail, setDisplayBuyerEmail] = useState<string | null>(
+    props.order.buyerEmail ?? initialParsedContact.email
+  );
+  const [displayMaskedContact, setDisplayMaskedContact] = useState<string | null>(
+    props.order.maskedContact ?? null
+  );
 
   // Bước 2: Gửi thông tin + ảnh bill + xác nhận đã CK sau khi quét QR
   const [showManualTransfer, setShowManualTransfer] = useState(false);
-  const [transferBuyerName, setTransferBuyerName] = useState(
-    props.order.buyerName && props.order.buyerName !== "Khách chờ thanh toán"
-      ? props.order.buyerName
-      : ""
-  );
+  const [transferBuyerName, setTransferBuyerName] = useState(initialCleanName);
   const [transferBuyerContact, setTransferBuyerContact] = useState(
-    props.order.buyerContact &&
-      props.order.buyerContact !== "Bổ sung sau thanh toán"
-      ? props.order.buyerContact
-      : ""
+    initialCombinedContact
   );
   const [transferStudentCode, setTransferStudentCode] = useState(
     props.order.studentCode ?? ""
@@ -133,17 +169,8 @@ export function OrderCheckoutPanel(props: {
   const [customFlow, setCustomFlow] = useState<"NEW" | "EXISTING">("NEW");
   const [showClaimPw, setShowClaimPw] = useState(false);
   const [showClaimConfirmPw, setShowClaimConfirmPw] = useState(false);
-  const [claimName, setClaimName] = useState(
-    props.order.buyerName && props.order.buyerName !== "Khách chờ thanh toán"
-      ? props.order.buyerName
-      : ""
-  );
-  const [claimContact, setClaimContact] = useState(
-    props.order.buyerContact &&
-      props.order.buyerContact !== "Bổ sung sau thanh toán"
-      ? props.order.buyerContact
-      : ""
-  );
+  const [claimName, setClaimName] = useState(initialCleanName);
+  const [claimContact, setClaimContact] = useState(initialCombinedContact);
   const [claimUsername, setClaimUsername] = useState(
     props.order.studentCode ?? ""
   );
@@ -204,18 +231,27 @@ export function OrderCheckoutPanel(props: {
         }
         if (
           data.buyerName &&
-          data.buyerName !== "Khách chờ thanh toán" &&
-          !claimName
+          data.buyerName !== PLACEHOLDER_BUYER_NAME_TEXT
         ) {
-          setClaimName(data.buyerName);
+          setDisplayBuyerName(data.buyerName);
+          setClaimName((prev) => prev || data.buyerName);
           setTransferBuyerName((prev) => prev || data.buyerName);
+        }
+        if (data.maskedContact) {
+          setDisplayMaskedContact(data.maskedContact);
+        }
+        if (data.buyerPhone) {
+          setDisplayBuyerPhone((prev) => prev || data.buyerPhone);
+        }
+        if (data.buyerEmail) {
+          setDisplayBuyerEmail((prev) => prev || data.buyerEmail);
         }
         if (
           data.buyerContact &&
-          data.buyerContact !== "Bổ sung sau thanh toán" &&
-          !claimContact
+          data.buyerContact !== LEGACY_PENDING_CONTACT_TEXT
         ) {
-          setClaimContact(data.buyerContact);
+          setDisplayBuyerContact((prev) => prev || data.buyerContact);
+          setClaimContact((prev) => prev || data.buyerContact);
           setTransferBuyerContact((prev) => prev || data.buyerContact);
         }
         if (data.status === "CONFIRMED") {
@@ -1030,6 +1066,25 @@ export function OrderCheckoutPanel(props: {
             {manualCheckNotice}
           </div>
         )}
+
+        <div
+          data-testid="checkout-buyer-summary"
+          className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5"
+        >
+          <div className="mb-1 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+            Thông tin khách hàng đã ghi nhận
+          </div>
+          <BuyerContactBadges
+            buyerName={displayBuyerName}
+            buyerContact={displayBuyerContact || props.order.buyerContact}
+            buyerPhone={displayBuyerPhone}
+            buyerEmail={displayBuyerEmail}
+            maskedContact={displayMaskedContact}
+            studentCode={props.order.studentCode}
+            showZaloLink={false}
+            compact
+          />
+        </div>
 
         <div className="grid gap-3 md:grid-cols-2">
           {/* CỘT 1: VIETQR + SEPAY TỰ ĐỘNG */}

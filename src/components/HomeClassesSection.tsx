@@ -26,12 +26,20 @@ import {
   Zap,
 } from "lucide-react";
 import {
+  formatBuyerContact,
   formatMaterialPriceVnd,
   getSectionTypeViLabel,
   getSourceFormatLabel,
-  isValidBuyerContact,
+  LEGACY_PENDING_CONTACT_TEXT,
   MATERIAL_KIND_META,
+  normalizeBuyerNameInput,
+  normalizeVietnamPhoneInput,
+  parseBuyerContact,
+  PLACEHOLDER_BUYER_NAME_TEXT,
   type PublicClassShowcaseItem,
+  validateBuyerEmailField,
+  validateBuyerNameField,
+  validateBuyerPhoneField,
 } from "@/lib/class-materials";
 import {
   buildClassPurchaseChatTemplate,
@@ -52,9 +60,12 @@ import {
 } from "./TurnstileWidget";
 import { useToast } from "./ToastProvider";
 import {
+  clearOpenCheckoutSessionOrder,
   clearSavedPendingOrderStorage,
+  readOpenCheckoutSessionOrder,
   readSavedPendingOrder,
   resolvePendingOrderOwnerKey,
+  setOpenCheckoutSessionOrder,
   writeSavedPendingOrder,
 } from "@/lib/pending-order-storage";
 
@@ -118,7 +129,14 @@ export function HomeClassesSection({
   );
   const [extraClassId, setExtraClassId] = useState("");
   const [guestBuyerName, setGuestBuyerName] = useState("");
-  const [guestBuyerContact, setGuestBuyerContact] = useState("");
+  const [guestBuyerPhone, setGuestBuyerPhone] = useState("");
+  const [guestBuyerEmail, setGuestBuyerEmail] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{
+    buyerName?: string;
+    buyerPhone?: string;
+    buyerEmail?: string;
+    extraClassId?: string;
+  }>({});
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
   const [createdOrder, setCreatedOrder] = useState<CreatedOrderInfo | null>(null);
@@ -137,18 +155,15 @@ export function HomeClassesSection({
 
   const messenger = resolveMessengerChatHref(supportContact?.messengerUrl);
   const zalo = resolveZaloChatHref(supportContact?.zaloPhone);
-  const isLoggedIn = Boolean(prefillBuyer);
   const currentOwnerKey = resolvePendingOrderOwnerKey(prefillBuyer);
 
   const visibleSavedOrder =
-    isLoggedIn &&
-    currentOwnerKey &&
-    savedOrderState?.ownerKey === currentOwnerKey
+    currentOwnerKey && savedOrderState?.ownerKey === currentOwnerKey
       ? savedOrderState.order
       : null;
 
   useEffect(() => {
-    if (!isLoggedIn || !currentOwnerKey) {
+    if (!currentOwnerKey) {
       return;
     }
     let cancelled = false;
@@ -175,16 +190,52 @@ export function HomeClassesSection({
           setSavedOrderState(null);
           return;
         }
+        const mergedContact =
+          data.buyerContact && data.buyerContact !== LEGACY_PENDING_CONTACT_TEXT
+            ? data.buyerContact
+            : orderCandidate.buyerContact || null;
+        const parsedMerged = parseBuyerContact(mergedContact);
+        const refreshedOrder: CreatedOrderInfo = {
+          ...orderCandidate,
+          status: data.status,
+          paymentConfirmed: Boolean(data.paymentConfirmed),
+          hasLinkedStudent: Boolean(data.hasLinkedStudent),
+          hasBill: Boolean(data.hasBill),
+          billUrl: data.billUrl ?? orderCandidate.billUrl ?? null,
+          buyerName:
+            data.buyerName && data.buyerName !== PLACEHOLDER_BUYER_NAME_TEXT
+              ? data.buyerName
+              : orderCandidate.buyerName,
+          buyerContact: mergedContact,
+          buyerPhone:
+            data.buyerPhone ?? orderCandidate.buyerPhone ?? parsedMerged.phone,
+          buyerEmail:
+            data.buyerEmail ?? orderCandidate.buyerEmail ?? parsedMerged.email,
+          maskedContact: data.maskedContact ?? orderCandidate.maskedContact ?? null,
+        };
+        writeSavedPendingOrder(currentOwnerKey, refreshedOrder);
         setSavedOrderState({
           ownerKey: currentOwnerKey,
-          order: orderCandidate,
+          order: refreshedOrder,
         });
+        if (readOpenCheckoutSessionOrder() === refreshedOrder.orderCode) {
+          const matchedClass =
+            classes.find((c) => c.code === refreshedOrder.classCode) ||
+            classes[0] ||
+            null;
+          if (matchedClass) {
+            setSelectedClass(matchedClass);
+            setCreatedOrder(refreshedOrder);
+            setFormError("");
+            setModalView("success");
+          }
+        }
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [isLoggedIn, currentOwnerKey]);
+  }, [currentOwnerKey, classes]);
 
   function clearSavedGuestOrder() {
     setSavedOrderState(null);
@@ -195,9 +246,11 @@ export function HomeClassesSection({
     const matchedClass =
       classes.find((c) => c.code === orderToResume.classCode) || classes[0] || null;
     if (!matchedClass) return;
+    setOpenCheckoutSessionOrder(orderToResume.orderCode);
     setSelectedClass(matchedClass);
     setCreatedOrder(orderToResume);
     setFormError("");
+    setFieldErrors({});
     setModalView("success");
   }
 
@@ -222,14 +275,17 @@ export function HomeClassesSection({
         );
         return;
       }
+      const parsedRecovered = parseBuyerContact(data.order?.buyerContact);
       const recoveredOrder: CreatedOrderInfo = {
         ...data.order,
+        buyerPhone: data.order?.buyerPhone ?? parsedRecovered.phone,
+        buyerEmail: data.order?.buyerEmail ?? parsedRecovered.email,
         vietQrUrl: data.vietQrUrl,
         vietQrConfig: data.vietQrConfig,
         momoAvailable: data.momoAvailable,
         statusToken: data.statusToken,
       };
-      if (isLoggedIn && currentOwnerKey) {
+      if (currentOwnerKey) {
         writeSavedPendingOrder(currentOwnerKey, recoveredOrder);
         setSavedOrderState({
           ownerKey: currentOwnerKey,
@@ -247,39 +303,57 @@ export function HomeClassesSection({
     }
   }
 
+  function applyPrefillBuyerFields() {
+    const saved = visibleSavedOrder;
+    const savedParsed = parseBuyerContact(saved?.buyerContact);
+    const savedName =
+      saved?.buyerName && saved.buyerName !== PLACEHOLDER_BUYER_NAME_TEXT
+        ? saved.buyerName
+        : "";
+    setGuestBuyerName(prefillBuyer?.fullName ?? savedName);
+    setGuestBuyerPhone(saved?.buyerPhone ?? savedParsed.phone ?? "");
+    setGuestBuyerEmail(
+      prefillBuyer?.email ?? saved?.buyerEmail ?? savedParsed.email ?? ""
+    );
+    setFieldErrors({});
+  }
+
   function openClassInspect(cls: PublicClassShowcaseItem) {
+    clearOpenCheckoutSessionOrder();
     setSelectedClass(cls);
     setModalView("inspect");
     setFormError("");
     setCreatedOrder(null);
     setOrderType("SINGLE_MODULE");
     setExtraClassId("");
-    setGuestBuyerName(prefillBuyer?.fullName ?? "");
-    setGuestBuyerContact(prefillBuyer?.email ?? "");
+    applyPrefillBuyerFields();
   }
 
   function openDirectBuy(cls: PublicClassShowcaseItem) {
+    clearOpenCheckoutSessionOrder();
     setSelectedClass(cls);
     setFormError("");
     setCreatedOrder(null);
     setOrderType("SINGLE_MODULE");
     setExtraClassId("");
-    setGuestBuyerName(prefillBuyer?.fullName ?? "");
-    setGuestBuyerContact(prefillBuyer?.email ?? "");
+    applyPrefillBuyerFields();
     setModalView("purchase");
   }
 
   function closeModal() {
     if (submitting) return;
+    clearOpenCheckoutSessionOrder();
     setSelectedClass(null);
     setModalView("inspect");
     setFormError("");
+    setFieldErrors({});
   }
 
   function openPurchaseForm() {
     setFormError("");
     setOrderType("SINGLE_MODULE");
     setExtraClassId("");
+    applyPrefillBuyerFields();
     setModalView("purchase");
   }
 
@@ -315,33 +389,49 @@ export function HomeClassesSection({
   async function handleSubmitOrder(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedClass || submitting) return;
+
+    const nextFieldErrors: {
+      buyerName?: string;
+      buyerPhone?: string;
+      buyerEmail?: string;
+      extraClassId?: string;
+    } = {};
+
     if (orderType === "BUNDLE_2_MODULES" && !extraClassId) {
-      setFormError("Vui lòng chọn thêm học phần thứ 2 cho gói 2 học phần.");
+      nextFieldErrors.extraClassId = "Vui lòng chọn thêm học phần thứ 2 cho gói combo.";
+    }
+
+    const cleanGuestName = normalizeBuyerNameInput(guestBuyerName);
+    const cleanGuestPhone = normalizeVietnamPhoneInput(guestBuyerPhone);
+    const cleanGuestEmail = guestBuyerEmail.trim().toLowerCase();
+
+    const nameErr = validateBuyerNameField(cleanGuestName);
+    if (nameErr) nextFieldErrors.buyerName = nameErr;
+
+    const phoneErr = validateBuyerPhoneField(cleanGuestPhone);
+    if (phoneErr) nextFieldErrors.buyerPhone = phoneErr;
+
+    const emailErr = validateBuyerEmailField(cleanGuestEmail);
+    if (emailErr) nextFieldErrors.buyerEmail = emailErr;
+
+    setFieldErrors(nextFieldErrors);
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFormError("Vui lòng kiểm tra lại thông tin liên hệ bên dưới trước khi tiếp tục.");
       return;
     }
+
     if (IS_TURNSTILE_CLIENT_ENABLED && !turnstileToken) {
-      setFormError("Vui lòng hoàn tất xác minh bảo mật trước khi gửi yêu cầu.");
+      setFormError("Vui lòng hoàn tất xác minh bảo mật trước khi tiếp tục.");
       return;
     }
-    const cleanGuestName = guestBuyerName.trim();
-    const cleanGuestContact = guestBuyerContact.trim();
-    if (cleanGuestName && cleanGuestName.length < 2) {
-      setFormError("Họ và tên (nếu nhập) cần ít nhất 2 ký tự.");
-      return;
-    }
-    if (!prefillBuyer && !isValidBuyerContact(cleanGuestContact)) {
-      setFormError(
-        "Vui lòng nhập số điện thoại (Zalo) hoặc email (Gmail) hợp lệ để nhận biên nhận và tra cứu đơn trên mọi thiết bị."
-      );
-      return;
-    }
-    if (prefillBuyer && cleanGuestContact && cleanGuestContact.length < 4) {
-      setFormError("Email hoặc SĐT Zalo (nếu nhập) cần ít nhất 4 ký tự.");
-      return;
-    }
+
     setFormError("");
     setSubmitting(true);
     try {
+      const combinedContact = formatBuyerContact({
+        phone: cleanGuestPhone,
+        email: cleanGuestEmail,
+      });
       const res = await fetch("/api/public/material-orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -350,8 +440,10 @@ export function HomeClassesSection({
           orderType,
           extraClassId: orderType === "BUNDLE_2_MODULES" ? extraClassId : null,
           paymentProvider: "SEPAY_VIETQR",
-          buyerName: cleanGuestName || prefillBuyer?.fullName || null,
-          buyerContact: cleanGuestContact || prefillBuyer?.email || null,
+          buyerName: cleanGuestName,
+          buyerPhone: cleanGuestPhone,
+          buyerEmail: cleanGuestEmail,
+          buyerContact: combinedContact,
           studentCode: prefillBuyer?.studentCode || null,
           paymentConfirmed: false,
           turnstileToken,
@@ -359,21 +451,34 @@ export function HomeClassesSection({
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
+        if (
+          data?.field === "buyerName" ||
+          data?.field === "buyerPhone" ||
+          data?.field === "buyerEmail"
+        ) {
+          setFieldErrors((prev) => ({
+            ...prev,
+            [data.field]: data.error || "Thông tin không hợp lệ.",
+          }));
+        }
         setFormError(
-          data?.error || "Không thể tạo mã QR thanh toán. Vui lòng thử lại."
+          data?.error || "Không thể tạo đơn và mã QR thanh toán. Vui lòng thử lại."
         );
         setTurnstileReset((k) => k + 1);
         return;
       }
       const nextCreatedOrder: CreatedOrderInfo = {
         ...data.order,
+        buyerPhone: data.order?.buyerPhone ?? cleanGuestPhone,
+        buyerEmail: data.order?.buyerEmail ?? cleanGuestEmail,
         vietQrUrl: data.vietQrUrl,
         vietQrConfig: data.vietQrConfig,
         momoAvailable: data.momoAvailable,
         statusToken: data.statusToken,
       };
       setCreatedOrder(nextCreatedOrder);
-      if (isLoggedIn && currentOwnerKey) {
+      setOpenCheckoutSessionOrder(nextCreatedOrder.orderCode);
+      if (currentOwnerKey) {
         writeSavedPendingOrder(currentOwnerKey, nextCreatedOrder);
         setSavedOrderState({
           ownerKey: currentOwnerKey,
@@ -405,22 +510,41 @@ export function HomeClassesSection({
       data-testid="home-classes-section"
       className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10 space-y-8"
     >
-      {/* Thanh tiếp tục đơn hàng chưa hoàn tất (chỉ hiện khi đã đăng nhập) */}
+      {/* Thanh tiếp tục đơn hàng chưa hoàn tất (hiện cho cả khách và người dùng đã đăng nhập) */}
       {visibleSavedOrder && (
         <div
           data-testid="resume-pending-order-banner"
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 shadow-2xs"
         >
-          <div>
-            Bạn đang có đơn hàng{" "}
-            <strong className="font-mono text-blue-700">
-              {visibleSavedOrder.orderCode}
-            </strong>{" "}
-            (Lớp <strong>{visibleSavedOrder.classCode}</strong>) chưa hoàn tất bước nhận tài khoản.
+          <div className="space-y-0.5">
+            <div>
+              Bạn đang có đơn hàng{" "}
+              <strong className="font-mono text-blue-700">
+                {visibleSavedOrder.orderCode}
+              </strong>{" "}
+              (Lớp <strong>{visibleSavedOrder.classCode}</strong>
+              {visibleSavedOrder.extraClassCode
+                ? ` + ${visibleSavedOrder.extraClassCode}`
+                : ""}
+              ) chưa hoàn tất bước thanh toán / nhận tài khoản.
+            </div>
+            {visibleSavedOrder.buyerName &&
+              visibleSavedOrder.buyerName !== PLACEHOLDER_BUYER_NAME_TEXT && (
+                <div className="text-[11px] text-amber-900/90">
+                  Khách: <strong>{visibleSavedOrder.buyerName}</strong>
+                  {visibleSavedOrder.buyerPhone
+                    ? ` · SĐT: ${visibleSavedOrder.buyerPhone}`
+                    : ""}
+                  {visibleSavedOrder.buyerEmail
+                    ? ` · Gmail: ${visibleSavedOrder.buyerEmail}`
+                    : ""}
+                </div>
+              )}
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
+              data-testid="resume-pending-order-btn"
               onClick={() => resumeSavedOrder(visibleSavedOrder)}
               className="rounded-xl bg-blue-700 px-3.5 py-1.5 font-bold text-white hover:bg-blue-800"
             >
@@ -1032,6 +1156,7 @@ export function HomeClassesSection({
                 <form
                   id="class-material-purchase-form"
                   onSubmit={handleSubmitOrder}
+                  noValidate
                   className="space-y-4"
                 >
                   <button
@@ -1042,6 +1167,27 @@ export function HomeClassesSection({
                     <ArrowLeft className="h-3.5 w-3.5" />
                     <span>Quay lại xem tài liệu trong lớp {selectedClass.code}</span>
                   </button>
+
+                  {visibleSavedOrder &&
+                    (visibleSavedOrder.classCode === selectedClass.code ||
+                      visibleSavedOrder.extraClassCode === selectedClass.code) && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950">
+                        <span>
+                          Bạn đang có đơn{" "}
+                          <strong className="font-mono text-blue-700">
+                            {visibleSavedOrder.orderCode}
+                          </strong>{" "}
+                          đã lưu sẵn thông tin.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => resumeSavedOrder(visibleSavedOrder)}
+                          className="rounded-lg bg-amber-500 px-3 py-1 text-[11px] font-extrabold text-slate-950 hover:bg-amber-400"
+                        >
+                          Mở lại trang thanh toán QR →
+                        </button>
+                      </div>
+                    )}
 
                   <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1103,9 +1249,18 @@ export function HomeClassesSection({
                         </label>
                         <select
                           value={extraClassId}
-                          onChange={(e) => setExtraClassId(e.target.value)}
+                          onChange={(e) => {
+                            setExtraClassId(e.target.value);
+                            if (fieldErrors.extraClassId) {
+                              setFieldErrors((prev) => ({ ...prev, extraClassId: undefined }));
+                            }
+                          }}
                           required
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-emerald-600"
+                          className={`w-full rounded-xl border bg-white px-3 py-2 text-xs outline-none ${
+                            fieldErrors.extraClassId
+                              ? "border-red-500 focus:border-red-600"
+                              : "border-slate-300 focus:border-emerald-600"
+                          }`}
                         >
                           <option value="">-- Chọn học phần thứ 2 --</option>
                           {saleModules
@@ -1116,6 +1271,14 @@ export function HomeClassesSection({
                               </option>
                             ))}
                         </select>
+                        {fieldErrors.extraClassId && (
+                          <p
+                            role="alert"
+                            className="mt-1 text-[11px] font-medium text-red-600"
+                          >
+                            {fieldErrors.extraClassId}
+                          </p>
+                        )}
                       </div>
                     )}
                     <p className="text-xs text-slate-700">
@@ -1165,81 +1328,153 @@ export function HomeClassesSection({
                     </div>
                   )}
 
-                  {prefillBuyer ? (
-                    <div className="space-y-3">
+                  <div className="space-y-3">
+                    {prefillBuyer ? (
                       <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-xs text-emerald-950">
                         Đang đặt mua bằng tài khoản:{" "}
                         <strong>
-                          {prefillBuyer.fullName} ({prefillBuyer.studentCode})
+                          {prefillBuyer.fullName}
+                          {prefillBuyer.studentCode ? ` (${prefillBuyer.studentCode})` : ""}
                         </strong>
-                        . Sau khi chuyển khoản qua mã QR ở bước tiếp theo, hệ thống sẽ tự mở quyền học phần ngay cho tài khoản này.
+                        . Vui lòng kiểm tra / điền đủ Họ tên, Số điện thoại và Gmail bên dưới trước khi bấm Tiếp tục.
                       </div>
-                      <div className="grid gap-2.5 sm:grid-cols-2">
-                        <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-slate-700">
-                            Họ và tên người mua
-                          </label>
-                          <input
-                            type="text"
-                            maxLength={100}
-                            value={guestBuyerName}
-                            onChange={(e) => setGuestBuyerName(e.target.value)}
-                            placeholder="VD: Nguyễn Văn An"
-                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-slate-700">
-                            Email (Gmail) hoặc SĐT Zalo nhận biên nhận
-                          </label>
-                          <input
-                            type="text"
-                            maxLength={120}
-                            value={guestBuyerContact}
-                            onChange={(e) => setGuestBuyerContact(e.target.value)}
-                            placeholder="VD: 0912345678 hoặc sinhvien@gmail.com"
-                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
+                    ) : (
                       <div className="rounded-xl border border-blue-200 bg-blue-50/80 px-4 py-3 text-xs leading-relaxed text-blue-950">
-                        <strong>Quy trình nhanh 2 bước:</strong> Bấm{" "}
-                        <strong>Tạo mã QR thanh toán</strong> để chuyển khoản ngay. Sau khi chuyển khoản, bạn có thể tạo/nhận tài khoản vào lớp luôn.
+                        <strong>Bước 1 — Nhập thông tin liên hệ:</strong> Điền đủ{" "}
+                        <strong>Họ tên, Số điện thoại, Gmail</strong> rồi bấm{" "}
+                        <strong>Tiếp tục</strong> để lưu đơn và nhận mã QR VietQR. Sau khi chuyển khoản đúng nội dung, hệ thống tự duyệt và gửi tài khoản kèm mật khẩu tạm qua Gmail bạn đã nhập.
                       </div>
-                      <div className="grid gap-2.5 sm:grid-cols-2">
-                        <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-slate-700">
-                            Họ và tên (tùy chọn)
-                          </label>
-                          <input
-                            type="text"
-                            maxLength={100}
-                            value={guestBuyerName}
-                            onChange={(e) => setGuestBuyerName(e.target.value)}
-                            placeholder="VD: Nguyễn Văn An (có thể bỏ trống)"
-                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-slate-700">
-                            SĐT (Zalo) hoặc Email (Gmail) *
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            maxLength={120}
-                            value={guestBuyerContact}
-                            onChange={(e) => setGuestBuyerContact(e.target.value)}
-                            placeholder="VD: 0912345678 hoặc sinhvien@gmail.com"
-                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
-                          />
-                        </div>
+                    )}
+
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div>
+                        <label
+                          htmlFor="guest-buyer-name"
+                          className="mb-1 block text-[11px] font-semibold text-slate-700"
+                        >
+                          Họ và tên *
+                        </label>
+                        <input
+                          id="guest-buyer-name"
+                          data-testid="guest-buyer-name"
+                          type="text"
+                          required
+                          maxLength={100}
+                          value={guestBuyerName}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setGuestBuyerName(val);
+                            if (fieldErrors.buyerName) {
+                              setFieldErrors((prev) => ({
+                                ...prev,
+                                buyerName: validateBuyerNameField(val) ?? undefined,
+                              }));
+                            }
+                          }}
+                          placeholder="VD: Nguyễn Văn An"
+                          className={`w-full rounded-xl border bg-white px-3 py-2 text-xs outline-none ${
+                            fieldErrors.buyerName
+                              ? "border-red-500 focus:border-red-600"
+                              : "border-slate-300 focus:border-blue-600"
+                          }`}
+                        />
+                        {fieldErrors.buyerName && (
+                          <p
+                            role="alert"
+                            data-testid="buyer-name-error"
+                            className="mt-1 text-[11px] font-medium text-red-600"
+                          >
+                            {fieldErrors.buyerName}
+                          </p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="guest-buyer-phone"
+                          className="mb-1 block text-[11px] font-semibold text-slate-700"
+                        >
+                          Số điện thoại (10 số) *
+                        </label>
+                        <input
+                          id="guest-buyer-phone"
+                          data-testid="guest-buyer-phone"
+                          type="tel"
+                          inputMode="numeric"
+                          required
+                          maxLength={20}
+                          value={guestBuyerPhone}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setGuestBuyerPhone(val);
+                            if (fieldErrors.buyerPhone) {
+                              setFieldErrors((prev) => ({
+                                ...prev,
+                                buyerPhone: validateBuyerPhoneField(val) ?? undefined,
+                              }));
+                            }
+                          }}
+                          placeholder="VD: 0912345678"
+                          className={`w-full rounded-xl border bg-white px-3 py-2 text-xs outline-none ${
+                            fieldErrors.buyerPhone
+                              ? "border-red-500 focus:border-red-600"
+                              : "border-slate-300 focus:border-blue-600"
+                          }`}
+                        />
+                        {fieldErrors.buyerPhone && (
+                          <p
+                            role="alert"
+                            data-testid="buyer-phone-error"
+                            className="mt-1 text-[11px] font-medium text-red-600"
+                          >
+                            {fieldErrors.buyerPhone}
+                          </p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="guest-buyer-email"
+                          className="mb-1 block text-[11px] font-semibold text-slate-700"
+                        >
+                          Gmail *
+                        </label>
+                        <input
+                          id="guest-buyer-email"
+                          data-testid="guest-buyer-email"
+                          type="email"
+                          required
+                          maxLength={120}
+                          value={guestBuyerEmail}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setGuestBuyerEmail(val);
+                            if (fieldErrors.buyerEmail) {
+                              setFieldErrors((prev) => ({
+                                ...prev,
+                                buyerEmail: validateBuyerEmailField(val) ?? undefined,
+                              }));
+                            }
+                          }}
+                          placeholder="VD: sinhvien@gmail.com"
+                          className={`w-full rounded-xl border bg-white px-3 py-2 text-xs outline-none ${
+                            fieldErrors.buyerEmail
+                              ? "border-red-500 focus:border-red-600"
+                              : "border-slate-300 focus:border-blue-600"
+                          }`}
+                        />
+                        {fieldErrors.buyerEmail && (
+                          <p
+                            role="alert"
+                            data-testid="buyer-email-error"
+                            className="mt-1 text-[11px] font-medium text-red-600"
+                          >
+                            {fieldErrors.buyerEmail}
+                          </p>
+                        )}
                       </div>
                     </div>
-                  )}
+                  </div>
 
                   <TurnstileWidget
                     onTokenChange={setTurnstileToken}
@@ -1329,7 +1564,7 @@ export function HomeClassesSection({
               {modalView === "purchase" && (
                 <>
                   <span className="text-[11px] text-slate-500">
-                    Bước tiếp theo sẽ hiện mã QR VietQR &amp; hướng dẫn chuyển khoản.
+                    Bấm Tiếp tục để lưu thông tin đơn và hiện mã QR VietQR thanh toán.
                   </span>
                   <div className="flex items-center gap-2">
                     <button
@@ -1353,9 +1588,7 @@ export function HomeClassesSection({
                         <ShoppingBag className="h-3.5 w-3.5" />
                       )}
                       <span>
-                        {submitting
-                          ? "Đang tạo mã QR..."
-                          : "Tạo mã QR thanh toán →"}
+                        {submitting ? "Đang tạo đơn & mã QR..." : "Tiếp tục →"}
                       </span>
                     </button>
                   </div>

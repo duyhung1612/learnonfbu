@@ -25,6 +25,7 @@ import {
   MATERIAL_ORDER_STATUS_META,
 } from "@/lib/class-materials";
 import { BillPreviewModal, type BillPreviewTarget } from "./BillPreviewModal";
+import { BuyerContactBadges } from "./BuyerContactBadges";
 import { useToast } from "./ToastProvider";
 
 export interface TeacherClassMaterialItem {
@@ -644,11 +645,12 @@ export function TeacherClassMaterialsSection({
                         </span>
                       )}
                     </div>
-                    <div className="text-slate-700">
-                      <strong>{order.buyerName}</strong>
-                      {order.studentCode ? ` (${order.studentCode})` : ""} · Liên hệ:{" "}
-                      <strong>{order.buyerContact}</strong>
-                    </div>
+                    <BuyerContactBadges
+                      buyerName={order.buyerName}
+                      buyerContact={order.buyerContact}
+                      studentCode={order.studentCode}
+                      compact
+                    />
                     {order.note && (
                       <div className="text-[11px] text-slate-500">
                         Ghi chú: {order.note}

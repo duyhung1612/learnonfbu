@@ -640,22 +640,26 @@ export async function resolveBuyerNameByContact(
 
   const email = extractEmailFromContact(params.buyerContact);
   if (email) {
-    const [matchedUser, matchedOrder] = await Promise.all([
+    const [matchedUser, candidateOrders] = await Promise.all([
       db.user.findFirst({
         where: { email: { equals: email, mode: "insensitive" } },
         select: { fullName: true },
         orderBy: { createdAt: "desc" },
       }),
-      db.classMaterialOrder.findFirst({
+      db.classMaterialOrder.findMany({
         where: {
-          buyerContact: { equals: email, mode: "insensitive" },
+          buyerContact: { contains: email, mode: "insensitive" },
           buyerName: { not: PLACEHOLDER_BUYER_NAME },
         },
-        select: { buyerName: true },
+        select: { buyerContact: true, buyerName: true },
         orderBy: { createdAt: "desc" },
+        take: 10,
       }),
     ]);
     if (matchedUser?.fullName) return matchedUser.fullName;
+    const matchedOrder = candidateOrders.find(
+      (ord) => extractEmailFromContact(ord.buyerContact)?.toLowerCase() === email.toLowerCase()
+    );
     if (matchedOrder?.buyerName?.trim()) return matchedOrder.buyerName.trim();
   }
 
@@ -694,11 +698,14 @@ export async function buildBuyerNameEmailLookup(
       }),
       db.classMaterialOrder.findMany({
         where: {
-          buyerContact: { in: unresolved, mode: "insensitive" },
+          OR: unresolved.map((em) => ({
+            buyerContact: { contains: em, mode: "insensitive" as const },
+          })),
           buyerName: { not: PLACEHOLDER_BUYER_NAME },
         },
         select: { buyerContact: true, buyerName: true },
         orderBy: { createdAt: "desc" },
+        take: 100,
       }),
     ]);
     for (const u of users) {

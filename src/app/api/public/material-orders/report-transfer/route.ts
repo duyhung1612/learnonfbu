@@ -9,6 +9,7 @@ import {
   sendOrderConfirmedEmail,
   sendOrderCreatedEmail,
 } from "@/lib/email";
+import { formatBuyerContact, parseBuyerContact } from "@/lib/class-materials";
 import { verifyOrderStatusToken } from "@/lib/payments/vietqr-sepay";
 import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 import {
@@ -28,7 +29,7 @@ const reportTransferSchema = z.object({
     .string()
     .trim()
     .min(4, "Vui lòng nhập SĐT, Zalo hoặc Email liên hệ.")
-    .max(120),
+    .max(180),
   studentCode: z.string().trim().max(30).optional().nullable(),
   note: z.string().trim().max(400).optional().nullable(),
 });
@@ -75,6 +76,7 @@ export async function POST(request: Request) {
         amountVnd: true,
         status: true,
         userId: true,
+        buyerContact: true,
         billFileKey: true,
         user: { select: { username: true } },
         class: { select: { code: true } },
@@ -111,8 +113,19 @@ export async function POST(request: Request) {
     ? normalizeUsername(parsed.data.studentCode)
     : null;
 
+  const existingParsedContact = parseBuyerContact(existing.buyerContact);
+  const submittedParsedContact = parseBuyerContact(parsed.data.buyerContact);
+  const mergedPhone = submittedParsedContact.phone || existingParsedContact.phone;
+  const mergedEmail = submittedParsedContact.email || existingParsedContact.email;
+  const mergedBuyerContact =
+    formatBuyerContact({ phone: mergedPhone, email: mergedEmail }) ||
+    parsed.data.buyerContact;
+
   const linkedUserId = existing.userId ?? null;
-  const contactEmail = extractEmailFromContact(parsed.data.buyerContact);
+  const contactEmail =
+    extractEmailFromContact(mergedBuyerContact) ||
+    mergedEmail ||
+    extractEmailFromContact(existing.buyerContact);
   if (sessionUser && linkedUserId && sessionUser.id === linkedUserId && contactEmail) {
     await prisma.user
       .updateMany({
@@ -126,7 +139,7 @@ export async function POST(request: Request) {
     where: { id: existing.id },
     data: {
       buyerName: parsed.data.buyerName,
-      buyerContact: parsed.data.buyerContact,
+      buyerContact: mergedBuyerContact,
       studentCode: normalizedStudentCode,
       note: parsed.data.note?.trim() || null,
       paymentConfirmed: true,

@@ -3,6 +3,10 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { getAppSettings } from "@/lib/app-settings";
 import { maskContact } from "@/lib/mask-pii";
+import {
+  extractPhoneFromContact,
+  parseBuyerContact,
+} from "@/lib/class-materials";
 import { extractEmailFromContact } from "@/lib/email";
 import { getMomoConfig } from "@/lib/payments/momo";
 import {
@@ -27,7 +31,7 @@ const recoverOrderSchema = z.object({
     .string()
     .trim()
     .min(4, "Vui lòng nhập đúng Email hoặc SĐT/Zalo bạn đã điền cho đơn hàng.")
-    .max(120),
+    .max(180),
 });
 
 function contactsMatch(stored: string, provided: string): boolean {
@@ -40,6 +44,12 @@ function contactsMatch(stored: string, provided: string): boolean {
   const emailA = extractEmailFromContact(cleanStored);
   const emailB = extractEmailFromContact(cleanProvided);
   if (emailA && emailB && emailA === emailB) {
+    return true;
+  }
+
+  const phoneA = extractPhoneFromContact(cleanStored);
+  const phoneB = extractPhoneFromContact(cleanProvided);
+  if (phoneA && phoneB && phoneA === phoneB) {
     return true;
   }
 
@@ -160,6 +170,7 @@ export async function POST(request: Request) {
       : null;
 
   const statusToken = createOrderStatusToken(order.orderCode);
+  const parsedContact = parseBuyerContact(order.buyerContact);
   return NextResponse.json({
     ok: true,
     order: {
@@ -171,7 +182,9 @@ export async function POST(request: Request) {
       extraClassCode: order.extraClass?.code ?? null,
       extraClassName: order.extraClass?.name ?? null,
       buyerName: order.buyerName,
-      buyerContact: null,
+      buyerContact: order.buyerContact,
+      buyerPhone: parsedContact.phone,
+      buyerEmail: parsedContact.email,
       maskedContact: maskContact(order.buyerContact),
       studentCode: null,
       amountVnd: order.amountVnd,

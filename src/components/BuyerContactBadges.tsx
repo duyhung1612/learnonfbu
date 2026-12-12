@@ -1,0 +1,100 @@
+import { Mail, MessageCircle, Phone, User } from "lucide-react";
+import { parseBuyerContact } from "@/lib/class-materials";
+
+export function BuyerContactBadges({
+  buyerName,
+  buyerContact,
+  buyerPhone,
+  buyerEmail,
+  maskedContact,
+  studentCode,
+  showZaloLink = true,
+  compact = false,
+}: {
+  buyerName: string;
+  buyerContact?: string | null;
+  buyerPhone?: string | null;
+  buyerEmail?: string | null;
+  maskedContact?: string | null;
+  studentCode?: string | null;
+  showZaloLink?: boolean;
+  compact?: boolean;
+}) {
+  const parsed = parseBuyerContact(buyerContact);
+  const phone = buyerPhone || parsed.phone;
+  const email = buyerEmail || parsed.email;
+
+  return (
+    <div className={compact ? "space-y-1 text-xs" : "space-y-1.5 text-xs"}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-900">
+        <span className="inline-flex items-center gap-1 font-bold">
+          <User className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+          <span>{buyerName}</span>
+        </span>
+        {studentCode && (
+          <span className="font-mono text-[11px] text-slate-600">
+            (MSSV: {studentCode})
+          </span>
+        )}
+      </div>
+
+      {phone || email ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-700">
+          <span className="inline-flex items-center gap-1">
+            <Phone className="h-3 w-3 shrink-0 text-emerald-600" />
+            <span className="text-slate-500">SĐT:</span>{" "}
+            {phone ? (
+              <>
+                <a
+                  href={`tel:${phone}`}
+                  className="font-mono font-bold text-slate-900 hover:text-blue-700 hover:underline"
+                >
+                  {phone}
+                </a>
+                {showZaloLink && (
+                  <a
+                    href={`https://zalo.me/${phone}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ml-1 inline-flex items-center gap-0.5 rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 hover:bg-sky-100"
+                  >
+                    <MessageCircle className="h-2.5 w-2.5" />
+                    <span>Mở Zalo</span>
+                  </a>
+                )}
+              </>
+            ) : (
+              <span className="italic text-slate-400">Chưa có (đơn cũ)</span>
+            )}
+          </span>
+
+          <span className="inline-flex items-center gap-1">
+            <Mail className="h-3 w-3 shrink-0 text-blue-600" />
+            <span className="text-slate-500">Gmail:</span>{" "}
+            {email ? (
+              <a
+                href={`mailto:${email}`}
+                className="break-all font-semibold text-blue-800 hover:underline"
+              >
+                {email}
+              </a>
+            ) : (
+              <span className="italic text-slate-400">Chưa có (đơn cũ)</span>
+            )}
+          </span>
+        </div>
+      ) : (
+        <div className="text-xs text-slate-600">
+          Liên hệ:{" "}
+          <strong
+            className={
+              parsed.isMissingLegacy ? "font-normal italic text-slate-400" : ""
+            }
+          >
+            {parsed.legacyText || maskedContact || buyerContact || "Chưa có thông tin"}
+          </strong>
+        </div>
+      )}
+    </div>
+  );
+}

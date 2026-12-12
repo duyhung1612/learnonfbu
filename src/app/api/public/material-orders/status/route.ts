@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { resolveBuyerNameByContact } from "@/lib/batch-access";
 import { canUserManageClass } from "@/lib/class-service";
 import { extractClientIp } from "@/lib/client-ip";
+import { parseBuyerContact } from "@/lib/class-materials";
 import { maskContact, maskUsername } from "@/lib/mask-pii";
 import { verifyOrderStatusToken } from "@/lib/payments/vietqr-sepay";
 import {
@@ -99,6 +100,7 @@ export async function GET(request: Request) {
       })
     : order.buyerName;
 
+  const parsedContact = parseBuyerContact(order.buyerContact);
   const hasBill = Boolean(order.billFileKey);
   const billUrl = hasBill
     ? token
@@ -119,6 +121,8 @@ export async function GET(request: Request) {
     amountVnd: order.amountVnd,
     buyerName: resolvedBuyerName,
     buyerContact: hasSessionAccess ? order.buyerContact : null,
+    buyerPhone: hasSessionAccess ? parsedContact.phone : null,
+    buyerEmail: hasSessionAccess ? parsedContact.email : null,
     maskedContact: maskContact(order.buyerContact),
     studentCode: hasSessionAccess ? order.studentCode : null,
     maskedStudentCode: order.studentCode ? maskUsername(order.studentCode) : null,

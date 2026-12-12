@@ -1,21 +1,37 @@
+import { parseBuyerContact } from "./class-materials";
+
+function maskSingleEmail(email: string): string {
+  const atIdx = email.indexOf("@");
+  if (atIdx <= 0) return email;
+  const local = email.slice(0, atIdx);
+  const domain = email.slice(atIdx);
+  const prefix = local.slice(0, Math.min(2, local.length));
+  return `${prefix}***${domain}`;
+}
+
+function maskSinglePhone(phoneDigits: string): string {
+  if (phoneDigits.length >= 7) {
+    return `${phoneDigits.slice(0, 3)}***${phoneDigits.slice(-3)}`;
+  }
+  return `${phoneDigits.slice(0, 1)}***`;
+}
+
 /**
- * Che bớt thông tin liên hệ (Email / SĐT / chuỗi tự do) khi trả qua API công khai.
+ * Che bớt thông tin liên hệ (Email / SĐT / chuỗi kết hợp SĐT · Email) khi trả qua API công khai.
  */
 export function maskContact(raw: string | null | undefined): string {
   const val = (raw || "").trim();
   if (!val || val === "Bổ sung sau thanh toán") return val;
 
-  if (val.includes("@")) {
-    const atIdx = val.indexOf("@");
-    const local = val.slice(0, atIdx);
-    const domain = val.slice(atIdx);
-    const prefix = local.slice(0, Math.min(2, local.length));
-    return `${prefix}***${domain}`;
+  const parsed = parseBuyerContact(val);
+  if (parsed.phone && parsed.email) {
+    return `${maskSinglePhone(parsed.phone)} · ${maskSingleEmail(parsed.email)}`;
   }
-
-  const digits = val.replace(/\D/g, "");
-  if (digits.length >= 7) {
-    return `${digits.slice(0, 3)}***${digits.slice(-3)}`;
+  if (parsed.email) {
+    return maskSingleEmail(parsed.email);
+  }
+  if (parsed.phone) {
+    return maskSinglePhone(parsed.phone);
   }
 
   if (val.length <= 4) {

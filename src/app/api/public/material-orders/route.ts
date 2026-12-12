@@ -6,16 +6,22 @@ import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getAppSettings } from "@/lib/app-settings";
 import { normalizeUsername } from "@/lib/auth/password";
-import {
-  getActiveSaleBatch,
-  PLACEHOLDER_BUYER_NAME,
-} from "@/lib/batch-access";
+import { getActiveSaleBatch } from "@/lib/batch-access";
 import {
   buildVietQrImageUrl,
   createOrderStatusToken,
   getVietQrConfig,
 } from "@/lib/payments/vietqr-sepay";
-import { isValidBuyerContact } from "@/lib/class-materials";
+import {
+  formatBuyerContact,
+  isValidBuyerContact,
+  normalizeBuyerNameInput,
+  normalizeVietnamPhoneInput,
+  parseBuyerContact,
+  validateBuyerEmailField,
+  validateBuyerNameField,
+  validateBuyerPhoneField,
+} from "@/lib/class-materials";
 import { getMomoConfig } from "@/lib/payments/momo";
 import { extractEmailFromContact, sendOrderCreatedEmail } from "@/lib/email";
 import { extractClientIp, extractXffChain, recordAccessLogAsync } from "@/lib/access-log";
@@ -43,10 +49,22 @@ const createMaterialOrderSchema = z.object({
     .max(100, "Họ và tên tối đa 100 ký tự.")
     .optional()
     .nullable(),
+  buyerPhone: z
+    .string()
+    .trim()
+    .max(30, "Số điện thoại tối đa 30 ký tự.")
+    .optional()
+    .nullable(),
+  buyerEmail: z
+    .string()
+    .trim()
+    .max(120, "Gmail liên hệ tối đa 120 ký tự.")
+    .optional()
+    .nullable(),
   buyerContact: z
     .string()
     .trim()
-    .max(120, "Thông tin liên hệ tối đa 120 ký tự.")
+    .max(180, "Thông tin liên hệ tối đa 180 ký tự.")
     .optional()
     .nullable(),
   studentCode: z
@@ -260,42 +278,81 @@ export async function POST(request: Request) {
 
   const linkedUserId: string | null = currentUser?.id ?? null;
 
-  const rawBuyerName = parsed.data.buyerName?.trim() || "";
-  if (rawBuyerName && rawBuyerName.length < 2) {
-    return NextResponse.json(
-      { error: "Họ và tên cần tối thiểu 2 ký tự.", field: "buyerName" },
-      { status: 400 }
-    );
-  }
+  const parsedFromCombined = parseBuyerContact(parsed.data.buyerContact);
+  const rawBuyerName = normalizeBuyerNameInput(parsed.data.buyerName);
+  const rawBuyerPhone = normalizeVietnamPhoneInput(
+    parsed.data.buyerPhone ?? parsedFromCombined.phone
+  );
+  const rawBuyerEmail = (
+    parsed.data.buyerEmail ??
+    parsedFromCombined.email ??
+    ""
+  )
+    .trim()
+    .toLowerCase();
   const rawBuyerContact = parsed.data.buyerContact?.trim() || "";
-  if (!currentUser && !isValidBuyerContact(rawBuyerContact)) {
-    return NextResponse.json(
-      {
-        error:
-          "Vui lòng nhập số điện thoại hoặc email hợp lệ trước khi tạo đơn hàng (dùng để nhận biên nhận & tra cứu đơn).",
-        field: "buyerContact",
-      },
-      { status: 400 }
-    );
-  }
-  if (rawBuyerContact && rawBuyerContact.length < 4) {
-    return NextResponse.json(
-      {
-        error: "Số điện thoại, Zalo hoặc email liên hệ cần tối thiểu 4 ký tự.",
-        field: "buyerContact",
-      },
-      { status: 400 }
-    );
+
+  let effectiveBuyerName: string;
+  let effectiveBuyerContact: string;
+
+  if (!currentUser || orderType !== "EXTRA_ATTEMPTS") {
+    const nameError = validateBuyerNameField(rawBuyerName);
+    if (nameError) {
+      return NextResponse.json(
+        { error: nameError, field: "buyerName" },
+        { status: 400 }
+      );
+    }
+    const phoneError = validateBuyerPhoneField(rawBuyerPhone);
+    if (phoneError) {
+      return NextResponse.json(
+        { error: phoneError, field: "buyerPhone" },
+        { status: 400 }
+      );
+    }
+    const emailError = validateBuyerEmailField(rawBuyerEmail);
+    if (emailError) {
+      return NextResponse.json(
+        { error: emailError, field: "buyerEmail" },
+        { status: 400 }
+      );
+    }
+
+    effectiveBuyerName = rawBuyerName;
+    effectiveBuyerContact = formatBuyerContact({
+      phone: rawBuyerPhone,
+      email: rawBuyerEmail,
+    });
+  } else {
+    if (rawBuyerName && rawBuyerName.length < 2) {
+      return NextResponse.json(
+        { error: "Họ và tên cần tối thiểu 2 ký tự.", field: "buyerName" },
+        { status: 400 }
+      );
+    }
+    const combinedFromFields = formatBuyerContact({
+      phone: rawBuyerPhone,
+      email: rawBuyerEmail,
+    });
+    const candidateContact =
+      combinedFromFields || rawBuyerContact || currentUser.email || "";
+    if (!isValidBuyerContact(candidateContact)) {
+      return NextResponse.json(
+        {
+          error:
+            "Vui lòng nhập số điện thoại hoặc email hợp lệ trước khi tạo đơn hàng.",
+          field: "buyerContact",
+        },
+        { status: 400 }
+      );
+    }
+    effectiveBuyerName = rawBuyerName || currentUser.fullName;
+    effectiveBuyerContact = candidateContact;
   }
 
-  const effectiveBuyerContact =
-    rawBuyerContact ||
-    currentUser?.email ||
-    (normalizedStudentCode ? `MSSV ${normalizedStudentCode}` : "Bổ sung sau thanh toán");
-  const effectiveBuyerName =
-    rawBuyerName || currentUser?.fullName || PLACEHOLDER_BUYER_NAME;
-
-  const contactEmail = extractEmailFromContact(effectiveBuyerContact);
+  const parsedStoredContact = parseBuyerContact(effectiveBuyerContact);
+  const contactEmail =
+    extractEmailFromContact(effectiveBuyerContact) || parsedStoredContact.email;
   if (currentUser && linkedUserId === currentUser.id && contactEmail) {
     await prisma.user
       .updateMany({
@@ -346,7 +403,7 @@ export async function POST(request: Request) {
   const momoAvailable = Boolean(getMomoConfig());
   const statusToken = createOrderStatusToken(created.orderCode);
   const classCodesLabel = extraCls ? `${cls.code}, ${extraCls.code}` : cls.code;
-  const recipientEmail = currentUser?.email || contactEmail;
+  const recipientEmail = contactEmail || currentUser?.email;
 
   if (recipientEmail) {
     const bankLine = vietQrConfig
@@ -383,6 +440,8 @@ export async function POST(request: Request) {
       ok: true,
       order: {
         ...created,
+        buyerPhone: parsedStoredContact.phone,
+        buyerEmail: parsedStoredContact.email,
         createdAt: created.createdAt.toISOString(),
         classCode: cls.code,
         className: cls.name,

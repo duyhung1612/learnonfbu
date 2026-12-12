@@ -23,6 +23,7 @@ import {
   getTodayVietnamDateKey,
 } from "@/lib/dashboard-analytics";
 import { buildBuyerNameEmailLookup } from "@/lib/batch-access";
+import { parseBuyerContact } from "@/lib/class-materials";
 import { extractEmailFromContact } from "@/lib/email";
 import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
@@ -276,8 +277,18 @@ export default async function TeacherDashboardPage() {
                           )}
                         </div>
                         <div className="truncate font-semibold text-slate-900">
-                          {resolveOrderBuyerDisplay(ord)}
-                          {ord.studentCode ? ` (${ord.studentCode})` : ""} · {ord.buyerContact}
+                          {(() => {
+                            const parsedContact = parseBuyerContact(ord.buyerContact);
+                            const displayName = `${resolveOrderBuyerDisplay(ord)}${
+                              ord.studentCode ? ` (${ord.studentCode})` : ""
+                            }`;
+                            if (parsedContact.phone || parsedContact.email) {
+                              return `${displayName} · SĐT: ${
+                                parsedContact.phone || "—"
+                              } · Gmail: ${parsedContact.email || "—"}`;
+                            }
+                            return `${displayName} · ${ord.buyerContact}`;
+                          })()}
                         </div>
                       </div>
                       <span className="shrink-0 font-bold text-amber-800">

@@ -1,4 +1,5 @@
 export const SAVED_ORDER_STORAGE_KEY = "fbu_pending_material_order_v1";
+export const OPEN_CHECKOUT_SESSION_KEY = "fbu_open_checkout_order_v1";
 export const SAVED_ORDER_TTL_MS = 24 * 60 * 60 * 1000;
 
 export interface PendingOrderOwnerInput {
@@ -11,20 +12,52 @@ export interface PendingOrderOwnerInput {
 export function resolvePendingOrderOwnerKey(
   buyer?: PendingOrderOwnerInput | null
 ): string {
-  if (!buyer) return "";
+  if (!buyer) return "guest";
   const raw =
     buyer.username ||
     buyer.studentCode ||
     buyer.email ||
     buyer.fullName ||
     "";
-  return raw.trim().toLowerCase();
+  return raw.trim().toLowerCase() || "guest";
+}
+
+export function setOpenCheckoutSessionOrder(orderCode: string): void {
+  if (typeof window === "undefined" || !orderCode) return;
+  try {
+    window.sessionStorage.setItem(
+      OPEN_CHECKOUT_SESSION_KEY,
+      orderCode.trim().toUpperCase()
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function readOpenCheckoutSessionOrder(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const val = window.sessionStorage.getItem(OPEN_CHECKOUT_SESSION_KEY);
+    return val ? val.trim().toUpperCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearOpenCheckoutSessionOrder(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(OPEN_CHECKOUT_SESSION_KEY);
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export function clearSavedPendingOrderStorage(): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.removeItem(SAVED_ORDER_STORAGE_KEY);
+    window.sessionStorage.removeItem(OPEN_CHECKOUT_SESSION_KEY);
   } catch {
     // ignore storage errors
   }

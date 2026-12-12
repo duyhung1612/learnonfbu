@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { normalizeUsername } from "@/lib/auth/password";
 import { canUserManageClass } from "@/lib/class-service";
+import { formatBuyerContact, parseBuyerContact } from "@/lib/class-materials";
 import { verifyOrderStatusToken } from "@/lib/payments/vietqr-sepay";
 import {
   guessImageContentType,
@@ -135,7 +136,7 @@ export async function POST(request: Request) {
     const statusToken = String(formData.get("statusToken") || "").trim();
     const markPaid = String(formData.get("markPaid") || "").trim() === "true";
     const buyerName = String(formData.get("buyerName") || "").trim().slice(0, 100);
-    const buyerContact = String(formData.get("buyerContact") || "").trim().slice(0, 120);
+    const buyerContact = String(formData.get("buyerContact") || "").trim().slice(0, 180);
     const studentCodeRaw = String(formData.get("studentCode") || "").trim().slice(0, 30);
     const note = String(formData.get("note") || "").trim().slice(0, 400);
     const file = formData.get("file");
@@ -163,6 +164,7 @@ export async function POST(request: Request) {
           orderCode: true,
           status: true,
           userId: true,
+          buyerContact: true,
           billFileKey: true,
           class: { select: { code: true } },
         },
@@ -220,6 +222,14 @@ export async function POST(request: Request) {
       : null;
 
     const now = new Date();
+    const existingContactParsed = parseBuyerContact(existing.buyerContact);
+    const submittedContactParsed = parseBuyerContact(buyerContact);
+    const mergedBillContact =
+      formatBuyerContact({
+        phone: submittedContactParsed.phone || existingContactParsed.phone,
+        email: submittedContactParsed.email || existingContactParsed.email,
+      }) || buyerContact;
+
     const updated = await prisma.classMaterialOrder.update({
       where: { id: existing.id },
       data: {
@@ -229,7 +239,7 @@ export async function POST(request: Request) {
         billUploadedAt: now,
         ...(markPaid ? { paymentConfirmed: true } : {}),
         ...(buyerName.length >= 2 ? { buyerName } : {}),
-        ...(buyerContact.length >= 4 ? { buyerContact } : {}),
+        ...(mergedBillContact.length >= 4 ? { buyerContact: mergedBillContact } : {}),
         ...(normalizedStudentCode ? { studentCode: normalizedStudentCode } : {}),
         ...(note ? { note } : {}),
       },

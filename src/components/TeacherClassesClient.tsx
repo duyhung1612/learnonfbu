@@ -41,6 +41,7 @@ import {
   MATERIAL_ORDER_STATUS_META,
 } from "@/lib/class-materials";
 import { BillPreviewModal, type BillPreviewTarget } from "./BillPreviewModal";
+import { BuyerContactBadges } from "./BuyerContactBadges";
 import { InlineStudentOrderCell } from "./InlineStudentOrderCell";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { RouteActionLink } from "./RouteActionLink";
@@ -1433,15 +1434,19 @@ export function TeacherClassesClient(props: {
                           </span>
                         )}
                       </div>
-                      <div className="text-slate-800">
-                        <strong>{order.buyerName}</strong>
-                        {order.studentCode ? ` (${order.studentCode})` : ""} · Liên hệ:{" "}
-                        <strong>{order.buyerContact}</strong> ·{" "}
-                        <span className="text-slate-500">
+                      <div className="space-y-1">
+                        <BuyerContactBadges
+                          buyerName={order.buyerName}
+                          buyerContact={order.buyerContact}
+                          studentCode={order.studentCode}
+                          compact
+                        />
+                        <div className="text-[11px] text-slate-500">
+                          Tạo lúc:{" "}
                           {new Date(order.createdAt).toLocaleString("vi-VN", {
                             timeZone: "Asia/Ho_Chi_Minh",
                           })}
-                        </span>
+                        </div>
                       </div>
                     </div>
 

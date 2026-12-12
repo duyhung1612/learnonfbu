@@ -23,6 +23,7 @@ import {
   sendAccountApprovedEmail,
   sendOrderConfirmedEmail,
 } from "@/lib/email";
+import { formatBuyerContact, parseBuyerContact } from "@/lib/class-materials";
 import { verifyOrderStatusToken } from "@/lib/payments/vietqr-sepay";
 import {
   extractClientIp,
@@ -53,7 +54,7 @@ const claimAccountSchema = z.discriminatedUnion("mode", [
       .string()
       .trim()
       .min(4, "Vui lòng nhập Email Gmail hoặc SĐT Zalo nhận thông tin.")
-      .max(120, "Thông tin liên hệ tối đa 120 ký tự."),
+      .max(180, "Thông tin liên hệ tối đa 180 ký tự."),
     customFlow: z.enum(["NEW", "EXISTING"]).optional(),
     username: z
       .string()
@@ -84,7 +85,7 @@ const claimAccountSchema = z.discriminatedUnion("mode", [
       .string()
       .trim()
       .min(4, "Vui lòng nhập Email Gmail hoặc SĐT Zalo nhận thông tin.")
-      .max(120, "Thông tin liên hệ tối đa 120 ký tự."),
+      .max(180, "Thông tin liên hệ tối đa 180 ký tự."),
   }),
 ]);
 
@@ -260,6 +261,21 @@ export async function POST(request: Request) {
           );
         }
 
+        const existingContactParsed = parseBuyerContact(order.buyerContact);
+        const submittedContactParsed = parseBuyerContact(cleanContact);
+        const resolvedOrderEmail =
+          submittedContactParsed.email ||
+          contactEmail ||
+          existingContactParsed.email ||
+          extractEmailFromContact(order.buyerContact);
+        const resolvedOrderPhone =
+          submittedContactParsed.phone || existingContactParsed.phone;
+        const resolvedStoredContact =
+          formatBuyerContact({
+            phone: resolvedOrderPhone,
+            email: resolvedOrderEmail,
+          }) || cleanContact;
+
         const activeBatch =
           order.batch && order.batch.endsAt > now
             ? order.batch
@@ -302,7 +318,7 @@ export async function POST(request: Request) {
             data: {
               fullName: cleanFullName,
               username: randomUsername,
-              email: contactEmail,
+              email: resolvedOrderEmail,
               passwordHash,
               role: "STUDENT",
               status: "ACTIVE",
@@ -370,7 +386,9 @@ export async function POST(request: Request) {
                 ...(existingUser.status === "PENDING"
                   ? { status: "ACTIVE", approvedAt: now }
                   : {}),
-                ...(!existingUser.email && contactEmail ? { email: contactEmail } : {}),
+                ...(!existingUser.email && resolvedOrderEmail
+                  ? { email: resolvedOrderEmail }
+                  : {}),
               },
               select: {
                 id: true,
@@ -401,7 +419,7 @@ export async function POST(request: Request) {
               data: {
                 fullName: cleanFullName,
                 username: wantedUsername,
-                email: contactEmail,
+                email: resolvedOrderEmail,
                 passwordHash,
                 role: "STUDENT",
                 status: "ACTIVE",
@@ -432,7 +450,7 @@ export async function POST(request: Request) {
             userId: targetUser.id,
             studentCode: targetUser.username,
             buyerName: resolvedOrderBuyerName,
-            buyerContact: cleanContact,
+            buyerContact: resolvedStoredContact,
             enrolledAt: order.enrolledAt ?? now,
           },
         });
@@ -497,6 +515,7 @@ export async function POST(request: Request) {
             orderCode: order.orderCode,
             orderType: order.orderType,
             amountVnd: order.amountVnd,
+            buyerContact: resolvedStoredContact,
           },
           expiresAt: batchExpiresAt,
           skipSessionCookie: false,
@@ -516,7 +535,10 @@ export async function POST(request: Request) {
     revalidateTag("classes", { expire: 0 });
     revalidateTag("home-public", { expire: 0 });
 
-    const notifyEmail = outcome.user.email || contactEmail;
+    const notifyEmail =
+      outcome.user.email ||
+      contactEmail ||
+      extractEmailFromContact(outcome.orderRecord?.buyerContact);
     if (!outcome.alreadyLinked && outcome.orderRecord && notifyEmail) {
       const classesLabel = outcome.enrolledClassCodes.join(", ");
       await sendOrderConfirmedEmail({
