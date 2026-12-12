@@ -371,7 +371,7 @@ export default async function StudentExamDetailPage({
         classId: enr.class.id,
         classCode: enr.class.code,
         className: enr.class.name,
-        teacherName: enr.class.teacher?.fullName ?? null,
+        teacherName: null,
         totalStudents: members.length,
         completedStudents: members.filter((m) => m.submittedCount > 0).length,
         members,
@@ -478,11 +478,6 @@ export default async function StudentExamDetailPage({
                 >
                   {publishMeta.label}
                 </span>
-                {examMeta?.creator?.fullName && (
-                  <span className="text-slate-100">
-                    Giảng viên: <strong>{examMeta.creator.fullName}</strong>
-                  </span>
-                )}
               </div>
               <h1 className="text-xl font-bold text-white sm:text-2xl">
                 {exam.title}
@@ -491,6 +486,30 @@ export default async function StudentExamDetailPage({
           </div>
 
           <div className="p-6 sm:p-8 space-y-6">
+            <div className="pt-1">
+              <StudentExamStartButton
+                examId={exam.id}
+                hasActiveAttempt={Boolean(activeAttempt)}
+                canStart={canStart}
+                disabledReason={disabledReason}
+                exhausted={exhausted}
+                expiredByBatch={expiredByBatch}
+                primaryClassId={
+                  examMeta?.allowedClasses[0]?.class.id ??
+                  myEnrollments[0]?.classId ??
+                  null
+                }
+                primaryClassCode={
+                  examMeta?.allowedClasses[0]?.class.code ?? null
+                }
+                buyerName={user.fullName}
+                studentCode={user.username}
+                extraAttemptsPrice={activeBatch.extraAttemptsPrice}
+                extraAttemptsCount={activeBatch.extraAttemptsCount}
+                messengerUrl={appSettings.supportMessengerUrl}
+                zaloPhone={appSettings.supportZaloPhone}
+              />
+            </div>
             {/* Thuộc lớp & Mô tả */}
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-1.5">
@@ -689,30 +708,6 @@ export default async function StudentExamDetailPage({
               {revealMeta.description}
             </div>
 
-            <div className="pt-1">
-              <StudentExamStartButton
-                examId={exam.id}
-                hasActiveAttempt={Boolean(activeAttempt)}
-                canStart={canStart}
-                disabledReason={disabledReason}
-                exhausted={exhausted}
-                expiredByBatch={expiredByBatch}
-                primaryClassId={
-                  examMeta?.allowedClasses[0]?.class.id ??
-                  myEnrollments[0]?.classId ??
-                  null
-                }
-                primaryClassCode={
-                  examMeta?.allowedClasses[0]?.class.code ?? null
-                }
-                buyerName={user.fullName}
-                studentCode={user.username}
-                extraAttemptsPrice={activeBatch.extraAttemptsPrice}
-                extraAttemptsCount={activeBatch.extraAttemptsCount}
-                messengerUrl={appSettings.supportMessengerUrl}
-                zaloPhone={appSettings.supportZaloPhone}
-              />
-            </div>
           </div>
         </div>
 

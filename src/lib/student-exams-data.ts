@@ -30,6 +30,7 @@ export interface NormalizedStudentExamItem extends StudentExamCardData {
   group: "OPEN" | "UPCOMING" | "COMPLETED" | "CLOSED";
   assignedClassIds: string[];
   assignedDirectly: boolean;
+  sectionTypes: string[];
 }
 
 interface ClassExamPeerStat {
@@ -238,7 +239,7 @@ export async function loadStudentClassesAndExams(params: {
       code: e.class.code,
       name: e.class.name,
       maxCapacity: e.class.maxCapacity,
-      teacherName: e.class.teacher?.fullName ?? null,
+      teacherName: null,
       studentOrder: e.studentOrder,
       totalActiveStudents: e.class._count.enrollments,
       batchName: e.batch?.name ?? null,
@@ -280,7 +281,7 @@ export async function loadStudentClassesAndExams(params: {
       openAt: true,
       closeAt: true,
       status: true,
-      creator: { select: { fullName: true } },
+      sections: { select: { type: true } },
       allowedClasses: {
         select: { class: { select: { id: true, code: true, name: true } } },
       },
@@ -401,7 +402,8 @@ export async function loadStudentClassesAndExams(params: {
           isMiniTest: exam.isMiniTest,
         }),
         shareCode: exam.shareCode,
-        creatorName: exam.creator.fullName,
+        creatorName: "",
+        sectionTypes: Array.from(new Set(exam.sections.map((sec) => sec.type))),
         durationMinutes: exam.durationMinutes,
         maxAttempts: effectiveMaxAttempts,
         extraAttempts,

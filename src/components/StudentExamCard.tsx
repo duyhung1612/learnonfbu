@@ -164,9 +164,6 @@ export function StudentExamCard({ exam }: { exam: StudentExamCardData }) {
                 </span>
               )}
             </div>
-            <span className="truncate text-[11px] font-medium text-slate-200">
-              GV: {exam.creatorName}
-            </span>
           </div>
         </div>
 

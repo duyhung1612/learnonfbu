@@ -251,7 +251,7 @@ export function TeacherUploadWizard({
   const [coverImageUrl, setCoverImageUrl] = useState<string | null>(null);
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
-  const [durationMinutes, setDurationMinutes] = useState(30);
+  const [durationMinutes, setDurationMinutes] = useState(120);
   const [maxAttempts, setMaxAttempts] = useState(3);
   const [isMiniTest, setIsMiniTest] = useState(false);
   const [displayMode, setDisplayMode] = useState<"ALL_IN_ONE" | "ONE_BY_ONE">(

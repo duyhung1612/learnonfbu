@@ -140,12 +140,12 @@ export function StudentExamStartButton(props: {
             type="button"
             onClick={handleStart}
             disabled={loading}
-            className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2.5 rounded-2xl bg-blue-700 px-10 py-4 text-lg font-extrabold text-white shadow-md transition-all duration-150 hover:bg-blue-800 active:scale-[0.98] disabled:opacity-60 sm:w-auto sm:min-w-[320px]"
           >
             {loading ? (
-              <Loader2 className="h-5 w-5 animate-spin" />
+              <Loader2 className="h-6 w-6 animate-spin" />
             ) : (
-              <PlayCircle className="h-5 w-5" />
+              <PlayCircle className="h-6 w-6" />
             )}
             <span>
               {loading

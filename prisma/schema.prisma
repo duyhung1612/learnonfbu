@@ -390,7 +390,7 @@ model Exam {
   description      String?
   coverImageUrl    String?
   creatorId        String
-  durationMinutes  Int        @default(30)
+  durationMinutes  Int        @default(120)
   maxAttempts      Int        @default(3)
   displayMode      DisplayMode @default(ALL_IN_ONE)
   revealMode       RevealMode @default(EXAM_AFTER_SUBMIT)

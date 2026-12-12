@@ -151,7 +151,7 @@ export const getCachedHomePublicData = unstable_cache(
       isOpen: cls.isOpen,
       maxCapacity: cls.maxCapacity,
       studentCount: cls._count.enrollments,
-      teacherName: cls.teacher?.fullName ?? null,
+      teacherName: null,
       moduleTag: inferModuleTag(cls.code, cls.name),
       materialPurchaseEnabled: cls.materialPurchaseEnabled,
       materialPrice:

@@ -1,14 +1,21 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   AlertCircle,
+  BookOpen,
   BookOpenCheck,
   CheckCircle2,
   Clock,
   GraduationCap,
+  Headphones,
+  Layers,
+  Link2,
+  ListChecks,
   Lock,
+  PenLine,
   Search,
   Sparkles,
   Users,
@@ -51,6 +58,22 @@ const REVEAL_MENU_TABS: Array<{
     subtitle: "Hiện sau giờ đóng bài",
   },
 ];
+
+// Các phần ôn tập theo kỹ năng, hiện ngay trên đầu trang lớp như web TA1 cũ
+const SKILL_GROUPS = [
+  { key: "MULTIPLE_CHOICE", label: "Trắc nghiệm", icon: ListChecks, tone: "border-blue-200 bg-blue-50/60", title: "text-blue-800" },
+  { key: "READING", label: "Bài đọc", icon: BookOpen, tone: "border-emerald-200 bg-emerald-50/60", title: "text-emerald-800" },
+  { key: "ESSAY", label: "Tự luận", icon: PenLine, tone: "border-violet-200 bg-violet-50/60", title: "text-violet-800" },
+  { key: "LISTENING", label: "Bài nghe", icon: Headphones, tone: "border-amber-200 bg-amber-50/60", title: "text-amber-800" },
+  { key: "MATCHING", label: "Nối cặp", icon: Link2, tone: "border-cyan-200 bg-cyan-50/60", title: "text-cyan-800" },
+  { key: "MIXED", label: "Bài tổng hợp", icon: Layers, tone: "border-slate-200 bg-slate-50", title: "text-slate-800" },
+] as const;
+
+function examSkillKey(exam: NormalizedStudentExamItem): string {
+  const types = exam.sectionTypes ?? [];
+  if (types.length === 1) return types[0];
+  return "MIXED";
+}
 
 export function StudentClassesClient({
   classes,
@@ -107,6 +130,13 @@ export function StudentClassesClient({
         (e) => e.revealMode === "EXAM_AFTER_CLOSE"
       ).length,
     };
+  }, [classExams]);
+
+  const skillGroups = useMemo(() => {
+    return SKILL_GROUPS.map((g) => ({
+      ...g,
+      exams: classExams.filter((ex) => examSkillKey(ex) === g.key),
+    })).filter((g) => g.exams.length > 0);
   }, [classExams]);
 
   const visibleExams = useMemo(() => {
@@ -222,11 +252,7 @@ export function StudentClassesClient({
               {activeClass.name}
             </h1>
             <p className="text-xs text-slate-600">
-              Giảng viên phụ trách:{" "}
-              <strong>
-                {activeClass.teacherName || "Đang phân công giảng viên"}
-              </strong>{" "}
-              · Tổng bài trong lớp: <strong>{classExams.length} bài</strong>
+              Tổng bài trong lớp: <strong>{classExams.length} bài</strong>
             </p>
             {activeClass.isExpired && (
               <p className="mt-1 rounded-xl border border-rose-200 bg-rose-50/80 px-3 py-2 text-xs text-rose-900">
@@ -248,6 +274,53 @@ export function StudentClassesClient({
             </button>
           )}
         </div>
+
+        {/* Các phần ôn tập theo kỹ năng: hiện luôn, bấm vào bài là làm ngay */}
+        {skillGroups.length > 0 && (
+          <div className="space-y-2.5">
+            <div className="text-sm font-extrabold text-slate-900">
+              Các phần ôn tập
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {skillGroups.map((g) => {
+                const Icon = g.icon;
+                return (
+                  <div
+                    key={g.key}
+                    className={`rounded-xl border p-3.5 ${g.tone}`}
+                  >
+                    <div
+                      className={`flex items-center justify-between text-sm font-extrabold ${g.title}`}
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <Icon className="h-4 w-4" />
+                        {g.label}
+                      </span>
+                      <span className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+                        {g.exams.length} bài
+                      </span>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {g.exams.map((ex) => (
+                        <Link
+                          key={ex.id}
+                          href={`/student/exams/${ex.id}`}
+                          title={ex.title}
+                          className="inline-flex max-w-full items-center gap-1 rounded-lg border border-white bg-white px-2 py-1 text-[11px] font-semibold text-slate-800 shadow-xs transition hover:border-blue-300 hover:text-blue-700"
+                        >
+                          {ex.submittedCount > 0 && (
+                            <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600" />
+                          )}
+                          <span className="truncate">{ex.title}</span>
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* 4 ô trạng thái: Phải làm ngay / Chưa làm / Sắp làm / Đã làm */}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

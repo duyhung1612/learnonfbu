@@ -112,7 +112,7 @@ export async function GET() {
         language: exam.language,
         description: exam.description,
         coverImageUrl: resolveExamCoverUrl(exam),
-        creatorName: exam.creator.fullName,
+        creatorName: "",
         classNames: exam.allowedClasses.map((ac) => ac.class.code),
         durationMinutes: exam.durationMinutes,
         maxAttempts: effectiveMaxAttempts,

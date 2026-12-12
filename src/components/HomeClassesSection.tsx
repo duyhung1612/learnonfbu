@@ -806,12 +806,6 @@ export function HomeClassesSection({
                     </h3>
 
                     <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
-                      <span>
-                        GV:{" "}
-                        <strong className="text-slate-800">
-                          {cls.teacherName || "Giảng viên FBU"}
-                        </strong>
-                      </span>
                       <span className="inline-flex items-center gap-1">
                         <Users className="h-3.5 w-3.5 text-slate-400" />
                         <span>
@@ -932,11 +926,7 @@ export function HomeClassesSection({
                     {selectedClass.name}
                   </h3>
                   <p className="text-xs text-slate-600">
-                    Giảng viên phụ trách:{" "}
-                    <strong className="text-slate-900">
-                      {selectedClass.teacherName || "Giảng viên FBU"}
-                    </strong>{" "}
-                    · Sĩ số: {selectedClass.studentCount}/
+                    Sĩ số: {selectedClass.studentCount}/
                     {selectedClass.maxCapacity} ·{" "}
                     <strong>{selectedClass.materials.length} tài liệu</strong> ·{" "}
                     <strong>

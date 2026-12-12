@@ -202,8 +202,9 @@ export async function PATCH(
       d.openAt !== undefined ? toMinute(d.openAt) : toMinute(existing.openAt);
     const reqCloseAtMin =
       d.closeAt !== undefined ? toMinute(d.closeAt) : toMinute(existing.closeAt);
+    // Thời gian làm bài được phép sửa kể cả khi đã có lượt làm (ôn tập cần tăng giờ);
+    // lượt đang làm giữ nguyên hạn cũ, lượt mới dùng thời gian mới.
     const lockedSettingChanged =
-      (d.durationMinutes !== undefined && d.durationMinutes !== existing.durationMinutes) ||
       (d.maxAttempts !== undefined && d.maxAttempts !== existing.maxAttempts) ||
       (d.displayMode !== undefined && d.displayMode !== existing.displayMode) ||
       (d.revealMode !== undefined && d.revealMode !== existing.revealMode) ||
@@ -215,7 +216,7 @@ export async function PATCH(
       return NextResponse.json(
         {
           error:
-            "Bài kiểm tra đã có lượt làm bài của sinh viên, đã khóa chỉnh sửa thời gian làm, số lượt tối đa, giờ mở/đóng, chế độ hiện đáp án và cài đặt trộn câu/đáp án để đảm bảo công bằng giữa các sinh viên.",
+            "Bài kiểm tra đã có lượt làm bài của sinh viên, đã khóa chỉnh sửa số lượt tối đa, giờ mở/đóng, chế độ hiện đáp án và cài đặt trộn câu/đáp án để đảm bảo công bằng giữa các sinh viên. Thời gian làm bài vẫn sửa được.",
         },
         { status: 400 }
       );

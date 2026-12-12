@@ -20,7 +20,7 @@ const createExamSchema = z
     language: z.string().trim().min(1).optional(),
     description: z.string().optional().default(""),
     coverImageUrl: z.string().max(600000).nullable().optional(),
-    durationMinutes: z.number().int().min(1).max(300).default(30),
+    durationMinutes: z.number().int().min(1).max(300).default(120),
     maxAttempts: z.number().int().min(1).max(50).default(3),
     displayMode: z.nativeEnum(DisplayMode).default(DisplayMode.ALL_IN_ONE),
     revealMode: z.nativeEnum(RevealMode).default(RevealMode.EXAM_AFTER_SUBMIT),

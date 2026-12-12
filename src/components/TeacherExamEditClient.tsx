@@ -305,7 +305,7 @@ export function TeacherExamEditClient({
           <div className="flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs font-medium text-blue-950">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
             <span>
-              Bài kiểm tra này đã có <strong>{exam.attemptCount} lượt làm bài</strong>. Hệ thống tự động khóa các cài đặt ảnh hưởng tính công bằng (thời gian làm, số lượt tối đa, giờ mở/đóng, chế độ hiện đáp án và cài đặt trộn câu/đáp án). Bạn vẫn có thể sửa tên bài, trạng thái đóng/mở hoặc danh sách lớp.
+              Bài kiểm tra này đã có <strong>{exam.attemptCount} lượt làm bài</strong>. Hệ thống tự động khóa các cài đặt ảnh hưởng tính công bằng (số lượt tối đa, giờ mở/đóng, chế độ hiện đáp án và cài đặt trộn câu/đáp án). Bạn vẫn sửa được thời gian làm bài, tên bài, trạng thái đóng/mở hoặc danh sách lớp.
             </span>
           </div>
         )}
@@ -428,7 +428,7 @@ export function TeacherExamEditClient({
               type="number"
               min={1}
               max={300}
-              disabled={settingsLockedByAttempts}
+              disabled={!canEdit}
               value={durationMinutes}
               onChange={(e) => setDurationMinutes(Number(e.target.value) || 15)}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500"

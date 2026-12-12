@@ -106,9 +106,6 @@ export function StudentClassmatesProgress({
           <p className="mt-0.5 text-xs text-slate-600">
             Lớp <strong>{activeGroup.classCode}</strong> —{" "}
             {activeGroup.className}
-            {activeGroup.teacherName
-              ? ` · GV: ${activeGroup.teacherName}`
-              : ""}
           </p>
         </div>
 
