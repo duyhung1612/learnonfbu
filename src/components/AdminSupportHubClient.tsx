@@ -56,6 +56,11 @@ export interface AdminMaterialOrderRow {
     status: string;
     alreadyInClass: boolean;
   } | null;
+  attachedStaffAccount?: {
+    username: string;
+    fullName: string;
+    role: string;
+  } | null;
 }
 
 export interface AdminSupportTicketRow {
@@ -139,6 +144,9 @@ export function AdminSupportHubClient({
   const [orderStatusFilter, setOrderStatusFilter] = useState("");
   const [previewBill, setPreviewBill] = useState<BillPreviewTarget | null>(null);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+  const [contactDrafts, setContactDrafts] = useState<
+    Record<string, { phone: string; email: string }>
+  >({});
 
   // Tickets state
   const [tickets, setTickets] = useState<AdminSupportTicketRow[]>(initialTickets);
@@ -216,6 +224,54 @@ export function AdminSupportHubClient({
         )
       );
       showToast(data.message || "Đã cập nhật đơn mua lớp.", "ok");
+      router.refresh();
+    } catch {
+      showToast("Lỗi kết nối máy chủ.", "err");
+    } finally {
+      setBusyOrderId(null);
+    }
+  }
+
+
+  async function handleUpdateBuyerContact(order: AdminMaterialOrderRow) {
+    if (busyOrderId) return;
+    const draft = contactDrafts[order.id] ?? { phone: "", email: "" };
+    if (!draft.phone.trim() && !draft.email.trim()) {
+      showToast("Nhập số điện thoại hoặc Gmail của khách trước đã.", "err");
+      return;
+    }
+    setBusyOrderId(order.id);
+    try {
+      const res = await fetch(
+        `/api/teacher/classes/${order.classId}/material-orders`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            orderId: order.id,
+            action: "update_buyer_contact",
+            buyerPhone: draft.phone.trim() || null,
+            buyerEmail: draft.email.trim() || null,
+          }),
+        }
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast(data?.error || "Không bổ sung được liên hệ khách.", "err");
+        return;
+      }
+      setOrders((prev) =>
+        prev.map((row) =>
+          row.id === order.id
+            ? {
+                ...row,
+                buyerContact: data.order.buyerContact,
+                attachedStaffAccount: null,
+              }
+            : row
+        )
+      );
+      showToast(data.message || "Đã bổ sung liên hệ khách.", "ok");
       router.refresh();
     } catch {
       showToast("Lỗi kết nối máy chủ.", "err");
@@ -450,6 +506,66 @@ export function AdminSupportHubClient({
                             : order.status === "CONFIRMED"
                             ? "Đơn đã xác nhận thanh toán nhưng khách chưa có tài khoản. Bấm “Cấp tài khoản cho khách” để hệ thống tự tạo tài khoản từ SĐT/Gmail và gửi mật khẩu tạm."
                             : "Khách chưa có tài khoản (khi bấm duyệt, hệ thống tự tạo tài khoản từ SĐT/Gmail của khách và gửi mật khẩu tạm)."}
+                        </div>
+                      )}
+
+                      {order.attachedStaffAccount && (
+                        <div className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-800">
+                          Đơn đang gắn nhầm tài khoản{" "}
+                          {order.attachedStaffAccount.role === "TEACHER"
+                            ? "giảng viên"
+                            : "quản trị"}{" "}
+                          {order.attachedStaffAccount.fullName} (
+                          {order.attachedStaffAccount.username}), không phải
+                          tài khoản khách mua. Bổ sung SĐT/Gmail thật của khách
+                          ở dưới, hệ thống sẽ gỡ tài khoản gắn nhầm rồi mới cấp
+                          tài khoản sinh viên mới.
+                        </div>
+                      )}
+
+                      {!order.matchedStudent && order.status !== "CANCELLED" && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                          <input
+                            value={contactDrafts[order.id]?.phone ?? ""}
+                            onChange={(e) =>
+                              setContactDrafts((prev) => ({
+                                ...prev,
+                                [order.id]: {
+                                  phone: e.target.value,
+                                  email: prev[order.id]?.email ?? "",
+                                },
+                              }))
+                            }
+                            placeholder="SĐT khách (VD 0912345678)"
+                            inputMode="tel"
+                            className="w-44 rounded-lg border border-slate-300 px-2.5 py-1.5 text-[11px] outline-none focus:border-amber-500"
+                          />
+                          <input
+                            value={contactDrafts[order.id]?.email ?? ""}
+                            onChange={(e) =>
+                              setContactDrafts((prev) => ({
+                                ...prev,
+                                [order.id]: {
+                                  phone: prev[order.id]?.phone ?? "",
+                                  email: e.target.value,
+                                },
+                              }))
+                            }
+                            placeholder="Gmail khách"
+                            inputMode="email"
+                            className="w-52 rounded-lg border border-slate-300 px-2.5 py-1.5 text-[11px] outline-none focus:border-amber-500"
+                          />
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleUpdateBuyerContact(order)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+                          >
+                            {busy ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : null}
+                            <span>Bổ sung liên hệ khách</span>
+                          </button>
                         </div>
                       )}
 

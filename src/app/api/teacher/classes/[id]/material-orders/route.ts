@@ -15,10 +15,19 @@ import {
 } from "@/lib/batch-access";
 import { extractEmailFromContact, sendOrderConfirmedEmail } from "@/lib/email";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
+import {
+  formatBuyerContact,
+  validateBuyerEmailField,
+  validateBuyerPhoneField,
+} from "@/lib/class-materials";
 
 const patchOrderSchema = z.object({
   orderId: z.string().trim().min(1, "Thiếu mã đơn đăng ký."),
-  action: z.enum(["approve_and_enroll", "confirm", "cancel"]).optional(),
+  action: z
+    .enum(["approve_and_enroll", "confirm", "cancel", "update_buyer_contact"])
+    .optional(),
+  buyerPhone: z.string().trim().max(20).optional().nullable(),
+  buyerEmail: z.string().trim().max(120).optional().nullable(),
   status: z.nativeEnum(MaterialOrderStatus).optional(),
 });
 
@@ -64,6 +73,122 @@ export async function PATCH(
   }
 
   try {
+    if (effectiveAction === "update_buyer_contact") {
+      // Bổ sung SĐT/Gmail cho đơn khách cũ chưa có liên hệ (vd đơn tạo trước
+      // khi form mua bắt nhập liên hệ) để cấp được tài khoản đúng người.
+      const phone = (parsed.data.buyerPhone || "").trim();
+      const email = (parsed.data.buyerEmail || "").trim().toLowerCase();
+      if (!phone && !email) {
+        return NextResponse.json(
+          { error: "Nhập ít nhất số điện thoại hoặc Gmail của khách." },
+          { status: 400 }
+        );
+      }
+      if (phone) {
+        const phoneError = validateBuyerPhoneField(phone);
+        if (phoneError) {
+          return NextResponse.json({ error: phoneError }, { status: 400 });
+        }
+      }
+      if (email) {
+        const emailError = validateBuyerEmailField(email);
+        if (emailError) {
+          return NextResponse.json({ error: emailError }, { status: 400 });
+        }
+      }
+
+      const [cls, existingOrder] = await Promise.all([
+        getClassWithEnrollmentCount(prisma, classId),
+        prisma.classMaterialOrder.findUnique({
+          where: { id: parsed.data.orderId },
+          select: {
+            id: true,
+            classId: true,
+            extraClassId: true,
+            orderCode: true,
+            status: true,
+            studentCode: true,
+            user: { select: { id: true, username: true, role: true } },
+          },
+        }),
+      ]);
+      if (!cls) {
+        return NextResponse.json(
+          { error: "Không tìm thấy lớp học phần." },
+          { status: 404 }
+        );
+      }
+      if (!canUserManageClass(guard.user, cls)) {
+        return NextResponse.json(
+          {
+            error:
+              "Bạn chỉ được xử lý yêu cầu mua tài liệu của lớp mình phụ trách.",
+          },
+          { status: 403 }
+        );
+      }
+      if (
+        !existingOrder ||
+        (existingOrder.classId !== classId &&
+          existingOrder.extraClassId !== classId)
+      ) {
+        return NextResponse.json(
+          { error: "Không tìm thấy yêu cầu mua tài liệu thuộc lớp này." },
+          { status: 404 }
+        );
+      }
+      if (existingOrder.status === "CANCELLED") {
+        return NextResponse.json(
+          { error: `Đơn ${existingOrder.orderCode} đã bị hủy.` },
+          { status: 409 }
+        );
+      }
+      if (existingOrder.user?.role === "STUDENT" && existingOrder.studentCode) {
+        return NextResponse.json(
+          {
+            error: `Đơn ${existingOrder.orderCode} đã gắn tài khoản sinh viên ${existingOrder.studentCode}, không sửa liên hệ nữa.`,
+          },
+          { status: 409 }
+        );
+      }
+
+      const buyerContact = formatBuyerContact({ phone, email });
+      const detachedStaff =
+        existingOrder.user && existingOrder.user.role !== "STUDENT"
+          ? existingOrder.user.username
+          : null;
+      const updated = await prisma.classMaterialOrder.update({
+        where: { id: existingOrder.id },
+        data: {
+          buyerContact,
+          // Đơn cũ có thể đang gắn nhầm tài khoản giảng viên/Admin (vd
+          // GV001 trùng tên khách): gỡ ra để cấp tài khoản sinh viên mới.
+          ...(detachedStaff ? { userId: null } : {}),
+        },
+        select: { id: true, orderCode: true, buyerContact: true },
+      });
+
+      recordAccessLogAsync({
+        userId: guard.user.id,
+        username: guard.user.username,
+        action: "TEACHER_UPDATE_ORDER_BUYER_CONTACT",
+        detail: `Bổ sung liên hệ khách cho đơn ${updated.orderCode}${
+          detachedStaff ? `, gỡ tài khoản gắn nhầm ${detachedStaff}` : ""
+        }`,
+        ...extractClientIpInfo(request),
+      });
+
+      return NextResponse.json({
+        order: {
+          id: updated.id,
+          orderCode: updated.orderCode,
+          buyerContact: updated.buyerContact,
+        },
+        detachedStaffUsername: detachedStaff,
+        message: `Đã bổ sung liên hệ cho đơn ${updated.orderCode}. Bấm “Cấp tài khoản cho khách” để hệ thống tạo tài khoản và gửi mật khẩu tạm.`,
+      });
+    }
+
     if (effectiveAction === "approve_and_enroll") {
       const [cls, existingOrder] = await Promise.all([
         getClassWithEnrollmentCount(prisma, classId),

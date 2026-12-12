@@ -33,7 +33,15 @@ export default async function AdminFeedbackManagePage() {
       include: {
         class: { select: { id: true, code: true, name: true } },
         extraClass: { select: { id: true, code: true, name: true } },
-        user: { select: { id: true, username: true, fullName: true, status: true } },
+        user: {
+          select: {
+            id: true,
+            username: true,
+            fullName: true,
+            status: true,
+            role: true,
+          },
+        },
       },
     }),
     prisma.supportMessage.findMany({
@@ -94,8 +102,13 @@ export default async function AdminFeedbackManagePage() {
 
   const initialOrders: AdminMaterialOrderRow[] = orderRows.map((o) => {
     const resolvedEmail = extractEmailFromContact(o.buyerContact)?.toLowerCase();
+    const attachedStudent = o.user?.role === "STUDENT" ? o.user : null;
+    const attachedStaffAccount =
+      o.user && o.user.role !== "STUDENT"
+        ? { username: o.user.username, fullName: o.user.fullName, role: o.user.role }
+        : null;
     const resolvedBuyerName =
-      o.user?.fullName ||
+      attachedStudent?.fullName ||
       (o.buyerName && o.buyerName !== "Khách chờ thanh toán"
         ? o.buyerName
         : resolvedEmail
@@ -104,14 +117,14 @@ export default async function AdminFeedbackManagePage() {
     const matchedByCode = o.studentCode
       ? matchedByUsername.get(normalizeUsername(o.studentCode))
       : undefined;
-    const student = o.user
+    const student = attachedStudent
       ? {
-          id: o.user.id,
-          username: o.user.username,
-          fullName: o.user.fullName,
-          status: o.user.status,
+          id: attachedStudent.id,
+          username: attachedStudent.username,
+          fullName: attachedStudent.fullName,
+          status: attachedStudent.status,
           alreadyInClass:
-            enrollmentPairSet.has(`${o.user.id}:${o.classId}`) ||
+            enrollmentPairSet.has(`${attachedStudent.id}:${o.classId}`) ||
             Boolean(matchedByCode?.enrollments.some((e) => e.classId === o.classId)),
         }
       : matchedByCode
@@ -152,6 +165,7 @@ export default async function AdminFeedbackManagePage() {
       status: o.status,
       createdAt: o.createdAt.toISOString(),
       matchedStudent: student,
+      attachedStaffAccount,
     };
   });
 
