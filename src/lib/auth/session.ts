@@ -58,6 +58,8 @@ export const getCurrentUser = cache(async () => {
       fullName: true,
       username: true,
       email: true,
+      phone: true,
+      mustCompleteProfile: true,
       reduceMotion: true,
       role: true,
       status: true,
@@ -95,6 +97,15 @@ export async function requireUser(options?: {
   }
   if (user.mustChangePassword && !options?.allowForcePasswordChange) {
     redirect("/account/password?force=1");
+  }
+  // Tài khoản cấp từ đơn mua khách còn thiếu SĐT/Gmail: bắt bổ sung trước khi vào học.
+  // Chỉ áp dụng khi cờ mustCompleteProfile bật, sinh viên tự đăng ký không bị ảnh hưởng.
+  if (
+    user.mustCompleteProfile &&
+    (!user.phone || !user.email) &&
+    !options?.allowForcePasswordChange
+  ) {
+    redirect("/account/password?force=1&complete=1");
   }
   return user;
 }

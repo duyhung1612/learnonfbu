@@ -11,14 +11,70 @@ export function ChangePasswordForm(props: {
   role: Role;
   isDefaultPassword: boolean;
   mustChangePassword?: boolean;
+  phone?: string | null;
+  email?: string | null;
+  mustCompleteProfile?: boolean;
 }) {
   const router = useRouter();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [phone, setPhone] = useState(props.phone || "");
+  const [email, setEmail] = useState(props.email || "");
+  const [profileDone, setProfileDone] = useState(
+    !(props.mustCompleteProfile && (!props.phone || !props.email))
+  );
+  const [passwordDone, setPasswordDone] = useState(!props.mustChangePassword);
   const [loading, setLoading] = useState(false);
+  const [profileLoading, setProfileLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  const needsProfile = Boolean(props.mustCompleteProfile) && !profileDone;
+
+  function goHomeIfReady(nextPasswordDone: boolean, nextProfileDone: boolean) {
+    if (!nextPasswordDone || !nextProfileDone) return;
+    const home =
+      props.role === "ADMIN"
+        ? "/admin"
+        : props.role === "TEACHER"
+        ? "/teacher"
+        : "/student";
+    window.setTimeout(() => {
+      router.replace(home);
+      router.refresh();
+    }, 900);
+  }
+
+  async function handleCompleteProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setSuccess("");
+    setProfileLoading(true);
+    try {
+      const res = await fetch("/api/auth/complete-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, email }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Không thể lưu thông tin liên hệ.");
+        return;
+      }
+      setProfileDone(true);
+      setSuccess(
+        passwordDone
+          ? "Đã lưu thông tin liên hệ! Đang chuyển bạn vào trang học..."
+          : "Đã lưu thông tin liên hệ! Bạn đổi mật khẩu mới ở phía trên để vào học."
+      );
+      goHomeIfReady(passwordDone, true);
+    } catch {
+      setError("Lỗi kết nối máy chủ. Vui lòng thử lại.");
+    } finally {
+      setProfileLoading(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -43,21 +99,17 @@ export function ChangePasswordForm(props: {
         return;
       }
 
-      setSuccess("Đổi mật khẩu thành công! Từ lần sau hãy dùng mật khẩu mới này.");
+      setPasswordDone(true);
+      setSuccess(
+        needsProfile
+          ? "Đổi mật khẩu thành công! Bạn bổ sung số điện thoại và Gmail ở phía dưới để vào học."
+          : "Đổi mật khẩu thành công! Từ lần sau hãy dùng mật khẩu mới này."
+      );
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
       if (props.mustChangePassword) {
-        const home =
-          props.role === "ADMIN"
-            ? "/admin"
-            : props.role === "TEACHER"
-            ? "/teacher"
-            : "/student";
-        window.setTimeout(() => {
-          router.replace(home);
-          router.refresh();
-        }, 900);
+        goHomeIfReady(true, profileDone);
       } else {
         router.refresh();
       }
@@ -159,6 +211,57 @@ export function ChangePasswordForm(props: {
           {loading ? "Đang cập nhật..." : "Lưu mật khẩu mới"}
         </button>
       </form>
+
+      {needsProfile && (
+        <form
+          onSubmit={handleCompleteProfile}
+          className="mt-6 space-y-4 border-t border-slate-200 pt-6"
+        >
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              Bổ sung thông tin liên hệ
+            </h2>
+            <p className="mt-1 text-xs text-slate-600">
+              Tài khoản của bạn được cấp tự động khi mua học phần và còn thiếu
+              thông tin liên hệ. Bạn cần điền đủ số điện thoại và Gmail để hệ
+              thống gửi thông báo học tập và hỗ trợ khi cần.
+            </p>
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-slate-700 mb-1.5">
+              Số điện thoại (10 số, bắt đầu bằng 0)
+            </label>
+            <input
+              type="tel"
+              required
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="VD: 0912345678"
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-slate-700 mb-1.5">
+              Gmail liên hệ
+            </label>
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="VD: sinhvien@gmail.com"
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={profileLoading}
+            className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+          >
+            {profileLoading ? "Đang lưu..." : "Lưu thông tin liên hệ"}
+          </button>
+        </form>
+      )}
     </div>
   );
 }

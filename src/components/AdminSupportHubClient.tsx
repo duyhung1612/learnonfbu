@@ -447,7 +447,9 @@ export function AdminSupportHubClient({
                         <div className="text-[11px] text-amber-700">
                           {order.studentCode
                             ? `Chưa tìm thấy tài khoản sinh viên có MSSV ${order.studentCode} trên web.`
-                            : "Người mua chưa nhập MSSV (khi bấm duyệt sẽ chỉ xác nhận đơn)."}
+                            : order.status === "CONFIRMED"
+                            ? "Đơn đã xác nhận thanh toán nhưng khách chưa có tài khoản. Bấm “Cấp tài khoản cho khách” để hệ thống tự tạo tài khoản từ SĐT/Gmail và gửi mật khẩu tạm."
+                            : "Khách chưa có tài khoản (khi bấm duyệt, hệ thống tự tạo tài khoản từ SĐT/Gmail của khách và gửi mật khẩu tạm)."}
                         </div>
                       )}
 
@@ -485,6 +487,26 @@ export function AdminSupportHubClient({
                           <span>Xác nhận CK &amp; Duyệt vào lớp</span>
                         </button>
                       )}
+                      {order.status === "CONFIRMED" &&
+                        order.enrolledAt &&
+                        !order.studentCode && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void handleOrderAction(order, "approve_and_enroll")
+                            }
+                            title="Đơn đã xác nhận thanh toán nhưng chưa có tài khoản: hệ thống tự tạo tài khoản từ SĐT/Gmail của khách, mở lớp và gửi mật khẩu tạm qua Gmail"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3 py-2 text-xs font-bold text-white shadow-xs hover:bg-amber-700 disabled:opacity-50"
+                          >
+                            {busy ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <UserCheck className="h-3.5 w-3.5" />
+                            )}
+                            <span>Cấp tài khoản cho khách</span>
+                          </button>
+                        )}
                       {order.status === "PENDING" && (
                         <button
                           type="button"

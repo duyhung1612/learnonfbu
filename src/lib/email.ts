@@ -896,6 +896,98 @@ export async function sendPasswordResetTempEmail(params: {
   return { delivered: delivery.ok, status: delivery.status };
 }
 
+/**
+ * Gửi email cấp tài khoản tự động cho khách mua học phần (đơn khách được xác nhận
+ * thanh toán qua SePay hoặc duyệt tay mà khách chưa có tài khoản).
+ * Mật khẩu tạm chỉ nằm trong nội dung email, không ghi vào EmailNotificationLog.
+ */
+export async function sendGuestAccountIssuedEmail(params: {
+  userId: string;
+  email: string;
+  fullName: string;
+  username: string;
+  tempPassword: string;
+  orderCode: string;
+  classNameOrCode: string;
+  amountVnd?: number | null;
+  expiresAt?: Date | null;
+}): Promise<{ delivered: boolean; status: string }> {
+  const cleanEmail = normalizeOptionalEmail(params.email);
+  if (!cleanEmail) {
+    return { delivered: false, status: "NO_EMAIL" };
+  }
+
+  const baseUrl = getAppBaseUrl();
+  const amountText =
+    typeof params.amountVnd === "number" && params.amountVnd > 0
+      ? ` (${params.amountVnd.toLocaleString("vi-VN")}đ)`
+      : "";
+  const expiryText = params.expiresAt
+    ? `Hạn đợt học tập hiện tại đến hết ngày ${params.expiresAt.toLocaleDateString(
+        "vi-VN",
+        { timeZone: "Asia/Ho_Chi_Minh" }
+      )}.`
+    : `Hiệu lực theo đợt học (~${DEFAULT_BATCH_DAYS} ngày).`;
+
+  const subject = `[Learn on FBU] Tài khoản học của bạn — Đơn ${params.orderCode} đã mở lớp`;
+  const paragraphs = [
+    `Đơn đăng ký ${params.orderCode}${amountText} — Trạng thái: Đã thanh toán thành công. Hệ thống đã tự tạo tài khoản học cho bạn và mở lớp: ${params.classNameOrCode}.`,
+    expiryText,
+    "Mật khẩu dưới đây là mật khẩu tạm. Ngay sau khi đăng nhập lần đầu, hệ thống sẽ yêu cầu bạn đổi sang mật khẩu cá nhân mới và bổ sung số điện thoại/Gmail nếu còn thiếu, trước khi vào học.",
+    "Vui lòng không chia sẻ thông tin đăng nhập cho người khác.",
+  ];
+
+  const credentialsHtml = `<div style="margin:14px 0 16px;padding:14px 16px;background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;">
+    <div style="font-size:12px;font-weight:700;color:#9a3412;margin-bottom:8px;text-transform:uppercase;letter-spacing:0.04em;">Thông tin đăng nhập của bạn</div>
+    <div style="font-size:13px;color:#0f172a;margin-bottom:6px;">Tên đăng nhập: <code style="background:#ffffff;border:1px solid #cbd5e1;padding:3px 8px;border-radius:6px;font-weight:800;font-size:14px;color:#1d4ed8;">${escapeHtml(
+      params.username
+    )}</code></div>
+    <div style="font-size:13px;color:#0f172a;">MẬT KHẨU TẠM: <code style="background:#ffffff;border:1px solid #fecdd3;padding:3px 8px;border-radius:6px;font-weight:800;font-size:14px;color:#be123c;">${escapeHtml(
+      params.tempPassword
+    )}</code></div>
+  </div>`;
+
+  const textLines = [
+    `Xin chào ${params.fullName},`,
+    "",
+    ...paragraphs,
+    `Tên đăng nhập: ${params.username}`,
+    `MẬT KHẨU TẠM: ${params.tempPassword}`,
+    "",
+    `Đăng nhập tại: ${baseUrl}/login`,
+  ];
+
+  const delivery = await deliverRawEmail({
+    to: cleanEmail,
+    subject,
+    html: wrapEmailHtml({
+      title: `Tài khoản học — Đơn ${params.orderCode}`,
+      greeting: `Xin chào ${params.fullName},`,
+      paragraphs,
+      extraHtml: credentialsHtml,
+      ctaLabel: "Đăng nhập & vào học ngay",
+      ctaUrl: `${baseUrl}/login`,
+    }),
+    text: textLines.join("\n"),
+  });
+
+  await prisma.emailNotificationLog
+    .create({
+      data: {
+        dedupKey: `guest_account_issued:${params.orderCode}:${params.userId}:${Date.now()}`,
+        eventType: "ORDER_CONFIRMED",
+        userId: params.userId,
+        toEmail: cleanEmail,
+        subject,
+        status: delivery.status,
+        errorDetail: delivery.error ? delivery.error.slice(0, 500) : null,
+      },
+    })
+    .catch(() => null);
+
+  return { delivered: delivery.ok, status: delivery.status };
+}
+
 export async function testEmailDelivery(toEmail: string): Promise<{
   ok: boolean;
   status: string;

@@ -177,6 +177,9 @@ model User {
   isPremium         Boolean    @default(false)
   isTestAccount     Boolean    @default(false)
   email             String?
+  phone             String?
+  // Tài khoản cấp tự động từ đơn mua khách: bắt bổ sung SĐT/Gmail còn thiếu ở lần đăng nhập đầu
+  mustCompleteProfile Boolean  @default(false)
   reduceMotion      Boolean    @default(false)
   currentStreak     Int        @default(0)
   longestStreak     Int        @default(0)

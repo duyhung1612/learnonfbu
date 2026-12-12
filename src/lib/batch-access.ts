@@ -7,12 +7,20 @@ import {
 } from "@prisma/client";
 import { revalidateTag } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
-import { normalizeUsername } from "@/lib/auth/password";
+import {
+  generateRandomTempPassword,
+  generateShareCode,
+  hashPassword,
+  normalizeUsername,
+  normalizeVietnameseFullName,
+} from "@/lib/auth/password";
 import {
   extractEmailFromContact,
   sendAccountApprovedEmail,
+  sendGuestAccountIssuedEmail,
   sendOrderConfirmedEmail,
 } from "@/lib/email";
+import { parseBuyerContact } from "@/lib/class-materials";
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
@@ -187,6 +195,15 @@ export interface FulfillOrderResult {
   studentId: string | null;
   studentUsername: string | null;
   accountActivated: boolean;
+  /** True khi hệ thống vừa tự tạo tài khoản mới cho khách mua (chưa từng có tài khoản). */
+  accountCreated: boolean;
+  /** True khi đã gửi Gmail chứa tên đăng nhập + mật khẩu tạm cho khách. */
+  credentialsEmailed: boolean;
+  /**
+   * Lý do chưa cấp được tài khoản cho đơn khách (vd đơn cũ không có SĐT/Gmail).
+   * Null khi đã cấp/gắn được tài khoản hoặc đơn đã có tài khoản từ trước.
+   */
+  accountIssuanceBlockedReason: string | null;
   enrolledClassCodes: string[];
   extraAttemptsGranted: number;
   expiresAt: string | null;
@@ -306,6 +323,18 @@ export async function fulfillOrderTransaction(params: {
         throw new OrderFulfillmentError(404, "Không tìm thấy đơn hàng.");
       }
 
+      // Khóa dòng đơn để webhook retry / duyệt tay bấm 2 lần không tạo trùng tài khoản
+      await tx.$queryRaw`SELECT id FROM "ClassMaterialOrder" WHERE id = ${order.id} FOR UPDATE`;
+      const lockedOrder = await tx.classMaterialOrder.findUnique({
+        where: { id: order.id },
+        select: { status: true, fulfilledAt: true, userId: true },
+      });
+      if (lockedOrder) {
+        order.status = lockedOrder.status;
+        order.fulfilledAt = lockedOrder.fulfilledAt;
+        order.userId = lockedOrder.userId;
+      }
+
       if (params.gatewayTxId) {
         const dupTx = await tx.classMaterialOrder.findFirst({
           where: {
@@ -322,8 +351,19 @@ export async function fulfillOrderTransaction(params: {
         }
       }
 
-      // Chống xử lý trùng (MoMo IPN hoặc SePay retry gửi nhiều lần)
-      if (order.status === MaterialOrderStatus.CONFIRMED && order.fulfilledAt) {
+      // Chống xử lý trùng (MoMo IPN hoặc SePay retry gửi nhiều lần).
+      // Ngoại lệ: đơn đã xác nhận nhưng chưa từng được cấp/gắn tài khoản
+      // (vd đơn khách cũ không có thông tin liên hệ) thì cho chạy lại phần cấp
+      // tài khoản + mở lớp, không xác nhận thanh toán lại.
+      const isIssuanceRetry =
+        order.status === MaterialOrderStatus.CONFIRMED &&
+        Boolean(order.fulfilledAt) &&
+        !order.userId;
+      if (
+        order.status === MaterialOrderStatus.CONFIRMED &&
+        order.fulfilledAt &&
+        !isIssuanceRetry
+      ) {
         return {
           alreadyFulfilled: true,
           order,
@@ -334,6 +374,9 @@ export async function fulfillOrderTransaction(params: {
             email: string | null;
           } | null,
           accountActivated: false,
+          accountCreated: false,
+          issuedTempPassword: null as string | null,
+          accountIssuanceBlockedReason: null as string | null,
           enrolledClassCodes: [] as string[],
           extraAttemptsGranted: 0,
           expiresAt: order.batch?.endsAt ?? null,
@@ -347,7 +390,11 @@ export async function fulfillOrderTransaction(params: {
         );
       }
 
-      if (params.expectAmountVnd !== undefined && params.expectAmountVnd !== null) {
+      if (
+        !isIssuanceRetry &&
+        params.expectAmountVnd !== undefined &&
+        params.expectAmountVnd !== null
+      ) {
         if (order.amountVnd === null || order.amountVnd <= 0) {
           throw new OrderFulfillmentError(
             400,
@@ -364,37 +411,42 @@ export async function fulfillOrderTransaction(params: {
 
       // Khóa điều kiện PENDING (hoặc CONFIRMED chưa fulfill) -> CONFIRMED (1 lần duy nhất)
       // (CANCELLED đã bị chặn cứng ở kiểm tra phía trên)
-      const claim = await tx.classMaterialOrder.updateMany({
-        where: {
-          id: order.id,
-          fulfilledAt: null,
-          status: { in: [MaterialOrderStatus.PENDING, MaterialOrderStatus.CONFIRMED] },
-        },
-        data: {
-          status: MaterialOrderStatus.CONFIRMED,
-          paymentConfirmed: true,
-          paymentProvider: params.provider,
-          ...(params.gatewayTxId ? { gatewayTxId: params.gatewayTxId } : {}),
-          ...(params.gatewayPayload !== undefined
-            ? { gatewayPayload: params.gatewayPayload }
-            : {}),
-          ...(params.reviewerId ? { reviewedById: params.reviewerId } : {}),
-          reviewedAt: order.reviewedAt ?? now,
-          fulfilledAt: now,
-          enrolledAt: order.enrolledAt ?? now,
-        },
-      });
+      if (!isIssuanceRetry) {
+        const claim = await tx.classMaterialOrder.updateMany({
+          where: {
+            id: order.id,
+            fulfilledAt: null,
+            status: { in: [MaterialOrderStatus.PENDING, MaterialOrderStatus.CONFIRMED] },
+          },
+          data: {
+            status: MaterialOrderStatus.CONFIRMED,
+            paymentConfirmed: true,
+            paymentProvider: params.provider,
+            ...(params.gatewayTxId ? { gatewayTxId: params.gatewayTxId } : {}),
+            ...(params.gatewayPayload !== undefined
+              ? { gatewayPayload: params.gatewayPayload }
+              : {}),
+            ...(params.reviewerId ? { reviewedById: params.reviewerId } : {}),
+            reviewedAt: order.reviewedAt ?? now,
+            fulfilledAt: now,
+            enrolledAt: order.enrolledAt ?? now,
+          },
+        });
 
-      if (claim.count === 0) {
-        return {
-          alreadyFulfilled: true,
-          order,
-          student: null,
-          accountActivated: false,
-          enrolledClassCodes: [] as string[],
-          extraAttemptsGranted: 0,
-          expiresAt: order.batch?.endsAt ?? null,
-        };
+        if (claim.count === 0) {
+          return {
+            alreadyFulfilled: true,
+            order,
+            student: null,
+            accountActivated: false,
+            accountCreated: false,
+            issuedTempPassword: null as string | null,
+            accountIssuanceBlockedReason: null as string | null,
+            enrolledClassCodes: [] as string[],
+            extraAttemptsGranted: 0,
+            expiresAt: order.batch?.endsAt ?? null,
+          };
+        }
       }
 
       const activeBatch =
@@ -406,30 +458,120 @@ export async function fulfillOrderTransaction(params: {
       const normalizedCode = order.studentCode?.trim()
         ? normalizeUsername(order.studentCode)
         : null;
+      const buyerContactParsed = parseBuyerContact(order.buyerContact);
+      const buyerEmail = buyerContactParsed.email;
+      const buyerPhone = buyerContactParsed.phone;
 
-      const student = order.userId
+      const studentSelect = {
+        id: true,
+        username: true,
+        fullName: true,
+        status: true,
+        email: true,
+        phone: true,
+      } as const;
+
+      let student = order.userId
         ? await tx.user.findFirst({
             where: { id: order.userId, role: "STUDENT" },
-            select: {
-              id: true,
-              username: true,
-              fullName: true,
-              status: true,
-              email: true,
-            },
+            select: studentSelect,
           })
         : normalizedCode
         ? await tx.user.findFirst({
             where: { username: normalizedCode, role: "STUDENT" },
-            select: {
-              id: true,
-              username: true,
-              fullName: true,
-              status: true,
-              email: true,
-            },
+            select: studentSelect,
           })
         : null;
+
+      // Khách mua chưa có tài khoản gắn với đơn: tìm tài khoản sẵn có theo
+      // Gmail rồi tới SĐT đã nhập khi mua để gắn vào, tránh tạo trùng.
+      let matchedByContact = false;
+      if (!student && buyerEmail) {
+        student = await tx.user.findFirst({
+          where: {
+            role: "STUDENT",
+            email: { equals: buyerEmail, mode: "insensitive" },
+          },
+          orderBy: { createdAt: "desc" },
+          select: studentSelect,
+        });
+        matchedByContact = Boolean(student);
+      }
+      if (!student && buyerPhone) {
+        student = await tx.user.findFirst({
+          where: { role: "STUDENT", phone: buyerPhone },
+          orderBy: { createdAt: "desc" },
+          select: studentSelect,
+        });
+        matchedByContact = Boolean(student);
+      }
+
+      let accountCreated = false;
+      let issuedTempPassword: string | null = null;
+      let accountIssuanceBlockedReason: string | null = null;
+
+      if (student && matchedByContact && student.status === "LOCKED") {
+        // Không hủy xác nhận thanh toán vì tài khoản khớp liên hệ đang bị khóa;
+        // để CSKH xử lý tay thay vì tự mở gói vào tài khoản khóa.
+        accountIssuanceBlockedReason = `Tài khoản ${student.username} khớp thông tin liên hệ của đơn đang bị khóa. Cần CSKH kiểm tra và cấp tài khoản thủ công.`;
+        student = null;
+      }
+
+      if (!student && !accountIssuanceBlockedReason) {
+        if (!buyerEmail && !buyerPhone) {
+          // Đơn khách cũ không có SĐT/Gmail (vd FBU77E54F): xác nhận thanh toán
+          // vẫn giữ nguyên nhưng không tạo tài khoản không liên hệ được.
+          accountIssuanceBlockedReason =
+            "Đơn chưa có số điện thoại/Gmail của khách nên chưa cấp được tài khoản. Cần bổ sung thông tin liên hệ của khách vào đơn rồi bấm cấp tài khoản lại.";
+        } else {
+          const cleanBuyerName = order.buyerName?.trim() || "";
+          const fullName =
+            cleanBuyerName && cleanBuyerName !== PLACEHOLDER_BUYER_NAME
+              ? normalizeVietnameseFullName(cleanBuyerName)
+              : buyerEmail
+              ? buyerEmail.split("@")[0]
+              : "Học viên Learn on FBU";
+
+          let randomUsername = "";
+          for (let attempt = 0; attempt < 8; attempt++) {
+            const candidate = `FBU${generateShareCode(6)}`;
+            const dup = await tx.user.findUnique({
+              where: { username: candidate },
+              select: { id: true },
+            });
+            if (!dup) {
+              randomUsername = candidate;
+              break;
+            }
+          }
+          if (!randomUsername) {
+            throw new OrderFulfillmentError(
+              500,
+              "Không thể sinh tên đăng nhập cho khách lúc này. Vui lòng thử lại."
+            );
+          }
+
+          issuedTempPassword = generateRandomTempPassword(10);
+          const passwordHash = await hashPassword(issuedTempPassword);
+          student = await tx.user.create({
+            data: {
+              fullName,
+              username: randomUsername,
+              email: buyerEmail,
+              phone: buyerPhone,
+              passwordHash,
+              role: "STUDENT",
+              status: "ACTIVE",
+              approvedAt: now,
+              isDefaultPassword: true,
+              mustChangePassword: true,
+              mustCompleteProfile: !buyerEmail || !buyerPhone,
+            },
+            select: studentSelect,
+          });
+          accountCreated = true;
+        }
+      }
 
       let accountActivated = false;
       const enrolledClassCodes: string[] = [];
@@ -443,25 +585,40 @@ export async function fulfillOrderTransaction(params: {
           );
         }
 
-        const extractedEmail =
-          student.email || extractEmailFromContact(order.buyerContact);
-        const canFillMissingUserEmail = Boolean(
-          order.userId && order.userId === student.id && !student.email && extractedEmail
-        );
+        const canFillMissingUserEmail = Boolean(!student.email && buyerEmail);
+        const canFillMissingUserPhone = Boolean(!student.phone && buyerPhone);
 
-        if (student.status === "PENDING" || canFillMissingUserEmail) {
+        if (
+          student.status === "PENDING" ||
+          canFillMissingUserEmail ||
+          canFillMissingUserPhone
+        ) {
           await tx.user.update({
             where: { id: student.id },
             data: {
               ...(student.status === "PENDING"
                 ? { status: "ACTIVE", approvedAt: now }
                 : {}),
-              ...(canFillMissingUserEmail ? { email: extractedEmail } : {}),
+              ...(canFillMissingUserEmail ? { email: buyerEmail } : {}),
+              ...(canFillMissingUserPhone ? { phone: buyerPhone } : {}),
             },
           });
           if (student.status === "PENDING") {
             accountActivated = true;
           }
+        }
+
+        // Gắn tài khoản đã cấp/tìm được vào đơn để quản lý đơn hiện rõ
+        // tên đăng nhập cho CSKH gửi lại khi khách cần.
+        if (order.userId !== student.id || order.studentCode !== student.username) {
+          await tx.classMaterialOrder.update({
+            where: { id: order.id },
+            data: {
+              userId: student.id,
+              studentCode: student.username,
+              enrolledAt: order.enrolledAt ?? now,
+            },
+          });
         }
 
         if (order.orderType === "EXTRA_ATTEMPTS") {
@@ -536,6 +693,9 @@ export async function fulfillOrderTransaction(params: {
             }
           : null,
         accountActivated,
+        accountCreated,
+        issuedTempPassword,
+        accountIssuanceBlockedReason,
         enrolledClassCodes,
         extraAttemptsGranted,
         expiresAt: batchExpiresAt,
@@ -544,6 +704,7 @@ export async function fulfillOrderTransaction(params: {
     { maxWait: 10000, timeout: 15000 }
   );
 
+  let credentialsEmailed = false;
   if (!txOutcome.alreadyFulfilled) {
     revalidateTag("classes", { expire: 0 });
     revalidateTag("home-public", { expire: 0 });
@@ -570,7 +731,27 @@ export async function fulfillOrderTransaction(params: {
         buyerContact: txOutcome.order.buyerContact,
       }));
 
-    if (recipientEmail) {
+    if (
+      txOutcome.accountCreated &&
+      txOutcome.student &&
+      txOutcome.issuedTempPassword &&
+      recipientEmail
+    ) {
+      const issued = await sendGuestAccountIssuedEmail({
+        userId: txOutcome.student.id,
+        email: recipientEmail,
+        fullName: txOutcome.student.fullName,
+        username: txOutcome.student.username,
+        tempPassword: txOutcome.issuedTempPassword,
+        orderCode: txOutcome.order.orderCode,
+        classNameOrCode: resolvedClassesText,
+        amountVnd: txOutcome.order.amountVnd,
+        expiresAt: txOutcome.expiresAt,
+      }).catch(() => null);
+      credentialsEmailed = Boolean(issued?.delivered);
+    }
+
+    if (recipientEmail && !credentialsEmailed) {
       await sendOrderConfirmedEmail({
         orderId: txOutcome.order.id,
         orderCode: txOutcome.order.orderCode,
@@ -608,6 +789,9 @@ export async function fulfillOrderTransaction(params: {
     studentId: txOutcome.student?.id ?? null,
     studentUsername: txOutcome.student?.username ?? null,
     accountActivated: txOutcome.accountActivated,
+    accountCreated: txOutcome.accountCreated,
+    credentialsEmailed,
+    accountIssuanceBlockedReason: txOutcome.accountIssuanceBlockedReason,
     enrolledClassCodes: txOutcome.enrolledClassCodes,
     extraAttemptsGranted: txOutcome.extraAttemptsGranted,
     expiresAt: txOutcome.expiresAt?.toISOString() ?? null,

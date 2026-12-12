@@ -170,20 +170,41 @@ export async function PATCH(
           createdAt: refreshed.createdAt.toISOString(),
         },
         accountActivated: fulfillRes.accountActivated,
+        accountCreated: fulfillRes.accountCreated,
+        credentialsEmailed: fulfillRes.credentialsEmailed,
+        accountIssuanceBlockedReason: fulfillRes.accountIssuanceBlockedReason,
+        enrolledStudent: fulfillRes.studentId
+          ? {
+              id: fulfillRes.studentId,
+              username: fulfillRes.studentUsername,
+              fullName: resolvedBuyerName,
+            }
+          : null,
         enrolledClassCodes: fulfillRes.enrolledClassCodes,
         extraAttemptsGranted: fulfillRes.extraAttemptsGranted,
         accountMissing: !fulfillRes.studentId,
         message: fulfillRes.studentId
-          ? `Đã duyệt tay 1 chạm đơn ${refreshed.orderCode}${
-              fulfillRes.accountActivated ? ", kích hoạt tài khoản" : ""
-            } — Mở quyền: ${
-              fulfillRes.enrolledClassCodes.join(", ") || cls.code
-            }${
-              fulfillRes.extraAttemptsGranted > 0
-                ? ` (+${fulfillRes.extraAttemptsGranted} lượt)`
-                : ""
-            }!`
-          : `Đã xác nhận thanh toán đơn ${refreshed.orderCode}. Chưa tìm thấy tài khoản MSSV trên hệ thống để gán tự động.`,
+          ? fulfillRes.accountCreated
+            ? `Đã cấp tài khoản ${fulfillRes.studentUsername} cho khách đơn ${refreshed.orderCode} và mở quyền: ${
+                fulfillRes.enrolledClassCodes.join(", ") || cls.code
+              }.${
+                fulfillRes.credentialsEmailed
+                  ? " Đã gửi tên đăng nhập + mật khẩu tạm qua Gmail của khách."
+                  : " Chưa gửi được Gmail mật khẩu tạm, CSKH dùng chức năng đặt lại mật khẩu để gửi lại cho khách."
+              }`
+            : `Đã duyệt tay 1 chạm đơn ${refreshed.orderCode}${
+                fulfillRes.accountActivated ? ", kích hoạt tài khoản" : ""
+              } — Tài khoản: ${fulfillRes.studentUsername} — Mở quyền: ${
+                fulfillRes.enrolledClassCodes.join(", ") || cls.code
+              }${
+                fulfillRes.extraAttemptsGranted > 0
+                  ? ` (+${fulfillRes.extraAttemptsGranted} lượt)`
+                  : ""
+              }!`
+          : `Đã xác nhận thanh toán đơn ${refreshed.orderCode}. ${
+              fulfillRes.accountIssuanceBlockedReason ||
+              "Chưa cấp được tài khoản cho khách."
+            }`,
       });
     }
 

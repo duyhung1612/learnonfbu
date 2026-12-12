@@ -17,6 +17,9 @@ export default async function ChangePasswordPage() {
           role={user.role}
           isDefaultPassword={user.isDefaultPassword}
           mustChangePassword={user.mustChangePassword}
+          phone={user.phone}
+          email={user.email}
+          mustCompleteProfile={user.mustCompleteProfile}
         />
       </main>
     </div>

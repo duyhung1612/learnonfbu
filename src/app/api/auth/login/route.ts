@@ -121,6 +121,9 @@ export async function POST(request: Request) {
         status: true,
         isDefaultPassword: true,
         mustChangePassword: true,
+        email: true,
+        phone: true,
+        mustCompleteProfile: true,
         reduceMotion: true,
         tokenVersion: true,
       },
@@ -221,6 +224,8 @@ export async function POST(request: Request) {
         },
         redirectTo: user.mustChangePassword
           ? "/account/password?force=1"
+          : user.mustCompleteProfile && (!user.phone || !user.email)
+          ? "/account/password?force=1&complete=1"
           : getHomePathForRole(user.role),
       },
       { headers: { "Cache-Control": "no-store" } }

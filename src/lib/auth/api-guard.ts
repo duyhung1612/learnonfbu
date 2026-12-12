@@ -38,6 +38,24 @@ export async function guardApi(
     };
   }
 
+  if (
+    user.mustCompleteProfile &&
+    (!user.phone || !user.email) &&
+    !options?.allowForcePasswordChange
+  ) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          error:
+            "Tài khoản cấp từ đơn mua học phần còn thiếu số điện thoại/Gmail. Bạn cần bổ sung thông tin liên hệ trước khi sử dụng hệ thống.",
+          code: "FORCE_COMPLETE_PROFILE",
+        },
+        { status: 403 }
+      ),
+    };
+  }
+
   if (allowedRoles && !allowedRoles.includes(user.role)) {
     return {
       ok: false,

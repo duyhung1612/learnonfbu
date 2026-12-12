@@ -680,6 +680,22 @@ export function TeacherClassMaterialsSection({
                           <span>Xác nhận CK &amp; Vào lớp</span>
                         </button>
                       )}
+                      {order.status === "CONFIRMED" &&
+                        order.enrolledAt &&
+                        !order.studentCode && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void handleUpdateOrderAction(order, "approve_and_enroll")
+                            }
+                            title="Đơn đã xác nhận thanh toán nhưng chưa có tài khoản: hệ thống tự tạo tài khoản từ SĐT/Gmail của khách, mở lớp và gửi mật khẩu tạm qua Gmail"
+                            className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700 disabled:opacity-50"
+                          >
+                            <UserCheck className="h-3 w-3" />
+                            <span>Cấp tài khoản cho khách</span>
+                          </button>
+                        )}
                       {order.status === "PENDING" && (
                         <button
                           type="button"
