@@ -139,14 +139,15 @@ export function StudentPinnedSkillBar({
   const groups = useMemo(
     () =>
       buildSkillNavGroups(scopedExams, {
+        currentExamId,
         preferredExamId: preferredExamId ?? currentExamId,
         customOrder,
         currentAttemptQuestionsByType,
       }),
     [
       scopedExams,
-      preferredExamId,
       currentExamId,
+      preferredExamId,
       customOrder,
       currentAttemptQuestionsByType,
     ]
@@ -371,9 +372,11 @@ export function StudentPinnedSkillBar({
         preferredExamId: preferredExamId ?? currentExamId,
         currentAttemptUnits,
       });
-      if (nextUnits.length >= 2) {
-        // Nếu kỹ năng này chia theo nhiều Unit -> ưu tiên mở Unit đầu tiên hoặc khay Unit
-        const firstUnit = nextUnits[0];
+      const matchingUnits = nextUnits.filter(
+        (u) => (u.primaryExam.questionCountsByType[group.key] ?? 0) > 0
+      );
+      if (matchingUnits.length >= 2) {
+        const firstUnit = matchingUnits[0];
         handleSelectSpecificExam(
           firstUnit.primaryExam,
           group.key,

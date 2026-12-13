@@ -1282,11 +1282,7 @@ export function StudentExamRunner({
       questions[currentIdx]?.unitKey ??
       (courseHasDistinctUnitExams ? examTitleUnitKey : null)
     : selectedUnitKey ??
-      (courseHasDistinctUnitExams && !currentAttemptUnits.length
-        ? examTitleUnitKey
-        : courseHasDistinctUnitExams
-        ? examTitleUnitKey
-        : null);
+      (courseHasDistinctUnitExams ? examTitleUnitKey : null);
 
   useLayoutEffect(() => {
     const root = runnerRootRef.current;

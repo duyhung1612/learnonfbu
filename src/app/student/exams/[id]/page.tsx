@@ -109,10 +109,10 @@ export default async function StudentExamDetailPage({
       orderBy: { orderIndex: "asc" },
       select: { id: true, type: true, title: true, points: true },
     }),
-    prisma.question.findMany({
+    prisma.question.groupBy({
+      by: ["questionType"],
       where: { examId: exam.id },
-      select: { questionType: true },
-      distinct: ["questionType"],
+      _count: { _all: true },
     }),
     prisma.attempt.findMany({
       where: { studentId: user.id, examId: exam.id },
@@ -396,8 +396,14 @@ export default async function StudentExamDetailPage({
   const assignedClassList = examMeta?.allowedClasses.map((c) => c.class) || [];
   const courseNavExams = scopeExamsForCurrentExam(catalogData.exams, exam.id);
   const presentExamTypes = SKILL_NAV_ORDER.filter((t) =>
-    questionTypesRaw.some((qt) => qt.questionType === t)
+    questionTypesRaw.some((qt) => qt.questionType === t && qt._count._all > 0)
   );
+  const examCountsByType: Partial<Record<QuestionKind, number>> = {};
+  for (const qt of questionTypesRaw) {
+    if (qt._count._all > 0) {
+      examCountsByType[qt.questionType as QuestionKind] = qt._count._all;
+    }
+  }
   const requestedSection = parseQuestionKindParam(resolvedSearch.section);
   const requestedUnit = parseUnitKeyParam(resolvedSearch.unit);
   const currentCourseExam = courseNavExams.find((ex) => ex.id === exam.id);
@@ -485,6 +491,7 @@ export default async function StudentExamDetailPage({
           activeUnitKey={activeUnitKey}
           currentExamId={exam.id}
           preferredExamId={exam.id}
+          currentAttemptQuestionsByType={examCountsByType}
         />
       )}
 

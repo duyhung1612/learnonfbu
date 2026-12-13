@@ -134,12 +134,6 @@ export function parseUnitKeyParam(
   return clean;
 }
 
-const ESSAY_SUBTYPE_KEY_LABELS: Record<string, string> = {
-  EN_TO_VI: "Anh → Việt",
-  VI_TO_EN: "Việt → Anh",
-  SENTENCE_REWRITE: "Viết lại câu",
-};
-
 export function formatUnitKeyLabel(
   unitKey: string,
   exams?: Array<{ unitSummaries?: StudentExamUnitInfo[] }>
@@ -152,16 +146,6 @@ export function formatUnitKeyLabel(
   }
   const mUnit = unitKey.match(/^unit-(\d+)$/i);
   if (mUnit) return `Unit ${mUnit[1]}`;
-  const mBai = unitKey.match(/^bai-(\d+)$/i);
-  if (mBai) return `Bài ${mBai[1]}`;
-  const mReading = unitKey.match(/^reading-(\d+)$/i);
-  if (mReading) return `Bài đọc ${mReading[1]}`;
-  const mAudio = unitKey.match(/^audio-(\d+)$/i);
-  if (mAudio) return `Nghe ${mAudio[1]}`;
-  const mEssay = unitKey.match(/^essay-(.+)$/i);
-  if (mEssay && mEssay[1] in ESSAY_SUBTYPE_KEY_LABELS) {
-    return ESSAY_SUBTYPE_KEY_LABELS[mEssay[1]];
-  }
   return unitKey;
 }
 
@@ -176,14 +160,13 @@ export function doesExamMatchUnitKey(
 }
 
 const EXAM_TITLE_UNIT_RE =
-  /\bunit\s*0*(\d{1,2})\b(?!\s*[-–—&,]\s*\d|\s+\d)/i;
+  /\bunit\s*0*(\d{1,2})\b(?!\s*[-–—&,]\s*\d|\s+\d|\s+(?:và|to|đến)\s+\d)/i;
 const EXAM_TITLE_SHORT_U_RE =
   /(?:^|[\s\-–—:|])u\s*0*(\d{1,2})(?=[\s:\-–—]|$)/i;
-const EXAM_TITLE_BAI_RE =
-  /\bbài\s*(?:tập\s*)?0*(\d{1,2})\b(?!\s*[-–—&,]\s*\d)/i;
 
 /**
- * Trích xuất Unit (hoặc Bài số) từ tiêu đề đề thi, bỏ qua tiêu đề gộp nhiều Unit (vd "Review Unit 1 5").
+ * Trích xuất Unit (ví dụ REVIEW UNIT 1..8) từ tiêu đề đề thi.
+ * Bỏ qua tiêu đề gộp nhiều Unit (vd "Review Unit 1 5") hoặc bài theo kỹ năng không có dữ liệu Unit.
  */
 export function extractUnitFromExamTitle(title: string): {
   unitKey: string;
@@ -220,28 +203,13 @@ export function extractUnitFromExamTitle(title: string): {
     }
   }
 
-  const mBai = clean.match(EXAM_TITLE_BAI_RE);
-  if (mBai) {
-    const n = Number(mBai[1]);
-    if (n > 0) {
-      return {
-        unitKey: `bai-${n}`,
-        label: `Bài ${n}`,
-        unitNumber: 100 + n,
-        isExplicitUnit: false,
-      };
-    }
-  }
-
   return null;
 }
 
 const QUESTION_HEADER_UNIT_RE =
-  /^(?:\[\s*)?unit\s*0*(\d{1,2})\b(?:\s*\])?(?:\s*[:.\-–—]|\s|$)/im;
+  /^(?:\[\s*unit\s*0*(\d{1,2})\s*\]|\(\s*unit\s*0*(\d{1,2})\s*\)|unit\s*0*(\d{1,2})\s*(?:[:.\-–—]|$))/im;
 const QUESTION_BRACKET_UNIT_RE =
   /\[\s*unit\s*0*(\d{1,2})\s*\]|\(\s*unit\s*0*(\d{1,2})\s*\)/i;
-const FILE_NAME_UNIT_RE =
-  /(?:^|[\s_\-])(?:unit[\s_\-]*0*(\d{1,2})|u0*(\d{1,2})(?=[\s_\-.]))(?:\b|_)/i;
 
 export function extractExplicitUnitFromQuestionFields(q: {
   content?: string | null;
@@ -256,17 +224,7 @@ export function extractExplicitUnitFromQuestionFields(q: {
     if (!text) continue;
     const hm = text.match(QUESTION_HEADER_UNIT_RE);
     if (hm) {
-      const n = Number(hm[1]);
-      if (n > 0) return { unitNumber: n, isHeader: true };
-    }
-  }
-
-  for (const fname of [q.audioFileName, q.imageFileName]) {
-    const cleanName = (fname || "").trim();
-    if (!cleanName) continue;
-    const fm = cleanName.match(FILE_NAME_UNIT_RE);
-    if (fm) {
-      const n = Number(fm[1] ?? fm[2]);
+      const n = Number(hm[1] ?? hm[2] ?? hm[3]);
       if (n > 0) return { unitNumber: n, isHeader: true };
     }
   }
@@ -288,12 +246,6 @@ export function extractExplicitUnitFromQuestionFields(q: {
 
   return null;
 }
-
-const ESSAY_SUBTYPE_SHORT_LABELS: Record<EssaySubtypeKind, string> = {
-  EN_TO_VI: "Anh → Việt",
-  VI_TO_EN: "Việt → Anh",
-  SENTENCE_REWRITE: "Viết lại câu",
-};
 
 export interface UnitAssignableQuestionInput {
   id: string;
@@ -317,9 +269,8 @@ export interface AssignedQuestionUnit {
 }
 
 /**
- * Gán Unit cho từng câu hỏi theo đúng thứ tự gốc (orderIndex) của bài:
- * 1) Nếu trong câu hỏi / đoạn đọc / tên file có nhãn Unit 1, Unit 2... (>= 2 Unit khác nhau) -> dùng trực tiếp.
- * 2) Nếu không có nhãn Unit rõ ràng nhưng từng kỹ năng có nhiều cụm tự nhiên (>= 2 đoạn đọc, >= 2 file nghe, >= 2 dạng tự luận) -> phân nhóm theo cụm thực tế.
+ * Chỉ gán Unit khi bản thân câu hỏi có nhãn Unit rõ ràng (vd `[Unit 1]`, `Unit 2:` >= 2 Unit khác nhau).
+ * Các bài theo kỹ năng như TA1/TA2 chưa có dữ liệu Unit sẽ trả về map rỗng — không tự chia câu.
  */
 export function assignQuestionUnits(
   questionsInOrderIndex: UnitAssignableQuestionInput[]
@@ -358,80 +309,6 @@ export function assignQuestionUnits(
           isExplicitUnit: true,
         });
       }
-    }
-    return result;
-  }
-
-  // Fallback theo cấu trúc tự nhiên trong đề: nhiều đoạn đọc / nhiều file nghe / nhiều dạng Tự luận
-  const passageIdxByText = new Map<string, number>();
-  for (const q of questionsInOrderIndex) {
-    if (q.questionType === "READING" && q.readingPassage?.trim()) {
-      const norm = q.readingPassage.trim();
-      if (!passageIdxByText.has(norm)) {
-        passageIdxByText.set(norm, passageIdxByText.size + 1);
-      }
-    }
-  }
-
-  const audioIdxByKey = new Map<string, number>();
-  for (const q of questionsInOrderIndex) {
-    if (q.questionType === "LISTENING") {
-      const aKey = (q.audioFileKey || q.audioKey || q.audioFileName || "").trim();
-      if (aKey && !audioIdxByKey.has(aKey)) {
-        audioIdxByKey.set(aKey, audioIdxByKey.size + 1);
-      }
-    }
-  }
-
-  const essaySubtypesPresent = new Set<string>();
-  for (const q of questionsInOrderIndex) {
-    if (q.questionType === "ESSAY" && q.essaySubtype) {
-      essaySubtypesPresent.add(q.essaySubtype);
-    }
-  }
-
-  for (const q of questionsInOrderIndex) {
-    if (
-      q.questionType === "READING" &&
-      passageIdxByText.size >= 2 &&
-      q.readingPassage?.trim()
-    ) {
-      const pIdx = passageIdxByText.get(q.readingPassage.trim())!;
-      result.set(q.id, {
-        unitKey: `reading-${pIdx}`,
-        unitLabel: `Bài đọc ${pIdx}`,
-        unitOrder: 200 + pIdx,
-        isExplicitUnit: false,
-      });
-    } else if (q.questionType === "LISTENING" && audioIdxByKey.size >= 2) {
-      const aKey = (q.audioFileKey || q.audioKey || q.audioFileName || "").trim();
-      if (aKey) {
-        const aIdx = audioIdxByKey.get(aKey)!;
-        result.set(q.id, {
-          unitKey: `audio-${aIdx}`,
-          unitLabel: `Nghe ${aIdx}`,
-          unitOrder: 300 + aIdx,
-          isExplicitUnit: false,
-        });
-      }
-    } else if (
-      q.questionType === "ESSAY" &&
-      essaySubtypesPresent.size >= 2 &&
-      q.essaySubtype &&
-      q.essaySubtype in ESSAY_SUBTYPE_SHORT_LABELS
-    ) {
-      const sub = q.essaySubtype as EssaySubtypeKind;
-      const orderMap: Record<EssaySubtypeKind, number> = {
-        EN_TO_VI: 401,
-        VI_TO_EN: 402,
-        SENTENCE_REWRITE: 403,
-      };
-      result.set(q.id, {
-        unitKey: `essay-${sub}`,
-        unitLabel: ESSAY_SUBTYPE_SHORT_LABELS[sub],
-        unitOrder: orderMap[sub],
-        isExplicitUnit: false,
-      });
     }
   }
 
@@ -519,14 +396,17 @@ export function scopeExamsForCurrentExam(
 ): StudentSkillNavExamSummary[] {
   const summaries = allExams.map(toSkillNavExamSummary);
   const current = summaries.find((e) => e.id === currentExamId);
-  if (!current || current.assignedClassIds.length === 0) {
+  if (!current) {
     return summaries;
+  }
+  if (current.assignedClassIds.length === 0) {
+    return [current];
   }
   const classIdSet = new Set(current.assignedClassIds);
   const scoped = summaries.filter((e) =>
     e.assignedClassIds.some((cid) => classIdSet.has(cid))
   );
-  return scoped.length > 0 ? scoped : summaries;
+  return scoped.length > 0 ? scoped : [current];
 }
 
 const GROUP_PRIORITY: Record<StudentSkillNavExamSummary["group"], number> = {
@@ -564,6 +444,7 @@ function compareExamsForSkill(
 export function buildSkillNavGroups(
   exams: StudentSkillNavExamSummary[],
   options?: {
+    currentExamId?: string | null;
     preferredExamId?: string | null;
     customOrder?: QuestionKind[];
     currentAttemptQuestionsByType?: Partial<Record<QuestionKind, number>>;
@@ -579,6 +460,17 @@ export function buildSkillNavGroups(
 
   const uniqueOrder = Array.from(new Set(orderBase));
   const groups: StudentSkillNavGroup[] = [];
+  const hasOpenExam =
+    Boolean(options?.currentExamId) ||
+    Boolean(
+      options?.currentAttemptQuestionsByType &&
+        Object.values(options.currentAttemptQuestionsByType).some(
+          (v) => (v ?? 0) > 0
+        )
+    );
+  const openExam = options?.currentExamId
+    ? exams.find((ex) => ex.id === options.currentExamId) ?? null
+    : null;
 
   for (const key of uniqueOrder) {
     const meta = SKILL_NAV_META[key];
@@ -586,26 +478,36 @@ export function buildSkillNavGroups(
       .filter((ex) => (ex.questionCountsByType[key] ?? 0) > 0)
       .sort((a, b) => compareExamsForSkill(a, b, options?.preferredExamId));
 
-    let totalQuestions = matching.reduce(
-      (sum, ex) => sum + (ex.questionCountsByType[key] ?? 0),
-      0
-    );
-
     const attemptCountOverride =
       options?.currentAttemptQuestionsByType?.[key] ?? 0;
-    if (totalQuestions === 0 && attemptCountOverride > 0) {
-      totalQuestions = attemptCountOverride;
+    const openExamCount = openExam?.questionCountsByType[key] ?? 0;
+
+    let displayQuestionCount = 0;
+    if (attemptCountOverride > 0) {
+      displayQuestionCount = attemptCountOverride;
+    } else if (hasOpenExam) {
+      if (openExamCount > 0) {
+        displayQuestionCount = openExamCount;
+      } else if (matching.length > 0) {
+        displayQuestionCount =
+          matching[0].questionCountsByType[key] ?? matching[0].questionCount;
+      }
+    } else {
+      displayQuestionCount = matching.reduce(
+        (sum, ex) => sum + (ex.questionCountsByType[key] ?? 0),
+        0
+      );
     }
 
-    if (totalQuestions <= 0) continue;
+    if (displayQuestionCount <= 0) continue;
 
     const fallbackPrimary: StudentSkillNavExamSummary = matching[0] ?? {
-      id: options?.preferredExamId || `current-${key}`,
+      id: options?.currentExamId || options?.preferredExamId || `current-${key}`,
       title: meta.label,
       shareCode: "",
       group: "OPEN",
-      questionCount: totalQuestions,
-      questionCountsByType: { [key]: totalQuestions },
+      questionCount: displayQuestionCount,
+      questionCountsByType: { [key]: displayQuestionCount },
       unitSummaries: [],
       activeAttemptId: null,
       submittedCount: 0,
@@ -621,7 +523,7 @@ export function buildSkillNavGroups(
       label: meta.label,
       englishHint: meta.englishHint,
       iconColor: meta.iconColor,
-      questionCount: totalQuestions,
+      questionCount: displayQuestionCount,
       exams: matching.length > 0 ? matching : [fallbackPrimary],
       primaryExam: fallbackPrimary,
       hasActiveAttempt: matching.some((ex) => Boolean(ex.activeAttemptId)),
@@ -632,8 +534,9 @@ export function buildSkillNavGroups(
 }
 
 /**
- * Xây dựng danh sách nút Unit 1, Unit 2, Unit 3... (hoặc cụm nội bộ của bài)
- * nằm ngay dưới thanh nút kỹ năng, bám đúng cấu trúc thật của học phần/bài thi.
+ * Xây dựng danh sách nút Unit 1, Unit 2, Unit 3... nằm ngay dưới thanh nút kỹ năng:
+ * - Khi học phần có các đề riêng theo Unit (vd lớp CNTT có REVIEW UNIT 1..8) hoặc đề có nhãn Unit tường minh -> hiện thanh Unit.
+ * - Các bài theo kỹ năng như TA1/TA2 chưa có dữ liệu Unit -> trả về [] (không hiện thanh Unit, không tự chia câu).
  */
 export function buildUnitNavGroups(
   exams: StudentSkillNavExamSummary[],
@@ -645,13 +548,17 @@ export function buildUnitNavGroups(
   }
 ): StudentUnitNavGroup[] {
   const activeSkill = options?.activeSkillKey ?? null;
-
-  const relevantExams = activeSkill
-    ? exams.filter((ex) => (ex.questionCountsByType[activeSkill] ?? 0) > 0)
-    : exams.filter((ex) => ex.questionCount > 0);
+  const nonEmptyExams = exams.filter((ex) => ex.questionCount > 0);
+  const skillFilteredExams = activeSkill
+    ? nonEmptyExams.filter((ex) => (ex.questionCountsByType[activeSkill] ?? 0) > 0)
+    : nonEmptyExams;
+  // Khi đang mở 1 bài cụ thể (trang chi tiết / làm bài / kết quả), luôn giữ đủ tất cả Unit của lớp để chuyển qua lại tự do
+  const relevantExams = options?.currentExamId
+    ? nonEmptyExams
+    : skillFilteredExams;
 
   const countForExam = (ex: StudentSkillNavExamSummary) =>
-    activeSkill
+    !options?.currentExamId && activeSkill
       ? ex.questionCountsByType[activeSkill] ?? 0
       : ex.questionCount;
 
@@ -689,7 +596,7 @@ export function buildUnitNavGroups(
     }))
     .filter((u) => u.scopedCount > 0);
 
-  // Kiểm tra xem khóa học có nhiều bài kiểm tra mang nhãn Unit (Unit 1, Unit 2, Unit 3...) không
+  // Kiểm tra xem khóa học có nhiều bài kiểm tra mang nhãn Unit (REVIEW UNIT 1, Unit 2...) không
   const titledUnitEntries = relevantExams
     .map((ex) => ({
       exam: ex,
@@ -703,35 +610,7 @@ export function buildUnitNavGroups(
     examsWithUnitTitles.map((e) => e.meta!.unitKey)
   );
 
-  // Nếu bản thân bài hiện tại chia thành >= 2 cụm nội bộ rõ ràng (vd 1 đề tổng hợp có Unit 1..5 hoặc Bài đọc 1..3)
-  // VÀ không phải đang ở bộ nhiều đề tách rời theo Unit (hoặc bộ đề chỉ có <= 1 đề khác mang tên Unit):
-  if (
-    currentInternalUnits.length >= 2 &&
-    fallbackCurrentExam &&
-    distinctTitleUnitKeys.size < 2
-  ) {
-    return currentInternalUnits
-      .sort((a, b) => a.sortOrder - b.sortOrder)
-      .map((u) => {
-        const skills = SKILL_NAV_ORDER.filter(
-          (s) => (u.questionCountsByType[s] ?? 0) > 0
-        );
-        return {
-          unitKey: u.unitKey,
-          label: u.label,
-          sortOrder: u.sortOrder,
-          questionCount: u.scopedCount,
-          exams: [fallbackCurrentExam],
-          primaryExam: fallbackCurrentExam,
-          hasActiveAttempt: Boolean(fallbackCurrentExam.activeAttemptId),
-          isInternalToExam: true,
-          isExplicitUnit: u.isExplicitUnit,
-          availableSkills: skills,
-        };
-      });
-  }
-
-  // Nếu có >= 2 bài thi mang nhãn Unit (vd: REVIEW UNIT 1, REVIEW UNIT 2, REVIEW UNIT 3...)
+  // Nếu có >= 2 bài thi riêng mang nhãn Unit (vd: REVIEW UNIT 1..8 của CNTT) -> ưu tiên chuyển trực tiếp giữa các bài Unit
   if (distinctTitleUnitKeys.size >= 2) {
     const bucketMap = new Map<
       string,
@@ -789,7 +668,30 @@ export function buildUnitNavGroups(
       });
   }
 
-  // 3) Trên trang lớp/trang chủ: gom Unit nội bộ từ tất cả các bài liên quan nếu có >= 2 Unit nội bộ
+  // Nếu bản thân bài hiện tại có >= 2 Unit gắn nhãn tường minh ở nội bộ câu hỏi
+  if (currentInternalUnits.length >= 2 && fallbackCurrentExam) {
+    return currentInternalUnits
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((u) => {
+        const skills = SKILL_NAV_ORDER.filter(
+          (s) => (u.questionCountsByType[s] ?? 0) > 0
+        );
+        return {
+          unitKey: u.unitKey,
+          label: u.label,
+          sortOrder: u.sortOrder,
+          questionCount: u.scopedCount,
+          exams: [fallbackCurrentExam],
+          primaryExam: fallbackCurrentExam,
+          hasActiveAttempt: Boolean(fallbackCurrentExam.activeAttemptId),
+          isInternalToExam: true,
+          isExplicitUnit: u.isExplicitUnit,
+          availableSkills: skills,
+        };
+      });
+  }
+
+  // Trên trang lớp: nếu không tách đề theo Unit nhưng các đề có gắn nhãn Unit tường minh (>= 2 Unit)
   if (!options?.currentExamId && relevantExams.length > 0) {
     const aggMap = new Map<
       string,

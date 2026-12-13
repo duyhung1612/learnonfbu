@@ -79,6 +79,11 @@ export default async function StudentResultPage({
   );
   const activeSkillKey =
     (full.exam.questions[0]?.questionType as QuestionKind | undefined) ?? null;
+  const examCountsByType: Partial<Record<QuestionKind, number>> = {};
+  for (const q of full.exam.questions) {
+    const qType = q.questionType as QuestionKind;
+    examCountsByType[qType] = (examCountsByType[qType] ?? 0) + 1;
+  }
   const examTitleUnitKey =
     extractUnitFromExamTitle(full.exam.title)?.unitKey ?? null;
   const distinctTitleUnits = new Set(
@@ -137,6 +142,7 @@ export default async function StudentResultPage({
           activeUnitKey={activeUnitKey}
           currentExamId={full.exam.id}
           preferredExamId={full.exam.id}
+          currentAttemptQuestionsByType={examCountsByType}
         />
       )}
 
