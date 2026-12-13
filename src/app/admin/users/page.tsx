@@ -17,9 +17,13 @@ const USER_ROW_SELECT = {
   id: true,
   fullName: true,
   username: true,
+  email: true,
+  phone: true,
+  major: true,
   role: true,
   status: true,
   isDefaultPassword: true,
+  mustChangePassword: true,
   isPremium: true,
   isTestAccount: true,
   createdAt: true,
@@ -29,6 +33,9 @@ const USER_ROW_SELECT = {
       studentOrder: true,
       class: { select: { id: true, code: true, name: true } },
     },
+  },
+  managedClasses: {
+    select: { id: true, code: true, name: true },
   },
   _count: { select: { attempts: true, createdExams: true } },
 } as const;
@@ -77,9 +84,17 @@ export default async function AdminUsersPage({
           OR: [
             { fullName: { contains: q, mode: "insensitive" } },
             { username: { contains: q, mode: "insensitive" } },
+            { email: { contains: q, mode: "insensitive" } },
+            { phone: { contains: q, mode: "insensitive" } },
+            { major: { contains: q, mode: "insensitive" } },
             {
               enrollments: {
                 some: { class: { code: { contains: q, mode: "insensitive" } } },
+              },
+            },
+            {
+              managedClasses: {
+                some: { code: { contains: q, mode: "insensitive" } },
               },
             },
           ],
@@ -97,7 +112,14 @@ export default async function AdminUsersPage({
       }),
       prisma.class.findMany({
         orderBy: { code: "asc" },
-        select: { id: true, code: true, name: true },
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          isOpen: true,
+          teacherId: true,
+          teacher: { select: { fullName: true } },
+        },
       }),
       prisma.accessLog.findMany({
         where: {
@@ -195,7 +217,14 @@ export default async function AdminUsersPage({
         <AdminUsersClient
           initialUsers={serializedUsers}
           pendingUsers={serializedPendingUsers}
-          classes={classes}
+          classes={classes.map((c) => ({
+            id: c.id,
+            code: c.code,
+            name: c.name,
+            isOpen: c.isOpen,
+            teacherId: c.teacherId,
+            teacherName: c.teacher?.fullName ?? null,
+          }))}
           currentAdminId={user.id}
           initialRoleFilter={initialRoleFilter}
           initialStatusFilter={initialStatusFilter}

@@ -988,6 +988,106 @@ export async function sendGuestAccountIssuedEmail(params: {
   return { delivered: delivery.ok, status: delivery.status };
 }
 
+/**
+ * Gửi email cấp tài khoản khi Quản trị viên (ADMIN) tạo tài khoản mới cho Sinh viên hoặc Giảng viên.
+ * Mật khẩu tạm chỉ gửi trong email, tuyệt đối không lưu plaintext vào EmailNotificationLog.
+ */
+export async function sendAdminCreatedAccountEmail(params: {
+  userId: string;
+  email: string;
+  fullName: string;
+  username: string;
+  tempPassword: string;
+  role: "STUDENT" | "TEACHER" | "ADMIN";
+  major?: string | null;
+  classLabels?: string[];
+}): Promise<{ delivered: boolean; status: string; error?: string }> {
+  const cleanEmail = normalizeOptionalEmail(params.email);
+  if (!cleanEmail) {
+    return { delivered: false, status: "NO_EMAIL" };
+  }
+
+  const baseUrl = getAppBaseUrl();
+  const roleLabel =
+    params.role === "TEACHER"
+      ? "Giảng viên"
+      : params.role === "ADMIN"
+      ? "Quản trị viên"
+      : "Sinh viên";
+  const classesText =
+    params.classLabels && params.classLabels.length > 0
+      ? params.classLabels.join(", ")
+      : null;
+
+  const subject = `[Learn on FBU] Tài khoản ${roleLabel} đã được tạo — ${params.username}`;
+  const paragraphs = [
+    `Quản trị viên đã tạo tài khoản ${roleLabel} cho bạn trên hệ thống học và kiểm tra Learn on FBU (tài khoản đã kích hoạt sẵn, không phải chờ duyệt).`,
+    ...(params.major ? [`Ngành học: ${params.major}.`] : []),
+    ...(classesText
+      ? [
+          params.role === "TEACHER"
+            ? `Lớp học phần gắn với tài khoản: ${classesText}.`
+            : `Bạn đã được thêm trực tiếp vào lớp học phần: ${classesText}.`,
+        ]
+      : []),
+    "Dưới đây là mật khẩu tạm được cấp tự động. Khi đăng nhập lần đầu, hệ thống sẽ bắt buộc bạn đổi sang mật khẩu cá nhân mới trước khi sử dụng.",
+  ];
+
+  const credentialsHtml = `<div style="margin:14px 0 16px;padding:14px 16px;background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;">
+    <div style="font-size:12px;font-weight:700;color:#9a3412;margin-bottom:8px;text-transform:uppercase;letter-spacing:0.04em;">Thông tin đăng nhập lần đầu (${escapeHtml(
+      roleLabel
+    )})</div>
+    <div style="font-size:13px;color:#0f172a;margin-bottom:6px;">Tên đăng nhập: <code style="background:#ffffff;border:1px solid #cbd5e1;padding:3px 8px;border-radius:6px;font-weight:800;font-size:14px;color:#1d4ed8;">${escapeHtml(
+      params.username
+    )}</code></div>
+    <div style="font-size:13px;color:#0f172a;">MẬT KHẨU TẠM: <code style="background:#ffffff;border:1px solid #fecdd3;padding:3px 8px;border-radius:6px;font-weight:800;font-size:14px;color:#be123c;">${escapeHtml(
+      params.tempPassword
+    )}</code></div>
+  </div>`;
+
+  const textLines = [
+    `Xin chào ${params.fullName} (${params.username}),`,
+    "",
+    ...paragraphs,
+    `Tên đăng nhập: ${params.username}`,
+    `MẬT KHẨU TẠM: ${params.tempPassword}`,
+    "",
+    `Đăng nhập tại: ${baseUrl}/login`,
+  ];
+
+  const delivery = await deliverRawEmail({
+    to: cleanEmail,
+    subject,
+    html: wrapEmailHtml({
+      title: `Cấp tài khoản ${roleLabel}`,
+      greeting: `Xin chào ${params.fullName},`,
+      paragraphs,
+      extraHtml: credentialsHtml,
+      ctaLabel: "Đăng nhập & đổi mật khẩu ngay",
+      ctaUrl: `${baseUrl}/login`,
+    }),
+    text: textLines.join("\n"),
+  });
+
+  await prisma.emailNotificationLog
+    .create({
+      data: {
+        dedupKey: `admin_user_created:${params.userId}:${Date.now()}:${crypto
+          .randomUUID()
+          .slice(0, 8)}`,
+        eventType: "ADMIN_ACCOUNT_CREATED",
+        userId: params.userId,
+        toEmail: cleanEmail,
+        subject,
+        status: delivery.status,
+        errorDetail: delivery.error ? delivery.error.slice(0, 500) : null,
+      },
+    })
+    .catch(() => null);
+
+  return { delivered: delivery.ok, status: delivery.status, error: delivery.error };
+}
+
 export async function testEmailDelivery(toEmail: string): Promise<{
   ok: boolean;
   status: string;

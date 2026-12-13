@@ -178,6 +178,7 @@ model User {
   isTestAccount     Boolean    @default(false)
   email             String?
   phone             String?
+  major             String?
   // Tài khoản cấp tự động từ đơn mua khách: bắt bổ sung SĐT/Gmail còn thiếu ở lần đăng nhập đầu
   mustCompleteProfile Boolean  @default(false)
   reduceMotion      Boolean    @default(false)
@@ -216,6 +217,7 @@ model User {
 
   @@index([role, status, isTestAccount])
   @@index([email])
+  @@index([phone])
 }
 
 model Class {
