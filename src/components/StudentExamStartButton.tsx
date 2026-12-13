@@ -33,6 +33,7 @@ export function StudentExamStartButton(props: {
   messengerUrl?: string | null;
   zaloPhone?: string | null;
   initialSection?: QuestionKind | null;
+  initialUnit?: string | null;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -61,10 +62,15 @@ export function StudentExamStartButton(props: {
         setLoading(false);
         return;
       }
-      const sectionQuery = props.initialSection
-        ? `?section=${encodeURIComponent(props.initialSection)}`
-        : "";
-      router.push(`/student/attempts/${data.attemptId}${sectionQuery}`);
+      const params = new URLSearchParams();
+      if (props.initialSection) {
+        params.set("section", props.initialSection);
+      }
+      if (props.initialUnit) {
+        params.set("unit", props.initialUnit);
+      }
+      const qs = params.toString();
+      router.push(`/student/attempts/${data.attemptId}${qs ? `?${qs}` : ""}`);
     } catch {
       setError("Lỗi kết nối máy chủ. Vui lòng thử lại.");
       setLoading(false);

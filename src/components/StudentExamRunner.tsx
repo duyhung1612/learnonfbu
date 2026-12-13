@@ -1,7 +1,15 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -28,6 +36,9 @@ import {
 import { EssaySubtypeKind, QuestionKind } from "@/lib/parsers/types";
 import {
   SKILL_NAV_META,
+  extractUnitFromExamTitle,
+  summarizeExamUnits,
+  type StudentExamUnitInfo,
   type StudentSkillNavExamSummary,
 } from "@/lib/student-skill-nav";
 import { AudioListeningPlayer } from "./AudioListeningPlayer";
@@ -60,6 +71,9 @@ export interface RunnerQuestion {
   id: string;
   displayNumber: number;
   questionType: QuestionKind;
+  unitKey?: string | null;
+  unitLabel?: string | null;
+  unitOrder?: number | null;
   readingPassage?: string | null;
   essaySubtype?: EssaySubtypeKind | null;
   essayPromptHint?: string | null;
@@ -170,9 +184,18 @@ function glideWindowToElement(
   if (typeof window === "undefined") return;
 
   const rect = el.getBoundingClientRect();
-  const offset = hasSkillBar
-    ? Math.min(170, Math.max(138, Math.round(window.innerHeight * 0.2)))
-    : Math.min(120, Math.max(92, Math.round(window.innerHeight * 0.16)));
+  const stickyHeader = document.querySelector<HTMLElement>(
+    '[data-testid="student-exam-sticky-header"]'
+  );
+  const measuredSticky = stickyHeader
+    ? Math.ceil(stickyHeader.getBoundingClientRect().height) + 14
+    : 0;
+  const offset =
+    measuredSticky > 0
+      ? measuredSticky
+      : hasSkillBar
+      ? Math.min(220, Math.max(176, Math.round(window.innerHeight * 0.24)))
+      : Math.min(120, Math.max(92, Math.round(window.innerHeight * 0.16)));
   const targetY = Math.max(0, window.scrollY + rect.top - offset);
 
   if (ctl.cancelGlide) {
@@ -233,12 +256,16 @@ export function StudentExamRunner({
   initialAttempt,
   courseExams = [],
   initialSection = null,
+  initialUnit = null,
 }: {
   initialAttempt: RunnerAttemptData;
   courseExams?: StudentSkillNavExamSummary[];
   initialSection?: QuestionKind | null;
+  initialUnit?: string | null;
 }) {
   const router = useRouter();
+  const runnerRootRef = useRef<HTMLDivElement>(null);
+  const stickyHeaderRef = useRef<HTMLDivElement>(null);
   const [questions, setQuestions] = useState<RunnerQuestion[]>(
     initialAttempt.questions
   );
@@ -263,32 +290,113 @@ export function StudentExamRunner({
     return counts;
   }, [initialAttempt.questions]);
 
-  const resolvedInitialSection =
+  const currentAttemptUnits = useMemo<StudentExamUnitInfo[]>(() => {
+    const hasPreassigned = initialAttempt.questions.some(
+      (q) => Boolean(q.unitKey && q.unitLabel)
+    );
+    if (!hasPreassigned) {
+      return summarizeExamUnits(initialAttempt.questions);
+    }
+    const buckets = new Map<string, StudentExamUnitInfo>();
+    for (const q of initialAttempt.questions) {
+      if (!q.unitKey || !q.unitLabel) continue;
+      let bucket = buckets.get(q.unitKey);
+      if (!bucket) {
+        bucket = {
+          unitKey: q.unitKey,
+          label: q.unitLabel,
+          sortOrder: typeof q.unitOrder === "number" ? q.unitOrder : 999,
+          questionCount: 0,
+          questionCountsByType: {},
+          isExplicitUnit: q.unitKey.startsWith("unit-"),
+        };
+        buckets.set(q.unitKey, bucket);
+      }
+      bucket.questionCount += 1;
+      bucket.questionCountsByType[q.questionType] =
+        (bucket.questionCountsByType[q.questionType] ?? 0) + 1;
+    }
+    return Array.from(buckets.values()).sort((a, b) => a.sortOrder - b.sortOrder);
+  }, [initialAttempt.questions]);
+
+  const examTitleUnitKey = useMemo(
+    () => extractUnitFromExamTitle(initialAttempt.exam.title)?.unitKey ?? null,
+    [initialAttempt.exam.title]
+  );
+
+  const courseHasDistinctUnitExams = useMemo(() => {
+    const keys = new Set(
+      courseExams
+        .map((ex) => extractUnitFromExamTitle(ex.title)?.unitKey)
+        .filter((k): k is string => Boolean(k))
+    );
+    return keys.size >= 2;
+  }, [courseExams]);
+
+  const resolvedInitialUnit =
+    initialUnit && currentAttemptUnits.some((u) => u.unitKey === initialUnit)
+      ? initialUnit
+      : null;
+
+  const initialSectionCandidate =
     initialSection && presentTypesInAttempt.includes(initialSection)
       ? initialSection
       : presentTypesInAttempt[0] ?? null;
 
+  const resolvedInitialSection = (() => {
+    if (!resolvedInitialUnit) return initialSectionCandidate;
+    const unitQs = initialAttempt.questions.filter(
+      (q) => q.unitKey === resolvedInitialUnit
+    );
+    if (
+      unitQs.length > 0 &&
+      (!initialSectionCandidate ||
+        !unitQs.some((q) => q.questionType === initialSectionCandidate))
+    ) {
+      return unitQs[0].questionType;
+    }
+    return initialSectionCandidate;
+  })();
+
   const [selectedSection, setSelectedSection] = useState<
     QuestionKind | "ALL" | null
   >(resolvedInitialSection);
+  const [selectedUnitKey, setSelectedUnitKey] = useState<string | null>(
+    resolvedInitialUnit
+  );
   const [currentIdx, setCurrentIdx] = useState(() => {
-    if (
-      initialAttempt.exam.displayMode === "ONE_BY_ONE" &&
-      resolvedInitialSection
-    ) {
-      const idx = initialAttempt.questions.findIndex(
-        (q) => q.questionType === resolvedInitialSection
-      );
-      return idx >= 0 ? idx : 0;
+    if (initialAttempt.exam.displayMode === "ONE_BY_ONE") {
+      if (resolvedInitialSection || resolvedInitialUnit) {
+        const bothIdx = initialAttempt.questions.findIndex(
+          (q) =>
+            (!resolvedInitialSection || q.questionType === resolvedInitialSection) &&
+            (!resolvedInitialUnit || q.unitKey === resolvedInitialUnit)
+        );
+        if (bothIdx >= 0) return bothIdx;
+        if (resolvedInitialSection) {
+          const secIdx = initialAttempt.questions.findIndex(
+            (q) => q.questionType === resolvedInitialSection
+          );
+          if (secIdx >= 0) return secIdx;
+        }
+      }
     }
     return 0;
   });
   const [activeQuestionId, setActiveQuestionId] = useState<string>(() => {
-    if (resolvedInitialSection) {
-      const firstQ = initialAttempt.questions.find(
-        (q) => q.questionType === resolvedInitialSection
+    if (resolvedInitialSection || resolvedInitialUnit) {
+      const bothQ = initialAttempt.questions.find(
+        (q) =>
+          (!resolvedInitialSection || q.questionType === resolvedInitialSection) &&
+          (!resolvedInitialUnit || q.unitKey === resolvedInitialUnit)
       );
-      if (firstQ) return firstQ.id;
+      if (bothQ) return bothQ.id;
+      if (resolvedInitialSection) {
+        const secQ = initialAttempt.questions.find(
+          (q) => q.questionType === resolvedInitialSection
+        );
+        if (secQ) return secQ.id;
+      }
     }
     return initialAttempt.questions[0]?.id ?? "";
   });
@@ -1158,7 +1266,10 @@ export function StudentExamRunner({
   const hasIncompleteMatching = incompleteMatchingDetails.length > 0;
   const isPractice = initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE";
   const isOneByOne = initialAttempt.exam.displayMode === "ONE_BY_ONE";
-  const showSkillBar = courseExams.length > 0 || presentTypesInAttempt.length > 1;
+  const showSkillBar =
+    courseExams.length > 0 ||
+    presentTypesInAttempt.length > 1 ||
+    currentAttemptUnits.length >= 2;
   const activeSkillKey: QuestionKind | null = isOneByOne
     ? questions[currentIdx]?.questionType ?? presentTypesInAttempt[0] ?? null
     : selectedSection && selectedSection !== "ALL"
@@ -1166,6 +1277,42 @@ export function StudentExamRunner({
     : questions.find((q) => q.id === activeQuestionId)?.questionType ??
       presentTypesInAttempt[0] ??
       null;
+  const activeUnitKey: string | null = isOneByOne
+    ? selectedUnitKey ??
+      questions[currentIdx]?.unitKey ??
+      (courseHasDistinctUnitExams ? examTitleUnitKey : null)
+    : selectedUnitKey ??
+      (courseHasDistinctUnitExams && !currentAttemptUnits.length
+        ? examTitleUnitKey
+        : courseHasDistinctUnitExams
+        ? examTitleUnitKey
+        : null);
+
+  useLayoutEffect(() => {
+    const root = runnerRootRef.current;
+    const headerShell = stickyHeaderRef.current;
+    if (!root || !headerShell) return;
+
+    const syncStickyHeight = () => {
+      const h = Math.ceil(headerShell.getBoundingClientRect().height);
+      if (h > 0) {
+        root.style.setProperty("--fbu-runner-sticky-h", `${h}px`);
+      }
+    };
+
+    syncStickyHeight();
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(syncStickyHeight);
+      ro.observe(headerShell);
+      window.addEventListener("resize", syncStickyHeight);
+      return () => {
+        ro.disconnect();
+        window.removeEventListener("resize", syncStickyHeight);
+      };
+    }
+    window.addEventListener("resize", syncStickyHeight);
+    return () => window.removeEventListener("resize", syncStickyHeight);
+  }, [showSkillBar, currentAttemptUnits.length, activeSkillKey]);
   const activeDisplayNumber = isOneByOne
     ? questions[currentIdx]?.displayNumber ?? null
     : questions.find((q) => q.id === activeQuestionId)?.displayNumber ??
@@ -1432,10 +1579,23 @@ export function StudentExamRunner({
 
   const selectInternalSection = useCallback(
     (kind: QuestionKind) => {
-      const firstIdx = questions.findIndex((q) => q.questionType === kind);
+      const keepUnit =
+        selectedUnitKey !== null &&
+        questions.some(
+          (q) => q.questionType === kind && q.unitKey === selectedUnitKey
+        );
+      const nextUnitKey = keepUnit ? selectedUnitKey : null;
+      const firstIdx = questions.findIndex(
+        (q) =>
+          q.questionType === kind &&
+          (!nextUnitKey || q.unitKey === nextUnitKey)
+      );
       if (firstIdx < 0) return;
       const firstQ = questions[firstIdx];
       setSelectedSection(kind);
+      if (!keepUnit && selectedUnitKey !== null) {
+        setSelectedUnitKey(null);
+      }
       setActiveQuestionId(firstQ.id);
       if (isOneByOne) {
         setCurrentIdx(firstIdx);
@@ -1445,11 +1605,90 @@ export function StudentExamRunner({
       if (typeof window !== "undefined") {
         const nextUrl = new URL(window.location.href);
         nextUrl.searchParams.set("section", kind);
+        if (nextUnitKey) {
+          nextUrl.searchParams.set("unit", nextUnitKey);
+        } else {
+          nextUrl.searchParams.delete("unit");
+        }
         window.history.replaceState(null, "", nextUrl.toString());
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
     },
-    [flushQuestionTiming, isOneByOne, questions]
+    [flushQuestionTiming, isOneByOne, questions, selectedUnitKey]
+  );
+
+  const selectInternalUnit = useCallback(
+    (unitKey: string | null) => {
+      if (!unitKey) {
+        setSelectedUnitKey(null);
+        const targetSection =
+          selectedSection && selectedSection !== "ALL" ? selectedSection : null;
+        const foundIdx = targetSection
+          ? questions.findIndex((q) => q.questionType === targetSection)
+          : 0;
+        const firstIdx = foundIdx >= 0 ? foundIdx : 0;
+        const firstQ = questions[firstIdx];
+        if (firstQ) {
+          setActiveQuestionId(firstQ.id);
+          if (isOneByOne) {
+            setCurrentIdx(firstIdx);
+          } else {
+            flushQuestionTiming(firstQ.id);
+          }
+        }
+        if (typeof window !== "undefined") {
+          const nextUrl = new URL(window.location.href);
+          nextUrl.searchParams.delete("unit");
+          window.history.replaceState(null, "", nextUrl.toString());
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+        return;
+      }
+
+      const unitMatches = questions
+        .map((q, idx) => ({ q, idx }))
+        .filter(({ q }) => q.unitKey === unitKey);
+      if (unitMatches.length === 0) return;
+
+      const currentSectionMatches =
+        selectedSection &&
+        selectedSection !== "ALL" &&
+        unitMatches.some(({ q }) => q.questionType === selectedSection);
+
+      const nextSection: QuestionKind | "ALL" | null = currentSectionMatches
+        ? selectedSection
+        : selectedSection === "ALL"
+        ? "ALL"
+        : unitMatches[0].q.questionType;
+
+      const targetEntry =
+        nextSection && nextSection !== "ALL"
+          ? unitMatches.find(({ q }) => q.questionType === nextSection) ??
+            unitMatches[0]
+          : unitMatches[0];
+
+      setSelectedUnitKey(unitKey);
+      if (nextSection !== selectedSection) {
+        setSelectedSection(nextSection);
+      }
+      setActiveQuestionId(targetEntry.q.id);
+      if (isOneByOne) {
+        setCurrentIdx(targetEntry.idx);
+      } else {
+        flushQuestionTiming(targetEntry.q.id);
+      }
+
+      if (typeof window !== "undefined") {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set("unit", unitKey);
+        if (nextSection && nextSection !== "ALL") {
+          nextUrl.searchParams.set("section", nextSection);
+        }
+        window.history.replaceState(null, "", nextUrl.toString());
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    },
+    [flushQuestionTiming, isOneByOne, questions, selectedSection]
   );
 
   function jumpToQuestion(
@@ -1463,9 +1702,16 @@ export function StudentExamRunner({
       selectedSection !== null &&
       selectedSection !== "ALL" &&
       selectedSection !== q.questionType;
+    const needUnitSwitch =
+      !isOneByOne &&
+      selectedUnitKey !== null &&
+      q.unitKey !== selectedUnitKey;
 
     if (needSectionSwitch) {
       setSelectedSection(q.questionType);
+    }
+    if (needUnitSwitch) {
+      setSelectedUnitKey(q.unitKey ?? null);
     }
 
     setActiveQuestionId(q.id);
@@ -1482,6 +1728,9 @@ export function StudentExamRunner({
 
     if (isOneByOne) {
       setSelectedSection(q.questionType);
+      if (selectedUnitKey !== null) {
+        setSelectedUnitKey(q.unitKey ?? null);
+      }
       setCurrentIdx(idx);
       return;
     }
@@ -1497,7 +1746,10 @@ export function StudentExamRunner({
       }
     };
 
-    if (needSectionSwitch && typeof window.requestAnimationFrame === "function") {
+    if (
+      (needSectionSwitch || needUnitSwitch) &&
+      typeof window.requestAnimationFrame === "function"
+    ) {
       window.requestAnimationFrame(() => {
         window.requestAnimationFrame(doScroll);
       });
@@ -1539,7 +1791,11 @@ export function StudentExamRunner({
         }}
         animate={isCardPulsing ? { scale: [1, 1.012, 1] } : { scale: 1 }}
         transition={{ duration: 0.42, ease: "easeOut" }}
-        className={`${showSkillBar ? "scroll-mt-36" : "scroll-mt-24"} rounded-2xl border bg-white p-5 transition-all duration-300 sm:p-6 ${
+        className={`${
+          showSkillBar
+            ? "scroll-mt-[calc(var(--fbu-runner-sticky-h,156px)+14px)]"
+            : "scroll-mt-24"
+        } rounded-2xl border bg-white p-5 transition-all duration-300 sm:p-6 ${
           isCardActive
             ? "border-blue-500 ring-4 ring-blue-500/20 shadow-lg shadow-blue-900/10"
             : "border-slate-200 shadow-sm"
@@ -1984,13 +2240,18 @@ export function StudentExamRunner({
 
   return (
     <div
+      ref={runnerRootRef}
       onCopy={(e) => handleBlockedAction(e, "sao chép")}
       onCut={(e) => handleBlockedAction(e, "cắt nội dung")}
       onPaste={(e) => handleBlockedAction(e, "dán nội dung")}
       onContextMenu={(e) => handleBlockedAction(e, "mở chuột phải")}
       className="min-h-screen flex flex-col bg-slate-50 select-none"
     >
-      <div className="sticky top-0 z-30 bg-white shadow-sm">
+      <div
+        ref={stickyHeaderRef}
+        data-testid="student-exam-sticky-header"
+        className="sticky top-0 z-30 bg-white shadow-sm"
+      >
         <header className="border-b border-slate-200 bg-white">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2.5 px-3 py-2 sm:gap-3 sm:px-6 sm:py-3">
             <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -2051,10 +2312,12 @@ export function StudentExamRunner({
             embeddedInStickyHeader
             exams={courseExams}
             activeSkillKey={activeSkillKey}
+            activeUnitKey={activeUnitKey}
             currentExamId={initialAttempt.exam.id}
             preferredExamId={initialAttempt.exam.id}
             customOrder={presentTypesInAttempt}
             currentAttemptQuestionsByType={attemptCountsByType}
+            currentAttemptUnits={currentAttemptUnits}
             runnerContext={{
               currentExamId: initialAttempt.exam.id,
               currentExamTitle: initialAttempt.exam.title,
@@ -2068,6 +2331,9 @@ export function StudentExamRunner({
               hasSectionInAttempt: (kind) =>
                 presentTypesInAttempt.includes(kind),
               onSelectInternalSection: selectInternalSection,
+              hasUnitInAttempt: (unitKey) =>
+                currentAttemptUnits.some((u) => u.unitKey === unitKey),
+              onSelectInternalUnit: selectInternalUnit,
               onPauseAndLeave: flushBeforeLeave,
               onSubmitAndLeave: submitBeforeSwitch,
               onJumpToMissingMatching: () => {
@@ -2149,106 +2415,169 @@ export function StudentExamRunner({
 
         <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
           <div className="min-w-0 space-y-5">
-            {!isOneByOne && presentTypesInAttempt.length > 1 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs shadow-2xs">
-                <div className="font-bold text-slate-700">
-                  {selectedSection && selectedSection !== "ALL" ? (
-                    <>
-                      Đang ôn:{" "}
-                      <span className="text-blue-700">
-                        {SKILL_NAV_META[selectedSection].label}
-                      </span>{" "}
-                      ({attemptCountsByType[selectedSection] ?? 0} câu)
-                    </>
-                  ) : (
-                    <>Đang hiện toàn bộ {questions.length} câu</>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedSection((prev) =>
-                      prev === "ALL" ? presentTypesInAttempt[0] ?? null : "ALL"
+            {!isOneByOne &&
+              (presentTypesInAttempt.length > 1 ||
+                currentAttemptUnits.length >= 2) && (() => {
+                const activeUnitMeta = selectedUnitKey
+                  ? currentAttemptUnits.find(
+                      (u) => u.unitKey === selectedUnitKey
                     )
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 font-bold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-                >
-                  <Layers className="h-3.5 w-3.5" />
-                  <span>
-                    {selectedSection === "ALL"
-                      ? "Xem từng phần riêng"
-                      : `Xem tất cả (${questions.length} câu)`}
-                  </span>
-                </button>
-              </div>
-            )}
+                  : null;
+                const filteredVisibleCount = questions.filter((q) => {
+                  const matchSec =
+                    presentTypesInAttempt.length <= 1 ||
+                    !selectedSection ||
+                    selectedSection === "ALL" ||
+                    q.questionType === selectedSection;
+                  const matchUnit =
+                    !selectedUnitKey || q.unitKey === selectedUnitKey;
+                  return matchSec && matchUnit;
+                }).length;
 
-            {questions.map((q, idx) => {
-              const prevQ = isOneByOne
-                ? null
-                : idx > 0
-                ? questions[idx - 1]
-                : null;
-              const isNewSection =
-                !prevQ || prevQ.questionType !== q.questionType;
-              const secInfo = sectionMetaMap.get(q.questionType);
-              const isNewEssaySub =
-                q.questionType === "ESSAY" &&
-                (!prevQ ||
-                  prevQ.questionType !== "ESSAY" ||
-                  prevQ.essaySubtype !== q.essaySubtype);
-              const isHiddenBySection =
-                !isOneByOne &&
-                presentTypesInAttempt.length > 1 &&
-                selectedSection !== null &&
-                selectedSection !== "ALL" &&
-                q.questionType !== selectedSection;
-              const isHiddenCard =
-                (isOneByOne && idx !== currentIdx) || isHiddenBySection;
-
-              return (
-                <motion.div
-                  key={`wrap-${q.id}`}
-                  aria-hidden={isHiddenCard || undefined}
-                  initial={false}
-                  animate={
-                    !isOneByOne
-                      ? undefined
-                      : {
-                          opacity: isHiddenCard ? 0 : 1,
-                          y: isHiddenCard ? 8 : 0,
-                        }
-                  }
-                  transition={{ duration: 0.18, ease: "easeOut" }}
-                  className={isHiddenCard ? "hidden" : "space-y-3"}
-                >
-                  {isNewSection && (
-                    <div
-                      className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-3 ${
-                        SECTION_ACCENT[q.questionType]
-                      }`}
-                    >
-                      <div className="text-sm font-bold">
-                        {secInfo?.title || SECTION_LABELS[q.questionType]}
-                      </div>
-                      {secInfo && (
-                        <span className="rounded-full border border-slate-200/70 bg-white/80 px-2.5 py-0.5 text-xs font-bold">
-                          Thang điểm phần: {secInfo.points}đ
-                        </span>
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs shadow-2xs">
+                    <div className="font-bold text-slate-700">
+                      {(selectedSection && selectedSection !== "ALL") ||
+                      activeUnitMeta ? (
+                        <>
+                          Đang ôn:{" "}
+                          {selectedSection && selectedSection !== "ALL" && (
+                            <span className="text-blue-700">
+                              {SKILL_NAV_META[selectedSection].label}
+                            </span>
+                          )}
+                          {selectedSection &&
+                            selectedSection !== "ALL" &&
+                            activeUnitMeta &&
+                            " · "}
+                          {activeUnitMeta && (
+                            <span className="text-indigo-700">
+                              {activeUnitMeta.label}
+                            </span>
+                          )}{" "}
+                          ({filteredVisibleCount} câu)
+                        </>
+                      ) : (
+                        <>Đang hiện toàn bộ {questions.length} câu</>
                       )}
                     </div>
-                  )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (selectedSection === "ALL" && !selectedUnitKey) {
+                          setSelectedSection(presentTypesInAttempt[0] ?? null);
+                        } else {
+                          setSelectedSection("ALL");
+                          setSelectedUnitKey(null);
+                          if (typeof window !== "undefined") {
+                            const nextUrl = new URL(window.location.href);
+                            nextUrl.searchParams.delete("unit");
+                            window.history.replaceState(
+                              null,
+                              "",
+                              nextUrl.toString()
+                            );
+                          }
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 font-bold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                    >
+                      <Layers className="h-3.5 w-3.5" />
+                      <span>
+                        {selectedSection === "ALL" && !selectedUnitKey
+                          ? "Xem từng phần riêng"
+                          : `Xem tất cả (${questions.length} câu)`}
+                      </span>
+                    </button>
+                  </div>
+                );
+              })()}
 
-                  {isNewEssaySub && q.essaySubtype && (
-                    <div className="rounded-xl border border-purple-200 bg-purple-50/50 px-3.5 py-2 text-xs font-bold text-purple-900">
-                      Dạng bài: {ESSAY_SUBTYPE_LABELS[q.essaySubtype]}
-                    </div>
-                  )}
+            {questions
+              .reduce<
+                Array<{
+                  q: RunnerQuestion;
+                  idx: number;
+                  isHiddenCard: boolean;
+                  prevQ: RunnerQuestion | null;
+                  nextPrevVisible: RunnerQuestion | null;
+                }>
+              >((acc, q, idx) => {
+                const prevVisible =
+                  acc.length > 0 ? acc[acc.length - 1].nextPrevVisible : null;
+                const isHiddenBySection =
+                  !isOneByOne &&
+                  presentTypesInAttempt.length > 1 &&
+                  selectedSection !== null &&
+                  selectedSection !== "ALL" &&
+                  q.questionType !== selectedSection;
+                const isHiddenByUnit =
+                  !isOneByOne &&
+                  selectedUnitKey !== null &&
+                  q.unitKey !== selectedUnitKey;
+                const isHiddenCard =
+                  (isOneByOne && idx !== currentIdx) ||
+                  isHiddenBySection ||
+                  isHiddenByUnit;
+                const prevQ = isOneByOne ? null : prevVisible;
+                const nextPrevVisible =
+                  !isHiddenCard && !isOneByOne ? q : prevVisible;
+                acc.push({ q, idx, isHiddenCard, prevQ, nextPrevVisible });
+                return acc;
+              }, [])
+              .map(({ q, isHiddenCard, prevQ }) => {
+                const isNewSection =
+                  !prevQ || prevQ.questionType !== q.questionType;
+                const secInfo = sectionMetaMap.get(q.questionType);
+                const isNewEssaySub =
+                  q.questionType === "ESSAY" &&
+                  (!prevQ ||
+                    prevQ.questionType !== "ESSAY" ||
+                    prevQ.essaySubtype !== q.essaySubtype);
 
-                  {renderQuestionCard(q, prevQ)}
-                </motion.div>
-              );
-            })}
+                return (
+                  <motion.div
+                    key={`wrap-${q.id}`}
+                    aria-hidden={isHiddenCard || undefined}
+                    initial={false}
+                    animate={
+                      !isOneByOne
+                        ? undefined
+                        : {
+                            opacity: isHiddenCard ? 0 : 1,
+                            y: isHiddenCard ? 8 : 0,
+                          }
+                    }
+                    transition={{ duration: 0.18, ease: "easeOut" }}
+                    className={isHiddenCard ? "hidden" : "space-y-3"}
+                  >
+                    {isNewSection && (
+                      <div
+                        className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-3 ${
+                          SECTION_ACCENT[q.questionType]
+                        }`}
+                      >
+                        <div className="text-sm font-bold">
+                          {secInfo?.title || SECTION_LABELS[q.questionType]}
+                        </div>
+                        {secInfo && (
+                          <span className="rounded-full border border-slate-200/70 bg-white/80 px-2.5 py-0.5 text-xs font-bold">
+                            Thang điểm phần: {secInfo.points}đ
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {isNewEssaySub && q.essaySubtype && (
+                      <div className="rounded-xl border border-purple-200 bg-purple-50/50 px-3.5 py-2 text-xs font-bold text-purple-900">
+                        Dạng bài: {ESSAY_SUBTYPE_LABELS[q.essaySubtype]}
+                      </div>
+                    )}
+
+                    {renderQuestionCard(q, prevQ)}
+                  </motion.div>
+                );
+              })}
 
             {isOneByOne && (
               <div className="flex items-center justify-between gap-2 pt-2">
@@ -2259,7 +2588,12 @@ export function StudentExamRunner({
                     const nextIdx = Math.max(0, currentIdx - 1);
                     setCurrentIdx(nextIdx);
                     const nextQ = questions[nextIdx];
-                    if (nextQ) setSelectedSection(nextQ.questionType);
+                    if (nextQ) {
+                      setSelectedSection(nextQ.questionType);
+                      if (selectedUnitKey !== null) {
+                        setSelectedUnitKey(nextQ.unitKey ?? null);
+                      }
+                    }
                   }}
                   className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
                 >
@@ -2273,7 +2607,12 @@ export function StudentExamRunner({
                     const nextIdx = Math.min(questions.length - 1, currentIdx + 1);
                     setCurrentIdx(nextIdx);
                     const nextQ = questions[nextIdx];
-                    if (nextQ) setSelectedSection(nextQ.questionType);
+                    if (nextQ) {
+                      setSelectedSection(nextQ.questionType);
+                      if (selectedUnitKey !== null) {
+                        setSelectedUnitKey(nextQ.unitKey ?? null);
+                      }
+                    }
                   }}
                   className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-40"
                 >
@@ -2286,13 +2625,15 @@ export function StudentExamRunner({
 
           <aside
             className={`space-y-4 lg:sticky lg:self-start ${
-              showSkillBar ? "lg:top-[146px]" : "lg:top-[84px]"
+              showSkillBar
+                ? "lg:top-[calc(var(--fbu-runner-sticky-h,156px)+14px)]"
+                : "lg:top-[84px]"
             }`}
           >
             <div
               className={`overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:flex lg:flex-col ${
                 showSkillBar
-                  ? "lg:max-h-[calc(100vh-10rem)]"
+                  ? "lg:max-h-[calc(100vh-var(--fbu-runner-sticky-h,156px)-28px)]"
                   : "lg:max-h-[calc(100vh-6.25rem)]"
               }`}
             >

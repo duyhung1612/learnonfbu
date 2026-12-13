@@ -16,7 +16,10 @@ import { Navbar } from "@/components/Navbar";
 import { PageFadeIn, StaggerCard } from "@/components/MotionPrimitives";
 import { StudentPinnedSkillBar } from "@/components/StudentPinnedSkillBar";
 import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
-import { scopeExamsForCurrentExam } from "@/lib/student-skill-nav";
+import {
+  extractUnitFromExamTitle,
+  scopeExamsForCurrentExam,
+} from "@/lib/student-skill-nav";
 import type { QuestionKind } from "@/lib/parsers/types";
 import { StudentResultStatsGrid } from "@/components/StudentResultAnimatedStats";
 import { QuestionBugButton } from "@/components/FeedbackModal";
@@ -76,6 +79,15 @@ export default async function StudentResultPage({
   );
   const activeSkillKey =
     (full.exam.questions[0]?.questionType as QuestionKind | undefined) ?? null;
+  const examTitleUnitKey =
+    extractUnitFromExamTitle(full.exam.title)?.unitKey ?? null;
+  const distinctTitleUnits = new Set(
+    courseNavExams
+      .map((ex) => extractUnitFromExamTitle(ex.title)?.unitKey)
+      .filter((k): k is string => Boolean(k))
+  );
+  const activeUnitKey =
+    distinctTitleUnits.size >= 2 ? examTitleUnitKey : null;
 
   const isEssayPending = Boolean(
     full.essayGradingStatus && full.essayGradingStatus !== "TEACHER_FINALIZED"
@@ -122,6 +134,7 @@ export default async function StudentResultPage({
         <StudentPinnedSkillBar
           exams={courseNavExams}
           activeSkillKey={activeSkillKey}
+          activeUnitKey={activeUnitKey}
           currentExamId={full.exam.id}
           preferredExamId={full.exam.id}
         />

@@ -5,7 +5,11 @@ import { Filter, Search, X } from "lucide-react";
 import type { RevealModeKey } from "@/lib/exam-meta";
 import type { QuestionKind } from "@/lib/parsers/types";
 import type { NormalizedStudentExamItem } from "@/lib/student-exams-data";
-import { SKILL_NAV_META } from "@/lib/student-skill-nav";
+import {
+  SKILL_NAV_META,
+  doesExamMatchUnitKey,
+  formatUnitKeyLabel,
+} from "@/lib/student-skill-nav";
 import { StudentExamCard } from "./StudentExamCard";
 import { StaggerCard } from "./MotionPrimitives";
 
@@ -15,10 +19,14 @@ export function StudentExamsCatalogClient({
   exams,
   skillFilter = null,
   onClearSkillFilter,
+  unitFilter = null,
+  onClearUnitFilter,
 }: {
   exams: NormalizedStudentExamItem[];
   skillFilter?: QuestionKind | null;
   onClearSkillFilter?: () => void;
+  unitFilter?: string | null;
+  onClearUnitFilter?: () => void;
 }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [revealFilter, setRevealFilter] = useState<"ALL" | RevealModeKey>(
@@ -34,6 +42,9 @@ export function StudentExamsCatalogClient({
         const hasSkillSection =
           item.questionCount > 0 && item.sectionTypes.includes(skillFilter);
         if (!hasSkillCount && !hasSkillSection) return false;
+      }
+      if (unitFilter && !doesExamMatchUnitKey(item, unitFilter)) {
+        return false;
       }
       if (revealFilter !== "ALL" && item.revealMode !== revealFilter) {
         return false;
@@ -62,7 +73,7 @@ export function StudentExamsCatalogClient({
       }
       return true;
     });
-  }, [exams, revealFilter, searchQuery, skillFilter, statusFilter]);
+  }, [exams, revealFilter, searchQuery, skillFilter, statusFilter, unitFilter]);
 
   const groups: Array<{
     key: "OPEN" | "UPCOMING" | "COMPLETED" | "CLOSED";
@@ -93,6 +104,7 @@ export function StudentExamsCatalogClient({
 
   const isFiltered =
     Boolean(skillFilter) ||
+    Boolean(unitFilter) ||
     Boolean(searchQuery.trim()) ||
     revealFilter !== "ALL" ||
     statusFilter !== "ALL";
@@ -116,6 +128,21 @@ export function StudentExamsCatalogClient({
                     onClick={onClearSkillFilter}
                     aria-label="Bỏ lọc phần kỹ năng"
                     className="rounded-full p-0.5 hover:bg-blue-100"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </span>
+            )}
+            {unitFilter && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 ring-1 ring-indigo-200">
+                <span>{formatUnitKeyLabel(unitFilter, exams)}</span>
+                {onClearUnitFilter && (
+                  <button
+                    type="button"
+                    onClick={onClearUnitFilter}
+                    aria-label="Bỏ lọc Unit"
+                    className="rounded-full p-0.5 hover:bg-indigo-100"
                   >
                     <X className="h-3 w-3" />
                   </button>

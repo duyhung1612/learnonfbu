@@ -13,7 +13,8 @@ import {
   isEssayAutoMatch,
   reconcileQuestionTimings,
 } from "@/lib/grading";
-import { MatchingPairItem } from "@/lib/parsers/types";
+import { MatchingPairItem, QuestionKind } from "@/lib/parsers/types";
+import { assignQuestionUnits } from "@/lib/student-skill-nav";
 import {
   SECTION_LABELS,
   SECTION_ORDER,
@@ -481,6 +482,21 @@ export async function buildActiveAttemptRunnerData(
           orderIndex: idx + 1,
         }));
 
+  const unitByQId = assignQuestionUnits(
+    attempt.exam.questions.map((q) => ({
+      id: q.id,
+      questionType: q.questionType as QuestionKind,
+      essaySubtype: q.essaySubtype,
+      readingPassage: q.readingPassage,
+      content: q.content,
+      essayPromptHint: q.essayPromptHint,
+      explanation: q.explanation,
+      audioFileKey: q.audioFileKey,
+      audioFileName: q.audioFileName,
+      imageFileName: q.imageFileName,
+    }))
+  );
+
   const runnerQuestions: RunnerQuestion[] = orderedQuestions.map((q, idx) => {
     const savedAns = answerByQ.get(q.id);
     const cOrder = choiceOrderMap[q.id];
@@ -531,6 +547,9 @@ export async function buildActiveAttemptRunnerData(
       id: q.id,
       displayNumber: idx + 1,
       questionType: q.questionType as ExamSectionType,
+      unitKey: unitByQId.get(q.id)?.unitKey ?? null,
+      unitLabel: unitByQId.get(q.id)?.unitLabel ?? null,
+      unitOrder: unitByQId.get(q.id)?.unitOrder ?? 0,
       readingPassage: q.readingPassage || null,
       essaySubtype: (q.essaySubtype as EssaySubtype | null) ?? null,
       essayPromptHint: q.essayPromptHint || null,

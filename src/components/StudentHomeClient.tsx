@@ -22,6 +22,7 @@ export function StudentHomeClient({
 }) {
   const [selectedClassId, setSelectedClassId] = useState<string>("ALL");
   const [skillFilter, setSkillFilter] = useState<QuestionKind | null>(null);
+  const [unitFilter, setUnitFilter] = useState<string | null>(null);
 
   const navExams = useMemo(
     () => exams.map(toSkillNavExamSummary),
@@ -55,13 +56,16 @@ export function StudentHomeClient({
         <StudentPinnedSkillBar
           exams={navExams}
           activeSkillKey={skillFilter}
+          activeUnitKey={unitFilter}
           classes={classOptions}
           selectedClassId={selectedClassId}
           onSelectClassId={(cid) => {
             setSelectedClassId(cid);
             setSkillFilter(null);
+            setUnitFilter(null);
           }}
           onSelectSkillFilter={(skill) => setSkillFilter(skill)}
+          onSelectUnitFilter={(unitKey) => setUnitFilter(unitKey)}
         />
       )}
 
@@ -73,6 +77,8 @@ export function StudentHomeClient({
             exams={scopedExams}
             skillFilter={skillFilter}
             onClearSkillFilter={() => setSkillFilter(null)}
+            unitFilter={unitFilter}
+            onClearUnitFilter={() => setUnitFilter(null)}
           />
         </PageFadeIn>
       </main>

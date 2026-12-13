@@ -8,6 +8,7 @@ import {
 import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
 import {
   parseQuestionKindParam,
+  parseUnitKeyParam,
   scopeExamsForCurrentExam,
 } from "@/lib/student-skill-nav";
 import { StudentExamRunner } from "@/components/StudentExamRunner";
@@ -19,7 +20,7 @@ export default async function StudentAttemptPage({
   searchParams,
 }: {
   params: Promise<{ attemptId: string }>;
-  searchParams: Promise<{ section?: string }>;
+  searchParams: Promise<{ section?: string; unit?: string }>;
 }) {
   const user = await requireRole(["STUDENT"]);
   const [{ attemptId }, resolvedSearch] = await Promise.all([
@@ -71,11 +72,19 @@ export default async function StudentAttemptPage({
       ? requestedSection
       : null;
 
+  const requestedUnit = parseUnitKeyParam(resolvedSearch.unit);
+  const initialUnit =
+    requestedUnit &&
+    initialAttempt.questions.some((q) => q.unitKey === requestedUnit)
+      ? requestedUnit
+      : null;
+
   return (
     <StudentExamRunner
       initialAttempt={initialAttempt}
       courseExams={courseNavExams}
       initialSection={initialSection}
+      initialUnit={initialUnit}
     />
   );
 }

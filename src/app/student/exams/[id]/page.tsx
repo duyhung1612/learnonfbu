@@ -42,7 +42,9 @@ import { StudentExamStartButton } from "@/components/StudentExamStartButton";
 import { StudentPinnedSkillBar } from "@/components/StudentPinnedSkillBar";
 import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
 import {
+  extractUnitFromExamTitle,
   parseQuestionKindParam,
+  parseUnitKeyParam,
   scopeExamsForCurrentExam,
   SKILL_NAV_ORDER,
 } from "@/lib/student-skill-nav";
@@ -60,7 +62,7 @@ export default async function StudentExamDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ section?: string }>;
+  searchParams: Promise<{ section?: string; unit?: string }>;
 }) {
   const user = await requireRole(["STUDENT"]);
   const [{ id }, resolvedSearch] = await Promise.all([params, searchParams]);
@@ -397,10 +399,43 @@ export default async function StudentExamDetailPage({
     questionTypesRaw.some((qt) => qt.questionType === t)
   );
   const requestedSection = parseQuestionKindParam(resolvedSearch.section);
-  const activeSkillKey: QuestionKind | null =
+  const requestedUnit = parseUnitKeyParam(resolvedSearch.unit);
+  const currentCourseExam = courseNavExams.find((ex) => ex.id === exam.id);
+  const examTitleUnitKey =
+    extractUnitFromExamTitle(exam.title)?.unitKey ?? null;
+  const distinctTitleUnits = new Set(
+    courseNavExams
+      .map((ex) => extractUnitFromExamTitle(ex.title)?.unitKey)
+      .filter((k): k is string => Boolean(k))
+  );
+  const matchedInternalUnit = requestedUnit
+    ? currentCourseExam?.unitSummaries?.find((u) => u.unitKey === requestedUnit)
+    : undefined;
+  const validRequestedUnit =
+    matchedInternalUnit || (requestedUnit && examTitleUnitKey === requestedUnit)
+      ? requestedUnit
+      : null;
+  const activeUnitKey: string | null =
+    validRequestedUnit ??
+    (distinctTitleUnits.size >= 2 ? examTitleUnitKey : null);
+
+  let activeSkillKey: QuestionKind | null =
     requestedSection && presentExamTypes.includes(requestedSection)
       ? requestedSection
       : presentExamTypes[0] ?? null;
+
+  if (
+    matchedInternalUnit &&
+    (!activeSkillKey ||
+      (matchedInternalUnit.questionCountsByType[activeSkillKey] ?? 0) === 0)
+  ) {
+    const firstUnitSkill = presentExamTypes.find(
+      (t) => (matchedInternalUnit.questionCountsByType[t] ?? 0) > 0
+    );
+    if (firstUnitSkill) {
+      activeSkillKey = firstUnitSkill;
+    }
+  }
 
   const personalStatusLabel = activeAttempt
     ? "Đang làm dở"
@@ -447,6 +482,7 @@ export default async function StudentExamDetailPage({
         <StudentPinnedSkillBar
           exams={courseNavExams}
           activeSkillKey={activeSkillKey}
+          activeUnitKey={activeUnitKey}
           currentExamId={exam.id}
           preferredExamId={exam.id}
         />
@@ -546,6 +582,7 @@ export default async function StudentExamDetailPage({
                 messengerUrl={appSettings.supportMessengerUrl}
                 zaloPhone={appSettings.supportZaloPhone}
                 initialSection={activeSkillKey}
+                initialUnit={matchedInternalUnit ? matchedInternalUnit.unitKey : null}
               />
             </div>
             {/* Thuộc lớp & Mô tả */}

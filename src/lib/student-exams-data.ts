@@ -13,6 +13,11 @@ import {
 } from "@/lib/exam-meta";
 import type { StudentExamCardData } from "@/components/StudentExamCard";
 import type { QuestionKind } from "@/lib/parsers/types";
+import {
+  summarizeExamUnits,
+  type StudentExamUnitInfo,
+  type UnitAssignableQuestionInput,
+} from "@/lib/student-skill-nav";
 
 export interface StudentEnrolledClassInfo {
   classId: string;
@@ -33,6 +38,7 @@ export interface NormalizedStudentExamItem extends StudentExamCardData {
   assignedDirectly: boolean;
   sectionTypes: string[];
   questionCountsByType: Partial<Record<QuestionKind, number>>;
+  unitSummaries: StudentExamUnitInfo[];
 }
 
 interface ClassExamPeerStat {
@@ -303,33 +309,64 @@ export async function loadStudentClassesAndExams(params: {
   const sortedClassIds = Array.from(new Set(classIds)).sort();
   const sortedExamIds = Array.from(new Set(examIds)).sort();
 
-  const [peerStats, extraAttemptsMap, questionTypeCountRows] =
+  const [peerStats, extraAttemptsMap, questionMetaRows] =
     await Promise.all([
       getCachedClassExamPeerStats(sortedClassIds, sortedExamIds),
       getStudentExtraAttemptsMap(studentId, examIds),
       examIds.length > 0
-        ? prisma.question.groupBy({
-            by: ["examId", "questionType"],
+        ? prisma.question.findMany({
             where: { examId: { in: examIds } },
-            _count: { _all: true },
+            orderBy: [{ examId: "asc" }, { orderIndex: "asc" }],
+            select: {
+              id: true,
+              examId: true,
+              questionType: true,
+              essaySubtype: true,
+              readingPassage: true,
+              content: true,
+              essayPromptHint: true,
+              explanation: true,
+              audioFileKey: true,
+              audioFileName: true,
+              imageFileName: true,
+            },
           })
         : Promise.resolve([]),
     ]);
 
   const countsByExam = new Map<string, Partial<Record<QuestionKind, number>>>();
   const realTypesByExam = new Map<string, QuestionKind[]>();
-  for (const row of questionTypeCountRows) {
-    const cnt = row._count._all;
-    if (cnt <= 0) continue;
+  const questionsByExam = new Map<string, UnitAssignableQuestionInput[]>();
+  for (const row of questionMetaRows) {
     const qType = row.questionType as QuestionKind;
     const cur = countsByExam.get(row.examId) ?? {};
-    cur[qType] = (cur[qType] ?? 0) + cnt;
+    cur[qType] = (cur[qType] ?? 0) + 1;
     countsByExam.set(row.examId, cur);
     const arr = realTypesByExam.get(row.examId) ?? [];
     if (!arr.includes(qType)) {
       arr.push(qType);
     }
     realTypesByExam.set(row.examId, arr);
+
+    const qList = questionsByExam.get(row.examId) ?? [];
+    qList.push({
+      id: row.id,
+      questionType: qType,
+      essaySubtype: row.essaySubtype,
+      readingPassage: row.readingPassage,
+      content: row.content,
+      essayPromptHint: row.essayPromptHint,
+      explanation: row.explanation,
+      audioFileKey: row.audioFileKey,
+      audioFileName: row.audioFileName,
+      imageFileName: row.imageFileName,
+    });
+    questionsByExam.set(row.examId, qList);
+  }
+
+  const unitSummariesByExam = new Map<string, StudentExamUnitInfo[]>();
+  for (const [eId, qList] of questionsByExam.entries()) {
+    unitSummariesByExam.set(eId, summarizeExamUnits(qList));
   }
 
   const exams = await Promise.all(
@@ -430,6 +467,7 @@ export async function loadStudentClassesAndExams(params: {
         shareCode: exam.shareCode,
         creatorName: "",
         questionCountsByType: countsByExam.get(exam.id) ?? {},
+        unitSummaries: unitSummariesByExam.get(exam.id) ?? [],
         sectionTypes:
           (realTypesByExam.get(exam.id)?.length ?? 0) > 0
             ? (realTypesByExam.get(exam.id) as string[])

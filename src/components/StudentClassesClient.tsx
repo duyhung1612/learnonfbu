@@ -22,6 +22,8 @@ import type {
 } from "@/lib/student-exams-data";
 import {
   SKILL_NAV_META,
+  doesExamMatchUnitKey,
+  formatUnitKeyLabel,
   toSkillNavExamSummary,
 } from "@/lib/student-skill-nav";
 import { StudentExamCard } from "./StudentExamCard";
@@ -76,6 +78,7 @@ export function StudentClassesClient({
   const [todoFilter, setTodoFilter] = useState<ClassTodoFilter>("ALL");
   const [revealTab, setRevealTab] = useState<RevealMenuTab>("ALL");
   const [skillFilter, setSkillFilter] = useState<QuestionKind | null>(null);
+  const [unitFilter, setUnitFilter] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
 
   const activeClass =
@@ -135,6 +138,9 @@ export function StudentClassesClient({
           ex.questionCount > 0 && ex.sectionTypes.includes(skillFilter);
         if (!hasCount && !hasType) return false;
       }
+      if (unitFilter && !doesExamMatchUnitKey(ex, unitFilter)) {
+        return false;
+      }
       if (revealTab !== "ALL" && ex.revealMode !== revealTab) return false;
       if (
         todoFilter === "DO_NOW" &&
@@ -155,7 +161,7 @@ export function StudentClassesClient({
       }
       return true;
     });
-  }, [classExams, revealTab, searchQuery, skillFilter, todoFilter]);
+  }, [classExams, revealTab, searchQuery, skillFilter, todoFilter, unitFilter]);
 
   if (!activeClass) {
     return (
@@ -184,7 +190,9 @@ export function StudentClassesClient({
         <StudentPinnedSkillBar
           exams={classNavExams}
           activeSkillKey={skillFilter}
+          activeUnitKey={unitFilter}
           onSelectSkillFilter={(skill) => setSkillFilter(skill)}
+          onSelectUnitFilter={(unitKey) => setUnitFilter(unitKey)}
         />
       )}
 
@@ -205,6 +213,7 @@ export function StudentClassesClient({
                         setSelectedClassId(cls.classId);
                         setTodoFilter("ALL");
                         setSkillFilter(null);
+                        setUnitFilter(null);
                       }}
                       className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
                         active
@@ -285,6 +294,19 @@ export function StudentClassesClient({
                   onClick={() => setSkillFilter(null)}
                   aria-label="Bỏ lọc phần kỹ năng"
                   className="rounded-full p-0.5 hover:bg-blue-100"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            )}
+            {unitFilter && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700 ring-1 ring-indigo-200">
+                <span>{formatUnitKeyLabel(unitFilter, classExams)}</span>
+                <button
+                  type="button"
+                  onClick={() => setUnitFilter(null)}
+                  aria-label="Bỏ lọc Unit"
+                  className="rounded-full p-0.5 hover:bg-indigo-100"
                 >
                   <X className="h-3 w-3" />
                 </button>
