@@ -1,9 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Filter, Search } from "lucide-react";
+import { Filter, Search, X } from "lucide-react";
 import type { RevealModeKey } from "@/lib/exam-meta";
+import type { QuestionKind } from "@/lib/parsers/types";
 import type { NormalizedStudentExamItem } from "@/lib/student-exams-data";
+import { SKILL_NAV_META } from "@/lib/student-skill-nav";
 import { StudentExamCard } from "./StudentExamCard";
 import { StaggerCard } from "./MotionPrimitives";
 
@@ -11,8 +13,12 @@ type StatusFilter = "ALL" | "DO_NOW" | "UNCOMPLETED" | "UPCOMING" | "DONE";
 
 export function StudentExamsCatalogClient({
   exams,
+  skillFilter = null,
+  onClearSkillFilter,
 }: {
   exams: NormalizedStudentExamItem[];
+  skillFilter?: QuestionKind | null;
+  onClearSkillFilter?: () => void;
 }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [revealFilter, setRevealFilter] = useState<"ALL" | RevealModeKey>(
@@ -23,6 +29,12 @@ export function StudentExamsCatalogClient({
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return exams.filter((item) => {
+      if (skillFilter) {
+        const hasSkillCount = (item.questionCountsByType?.[skillFilter] ?? 0) > 0;
+        const hasSkillSection =
+          item.questionCount > 0 && item.sectionTypes.includes(skillFilter);
+        if (!hasSkillCount && !hasSkillSection) return false;
+      }
       if (revealFilter !== "ALL" && item.revealMode !== revealFilter) {
         return false;
       }
@@ -50,7 +62,7 @@ export function StudentExamsCatalogClient({
       }
       return true;
     });
-  }, [exams, revealFilter, searchQuery, statusFilter]);
+  }, [exams, revealFilter, searchQuery, skillFilter, statusFilter]);
 
   const groups: Array<{
     key: "OPEN" | "UPCOMING" | "COMPLETED" | "CLOSED";
@@ -80,6 +92,7 @@ export function StudentExamsCatalogClient({
   ];
 
   const isFiltered =
+    Boolean(skillFilter) ||
     Boolean(searchQuery.trim()) ||
     revealFilter !== "ALL" ||
     statusFilter !== "ALL";
@@ -89,9 +102,26 @@ export function StudentExamsCatalogClient({
       {/* Thanh tìm kiếm & lọc theo chế độ đáp án / tiến độ */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-            <Filter className="h-4 w-4 text-blue-600" />
-            <span>Bộ lọc bài kiểm tra ({filtered.length} bài)</span>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-700">
+            <span className="inline-flex items-center gap-1.5">
+              <Filter className="h-4 w-4 text-blue-600" />
+              <span>Bộ lọc bài kiểm tra ({filtered.length} bài)</span>
+            </span>
+            {skillFilter && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-700 ring-1 ring-blue-200">
+                <span>Phần: {SKILL_NAV_META[skillFilter].label}</span>
+                {onClearSkillFilter && (
+                  <button
+                    type="button"
+                    onClick={onClearSkillFilter}
+                    aria-label="Bỏ lọc phần kỹ năng"
+                    className="rounded-full p-0.5 hover:bg-blue-100"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </span>
+            )}
           </div>
 
           <div className="relative w-full sm:w-72">

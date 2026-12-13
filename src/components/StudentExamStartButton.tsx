@@ -10,6 +10,7 @@ import {
   PlusCircle,
 } from "lucide-react";
 import { formatMaterialPriceVnd } from "@/lib/class-materials";
+import type { QuestionKind } from "@/lib/parsers/types";
 import { AnimatedModal } from "./MotionPrimitives";
 import {
   CheckoutOrderPayload,
@@ -31,6 +32,7 @@ export function StudentExamStartButton(props: {
   extraAttemptsCount?: number;
   messengerUrl?: string | null;
   zaloPhone?: string | null;
+  initialSection?: QuestionKind | null;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -59,7 +61,10 @@ export function StudentExamStartButton(props: {
         setLoading(false);
         return;
       }
-      router.push(`/student/attempts/${data.attemptId}`);
+      const sectionQuery = props.initialSection
+        ? `?section=${encodeURIComponent(props.initialSection)}`
+        : "";
+      router.push(`/student/attempts/${data.attemptId}${sectionQuery}`);
     } catch {
       setError("Lỗi kết nối máy chủ. Vui lòng thử lại.");
       setLoading(false);

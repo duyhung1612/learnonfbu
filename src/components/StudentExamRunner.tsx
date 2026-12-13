@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Layers,
   Loader2,
   PenLine,
   Send,
@@ -25,9 +26,14 @@ import {
   SECTION_ORDER,
 } from "@/lib/exam-sections";
 import { EssaySubtypeKind, QuestionKind } from "@/lib/parsers/types";
+import {
+  SKILL_NAV_META,
+  type StudentSkillNavExamSummary,
+} from "@/lib/student-skill-nav";
 import { AudioListeningPlayer } from "./AudioListeningPlayer";
 import { QuestionBugButton } from "./FeedbackModal";
 import { ThemeModeSwitcher } from "./ColorThemeProvider";
+import { StudentPinnedSkillBar } from "./StudentPinnedSkillBar";
 
 export interface RunnerChoice {
   id: string;
@@ -156,14 +162,17 @@ interface ExamUiMotionState {
 }
 
 /** Smoothly glides the viewport to bring a question card below the sticky header. */
-function glideWindowToElement(el: HTMLElement, ctl: ExamUiMotionState) {
+function glideWindowToElement(
+  el: HTMLElement,
+  ctl: ExamUiMotionState,
+  hasSkillBar = false
+) {
   if (typeof window === "undefined") return;
 
   const rect = el.getBoundingClientRect();
-  const offset = Math.min(
-    120,
-    Math.max(92, Math.round(window.innerHeight * 0.16))
-  );
+  const offset = hasSkillBar
+    ? Math.min(170, Math.max(138, Math.round(window.innerHeight * 0.2)))
+    : Math.min(120, Math.max(92, Math.round(window.innerHeight * 0.16)));
   const targetY = Math.max(0, window.scrollY + rect.top - offset);
 
   if (ctl.cancelGlide) {
@@ -222,8 +231,12 @@ function glideWindowToElement(el: HTMLElement, ctl: ExamUiMotionState) {
 
 export function StudentExamRunner({
   initialAttempt,
+  courseExams = [],
+  initialSection = null,
 }: {
   initialAttempt: RunnerAttemptData;
+  courseExams?: StudentSkillNavExamSummary[];
+  initialSection?: QuestionKind | null;
 }) {
   const router = useRouter();
   const [questions, setQuestions] = useState<RunnerQuestion[]>(
@@ -232,10 +245,53 @@ export function StudentExamRunner({
   const [audioPlayMap, setAudioPlayMap] = useState<Record<string, number>>(
     initialAttempt.audioPlayMap || {}
   );
-  const [currentIdx, setCurrentIdx] = useState(0);
-  const [activeQuestionId, setActiveQuestionId] = useState<string>(
-    () => initialAttempt.questions[0]?.id ?? ""
-  );
+  const presentTypesInAttempt = useMemo(() => {
+    const order: QuestionKind[] = [];
+    for (const q of initialAttempt.questions) {
+      if (!order.includes(q.questionType)) {
+        order.push(q.questionType);
+      }
+    }
+    return order;
+  }, [initialAttempt.questions]);
+
+  const attemptCountsByType = useMemo(() => {
+    const counts: Partial<Record<QuestionKind, number>> = {};
+    for (const q of initialAttempt.questions) {
+      counts[q.questionType] = (counts[q.questionType] ?? 0) + 1;
+    }
+    return counts;
+  }, [initialAttempt.questions]);
+
+  const resolvedInitialSection =
+    initialSection && presentTypesInAttempt.includes(initialSection)
+      ? initialSection
+      : presentTypesInAttempt[0] ?? null;
+
+  const [selectedSection, setSelectedSection] = useState<
+    QuestionKind | "ALL" | null
+  >(resolvedInitialSection);
+  const [currentIdx, setCurrentIdx] = useState(() => {
+    if (
+      initialAttempt.exam.displayMode === "ONE_BY_ONE" &&
+      resolvedInitialSection
+    ) {
+      const idx = initialAttempt.questions.findIndex(
+        (q) => q.questionType === resolvedInitialSection
+      );
+      return idx >= 0 ? idx : 0;
+    }
+    return 0;
+  });
+  const [activeQuestionId, setActiveQuestionId] = useState<string>(() => {
+    if (resolvedInitialSection) {
+      const firstQ = initialAttempt.questions.find(
+        (q) => q.questionType === resolvedInitialSection
+      );
+      if (firstQ) return firstQ.id;
+    }
+    return initialAttempt.questions[0]?.id ?? "";
+  });
   const [pulseQuestionId, setPulseQuestionId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -1102,6 +1158,14 @@ export function StudentExamRunner({
   const hasIncompleteMatching = incompleteMatchingDetails.length > 0;
   const isPractice = initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE";
   const isOneByOne = initialAttempt.exam.displayMode === "ONE_BY_ONE";
+  const showSkillBar = courseExams.length > 0 || presentTypesInAttempt.length > 1;
+  const activeSkillKey: QuestionKind | null = isOneByOne
+    ? questions[currentIdx]?.questionType ?? presentTypesInAttempt[0] ?? null
+    : selectedSection && selectedSection !== "ALL"
+    ? selectedSection
+    : questions.find((q) => q.id === activeQuestionId)?.questionType ??
+      presentTypesInAttempt[0] ??
+      null;
   const activeDisplayNumber = isOneByOne
     ? questions[currentIdx]?.displayNumber ?? null
     : questions.find((q) => q.id === activeQuestionId)?.displayNumber ??
@@ -1281,11 +1345,129 @@ export function StudentExamRunner({
     );
   }
 
+  const flushBeforeLeave = useCallback(async () => {
+    flushQuestionTiming();
+    await syncPendingAnswers();
+    Object.values(essayTimersRef.current).forEach((t) => window.clearTimeout(t));
+    essayTimersRef.current = {};
+
+    for (const q of questions) {
+      if (
+        q.questionType === "ESSAY" &&
+        q.textAnswer !== undefined &&
+        q.textAnswer !== (lastSavedEssayRef.current[q.id] ?? "")
+      ) {
+        await fetch(`/api/student/attempts/${initialAttempt.id}/answer`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            questionId: q.id,
+            textAnswer: q.textAnswer,
+            timeSpentSeconds: spentSecondsMapRef.current[q.id] ?? 0,
+          }),
+        }).catch(() => {});
+      }
+    }
+    autoSubmittedRef.current = true;
+  }, [flushQuestionTiming, initialAttempt.id, questions, syncPendingAnswers]);
+
+  const submitBeforeSwitch = useCallback(async (): Promise<{
+    ok: boolean;
+    error?: string;
+  }> => {
+    if (hasIncompleteMatching) {
+      return {
+        ok: false,
+        error:
+          "Phần Nối cặp (Matching) còn câu chưa chọn đủ nên chưa thể nộp.",
+      };
+    }
+    await flushBeforeLeave();
+    try {
+      const res = await fetch(
+        `/api/student/attempts/${initialAttempt.id}/submit`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            autoSubmitted: false,
+            questionTimings: spentSecondsMapRef.current,
+          }),
+        }
+      );
+      if (isFirewallChallengeResponse(res)) {
+        autoSubmittedRef.current = false;
+        return {
+          ok: false,
+          error:
+            "Hệ thống đang bật kiểm tra bảo mật — vui lòng tải lại trang 1 lần rồi thử lại.",
+        };
+      }
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 409 && (data.expired || data.finished)) {
+          autoSubmittedRef.current = true;
+          return { ok: true };
+        }
+        autoSubmittedRef.current = false;
+        return {
+          ok: false,
+          error: data.error || "Không thể nộp bài. Vui lòng thử lại.",
+        };
+      }
+      try {
+        localStorage.removeItem(storageKey);
+      } catch {
+        // ignore
+      }
+      return { ok: true };
+    } catch {
+      autoSubmittedRef.current = false;
+      return {
+        ok: false,
+        error: "Mất kết nối khi nộp bài. Vui lòng kiểm tra mạng.",
+      };
+    }
+  }, [flushBeforeLeave, hasIncompleteMatching, initialAttempt.id, storageKey]);
+
+  const selectInternalSection = useCallback(
+    (kind: QuestionKind) => {
+      const firstIdx = questions.findIndex((q) => q.questionType === kind);
+      if (firstIdx < 0) return;
+      const firstQ = questions[firstIdx];
+      setSelectedSection(kind);
+      setActiveQuestionId(firstQ.id);
+      if (isOneByOne) {
+        setCurrentIdx(firstIdx);
+      } else {
+        flushQuestionTiming(firstQ.id);
+      }
+      if (typeof window !== "undefined") {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set("section", kind);
+        window.history.replaceState(null, "", nextUrl.toString());
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    },
+    [flushQuestionTiming, isOneByOne, questions]
+  );
+
   function jumpToQuestion(
     q: RunnerQuestion,
     idx: number,
     options?: { shouldScroll?: boolean }
   ) {
+    const needSectionSwitch =
+      !isOneByOne &&
+      presentTypesInAttempt.length > 1 &&
+      selectedSection !== null &&
+      selectedSection !== "ALL" &&
+      selectedSection !== q.questionType;
+
+    if (needSectionSwitch) {
+      setSelectedSection(q.questionType);
+    }
+
     setActiveQuestionId(q.id);
     setPulseQuestionId(q.id);
     const ctl = motionCtlRef.current;
@@ -1299,6 +1481,7 @@ export function StudentExamRunner({
     syncPaletteButtonVisibility(q.id);
 
     if (isOneByOne) {
+      setSelectedSection(q.questionType);
       setCurrentIdx(idx);
       return;
     }
@@ -1307,9 +1490,19 @@ export function StudentExamRunner({
 
     if (options?.shouldScroll === false) return;
 
-    const el = document.getElementById(`exam-q-${q.displayNumber}`);
-    if (el) {
-      glideWindowToElement(el, ctl);
+    const doScroll = () => {
+      const el = document.getElementById(`exam-q-${q.displayNumber}`);
+      if (el) {
+        glideWindowToElement(el, ctl, showSkillBar);
+      }
+    };
+
+    if (needSectionSwitch && typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(doScroll);
+      });
+    } else {
+      doScroll();
     }
   }
 
@@ -1346,7 +1539,7 @@ export function StudentExamRunner({
         }}
         animate={isCardPulsing ? { scale: [1, 1.012, 1] } : { scale: 1 }}
         transition={{ duration: 0.42, ease: "easeOut" }}
-        className={`scroll-mt-24 rounded-2xl border bg-white p-5 transition-all duration-300 sm:p-6 ${
+        className={`${showSkillBar ? "scroll-mt-36" : "scroll-mt-24"} rounded-2xl border bg-white p-5 transition-all duration-300 sm:p-6 ${
           isCardActive
             ? "border-blue-500 ring-4 ring-blue-500/20 shadow-lg shadow-blue-900/10"
             : "border-slate-200 shadow-sm"
@@ -1797,60 +1990,96 @@ export function StudentExamRunner({
       onContextMenu={(e) => handleBlockedAction(e, "mở chuột phải")}
       className="min-h-screen flex flex-col bg-slate-50 select-none"
     >
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white shadow-sm">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <Image
-              src="/images/learn-english-logo.jpg"
-              alt="Learn on FBU"
-              width={40}
-              height={40}
-              className="h-9 w-9 shrink-0 rounded-full object-cover shadow-xs ring-1 ring-slate-200"
-            />
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-blue-700 whitespace-nowrap">
-                Learn on FBU
+      <div className="sticky top-0 z-30 bg-white shadow-sm">
+        <header className="border-b border-slate-200 bg-white">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2.5 px-3 py-2 sm:gap-3 sm:px-6 sm:py-3">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <Image
+                src="/images/learn-english-logo.jpg"
+                alt="Learn on FBU"
+                width={40}
+                height={40}
+                className="h-9 w-9 shrink-0 rounded-full object-cover shadow-xs ring-1 ring-slate-200"
+              />
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-blue-700 whitespace-nowrap">
+                  Learn on FBU
+                </div>
+                <h1 className="truncate text-sm font-bold text-slate-900 sm:text-base">
+                  {initialAttempt.exam.title}
+                </h1>
               </div>
-              <h1 className="truncate text-sm font-bold text-slate-900 sm:text-base">
-                {initialAttempt.exam.title}
-              </h1>
-            </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            <ThemeModeSwitcher compact />
-            <span className="hidden whitespace-nowrap rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 sm:inline-block">
-              {answeredCount}/{questions.length} câu
-            </span>
-            <div
-              className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl border px-3 py-2 font-mono text-sm font-bold transition-colors duration-200 ${
-                timerUrgent
-                  ? "border-red-400 bg-red-50 text-red-700 fbu-timer-urgent"
-                  : timerWarning
-                  ? "border-amber-300 bg-amber-50 text-amber-800"
-                  : "border-slate-200 bg-slate-100 text-slate-900"
-              }`}
-            >
-              <Clock className="h-4 w-4 shrink-0" />
-              <span>{formatDuration(remainingSeconds)}</span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setConfirmOpen(true)}
-              disabled={submitting}
-              className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
-            >
-              {submitting ? (
-                <Loader2 className="h-4 w-4 animate-spin shrink-0" />
-              ) : (
-                <Send className="h-4 w-4 shrink-0" />
-              )}
-              <span>{submitting ? "Đang nộp..." : "Nộp bài"}</span>
-            </button>
+            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+              <ThemeModeSwitcher compact />
+              <span className="hidden whitespace-nowrap rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 sm:inline-block">
+                {answeredCount}/{questions.length} câu
+              </span>
+              <div
+                className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl border px-3 py-2 font-mono text-sm font-bold transition-colors duration-200 ${
+                  timerUrgent
+                    ? "border-red-400 bg-red-50 text-red-700 fbu-timer-urgent"
+                    : timerWarning
+                    ? "border-amber-300 bg-amber-50 text-amber-800"
+                    : "border-slate-200 bg-slate-100 text-slate-900"
+                }`}
+              >
+                <Clock className="h-4 w-4 shrink-0" />
+                <span>{formatDuration(remainingSeconds)}</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setConfirmOpen(true)}
+                disabled={submitting}
+                className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] disabled:opacity-60"
+              >
+                {submitting ? (
+                  <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                ) : (
+                  <Send className="h-4 w-4 shrink-0" />
+                )}
+                <span>{submitting ? "Đang nộp..." : "Nộp bài"}</span>
+              </button>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+
+        {showSkillBar && (
+          <StudentPinnedSkillBar
+            embeddedInStickyHeader
+            exams={courseExams}
+            activeSkillKey={activeSkillKey}
+            currentExamId={initialAttempt.exam.id}
+            preferredExamId={initialAttempt.exam.id}
+            customOrder={presentTypesInAttempt}
+            currentAttemptQuestionsByType={attemptCountsByType}
+            runnerContext={{
+              currentExamId: initialAttempt.exam.id,
+              currentExamTitle: initialAttempt.exam.title,
+              currentSkillLabel: activeSkillKey
+                ? SKILL_NAV_META[activeSkillKey].label
+                : initialAttempt.exam.title,
+              answeredCount,
+              totalQuestions: questions.length,
+              remainingTimeLabel: formatDuration(remainingSeconds),
+              hasIncompleteMatching,
+              hasSectionInAttempt: (kind) =>
+                presentTypesInAttempt.includes(kind),
+              onSelectInternalSection: selectInternalSection,
+              onPauseAndLeave: flushBeforeLeave,
+              onSubmitAndLeave: submitBeforeSwitch,
+              onJumpToMissingMatching: () => {
+                const firstMissing = incompleteMatchingDetails[0];
+                if (firstMissing) {
+                  jumpToQuestion(firstMissing.q, firstMissing.idx);
+                }
+              },
+            }}
+          />
+        )}
+      </div>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
         <AnimatePresence initial={false}>
@@ -1920,6 +2149,40 @@ export function StudentExamRunner({
 
         <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
           <div className="min-w-0 space-y-5">
+            {!isOneByOne && presentTypesInAttempt.length > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs shadow-2xs">
+                <div className="font-bold text-slate-700">
+                  {selectedSection && selectedSection !== "ALL" ? (
+                    <>
+                      Đang ôn:{" "}
+                      <span className="text-blue-700">
+                        {SKILL_NAV_META[selectedSection].label}
+                      </span>{" "}
+                      ({attemptCountsByType[selectedSection] ?? 0} câu)
+                    </>
+                  ) : (
+                    <>Đang hiện toàn bộ {questions.length} câu</>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedSection((prev) =>
+                      prev === "ALL" ? presentTypesInAttempt[0] ?? null : "ALL"
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 font-bold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  <span>
+                    {selectedSection === "ALL"
+                      ? "Xem từng phần riêng"
+                      : `Xem tất cả (${questions.length} câu)`}
+                  </span>
+                </button>
+              </div>
+            )}
+
             {questions.map((q, idx) => {
               const prevQ = isOneByOne
                 ? null
@@ -1934,7 +2197,14 @@ export function StudentExamRunner({
                 (!prevQ ||
                   prevQ.questionType !== "ESSAY" ||
                   prevQ.essaySubtype !== q.essaySubtype);
-              const isHiddenCard = isOneByOne && idx !== currentIdx;
+              const isHiddenBySection =
+                !isOneByOne &&
+                presentTypesInAttempt.length > 1 &&
+                selectedSection !== null &&
+                selectedSection !== "ALL" &&
+                q.questionType !== selectedSection;
+              const isHiddenCard =
+                (isOneByOne && idx !== currentIdx) || isHiddenBySection;
 
               return (
                 <motion.div
@@ -1985,7 +2255,12 @@ export function StudentExamRunner({
                 <button
                   type="button"
                   disabled={currentIdx === 0}
-                  onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+                  onClick={() => {
+                    const nextIdx = Math.max(0, currentIdx - 1);
+                    setCurrentIdx(nextIdx);
+                    const nextQ = questions[nextIdx];
+                    if (nextQ) setSelectedSection(nextQ.questionType);
+                  }}
                   className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
                 >
                   <ChevronLeft className="h-4 w-4 shrink-0" />
@@ -1994,9 +2269,12 @@ export function StudentExamRunner({
                 <button
                   type="button"
                   disabled={currentIdx >= questions.length - 1}
-                  onClick={() =>
-                    setCurrentIdx((i) => Math.min(questions.length - 1, i + 1))
-                  }
+                  onClick={() => {
+                    const nextIdx = Math.min(questions.length - 1, currentIdx + 1);
+                    setCurrentIdx(nextIdx);
+                    const nextQ = questions[nextIdx];
+                    if (nextQ) setSelectedSection(nextQ.questionType);
+                  }}
                   className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-40"
                 >
                   <span>Câu tiếp theo</span>
@@ -2006,8 +2284,18 @@ export function StudentExamRunner({
             )}
           </div>
 
-          <aside className="space-y-4 lg:sticky lg:top-[84px] lg:self-start">
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:flex lg:max-h-[calc(100vh-6.25rem)] lg:flex-col">
+          <aside
+            className={`space-y-4 lg:sticky lg:self-start ${
+              showSkillBar ? "lg:top-[146px]" : "lg:top-[84px]"
+            }`}
+          >
+            <div
+              className={`overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:flex lg:flex-col ${
+                showSkillBar
+                  ? "lg:max-h-[calc(100vh-10rem)]"
+                  : "lg:max-h-[calc(100vh-6.25rem)]"
+              }`}
+            >
               <div className="shrink-0 border-b border-slate-100 px-5 pt-5 pb-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="text-sm font-bold text-slate-900">

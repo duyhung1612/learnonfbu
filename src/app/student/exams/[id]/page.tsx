@@ -39,6 +39,14 @@ import {
 } from "@/lib/exam-sections";
 import { Navbar } from "@/components/Navbar";
 import { StudentExamStartButton } from "@/components/StudentExamStartButton";
+import { StudentPinnedSkillBar } from "@/components/StudentPinnedSkillBar";
+import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
+import {
+  parseQuestionKindParam,
+  scopeExamsForCurrentExam,
+  SKILL_NAV_ORDER,
+} from "@/lib/student-skill-nav";
+import type { QuestionKind } from "@/lib/parsers/types";
 import {
   StudentClassmatesProgress,
   type ClassmateProgressRow,
@@ -49,11 +57,13 @@ export const dynamic = "force-dynamic";
 
 export default async function StudentExamDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ section?: string }>;
 }) {
   const user = await requireRole(["STUDENT"]);
-  const { id } = await params;
+  const [{ id }, resolvedSearch] = await Promise.all([params, searchParams]);
 
   const access = await canStudentAccessExam({
     studentId: user.id,
@@ -76,6 +86,7 @@ export default async function StudentExamDetailPage({
     bonusAttempts,
     activeBatch,
     appSettings,
+    catalogData,
   ] = await Promise.all([
     prisma.exam.findUnique({
       where: { id: exam.id },
@@ -147,6 +158,7 @@ export default async function StudentExamDetailPage({
     getStudentExtraAttemptsForExam(user.id, exam.id),
     getActiveSaleBatch(),
     getAppSettings(),
+    loadStudentClassesAndExams({ studentId: user.id }),
   ]);
 
   const resolvedSections =
@@ -380,6 +392,16 @@ export default async function StudentExamDetailPage({
   );
 
   const assignedClassList = examMeta?.allowedClasses.map((c) => c.class) || [];
+  const courseNavExams = scopeExamsForCurrentExam(catalogData.exams, exam.id);
+  const presentExamTypes = SKILL_NAV_ORDER.filter((t) =>
+    questionTypesRaw.some((qt) => qt.questionType === t)
+  );
+  const requestedSection = parseQuestionKindParam(resolvedSearch.section);
+  const activeSkillKey: QuestionKind | null =
+    requestedSection && presentExamTypes.includes(requestedSection)
+      ? requestedSection
+      : presentExamTypes[0] ?? null;
+
   const personalStatusLabel = activeAttempt
     ? "Đang làm dở"
     : submittedAttempts.length > 0
@@ -421,10 +443,19 @@ export default async function StudentExamDetailPage({
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 space-y-6">
+      {courseNavExams.length > 0 && (
+        <StudentPinnedSkillBar
+          exams={courseNavExams}
+          activeSkillKey={activeSkillKey}
+          currentExamId={exam.id}
+          preferredExamId={exam.id}
+        />
+      )}
+
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 sm:px-6 sm:py-8 space-y-6">
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           {/* Banner Ảnh bìa bài kiểm tra */}
-          <div className="relative h-48 sm:h-56 w-full overflow-hidden bg-slate-100">
+          <div className="relative h-40 sm:h-52 w-full overflow-hidden bg-slate-100">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={coverUrl}
@@ -514,6 +545,7 @@ export default async function StudentExamDetailPage({
                 extraAttemptsCount={activeBatch.extraAttemptsCount}
                 messengerUrl={appSettings.supportMessengerUrl}
                 zaloPhone={appSettings.supportZaloPhone}
+                initialSection={activeSkillKey}
               />
             </div>
             {/* Thuộc lớp & Mô tả */}

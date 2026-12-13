@@ -12,15 +12,21 @@ import {
   Search,
   Sparkles,
   Users,
+  X,
 } from "lucide-react";
 import type { RevealModeKey } from "@/lib/exam-meta";
+import type { QuestionKind } from "@/lib/parsers/types";
 import type {
   NormalizedStudentExamItem,
   StudentEnrolledClassInfo,
 } from "@/lib/student-exams-data";
+import {
+  SKILL_NAV_META,
+  toSkillNavExamSummary,
+} from "@/lib/student-skill-nav";
 import { StudentExamCard } from "./StudentExamCard";
-import { StudentSkillSections } from "./StudentSkillSections";
-import { StaggerCard, UX_SPRING } from "./MotionPrimitives";
+import { StudentPinnedSkillBar } from "./StudentPinnedSkillBar";
+import { PageFadeIn, StaggerCard, UX_SPRING } from "./MotionPrimitives";
 import { BatchDeadlineCountdown } from "./BatchDeadlineCountdown";
 
 type ClassTodoFilter = "ALL" | "DO_NOW" | "UNCOMPLETED" | "UPCOMING" | "DONE";
@@ -56,15 +62,20 @@ const REVEAL_MENU_TABS: Array<{
 export function StudentClassesClient({
   classes,
   exams,
+  headerSection,
+  purchaseSection,
 }: {
   classes: StudentEnrolledClassInfo[];
   exams: NormalizedStudentExamItem[];
+  headerSection?: React.ReactNode;
+  purchaseSection?: React.ReactNode;
 }) {
   const [selectedClassId, setSelectedClassId] = useState(
     classes[0]?.classId ?? ""
   );
   const [todoFilter, setTodoFilter] = useState<ClassTodoFilter>("ALL");
   const [revealTab, setRevealTab] = useState<RevealMenuTab>("ALL");
+  const [skillFilter, setSkillFilter] = useState<QuestionKind | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
 
   const activeClass =
@@ -78,6 +89,11 @@ export function StudentClassesClient({
       return exam.assignedClassIds.length === 0 && exam.assignedDirectly;
     });
   }, [activeClass, exams]);
+
+  const classNavExams = useMemo(
+    () => classExams.map(toSkillNavExamSummary),
+    [classExams]
+  );
 
   const countsByTodo = useMemo(() => {
     let doNow = 0;
@@ -113,6 +129,12 @@ export function StudentClassesClient({
   const visibleExams = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return classExams.filter((ex) => {
+      if (skillFilter) {
+        const hasCount = (ex.questionCountsByType?.[skillFilter] ?? 0) > 0;
+        const hasType =
+          ex.questionCount > 0 && ex.sectionTypes.includes(skillFilter);
+        if (!hasCount && !hasType) return false;
+      }
       if (revealTab !== "ALL" && ex.revealMode !== revealTab) return false;
       if (
         todoFilter === "DO_NOW" &&
@@ -133,53 +155,72 @@ export function StudentClassesClient({
       }
       return true;
     });
-  }, [classExams, revealTab, searchQuery, todoFilter]);
+  }, [classExams, revealTab, searchQuery, skillFilter, todoFilter]);
 
   if (!activeClass) {
     return (
-      <div className="rounded-2xl border border-amber-300 bg-amber-50 p-6 text-sm text-amber-950 shadow-xs space-y-2">
-        <div className="flex items-center gap-2 font-bold">
-          <AlertCircle className="h-5 w-5 text-amber-700" />
-          <span>Bạn chưa được xếp vào lớp học phần nào</span>
-        </div>
-        <p className="text-xs text-amber-900">
-          Sau khi Quản trị viên hoặc Giảng viên duyệt xếp lớp, toàn bộ bài kiểm
-          tra, bài ôn tập và tiến độ của lớp sẽ hiển thị ngay tại đây.
-        </p>
-      </div>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 space-y-6">
+        <PageFadeIn className="space-y-6">
+          {headerSection}
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-6 text-sm text-amber-950 shadow-xs space-y-2">
+            <div className="flex items-center gap-2 font-bold">
+              <AlertCircle className="h-5 w-5 text-amber-700" />
+              <span>Bạn chưa được xếp vào lớp học phần nào</span>
+            </div>
+            <p className="text-xs text-amber-900">
+              Sau khi Quản trị viên hoặc Giảng viên duyệt xếp lớp, toàn bộ bài kiểm
+              tra, bài ôn tập và tiến độ của lớp sẽ hiển thị ngay tại đây.
+            </p>
+          </div>
+        </PageFadeIn>
+        {purchaseSection}
+      </main>
     );
   }
 
   return (
-    <div className="space-y-6">
-      {/* Chọn lớp nếu sinh viên thuộc nhiều lớp */}
-      {classes.length > 1 && (
-        <div className="flex flex-wrap gap-2">
-          {classes.map((cls) => {
-            const active = cls.classId === activeClass.classId;
-            return (
-              <button
-                key={cls.classId}
-                type="button"
-                onClick={() => {
-                  setSelectedClassId(cls.classId);
-                  setTodoFilter("ALL");
-                }}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
-                  active
-                    ? "bg-blue-700 text-white shadow-sm"
-                    : "border border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50/40"
-                }`}
-              >
-                <GraduationCap className="h-4 w-4" />
-                <span>
-                  {cls.code} — {cls.name}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+    <>
+      {classNavExams.length > 0 && (
+        <StudentPinnedSkillBar
+          exams={classNavExams}
+          activeSkillKey={skillFilter}
+          onSelectSkillFilter={(skill) => setSkillFilter(skill)}
+        />
       )}
+
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8 space-y-6">
+        <PageFadeIn className="space-y-6">
+          {headerSection}
+          <div className="space-y-6">
+            {/* Chọn lớp nếu sinh viên thuộc nhiều lớp */}
+            {classes.length > 1 && (
+              <div className="flex flex-wrap gap-2">
+                {classes.map((cls) => {
+                  const active = cls.classId === activeClass.classId;
+                  return (
+                    <button
+                      key={cls.classId}
+                      type="button"
+                      onClick={() => {
+                        setSelectedClassId(cls.classId);
+                        setTodoFilter("ALL");
+                        setSkillFilter(null);
+                      }}
+                      className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                        active
+                          ? "bg-blue-700 text-white shadow-sm"
+                          : "border border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50/40"
+                      }`}
+                    >
+                      <GraduationCap className="h-4 w-4" />
+                      <span>
+                        {cls.code} — {cls.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
       {/* Phần trên của Lớp: Thông tin lớp + 4 thẻ phân loại trạng thái */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-5">
@@ -235,19 +276,31 @@ export function StudentClassesClient({
             )}
           </div>
 
-          {todoFilter !== "ALL" && (
-            <button
-              type="button"
-              onClick={() => setTodoFilter("ALL")}
-              className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-            >
-              Xem tất cả trạng thái ({classExams.length})
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {skillFilter && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700 ring-1 ring-blue-200">
+                <span>Phần: {SKILL_NAV_META[skillFilter].label}</span>
+                <button
+                  type="button"
+                  onClick={() => setSkillFilter(null)}
+                  aria-label="Bỏ lọc phần kỹ năng"
+                  className="rounded-full p-0.5 hover:bg-blue-100"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            )}
+            {todoFilter !== "ALL" && (
+              <button
+                type="button"
+                onClick={() => setTodoFilter("ALL")}
+                className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                Xem tất cả trạng thái ({classExams.length})
+              </button>
+            )}
+          </div>
         </div>
-
-        {/* Các phần ôn tập theo kỹ năng: hiện luôn, bấm vào bài là làm ngay */}
-        <StudentSkillSections exams={classExams} />
 
         {/* 4 ô trạng thái: Phải làm ngay / Chưa làm / Sắp làm / Đã làm */}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -451,6 +504,10 @@ export function StudentClassesClient({
           </div>
         )}
       </section>
-    </div>
+          </div>
+        </PageFadeIn>
+        {purchaseSection}
+      </main>
+    </>
   );
 }

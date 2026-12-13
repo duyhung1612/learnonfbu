@@ -12,6 +12,7 @@ import {
   type StudentTodoBucket,
 } from "@/lib/exam-meta";
 import type { StudentExamCardData } from "@/components/StudentExamCard";
+import type { QuestionKind } from "@/lib/parsers/types";
 
 export interface StudentEnrolledClassInfo {
   classId: string;
@@ -31,6 +32,7 @@ export interface NormalizedStudentExamItem extends StudentExamCardData {
   assignedClassIds: string[];
   assignedDirectly: boolean;
   sectionTypes: string[];
+  questionCountsByType: Partial<Record<QuestionKind, number>>;
 }
 
 interface ClassExamPeerStat {
@@ -298,31 +300,36 @@ export async function loadStudentClassesAndExams(params: {
   });
 
   const examIds = rawExams.map((e) => e.id);
-  const missingSectionExamIds = rawExams
-    .filter((e) => e.sections.length === 0)
-    .map((e) => e.id);
   const sortedClassIds = Array.from(new Set(classIds)).sort();
   const sortedExamIds = Array.from(new Set(examIds)).sort();
 
-  const [peerStats, extraAttemptsMap, fallbackQuestionTypesRows] =
+  const [peerStats, extraAttemptsMap, questionTypeCountRows] =
     await Promise.all([
       getCachedClassExamPeerStats(sortedClassIds, sortedExamIds),
       getStudentExtraAttemptsMap(studentId, examIds),
-      missingSectionExamIds.length > 0
+      examIds.length > 0
         ? prisma.question.groupBy({
             by: ["examId", "questionType"],
-            where: { examId: { in: missingSectionExamIds } },
+            where: { examId: { in: examIds } },
+            _count: { _all: true },
           })
         : Promise.resolve([]),
     ]);
 
-  const fallbackTypesByExam = new Map<string, string[]>();
-  for (const row of fallbackQuestionTypesRows) {
-    const arr = fallbackTypesByExam.get(row.examId) ?? [];
-    if (!arr.includes(row.questionType)) {
-      arr.push(row.questionType);
+  const countsByExam = new Map<string, Partial<Record<QuestionKind, number>>>();
+  const realTypesByExam = new Map<string, QuestionKind[]>();
+  for (const row of questionTypeCountRows) {
+    const cnt = row._count._all;
+    if (cnt <= 0) continue;
+    const qType = row.questionType as QuestionKind;
+    const cur = countsByExam.get(row.examId) ?? {};
+    cur[qType] = (cur[qType] ?? 0) + cnt;
+    countsByExam.set(row.examId, cur);
+    const arr = realTypesByExam.get(row.examId) ?? [];
+    if (!arr.includes(qType)) {
+      arr.push(qType);
     }
-    fallbackTypesByExam.set(row.examId, arr);
+    realTypesByExam.set(row.examId, arr);
   }
 
   const exams = await Promise.all(
@@ -422,10 +429,11 @@ export async function loadStudentClassesAndExams(params: {
         }),
         shareCode: exam.shareCode,
         creatorName: "",
+        questionCountsByType: countsByExam.get(exam.id) ?? {},
         sectionTypes:
-          exam.sections.length > 0
-            ? Array.from(new Set(exam.sections.map((sec) => sec.type)))
-            : fallbackTypesByExam.get(exam.id) ?? [],
+          (realTypesByExam.get(exam.id)?.length ?? 0) > 0
+            ? (realTypesByExam.get(exam.id) as string[])
+            : Array.from(new Set(exam.sections.map((sec) => sec.type))),
         durationMinutes: exam.durationMinutes,
         maxAttempts: effectiveMaxAttempts,
         extraAttempts,

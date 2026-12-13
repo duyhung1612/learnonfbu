@@ -14,6 +14,10 @@ import { MatchingPairItem } from "@/lib/parsers/types";
 import { ESSAY_SUBTYPE_LABELS, SECTION_LABELS } from "@/lib/exam-sections";
 import { Navbar } from "@/components/Navbar";
 import { PageFadeIn, StaggerCard } from "@/components/MotionPrimitives";
+import { StudentPinnedSkillBar } from "@/components/StudentPinnedSkillBar";
+import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
+import { scopeExamsForCurrentExam } from "@/lib/student-skill-nav";
+import type { QuestionKind } from "@/lib/parsers/types";
 import { StudentResultStatsGrid } from "@/components/StudentResultAnimatedStats";
 import { QuestionBugButton } from "@/components/FeedbackModal";
 
@@ -45,23 +49,33 @@ export default async function StudentResultPage({
     }
   }
 
-  const full = await prisma.attempt.findUnique({
-    where: { id: attemptId },
-    include: {
-      exam: {
-        include: {
-          sections: { orderBy: { orderIndex: "asc" } },
-          questions: {
-            orderBy: { orderIndex: "asc" },
-            include: { choices: { orderBy: { orderIndex: "asc" } } },
+  const [full, catalogData] = await Promise.all([
+    prisma.attempt.findUnique({
+      where: { id: attemptId },
+      include: {
+        exam: {
+          include: {
+            sections: { orderBy: { orderIndex: "asc" } },
+            questions: {
+              orderBy: { orderIndex: "asc" },
+              include: { choices: { orderBy: { orderIndex: "asc" } } },
+            },
           },
         },
+        answers: true,
       },
-      answers: true,
-    },
-  });
+    }),
+    loadStudentClassesAndExams({ studentId: user.id }),
+  ]);
 
   if (!full) notFound();
+
+  const courseNavExams = scopeExamsForCurrentExam(
+    catalogData.exams,
+    full.exam.id
+  );
+  const activeSkillKey =
+    (full.exam.questions[0]?.questionType as QuestionKind | undefined) ?? null;
 
   const isEssayPending = Boolean(
     full.essayGradingStatus && full.essayGradingStatus !== "TEACHER_FINALIZED"
@@ -103,6 +117,15 @@ export default async function StudentResultPage({
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
+
+      {courseNavExams.length > 0 && (
+        <StudentPinnedSkillBar
+          exams={courseNavExams}
+          activeSkillKey={activeSkillKey}
+          currentExamId={full.exam.id}
+          preferredExamId={full.exam.id}
+        />
+      )}
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
         <PageFadeIn className="space-y-6">

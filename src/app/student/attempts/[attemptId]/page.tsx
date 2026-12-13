@@ -5,17 +5,27 @@ import {
   buildActiveAttemptRunnerData,
   finalizeAttempt,
 } from "@/lib/attempt-service";
+import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
+import {
+  parseQuestionKindParam,
+  scopeExamsForCurrentExam,
+} from "@/lib/student-skill-nav";
 import { StudentExamRunner } from "@/components/StudentExamRunner";
 
 export const dynamic = "force-dynamic";
 
 export default async function StudentAttemptPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ attemptId: string }>;
+  searchParams: Promise<{ section?: string }>;
 }) {
   const user = await requireRole(["STUDENT"]);
-  const { attemptId } = await params;
+  const [{ attemptId }, resolvedSearch] = await Promise.all([
+    params,
+    searchParams,
+  ]);
 
   const base = await prisma.attempt.findUnique({
     where: { id: attemptId },
@@ -42,10 +52,30 @@ export default async function StudentAttemptPage({
     redirect(`/student/attempts/${base.id}/result`);
   }
 
-  const initialAttempt = await buildActiveAttemptRunnerData(attemptId);
+  const [initialAttempt, catalogData] = await Promise.all([
+    buildActiveAttemptRunnerData(attemptId),
+    loadStudentClassesAndExams({ studentId: user.id }),
+  ]);
   if (!initialAttempt) {
     redirect(`/student/attempts/${attemptId}/result`);
   }
 
-  return <StudentExamRunner initialAttempt={initialAttempt} />;
+  const courseNavExams = scopeExamsForCurrentExam(
+    catalogData.exams,
+    initialAttempt.exam.id
+  );
+  const requestedSection = parseQuestionKindParam(resolvedSearch.section);
+  const initialSection =
+    requestedSection &&
+    initialAttempt.questions.some((q) => q.questionType === requestedSection)
+      ? requestedSection
+      : null;
+
+  return (
+    <StudentExamRunner
+      initialAttempt={initialAttempt}
+      courseExams={courseNavExams}
+      initialSection={initialSection}
+    />
+  );
 }

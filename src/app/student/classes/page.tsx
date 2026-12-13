@@ -4,7 +4,6 @@ import { getAppSettings } from "@/lib/app-settings";
 import { getCachedHomePublicData } from "@/lib/home-public-data";
 import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
 import { Navbar } from "@/components/Navbar";
-import { PageFadeIn } from "@/components/MotionPrimitives";
 import { StudentClassesClient } from "@/components/StudentClassesClient";
 import { HomeClassesSection } from "@/components/HomeClassesSection";
 
@@ -32,8 +31,10 @@ export default async function StudentClassesPage() {
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 space-y-6">
-        <PageFadeIn className="space-y-6">
+      <StudentClassesClient
+        classes={classes}
+        exams={exams}
+        headerSection={
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="text-2xl font-bold text-slate-900">
@@ -51,32 +52,31 @@ export default async function StudentClassesPage() {
               Xem tất cả bài kiểm tra →
             </Link>
           </div>
-
-          <StudentClassesClient classes={classes} exams={exams} />
-        </PageFadeIn>
-
-        {openToPurchaseClasses.length > 0 && (
-          <div className="rounded-2xl border border-slate-200 bg-white shadow-xs">
-            <HomeClassesSection
-              classes={openToPurchaseClasses}
-              activeBatch={publicData.activeBatch}
-              prefillBuyer={{
-                username: user.username,
-                fullName: user.fullName,
-                studentCode: user.username,
-                email: user.email ?? null,
-              }}
-              supportContact={{
-                messengerUrl: settings.supportMessengerUrl,
-                zaloPhone: settings.supportZaloPhone,
-                bankInfo: settings.supportBankInfo,
-              }}
-              sectionTitle="Đăng ký mua gói / Xin vào thêm lớp học phần"
-              sectionSubtitle="Chọn lớp muốn học để xem giá, danh sách tài liệu/đề bên trong và gửi xác nhận chuyển khoản hoặc nhắn CSKH (Messenger · Zalo) để được duyệt vào lớp ngay."
-            />
-          </div>
-        )}
-      </main>
+        }
+        purchaseSection={
+          openToPurchaseClasses.length > 0 ? (
+            <div className="rounded-2xl border border-slate-200 bg-white shadow-xs">
+              <HomeClassesSection
+                classes={openToPurchaseClasses}
+                activeBatch={publicData.activeBatch}
+                prefillBuyer={{
+                  username: user.username,
+                  fullName: user.fullName,
+                  studentCode: user.username,
+                  email: user.email ?? null,
+                }}
+                supportContact={{
+                  messengerUrl: settings.supportMessengerUrl,
+                  zaloPhone: settings.supportZaloPhone,
+                  bankInfo: settings.supportBankInfo,
+                }}
+                sectionTitle="Đăng ký mua gói / Xin vào thêm lớp học phần"
+                sectionSubtitle="Chọn lớp muốn học để xem giá, danh sách tài liệu/đề bên trong và gửi xác nhận chuyển khoản hoặc nhắn CSKH (Messenger · Zalo) để được duyệt vào lớp ngay."
+              />
+            </div>
+          ) : null
+        }
+      />
     </div>
   );
 }
