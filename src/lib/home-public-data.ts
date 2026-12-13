@@ -140,7 +140,9 @@ export const getCachedHomePublicData = unstable_cache(
       studentCount,
       teacherCount,
       examCount,
-      moduleCount: classesRaw.length,
+      moduleCount: classesRaw.filter(
+        (cls) => cls.materials.length > 0 || cls.examAssignments.length > 0
+      ).length,
       submittedAttemptCount,
     };
 

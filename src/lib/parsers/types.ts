@@ -114,13 +114,83 @@ export function inferImportCategory(q: {
   if (q.questionType === "ESSAY") return "ESSAY";
   if (
     q.readingPassage?.trim() ||
-    /\b(?:bài\s*đọc|đọc\s*hiểu|reading|read\s+the\s+(?:passage|text))\b/i.test(
+    /\b(?:bài\s*đọc|đọc\s*hiểu|reading\s+(?:passage|text|comprehension)|read\s+the\s+(?:following\s+)?(?:passage|text|email|e-mail|notice|note|poster|message|advertisement|ad|letter|article|memo))\b/i.test(
       `${q.sourceLabel || ""} ${q.content || ""}`
     )
   ) {
     return "READING";
   }
   return "MULTIPLE_CHOICE";
+}
+
+const REAL_AMBIGUITY_REASON_RE =
+  /mâu\s*thuẫn|conflict|không\s*khớp\s*đáp\s*án|đặt\s*lệch|thuộc\s*về\s*câu\s*trước|trùng\s*nhãn|đã\s*tự\s*đánh\s*lại|duplicate|thiếu\s*ký\s*hiệu\s*["“']?A\.?|khôi\s*phục\s*phương\s*án\s*A|nhiều\s*hơn\s*1\s*phương\s*án|in\s*đậm\s*nhiều|chuyển\s*sang\s*tự\s*luận|mơ\s*hồ|ambiguous/i;
+
+const RESOLVED_MISSING_ANSWER_REASON_RE =
+  /chưa\s*tìm\s*thấy\s*đáp\s*án|chưa\s*có\s*đáp\s*án|thiếu\s*đáp\s*án|cần\s*(?:giáo\s*viên\s*)?(?:tự\s*)?chọn\s*đáp\s*án|missing\s*answer/i;
+
+const TRIVIAL_NORMALIZATION_REASON_RE =
+  /không\s*có\s*số\s*thứ\s*tự|thiếu\s*số\s*thứ\s*tự|điền\s*khuyết|chỗ\s*trống|cloze|đánh\s*số|tách\s*(?:các\s*)?lựa\s*chọn|chữ\s*thường|gắn\s*đáp\s*án|bảng\s*đáp\s*án|đoạn\s*văn\s*bài\s*đọc|tách\s*thẻ\s*(?:file\s*)?audio|file\s*âm\s*thanh|chuẩn\s*hóa\s*(?:định\s*dạng|cấu\s*trúc|ký\s*hiệu)/i;
+
+/**
+ * Chỉ giữ cờ "Cần xem kỹ" (`aiUncertain`) cho những câu thực sự có lỗi hoặc mơ hồ nghiêm trọng
+ * (mâu thuẫn đáp án, thiếu đáp án, trùng nhãn A/B/C/D, đáp án đặt lệch, thiếu chữ A.).
+ * Các bước làm sạch định dạng thông thường (câu đọc không đánh số, điền khuyết cloze, gắn đáp án rõ ràng...)
+ * chỉ lưu lịch sử ở `aiChanges` và không báo thừa.
+ */
+export function finalizeAiUncertainty(q: ParsedQuestion): ParsedQuestion {
+  if (q.errors.length > 0) {
+    return {
+      ...q,
+      aiUncertain: true,
+      aiUncertaintyReason: q.aiUncertaintyReason?.trim() || q.errors[0],
+    };
+  }
+
+  if (!q.aiUncertain) {
+    if (q.aiUncertaintyReason) {
+      return { ...q, aiUncertaintyReason: undefined };
+    }
+    return q;
+  }
+
+  const reason = (q.aiUncertaintyReason || "").trim();
+  const hasResolvedAnswer =
+    q.questionType === "ESSAY"
+      ? Boolean(q.essaySampleAnswer?.trim()) && Boolean(q.essaySubtype)
+      : q.questionType === "MATCHING"
+      ? (q.matchingPairs?.length ?? 0) >= 2
+      : Boolean(q.correctOption);
+
+  let shouldClear = false;
+  if (!reason) {
+    shouldClear = true;
+  } else if (!REAL_AMBIGUITY_REASON_RE.test(reason)) {
+    if (RESOLVED_MISSING_ANSWER_REASON_RE.test(reason) && hasResolvedAnswer) {
+      shouldClear = true;
+    } else if (
+      /chưa\s*chắc\s*chắn\s*dạng\s*tự\s*luận/i.test(reason) &&
+      q.questionType === "ESSAY" &&
+      Boolean(q.essaySubtype) &&
+      Boolean(q.essaySampleAnswer?.trim())
+    ) {
+      shouldClear = true;
+    } else if (TRIVIAL_NORMALIZATION_REASON_RE.test(reason) && hasResolvedAnswer) {
+      shouldClear = true;
+    }
+  }
+
+  if (!shouldClear) {
+    return q;
+  }
+
+  const hasChanges = Boolean(q.aiChanges && q.aiChanges.length > 0);
+  return {
+    ...q,
+    aiUncertain: false,
+    aiUncertaintyReason: undefined,
+    aiNormalized: hasChanges ? q.aiNormalized : undefined,
+  };
 }
 
 export interface ParsedChoice {

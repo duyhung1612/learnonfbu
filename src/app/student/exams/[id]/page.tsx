@@ -383,7 +383,7 @@ export default async function StudentExamDetailPage({
   const personalStatusLabel = activeAttempt
     ? "Đang làm dở"
     : submittedAttempts.length > 0
-    ? `Đã làm ${submittedAttempts.length}/${exam.maxAttempts} lượt`
+    ? `Đã làm ${submittedAttempts.length}/${effectiveMaxAttempts} lượt`
     : "Chưa làm";
 
   const advancedFeatures = [
@@ -486,7 +486,13 @@ export default async function StudentExamDetailPage({
           </div>
 
           <div className="p-6 sm:p-8 space-y-6">
-            <div className="pt-1">
+            <div
+              className={
+                canStart
+                  ? "rounded-2xl border border-blue-200 bg-blue-50/60 p-4 sm:p-5"
+                  : "pt-1"
+              }
+            >
               <StudentExamStartButton
                 examId={exam.id}
                 hasActiveAttempt={Boolean(activeAttempt)}
@@ -575,7 +581,7 @@ export default async function StudentExamDetailPage({
                   <span>Số lần làm bài</span>
                 </div>
                 <div className="mt-1 text-lg font-bold text-slate-900">
-                  {submittedAttempts.length} / {exam.maxAttempts} lượt
+                  {submittedAttempts.length} / {effectiveMaxAttempts} lượt
                 </div>
               </div>
 

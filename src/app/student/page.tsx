@@ -12,6 +12,7 @@ import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
 import { Navbar } from "@/components/Navbar";
 import { PageFadeIn } from "@/components/MotionPrimitives";
 import { StudentExamsCatalogClient } from "@/components/StudentExamsCatalogClient";
+import { StudentSkillSections } from "@/components/StudentSkillSections";
 
 export const dynamic = "force-dynamic";
 
@@ -230,6 +231,16 @@ export default async function StudentHomePage({
                 Đổi mật khẩu ngay
               </Link>
             </div>
+          )}
+
+          {/* Các phần ôn tập theo kỹ năng: hiện ngay trên đầu trang sinh viên */}
+          {exams.length > 0 && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <StudentSkillSections
+                exams={exams}
+                showClassTag={classes.length > 1}
+              />
+            </section>
           )}
 
           {/* Quy tắc Chuỗi (Streak) + Mini Test nhanh */}

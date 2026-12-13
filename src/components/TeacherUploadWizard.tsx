@@ -624,6 +624,9 @@ export function TeacherUploadWizard({
             imageMimeType: q.imageMimeType || null,
             explanation: q.explanation || "",
             rawSnippet: q.rawSnippet || "",
+            aiChanges: q.aiChanges || [],
+            aiUncertain: Boolean(q.aiUncertain),
+            aiUncertaintyReason: q.aiUncertaintyReason,
           })),
         }),
       });

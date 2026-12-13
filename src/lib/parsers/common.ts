@@ -1316,11 +1316,8 @@ export function parseQuestionTextLines(
               : undefined,
           bodyLines: [],
           autoChanges: [
-            "Tự nhận diện câu hỏi bài đọc thiếu số thứ tự trước cụm lựa chọn A/B/C/D",
+            "Tự nhận diện câu hỏi bài đọc không đánh số đầu dòng trước cụm lựa chọn A/B/C/D",
           ],
-          autoUncertain: true,
-          autoUncertaintyReason:
-            "Câu này trong file gốc không có số thứ tự đầu dòng — giáo viên vui lòng kiểm tra lại đề bài và đáp án.",
         };
         continue;
       }
@@ -1330,6 +1327,35 @@ export function parseQuestionTextLines(
     }
 
     if (current) {
+      if (
+        activeType === "READING" &&
+        !options?.allowImplicitSingleQuestion &&
+        current.questionType === "READING" &&
+        current.bodyLines.some((b) => Boolean(matchAnswerLine(b))) &&
+        !isChoiceLineCandidate(line, lines[i + 1]) &&
+        !EXPLANATION_LINE_RE.test(line) &&
+        !matchAnswerLine(line) &&
+        i + 1 < lines.length &&
+        looksLikeChoiceSequenceAt(lines, i + 1)
+      ) {
+        flushCurrentBlock();
+        current = {
+          sourceLabel:
+            options?.sourceLabelOverride || `Câu ${blocks.length + 1}`,
+          initialContent: line,
+          questionType: "READING",
+          importCategory: "READING",
+          readingPassage:
+            activeReadingPassageLines.length > 0
+              ? activeReadingPassageLines.join("\n").trim()
+              : undefined,
+          bodyLines: [],
+          autoChanges: [
+            "Tự nhận diện câu hỏi bài đọc không đánh số đầu dòng trước cụm lựa chọn A/B/C/D",
+          ],
+        };
+        continue;
+      }
       current.bodyLines.push(line);
     } else if (activeType === "MATCHING") {
       // Cho phép phần Matching không bắt buộc có "Câu X:" ở đầu

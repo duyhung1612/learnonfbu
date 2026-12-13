@@ -76,6 +76,9 @@ const normalizeItemSchema = z.object({
     ),
   explanation: z.string().optional().default(""),
   rawSnippet: z.string().optional(),
+  aiChanges: z.array(z.string()).optional(),
+  aiUncertain: z.boolean().optional(),
+  aiUncertaintyReason: z.string().optional(),
 });
 
 const requestSchema = z.object({

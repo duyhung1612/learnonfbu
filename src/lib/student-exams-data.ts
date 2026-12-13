@@ -298,13 +298,32 @@ export async function loadStudentClassesAndExams(params: {
   });
 
   const examIds = rawExams.map((e) => e.id);
+  const missingSectionExamIds = rawExams
+    .filter((e) => e.sections.length === 0)
+    .map((e) => e.id);
   const sortedClassIds = Array.from(new Set(classIds)).sort();
   const sortedExamIds = Array.from(new Set(examIds)).sort();
 
-  const [peerStats, extraAttemptsMap] = await Promise.all([
-    getCachedClassExamPeerStats(sortedClassIds, sortedExamIds),
-    getStudentExtraAttemptsMap(studentId, examIds),
-  ]);
+  const [peerStats, extraAttemptsMap, fallbackQuestionTypesRows] =
+    await Promise.all([
+      getCachedClassExamPeerStats(sortedClassIds, sortedExamIds),
+      getStudentExtraAttemptsMap(studentId, examIds),
+      missingSectionExamIds.length > 0
+        ? prisma.question.groupBy({
+            by: ["examId", "questionType"],
+            where: { examId: { in: missingSectionExamIds } },
+          })
+        : Promise.resolve([]),
+    ]);
+
+  const fallbackTypesByExam = new Map<string, string[]>();
+  for (const row of fallbackQuestionTypesRows) {
+    const arr = fallbackTypesByExam.get(row.examId) ?? [];
+    if (!arr.includes(row.questionType)) {
+      arr.push(row.questionType);
+    }
+    fallbackTypesByExam.set(row.examId, arr);
+  }
 
   const exams = await Promise.all(
     rawExams.map(async (exam): Promise<NormalizedStudentExamItem> => {
@@ -403,7 +422,10 @@ export async function loadStudentClassesAndExams(params: {
         }),
         shareCode: exam.shareCode,
         creatorName: "",
-        sectionTypes: Array.from(new Set(exam.sections.map((sec) => sec.type))),
+        sectionTypes:
+          exam.sections.length > 0
+            ? Array.from(new Set(exam.sections.map((sec) => sec.type)))
+            : fallbackTypesByExam.get(exam.id) ?? [],
         durationMinutes: exam.durationMinutes,
         maxAttempts: effectiveMaxAttempts,
         extraAttempts,

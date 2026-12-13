@@ -22,7 +22,10 @@ export default async function StudentClassesPage() {
 
   const enrolledIds = new Set(classes.map((c) => c.classId));
   const openToPurchaseClasses = publicData.classes.filter(
-    (c) => !enrolledIds.has(c.id) && c.isOpen
+    (c) =>
+      !enrolledIds.has(c.id) &&
+      c.isOpen &&
+      (c.materials.length > 0 || c.examPreviews.length > 0)
   );
 
   return (

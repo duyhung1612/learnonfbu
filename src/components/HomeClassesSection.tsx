@@ -495,11 +495,10 @@ export function HomeClassesSection({
     }
   }
 
-  const saleModules = classes.filter(
-    (c) =>
-      c.materialPurchaseEnabled &&
-      (c.materials.length > 0 || c.examPreviews.length > 0)
+  const readyClasses = classes.filter(
+    (c) => c.materials.length > 0 || c.examPreviews.length > 0
   );
+  const saleModules = readyClasses.filter((c) => c.materialPurchaseEnabled);
   const singleDefaultPrice = activeBatch?.singleModulePrice ?? 20000;
   const bundleDefaultPrice = activeBatch?.bundle2ModulesPrice ?? 40000;
   const extraAttemptsPrice = activeBatch?.extraAttemptsPrice ?? 15000;
@@ -728,17 +727,17 @@ export function HomeClassesSection({
 
         <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-700 shadow-2xs">
           <Eye className="h-3.5 w-3.5 text-blue-600" />
-          <span>{classes.length} lớp công khai · Chế độ chỉ xem</span>
+          <span>{readyClasses.length} lớp công khai · Chế độ chỉ xem</span>
         </span>
       </div>
 
-      {classes.length === 0 ? (
+      {readyClasses.length === 0 ? (
         <div className="mt-5 rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-          Hiện chưa có lớp học phần nào được tạo trên hệ thống.
+          Hiện chưa có lớp học phần nào mở bán tài liệu và bài ôn tập.
         </div>
       ) : (
         <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {classes.map((cls, idx) => {
+          {readyClasses.map((cls, idx) => {
             const totalItems = cls.materials.length + cls.examPreviews.length;
             const previewTitles = [
               ...cls.materials.map((m) => ({
