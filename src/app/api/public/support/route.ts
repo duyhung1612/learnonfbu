@@ -6,7 +6,12 @@ import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { normalizeUsername } from "@/lib/auth/password";
 import { getAppSettings } from "@/lib/app-settings";
-import { getActiveSaleBatch } from "@/lib/batch-access";
+import {
+  findDuplicateOrderOrEnrollmentTx,
+  getActiveSaleBatch,
+  type DuplicateOrderConflict,
+} from "@/lib/batch-access";
+import { parseBuyerContact } from "@/lib/class-materials";
 import { extractClientIp, extractXffChain, recordAccessLogAsync } from "@/lib/access-log";
 import {
   burstRateLimitResponse,
@@ -119,42 +124,58 @@ export async function POST(request: Request) {
       orderCode: string;
       amountVnd: number | null;
     } | null = null;
+    let duplicateConflict: DuplicateOrderConflict | null = null;
 
     if (
       d.topic === "CLASS_PURCHASE" &&
       targetClass &&
       targetClass.materialPurchaseEnabled
     ) {
-      const safePrefix =
-        targetClass.code.replace(/[^A-Za-z0-9]/g, "").slice(0, 6) || "FBU";
-      const orderSuffix = crypto.randomBytes(3).toString("hex").toUpperCase();
-      const orderCode = `TL-${safePrefix}-${orderSuffix}`;
       const activeBatch = await getActiveSaleBatch(tx);
-      const amountVnd =
-        typeof targetClass.materialPrice === "number" &&
-        targetClass.materialPrice > 0
-          ? targetClass.materialPrice
-          : activeBatch.singleModulePrice;
-
-      createdOrder = await tx.classMaterialOrder.create({
-        data: {
-          orderCode,
-          classId: targetClass.id,
-          batchId: activeBatch.id,
-          userId: currentUser?.id ?? null,
-          buyerName: d.senderName,
-          buyerContact: d.senderContact,
-          studentCode: normalizedStudentCode,
-          note: `[${ticketCode}] ${d.message}`,
-          amountVnd,
-          paymentConfirmed: Boolean(d.paymentConfirmed),
-          status: "PENDING",
-        },
-        select: {
-          orderCode: true,
-          amountVnd: true,
-        },
+      const parsedContact = parseBuyerContact(d.senderContact);
+      duplicateConflict = await findDuplicateOrderOrEnrollmentTx(tx, {
+        batchId: activeBatch.id,
+        batchName: activeBatch.name,
+        orderType: "SINGLE_MODULE",
+        classIds: [targetClass.id],
+        userId: currentUser?.id ?? null,
+        studentCode: normalizedStudentCode,
+        buyerEmail: parsedContact.email,
+        buyerPhone: parsedContact.phone,
+        checkPending: true,
       });
+
+      if (!duplicateConflict) {
+        const safePrefix =
+          targetClass.code.replace(/[^A-Za-z0-9]/g, "").slice(0, 6) || "FBU";
+        const orderSuffix = crypto.randomBytes(3).toString("hex").toUpperCase();
+        const orderCode = `TL-${safePrefix}-${orderSuffix}`;
+        const amountVnd =
+          typeof targetClass.materialPrice === "number" &&
+          targetClass.materialPrice > 0
+            ? targetClass.materialPrice
+            : activeBatch.singleModulePrice;
+
+        createdOrder = await tx.classMaterialOrder.create({
+          data: {
+            orderCode,
+            classId: targetClass.id,
+            batchId: activeBatch.id,
+            userId: currentUser?.id ?? null,
+            buyerName: d.senderName,
+            buyerContact: d.senderContact,
+            studentCode: normalizedStudentCode,
+            note: `[${ticketCode}] ${d.message}`,
+            amountVnd,
+            paymentConfirmed: Boolean(d.paymentConfirmed),
+            status: "PENDING",
+          },
+          select: {
+            orderCode: true,
+            amountVnd: true,
+          },
+        });
+      }
     }
 
     const ticket = await tx.supportMessage.create({
@@ -184,7 +205,7 @@ export async function POST(request: Request) {
       },
     });
 
-    return { ticket, createdOrder };
+    return { ticket, createdOrder, duplicateConflict };
   });
 
   recordAccessLogAsync({
@@ -215,6 +236,10 @@ export async function POST(request: Request) {
       },
       message: result.createdOrder
         ? `Đã gửi yêu cầu CSKH (${result.ticket.ticketCode}) & tạo đơn lớp ${targetClass?.code} (${result.createdOrder.orderCode}).`
+        : result.duplicateConflict
+        ? result.duplicateConflict.kind === "ALREADY_ENROLLED"
+          ? `Đã gửi tin nhắn CSKH (${result.ticket.ticketCode}). Tài khoản/SĐT/Gmail này đã vào học phần ${targetClass?.code} trong đợt hiện tại nên hệ thống không tạo thêm đơn trùng.`
+          : `Đã gửi tin nhắn CSKH (${result.ticket.ticketCode}). Học phần ${targetClass?.code} hiện đã có đơn chờ ${result.duplicateConflict.existingOrderCode} nên hệ thống không tạo thêm đơn trùng.`
         : `Đã gửi tin nhắn CSKH (${result.ticket.ticketCode}). Quản trị viên sẽ liên hệ lại qua thông tin bạn cung cấp.`,
     },
     { status: 201 }

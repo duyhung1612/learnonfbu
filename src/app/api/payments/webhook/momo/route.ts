@@ -75,10 +75,28 @@ export async function POST(request: Request) {
     );
   }
 
-  const gatewayTxId =
-    payload.transId !== undefined && payload.transId !== null
-      ? `momo:${String(payload.transId)}`
-      : null;
+  if (
+    payload.transId === undefined ||
+    payload.transId === null ||
+    String(payload.transId).trim() === ""
+  ) {
+    recordAccessLogAsync({
+      username: "MOMO_IPN",
+      action: "MOMO_IPN_MISSING_TX_ID",
+      detail: `Đơn ${orderCode}: MoMo IPN thiếu mã giao dịch duy nhất (transId).`,
+      ipAddress: ip === "unknown" ? null : ip,
+    });
+    return NextResponse.json(
+      {
+        ok: false,
+        approved: false,
+        error: "MoMo IPN thiếu mã giao dịch duy nhất (transId).",
+      },
+      { status: 400 }
+    );
+  }
+
+  const gatewayTxId = `momo:${String(payload.transId).trim()}`;
 
   try {
     const res = await fulfillOrderTransaction({

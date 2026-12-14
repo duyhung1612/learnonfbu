@@ -6,7 +6,7 @@ import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getAppSettings } from "@/lib/app-settings";
 import { normalizeUsername } from "@/lib/auth/password";
-import { getActiveSaleBatch } from "@/lib/batch-access";
+import { getActiveSaleBatch, findDuplicateOrderOrEnrollmentTx } from "@/lib/batch-access";
 import {
   buildVietQrImageUrl,
   createOrderStatusToken,
@@ -353,47 +353,119 @@ export async function POST(request: Request) {
   const parsedStoredContact = parseBuyerContact(effectiveBuyerContact);
   const contactEmail =
     extractEmailFromContact(effectiveBuyerContact) || parsedStoredContact.email;
-  if (currentUser && linkedUserId === currentUser.id && contactEmail) {
-    await prisma.user
-      .updateMany({
-        where: { id: currentUser.id, email: null },
-        data: { email: contactEmail },
-      })
-      .catch(() => null);
+  const targetClassIds =
+    orderType === "BUNDLE_2_MODULES" && extraCls
+      ? [cls.id, extraCls.id]
+      : [cls.id];
+  const classesStr = extraCls ? `${cls.code}, ${extraCls.code}` : cls.code;
+
+  const lockKeys = Array.from(
+    new Set(
+      [
+        linkedUserId ? `uid:${linkedUserId}` : null,
+        normalizedStudentCode ? `code:${normalizedStudentCode}` : null,
+        parsedStoredContact.email ? `email:${parsedStoredContact.email}` : null,
+        parsedStoredContact.phone ? `phone:${parsedStoredContact.phone}` : null,
+      ].filter((v): v is string => Boolean(v))
+    )
+  ).sort();
+
+  const txResult = await prisma.$transaction(async (tx) => {
+    for (const lk of lockKeys) {
+      const fullKey = `order:${activeBatch.id}:${lk}`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${fullKey}))`;
+    }
+
+    const duplicateConflict = await findDuplicateOrderOrEnrollmentTx(tx, {
+      batchId: activeBatch.id,
+      batchName: activeBatch.name,
+      orderType,
+      classIds: targetClassIds,
+      targetExamId: validatedExamId,
+      userId: linkedUserId,
+      studentCode: normalizedStudentCode,
+      buyerEmail: parsedStoredContact.email,
+      buyerPhone: parsedStoredContact.phone,
+      checkPending: true,
+    });
+
+    if (duplicateConflict) {
+      return { conflict: duplicateConflict, created: null };
+    }
+
+    if (currentUser && linkedUserId === currentUser.id && contactEmail) {
+      await tx.user
+        .updateMany({
+          where: { id: currentUser.id, email: null },
+          data: { email: contactEmail },
+        })
+        .catch(() => null);
+    }
+
+    const createdOrder = await tx.classMaterialOrder.create({
+      data: {
+        orderCode,
+        classId: cls.id,
+        extraClassId: orderType === "BUNDLE_2_MODULES" && extraCls ? extraCls.id : null,
+        targetExamId: validatedExamId,
+        batchId: activeBatch.id,
+        orderType,
+        paymentProvider: parsed.data.paymentProvider as PaymentProvider,
+        userId: linkedUserId,
+        buyerName: effectiveBuyerName,
+        buyerContact: effectiveBuyerContact,
+        studentCode: normalizedStudentCode,
+        note: parsed.data.note?.trim() || null,
+        amountVnd,
+        paymentConfirmed: Boolean(parsed.data.paymentConfirmed),
+        status: "PENDING",
+      },
+      select: {
+        id: true,
+        orderCode: true,
+        orderType: true,
+        paymentProvider: true,
+        buyerName: true,
+        buyerContact: true,
+        studentCode: true,
+        amountVnd: true,
+        paymentConfirmed: true,
+        status: true,
+        createdAt: true,
+      },
+    });
+
+    return { conflict: null, created: createdOrder };
+  });
+
+  if (txResult.conflict) {
+    const conflict = txResult.conflict;
+    const overlapStr = conflict.classCodes.join(", ") || classesStr;
+    let errorMsg: string;
+    if (conflict.kind === "ALREADY_ENROLLED") {
+      errorMsg = currentUser
+        ? `Tài khoản ${currentUser.username} đã vào học phần ${overlapStr} trong ${activeBatch.name} rồi nên không cần tạo thêm đơn. Hãy vào trang Sinh viên để học ngay.`
+        : `Số điện thoại hoặc Gmail này đã vào học phần ${overlapStr} trong ${activeBatch.name} rồi nên không thể tạo thêm đơn trùng. Vui lòng kiểm tra Gmail để đăng nhập vào học ngay, hoặc nhắn CSKH nếu bạn quên mật khẩu.`;
+    } else if (orderType === "EXTRA_ATTEMPTS") {
+      errorMsg = `Bạn đang có đơn mua thêm lượt ${conflict.existingOrderCode} chờ thanh toán cho bài kiểm tra này. Vui lòng hoàn tất đơn hiện có thay vì tạo thêm đơn trùng.`;
+    } else {
+      errorMsg = `Bạn đang có đơn ${conflict.existingOrderCode} chờ thanh toán cho học phần ${overlapStr} trong ${activeBatch.name}. Vui lòng mở lại đơn ${conflict.existingOrderCode} để thanh toán thay vì tạo đơn trùng.`;
+    }
+
+    return NextResponse.json(
+      {
+        error: errorMsg,
+        duplicateType: conflict.kind,
+        duplicateClassCodes: conflict.classCodes,
+        existingOrderCode:
+          conflict.kind === "PENDING_ORDER" ? conflict.existingOrderCode : null,
+        isLoggedIn: Boolean(currentUser),
+      },
+      { status: 409 }
+    );
   }
 
-  const created = await prisma.classMaterialOrder.create({
-    data: {
-      orderCode,
-      classId: cls.id,
-      extraClassId: orderType === "BUNDLE_2_MODULES" && extraCls ? extraCls.id : null,
-      targetExamId: validatedExamId,
-      batchId: activeBatch.id,
-      orderType,
-      paymentProvider: parsed.data.paymentProvider as PaymentProvider,
-      userId: linkedUserId,
-      buyerName: effectiveBuyerName,
-      buyerContact: effectiveBuyerContact,
-      studentCode: normalizedStudentCode,
-      note: parsed.data.note?.trim() || null,
-      amountVnd,
-      paymentConfirmed: Boolean(parsed.data.paymentConfirmed),
-      status: "PENDING",
-    },
-    select: {
-      id: true,
-      orderCode: true,
-      orderType: true,
-      paymentProvider: true,
-      buyerName: true,
-      buyerContact: true,
-      studentCode: true,
-      amountVnd: true,
-      paymentConfirmed: true,
-      status: true,
-      createdAt: true,
-    },
-  });
+  const created = txResult.created!;
 
   const vietQrConfig = getVietQrConfig();
   const vietQrUrl = buildVietQrImageUrl({

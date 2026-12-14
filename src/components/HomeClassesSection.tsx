@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import type { MaterialKind } from "@prisma/client";
 import {
@@ -139,6 +140,13 @@ export function HomeClassesSection({
   }>({});
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
+  const [duplicateNotice, setDuplicateNotice] = useState<{
+    duplicateType: "ALREADY_ENROLLED" | "PENDING_ORDER";
+    message: string;
+    existingOrderCode?: string | null;
+    isLoggedIn?: boolean;
+    contactForRecover?: string;
+  } | null>(null);
   const [createdOrder, setCreatedOrder] = useState<CreatedOrderInfo | null>(null);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileReset, setTurnstileReset] = useState(0);
@@ -323,6 +331,7 @@ export function HomeClassesSection({
     setSelectedClass(cls);
     setModalView("inspect");
     setFormError("");
+    setDuplicateNotice(null);
     setCreatedOrder(null);
     setOrderType("SINGLE_MODULE");
     setExtraClassId("");
@@ -333,6 +342,7 @@ export function HomeClassesSection({
     clearOpenCheckoutSessionOrder();
     setSelectedClass(cls);
     setFormError("");
+    setDuplicateNotice(null);
     setCreatedOrder(null);
     setOrderType("SINGLE_MODULE");
     setExtraClassId("");
@@ -346,11 +356,13 @@ export function HomeClassesSection({
     setSelectedClass(null);
     setModalView("inspect");
     setFormError("");
+    setDuplicateNotice(null);
     setFieldErrors({});
   }
 
   function openPurchaseForm() {
     setFormError("");
+    setDuplicateNotice(null);
     setOrderType("SINGLE_MODULE");
     setExtraClassId("");
     applyPrefillBuyerFields();
@@ -426,6 +438,7 @@ export function HomeClassesSection({
     }
 
     setFormError("");
+    setDuplicateNotice(null);
     setSubmitting(true);
     try {
       const combinedContact = formatBuyerContact({
@@ -461,9 +474,26 @@ export function HomeClassesSection({
             [data.field]: data.error || "Thông tin không hợp lệ.",
           }));
         }
-        setFormError(
-          data?.error || "Không thể tạo đơn và mã QR thanh toán. Vui lòng thử lại."
-        );
+        if (
+          data?.duplicateType === "ALREADY_ENROLLED" ||
+          data?.duplicateType === "PENDING_ORDER"
+        ) {
+          setDuplicateNotice({
+            duplicateType: data.duplicateType,
+            message:
+              data.error ||
+              "Học phần này đã có đơn chờ thanh toán hoặc đã được mở lớp.",
+            existingOrderCode: data.existingOrderCode ?? null,
+            isLoggedIn: Boolean(data.isLoggedIn),
+            contactForRecover: cleanGuestPhone || cleanGuestEmail || "",
+          });
+          setFormError("");
+        } else {
+          setDuplicateNotice(null);
+          setFormError(
+            data?.error || "Không thể tạo đơn và mã QR thanh toán. Vui lòng thử lại."
+          );
+        }
         setTurnstileReset((k) => k + 1);
         return;
       }
@@ -1198,6 +1228,7 @@ export function HomeClassesSection({
                         onClick={() => {
                           setOrderType("SINGLE_MODULE");
                           setExtraClassId("");
+                          setDuplicateNotice(null);
                         }}
                         className={`rounded-xl border px-3 py-2 text-left text-xs transition ${
                           orderType === "SINGLE_MODULE"
@@ -1216,7 +1247,10 @@ export function HomeClassesSection({
 
                       <button
                         type="button"
-                        onClick={() => setOrderType("BUNDLE_2_MODULES")}
+                        onClick={() => {
+                          setOrderType("BUNDLE_2_MODULES");
+                          setDuplicateNotice(null);
+                        }}
                         disabled={saleModules.filter((c) => c.id !== selectedClass.id).length === 0}
                         className={`rounded-xl border px-3 py-2 text-left text-xs transition disabled:opacity-50 ${
                           orderType === "BUNDLE_2_MODULES"
@@ -1306,6 +1340,61 @@ export function HomeClassesSection({
                       </button>
                     </div>
                   </div>
+
+                  {duplicateNotice && (
+                    <div
+                      role="alert"
+                      data-testid="duplicate-order-notice"
+                      className="space-y-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950"
+                    >
+                      <div className="flex items-start gap-2">
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                        <span className="font-semibold leading-relaxed">
+                          {duplicateNotice.message}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 pl-6">
+                        {duplicateNotice.duplicateType === "PENDING_ORDER" &&
+                        duplicateNotice.existingOrderCode ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const code = duplicateNotice.existingOrderCode!;
+                              const contact =
+                                duplicateNotice.contactForRecover || "";
+                              closeModal();
+                              setRecoverOrderCode(code);
+                              setRecoverContact(contact);
+                              setRecoverErr("");
+                              setShowRecoverBox(true);
+                              if (typeof window !== "undefined") {
+                                document
+                                  .getElementById("classes-showcase")
+                                  ?.scrollIntoView({ behavior: "smooth" });
+                              }
+                            }}
+                            className="rounded-lg bg-blue-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-blue-800"
+                          >
+                            Mở lại đơn {duplicateNotice.existingOrderCode} để thanh toán →
+                          </button>
+                        ) : duplicateNotice.isLoggedIn ? (
+                          <Link
+                            href="/student"
+                            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700"
+                          >
+                            Vào trang Sinh viên học ngay →
+                          </Link>
+                        ) : (
+                          <Link
+                            href="/login"
+                            className="rounded-lg bg-blue-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-blue-800"
+                          >
+                            Đăng nhập để vào học ngay →
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {formError && (
                     <div

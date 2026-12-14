@@ -4,6 +4,7 @@ import { getAppSettings } from "@/lib/app-settings";
 import { buildBuyerNameEmailLookup } from "@/lib/batch-access";
 import { extractEmailFromContact } from "@/lib/email";
 import { normalizeUsername } from "@/lib/auth/password";
+import { parseBuyerContact } from "@/lib/class-materials";
 import { Navbar } from "@/components/Navbar";
 import type { FeedbackItemRow } from "@/components/FeedbackManageClient";
 import {
@@ -66,15 +67,38 @@ export default async function AdminFeedbackManagePage() {
         .filter(Boolean)
     )
   );
+  const contactEmails = Array.from(
+    new Set(
+      orderRows
+        .map((o) => parseBuyerContact(o.buyerContact).email)
+        .filter((e): e is string => Boolean(e))
+    )
+  );
+  const contactPhones = Array.from(
+    new Set(
+      orderRows
+        .map((o) => parseBuyerContact(o.buyerContact).phone)
+        .filter((p): p is string => Boolean(p))
+    )
+  );
+  const studentOrFilters = [
+    ...(studentCodes.length > 0 ? [{ username: { in: studentCodes } }] : []),
+    ...contactEmails.map((em) => ({
+      email: { equals: em, mode: "insensitive" as const },
+    })),
+    ...(contactPhones.length > 0 ? [{ phone: { in: contactPhones } }] : []),
+  ];
   const matchedUsers =
-    studentCodes.length > 0
+    studentOrFilters.length > 0
       ? await prisma.user.findMany({
-          where: { role: "STUDENT", username: { in: studentCodes } },
+          where: { role: "STUDENT", OR: studentOrFilters },
           select: {
             id: true,
             username: true,
             fullName: true,
             status: true,
+            email: true,
+            phone: true,
             enrollments: { select: { classId: true } },
           },
         })
@@ -82,6 +106,18 @@ export default async function AdminFeedbackManagePage() {
   const matchedByUsername = new Map(
     matchedUsers.map((u) => [u.username.toUpperCase(), u])
   );
+  const matchedByEmail = new Map<string, (typeof matchedUsers)[number]>();
+  const matchedByPhone = new Map<string, (typeof matchedUsers)[number]>();
+  for (const u of matchedUsers) {
+    if (u.email) {
+      const em = u.email.trim().toLowerCase();
+      if (!matchedByEmail.has(em)) matchedByEmail.set(em, u);
+    }
+    if (u.phone) {
+      const ph = u.phone.trim();
+      if (!matchedByPhone.has(ph)) matchedByPhone.set(ph, u);
+    }
+  }
 
   // Cũng kiểm tra enrollment cho order có userId trực tiếp
   const directUserIds = Array.from(
@@ -114,9 +150,16 @@ export default async function AdminFeedbackManagePage() {
         : resolvedEmail
         ? buyerNameLookup.get(resolvedEmail) || o.buyerName
         : o.buyerName);
+    const parsedContact = parseBuyerContact(o.buyerContact);
     const matchedByCode = o.studentCode
       ? matchedByUsername.get(normalizeUsername(o.studentCode))
       : undefined;
+    const matchedByContact =
+      (parsedContact.email
+        ? matchedByEmail.get(parsedContact.email.toLowerCase())
+        : undefined) ??
+      (parsedContact.phone ? matchedByPhone.get(parsedContact.phone) : undefined);
+    const fallbackMatchedStudent = matchedByCode ?? matchedByContact;
     const student = attachedStudent
       ? {
           id: attachedStudent.id,
@@ -125,15 +168,17 @@ export default async function AdminFeedbackManagePage() {
           status: attachedStudent.status,
           alreadyInClass:
             enrollmentPairSet.has(`${attachedStudent.id}:${o.classId}`) ||
-            Boolean(matchedByCode?.enrollments.some((e) => e.classId === o.classId)),
+            Boolean(
+              fallbackMatchedStudent?.enrollments.some((e) => e.classId === o.classId)
+            ),
         }
-      : matchedByCode
+      : fallbackMatchedStudent
       ? {
-          id: matchedByCode.id,
-          username: matchedByCode.username,
-          fullName: matchedByCode.fullName,
-          status: matchedByCode.status,
-          alreadyInClass: matchedByCode.enrollments.some(
+          id: fallbackMatchedStudent.id,
+          username: fallbackMatchedStudent.username,
+          fullName: fallbackMatchedStudent.fullName,
+          status: fallbackMatchedStudent.status,
+          alreadyInClass: fallbackMatchedStudent.enrollments.some(
             (e) => e.classId === o.classId
           ),
         }

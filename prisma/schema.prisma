@@ -274,6 +274,7 @@ model ClassMaterialOrder {
   orderType        MaterialOrderType   @default(SINGLE_MODULE)
   paymentProvider  PaymentProvider     @default(MANUAL)
   gatewayTxId      String?             @unique
+  bankReferenceCode String?            @unique
   gatewayPayload   Json?
   fulfilledAt      DateTime?
   userId           String?

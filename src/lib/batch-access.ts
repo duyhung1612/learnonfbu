@@ -20,7 +20,11 @@ import {
   sendGuestAccountIssuedEmail,
   sendOrderConfirmedEmail,
 } from "@/lib/email";
-import { parseBuyerContact } from "@/lib/class-materials";
+import {
+  normalizeVietnamPhoneInput,
+  parseBuyerContact,
+} from "@/lib/class-materials";
+import { normalizeBankReferenceCode } from "@/lib/payments/vietqr-sepay";
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
@@ -248,17 +252,24 @@ export async function upsertStudentClassEnrollmentTx(
     where: {
       classId_studentId: { classId: cls.id, studentId: params.studentId },
     },
-    select: { id: true },
+    select: { id: true, batchId: true, sourceOrderId: true },
   });
 
   if (existing) {
+    const keepOriginalSourceOrder =
+      existing.batchId === params.batchId &&
+      Boolean(existing.sourceOrderId) &&
+      existing.sourceOrderId !== params.sourceOrderId;
+
     await tx.classEnrollment.update({
       where: { id: existing.id },
       data: {
         batchId: params.batchId,
         expiresAt: params.expiresAt,
         expiryReminderSentAt: null,
-        sourceOrderId: params.sourceOrderId,
+        ...(keepOriginalSourceOrder
+          ? {}
+          : { sourceOrderId: params.sourceOrderId }),
       },
     });
     return { classCode: cls.code, created: false };
@@ -277,6 +288,359 @@ export async function upsertStudentClassEnrollmentTx(
   return { classCode: cls.code, created: true };
 }
 
+export interface DuplicateOrderConflict {
+  kind: "ALREADY_ENROLLED" | "PENDING_ORDER";
+  classCodes: string[];
+  existingOrderCode: string | null;
+  matchedUsername: string | null;
+  batchName: string;
+}
+
+export async function findOrderByBankReferenceTx(
+  db: DbClient,
+  bankReferenceCode: string | null | undefined,
+  excludeOrderId?: string | null
+): Promise<{
+  id: string;
+  orderCode: string;
+  status: MaterialOrderStatus;
+  fulfilledAt: Date | null;
+  amountVnd: number | null;
+  gatewayTxId: string | null;
+  bankReferenceCode: string | null;
+} | null> {
+  const normalizedRef = normalizeBankReferenceCode(bankReferenceCode);
+  if (!normalizedRef) return null;
+
+  const direct = await db.classMaterialOrder.findFirst({
+    where: {
+      bankReferenceCode: normalizedRef,
+      ...(excludeOrderId ? { id: { not: excludeOrderId } } : {}),
+    },
+    select: {
+      id: true,
+      orderCode: true,
+      status: true,
+      fulfilledAt: true,
+      amountVnd: true,
+      gatewayTxId: true,
+      bankReferenceCode: true,
+    },
+  });
+  if (direct) return direct;
+
+  const excludeId = excludeOrderId || "";
+  const legacyRows = await db.$queryRaw<
+    Array<{
+      id: string;
+      orderCode: string;
+      status: MaterialOrderStatus;
+      fulfilledAt: Date | null;
+      amountVnd: number | null;
+      gatewayTxId: string | null;
+      bankReferenceCode: string | null;
+    }>
+  >`
+    SELECT id, "orderCode", status, "fulfilledAt", "amountVnd", "gatewayTxId", "bankReferenceCode"
+    FROM "ClassMaterialOrder"
+    WHERE (${excludeId} = '' OR id <> ${excludeId})
+      AND "gatewayPayload" IS NOT NULL
+      AND UPPER(REGEXP_REPLACE(COALESCE("gatewayPayload"->>'referenceCode', ''), '[^A-Za-z0-9]', '', 'g')) = ${normalizedRef}
+    LIMIT 1
+  `;
+  return legacyRows[0] ?? null;
+}
+
+/**
+ * Kiểm tra xem người mua / tài khoản đã có đơn chờ duyệt hoặc đã vào cùng học phần
+ * trong cùng đợt bán hay chưa (dùng chung khi tạo đơn và khi duyệt đơn).
+ */
+export async function findDuplicateOrderOrEnrollmentTx(
+  db: DbClient,
+  params: {
+    batchId: string;
+    batchName: string;
+    orderType: MaterialOrderType;
+    classIds: string[];
+    targetExamId?: string | null;
+    userId?: string | null;
+    studentCode?: string | null;
+    buyerEmail?: string | null;
+    buyerPhone?: string | null;
+    excludeOrderId?: string | null;
+    checkPending: boolean;
+    now?: Date;
+  }
+): Promise<DuplicateOrderConflict | null> {
+  const now = params.now ?? new Date();
+  const cleanClassIds = Array.from(new Set(params.classIds.filter(Boolean)));
+  const cleanEmail = (params.buyerEmail || "").trim().toLowerCase() || null;
+  const cleanPhone = normalizeVietnamPhoneInput(params.buyerPhone) || null;
+  const cleanStudentCode = params.studentCode?.trim()
+    ? normalizeUsername(params.studentCode)
+    : null;
+
+  const userOrFilters: Prisma.UserWhereInput[] = [];
+  if (params.userId) {
+    userOrFilters.push({ id: params.userId });
+  }
+  if (cleanStudentCode) {
+    userOrFilters.push({ username: cleanStudentCode });
+  }
+  if (cleanEmail) {
+    userOrFilters.push({ email: { equals: cleanEmail, mode: "insensitive" } });
+  }
+  if (cleanPhone) {
+    userOrFilters.push({ phone: cleanPhone });
+  }
+
+  const matchedUsers =
+    userOrFilters.length > 0
+      ? await db.user.findMany({
+          where: { role: "STUDENT", OR: userOrFilters },
+          select: { id: true, username: true },
+        })
+      : [];
+
+  const matchedStudentIds = matchedUsers.map((u) => u.id);
+  const matchedUsernames = new Set<string>(
+    matchedUsers.map((u) => u.username.toUpperCase())
+  );
+  if (cleanStudentCode) {
+    matchedUsernames.add(cleanStudentCode.toUpperCase());
+  }
+  const primaryMatchedUsername =
+    matchedUsers[0]?.username ?? cleanStudentCode ?? null;
+
+  const buyerOrderOrFilters: Prisma.ClassMaterialOrderWhereInput[] = [];
+  if (matchedStudentIds.length > 0) {
+    buyerOrderOrFilters.push({ userId: { in: matchedStudentIds } });
+  }
+  if (matchedUsernames.size > 0) {
+    for (const uname of matchedUsernames) {
+      buyerOrderOrFilters.push({
+        studentCode: { equals: uname, mode: "insensitive" },
+      });
+    }
+  }
+  if (cleanEmail) {
+    buyerOrderOrFilters.push({
+      buyerContact: { contains: cleanEmail, mode: "insensitive" },
+    });
+  }
+  if (cleanPhone) {
+    buyerOrderOrFilters.push({
+      buyerContact: { contains: cleanPhone },
+    });
+  }
+
+  const orderBelongsToSameBuyer = (o: {
+    userId: string | null;
+    studentCode: string | null;
+    buyerContact: string;
+  }): boolean => {
+    if (o.userId && matchedStudentIds.includes(o.userId)) return true;
+    if (o.studentCode && matchedUsernames.has(normalizeUsername(o.studentCode))) {
+      return true;
+    }
+    const parsed = parseBuyerContact(o.buyerContact);
+    if (cleanEmail && parsed.email && parsed.email.toLowerCase() === cleanEmail) {
+      return true;
+    }
+    if (
+      cleanPhone &&
+      parsed.phone &&
+      normalizeVietnamPhoneInput(parsed.phone) === cleanPhone
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  if (params.orderType === "EXTRA_ATTEMPTS") {
+    if (!params.checkPending || !params.targetExamId || buyerOrderOrFilters.length === 0) {
+      return null;
+    }
+    const pendingCandidates = await db.classMaterialOrder.findMany({
+      where: {
+        ...(params.excludeOrderId ? { id: { not: params.excludeOrderId } } : {}),
+        status: MaterialOrderStatus.PENDING,
+        batchId: params.batchId,
+        orderType: MaterialOrderType.EXTRA_ATTEMPTS,
+        targetExamId: params.targetExamId,
+        OR: buyerOrderOrFilters,
+      },
+      orderBy: { createdAt: "asc" },
+      select: {
+        orderCode: true,
+        userId: true,
+        studentCode: true,
+        buyerContact: true,
+        class: { select: { code: true } },
+      },
+      take: 20,
+    });
+    const matchedPending = pendingCandidates.find(orderBelongsToSameBuyer);
+    if (matchedPending) {
+      return {
+        kind: "PENDING_ORDER",
+        classCodes: [matchedPending.class.code],
+        existingOrderCode: matchedPending.orderCode,
+        matchedUsername: primaryMatchedUsername,
+        batchName: params.batchName,
+      };
+    }
+    return null;
+  }
+
+  if (cleanClassIds.length === 0) return null;
+
+  // 1. Kiểm tra đã có ClassEnrollment còn hạn trong đợt bán hiện tại
+  if (matchedStudentIds.length > 0) {
+    const activeEnrollments = await db.classEnrollment.findMany({
+      where: {
+        studentId: { in: matchedStudentIds },
+        classId: { in: cleanClassIds },
+        ...(params.excludeOrderId
+          ? {
+              OR: [
+                { sourceOrderId: null },
+                { sourceOrderId: { not: params.excludeOrderId } },
+              ],
+            }
+          : {}),
+        AND: [
+          {
+            OR: [{ batchId: params.batchId }, { batchId: null }],
+          },
+          {
+            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+          },
+        ],
+      },
+      select: {
+        sourceOrderId: true,
+        class: { select: { code: true } },
+        student: { select: { username: true } },
+      },
+    });
+
+    if (activeEnrollments.length > 0) {
+      const sourceOrderId = activeEnrollments.find((e) => e.sourceOrderId)?.sourceOrderId;
+      let sourceOrderCode: string | null = null;
+      if (sourceOrderId) {
+        const src = await db.classMaterialOrder.findUnique({
+          where: { id: sourceOrderId },
+          select: { orderCode: true },
+        });
+        sourceOrderCode = src?.orderCode ?? null;
+      }
+      return {
+        kind: "ALREADY_ENROLLED",
+        classCodes: Array.from(
+          new Set(activeEnrollments.map((e) => e.class.code))
+        ),
+        existingOrderCode: sourceOrderCode,
+        matchedUsername:
+          activeEnrollments[0]?.student.username ?? primaryMatchedUsername,
+        batchName: params.batchName,
+      };
+    }
+  }
+
+  if (buyerOrderOrFilters.length === 0) {
+    return null;
+  }
+
+  const targetClassIdSet = new Set(cleanClassIds);
+  const matchingOrders = await db.classMaterialOrder.findMany({
+    where: {
+      ...(params.excludeOrderId ? { id: { not: params.excludeOrderId } } : {}),
+      batchId: params.batchId,
+      orderType: { not: MaterialOrderType.EXTRA_ATTEMPTS },
+      status: {
+        in: params.checkPending
+          ? [MaterialOrderStatus.CONFIRMED, MaterialOrderStatus.PENDING]
+          : [MaterialOrderStatus.CONFIRMED],
+      },
+      AND: [
+        {
+          OR: [
+            { classId: { in: cleanClassIds } },
+            { extraClassId: { in: cleanClassIds } },
+          ],
+        },
+        { OR: buyerOrderOrFilters },
+      ],
+    },
+    orderBy: { createdAt: "asc" },
+    select: {
+      orderCode: true,
+      status: true,
+      classId: true,
+      extraClassId: true,
+      userId: true,
+      studentCode: true,
+      buyerContact: true,
+      class: { select: { code: true } },
+      extraClass: { select: { code: true } },
+    },
+    take: 30,
+  });
+
+  const confirmedMatch = matchingOrders.find(
+    (o) => o.status === MaterialOrderStatus.CONFIRMED && orderBelongsToSameBuyer(o)
+  );
+  if (confirmedMatch) {
+    const overlappingCodes: string[] = [];
+    if (targetClassIdSet.has(confirmedMatch.classId)) {
+      overlappingCodes.push(confirmedMatch.class.code);
+    }
+    if (
+      confirmedMatch.extraClassId &&
+      confirmedMatch.extraClass &&
+      targetClassIdSet.has(confirmedMatch.extraClassId)
+    ) {
+      overlappingCodes.push(confirmedMatch.extraClass.code);
+    }
+    return {
+      kind: "ALREADY_ENROLLED",
+      classCodes: overlappingCodes,
+      existingOrderCode: confirmedMatch.orderCode,
+      matchedUsername: primaryMatchedUsername,
+      batchName: params.batchName,
+    };
+  }
+
+  if (params.checkPending) {
+    const pendingMatch = matchingOrders.find(
+      (o) => o.status === MaterialOrderStatus.PENDING && orderBelongsToSameBuyer(o)
+    );
+    if (pendingMatch) {
+      const overlappingCodes: string[] = [];
+      if (targetClassIdSet.has(pendingMatch.classId)) {
+        overlappingCodes.push(pendingMatch.class.code);
+      }
+      if (
+        pendingMatch.extraClassId &&
+        pendingMatch.extraClass &&
+        targetClassIdSet.has(pendingMatch.extraClassId)
+      ) {
+        overlappingCodes.push(pendingMatch.extraClass.code);
+      }
+      return {
+        kind: "PENDING_ORDER",
+        classCodes: overlappingCodes,
+        existingOrderCode: pendingMatch.orderCode,
+        matchedUsername: primaryMatchedUsername,
+        batchName: params.batchName,
+      };
+    }
+  }
+
+  return null;
+}
+
 /**
  * Hàm mở quyền tự động hoặc duyệt tay 1 chạm duy nhất (idempotent & atomic).
  * Dùng chung cho: MoMo IPN, SePay VietQR webhook, và Admin/Teacher duyệt tay.
@@ -286,158 +650,142 @@ export async function fulfillOrderTransaction(params: {
   orderCode?: string;
   provider: PaymentProvider;
   gatewayTxId?: string | null;
+  bankReferenceCode?: string | null;
   gatewayPayload?: Prisma.InputJsonValue;
   reviewerId?: string | null;
   expectAmountVnd?: number | null;
 }): Promise<FulfillOrderResult> {
   const now = new Date();
+  const normalizedBankRef = normalizeBankReferenceCode(params.bankReferenceCode);
 
-  const txOutcome = await prisma.$transaction(
-    async (tx) => {
-      const order = params.orderId
-        ? await tx.classMaterialOrder.findUnique({
-            where: { id: params.orderId },
-            include: {
-              class: { select: { id: true, code: true, name: true } },
-              extraClass: { select: { id: true, code: true, name: true } },
-              batch: true,
-            },
-          })
-        : params.orderCode
-        ? await tx.classMaterialOrder.findFirst({
-            where: {
-              orderCode: {
-                equals: params.orderCode.trim().toUpperCase(),
-                mode: "insensitive",
+  let txOutcome;
+  try {
+    txOutcome = await prisma.$transaction(
+      async (tx) => {
+        const order = params.orderId
+          ? await tx.classMaterialOrder.findUnique({
+              where: { id: params.orderId },
+              include: {
+                class: { select: { id: true, code: true, name: true } },
+                extraClass: { select: { id: true, code: true, name: true } },
+                batch: true,
               },
-            },
-            include: {
-              class: { select: { id: true, code: true, name: true } },
-              extraClass: { select: { id: true, code: true, name: true } },
-              batch: true,
-            },
-          })
-        : null;
+            })
+          : params.orderCode
+          ? await tx.classMaterialOrder.findFirst({
+              where: {
+                orderCode: {
+                  equals: params.orderCode.trim().toUpperCase(),
+                  mode: "insensitive",
+                },
+              },
+              include: {
+                class: { select: { id: true, code: true, name: true } },
+                extraClass: { select: { id: true, code: true, name: true } },
+                batch: true,
+              },
+            })
+          : null;
 
-      if (!order) {
-        throw new OrderFulfillmentError(404, "Không tìm thấy đơn hàng.");
-      }
-
-      // Khóa dòng đơn để webhook retry / duyệt tay bấm 2 lần không tạo trùng tài khoản
-      await tx.$queryRaw`SELECT id FROM "ClassMaterialOrder" WHERE id = ${order.id} FOR UPDATE`;
-      const lockedOrder = await tx.classMaterialOrder.findUnique({
-        where: { id: order.id },
-        select: { status: true, fulfilledAt: true, userId: true },
-      });
-      if (lockedOrder) {
-        order.status = lockedOrder.status;
-        order.fulfilledAt = lockedOrder.fulfilledAt;
-        order.userId = lockedOrder.userId;
-      }
-
-      if (params.gatewayTxId) {
-        const dupTx = await tx.classMaterialOrder.findFirst({
-          where: {
-            gatewayTxId: params.gatewayTxId,
-            id: { not: order.id },
-          },
-          select: { id: true },
-        });
-        if (dupTx) {
-          throw new OrderFulfillmentError(
-            409,
-            "Mã giao dịch cổng thanh toán này đã được xử lý cho đơn khác."
-          );
+        if (!order) {
+          throw new OrderFulfillmentError(404, "Không tìm thấy đơn hàng.");
         }
-      }
 
-      // Chống xử lý trùng (MoMo IPN hoặc SePay retry gửi nhiều lần).
-      // Ngoại lệ: đơn đã xác nhận nhưng chưa từng được cấp/gắn tài khoản
-      // (vd đơn khách cũ không có thông tin liên hệ) thì cho chạy lại phần cấp
-      // tài khoản + mở lớp, không xác nhận thanh toán lại.
-      const isIssuanceRetry =
-        order.status === MaterialOrderStatus.CONFIRMED &&
-        Boolean(order.fulfilledAt) &&
-        !order.userId;
-      if (
-        order.status === MaterialOrderStatus.CONFIRMED &&
-        order.fulfilledAt &&
-        !isIssuanceRetry
-      ) {
-        return {
-          alreadyFulfilled: true,
-          order,
-          student: null as {
-            id: string;
-            username: string;
-            fullName: string;
-            email: string | null;
-          } | null,
-          accountActivated: false,
-          accountCreated: false,
-          issuedTempPassword: null as string | null,
-          accountIssuanceBlockedReason: null as string | null,
-          enrolledClassCodes: [] as string[],
-          extraAttemptsGranted: 0,
-          expiresAt: order.batch?.endsAt ?? null,
-        };
-      }
-
-      if (order.status === MaterialOrderStatus.CANCELLED) {
-        throw new OrderFulfillmentError(
-          409,
-          `Đơn ${order.orderCode} đã bị hủy trước đó.`
-        );
-      }
-
-      if (
-        !isIssuanceRetry &&
-        params.expectAmountVnd !== undefined &&
-        params.expectAmountVnd !== null
-      ) {
-        if (order.amountVnd === null || order.amountVnd <= 0) {
-          throw new OrderFulfillmentError(
-            400,
-            "Đơn hàng chưa có số tiền thanh toán hợp lệ, không thể xác nhận tự động qua cổng thanh toán."
-          );
-        }
-        if (Math.round(params.expectAmountVnd) !== order.amountVnd) {
-          throw new OrderFulfillmentError(
-            400,
-            `Số tiền thanh toán (${Math.round(params.expectAmountVnd)}đ) không khớp với giá trị đơn hàng (${order.amountVnd}đ).`
-          );
-        }
-      }
-
-      // Khóa điều kiện PENDING (hoặc CONFIRMED chưa fulfill) -> CONFIRMED (1 lần duy nhất)
-      // (CANCELLED đã bị chặn cứng ở kiểm tra phía trên)
-      if (!isIssuanceRetry) {
-        const claim = await tx.classMaterialOrder.updateMany({
-          where: {
-            id: order.id,
-            fulfilledAt: null,
-            status: { in: [MaterialOrderStatus.PENDING, MaterialOrderStatus.CONFIRMED] },
-          },
-          data: {
-            status: MaterialOrderStatus.CONFIRMED,
-            paymentConfirmed: true,
-            paymentProvider: params.provider,
-            ...(params.gatewayTxId ? { gatewayTxId: params.gatewayTxId } : {}),
-            ...(params.gatewayPayload !== undefined
-              ? { gatewayPayload: params.gatewayPayload }
-              : {}),
-            ...(params.reviewerId ? { reviewedById: params.reviewerId } : {}),
-            reviewedAt: order.reviewedAt ?? now,
-            fulfilledAt: now,
-            enrolledAt: order.enrolledAt ?? now,
+        // Khóa dòng đơn để webhook retry / duyệt tay bấm 2 lần không tạo trùng tài khoản
+        await tx.$queryRaw`SELECT id FROM "ClassMaterialOrder" WHERE id = ${order.id} FOR UPDATE`;
+        const lockedOrder = await tx.classMaterialOrder.findUnique({
+          where: { id: order.id },
+          select: {
+            status: true,
+            fulfilledAt: true,
+            userId: true,
+            gatewayTxId: true,
+            bankReferenceCode: true,
           },
         });
+        if (lockedOrder) {
+          order.status = lockedOrder.status;
+          order.fulfilledAt = lockedOrder.fulfilledAt;
+          order.userId = lockedOrder.userId;
+          order.gatewayTxId = lockedOrder.gatewayTxId;
+          order.bankReferenceCode = lockedOrder.bankReferenceCode;
+        }
 
-        if (claim.count === 0) {
+        if (params.gatewayTxId) {
+          const dupTx = await tx.classMaterialOrder.findFirst({
+            where: {
+              gatewayTxId: params.gatewayTxId,
+              id: { not: order.id },
+            },
+            select: { id: true },
+          });
+          if (dupTx) {
+            throw new OrderFulfillmentError(
+              409,
+              "Mã giao dịch cổng thanh toán này đã được xử lý cho đơn khác."
+            );
+          }
+          if (order.gatewayTxId && order.gatewayTxId !== params.gatewayTxId) {
+            throw new OrderFulfillmentError(
+              409,
+              "Đơn hàng này đã gắn với một mã giao dịch thanh toán khác."
+            );
+          }
+        }
+
+        if (normalizedBankRef) {
+          const dupBankRef = await findOrderByBankReferenceTx(
+            tx,
+            normalizedBankRef,
+            order.id
+          );
+          if (dupBankRef) {
+            throw new OrderFulfillmentError(
+              409,
+              `Mã tham chiếu ngân hàng ${normalizedBankRef} đã được dùng để duyệt đơn ${dupBankRef.orderCode}, không thể dùng lại cho đơn khác.`
+            );
+          }
+          if (
+            order.bankReferenceCode &&
+            order.bankReferenceCode !== normalizedBankRef
+          ) {
+            throw new OrderFulfillmentError(
+              409,
+              "Đơn hàng này đã gắn với một mã tham chiếu ngân hàng khác."
+            );
+          }
+        }
+
+        // Chống xử lý trùng (MoMo IPN hoặc SePay retry gửi nhiều lần).
+        // Ngoại lệ: đơn đã xác nhận nhưng chưa từng được cấp/gắn tài khoản
+        // (vd đơn khách cũ không có thông tin liên hệ) thì chỉ cho duyệt tay
+        // hoặc chính webhook có cùng gatewayTxId chạy lại phần cấp tài khoản.
+        const isIssuanceRetry =
+          order.status === MaterialOrderStatus.CONFIRMED &&
+          Boolean(order.fulfilledAt) &&
+          !order.userId &&
+          (params.provider === PaymentProvider.MANUAL ||
+            Boolean(params.gatewayTxId && params.gatewayTxId === order.gatewayTxId));
+        if (
+          order.status === MaterialOrderStatus.CONFIRMED &&
+          order.fulfilledAt &&
+          !isIssuanceRetry
+        ) {
+          const existingStudent = order.userId
+            ? await tx.user.findUnique({
+                where: { id: order.userId },
+                select: {
+                  id: true,
+                  username: true,
+                  fullName: true,
+                  email: true,
+                },
+              })
+            : null;
           return {
             alreadyFulfilled: true,
             order,
-            student: null,
+            student: existingStudent,
             accountActivated: false,
             accountCreated: false,
             issuedTempPassword: null as string | null,
@@ -447,64 +795,180 @@ export async function fulfillOrderTransaction(params: {
             expiresAt: order.batch?.endsAt ?? null,
           };
         }
-      }
 
-      const activeBatch =
-        order.batch && order.batch.endsAt > now
-          ? order.batch
-          : await getActiveSaleBatch(tx);
-      const batchExpiresAt = activeBatch.endsAt;
+        if (order.status === MaterialOrderStatus.CANCELLED) {
+          throw new OrderFulfillmentError(
+            409,
+            `Đơn ${order.orderCode} đã bị hủy trước đó.`
+          );
+        }
 
-      const normalizedCode = order.studentCode?.trim()
-        ? normalizeUsername(order.studentCode)
-        : null;
-      const buyerContactParsed = parseBuyerContact(order.buyerContact);
-      const buyerEmail = buyerContactParsed.email;
-      const buyerPhone = buyerContactParsed.phone;
+        if (
+          !isIssuanceRetry &&
+          params.expectAmountVnd !== undefined &&
+          params.expectAmountVnd !== null
+        ) {
+          if (order.amountVnd === null || order.amountVnd <= 0) {
+            throw new OrderFulfillmentError(
+              400,
+              "Đơn hàng chưa có số tiền thanh toán hợp lệ, không thể xác nhận tự động qua cổng thanh toán."
+            );
+          }
+          if (Math.round(params.expectAmountVnd) !== order.amountVnd) {
+            throw new OrderFulfillmentError(
+              400,
+              `Số tiền thanh toán (${Math.round(params.expectAmountVnd)}đ) không khớp với giá trị đơn hàng (${order.amountVnd}đ).`
+            );
+          }
+        }
 
-      const studentSelect = {
-        id: true,
-        username: true,
-        fullName: true,
-        status: true,
-        email: true,
-        phone: true,
-      } as const;
+        const activeBatch =
+          order.batch && order.batch.endsAt > now
+            ? order.batch
+            : await getActiveSaleBatch(tx);
+        const batchExpiresAt = activeBatch.endsAt;
 
-      let student = order.userId
-        ? await tx.user.findFirst({
-            where: { id: order.userId, role: "STUDENT" },
+        const normalizedCode = order.studentCode?.trim()
+          ? normalizeUsername(order.studentCode)
+          : null;
+        const buyerContactParsed = parseBuyerContact(order.buyerContact);
+        const buyerEmail = buyerContactParsed.email;
+        const buyerPhone = buyerContactParsed.phone;
+
+        const studentSelect = {
+          id: true,
+          username: true,
+          fullName: true,
+          status: true,
+          email: true,
+          phone: true,
+        } as const;
+
+        let student = order.userId
+          ? await tx.user.findFirst({
+              where: { id: order.userId, role: "STUDENT" },
+              select: studentSelect,
+            })
+          : normalizedCode
+          ? await tx.user.findFirst({
+              where: { username: normalizedCode, role: "STUDENT" },
+              select: studentSelect,
+            })
+          : null;
+
+        // Khách mua chưa có tài khoản gắn với đơn: tìm tài khoản sẵn có theo
+        // Gmail rồi tới SĐT đã nhập khi mua để gắn vào, tránh tạo trùng.
+        let matchedByContact = false;
+        if (!student && buyerEmail) {
+          student = await tx.user.findFirst({
+            where: {
+              role: "STUDENT",
+              email: { equals: buyerEmail, mode: "insensitive" },
+            },
+            orderBy: { createdAt: "desc" },
             select: studentSelect,
-          })
-        : normalizedCode
-        ? await tx.user.findFirst({
-            where: { username: normalizedCode, role: "STUDENT" },
+          });
+          matchedByContact = Boolean(student);
+        }
+        if (!student && buyerPhone) {
+          student = await tx.user.findFirst({
+            where: { role: "STUDENT", phone: buyerPhone },
+            orderBy: { createdAt: "desc" },
             select: studentSelect,
-          })
-        : null;
+          });
+          matchedByContact = Boolean(student);
+        }
 
-      // Khách mua chưa có tài khoản gắn với đơn: tìm tài khoản sẵn có theo
-      // Gmail rồi tới SĐT đã nhập khi mua để gắn vào, tránh tạo trùng.
-      let matchedByContact = false;
-      if (!student && buyerEmail) {
-        student = await tx.user.findFirst({
-          where: {
-            role: "STUDENT",
-            email: { equals: buyerEmail, mode: "insensitive" },
-          },
-          orderBy: { createdAt: "desc" },
-          select: studentSelect,
-        });
-        matchedByContact = Boolean(student);
-      }
-      if (!student && buyerPhone) {
-        student = await tx.user.findFirst({
-          where: { role: "STUDENT", phone: buyerPhone },
-          orderBy: { createdAt: "desc" },
-          select: studentSelect,
-        });
-        matchedByContact = Boolean(student);
-      }
+        if (student) {
+          await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${student.id} FOR UPDATE`;
+        }
+
+        if (!isIssuanceRetry) {
+          const targetClassIds =
+            order.orderType === MaterialOrderType.BUNDLE_2_MODULES &&
+            order.extraClassId &&
+            order.extraClassId !== order.classId
+              ? [order.classId, order.extraClassId]
+              : [order.classId];
+
+          const duplicateConflict = await findDuplicateOrderOrEnrollmentTx(tx, {
+            batchId: activeBatch.id,
+            batchName: activeBatch.name,
+            orderType: order.orderType,
+            classIds: targetClassIds,
+            targetExamId: order.targetExamId,
+            userId: student?.id ?? order.userId,
+            studentCode: student?.username ?? normalizedCode,
+            buyerEmail,
+            buyerPhone,
+            excludeOrderId: order.id,
+            checkPending: false,
+            now,
+          });
+
+          if (duplicateConflict) {
+            const ownerLabel = duplicateConflict.matchedUsername
+              ? `Tài khoản ${duplicateConflict.matchedUsername}`
+              : "Người mua có SĐT/Gmail này";
+            const classesLabel =
+              duplicateConflict.classCodes.join(", ") || order.class.code;
+            const originText = duplicateConflict.existingOrderCode
+              ? ` (đơn gốc ${duplicateConflict.existingOrderCode})`
+              : "";
+            throw new OrderFulfillmentError(
+              409,
+              `${ownerLabel} đã vào học phần ${classesLabel} trong ${activeBatch.name}${originText}. Không thể duyệt thêm đơn trùng ${order.orderCode}.`
+            );
+          }
+
+          // Khóa điều kiện PENDING (hoặc CONFIRMED chưa fulfill) -> CONFIRMED (1 lần duy nhất)
+          const claim = await tx.classMaterialOrder.updateMany({
+            where: {
+              id: order.id,
+              fulfilledAt: null,
+              status: {
+                in: [MaterialOrderStatus.PENDING, MaterialOrderStatus.CONFIRMED],
+              },
+            },
+            data: {
+              status: MaterialOrderStatus.CONFIRMED,
+              paymentConfirmed: true,
+              paymentProvider: params.provider,
+              ...(params.gatewayTxId ? { gatewayTxId: params.gatewayTxId } : {}),
+              ...(normalizedBankRef ? { bankReferenceCode: normalizedBankRef } : {}),
+              ...(params.gatewayPayload !== undefined
+                ? { gatewayPayload: params.gatewayPayload }
+                : {}),
+              ...(params.reviewerId ? { reviewedById: params.reviewerId } : {}),
+              reviewedAt: order.reviewedAt ?? now,
+              fulfilledAt: now,
+              enrolledAt: order.enrolledAt ?? now,
+            },
+          });
+
+          if (claim.count === 0) {
+            const existingStudent = student
+              ? {
+                  id: student.id,
+                  username: student.username,
+                  fullName: student.fullName,
+                  email: student.email,
+                }
+              : null;
+            return {
+              alreadyFulfilled: true,
+              order,
+              student: existingStudent,
+              accountActivated: false,
+              accountCreated: false,
+              issuedTempPassword: null as string | null,
+              accountIssuanceBlockedReason: null as string | null,
+              enrolledClassCodes: [] as string[],
+              extraAttemptsGranted: 0,
+              expiresAt: order.batch?.endsAt ?? null,
+            };
+          }
+        }
 
       let accountCreated = false;
       let issuedTempPassword: string | null = null;
@@ -703,6 +1167,18 @@ export async function fulfillOrderTransaction(params: {
     },
     { maxWait: 10000, timeout: 15000 }
   );
+  } catch (err) {
+    if (
+      err instanceof Prisma.PrismaClientKnownRequestError &&
+      err.code === "P2002"
+    ) {
+      throw new OrderFulfillmentError(
+        409,
+        "Mã giao dịch ngân hàng này đã được sử dụng cho đơn khác."
+      );
+    }
+    throw err;
+  }
 
   let credentialsEmailed = false;
   if (!txOutcome.alreadyFulfilled) {

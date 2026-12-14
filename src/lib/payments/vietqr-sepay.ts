@@ -61,6 +61,20 @@ export function normalizeOrderCodeToken(value: string): string {
 }
 
 /**
+ * Chuẩn hóa mã tham chiếu giao dịch ngân hàng (vd: FT26348202838395).
+ * Trả về null nếu rỗng hoặc quá ngắn (không đủ tin cậy để chống trùng).
+ */
+export function normalizeBankReferenceCode(
+  value: string | null | undefined
+): string | null {
+  const clean = (value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (clean.length < 6) {
+    return null;
+  }
+  return clean;
+}
+
+/**
  * Tìm mã đơn hàng khớp trong nội dung chuyển khoản hoặc trường code của SePay.
  * Hỗ trợ dạng FBU-XXXXXX lẫn FBUXXXXXX (khi app ngân hàng bỏ dấu gạch ngang).
  */

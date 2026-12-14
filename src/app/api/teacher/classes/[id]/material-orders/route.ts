@@ -9,7 +9,9 @@ import {
   getClassWithEnrollmentCount,
 } from "@/lib/class-service";
 import {
+  findDuplicateOrderOrEnrollmentTx,
   fulfillOrderTransaction,
+  getActiveSaleBatch,
   OrderFulfillmentError,
   resolveBuyerNameByContact,
 } from "@/lib/batch-access";
@@ -17,6 +19,7 @@ import { extractEmailFromContact, sendOrderConfirmedEmail } from "@/lib/email";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import {
   formatBuyerContact,
+  parseBuyerContact,
   validateBuyerEmailField,
   validateBuyerPhoneField,
 } from "@/lib/class-materials";
@@ -257,9 +260,11 @@ export async function PATCH(
         userId: guard.user.id,
         username: guard.user.username,
         action: "TEACHER_APPROVE_ORDER_ENROLL",
-        detail: `Duyệt tay 1 chạm đơn ${refreshed.orderCode} (${cls.code}) -> ${
-          fulfillRes.studentUsername || "Khách chưa có TK"
-        }`,
+        detail: fulfillRes.alreadyFulfilled
+          ? `Đơn ${refreshed.orderCode} (${cls.code}) đã được xác nhận trước đó`
+          : `Duyệt tay 1 chạm đơn ${refreshed.orderCode} (${cls.code}) -> ${
+              fulfillRes.studentUsername || "Khách chưa có TK"
+            }`,
         ...extractClientIpInfo(request),
       });
 
@@ -308,7 +313,9 @@ export async function PATCH(
         enrolledClassCodes: fulfillRes.enrolledClassCodes,
         extraAttemptsGranted: fulfillRes.extraAttemptsGranted,
         accountMissing: !fulfillRes.studentId,
-        message: fulfillRes.studentId
+        message: fulfillRes.alreadyFulfilled
+          ? `Đơn ${refreshed.orderCode} đã được xác nhận trước đó.`
+          : fulfillRes.studentId
           ? fulfillRes.accountCreated
             ? `Đã cấp tài khoản ${fulfillRes.studentUsername} cho khách đơn ${refreshed.orderCode} và mở quyền: ${
                 fulfillRes.enrolledClassCodes.join(", ") || cls.code
@@ -342,6 +349,9 @@ export async function PATCH(
             id: true,
             classId: true,
             extraClassId: true,
+            targetExamId: true,
+            batchId: true,
+            orderType: true,
             orderCode: true,
             buyerName: true,
             buyerContact: true,
@@ -350,6 +360,7 @@ export async function PATCH(
             paymentConfirmed: true,
             enrolledAt: true,
             status: true,
+            batch: true,
           },
         }),
       ]);
@@ -389,6 +400,49 @@ export async function PATCH(
           409,
           `Đơn ${existingOrder.orderCode} đã được xác nhận trước đó.`
         );
+      }
+
+      if (nextStatus === "CONFIRMED") {
+        const activeBatch =
+          existingOrder.batch && existingOrder.batch.endsAt > now
+            ? existingOrder.batch
+            : await getActiveSaleBatch(tx);
+        const parsedContact = parseBuyerContact(existingOrder.buyerContact);
+        const targetClassIds =
+          existingOrder.orderType === "BUNDLE_2_MODULES" &&
+          existingOrder.extraClassId &&
+          existingOrder.extraClassId !== existingOrder.classId
+            ? [existingOrder.classId, existingOrder.extraClassId]
+            : [existingOrder.classId];
+
+        const dupConflict = await findDuplicateOrderOrEnrollmentTx(tx, {
+          batchId: activeBatch.id,
+          batchName: activeBatch.name,
+          orderType: existingOrder.orderType,
+          classIds: targetClassIds,
+          targetExamId: existingOrder.targetExamId,
+          userId: existingOrder.userId,
+          studentCode: existingOrder.studentCode,
+          buyerEmail: parsedContact.email,
+          buyerPhone: parsedContact.phone,
+          excludeOrderId: existingOrder.id,
+          checkPending: false,
+          now,
+        });
+        if (dupConflict) {
+          const ownerLabel = dupConflict.matchedUsername
+            ? `Tài khoản ${dupConflict.matchedUsername}`
+            : "Người mua có SĐT/Gmail này";
+          const classesLabel =
+            dupConflict.classCodes.join(", ") || cls.code;
+          const originText = dupConflict.existingOrderCode
+            ? ` (đơn gốc ${dupConflict.existingOrderCode})`
+            : "";
+          throw new DomainError(
+            409,
+            `${ownerLabel} đã vào học phần ${classesLabel} trong ${activeBatch.name}${originText}. Không thể xác nhận đơn trùng ${existingOrder.orderCode}.`
+          );
+        }
       }
 
       const claim = await tx.classMaterialOrder.updateMany({
