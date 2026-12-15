@@ -35,8 +35,12 @@ import {
   SeasonKey,
   isSeasonActive,
 } from "@/lib/avatar-shop";
-import { AvatarCharacter, StyledUserName } from "./AvatarCharacter";
-import { StaggerCard, UX_SPRING } from "./MotionPrimitives";
+import {
+  AvatarCharacter,
+  AvatarItemPreview,
+  StyledUserName,
+} from "./AvatarCharacter";
+import { AnimatedModal, StaggerCard, UX_SPRING } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 
 interface ShopState {
@@ -92,9 +96,7 @@ interface ProfileProps {
   }>;
 }
 
-type BrowseMode = "CATEGORY" | "SEASON";
 type SlotFilter = "ALL" | AvatarSlot;
-type StatusFilter = "ALL" | "OWNED" | "UNOWNED" | "AFFORDABLE";
 
 const SLOT_ORDER: AvatarSlot[] = [
   "hat",
@@ -123,55 +125,12 @@ const SLOT_META: Record<AvatarSlot, { shortLabel: string; emoji: string }> = {
 const RARITY_FILTER_OPTIONS: Array<{
   key: "ALL" | ItemRarity;
   label: string;
-  hint: string;
-  dotClass: string;
-  activeClass: string;
 }> = [
-  {
-    key: "ALL",
-    label: "Tất cả",
-    hint: "Mọi độ hiếm",
-    dotClass: "bg-slate-400",
-    activeClass: "border-slate-900 bg-slate-900 text-white",
-  },
-  {
-    key: "COMMON",
-    label: "Thường",
-    hint: "20–50 Xu",
-    dotClass: "bg-slate-400",
-    activeClass: "border-slate-700 bg-slate-700 text-white",
-  },
-  {
-    key: "FINE",
-    label: "Đẹp",
-    hint: "80–150 Xu",
-    dotClass: "bg-sky-500",
-    activeClass: "border-sky-600 bg-sky-600 text-white",
-  },
-  {
-    key: "RARE",
-    label: "Hiếm",
-    hint: "200–300 Xu",
-    dotClass: "bg-purple-500",
-    activeClass: "border-purple-600 bg-purple-600 text-white",
-  },
-  {
-    key: "MYTHIC",
-    label: "Cực hiếm",
-    hint: "Mở theo mốc học",
-    dotClass: "bg-amber-500",
-    activeClass: "border-amber-600 bg-amber-600 text-white",
-  },
-];
-
-const STATUS_FILTER_OPTIONS: Array<{
-  key: StatusFilter;
-  label: string;
-}> = [
-  { key: "ALL", label: "Tất cả" },
-  { key: "OWNED", label: "Đã có" },
-  { key: "UNOWNED", label: "Chưa có" },
-  { key: "AFFORDABLE", label: "Đủ Xu" },
+  { key: "ALL", label: "Độ hiếm: Tất cả" },
+  { key: "COMMON", label: "Thường (20–50 Xu)" },
+  { key: "FINE", label: "Đẹp (80–150 Xu)" },
+  { key: "RARE", label: "Hiếm (200–300 Xu)" },
+  { key: "MYTHIC", label: "Cực hiếm (Mốc học)" },
 ];
 
 const RARITY_SORT_RANK: Record<ItemRarity, number> = {
@@ -211,16 +170,13 @@ export function StudentProfileClient(props: ProfileProps) {
   const [saving, setSaving] = useState(false);
 
   const [shop, setShop] = useState<ShopState>(props.initialShop);
-  const [browseMode, setBrowseMode] = useState<BrowseMode>("CATEGORY");
   const [activeSlot, setActiveSlot] = useState<SlotFilter>("hat");
-  const [activeSeason, setActiveSeason] = useState<SeasonKey>(
-    () =>
-      props.initialShop.activeSeasons?.[0] ??
-      SEASON_ORDER.find((s) => isSeasonActive(s)) ??
-      "CHRISTMAS"
-  );
   const [rarityFilter, setRarityFilter] = useState<"ALL" | ItemRarity>("ALL");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
+  const [seasonFilter, setSeasonFilter] = useState<"ALL" | SeasonKey>("ALL");
+  const [onlyMyItems, setOnlyMyItems] = useState(false);
+  const [confirmBuyItem, setConfirmBuyItem] = useState<AvatarShopItem | null>(
+    null
+  );
   const [previewOverrides, setPreviewOverrides] = useState<
     Partial<EquippedCharacter>
   >({});
@@ -390,6 +346,9 @@ export function StudentProfileClient(props: ProfileProps) {
       if (data.gender) {
         setGender(data.gender);
       }
+      if (payload.action === "BUY") {
+        setConfirmBuyItem(null);
+      }
       showToast(data.message || "Đã cập nhật nhân vật!", "ok");
       router.refresh();
     } catch {
@@ -412,55 +371,43 @@ export function StudentProfileClient(props: ProfileProps) {
     (item.priceCoins === 0 && !item.milestone) ||
     unlockedKeySet.has(item.key);
 
-  const isItemBuyableNow = (item: AvatarShopItem) => {
-    if (isItemUnlocked(item)) return false;
-    if (item.milestone) return Boolean(shop.milestones?.[item.milestone]?.achieved);
-    if (item.season && !activeSeasonSet.has(item.season)) return false;
-    return shop.availableCoins >= item.priceCoins;
+  const isItemMyCollection = (item: AvatarShopItem) => {
+    const equippedNow = shop.equippedCharacter[item.slot] === item.key;
+    if (equippedNow) return true;
+    return !item.isDefault && isItemUnlocked(item);
   };
 
-  // Giai đoạn 1: xác định phạm vi theo chế độ duyệt (Danh mục hoặc Bộ theo mùa)
-  const scopeItems =
-    browseMode === "SEASON"
-      ? fullCatalog.filter((item) => item.season === activeSeason)
-      : activeSlot === "ALL"
-      ? fullCatalog
-      : fullCatalog.filter((item) => item.slot === activeSlot);
+  const myItemsCount = fullCatalog.filter(isItemMyCollection).length;
 
-  const rarityCounts: Record<"ALL" | ItemRarity, number> = {
-    ALL: scopeItems.length,
-    COMMON: 0,
-    FINE: 0,
-    RARE: 0,
-    MYTHIC: 0,
-  };
-  for (const item of scopeItems) {
-    rarityCounts[item.rarity] += 1;
-  }
-
-  // Giai đoạn 2: lọc theo độ hiếm + trạng thái và sắp xếp hợp lý
-  const filteredItems = scopeItems
+  const filteredItems = fullCatalog
     .filter((item) => {
+      if (onlyMyItems && !isItemMyCollection(item)) {
+        return false;
+      }
+      if (activeSlot !== "ALL" && item.slot !== activeSlot) {
+        return false;
+      }
       if (rarityFilter !== "ALL" && item.rarity !== rarityFilter) {
         return false;
       }
-      if (statusFilter === "OWNED" && !isItemUnlocked(item)) {
-        return false;
-      }
-      if (statusFilter === "UNOWNED" && isItemUnlocked(item)) {
-        return false;
-      }
-      if (statusFilter === "AFFORDABLE" && !isItemBuyableNow(item)) {
+      if (seasonFilter !== "ALL" && item.season !== seasonFilter) {
         return false;
       }
       return true;
     })
     .sort((a, b) => {
-      if (browseMode === "SEASON" || activeSlot === "ALL") {
+      if (onlyMyItems) {
+        const eqDiff =
+          Number(shop.equippedCharacter[b.slot] === b.key) -
+          Number(shop.equippedCharacter[a.slot] === a.key);
+        if (eqDiff !== 0) return eqDiff;
+      }
+      if (activeSlot === "ALL") {
         const slotDiff = SLOT_SORT_RANK[a.slot] - SLOT_SORT_RANK[b.slot];
         if (slotDiff !== 0) return slotDiff;
       } else {
-        const defaultDiff = Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault));
+        const defaultDiff =
+          Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault));
         if (defaultDiff !== 0) return defaultDiff;
       }
       const rarityDiff = RARITY_SORT_RANK[a.rarity] - RARITY_SORT_RANK[b.rarity];
@@ -468,10 +415,12 @@ export function StudentProfileClient(props: ProfileProps) {
       return a.priceCoins - b.priceCoins;
     });
 
-  const hasSecondaryFilter = rarityFilter !== "ALL" || statusFilter !== "ALL";
+  const hasSecondaryFilter =
+    rarityFilter !== "ALL" || seasonFilter !== "ALL" || onlyMyItems;
   const resetSecondaryFilters = () => {
     setRarityFilter("ALL");
-    setStatusFilter("ALL");
+    setSeasonFilter("ALL");
+    setOnlyMyItems(false);
   };
   const handleTogglePreview = (item: AvatarShopItem) => {
     setPreviewOverrides((prev) => {
@@ -491,11 +440,10 @@ export function StudentProfileClient(props: ProfileProps) {
       return { ...prev, [item.slot]: item.key };
     });
   };
-  const activeRarityMeta = RARITY_FILTER_OPTIONS.find(
-    (opt) => opt.key === rarityFilter
-  );
-  const selectedSeasonMeta = AVATAR_SEASON_META[activeSeason];
-  const isSelectedSeasonOpen = activeSeasonSet.has(activeSeason);
+  const selectedSeasonMeta =
+    seasonFilter !== "ALL" ? AVATAR_SEASON_META[seasonFilter] : null;
+  const isSelectedSeasonOpen =
+    seasonFilter !== "ALL" ? activeSeasonSet.has(seasonFilter) : true;
   const effectiveShopGender = shop.gender === "FEMALE" ? "FEMALE" : "MALE";
   const displayedCharacter: EquippedCharacter = {
     ...shop.equippedCharacter,
@@ -688,7 +636,9 @@ export function StudentProfileClient(props: ProfileProps) {
                     : "bg-slate-100 text-slate-700"
                 }`}
               >
-                {hasPreview ? "👀 Đang xem trước" : "✓ Đồ đang mặc"}
+                {hasPreview
+                  ? `👀 Đang mặc thử (${Object.keys(previewOverrides).length} món)`
+                  : "✓ Đồ đang mặc"}
               </span>
               {stageProfileBg.decorEmoji && (
                 <span aria-hidden="true" className="text-base">
@@ -788,307 +738,164 @@ export function StudentProfileClient(props: ProfileProps) {
             </div>
           </div>
 
-          {/* Cửa hàng theo từng danh mục, độ hiếm & bộ theo mùa */}
+          {/* Cửa hàng theo từng danh mục, độ hiếm, mùa & Đồ của tôi */}
           <div className="min-w-0 space-y-3.5 rounded-2xl border border-slate-200 bg-white/95 p-4 sm:p-5 shadow-2xs">
-            {/* Thanh điều hướng cấp 1: Chọn chế độ duyệt & Lọc trạng thái */}
-            <div className="flex flex-col gap-2.5 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
-              <div
-                role="tablist"
-                aria-label="Chế độ duyệt cửa hàng"
-                className="inline-flex self-start rounded-xl bg-slate-100 p-1"
+            {/* Bộ lọc gọn 1 hàng trên máy tính, 2x2 cân đối trên điện thoại */}
+            <div className="grid grid-cols-2 gap-2 border-b border-slate-100 pb-3 lg:flex lg:items-center lg:gap-2">
+              <select
+                aria-label="Lọc theo mục"
+                value={activeSlot}
+                onChange={(e) => setActiveSlot(e.target.value as SlotFilter)}
+                className="min-w-0 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs focus:border-indigo-500 focus:outline-none lg:flex-1"
               >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={browseMode === "CATEGORY"}
-                  onClick={() => {
-                    setBrowseMode("CATEGORY");
-                    setRarityFilter("ALL");
-                  }}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                    browseMode === "CATEGORY"
-                      ? "bg-white text-indigo-700 shadow-2xs"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  🗂️ Danh mục
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={browseMode === "SEASON"}
-                  onClick={() => {
-                    setBrowseMode("SEASON");
-                    setRarityFilter("ALL");
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                    browseMode === "SEASON"
-                      ? "bg-white text-indigo-700 shadow-2xs"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  <span>🎉 Bộ theo mùa</span>
-                  {activeSeasonSet.size > 0 && (
-                    <span className="rounded-full bg-emerald-100 px-1.5 py-0.2 text-[10px] font-bold text-emerald-700">
-                      {activeSeasonSet.size} mở
-                    </span>
-                  )}
-                </button>
-              </div>
-
-              <div className="inline-flex flex-wrap items-center gap-1 self-start rounded-xl bg-slate-100/80 p-1 sm:self-auto">
-                {STATUS_FILTER_OPTIONS.filter(
-                  (opt) => !(isStaffFreeShop && opt.key === "AFFORDABLE")
-                ).map((opt) => {
-                  const selected = statusFilter === opt.key;
-                  return (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      onClick={() => setStatusFilter(opt.key)}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-                        selected
-                          ? "bg-white text-slate-900 shadow-2xs"
-                          : "text-slate-600 hover:text-slate-900"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Bộ chọn chính theo chế độ: Lưới 10 mục cân đối hoặc 4 thẻ Bộ theo mùa */}
-            {browseMode === "CATEGORY" ? (
-              <div className="flex gap-1.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-5 sm:overflow-visible sm:pb-0">
-                {(() => {
-                  const totalAll = fullCatalog.length;
-                  const ownedAll = fullCatalog.filter(isItemUnlocked).length;
-                  const isAllSelected = activeSlot === "ALL";
-                  return (
-                    <button
-                      type="button"
-                      onClick={() => setActiveSlot("ALL")}
-                      className={`flex min-w-[104px] shrink-0 flex-col justify-between gap-1 rounded-xl border px-2.5 py-2 text-left transition sm:min-w-0 ${
-                        isAllSelected
-                          ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
-                          : "border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/60"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span aria-hidden="true" className="text-sm leading-none">
-                          🛍️
-                        </span>
-                        <span
-                          className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${
-                            isAllSelected
-                              ? "bg-white/20 text-white"
-                              : "bg-slate-100 text-slate-600"
-                          }`}
-                        >
-                          {isStaffFreeShop ? totalAll : `${ownedAll}/${totalAll}`}
-                        </span>
-                      </div>
-                      <span className="truncate text-[11px] font-bold leading-tight">
-                        Tất cả mục
-                      </span>
-                    </button>
-                  );
-                })()}
-
+                <option value="ALL">
+                  🛍️ Mục: Tất cả ({fullCatalog.length})
+                </option>
                 {SLOT_ORDER.map((slot) => {
-                  const itemsInSlot = fullCatalog.filter((i) => i.slot === slot);
-                  const totalCount = itemsInSlot.length;
-                  const ownedCount = itemsInSlot.filter(isItemUnlocked).length;
-                  const isSelected = activeSlot === slot;
+                  const count = fullCatalog.filter((i) => i.slot === slot).length;
                   const meta = SLOT_META[slot];
                   return (
-                    <button
-                      key={slot}
-                      type="button"
-                      onClick={() => setActiveSlot(slot)}
-                      className={`flex min-w-[104px] shrink-0 flex-col justify-between gap-1 rounded-xl border px-2.5 py-2 text-left transition sm:min-w-0 ${
-                        isSelected
-                          ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
-                          : "border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/60"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span aria-hidden="true" className="text-sm leading-none">
-                          {meta.emoji}
-                        </span>
-                        <span
-                          className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${
-                            isSelected
-                              ? "bg-white/20 text-white"
-                              : "bg-slate-100 text-slate-600"
-                          }`}
-                        >
-                          {isStaffFreeShop ? totalCount : `${ownedCount}/${totalCount}`}
-                        </span>
-                      </div>
-                      <span className="truncate text-[11px] font-bold leading-tight">
-                        {meta.shortLabel}
-                      </span>
-                    </button>
+                    <option key={slot} value={slot}>
+                      {meta.emoji} {meta.shortLabel} ({count})
+                    </option>
                   );
                 })}
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {SEASON_ORDER.map((sKey) => {
-                    const sMeta = AVATAR_SEASON_META[sKey];
-                    const isOpen = activeSeasonSet.has(sKey);
-                    const selected = activeSeason === sKey;
-                    const countInSeason = fullCatalog.filter(
-                      (i) => i.season === sKey
-                    ).length;
-                    return (
-                      <button
-                        key={sKey}
-                        type="button"
-                        onClick={() => setActiveSeason(sKey)}
-                        className={`flex flex-col justify-between gap-1 rounded-xl border p-2.5 text-left transition ${
-                          selected
-                            ? isOpen
-                              ? "border-emerald-600 bg-emerald-600 text-white shadow-sm"
-                              : "border-slate-800 bg-slate-800 text-white shadow-sm"
-                            : "border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span aria-hidden="true" className="text-base leading-none">
-                            {sMeta.emoji}
-                          </span>
-                          <span
-                            className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-                              selected
-                                ? "bg-white/20 text-white"
-                                : isOpen
-                                ? "bg-emerald-100 text-emerald-800"
-                                : "bg-slate-100 text-slate-500"
-                            }`}
-                          >
-                            {isOpen ? "Đang mở" : "Đã khóa"}
-                          </span>
-                        </div>
-                        <div className="text-xs font-bold leading-snug">
-                          {sMeta.label.replace("Mùa ", "")}
-                        </div>
-                        <div
-                          className={`text-[10px] ${
-                            selected ? "text-white/85" : "text-slate-500"
-                          }`}
-                        >
-                          {sMeta.windowLabel} · {countInSeason} món
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+              </select>
 
-                <div
-                  className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] ${
-                    isSelectedSeasonOpen
-                      ? "border-emerald-200 bg-emerald-50/80 text-emerald-900"
-                      : "border-slate-200 bg-slate-50 text-slate-700"
+              <select
+                aria-label="Lọc theo độ hiếm"
+                value={rarityFilter}
+                onChange={(e) =>
+                  setRarityFilter(e.target.value as "ALL" | ItemRarity)
+                }
+                className="min-w-0 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs focus:border-indigo-500 focus:outline-none lg:flex-1"
+              >
+                {RARITY_FILTER_OPTIONS.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Lọc theo mùa"
+                value={seasonFilter}
+                onChange={(e) => {
+                  const nextSeason = e.target.value as "ALL" | SeasonKey;
+                  setSeasonFilter(nextSeason);
+                  if (
+                    nextSeason !== "ALL" &&
+                    activeSlot !== "ALL" &&
+                    !fullCatalog.some(
+                      (i) => i.season === nextSeason && i.slot === activeSlot
+                    )
+                  ) {
+                    setActiveSlot("ALL");
+                  }
+                }}
+                className="min-w-0 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs focus:border-indigo-500 focus:outline-none lg:flex-1"
+              >
+                <option value="ALL">🎉 Mùa: Tất cả</option>
+                {SEASON_ORDER.map((sKey) => {
+                  const sMeta = AVATAR_SEASON_META[sKey];
+                  const isOpen = activeSeasonSet.has(sKey);
+                  return (
+                    <option key={sKey} value={sKey}>
+                      {sMeta.emoji} {sMeta.label.replace("Mùa ", "")} (
+                      {isOpen ? "Đang mở" : "Đã khóa"})
+                    </option>
+                  );
+                })}
+              </select>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !onlyMyItems;
+                  setOnlyMyItems(next);
+                  if (next) {
+                    setActiveSlot("ALL");
+                    setSeasonFilter("ALL");
+                  }
+                }}
+                className={`inline-flex min-w-0 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-2 text-xs font-bold transition lg:w-auto ${
+                  onlyMyItems
+                    ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
+                    : "border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50"
+                }`}
+              >
+                <span>🎒 Đồ của tôi</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.2 text-[10px] tabular-nums ${
+                    onlyMyItems
+                      ? "bg-white/20 text-white"
+                      : "bg-slate-200/80 text-slate-700"
                   }`}
                 >
-                  <span>
-                    {selectedSeasonMeta.emoji}{" "}
-                    <strong>{selectedSeasonMeta.label}</strong> (
-                    {selectedSeasonMeta.windowLabel}):{" "}
-                    {isSelectedSeasonOpen
-                      ? "Đang mở bán — có thể đổi bằng Xu Chăm ngay hôm nay."
-                      : "Hiện ngoài mùa nên tạm khóa đổi mới — bạn vẫn có thể ấn trực tiếp vào món đồ để mặc thử."}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Thanh lọc phụ: Độ hiếm cân 1 hàng 5 cột gọn gàng */}
-            <div className="flex flex-col gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/90 px-3 py-2 md:flex-row md:items-center md:gap-2">
-              <span className="shrink-0 text-[11px] font-bold text-slate-500">
-                Độ hiếm:
-              </span>
-              <div className="flex gap-1.5 overflow-x-auto pb-0.5 md:grid md:flex-1 md:grid-cols-5 md:overflow-visible md:pb-0">
-                {RARITY_FILTER_OPTIONS.map((opt) => {
-                  const count = rarityCounts[opt.key];
-                  const selected = rarityFilter === opt.key;
-                  const dimmed = count === 0 && opt.key !== "ALL" && !selected;
-                  return (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      title={opt.hint}
-                      onClick={() => setRarityFilter(opt.key)}
-                      className={`inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1.5 text-[11px] font-bold transition md:px-1.5 ${
-                        selected
-                          ? `${opt.activeClass} shadow-2xs`
-                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
-                      } ${dimmed ? "opacity-45" : ""}`}
-                    >
-                      {opt.key !== "ALL" && (
-                        <span
-                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                            selected ? "bg-white/90" : opt.dotClass
-                          }`}
-                        />
-                      )}
-                      <span>{opt.label}</span>
-                      <span
-                        className={`text-[10px] tabular-nums ${
-                          selected ? "text-white/85" : "text-slate-400"
-                        }`}
-                      >
-                        {count}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+                  {myItemsCount}
+                </span>
+              </button>
             </div>
 
-            {hasSecondaryFilter && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-100 bg-indigo-50/60 px-3 py-1.5 text-[11px] text-indigo-900">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-semibold">Đang lọc:</span>
-                  {rarityFilter !== "ALL" && activeRarityMeta && (
-                    <span className="rounded-md bg-white px-2 py-0.5 font-bold text-slate-700 ring-1 ring-slate-200">
-                      {activeRarityMeta.label} · {activeRarityMeta.hint}
-                    </span>
+            {/* Banner ngữ cảnh gọn chỉ hiện khi lọc theo mùa / Đồ của tôi / có lọc phụ */}
+            {(selectedSeasonMeta || hasSecondaryFilter) && (
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] ${
+                  selectedSeasonMeta && !isSelectedSeasonOpen
+                    ? "border-slate-200 bg-slate-50 text-slate-700"
+                    : selectedSeasonMeta && isSelectedSeasonOpen
+                    ? "border-emerald-200 bg-emerald-50/80 text-emerald-900"
+                    : "border-indigo-100 bg-indigo-50/60 text-indigo-900"
+                }`}
+              >
+                <span className="min-w-0">
+                  {selectedSeasonMeta ? (
+                    <>
+                      {selectedSeasonMeta.emoji}{" "}
+                      <strong>{selectedSeasonMeta.label}</strong> (
+                      {selectedSeasonMeta.windowLabel}):{" "}
+                      {isSelectedSeasonOpen
+                        ? "Đang mở bán — có thể đổi bằng Xu Chăm ngay."
+                        : "Ngoài mùa nên tạm khóa đổi mới — ấn vào thẻ để mặc thử."}
+                    </>
+                  ) : onlyMyItems ? (
+                    <>
+                      🎒 <strong>Đồ của tôi</strong>: hiển thị vật phẩm đã
+                      đổi bằng Xu Chăm, mở theo mốc và đang mặc (
+                      <strong>{filteredItems.length}</strong> món).
+                    </>
+                  ) : (
+                    <>
+                      Đang lọc theo{" "}
+                      <strong>
+                        {
+                          RARITY_FILTER_OPTIONS.find(
+                            (r) => r.key === rarityFilter
+                          )?.label
+                        }
+                      </strong>{" "}
+                      ({filteredItems.length} món).
+                    </>
                   )}
-                  {statusFilter !== "ALL" && (
-                    <span className="rounded-md bg-white px-2 py-0.5 font-bold text-slate-700 ring-1 ring-slate-200">
-                      {STATUS_FILTER_OPTIONS.find((o) => o.key === statusFilter)?.label}
-                    </span>
-                  )}
-                  <span className="text-indigo-700/80">
-                    ({filteredItems.length} món)
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={resetSecondaryFilters}
-                  className="rounded-md bg-white px-2.5 py-0.5 font-bold text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100"
-                >
-                  Đặt lại lọc
-                </button>
+                </span>
+                {hasSecondaryFilter && (
+                  <button
+                    type="button"
+                    onClick={resetSecondaryFilters}
+                    className="shrink-0 rounded-md bg-white px-2.5 py-0.5 font-bold text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100"
+                  >
+                    Đặt lại lọc
+                  </button>
+                )}
               </div>
             )}
 
             {filteredItems.length === 0 ? (
               <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500">
                 <span>
-                  Không có vật phẩm nào khớp với{" "}
-                  {browseMode === "SEASON"
-                    ? selectedSeasonMeta.label
-                    : activeSlot === "ALL"
-                    ? "Tất cả mục"
-                    : AVATAR_SLOT_LABELS[activeSlot]}
-                  {" "}và bộ lọc hiện tại.
+                  {onlyMyItems
+                    ? "Chưa có vật phẩm nào trong Đồ của tôi khớp bộ lọc hiện tại."
+                    : "Không có vật phẩm nào khớp với bộ lọc hiện tại."}
                 </span>
                 {hasSecondaryFilter && (
                   <button
@@ -1134,11 +941,11 @@ export function StudentProfileClient(props: ProfileProps) {
 
                   return (
                     <StaggerCard
-                      key={`${browseMode}-${activeSeason}-${activeSlot}-${item.key}`}
+                      key={`${onlyMyItems ? "my" : "all"}-${seasonFilter}-${activeSlot}-${item.key}`}
                       index={idx}
                       delayStepMs={24}
                       onClick={() => handleTogglePreview(item)}
-                      className={`flex cursor-pointer select-none flex-col justify-between rounded-xl border p-3.5 transition ${
+                      className={`flex cursor-pointer select-none flex-col justify-between overflow-hidden rounded-xl border p-3.5 transition ${
                         isPreviewing
                           ? "border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-200"
                           : isEquipped
@@ -1147,24 +954,46 @@ export function StudentProfileClient(props: ProfileProps) {
                       }`}
                     >
                       <div className="space-y-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span
-                                className="inline-block h-3 w-3 shrink-0 rounded-full ring-1 ring-slate-300"
-                                style={{ backgroundColor: item.accentColor }}
-                              />
-                              <h3 className="text-sm font-bold text-slate-900 leading-snug">
+                        <div className="flex items-start gap-3">
+                          <AvatarItemPreview
+                            item={item}
+                            gender={effectiveShopGender}
+                            sampleName={fullName || props.user.fullName}
+                          />
+
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <h3 className="min-w-0 text-sm font-bold text-slate-900 leading-snug break-words">
                                 {item.name}
                               </h3>
+                              <span
+                                className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ${
+                                  isStaffFreeShop
+                                    ? "bg-indigo-100 text-indigo-800"
+                                    : item.milestone
+                                    ? "bg-amber-100 text-amber-900"
+                                    : item.priceCoins === 0
+                                    ? "bg-slate-100 text-slate-700"
+                                    : "bg-amber-100 text-amber-900"
+                                }`}
+                              >
+                                {isStaffFreeShop
+                                  ? "Miễn phí"
+                                  : item.milestone
+                                  ? "Mốc học tập"
+                                  : item.priceCoins === 0
+                                  ? "Mặc định"
+                                  : `${item.priceCoins} Xu`}
+                              </span>
                             </div>
-                            <div className="mt-1 flex flex-wrap items-center gap-1">
+
+                            <div className="flex flex-wrap items-center gap-1">
                               <span
                                 className={`rounded-full border px-2 py-0.2 text-[10px] font-bold ${rarityMeta.badgeClass}`}
                               >
                                 {rarityMeta.label}
                               </span>
-                              {(browseMode === "SEASON" || activeSlot === "ALL") && (
+                              {activeSlot === "ALL" && (
                                 <span className="rounded-full bg-slate-100 px-2 py-0.2 text-[10px] font-semibold text-slate-700">
                                   {AVATAR_SLOT_LABELS[item.slot]}
                                 </span>
@@ -1173,39 +1002,20 @@ export function StudentProfileClient(props: ProfileProps) {
                                 <span
                                   className={`rounded-full border px-2 py-0.2 text-[10px] font-bold ${seasonMeta.badgeClass}`}
                                 >
-                                  {seasonMeta.emoji} {seasonMeta.label.replace("Mùa ", "")} ·{" "}
+                                  {seasonMeta.emoji}{" "}
+                                  {seasonMeta.label.replace("Mùa ", "")} ·{" "}
                                   {activeSeasonSet.has(item.season as SeasonKey)
                                     ? "Đang mở"
                                     : "Ngoài mùa"}
                                 </span>
                               )}
                             </div>
+
+                            <p className="text-xs text-slate-600 line-clamp-2">
+                              {item.description}
+                            </p>
                           </div>
-
-                          <span
-                            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${
-                              isStaffFreeShop
-                                ? "bg-indigo-100 text-indigo-800"
-                                : item.milestone
-                                ? "bg-amber-100 text-amber-900"
-                                : item.priceCoins === 0
-                                ? "bg-slate-100 text-slate-700"
-                                : "bg-amber-100 text-amber-900"
-                            }`}
-                          >
-                            {isStaffFreeShop
-                              ? "Miễn phí"
-                              : item.milestone
-                              ? "Mốc học tập"
-                              : item.priceCoins === 0
-                              ? "Mặc định"
-                              : `${item.priceCoins} Xu`}
-                          </span>
                         </div>
-
-                        <p className="text-xs text-slate-600">
-                          {item.description}
-                        </p>
 
                         {milestoneMeta && !isStaffFreeShop && (
                           <div
@@ -1287,8 +1097,17 @@ export function StudentProfileClient(props: ProfileProps) {
                           <button
                             type="button"
                             disabled={Boolean(shopBusyKey) || !canAfford}
+                            title={
+                              canAfford
+                                ? `Đổi "${item.name}" với giá ${item.priceCoins} Xu Chăm`
+                                : `Cần ${item.priceCoins} Xu, hiện có ${shop.availableCoins} Xu`
+                            }
                             onClick={(e) => {
                               e.stopPropagation();
+                              if (!isStaffFreeShop && item.priceCoins > 0 && !item.milestone) {
+                                setConfirmBuyItem(item);
+                                return;
+                              }
                               void handleShopAction({
                                 action: "BUY",
                                 itemKey: item.key,
@@ -1306,7 +1125,7 @@ export function StudentProfileClient(props: ProfileProps) {
                                 ? "Đang đổi..."
                                 : canAfford
                                 ? `Đổi ${item.priceCoins} Xu`
-                                : `Thiếu ${missingCoins} Xu (có ${shop.availableCoins}/${item.priceCoins})`}
+                                : `Thiếu ${missingCoins} Xu`}
                             </span>
                           </button>
                         )}
@@ -1567,6 +1386,113 @@ export function StudentProfileClient(props: ProfileProps) {
           )}
         </section>
       )}
+
+      {/* Hộp xác nhận trước khi trừ Xu Chăm */}
+      <AnimatedModal
+        open={Boolean(confirmBuyItem)}
+        onClose={() => {
+          if (!shopBusyKey) setConfirmBuyItem(null);
+        }}
+        maxWidthClass="max-w-md"
+      >
+        {confirmBuyItem && (
+          <div className="space-y-4">
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-slate-900">
+                Xác nhận đổi vật phẩm bằng Xu Chăm
+              </h3>
+              <p className="text-xs text-slate-500">
+                100% dùng Xu Chăm tích lũy từ học tập (không thu tiền thật). Đổi
+                xong nhân vật sẽ mặc ngay.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5">
+              <AvatarItemPreview
+                item={confirmBuyItem}
+                gender={effectiveShopGender}
+                sampleName={fullName || props.user.fullName}
+              />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="text-sm font-bold text-slate-900">
+                  {confirmBuyItem.name}
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  <span
+                    className={`rounded-full border px-2 py-0.2 text-[10px] font-bold ${
+                      AVATAR_RARITY_META[confirmBuyItem.rarity].badgeClass
+                    }`}
+                  >
+                    {AVATAR_RARITY_META[confirmBuyItem.rarity].label}
+                  </span>
+                  <span className="rounded-full bg-slate-200/80 px-2 py-0.2 text-[10px] font-semibold text-slate-700">
+                    {AVATAR_SLOT_LABELS[confirmBuyItem.slot]}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600">
+                  {confirmBuyItem.description}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs">
+              <div className="flex items-center justify-between text-slate-700">
+                <span>Xu Chăm hiện có:</span>
+                <strong className="tabular-nums">
+                  {shop.availableCoins.toLocaleString("vi-VN")} Xu
+                </strong>
+              </div>
+              <div className="flex items-center justify-between text-rose-700">
+                <span>Số Xu sẽ trừ:</span>
+                <strong className="tabular-nums">
+                  -{confirmBuyItem.priceCoins.toLocaleString("vi-VN")} Xu
+                </strong>
+              </div>
+              <div className="flex items-center justify-between border-t border-amber-200 pt-1.5 text-amber-950">
+                <span className="font-semibold">Xu Chăm còn lại:</span>
+                <strong className="tabular-nums">
+                  {Math.max(
+                    0,
+                    shop.availableCoins - confirmBuyItem.priceCoins
+                  ).toLocaleString("vi-VN")}{" "}
+                  Xu
+                </strong>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={Boolean(shopBusyKey)}
+                onClick={() => setConfirmBuyItem(null)}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(shopBusyKey)}
+                onClick={() =>
+                  void handleShopAction({
+                    action: "BUY",
+                    itemKey: confirmBuyItem.key,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-50"
+              >
+                {shopBusyKey === confirmBuyItem.key && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                )}
+                <span>
+                  {shopBusyKey === confirmBuyItem.key
+                    ? "Đang đổi..."
+                    : `Xác nhận đổi ${confirmBuyItem.priceCoins} Xu`}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+      </AnimatedModal>
     </div>
   );
 }

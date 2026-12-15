@@ -32,6 +32,11 @@ export async function computeUserMilestones(params: {
       !a.essayGradingStatus || a.essayGradingStatus === "TEACHER_FINALIZED";
     return isFinalized && typeof a.score === "number" && a.score > 8;
   }).length;
+  const examsAbove9 = attempts.filter((a) => {
+    const isFinalized =
+      !a.essayGradingStatus || a.essayGradingStatus === "TEACHER_FINALIZED";
+    return isFinalized && typeof a.score === "number" && a.score >= 9;
+  }).length;
   const bestStreak = Math.max(params.currentStreak, params.longestStreak);
 
   const buildEntry = (
@@ -51,6 +56,7 @@ export async function computeUserMilestones(params: {
 
   return {
     EXAMS_ABOVE_8_10: buildEntry("EXAMS_ABOVE_8_10", examsAbove8),
+    EXAMS_ABOVE_9_5: buildEntry("EXAMS_ABOVE_9_5", examsAbove9),
     STREAK_14_DAYS: buildEntry("STREAK_14_DAYS", bestStreak),
     EXAMS_COMPLETED_20: buildEntry("EXAMS_COMPLETED_20", examsCompleted),
     DILIGENCE_500_POINTS: buildEntry(
