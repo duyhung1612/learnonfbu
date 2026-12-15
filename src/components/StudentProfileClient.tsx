@@ -473,6 +473,24 @@ export function StudentProfileClient(props: ProfileProps) {
     setRarityFilter("ALL");
     setStatusFilter("ALL");
   };
+  const handleTogglePreview = (item: AvatarShopItem) => {
+    setPreviewOverrides((prev) => {
+      if (prev[item.slot] === item.key) {
+        const next = { ...prev };
+        delete next[item.slot];
+        return next;
+      }
+      if (shop.equippedCharacter[item.slot] === item.key) {
+        if (item.slot in prev) {
+          const next = { ...prev };
+          delete next[item.slot];
+          return next;
+        }
+        return prev;
+      }
+      return { ...prev, [item.slot]: item.key };
+    });
+  };
   const activeRarityMeta = RARITY_FILTER_OPTIONS.find(
     (opt) => opt.key === rarityFilter
   );
@@ -984,7 +1002,7 @@ export function StudentProfileClient(props: ProfileProps) {
                     {selectedSeasonMeta.windowLabel}):{" "}
                     {isSelectedSeasonOpen
                       ? "Đang mở bán — có thể đổi bằng Xu Chăm ngay hôm nay."
-                      : "Hiện ngoài mùa nên tạm khóa đổi mới — bạn vẫn có thể bấm \"Xem thử\" trên nhân vật."}
+                      : "Hiện ngoài mùa nên tạm khóa đổi mới — bạn vẫn có thể ấn trực tiếp vào món đồ để mặc thử."}
                   </span>
                 </div>
               </div>
@@ -1119,12 +1137,13 @@ export function StudentProfileClient(props: ProfileProps) {
                       key={`${browseMode}-${activeSeason}-${activeSlot}-${item.key}`}
                       index={idx}
                       delayStepMs={24}
-                      className={`flex flex-col justify-between rounded-xl border p-3.5 transition ${
-                        isEquipped
-                          ? "border-emerald-400 bg-emerald-50/70"
-                          : isPreviewing
-                          ? "border-indigo-400 bg-indigo-50/50"
-                          : `${rarityMeta.borderClass} bg-white hover:shadow-sm`
+                      onClick={() => handleTogglePreview(item)}
+                      className={`flex cursor-pointer select-none flex-col justify-between rounded-xl border p-3.5 transition ${
+                        isPreviewing
+                          ? "border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-200"
+                          : isEquipped
+                          ? "border-emerald-400 bg-emerald-50/70 hover:shadow-sm"
+                          : `${rarityMeta.borderClass} bg-white hover:border-indigo-300 hover:shadow-sm`
                       }`}
                     >
                       <div className="space-y-2">
@@ -1220,26 +1239,19 @@ export function StudentProfileClient(props: ProfileProps) {
                       </div>
 
                       <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPreviewOverrides((prev) => {
-                              if (prev[item.slot] === item.key) {
-                                const next = { ...prev };
-                                delete next[item.slot];
-                                return next;
-                              }
-                              return { ...prev, [item.slot]: item.key };
-                            })
-                          }
-                          className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
-                            isPreviewing
-                              ? "border-indigo-400 bg-indigo-100 text-indigo-900"
-                              : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                          }`}
-                        >
-                          {isPreviewing ? "Đang xem thử" : "Xem thử"}
-                        </button>
+                        {isPreviewing ? (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-800">
+                            👀 Đang mặc thử · Ấn để bỏ
+                          </span>
+                        ) : !isEquipped ? (
+                          <span className="text-[11px] text-slate-400">
+                            Ấn thẻ để mặc thử
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-medium text-emerald-700/80">
+                            Đang hiển thị
+                          </span>
+                        )}
 
                         {isEquipped ? (
                           <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-100 px-3 py-1.5 text-xs font-bold text-emerald-800">
@@ -1250,12 +1262,13 @@ export function StudentProfileClient(props: ProfileProps) {
                           <button
                             type="button"
                             disabled={Boolean(shopBusyKey)}
-                            onClick={() =>
+                            onClick={(e) => {
+                              e.stopPropagation();
                               void handleShopAction({
                                 action: "EQUIP",
                                 itemKey: item.key,
-                              })
-                            }
+                              });
+                            }}
                             className="rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
                           >
                             {isBusy ? "Đang mặc..." : "Mặc ngay"}
@@ -1274,12 +1287,13 @@ export function StudentProfileClient(props: ProfileProps) {
                           <button
                             type="button"
                             disabled={Boolean(shopBusyKey) || !canAfford}
-                            onClick={() =>
+                            onClick={(e) => {
+                              e.stopPropagation();
                               void handleShopAction({
                                 action: "BUY",
                                 itemKey: item.key,
-                              })
-                            }
+                              });
+                            }}
                             className={`inline-flex items-center gap-1 rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
                               canAfford
                                 ? "bg-amber-600 text-white hover:bg-amber-700"
