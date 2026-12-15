@@ -6,7 +6,8 @@ import { Gender } from "@prisma/client";
 import { motion } from "framer-motion";
 import { Award, Crown, Flame, Loader2, Medal, Settings2, Trophy } from "lucide-react";
 import { getInitials } from "@/lib/auth/password";
-import { AvatarCharacter } from "./AvatarCharacter";
+import { normalizeEquippedCharacter } from "@/lib/avatar-shop";
+import { AvatarCharacter, StyledUserName } from "./AvatarCharacter";
 import { StaggerRow, UX_SPRING } from "./MotionPrimitives";
 import { AnimatedSelect } from "./AnimatedSelect";
 import { PaginationBar } from "./PaginationBar";
@@ -478,8 +479,16 @@ export function LeaderboardClient(props: Props) {
                     </div>
                   </div>
 
-                  <div className="text-base font-bold text-slate-900 pt-1">
-                    {item.fullName}
+                  <div className="text-base font-bold pt-1">
+                    <StyledUserName
+                      name={item.fullName}
+                      effectKey={
+                        normalizeEquippedCharacter(
+                          item.equippedCharacter,
+                          item.gender
+                        ).nameEffect
+                      }
+                    />
                   </div>
                   {(item.username || item.classes.length > 0) && (
                     <div className="text-xs font-mono text-slate-500">
@@ -701,14 +710,31 @@ export function LeaderboardClient(props: Props) {
                     <td className="py-3 pr-3 font-bold whitespace-nowrap">{`#${r.rank}`}</td>
                     <td className="py-3 pr-4 whitespace-nowrap">
                       <div className="flex items-center gap-2.5">
-                        <AvatarCircle
-                          fullName={r.fullName}
-                          avatarUrl={r.avatarUrl}
-                          size="sm"
-                        />
+                        {r.equippedCharacter ? (
+                          <AvatarCharacter
+                            gender={r.gender}
+                            equipped={r.equippedCharacter}
+                            size="xs"
+                          />
+                        ) : (
+                          <AvatarCircle
+                            fullName={r.fullName}
+                            avatarUrl={r.avatarUrl}
+                            size="sm"
+                          />
+                        )}
                         <div>
                           <div className="font-semibold text-slate-900">
-                            {r.fullName} {isMe && <span className="text-blue-700">(Bạn)</span>}
+                            <StyledUserName
+                              name={r.fullName}
+                              effectKey={
+                                normalizeEquippedCharacter(
+                                  r.equippedCharacter,
+                                  r.gender
+                                ).nameEffect
+                              }
+                            />{" "}
+                            {isMe && <span className="text-blue-700">(Bạn)</span>}
                           </div>
                           {r.username && (
                             <div className="font-mono text-[11px] text-slate-500">

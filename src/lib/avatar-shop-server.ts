@@ -1,11 +1,67 @@
 import { prisma } from "@/lib/db/prisma";
 import {
+  AVATAR_MILESTONE_META,
   AVATAR_SHOP_CATALOG,
+  getActiveSeasons,
+  MilestoneKey,
+  MilestoneProgress,
   normalizeEquippedCharacter,
 } from "@/lib/avatar-shop";
 
+export async function computeUserMilestones(params: {
+  userId: string;
+  currentStreak: number;
+  longestStreak: number;
+  totalEarnedCoins: number;
+}): Promise<Record<MilestoneKey, MilestoneProgress>> {
+  const attempts = await prisma.attempt.findMany({
+    where: {
+      studentId: params.userId,
+      deletedAt: null,
+      status: { not: "IN_PROGRESS" },
+    },
+    select: {
+      score: true,
+      essayGradingStatus: true,
+    },
+  });
+
+  const examsCompleted = attempts.length;
+  const examsAbove8 = attempts.filter((a) => {
+    const isFinalized =
+      !a.essayGradingStatus || a.essayGradingStatus === "TEACHER_FINALIZED";
+    return isFinalized && typeof a.score === "number" && a.score > 8;
+  }).length;
+  const bestStreak = Math.max(params.currentStreak, params.longestStreak);
+
+  const buildEntry = (
+    key: MilestoneKey,
+    currentVal: number
+  ): MilestoneProgress => {
+    const meta = AVATAR_MILESTONE_META[key];
+    return {
+      current: currentVal,
+      target: meta.target,
+      achieved: currentVal >= meta.target,
+      label: meta.label,
+      shortLabel: meta.shortLabel,
+      unit: meta.unit,
+    };
+  };
+
+  return {
+    EXAMS_ABOVE_8_10: buildEntry("EXAMS_ABOVE_8_10", examsAbove8),
+    STREAK_14_DAYS: buildEntry("STREAK_14_DAYS", bestStreak),
+    EXAMS_COMPLETED_20: buildEntry("EXAMS_COMPLETED_20", examsCompleted),
+    DILIGENCE_500_POINTS: buildEntry(
+      "DILIGENCE_500_POINTS",
+      params.totalEarnedCoins
+    ),
+  };
+}
+
 /**
- * Tải trạng thái Xu Chăm, vật phẩm đã mở khóa và trang bị nhân vật hiện tại của người dùng.
+ * Tải trạng thái Xu Chăm, mốc học tập, mùa mở bán, vật phẩm đã mở khóa và trang bị nhân vật.
  * Tách khỏi App Router `route.ts` để tuân thủ quy chuẩn Next.js Route Handler exports.
  */
 export async function buildAvatarShopState(userId: string) {
@@ -18,6 +74,8 @@ export async function buildAvatarShopState(userId: string) {
         gender: true,
         spentVirtualCoins: true,
         equippedCharacter: true,
+        currentStreak: true,
+        longestStreak: true,
       },
     }),
     prisma.diligenceLog.aggregate({
@@ -32,14 +90,30 @@ export async function buildAvatarShopState(userId: string) {
 
   const totalEarnedCoins = earnedAgg._sum.points ?? 0;
   const availableCoins = Math.max(0, totalEarnedCoins - user.spentVirtualCoins);
-  const freeKeys = AVATAR_SHOP_CATALOG.filter((i) => i.priceCoins === 0).map(
-    (i) => i.key
-  );
+  const milestones = await computeUserMilestones({
+    userId,
+    currentStreak: user.currentStreak,
+    longestStreak: user.longestStreak,
+    totalEarnedCoins,
+  });
+  const activeSeasons = getActiveSeasons();
+
+  const defaultKeys = AVATAR_SHOP_CATALOG.filter(
+    (i) => i.isDefault || (i.priceCoins === 0 && !i.milestone)
+  ).map((i) => i.key);
+  const milestoneUnlockedKeys = AVATAR_SHOP_CATALOG.filter(
+    (i) => i.milestone && milestones[i.milestone]?.achieved
+  ).map((i) => i.key);
+
   const isStaff = user.role !== "STUDENT";
   const unlockedKeys = isStaff
     ? AVATAR_SHOP_CATALOG.map((i) => i.key)
     : Array.from(
-        new Set([...freeKeys, ...purchases.map((p) => p.itemId)])
+        new Set([
+          ...defaultKeys,
+          ...milestoneUnlockedKeys,
+          ...purchases.map((p) => p.itemId),
+        ])
       );
 
   return {
@@ -53,6 +127,8 @@ export async function buildAvatarShopState(userId: string) {
       user.gender
     ),
     unlockedKeys,
+    activeSeasons,
+    milestones,
     catalog: AVATAR_SHOP_CATALOG,
   };
 }

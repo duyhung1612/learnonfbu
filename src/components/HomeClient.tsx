@@ -18,7 +18,7 @@ import {
 import type { PublicClassShowcaseItem } from "@/lib/class-materials";
 import type { HomeActiveBatchSummary } from "@/lib/home-public-data";
 import { CountUpNumber, UX_EASE, UX_STD } from "./MotionPrimitives";
-import { AvatarCharacter } from "./AvatarCharacter";
+import { AvatarCharacter, StyledUserName } from "./AvatarCharacter";
 import {
   HomeClassesSection,
   type HomeClassesSupportContact,
@@ -181,7 +181,11 @@ function HeroTopThreePodium({
                     className="mb-1.5 flex min-h-[2rem] w-full items-end justify-center px-0.5 text-[11px] font-bold leading-snug text-slate-900 sm:text-xs"
                     title={slot.fullName}
                   >
-                    <span className="line-clamp-2 break-words">{slot.fullName}</span>
+                    <StyledUserName
+                      name={slot.fullName}
+                      effectKey={slot.equippedCharacter?.nameEffect}
+                      className="line-clamp-2 break-words justify-center"
+                    />
                   </div>
                   <div
                     className={`fbu-pedestal flex w-full items-center justify-center rounded-t-xl font-black shadow-xs ${

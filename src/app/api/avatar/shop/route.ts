@@ -1,15 +1,21 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { Gender, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import {
   AVATAR_ITEM_BY_KEY,
+  AVATAR_SEASON_META,
   EquippedCharacter,
   getDefaultEquippedCharacter,
+  isSeasonActive,
   normalizeEquippedCharacter,
 } from "@/lib/avatar-shop";
-import { buildAvatarShopState } from "@/lib/avatar-shop-server";
+import {
+  buildAvatarShopState,
+  computeUserMilestones,
+} from "@/lib/avatar-shop-server";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import {
   burstRateLimitResponse,
@@ -30,6 +36,15 @@ const shopActionSchema = z.discriminatedUnion("action", [
     gender: z.nativeEnum(Gender),
   }),
 ]);
+
+function revalidateAvatarDisplays() {
+  try {
+    revalidateTag("leaderboard", { expire: 0 });
+    revalidateTag("home-public", { expire: 0 });
+  } catch {
+    // Ignore outside Next request cache context
+  }
+}
 
 export async function GET() {
   const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
@@ -87,6 +102,7 @@ export async function POST(request: Request) {
         equippedCharacter: nextEq as unknown as Prisma.InputJsonValue,
       },
     });
+    revalidateAvatarDisplays();
     const state = await buildAvatarShopState(guard.user.id);
     return NextResponse.json({
       ...state,
@@ -106,12 +122,20 @@ export async function POST(request: Request) {
 
   if (d.action === "EQUIP") {
     const isStaff = guard.user.role !== "STUDENT";
-    const [user, owned] = await Promise.all([
+    const isStarterFree =
+      Boolean(item.isDefault) || (item.priceCoins === 0 && !item.milestone);
+
+    const [user, owned, earnedAgg] = await Promise.all([
       prisma.user.findUniqueOrThrow({
         where: { id: guard.user.id },
-        select: { gender: true, equippedCharacter: true },
+        select: {
+          gender: true,
+          equippedCharacter: true,
+          currentStreak: true,
+          longestStreak: true,
+        },
       }),
-      isStaff || item.priceCoins === 0
+      isStaff || isStarterFree
         ? Promise.resolve({ id: "free" })
         : prisma.userAvatarPurchase.findUnique({
             where: {
@@ -119,9 +143,35 @@ export async function POST(request: Request) {
             },
             select: { id: true },
           }),
+      !isStaff && item.milestone
+        ? prisma.diligenceLog.aggregate({
+            where: { userId: guard.user.id },
+            _sum: { points: true },
+          })
+        : Promise.resolve(null),
     ]);
 
-    if (!owned) {
+    let milestoneUnlocked = false;
+    if (!isStaff && item.milestone && !owned) {
+      const milestones = await computeUserMilestones({
+        userId: guard.user.id,
+        currentStreak: user.currentStreak,
+        longestStreak: user.longestStreak,
+        totalEarnedCoins: earnedAgg?._sum.points ?? 0,
+      });
+      const m = milestones[item.milestone];
+      if (!m?.achieved) {
+        return NextResponse.json(
+          {
+            error: `Vật phẩm cực hiếm chưa mở khóa! Điều kiện: ${m.label} (hiện đạt ${m.current}/${m.target} ${m.unit}).`,
+          },
+          { status: 400 }
+        );
+      }
+      milestoneUnlocked = true;
+    }
+
+    if (!owned && !milestoneUnlocked) {
       return NextResponse.json(
         { error: "Bạn chưa mở khóa vật phẩm này bằng Xu Chăm." },
         { status: 400 }
@@ -141,6 +191,7 @@ export async function POST(request: Request) {
       },
     });
 
+    revalidateAvatarDisplays();
     const state = await buildAvatarShopState(guard.user.id);
     return NextResponse.json({
       ...state,
@@ -160,11 +211,80 @@ export async function POST(request: Request) {
       where: { id: guard.user.id },
       data: { equippedCharacter: nextEq as unknown as Prisma.InputJsonValue },
     });
+    revalidateAvatarDisplays();
     const state = await buildAvatarShopState(guard.user.id);
     return NextResponse.json({
       ...state,
       message: `Đã mở khóa miễn phí & trang bị "${item.name}"!`,
     });
+  }
+
+  // Vật phẩm cực hiếm mở khóa theo mốc học tập (0 Xu, không cần mua bằng tiền)
+  if (item.milestone) {
+    const [u, earnedAgg] = await Promise.all([
+      prisma.user.findUniqueOrThrow({
+        where: { id: guard.user.id },
+        select: {
+          gender: true,
+          equippedCharacter: true,
+          currentStreak: true,
+          longestStreak: true,
+        },
+      }),
+      prisma.diligenceLog.aggregate({
+        where: { userId: guard.user.id },
+        _sum: { points: true },
+      }),
+    ]);
+
+    const milestones = await computeUserMilestones({
+      userId: guard.user.id,
+      currentStreak: u.currentStreak,
+      longestStreak: u.longestStreak,
+      totalEarnedCoins: earnedAgg._sum.points ?? 0,
+    });
+    const m = milestones[item.milestone];
+    if (!m?.achieved) {
+      return NextResponse.json(
+        {
+          error: `Chưa đạt mốc mở khóa "${item.name}"! Yêu cầu: ${m.label} (tiến độ hiện tại: ${m.current}/${m.target} ${m.unit}).`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const cur = normalizeEquippedCharacter(u.equippedCharacter, u.gender);
+    const nextEq: EquippedCharacter = { ...cur, [item.slot]: item.key };
+    await prisma.user.update({
+      where: { id: guard.user.id },
+      data: { equippedCharacter: nextEq as unknown as Prisma.InputJsonValue },
+    });
+
+    revalidateAvatarDisplays();
+    const state = await buildAvatarShopState(guard.user.id);
+    return NextResponse.json({
+      ...state,
+      message: `Đã nhận vật phẩm cực hiếm "${item.name}" và mặc ngay!`,
+    });
+  }
+
+  // Vật phẩm giới hạn theo mùa: ngoài mùa thì khóa đổi mới (vật phẩm đã đổi từ trước vẫn mặc bình thường qua EQUIP)
+  if (item.season && !isSeasonActive(item.season)) {
+    const existingOwned = await prisma.userAvatarPurchase.findUnique({
+      where: {
+        userId_itemId: { userId: guard.user.id, itemId: item.key },
+      },
+      select: { id: true },
+    });
+    if (!existingOwned) {
+      const seasonMeta = AVATAR_SEASON_META[item.season];
+      return NextResponse.json(
+        {
+          error: `Vật phẩm "${item.name}" thuộc ${seasonMeta.label} (${seasonMeta.windowLabel}), hiện đang ngoài mùa nên đã khóa.`,
+        },
+        { status: 400 }
+      );
+    }
   }
 
   try {
@@ -254,6 +374,7 @@ export async function POST(request: Request) {
       ...extractClientIpInfo(request),
     });
 
+    revalidateAvatarDisplays();
     const state = await buildAvatarShopState(guard.user.id);
     return NextResponse.json({
       ...state,
@@ -262,9 +383,10 @@ export async function POST(request: Request) {
   } catch (err) {
     if (err instanceof Error && err.message.startsWith("INSUFFICIENT_COINS:")) {
       const [, avail, need] = err.message.split(":");
+      const missing = Math.max(0, Number(need) - Number(avail));
       return NextResponse.json(
         {
-          error: `Chưa đủ Xu Chăm! Hiện có ${avail} Xu, cần ${need} Xu (hãy làm bài / ôn thẻ / Mini Test để tích thêm Điểm Chăm).`,
+          error: `Chưa đủ Xu Chăm! Hiện có ${avail} Xu, cần ${need} Xu (còn thiếu ${missing} Xu — hãy làm bài, ôn thẻ hoặc Mini Test để tích thêm).`,
         },
         { status: 400 }
       );
