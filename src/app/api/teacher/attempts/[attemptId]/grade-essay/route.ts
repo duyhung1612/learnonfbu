@@ -5,7 +5,6 @@ import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageExam } from "@/lib/exam-access";
 import { computeAttemptBreakdown } from "@/lib/grading";
-import { getAppSettings } from "@/lib/app-settings";
 import {
   awardDiligencePoints,
   syncAttemptReviewCards,
@@ -156,7 +155,6 @@ export async function POST(
     parsed.data.grades.map((g) => [g.questionId, g])
   );
 
-  const settings = await getAppSettings();
   const result = await prisma.$transaction(async (tx) => {
     const answerByQ = new Map(
       attempt.answers.map((a) => [a.questionId, a])
@@ -218,10 +216,7 @@ export async function POST(
       answers: updatedAnswers,
     });
 
-    const effectiveScore =
-      settings.premiumEnabled && !attempt.student.isPremium
-        ? Math.min(breakdown.totalScore, settings.freeStudentMaxScore)
-        : breakdown.totalScore;
+    const effectiveScore = breakdown.totalScore;
 
     const existingHistory = Array.isArray(attempt.essayGradingHistory)
       ? (attempt.essayGradingHistory as Array<Record<string, unknown>>)

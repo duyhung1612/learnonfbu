@@ -3,7 +3,10 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canStudentAccessExam } from "@/lib/exam-access";
-import { getStudentExtraAttemptsForExam } from "@/lib/batch-access";
+import {
+  getStudentExtraAttemptsForExam,
+  resolveStudentEffectiveMaxAttempts,
+} from "@/lib/batch-access";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { shuffleArray } from "@/lib/grading";
 import { SECTION_ORDER } from "@/lib/exam-sections";
@@ -87,7 +90,11 @@ export async function POST(
     }),
     getStudentExtraAttemptsForExam(guard.user.id, exam.id),
   ]);
-  const effectiveMaxAttempts = exam.maxAttempts + bonusAttempts;
+  const effectiveMaxAttempts = resolveStudentEffectiveMaxAttempts({
+    baseMaxAttempts: exam.maxAttempts,
+    extraAttempts: bonusAttempts,
+    isPremium: guard.user.isPremium,
+  });
 
   if (refreshedCount >= effectiveMaxAttempts) {
     return NextResponse.json(
@@ -206,7 +213,11 @@ export async function POST(
         }),
         getStudentExtraAttemptsForExam(guard.user.id, exam.id, tx),
       ]);
-      const txEffectiveMax = exam.maxAttempts + txBonusAttempts;
+      const txEffectiveMax = resolveStudentEffectiveMaxAttempts({
+        baseMaxAttempts: exam.maxAttempts,
+        extraAttempts: txBonusAttempts,
+        isPremium: guard.user.isPremium,
+      });
       if (currentCount >= txEffectiveMax) {
         throw new Error(`MAX_ATTEMPTS_REACHED:${txEffectiveMax}`);
       }

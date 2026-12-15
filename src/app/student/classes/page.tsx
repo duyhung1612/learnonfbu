@@ -14,6 +14,7 @@ export default async function StudentClassesPage() {
   const [{ classes, exams }, publicData, settings] = await Promise.all([
     loadStudentClassesAndExams({
       studentId: user.id,
+      isPremium: user.isPremium,
     }),
     getCachedHomePublicData(),
     getAppSettings(),

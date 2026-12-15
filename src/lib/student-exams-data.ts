@@ -6,6 +6,7 @@ import { resolveExamCoverUrl } from "@/lib/exam-cover";
 import {
   getStudentExtraAttemptsMap,
   isEnrollmentExpired,
+  resolveStudentEffectiveMaxAttempts,
 } from "@/lib/batch-access";
 import {
   resolveStudentTodoBucket,
@@ -197,35 +198,38 @@ const getCachedClassExamPeerStats = unstable_cache(
 export async function loadStudentClassesAndExams(params: {
   studentId: string;
   language?: string;
+  isPremium?: boolean;
 }): Promise<{
   classes: StudentEnrolledClassInfo[];
   exams: NormalizedStudentExamItem[];
 }> {
   const { studentId, language } = params;
 
-  const enrollments = await prisma.classEnrollment.findMany({
-    where: { studentId },
-    orderBy: { class: { code: "asc" } },
-    select: {
-      classId: true,
-      studentOrder: true,
-      expiresAt: true,
-      batch: { select: { name: true, endsAt: true, isActive: true } },
-      class: {
-        select: {
-          id: true,
-          code: true,
-          name: true,
-          maxCapacity: true,
-          teacher: { select: { fullName: true } },
-          _count: {
-            select: {
-              enrollments: {
-                where: {
-                  student: {
-                    role: "STUDENT",
-                    status: "ACTIVE",
-                    isTestAccount: false,
+  const [enrollments, userRecord] = await Promise.all([
+    prisma.classEnrollment.findMany({
+      where: { studentId },
+      orderBy: { class: { code: "asc" } },
+      select: {
+        classId: true,
+        studentOrder: true,
+        expiresAt: true,
+        batch: { select: { name: true, endsAt: true, isActive: true } },
+        class: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            maxCapacity: true,
+            teacher: { select: { fullName: true } },
+            _count: {
+              select: {
+                enrollments: {
+                  where: {
+                    student: {
+                      role: "STUDENT",
+                      status: "ACTIVE",
+                      isTestAccount: false,
+                    },
                   },
                 },
               },
@@ -233,8 +237,18 @@ export async function loadStudentClassesAndExams(params: {
           },
         },
       },
-    },
-  });
+    }),
+    typeof params.isPremium === "boolean"
+      ? Promise.resolve(null)
+      : prisma.user.findUnique({
+          where: { id: studentId },
+          select: { isPremium: true },
+        }),
+  ]);
+  const isPremium =
+    typeof params.isPremium === "boolean"
+      ? params.isPremium
+      : Boolean(userRecord?.isPremium);
 
   const now = new Date();
   const classIds = enrollments.map((e) => e.classId);
@@ -385,7 +399,13 @@ export async function loadStudentClassesAndExams(params: {
       );
 
       const extraAttempts = extraAttemptsMap.get(exam.id) ?? 0;
-      const effectiveMaxAttempts = exam.maxAttempts + extraAttempts;
+      const effectiveMaxAttempts = resolveStudentEffectiveMaxAttempts({
+        baseMaxAttempts: exam.maxAttempts,
+        extraAttempts,
+        isPremium,
+      });
+      const isPremiumAttemptBoost =
+        isPremium && effectiveMaxAttempts > exam.maxAttempts + extraAttempts;
       const hasActiveClass = exam.allowedClasses.some((ac) =>
         activeClassIdSet.has(ac.class.id)
       );
@@ -478,6 +498,7 @@ export async function loadStudentClassesAndExams(params: {
         durationMinutes: exam.durationMinutes,
         maxAttempts: effectiveMaxAttempts,
         extraAttempts,
+        isPremiumAttemptBoost,
         isBatchExpired,
         displayMode: exam.displayMode,
         revealMode: exam.revealMode,

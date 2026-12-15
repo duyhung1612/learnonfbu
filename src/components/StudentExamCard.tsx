@@ -32,6 +32,7 @@ export interface StudentExamCardData {
   durationMinutes: number;
   maxAttempts: number;
   extraAttempts?: number;
+  isPremiumAttemptBoost?: boolean;
   isBatchExpired?: boolean;
   displayMode: "ALL_IN_ONE" | "ONE_BY_ONE";
   revealMode: "PRACTICE_IMMEDIATE" | "EXAM_AFTER_SUBMIT" | "EXAM_AFTER_CLOSE";
@@ -95,6 +96,7 @@ export function StudentExamCard({ exam }: { exam: StudentExamCardData }) {
   const todoBadge = exam.isBatchExpired
     ? { label: "Hết hạn đợt", className: "bg-rose-700 text-white shadow-sm" }
     : TODO_BADGE_MAP[exam.todoBucket];
+  const remainingAttempts = Math.max(0, exam.maxAttempts - exam.submittedCount);
   const canAttemptNow =
     !exam.isBatchExpired &&
     !publishMeta.isUpcoming &&
@@ -230,6 +232,29 @@ export function StudentExamCard({ exam }: { exam: StudentExamCardData }) {
                   </span>
                 </span>
               )}
+            <div className="col-span-2 flex flex-wrap items-center justify-between gap-1.5 border-t border-slate-200/70 pt-2 mt-0.5">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="text-slate-600">Số lượt còn lại:</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                    remainingAttempts === 0
+                      ? "bg-rose-100 text-rose-800"
+                      : remainingAttempts === 1
+                      ? "bg-amber-100 text-amber-800"
+                      : "bg-emerald-100 text-emerald-800"
+                  }`}
+                >
+                  {remainingAttempts === 0
+                    ? "Hết lượt"
+                    : `Còn ${remainingAttempts} lượt`}
+                </span>
+              </span>
+              {exam.isPremiumAttemptBoost && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                  ★ Premium · 20 lượt
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 text-[11px]">

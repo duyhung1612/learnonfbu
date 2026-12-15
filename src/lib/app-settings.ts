@@ -42,7 +42,7 @@ const DEFAULT_APP_SETTINGS: AppSettingValues = {
   premiumEnabled: false,
   christmasThemeEnabled: true,
   colorThemeEnabled: true,
-  freeStudentMaxScore: 8,
+  freeStudentMaxScore: 10,
   freeTeacherMaxUploadsPerDay: 5,
   supportEnabled: true,
   supportDisplayName: DEFAULT_SUPPORT_DISPLAY_NAME,

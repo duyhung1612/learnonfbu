@@ -207,24 +207,20 @@ export function AppSettingsClient({
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Điểm tối đa của Học sinh Free / bài (khi bật Premium)
-            </label>
-            <input
-              type="number"
-              min={1}
-              max={10}
-              step="0.5"
-              value={settings.freeStudentMaxScore}
-              onChange={(e) =>
-                setSettings((s) => ({
-                  ...s,
-                  freeStudentMaxScore: Number(e.target.value) || 8,
-                }))
-              }
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-            />
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs leading-relaxed text-emerald-950">
+            <div className="font-bold text-emerald-900 mb-1">
+              Đặc quyền điểm số &amp; số lượt làm bài của Sinh viên
+            </div>
+            <ul className="list-disc pl-4 space-y-1">
+              <li>
+                Sinh viên <strong>Free và Premium</strong> đều xem đủ điểm thật tối đa{" "}
+                <strong>10/10</strong> (không chặn điểm ở 8).
+              </li>
+              <li>
+                Sinh viên <strong>★ Premium</strong> được tăng giới hạn lên{" "}
+                <strong>20 lượt/bài</strong>; sinh viên thường giữ nguyên giới hạn theo đề và lượt mua thêm.
+              </li>
+            </ul>
           </div>
 
           <div>

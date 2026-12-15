@@ -1814,7 +1814,7 @@ export function AdminUsersClient(props: {
                             type="button"
                             disabled={busyUserId === u.id}
                             onClick={() => void handleTogglePremium(u)}
-                            title="Gắn / gỡ quyền Premium (khi hệ thống bật giới hạn)"
+                            title="Gắn / gỡ quyền Premium (SV Premium: 20 lượt/bài; GV Premium: không giới hạn upload/ngày)"
                             className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition active:scale-[0.97] disabled:opacity-50 ${
                               u.isPremium
                                 ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"

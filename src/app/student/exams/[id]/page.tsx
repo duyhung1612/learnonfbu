@@ -21,6 +21,7 @@ import { canStudentAccessExam } from "@/lib/exam-access";
 import {
   getActiveSaleBatch,
   getStudentExtraAttemptsForExam,
+  resolveStudentEffectiveMaxAttempts,
 } from "@/lib/batch-access";
 import { getAppSettings } from "@/lib/app-settings";
 import { finalizeAttempt } from "@/lib/attempt-service";
@@ -160,7 +161,10 @@ export default async function StudentExamDetailPage({
     getStudentExtraAttemptsForExam(user.id, exam.id),
     getActiveSaleBatch(),
     getAppSettings(),
-    loadStudentClassesAndExams({ studentId: user.id }),
+    loadStudentClassesAndExams({
+      studentId: user.id,
+      isPremium: user.isPremium,
+    }),
   ]);
 
   const resolvedSections =
@@ -206,7 +210,15 @@ export default async function StudentExamDetailPage({
     isMiniTest: exam.isMiniTest,
   });
 
-  const effectiveMaxAttempts = exam.maxAttempts + bonusAttempts;
+  const effectiveMaxAttempts = resolveStudentEffectiveMaxAttempts({
+    baseMaxAttempts: exam.maxAttempts,
+    extraAttempts: bonusAttempts,
+    isPremium: user.isPremium,
+  });
+  const remainingAttempts = Math.max(
+    0,
+    effectiveMaxAttempts - submittedAttempts.length
+  );
   const isUpcoming = publishMeta.isUpcoming;
   const isClosed = publishMeta.isClosed;
   const exhausted =
@@ -653,12 +665,30 @@ export default async function StudentExamDetailPage({
               </div>
 
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-                <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                  <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                  <span>Số lần làm bài</span>
+                <div className="flex items-center justify-between gap-1 text-xs text-slate-500">
+                  <span className="inline-flex items-center gap-1.5">
+                    <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                    <span>Số lần làm bài</span>
+                  </span>
+                  {user.isPremium && (
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                      ★ Premium
+                    </span>
+                  )}
                 </div>
                 <div className="mt-1 text-lg font-bold text-slate-900">
                   {submittedAttempts.length} / {effectiveMaxAttempts} lượt
+                </div>
+                <div
+                  className={`mt-0.5 text-xs font-semibold ${
+                    remainingAttempts === 0
+                      ? "text-rose-700"
+                      : remainingAttempts === 1
+                      ? "text-amber-700"
+                      : "text-emerald-700"
+                  }`}
+                >
+                  Còn lại: {remainingAttempts} lượt
                 </div>
               </div>
 

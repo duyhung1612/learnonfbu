@@ -6,6 +6,7 @@ import { resolveExamCoverUrl } from "@/lib/exam-cover";
 import {
   getStudentExtraAttemptsMap,
   isEnrollmentExpired,
+  resolveStudentEffectiveMaxAttempts,
 } from "@/lib/batch-access";
 
 export async function GET() {
@@ -74,7 +75,14 @@ export async function GET() {
       );
 
       const extraAttempts = extraAttemptsMap.get(exam.id) ?? 0;
-      const effectiveMaxAttempts = exam.maxAttempts + extraAttempts;
+      const effectiveMaxAttempts = resolveStudentEffectiveMaxAttempts({
+        baseMaxAttempts: exam.maxAttempts,
+        extraAttempts,
+        isPremium: guard.user.isPremium,
+      });
+      const isPremiumAttemptBoost =
+        guard.user.isPremium &&
+        effectiveMaxAttempts > exam.maxAttempts + extraAttempts;
       const isDirect = exam.allowedStudents.length > 0;
       const hasActiveClass = exam.allowedClasses.some((ac) =>
         activeClassIdSet.has(ac.class.id)
@@ -118,6 +126,11 @@ export async function GET() {
         maxAttempts: effectiveMaxAttempts,
         baseMaxAttempts: exam.maxAttempts,
         extraAttempts,
+        remainingAttempts: Math.max(
+          0,
+          effectiveMaxAttempts - submittedAttempts.length
+        ),
+        isPremiumAttemptBoost,
         isBatchExpired,
         displayMode: exam.displayMode,
         revealMode: exam.revealMode,

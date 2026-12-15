@@ -19,13 +19,15 @@ import {
   SECTION_LABELS,
   SECTION_ORDER,
 } from "@/lib/exam-sections";
-import { getAppSettings } from "@/lib/app-settings";
 import {
   awardDiligencePoints,
   computeAttemptAntiCheatFlags,
   syncAttemptReviewCards,
 } from "@/lib/gamification";
-import { getStudentExtraAttemptsForExam } from "@/lib/batch-access";
+import {
+  getStudentExtraAttemptsForExam,
+  resolveStudentEffectiveMaxAttempts,
+} from "@/lib/batch-access";
 import { sendLowAttemptRemainingEmail } from "@/lib/email";
 import type { RunnerAttemptData, RunnerQuestion } from "@/components/StudentExamRunner";
 
@@ -38,8 +40,6 @@ export async function finalizeAttempt(
   targetStatus: "SUBMITTED" | "AUTO_SUBMITTED" = "SUBMITTED",
   options?: { questionTimings?: Record<string, number> }
 ) {
-  const settings = await getAppSettings();
-
   const txOutcome = await prisma.$transaction(
     async (tx) => {
       const attempt = await tx.attempt.findUnique({
@@ -276,10 +276,7 @@ export async function finalizeAttempt(
       answers: evaluatedAnswers,
     });
 
-    const effectiveScore =
-      settings.premiumEnabled && !attempt.student.isPremium
-        ? Math.min(breakdown.totalScore, settings.freeStudentMaxScore)
-        : breakdown.totalScore;
+    const effectiveScore = breakdown.totalScore;
     const isAwaitingEssayReview =
       breakdown.essayGradingStatus !== null &&
       breakdown.essayGradingStatus !== "TEACHER_FINALIZED";
@@ -335,6 +332,7 @@ export async function finalizeAttempt(
               examId: attempt.examId,
               examTitle: attempt.exam.title,
               baseMaxAttempts: attempt.exam.maxAttempts,
+              studentIsPremium: attempt.student.isPremium,
               language:
                 attempt.exam.language || attempt.exam.subject || "Tiếng Anh",
               isPractice: attempt.exam.revealMode === "PRACTICE_IMMEDIATE",
@@ -396,7 +394,11 @@ export async function finalizeAttempt(
       }),
       getStudentExtraAttemptsForExam(pc.studentId, pc.examId),
     ]);
-    const effectiveMax = pc.baseMaxAttempts + extraAttempts;
+    const effectiveMax = resolveStudentEffectiveMaxAttempts({
+      baseMaxAttempts: pc.baseMaxAttempts,
+      extraAttempts,
+      isPremium: pc.studentIsPremium,
+    });
     const remaining = effectiveMax - usedAttemptsCount;
     if (remaining === 1) {
       await sendLowAttemptRemainingEmail({

@@ -152,6 +152,19 @@ export async function getStudentExtraAttemptsMap(
   return map;
 }
 
+export const PREMIUM_STUDENT_MAX_ATTEMPTS = 20;
+
+export function resolveStudentEffectiveMaxAttempts(params: {
+  baseMaxAttempts: number;
+  extraAttempts: number;
+  isPremium: boolean;
+}): number {
+  const base = params.isPremium
+    ? Math.max(params.baseMaxAttempts, PREMIUM_STUDENT_MAX_ATTEMPTS)
+    : params.baseMaxAttempts;
+  return base + params.extraAttempts;
+}
+
 export async function getStudentExtraAttemptsForExam(
   studentId: string,
   examId: string,

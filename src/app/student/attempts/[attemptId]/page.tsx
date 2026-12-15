@@ -56,7 +56,10 @@ export default async function StudentAttemptPage({
 
   const [initialAttempt, catalogData] = await Promise.all([
     buildActiveAttemptRunnerData(attemptId),
-    loadStudentClassesAndExams({ studentId: user.id }),
+    loadStudentClassesAndExams({
+      studentId: user.id,
+      isPremium: user.isPremium,
+    }),
   ]);
   if (!initialAttempt) {
     redirect(`/student/attempts/${attemptId}/result`);
