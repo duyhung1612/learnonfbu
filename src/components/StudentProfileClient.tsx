@@ -990,12 +990,12 @@ export function StudentProfileClient(props: ProfileProps) {
               </div>
             )}
 
-            {/* Thanh lọc phụ: Độ hiếm gọn gàng kèm số lượng khớp thực tế */}
-            <div className="flex flex-col gap-2 rounded-xl border border-slate-200/80 bg-slate-50/90 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-0.5 text-[11px] font-bold text-slate-500">
-                  Độ hiếm:
-                </span>
+            {/* Thanh lọc phụ: Độ hiếm cân 1 hàng 5 cột gọn gàng */}
+            <div className="flex flex-col gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/90 px-3 py-2 md:flex-row md:items-center md:gap-2">
+              <span className="shrink-0 text-[11px] font-bold text-slate-500">
+                Độ hiếm:
+              </span>
+              <div className="flex gap-1.5 overflow-x-auto pb-0.5 md:grid md:flex-1 md:grid-cols-5 md:overflow-visible md:pb-0">
                 {RARITY_FILTER_OPTIONS.map((opt) => {
                   const count = rarityCounts[opt.key];
                   const selected = rarityFilter === opt.key;
@@ -1006,7 +1006,7 @@ export function StudentProfileClient(props: ProfileProps) {
                       type="button"
                       title={opt.hint}
                       onClick={() => setRarityFilter(opt.key)}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                      className={`inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1.5 text-[11px] font-bold transition md:px-1.5 ${
                         selected
                           ? `${opt.activeClass} shadow-2xs`
                           : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
@@ -1014,7 +1014,7 @@ export function StudentProfileClient(props: ProfileProps) {
                     >
                       {opt.key !== "ALL" && (
                         <span
-                          className={`h-2 w-2 rounded-full ${
+                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                             selected ? "bg-white/90" : opt.dotClass
                           }`}
                         />
@@ -1031,27 +1031,35 @@ export function StudentProfileClient(props: ProfileProps) {
                   );
                 })}
               </div>
-
-              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600 shrink-0">
-                <span>
-                  Hiển thị <strong>{filteredItems.length}</strong> món
-                </span>
-                {rarityFilter !== "ALL" && activeRarityMeta && (
-                  <span className="rounded-md bg-white px-2 py-0.5 font-semibold text-slate-600 ring-1 ring-slate-200">
-                    {activeRarityMeta.hint}
-                  </span>
-                )}
-                {hasSecondaryFilter && (
-                  <button
-                    type="button"
-                    onClick={resetSecondaryFilters}
-                    className="rounded-md bg-white px-2 py-0.5 font-bold text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-50"
-                  >
-                    Đặt lại lọc
-                  </button>
-                )}
-              </div>
             </div>
+
+            {hasSecondaryFilter && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-100 bg-indigo-50/60 px-3 py-1.5 text-[11px] text-indigo-900">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-semibold">Đang lọc:</span>
+                  {rarityFilter !== "ALL" && activeRarityMeta && (
+                    <span className="rounded-md bg-white px-2 py-0.5 font-bold text-slate-700 ring-1 ring-slate-200">
+                      {activeRarityMeta.label} · {activeRarityMeta.hint}
+                    </span>
+                  )}
+                  {statusFilter !== "ALL" && (
+                    <span className="rounded-md bg-white px-2 py-0.5 font-bold text-slate-700 ring-1 ring-slate-200">
+                      {STATUS_FILTER_OPTIONS.find((o) => o.key === statusFilter)?.label}
+                    </span>
+                  )}
+                  <span className="text-indigo-700/80">
+                    ({filteredItems.length} món)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={resetSecondaryFilters}
+                  className="rounded-md bg-white px-2.5 py-0.5 font-bold text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100"
+                >
+                  Đặt lại lọc
+                </button>
+              </div>
+            )}
 
             {filteredItems.length === 0 ? (
               <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500">
