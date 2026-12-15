@@ -1,15 +1,19 @@
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, Clock3, ExternalLink, Search } from "lucide-react";
+import { ArrowLeft, Search } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { Navbar } from "@/components/Navbar";
-import { PageFadeIn, StaggerRow } from "@/components/MotionPrimitives";
+import { PageFadeIn } from "@/components/MotionPrimitives";
 import {
   getTodayVietnamDateKey,
   shiftVietnamDateKey,
 } from "@/lib/dashboard-analytics";
 import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
+import {
+  TeacherSubmissionsClient,
+  type TeacherSubmissionRow,
+} from "@/components/TeacherSubmissionsClient";
 
 export const dynamic = "force-dynamic";
 
@@ -67,10 +71,26 @@ export default async function TeacherSubmissionsPage({
         id: true,
         title: true,
         shareCode: true,
+        creatorId: true,
+        collaborators: isAdmin
+          ? false
+          : {
+              where: { teacherId: user.id },
+              select: { canEdit: true },
+            },
       },
     }),
     getTestAccountStatsSummary(),
   ]);
+
+  const canEditByExamId = new Map<string, boolean>();
+  for (const ex of exams) {
+    const canEdit =
+      isAdmin ||
+      ex.creatorId === user.id ||
+      (Array.isArray(ex.collaborators) && ex.collaborators.some((c) => c.canEdit));
+    canEditByExamId.set(ex.id, canEdit);
+  }
 
   const allowedExamIds = exams.map((e) => e.id);
   const todayKey = getTodayVietnamDateKey();
@@ -79,66 +99,126 @@ export default async function TeacherSubmissionsPage({
     ? new Date(`${shiftVietnamDateKey(todayKey, -(validDays - 1))}T00:00:00.000+07:00`)
     : undefined;
 
-  const attempts =
+  const baseFilterWhere = {
+    student: { isTestAccount: false },
+    examId:
+      examId && allowedExamIds.includes(examId)
+        ? examId
+        : { in: allowedExamIds },
+    ...(q
+      ? {
+          OR: [
+            {
+              student: {
+                OR: [
+                  { username: { contains: q, mode: "insensitive" as const } },
+                  { fullName: { contains: q, mode: "insensitive" as const } },
+                ],
+              },
+            },
+            {
+              exam: {
+                title: { contains: q, mode: "insensitive" as const },
+              },
+            },
+          ],
+        }
+      : {}),
+  };
+
+  const attemptSelect = {
+    id: true,
+    attemptNumber: true,
+    status: true,
+    score: true,
+    essayGradingStatus: true,
+    correctCount: true,
+    totalQuestions: true,
+    startedAt: true,
+    submittedAt: true,
+    deletedAt: true,
+    deletedById: true,
+    student: {
+      select: {
+        id: true,
+        username: true,
+        fullName: true,
+      },
+    },
+    exam: {
+      select: {
+        id: true,
+        title: true,
+        shareCode: true,
+        revealMode: true,
+      },
+    },
+  } as const;
+
+  const [attempts, trashedAttemptsRaw] =
     allowedExamIds.length === 0
-      ? []
-      : await prisma.attempt.findMany({
-          where: {
-            status: { not: "IN_PROGRESS" },
-            student: { isTestAccount: false },
-            examId:
-              examId && allowedExamIds.includes(examId)
-                ? examId
-                : { in: allowedExamIds },
-            ...(gteDate ? { submittedAt: { gte: gteDate } } : {}),
-            ...(q
-              ? {
-                  OR: [
-                    {
-                      student: {
-                        OR: [
-                          { username: { contains: q, mode: "insensitive" } },
-                          { fullName: { contains: q, mode: "insensitive" } },
-                        ],
-                      },
-                    },
-                    {
-                      exam: {
-                        title: { contains: q, mode: "insensitive" },
-                      },
-                    },
-                  ],
-                }
-              : {}),
-          },
-          orderBy: { submittedAt: "desc" },
-          take: 250,
-          select: {
-            id: true,
-            status: true,
-            score: true,
-            essayGradingStatus: true,
-            correctCount: true,
-            totalQuestions: true,
-            startedAt: true,
-            submittedAt: true,
-            student: {
-              select: {
-                id: true,
-                username: true,
-                fullName: true,
-              },
+      ? [[], []]
+      : await Promise.all([
+          prisma.attempt.findMany({
+            where: {
+              ...baseFilterWhere,
+              deletedAt: null,
+              status: { not: "IN_PROGRESS" },
+              ...(gteDate ? { submittedAt: { gte: gteDate } } : {}),
             },
-            exam: {
-              select: {
-                id: true,
-                title: true,
-                shareCode: true,
-                revealMode: true,
-              },
+            orderBy: { submittedAt: "desc" },
+            take: 250,
+            select: attemptSelect,
+          }),
+          prisma.attempt.findMany({
+            where: {
+              ...baseFilterWhere,
+              deletedAt: { not: null },
             },
-          },
-        });
+            orderBy: { deletedAt: "desc" },
+            take: 250,
+            select: attemptSelect,
+          }),
+        ]);
+
+  const deletedByIds = Array.from(
+    new Set(
+      trashedAttemptsRaw
+        .map((a) => a.deletedById)
+        .filter((uid): uid is string => Boolean(uid))
+    )
+  );
+  const deletedByUsers =
+    deletedByIds.length > 0
+      ? await prisma.user.findMany({
+          where: { id: { in: deletedByIds } },
+          select: { id: true, fullName: true, username: true },
+        })
+      : [];
+  const deletedByNameMap = new Map(
+    deletedByUsers.map((u) => [u.id, `${u.fullName} (${u.username})`])
+  );
+
+  const mapRow = (a: (typeof attempts)[number]): TeacherSubmissionRow => ({
+    id: a.id,
+    attemptNumber: a.attemptNumber,
+    status: a.status,
+    score: a.score,
+    essayGradingStatus: a.essayGradingStatus,
+    correctCount: a.correctCount,
+    totalQuestions: a.totalQuestions,
+    startedAt: a.startedAt.toISOString(),
+    submittedAt: a.submittedAt ? a.submittedAt.toISOString() : null,
+    durationFormatted: formatDuration(a.startedAt, a.submittedAt, a.status, undefined),
+    deletedAt: a.deletedAt ? a.deletedAt.toISOString() : null,
+    deletedByName: a.deletedById ? deletedByNameMap.get(a.deletedById) ?? null : null,
+    canManage: canEditByExamId.get(a.exam.id) ?? false,
+    student: a.student,
+    exam: a.exam,
+  });
+
+  const activeRows = attempts.map(mapRow);
+  const trashedRows = trashedAttemptsRaw.map(mapRow);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -246,110 +326,11 @@ export default async function TeacherSubmissionsPage({
               )}
             </form>
 
-            <div className="mb-3 text-xs text-slate-500">
-              Hiển thị <strong>{attempts.length}</strong> lượt nộp bài
-              {validDays ? ` trong ${validDays} ngày gần nhất` : ""}
-              {attempts.length === 250 ? " (tối đa 250 lượt mới nhất)" : ""}.
-            </div>
-
-            {attempts.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-10 text-center text-sm text-slate-500">
-                Không tìm thấy lượt nộp bài nào phù hợp điều kiện lọc.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                      <th className="py-2.5 pr-3 whitespace-nowrap">STT</th>
-                      <th className="py-2.5 pr-3 whitespace-nowrap">MSSV</th>
-                      <th className="py-2.5 pr-3 whitespace-nowrap">Sinh viên</th>
-                      <th className="py-2.5 pr-3 whitespace-nowrap">Bài kiểm tra</th>
-                      <th className="py-2.5 pr-3 whitespace-nowrap">Điểm</th>
-                      <th className="py-2.5 pr-3 whitespace-nowrap">Đúng</th>
-                      <th className="py-2.5 pr-3 whitespace-nowrap">Thời gian</th>
-                      <th className="py-2.5 pr-3 whitespace-nowrap">Nộp lúc</th>
-                      <th className="py-2.5 text-right whitespace-nowrap">Bài làm</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {attempts.map((a, idx) => (
-                      <StaggerRow key={a.id} index={idx} delayStepMs={22} className="hover:bg-slate-50/80">
-                        <td className="py-2.5 pr-3 text-xs font-semibold text-slate-500 whitespace-nowrap">
-                          {idx + 1}
-                        </td>
-                        <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
-                          {a.student.username}
-                        </td>
-                        <td className="py-2.5 pr-3 font-medium text-slate-800 whitespace-nowrap">
-                          {a.student.fullName}
-                        </td>
-                        <td className="py-2.5 pr-3 min-w-[200px]">
-                          <Link
-                            href={`/teacher/exams/${a.exam.id}/results`}
-                            className="font-medium text-slate-900 hover:text-blue-700 hover:underline"
-                          >
-                            {a.exam.title}
-                          </Link>
-                          <div className="text-[11px] text-slate-500">
-                            Mã: {a.exam.shareCode} ·{" "}
-                            {a.exam.revealMode === "PRACTICE_IMMEDIATE"
-                              ? "Ôn tập"
-                              : "Kiểm tra"}
-                          </div>
-                        </td>
-                        <td className="py-2.5 pr-3 font-bold text-blue-700 whitespace-nowrap">
-                          {a.essayGradingStatus &&
-                          a.essayGradingStatus !== "TEACHER_FINALIZED" ? (
-                            <span className="inline-block whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                              Chờ chốt TL
-                            </span>
-                          ) : a.score !== null ? (
-                            a.score.toFixed(2)
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                        <td className="py-2.5 pr-3 text-xs text-slate-700 whitespace-nowrap">
-                          {a.correctCount}/{a.totalQuestions}
-                        </td>
-                        <td className="py-2.5 pr-3 text-xs text-slate-600 whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1">
-                            {a.status === "AUTO_SUBMITTED" ? (
-                              <Clock3 className="h-3.5 w-3.5 text-amber-600" />
-                            ) : (
-                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                            )}
-                            {formatDuration(
-                              a.startedAt,
-                              a.submittedAt,
-                              a.status,
-                              undefined
-                            )}
-                          </span>
-                        </td>
-                        <td className="py-2.5 pr-3 text-xs text-slate-600 whitespace-nowrap">
-                          {a.submittedAt
-                            ? a.submittedAt.toLocaleString("vi-VN", {
-                                timeZone: "Asia/Ho_Chi_Minh",
-                              })
-                            : "—"}
-                        </td>
-                        <td className="py-2.5 text-right whitespace-nowrap">
-                          <Link
-                            href={`/teacher/attempts/${a.id}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
-                          >
-                            <span>Chi tiết</span>
-                            <ExternalLink className="h-3 w-3 shrink-0" />
-                          </Link>
-                        </td>
-                      </StaggerRow>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            <TeacherSubmissionsClient
+              attempts={activeRows}
+              trashedAttempts={trashedRows}
+              validDays={validDays}
+            />
           </section>
         </PageFadeIn>
       </main>

@@ -243,7 +243,7 @@ export async function POST(request: Request) {
     }
     if (d.questionId) {
       const hasAttempt = await prisma.attempt.findFirst({
-        where: { studentId: guard.user.id, examId: effectiveExamId },
+        where: { studentId: guard.user.id, examId: effectiveExamId, deletedAt: null },
         select: { id: true },
       });
       if (!hasAttempt) {
@@ -273,11 +273,12 @@ export async function POST(request: Request) {
   if (d.attemptId) {
     const attemptMeta = await prisma.attempt.findUnique({
       where: { id: d.attemptId },
-      select: { studentId: true, examId: true },
+      select: { studentId: true, examId: true, deletedAt: true },
     });
     if (
       !attemptMeta ||
-      (guard.user.role === "STUDENT" && attemptMeta.studentId !== guard.user.id) ||
+      (guard.user.role === "STUDENT" &&
+        (attemptMeta.studentId !== guard.user.id || Boolean(attemptMeta.deletedAt))) ||
       (effectiveExamId && attemptMeta.examId !== effectiveExamId)
     ) {
       return NextResponse.json(

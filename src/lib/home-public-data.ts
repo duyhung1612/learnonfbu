@@ -41,6 +41,7 @@ export const getCachedHomePublicData = unstable_cache(
       prisma.exam.count({ where: { deletedAt: null } }),
       prisma.attempt.count({
         where: {
+          deletedAt: null,
           status: { not: "IN_PROGRESS" },
           student: { isTestAccount: false },
         },

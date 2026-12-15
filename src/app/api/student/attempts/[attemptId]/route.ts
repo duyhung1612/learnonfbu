@@ -21,11 +21,12 @@ export async function GET(
       studentId: true,
       status: true,
       expiresAt: true,
+      deletedAt: true,
       exam: { select: { deletedAt: true } },
     },
   });
 
-  if (!attempt) {
+  if (!attempt || attempt.deletedAt) {
     return NextResponse.json(
       { error: "Không tìm thấy lượt làm bài." },
       { status: 404 }

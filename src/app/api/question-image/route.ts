@@ -38,7 +38,7 @@ export async function GET(request: Request) {
   if (attemptId && questionId) {
     const attempt = await prisma.attempt.findUnique({
       where: { id: attemptId },
-      select: { id: true, studentId: true, examId: true, status: true },
+      select: { id: true, studentId: true, examId: true, status: true, deletedAt: true },
     });
     if (!attempt) {
       return NextResponse.json(
@@ -48,6 +48,12 @@ export async function GET(request: Request) {
     }
 
     if (user.role === "STUDENT") {
+      if (attempt.deletedAt) {
+        return NextResponse.json(
+          { error: "Không tìm thấy lượt làm bài." },
+          { status: 404 }
+        );
+      }
       if (attempt.studentId !== user.id) {
         return NextResponse.json(
           { error: "Không có quyền truy cập." },

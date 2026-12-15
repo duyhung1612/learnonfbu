@@ -81,6 +81,13 @@ export async function POST(
     );
   }
 
+  if (attempt.deletedAt) {
+    return NextResponse.json(
+      { error: "Lượt làm bài đang ở trong thùng rác. Vui lòng khôi phục trước khi chấm điểm." },
+      { status: 400 }
+    );
+  }
+
   if (attempt.status === "IN_PROGRESS") {
     return NextResponse.json(
       { error: "Học sinh chưa nộp bài, chưa thể chấm điểm Tự luận." },

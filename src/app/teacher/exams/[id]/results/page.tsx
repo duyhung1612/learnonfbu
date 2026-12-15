@@ -29,7 +29,7 @@ export default async function TeacherExamResultsPage({
     redirect("/forbidden");
   }
 
-  const [exam, testExamAttemptsCount] = await Promise.all([
+  const [exam, testExamAttemptsCount, trashedAttemptsRaw] = await Promise.all([
     prisma.exam.findUnique({
     where: { id },
     include: {
@@ -75,7 +75,7 @@ export default async function TeacherExamResultsPage({
         },
       },
       attempts: {
-        where: { student: { isTestAccount: false } },
+        where: { deletedAt: null, student: { isTestAccount: false } },
         orderBy: { startedAt: "desc" },
         include: {
           student: {
@@ -96,11 +96,61 @@ export default async function TeacherExamResultsPage({
     },
   }),
     prisma.attempt.count({
-      where: { examId: id, student: { isTestAccount: true } },
+      where: { examId: id, deletedAt: null, student: { isTestAccount: true } },
+    }),
+    prisma.attempt.findMany({
+      where: {
+        examId: id,
+        deletedAt: { not: null },
+        student: { isTestAccount: false },
+      },
+      orderBy: { deletedAt: "desc" },
+      select: {
+        id: true,
+        studentId: true,
+        attemptNumber: true,
+        startedAt: true,
+        submittedAt: true,
+        durationSeconds: true,
+        score: true,
+        essayGradingStatus: true,
+        correctCount: true,
+        totalQuestions: true,
+        status: true,
+        deletedAt: true,
+        deletedById: true,
+        student: {
+          select: {
+            fullName: true,
+            username: true,
+            enrollments: {
+              include: { class: { select: { code: true } } },
+            },
+          },
+        },
+      },
     }),
   ]);
 
   if (!exam) notFound();
+
+  const deletedByIds = Array.from(
+    new Set(
+      trashedAttemptsRaw
+        .map((a) => a.deletedById)
+        .filter((uid): uid is string => Boolean(uid))
+    )
+  );
+  const deletedByUsers =
+    deletedByIds.length > 0
+      ? await prisma.user.findMany({
+          where: { id: { in: deletedByIds } },
+          select: { id: true, fullName: true, username: true },
+        })
+      : [];
+  const deletedByNameMap = new Map(
+    deletedByUsers.map((u) => [u.id, `${u.fullName} (${u.username})`])
+  );
 
   const studentMap = new Map<
     string,
@@ -311,6 +361,7 @@ export default async function TeacherExamResultsPage({
               points: s.points,
             })),
           }}
+          canManageAttempts={access.canEdit}
           summary={{
             assignedCount: studentMap.size,
             completedStudentsCount: doneIds.size,
@@ -372,6 +423,30 @@ export default async function TeacherExamResultsPage({
               timingsEstimated: resolved?.estimated ?? false,
             };
           })}
+          trashedAttempts={trashedAttemptsRaw.map((a) => ({
+            id: a.id,
+            studentId: a.studentId,
+            studentName: a.student.fullName,
+            studentUsername: a.student.username,
+            classNames: a.student.enrollments.map((e) => e.class.code),
+            attemptNumber: a.attemptNumber,
+            startedAt: a.startedAt.toISOString(),
+            submittedAt: a.submittedAt?.toISOString() ?? null,
+            durationSeconds: a.durationSeconds,
+            score:
+              a.essayGradingStatus &&
+              a.essayGradingStatus !== "TEACHER_FINALIZED"
+                ? null
+                : a.score,
+            essayGradingStatus: a.essayGradingStatus,
+            correctCount: a.correctCount,
+            totalQuestions: a.totalQuestions,
+            status: a.status,
+            deletedAt: a.deletedAt ? a.deletedAt.toISOString() : null,
+            deletedByName: a.deletedById
+              ? deletedByNameMap.get(a.deletedById) ?? null
+              : null,
+          }))}
           questionStats={questionStats}
         />
       </main>

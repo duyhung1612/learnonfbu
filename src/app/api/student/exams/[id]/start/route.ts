@@ -64,7 +64,7 @@ export async function POST(
   }
 
   const existingAttempts = await prisma.attempt.findMany({
-    where: { studentId: guard.user.id, examId: exam.id },
+    where: { studentId: guard.user.id, examId: exam.id, deletedAt: null },
     orderBy: { attemptNumber: "asc" },
   });
 
@@ -83,7 +83,7 @@ export async function POST(
 
   const [refreshedCount, bonusAttempts] = await Promise.all([
     prisma.attempt.count({
-      where: { studentId: guard.user.id, examId: exam.id },
+      where: { studentId: guard.user.id, examId: exam.id, deletedAt: null },
     }),
     getStudentExtraAttemptsForExam(guard.user.id, exam.id),
   ]);
@@ -186,6 +186,7 @@ export async function POST(
         where: {
           studentId: guard.user.id,
           examId: exam.id,
+          deletedAt: null,
           status: "IN_PROGRESS",
           expiresAt: { gt: now },
         },
@@ -195,9 +196,13 @@ export async function POST(
         return concurrentInProgress;
       }
 
-      const [currentCount, txBonusAttempts] = await Promise.all([
+      const [currentCount, maxAttemptAgg, txBonusAttempts] = await Promise.all([
         tx.attempt.count({
+          where: { studentId: guard.user.id, examId: exam.id, deletedAt: null },
+        }),
+        tx.attempt.aggregate({
           where: { studentId: guard.user.id, examId: exam.id },
+          _max: { attemptNumber: true },
         }),
         getStudentExtraAttemptsForExam(guard.user.id, exam.id, tx),
       ]);
@@ -206,11 +211,13 @@ export async function POST(
         throw new Error(`MAX_ATTEMPTS_REACHED:${txEffectiveMax}`);
       }
 
+      const nextAttemptNumber = (maxAttemptAgg._max.attemptNumber ?? 0) + 1;
+
       return tx.attempt.create({
         data: {
           studentId: guard.user.id,
           examId: exam.id,
-          attemptNumber: currentCount + 1,
+          attemptNumber: nextAttemptNumber,
           questionOrder: orderedQuestionIds,
           choiceOrders,
           startedAt: now,
@@ -241,6 +248,7 @@ export async function POST(
         where: {
           studentId: guard.user.id,
           examId: exam.id,
+          deletedAt: null,
           status: "IN_PROGRESS",
         },
         orderBy: { startedAt: "desc" },

@@ -115,7 +115,7 @@ export default async function StudentExamDetailPage({
       _count: { _all: true },
     }),
     prisma.attempt.findMany({
-      where: { studentId: user.id, examId: exam.id },
+      where: { studentId: user.id, examId: exam.id, deletedAt: null },
       orderBy: { attemptNumber: "desc" },
     }),
     prisma.classEnrollment.findMany({
@@ -270,6 +270,7 @@ export default async function StudentExamDetailPage({
           where: {
             examId: exam.id,
             studentId: { in: relevantClassmateIds },
+            deletedAt: null,
           },
           select: {
             studentId: true,

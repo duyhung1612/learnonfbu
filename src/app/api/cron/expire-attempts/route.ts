@@ -69,6 +69,7 @@ export async function POST(request: Request) {
   const now = new Date();
   const overdue = await prisma.attempt.findMany({
     where: {
+      deletedAt: null,
       status: AttemptStatus.IN_PROGRESS,
       expiresAt: { lte: now },
     },

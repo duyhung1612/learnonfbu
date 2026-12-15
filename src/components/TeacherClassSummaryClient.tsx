@@ -30,8 +30,14 @@ export function TeacherClassSummaryClient(props: Props) {
     period: "week" | "month" | "all";
     page: number;
   } | null>(null);
-  const [selectedStudent, setSelectedStudent] =
-    useState<ClassSummaryStudentRow | null>(null);
+  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(
+    null
+  );
+  const selectedStudent = selectedStudentId
+    ? props.students.find((s) => s.userId === selectedStudentId) ??
+      props.hardestWorking7d.find((s) => s.userId === selectedStudentId) ??
+      null
+    : null;
 
   const selectedClassId =
     isFiltering && pendingFilter ? pendingFilter.classId : props.selectedClassId;
@@ -197,7 +203,7 @@ export function TeacherClassSummaryClient(props: Props) {
               <StaggerCard
                 key={s.userId}
                 index={idx}
-                onClick={() => setSelectedStudent(s)}
+                onClick={() => setSelectedStudentId(s.userId)}
                 className="rounded-xl border border-amber-200 bg-white p-3.5 flex items-center justify-between gap-2 cursor-pointer transition hover:border-amber-400 hover:shadow-xs"
               >
                 <div className="min-w-0">
@@ -271,7 +277,7 @@ export function TeacherClassSummaryClient(props: Props) {
                     key={s.userId}
                     index={rowIdx}
                     delayStepMs={24}
-                    onClick={() => setSelectedStudent(s)}
+                    onClick={() => setSelectedStudentId(s.userId)}
                     className="cursor-pointer transition-colors hover:bg-blue-50/50"
                   >
                     <td className="py-3 pr-3 font-bold whitespace-nowrap">{`#${s.rank}`}</td>
@@ -281,7 +287,7 @@ export function TeacherClassSummaryClient(props: Props) {
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setSelectedStudent(s);
+                          setSelectedStudentId(s.userId);
                         }}
                         className="text-left font-semibold text-blue-700 hover:underline"
                         title="Xem chi tiết bài đã làm, giờ làm, số phút và câu đúng/sai"
@@ -360,7 +366,8 @@ export function TeacherClassSummaryClient(props: Props) {
 
       <StudentActivityModal
         student={selectedStudent}
-        onClose={() => setSelectedStudent(null)}
+        onClose={() => setSelectedStudentId(null)}
+        onAttemptsChanged={() => router.refresh()}
       />
     </PageFadeIn>
   );

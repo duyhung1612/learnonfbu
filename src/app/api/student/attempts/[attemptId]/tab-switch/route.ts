@@ -65,6 +65,7 @@ export async function POST(
       studentId: true,
       examId: true,
       status: true,
+      deletedAt: true,
       totalQuestions: true,
       startedAt: true,
       expiresAt: true,
@@ -76,7 +77,7 @@ export async function POST(
     },
   });
 
-  if (!attempt) {
+  if (!attempt || attempt.deletedAt) {
     return NextResponse.json(
       { error: "Không tìm thấy lượt làm bài." },
       { status: 404 }

@@ -85,7 +85,9 @@ export async function GET() {
       _count: {
         select: {
           questions: true,
-          attempts: { where: { student: { isTestAccount: false } } },
+          attempts: {
+            where: { deletedAt: null, student: { isTestAccount: false } },
+          },
         },
       },
     },

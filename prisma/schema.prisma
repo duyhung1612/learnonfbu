@@ -562,6 +562,8 @@ model Attempt {
   tabSwitchCount        Int                 @default(0)
   tabSwitchLogs      Json?
   antiCheatFlags     Json?
+  deletedAt          DateTime?
+  deletedById        String?
 
   student    User               @relation(fields: [studentId], references: [id], onDelete: Cascade)
   exam       Exam               @relation(fields: [examId], references: [id], onDelete: Cascade)
@@ -574,6 +576,9 @@ model Attempt {
   @@index([examId, status])
   @@index([examId, studentId, status])
   @@index([status, expiresAt])
+  @@index([deletedAt])
+  @@index([examId, deletedAt])
+  @@index([studentId, examId, deletedAt])
 }
 
 model AttemptAudioPlay {

@@ -44,12 +44,14 @@ async function upsertAnswerIfInProgress(params: {
       select: {
         status: true,
         expiresAt: true,
+        deletedAt: true,
         exam: { select: { closeAt: true, deletedAt: true } },
       },
     });
     const nowCheck = new Date();
     const expired =
       !fresh ||
+      Boolean(fresh.deletedAt) ||
       fresh.status !== "IN_PROGRESS" ||
       Boolean(fresh.exam.deletedAt) ||
       nowCheck >= new Date(fresh.expiresAt.getTime() + 5000) ||
@@ -153,7 +155,7 @@ export async function PATCH(
       }),
     ]);
 
-  if (!attempt) {
+  if (!attempt || attempt.deletedAt) {
     return NextResponse.json(
       { error: "Không tìm thấy lượt làm bài." },
       { status: 404 }

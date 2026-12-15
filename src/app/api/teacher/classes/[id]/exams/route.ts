@@ -56,6 +56,7 @@ export async function POST(
             questions: true,
             attempts: {
               where: {
+                deletedAt: null,
                 student: {
                   isTestAccount: false,
                   enrollments: { some: { classId } },

@@ -102,6 +102,7 @@ export async function buildTeacherClassSummary(params: {
       }),
       prisma.attempt.findMany({
         where: {
+          deletedAt: null,
           status: { not: "IN_PROGRESS" },
           student: { isTestAccount: false },
         },

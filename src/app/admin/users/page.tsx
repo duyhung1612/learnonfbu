@@ -37,7 +37,12 @@ const USER_ROW_SELECT = {
   managedClasses: {
     select: { id: true, code: true, name: true },
   },
-  _count: { select: { attempts: true, createdExams: true } },
+  _count: {
+    select: {
+      attempts: { where: { deletedAt: null } },
+      createdExams: true,
+    },
+  },
 } as const;
 
 export default async function AdminUsersPage({

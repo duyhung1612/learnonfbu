@@ -117,7 +117,11 @@ export async function GET() {
         : Promise.resolve([]),
       isStudent
         ? prisma.attempt.findMany({
-            where: { studentId: guard.user.id, status: { not: "IN_PROGRESS" } },
+            where: {
+              studentId: guard.user.id,
+              deletedAt: null,
+              status: { not: "IN_PROGRESS" },
+            },
             orderBy: { submittedAt: "desc" },
             take: 15,
             include: {

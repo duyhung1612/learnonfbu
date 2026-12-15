@@ -20,6 +20,10 @@ import {
   EssayGradingRow,
   TeacherEssayGraderClient,
 } from "@/components/TeacherEssayGraderClient";
+import {
+  AttemptDetailTrashActions,
+  type AttemptTrashInfo,
+} from "@/components/AttemptTrashModals";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +37,13 @@ export default async function TeacherAttemptDetailPage({
 
   const base = await prisma.attempt.findUnique({
     where: { id: attemptId },
-    select: { id: true, examId: true, status: true, expiresAt: true },
+    select: {
+      id: true,
+      examId: true,
+      status: true,
+      expiresAt: true,
+      deletedAt: true,
+    },
   });
   if (!base) notFound();
 
@@ -44,7 +54,7 @@ export default async function TeacherAttemptDetailPage({
   });
   if (!access.allowed) redirect("/forbidden");
 
-  if (base.status === "IN_PROGRESS" && new Date() >= base.expiresAt) {
+  if (!base.deletedAt && base.status === "IN_PROGRESS" && new Date() >= base.expiresAt) {
     await finalizeAttempt(base.id, "AUTO_SUBMITTED");
   }
 
@@ -72,6 +82,31 @@ export default async function TeacherAttemptDetailPage({
     },
   });
   if (!full) notFound();
+
+  const deletedByUser = full.deletedById
+    ? await prisma.user.findUnique({
+        where: { id: full.deletedById },
+        select: { fullName: true, username: true },
+      })
+    : null;
+  const trashInfo: AttemptTrashInfo = {
+    id: full.id,
+    studentName: full.student.fullName,
+    studentUsername: full.student.username,
+    examTitle: full.exam.title,
+    attemptNumber: full.attemptNumber,
+    score:
+      full.essayGradingStatus && full.essayGradingStatus !== "TEACHER_FINALIZED"
+        ? null
+        : full.score,
+    essayGradingStatus: full.essayGradingStatus,
+    status: full.status,
+    submittedAt: full.submittedAt ? full.submittedAt.toISOString() : null,
+    deletedAt: full.deletedAt ? full.deletedAt.toISOString() : null,
+    deletedByName: deletedByUser
+      ? `${deletedByUser.fullName} (${deletedByUser.username})`
+      : null,
+  };
 
   const answerMap = new Map(full.answers.map((a) => [a.questionId, a]));
   const audioPlayMap = new Map<string, number>();
@@ -191,13 +226,28 @@ export default async function TeacherAttemptDetailPage({
                 "—"}
             </p>
           </div>
-          <Link
-            href={`/teacher/exams/${full.exam.id}/results`}
-            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
-          >
-            ← Quay lại bảng điểm
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <AttemptDetailTrashActions
+              attempt={trashInfo}
+              examId={full.exam.id}
+              canManage={access.canEdit}
+              variant="button"
+            />
+            <Link
+              href={`/teacher/exams/${full.exam.id}/results`}
+              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              ← Quay lại bảng điểm
+            </Link>
+          </div>
         </div>
+
+        <AttemptDetailTrashActions
+          attempt={trashInfo}
+          examId={full.exam.id}
+          canManage={access.canEdit}
+          variant="banner"
+        />
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -332,19 +382,26 @@ export default async function TeacherAttemptDetailPage({
         )}
 
         {/* Khung chấm & chốt Tự luận */}
-        {essayRows.length > 0 && (
-          <TeacherEssayGraderClient
-            attemptId={full.id}
-            essayGradingStatus={full.essayGradingStatus}
-            userRole={user.role}
-            essayGradingHistory={
-              Array.isArray(full.essayGradingHistory)
-                ? (full.essayGradingHistory as unknown as EssayGradingHistoryEntry[])
-                : []
-            }
-            rows={essayRows}
-          />
-        )}
+        {essayRows.length > 0 &&
+          (full.deletedAt ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-600">
+              Lượt làm bài đang nằm trong thùng rác. Vui lòng bấm{" "}
+              <strong>Khôi phục</strong> ở phía trên trước khi chấm và chốt điểm
+              Tự luận.
+            </div>
+          ) : (
+            <TeacherEssayGraderClient
+              attemptId={full.id}
+              essayGradingStatus={full.essayGradingStatus}
+              userRole={user.role}
+              essayGradingHistory={
+                Array.isArray(full.essayGradingHistory)
+                  ? (full.essayGradingHistory as unknown as EssayGradingHistoryEntry[])
+                  : []
+              }
+              rows={essayRows}
+            />
+          ))}
 
         {/* Các phần Trắc nghiệm, Bài đọc, Nghe, Matching */}
         <div className="space-y-4">

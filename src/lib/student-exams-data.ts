@@ -83,6 +83,7 @@ const getCachedClassExamPeerStats = unstable_cache(
                 FROM "Attempt" a
                 WHERE a."examId" = ec."examId"
                   AND a."studentId" = ce."studentId"
+                  AND a."deletedAt" IS NULL
                   AND a."status" <> 'IN_PROGRESS'
               )
               THEN ce."studentId"
@@ -115,6 +116,7 @@ const getCachedClassExamPeerStats = unstable_cache(
                 FROM "Attempt" a
                 WHERE a."examId" = ec."examId"
                   AND a."studentId" = ce."studentId"
+                  AND a."deletedAt" IS NULL
                   AND a."status" <> 'IN_PROGRESS'
               )
               THEN ce."studentId"
@@ -145,6 +147,7 @@ const getCachedClassExamPeerStats = unstable_cache(
           FROM "Attempt" a
           JOIN "User" u ON u."id" = a."studentId"
           WHERE a."examId" IN (${Prisma.join(sortedExamIds)})
+            AND a."deletedAt" IS NULL
             AND a."status" <> 'IN_PROGRESS'
             AND u."role" = 'STUDENT'
             AND u."status" = 'ACTIVE'
@@ -299,7 +302,7 @@ export async function loadStudentClassesAndExams(params: {
       },
       _count: { select: { questions: true } },
       attempts: {
-        where: { studentId },
+        where: { studentId, deletedAt: null },
         orderBy: { attemptNumber: "desc" },
       },
     },

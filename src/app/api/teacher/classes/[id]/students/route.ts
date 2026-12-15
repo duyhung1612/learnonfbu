@@ -345,6 +345,7 @@ export async function DELETE(
     const submittedCount = await tx.attempt.count({
       where: {
         studentId,
+        deletedAt: null,
         status: { not: "IN_PROGRESS" },
       },
     });

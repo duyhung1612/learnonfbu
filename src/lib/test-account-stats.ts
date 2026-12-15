@@ -31,6 +31,7 @@ export async function getTestAccountStatsSummary(): Promise<TestAccountStatsSumm
     by: ["studentId", "examId"],
     where: {
       studentId: { in: testUsers.map((u) => u.id) },
+      deletedAt: null,
       status: { not: "IN_PROGRESS" },
       exam: { deletedAt: null },
     },

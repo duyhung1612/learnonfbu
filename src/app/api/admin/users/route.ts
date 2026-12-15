@@ -69,7 +69,10 @@ const USER_ROW_SELECT = {
     select: { id: true, code: true, name: true },
   },
   _count: {
-    select: { attempts: true, createdExams: true },
+    select: {
+      attempts: { where: { deletedAt: null } },
+      createdExams: true,
+    },
   },
 } as const;
 

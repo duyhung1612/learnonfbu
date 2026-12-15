@@ -48,7 +48,24 @@ export interface StudentActivityAttemptItem {
   totalQuestions: number;
   essayGradingStatus: string | null;
   tabSwitchCount: number;
+  canDelete: boolean;
   questions: StudentActivityQuestionItem[];
+}
+
+export interface StudentActivityTrashedAttemptItem {
+  id: string;
+  examId: string;
+  examTitle: string;
+  shareCode: string;
+  attemptNumber: number;
+  status: string;
+  startedAt: string;
+  submittedAt: string | null;
+  score: number | null;
+  essayGradingStatus: string | null;
+  deletedAt: string | null;
+  deletedByName: string | null;
+  canDelete: boolean;
 }
 
 export async function GET(
@@ -96,6 +113,7 @@ export async function GET(
   const overdueAttempts = await prisma.attempt.findMany({
     where: {
       studentId: student.id,
+      deletedAt: null,
       status: "IN_PROGRESS",
       expiresAt: { lte: new Date() },
       exam: examScope,
@@ -106,27 +124,88 @@ export async function GET(
     await finalizeAttempt(ov.id, "AUTO_SUBMITTED");
   }
 
-  const attempts = await prisma.attempt.findMany({
-    where: {
-      studentId: student.id,
-      exam: examScope,
-    },
-    orderBy: { startedAt: "desc" },
-    include: {
-      exam: {
-        select: {
-          id: true,
-          title: true,
-          shareCode: true,
-          questions: {
-            orderBy: { orderIndex: "asc" },
-            include: { choices: { orderBy: { orderIndex: "asc" } } },
+  const [attempts, trashedAttemptsRaw] = await Promise.all([
+    prisma.attempt.findMany({
+      where: {
+        studentId: student.id,
+        deletedAt: null,
+        exam: examScope,
+      },
+      orderBy: { startedAt: "desc" },
+      include: {
+        exam: {
+          select: {
+            id: true,
+            title: true,
+            shareCode: true,
+            creatorId: true,
+            collaborators: isAdmin
+              ? false
+              : {
+                  where: { teacherId: guard.user.id },
+                  select: { canEdit: true },
+                },
+            questions: {
+              orderBy: { orderIndex: "asc" },
+              include: { choices: { orderBy: { orderIndex: "asc" } } },
+            },
+          },
+        },
+        answers: true,
+      },
+    }),
+    prisma.attempt.findMany({
+      where: {
+        studentId: student.id,
+        deletedAt: { not: null },
+        exam: examScope,
+      },
+      orderBy: { deletedAt: "desc" },
+      select: {
+        id: true,
+        examId: true,
+        attemptNumber: true,
+        status: true,
+        startedAt: true,
+        submittedAt: true,
+        score: true,
+        essayGradingStatus: true,
+        deletedAt: true,
+        deletedById: true,
+        exam: {
+          select: {
+            title: true,
+            shareCode: true,
+            creatorId: true,
+            collaborators: isAdmin
+              ? false
+              : {
+                  where: { teacherId: guard.user.id },
+                  select: { canEdit: true },
+                },
           },
         },
       },
-      answers: true,
-    },
-  });
+    }),
+  ]);
+
+  const deletedByIds = Array.from(
+    new Set(
+      trashedAttemptsRaw
+        .map((a) => a.deletedById)
+        .filter((uid): uid is string => Boolean(uid))
+    )
+  );
+  const deletedByUsers =
+    deletedByIds.length > 0
+      ? await prisma.user.findMany({
+          where: { id: { in: deletedByIds } },
+          select: { id: true, fullName: true, username: true },
+        })
+      : [];
+  const deletedByNameMap = new Map(
+    deletedByUsers.map((u) => [u.id, `${u.fullName} (${u.username})`])
+  );
 
   const formattedAttempts: StudentActivityAttemptItem[] = attempts.map((att) => {
     const answerMap = new Map(att.answers.map((a) => [a.questionId, a]));
@@ -320,6 +399,12 @@ export async function GET(
         ? Math.max(1, Math.round(totalSec / att.totalQuestions))
         : null;
 
+    const canDelete =
+      isAdmin ||
+      att.exam.creatorId === guard.user.id ||
+      (Array.isArray(att.exam.collaborators) &&
+        att.exam.collaborators.some((c) => c.canEdit));
+
     return {
       id: att.id,
       examId: att.exam.id,
@@ -332,27 +417,60 @@ export async function GET(
       durationSeconds: totalSec,
       avgQuestionSeconds,
       questionTimingsEstimated: resolvedTimings.estimated,
-      score: att.score,
+      score:
+        att.essayGradingStatus && att.essayGradingStatus !== "TEACHER_FINALIZED"
+          ? null
+          : att.score,
       correctCount,
       wrongCount,
       unansweredCount,
       totalQuestions: att.totalQuestions,
       essayGradingStatus: att.essayGradingStatus,
       tabSwitchCount: att.tabSwitchCount,
+      canDelete,
       questions,
     };
   });
+
+  const trashedAttempts: StudentActivityTrashedAttemptItem[] =
+    trashedAttemptsRaw.map((att) => {
+      const canDelete =
+        isAdmin ||
+        att.exam.creatorId === guard.user.id ||
+        (Array.isArray(att.exam.collaborators) &&
+          att.exam.collaborators.some((c) => c.canEdit));
+      return {
+        id: att.id,
+        examId: att.examId,
+        examTitle: att.exam.title,
+        shareCode: att.exam.shareCode,
+        attemptNumber: att.attemptNumber,
+        status: att.status,
+        startedAt: att.startedAt.toISOString(),
+        submittedAt: att.submittedAt ? att.submittedAt.toISOString() : null,
+        score:
+          att.essayGradingStatus && att.essayGradingStatus !== "TEACHER_FINALIZED"
+            ? null
+            : att.score,
+        essayGradingStatus: att.essayGradingStatus,
+        deletedAt: att.deletedAt ? att.deletedAt.toISOString() : null,
+        deletedByName: att.deletedById
+          ? deletedByNameMap.get(att.deletedById) ?? null
+          : null,
+        canDelete,
+      };
+    });
 
   const submittedList = formattedAttempts.filter(
     (a) => a.status !== "IN_PROGRESS"
   );
   const completedExamIds = new Set(submittedList.map((a) => a.examId));
-  const finalizedScores = submittedList
-    .filter(
-      (a) =>
-        a.score !== null &&
-        (!a.essayGradingStatus || a.essayGradingStatus === "TEACHER_FINALIZED")
-    )
+  const finalizedAttempts = submittedList.filter(
+    (a) =>
+      !a.essayGradingStatus || a.essayGradingStatus === "TEACHER_FINALIZED"
+  );
+  const finalizedScores = finalizedAttempts
+    .filter((a) => a.score !== null)
     .map((a) => a.score as number);
   const avgScore =
     finalizedScores.length > 0
@@ -361,6 +479,18 @@ export async function GET(
             100
         ) / 100
       : null;
+  const totalCorrectAcc = finalizedAttempts.reduce(
+    (sum, a) => sum + a.correctCount,
+    0
+  );
+  const totalQuestionsAcc = finalizedAttempts.reduce(
+    (sum, a) => sum + a.totalQuestions,
+    0
+  );
+  const accuracyPercent =
+    totalQuestionsAcc > 0
+      ? Math.round((totalCorrectAcc / totalQuestionsAcc) * 100)
+      : 0;
   const totalTimeSeconds = submittedList.reduce(
     (sum, a) => sum + a.durationSeconds,
     0
@@ -379,8 +509,10 @@ export async function GET(
       completedExamsCount: completedExamIds.size,
       totalAttemptsCount: submittedList.length,
       avgScore,
+      accuracyPercent,
       totalTimeSeconds,
     },
     attempts: formattedAttempts,
+    trashedAttempts,
   });
 }

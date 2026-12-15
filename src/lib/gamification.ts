@@ -422,6 +422,7 @@ const getCachedLeaderboardCore = unstable_cache(
           prisma.attempt.findMany({
             where: {
               studentId: { in: studentIds },
+              deletedAt: null,
               status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] },
             },
             orderBy: { startedAt: "asc" },
@@ -787,7 +788,11 @@ export async function buildStudentProgressSummary(userId: string) {
       select: { classId: true },
     }),
     prisma.attempt.findMany({
-      where: { studentId: userId, status: { not: "IN_PROGRESS" } },
+      where: {
+        studentId: userId,
+        deletedAt: null,
+        status: { not: "IN_PROGRESS" },
+      },
       select: { examId: true, score: true },
     }),
     prisma.diligenceLog.findMany({
@@ -809,7 +814,7 @@ export async function buildStudentProgressSummary(userId: string) {
     }),
     prisma.attemptAnswer.findMany({
       where: {
-        attempt: { studentId: userId },
+        attempt: { studentId: userId, deletedAt: null },
         answeredAt: { gte: sevenDaysAgoDate },
         isCorrect: { not: null },
       },

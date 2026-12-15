@@ -10,7 +10,9 @@ import {
   ExternalLink,
   HelpCircle,
   Loader2,
+  RotateCcw,
   Timer,
+  Trash2,
   X,
   XCircle,
 } from "lucide-react";
@@ -18,8 +20,15 @@ import type { ClassSummaryStudentRow } from "@/lib/class-summary";
 import type {
   StudentActivityAttemptItem,
   StudentActivityQuestionItem,
+  StudentActivityTrashedAttemptItem,
 } from "@/app/api/teacher/students/[id]/activity/route";
 import { AnimatedModal } from "./MotionPrimitives";
+import { useToast } from "./ToastProvider";
+import {
+  AttemptMoveToTrashModal,
+  AttemptPermanentDeleteModal,
+  type AttemptTrashInfo,
+} from "./AttemptTrashModals";
 
 interface ActivityPayload {
   student: {
@@ -34,9 +43,11 @@ interface ActivityPayload {
     completedExamsCount: number;
     totalAttemptsCount: number;
     avgScore: number | null;
+    accuracyPercent?: number;
     totalTimeSeconds: number;
   };
   attempts: StudentActivityAttemptItem[];
+  trashedAttempts?: StudentActivityTrashedAttemptItem[];
 }
 
 type QuestionFilter = "ALL" | "WRONG" | "CORRECT" | "UNANSWERED";
@@ -94,10 +105,13 @@ function formatQuestionSeconds(
 export function StudentActivityModal({
   student,
   onClose,
+  onAttemptsChanged,
 }: {
   student: ClassSummaryStudentRow | null;
   onClose: () => void;
+  onAttemptsChanged?: () => void;
 }) {
+  const { showToast } = useToast();
   const [result, setResult] = useState<{
     studentId: string;
     payload: ActivityPayload;
@@ -108,6 +122,12 @@ export function StudentActivityModal({
   } | null>(null);
   const [expandedAttemptId, setExpandedAttemptId] = useState<string | null>(null);
   const [filterByAttempt, setFilterByAttempt] = useState<Record<string, QuestionFilter>>({});
+  const [activeTab, setActiveTab] = useState<"active" | "trash">("active");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [trashTarget, setTrashTarget] = useState<AttemptTrashInfo | null>(null);
+  const [permanentTarget, setPermanentTarget] =
+    useState<AttemptTrashInfo | null>(null);
+  const [busyAttemptId, setBusyAttemptId] = useState<string | null>(null);
 
   const data =
     student && result?.studentId === student.userId ? result.payload : null;
@@ -147,7 +167,120 @@ export function StudentActivityModal({
     return () => {
       cancelled = true;
     };
-  }, [student]);
+  }, [student, reloadKey]);
+
+  const trashedAttempts = data?.trashedAttempts ?? [];
+
+  function toTrashInfo(
+    att: Pick<
+      StudentActivityAttemptItem,
+      | "id"
+      | "examTitle"
+      | "attemptNumber"
+      | "score"
+      | "essayGradingStatus"
+      | "status"
+      | "submittedAt"
+    > & { deletedAt?: string | null; deletedByName?: string | null }
+  ): AttemptTrashInfo {
+    return {
+      id: att.id,
+      studentName: data?.student.fullName ?? student?.fullName ?? "",
+      studentUsername: data?.student.username ?? student?.username ?? "",
+      examTitle: att.examTitle,
+      attemptNumber: att.attemptNumber,
+      score: att.score,
+      essayGradingStatus: att.essayGradingStatus,
+      status: att.status,
+      submittedAt: att.submittedAt,
+      deletedAt: att.deletedAt ?? null,
+      deletedByName: att.deletedByName ?? null,
+    };
+  }
+
+  async function handleConfirmMoveToTrash() {
+    if (!trashTarget || busyAttemptId) return;
+    setBusyAttemptId(trashTarget.id);
+    try {
+      const res = await fetch(`/api/teacher/attempts/${trashTarget.id}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast(
+          json?.error || "Không thể xóa lượt làm bài vào thùng rác.",
+          "err"
+        );
+        return;
+      }
+      showToast(
+        `Đã chuyển lượt #${trashTarget.attemptNumber} bài "${trashTarget.examTitle}" vào thùng rác.`,
+        "ok"
+      );
+      setTrashTarget(null);
+      setReloadKey((k) => k + 1);
+      onAttemptsChanged?.();
+    } catch {
+      showToast("Lỗi kết nối máy chủ khi xóa vào thùng rác.", "err");
+    } finally {
+      setBusyAttemptId(null);
+    }
+  }
+
+  async function handleRestoreAttempt(att: StudentActivityTrashedAttemptItem) {
+    if (busyAttemptId) return;
+    setBusyAttemptId(att.id);
+    try {
+      const res = await fetch(`/api/teacher/attempts/${att.id}/restore`, {
+        method: "POST",
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast(json?.error || "Không thể khôi phục lượt làm bài.", "err");
+        return;
+      }
+      showToast(
+        `Đã khôi phục lượt #${att.attemptNumber} bài "${att.examTitle}".`,
+        "ok"
+      );
+      setReloadKey((k) => k + 1);
+      onAttemptsChanged?.();
+    } catch {
+      showToast("Lỗi kết nối máy chủ khi khôi phục lượt làm bài.", "err");
+    } finally {
+      setBusyAttemptId(null);
+    }
+  }
+
+  async function handleConfirmPermanentDelete() {
+    if (!permanentTarget || busyAttemptId) return;
+    setBusyAttemptId(permanentTarget.id);
+    try {
+      const res = await fetch(
+        `/api/teacher/attempts/${permanentTarget.id}?permanent=true`,
+        { method: "DELETE" }
+      );
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast(
+          json?.error || "Không thể xóa vĩnh viễn lượt làm bài.",
+          "err"
+        );
+        return;
+      }
+      showToast(
+        `Đã xóa vĩnh viễn lượt #${permanentTarget.attemptNumber} bài "${permanentTarget.examTitle}".`,
+        "ok"
+      );
+      setPermanentTarget(null);
+      setReloadKey((k) => k + 1);
+      onAttemptsChanged?.();
+    } catch {
+      showToast("Lỗi kết nối máy chủ khi xóa vĩnh viễn.", "err");
+    } finally {
+      setBusyAttemptId(null);
+    }
+  }
 
   const filterQuestion = (
     q: StudentActivityQuestionItem,
@@ -210,7 +343,7 @@ export function StudentActivityModal({
               </div>
               <div className="mt-1 text-lg font-extrabold text-slate-900">
                 {student.assignedExamsCount > 0
-                  ? `${student.completedExamsCount}/${student.assignedExamsCount} bài`
+                  ? `${data ? data.stats.completedExamsCount : student.completedExamsCount}/${student.assignedExamsCount} bài`
                   : `${data?.stats.completedExamsCount ?? student.completedExamsCount} bài`}
               </div>
               <div className="text-[11px] text-slate-500">
@@ -223,10 +356,15 @@ export function StudentActivityModal({
                 Điểm TB kiểm tra
               </div>
               <div className="mt-1 text-lg font-extrabold text-indigo-800">
-                {student.examAvgScore !== null ? `${student.examAvgScore}/10` : "—"}
+                {(data ? data.stats.avgScore : student.examAvgScore) !== null
+                  ? `${data ? data.stats.avgScore : student.examAvgScore}/10`
+                  : "—"}
               </div>
               <div className="text-[11px] text-indigo-700">
-                Tỷ lệ đúng: {student.submittedAttemptsCount > 0 ? `${student.accuracyPercent}%` : "—"}
+                Tỷ lệ đúng:{" "}
+                {(data?.stats.totalAttemptsCount ?? student.submittedAttemptsCount) > 0
+                  ? `${data?.stats.accuracyPercent ?? student.accuracyPercent}%`
+                  : "—"}
               </div>
             </div>
 
@@ -258,6 +396,36 @@ export function StudentActivityModal({
           </div>
 
           {/* Nội dung lượt làm bài */}
+          {data && (
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("active")}
+                  className={`rounded-lg px-3 py-1.5 transition ${
+                    activeTab === "active"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Lịch sử làm bài ({data.attempts.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("trash")}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                    activeTab === "trash"
+                      ? "bg-white text-red-700 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Thùng rác ({trashedAttempts.length})</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500">
               <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
@@ -267,7 +435,88 @@ export function StudentActivityModal({
             <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
               {error}
             </div>
-          ) : !data || data.attempts.length === 0 ? (
+          ) : !data ? null : activeTab === "trash" ? (
+            trashedAttempts.length === 0 ? (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">
+                Thùng rác chưa có lượt làm bài nào của sinh viên này.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {trashedAttempts.map((att) => (
+                  <div
+                    key={att.id}
+                    className="rounded-2xl border border-amber-200 bg-amber-50/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div className="min-w-[220px] flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-slate-900">
+                          {att.examTitle}
+                        </span>
+                        <span className="rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                          {att.shareCode} · Lần {att.attemptNumber}
+                        </span>
+                        <span className="font-bold text-xs text-blue-700">
+                          {att.score !== null
+                            ? `${att.score}/10`
+                            : att.essayGradingStatus &&
+                              att.essayGradingStatus !== "TEACHER_FINALIZED"
+                            ? "Chờ chốt TL"
+                            : "—"}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                        <span>
+                          Nộp:{" "}
+                          <strong>{formatVnDateTime(att.submittedAt)}</strong>
+                        </span>
+                        <span>
+                          Xóa lúc:{" "}
+                          <strong>{formatVnDateTime(att.deletedAt)}</strong>
+                          {att.deletedByName ? ` (${att.deletedByName})` : ""}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <Link
+                        href={`/teacher/attempts/${att.id}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                      >
+                        <span>Chi tiết</span>
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </Link>
+                      {att.canDelete && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busyAttemptId === att.id}
+                            onClick={() => handleRestoreAttempt(att)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                          >
+                            {busyAttemptId === att.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <RotateCcw className="h-3.5 w-3.5" />
+                            )}
+                            <span>Khôi phục</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyAttemptId === att.id}
+                            onClick={() => setPermanentTarget(toTrashInfo(att))}
+                            className="inline-flex items-center gap-1 rounded-lg bg-red-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-60"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>Xóa vĩnh viễn</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          ) : data.attempts.length === 0 ? (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">
               Sinh viên này chưa làm bài kiểm tra nào do bạn quản lý.
             </div>
@@ -387,6 +636,17 @@ export function StudentActivityModal({
                           <span>Chi tiết</span>
                           <ExternalLink className="h-3.5 w-3.5" />
                         </Link>
+                        {att.canDelete && (
+                          <button
+                            type="button"
+                            disabled={busyAttemptId === att.id}
+                            onClick={() => setTrashTarget(toTrashInfo(att))}
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>Xóa vào thùng rác</span>
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -596,6 +856,19 @@ export function StudentActivityModal({
           )}
         </div>
       )}
+
+      <AttemptMoveToTrashModal
+        target={trashTarget}
+        busy={Boolean(trashTarget && busyAttemptId === trashTarget.id)}
+        onClose={() => setTrashTarget(null)}
+        onConfirm={handleConfirmMoveToTrash}
+      />
+      <AttemptPermanentDeleteModal
+        target={permanentTarget}
+        busy={Boolean(permanentTarget && busyAttemptId === permanentTarget.id)}
+        onClose={() => setPermanentTarget(null)}
+        onConfirm={handleConfirmPermanentDelete}
+      />
     </AnimatedModal>
   );
 }

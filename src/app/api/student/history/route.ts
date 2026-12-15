@@ -9,7 +9,7 @@ export async function GET() {
   if (!guard.ok) return guard.response;
 
   const attempts = await prisma.attempt.findMany({
-    where: { studentId: guard.user.id },
+    where: { studentId: guard.user.id, deletedAt: null },
     orderBy: { startedAt: "desc" },
     select: {
       id: true,

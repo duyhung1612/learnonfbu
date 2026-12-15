@@ -60,6 +60,7 @@ export default async function TeacherStudentsPage({
       : Promise.resolve([]),
     prisma.attempt.findMany({
       where: {
+        deletedAt: null,
         status: { not: "IN_PROGRESS" },
         student: { isTestAccount: false },
         ...(isAdmin
@@ -87,7 +88,7 @@ export default async function TeacherStudentsPage({
       select: {
         username: true,
         fullName: true,
-        _count: { select: { attempts: true } },
+        _count: { select: { attempts: { where: { deletedAt: null } } } },
       },
     }),
   ]);

@@ -53,7 +53,11 @@ export async function UnifiedProfileView() {
         : Promise.resolve([]),
       isStudent
         ? prisma.attempt.findMany({
-            where: { studentId: user.id, status: { not: "IN_PROGRESS" } },
+            where: {
+              studentId: user.id,
+              deletedAt: null,
+              status: { not: "IN_PROGRESS" },
+            },
             orderBy: { submittedAt: "desc" },
             take: 15,
             include: {

@@ -69,7 +69,7 @@ export async function GET(
         },
       },
       attempts: {
-        where: { student: { isTestAccount: false } },
+        where: { deletedAt: null, student: { isTestAccount: false } },
         orderBy: [{ startedAt: "desc" }],
         include: {
           student: {

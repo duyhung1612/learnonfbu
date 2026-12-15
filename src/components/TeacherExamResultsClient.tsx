@@ -2,10 +2,24 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Clock, Download, Loader2, Printer, Search } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  Clock,
+  Download,
+  Loader2,
+  Printer,
+  RotateCcw,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { formatDuration } from "@/lib/grading";
 import { StaggerRow } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
+import {
+  AttemptMoveToTrashModal,
+  AttemptPermanentDeleteModal,
+  type AttemptTrashInfo,
+} from "./AttemptTrashModals";
 
 interface SectionScoreItem {
   type: string;
@@ -61,6 +75,25 @@ interface QuestionStatRow {
   avgTimeEstimated?: boolean;
 }
 
+interface TrashedAttemptRow {
+  id: string;
+  studentId: string;
+  studentName: string;
+  studentUsername: string;
+  classNames: string[];
+  attemptNumber: number;
+  startedAt: string;
+  submittedAt: string | null;
+  durationSeconds: number | null;
+  score: number | null;
+  essayGradingStatus?: string | null;
+  correctCount: number | null;
+  totalQuestions: number;
+  status: string;
+  deletedAt: string | null;
+  deletedByName: string | null;
+}
+
 export function TeacherExamResultsClient(props: {
   exam: {
     id: string;
@@ -71,6 +104,7 @@ export function TeacherExamResultsClient(props: {
     shareCode: string;
     sections?: Array<{ type: string; title: string; points: number }>;
   };
+  canManageAttempts?: boolean;
   summary: {
     assignedCount: number;
     completedStudentsCount: number;
@@ -82,14 +116,24 @@ export function TeacherExamResultsClient(props: {
   };
   assignedStudents: AssignedStudentRow[];
   attempts: AttemptRow[];
+  trashedAttempts?: TrashedAttemptRow[];
   questionStats: QuestionStatRow[];
 }) {
+  const router = useRouter();
   const { showToast } = useToast();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [classFilter, setClassFilter] = useState("");
   const [scoreBand, setScoreBand] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [attemptTab, setAttemptTab] = useState<"active" | "trash">("active");
+  const [trashTarget, setTrashTarget] = useState<AttemptTrashInfo | null>(null);
+  const [permanentTarget, setPermanentTarget] =
+    useState<AttemptTrashInfo | null>(null);
+  const [busyAttemptId, setBusyAttemptId] = useState<string | null>(null);
+
+  const canManage = props.canManageAttempts !== false;
+  const trashedAttemptsList = props.trashedAttempts ?? [];
 
   const allClasses = Array.from(
     new Set(props.assignedStudents.flatMap((s) => s.classNames))
@@ -136,6 +180,126 @@ export function TeacherExamResultsClient(props: {
     if (statusFilter === "Chưa làm") return false;
     return true;
   });
+
+  const filteredTrashedAttempts = trashedAttemptsList.filter((a) => {
+    const q = search.trim().toLowerCase();
+    const matchQ =
+      !q ||
+      a.studentName.toLowerCase().includes(q) ||
+      a.studentUsername.toLowerCase().includes(q) ||
+      a.classNames.some((c) => c.toLowerCase().includes(q));
+    const matchClass = !classFilter || a.classNames.includes(classFilter);
+    return matchQ && matchClass;
+  });
+
+  function toTrashInfo(
+    a: Pick<
+      AttemptRow,
+      | "id"
+      | "studentName"
+      | "studentUsername"
+      | "attemptNumber"
+      | "score"
+      | "essayGradingStatus"
+      | "status"
+      | "submittedAt"
+    > & { deletedAt?: string | null; deletedByName?: string | null }
+  ): AttemptTrashInfo {
+    return {
+      id: a.id,
+      studentName: a.studentName,
+      studentUsername: a.studentUsername,
+      examTitle: props.exam.title,
+      attemptNumber: a.attemptNumber,
+      score: a.score,
+      essayGradingStatus: a.essayGradingStatus,
+      status: a.status,
+      submittedAt: a.submittedAt,
+      deletedAt: a.deletedAt ?? null,
+      deletedByName: a.deletedByName ?? null,
+    };
+  }
+
+  async function handleConfirmMoveToTrash() {
+    if (!trashTarget || busyAttemptId) return;
+    setBusyAttemptId(trashTarget.id);
+    try {
+      const res = await fetch(`/api/teacher/attempts/${trashTarget.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast(
+          data?.error || "Không thể xóa lượt làm bài vào thùng rác.",
+          "err"
+        );
+        return;
+      }
+      showToast(
+        `Đã chuyển lượt #${trashTarget.attemptNumber} của ${trashTarget.studentName} vào thùng rác.`,
+        "ok"
+      );
+      setTrashTarget(null);
+      router.refresh();
+    } catch {
+      showToast("Lỗi kết nối máy chủ khi xóa vào thùng rác.", "err");
+    } finally {
+      setBusyAttemptId(null);
+    }
+  }
+
+  async function handleRestoreAttempt(a: TrashedAttemptRow) {
+    if (busyAttemptId) return;
+    setBusyAttemptId(a.id);
+    try {
+      const res = await fetch(`/api/teacher/attempts/${a.id}/restore`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast(data?.error || "Không thể khôi phục lượt làm bài.", "err");
+        return;
+      }
+      showToast(
+        `Đã khôi phục lượt #${a.attemptNumber} của ${a.studentName}.`,
+        "ok"
+      );
+      router.refresh();
+    } catch {
+      showToast("Lỗi kết nối máy chủ khi khôi phục lượt làm bài.", "err");
+    } finally {
+      setBusyAttemptId(null);
+    }
+  }
+
+  async function handleConfirmPermanentDelete() {
+    if (!permanentTarget || busyAttemptId) return;
+    setBusyAttemptId(permanentTarget.id);
+    try {
+      const res = await fetch(
+        `/api/teacher/attempts/${permanentTarget.id}?permanent=true`,
+        { method: "DELETE" }
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast(
+          data?.error || "Không thể xóa vĩnh viễn lượt làm bài.",
+          "err"
+        );
+        return;
+      }
+      showToast(
+        `Đã xóa vĩnh viễn lượt #${permanentTarget.attemptNumber} của ${permanentTarget.studentName}.`,
+        "ok"
+      );
+      setPermanentTarget(null);
+      router.refresh();
+    } catch {
+      showToast("Lỗi kết nối máy chủ khi xóa vĩnh viễn.", "err");
+    } finally {
+      setBusyAttemptId(null);
+    }
+  }
 
   const exportParams = new URLSearchParams();
   if (search.trim()) exportParams.set("q", search.trim());
@@ -382,9 +546,38 @@ export function TeacherExamResultsClient(props: {
 
       {/* Chi tiết tất cả lượt làm */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-base font-bold text-slate-900 mb-4">
-          Lịch sử từng lượt làm bài ({filteredAttempts.length} lượt)
-        </h2>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-bold text-slate-900">
+            Lịch sử từng lượt làm bài ({filteredAttempts.length} lượt)
+          </h2>
+          <div className="no-print inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setAttemptTab("active")}
+              className={`rounded-lg px-3 py-1.5 transition ${
+                attemptTab === "active"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              Lượt làm bài ({filteredAttempts.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setAttemptTab("trash")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                attemptTab === "trash"
+                  ? "bg-white text-red-700 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Thùng rác ({trashedAttemptsList.length})</span>
+            </button>
+          </div>
+        </div>
+
+        {attemptTab === "active" ? (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
@@ -405,7 +598,7 @@ export function TeacherExamResultsClient(props: {
                 {props.exam.sections?.some((s) => s.type === "ESSAY") && (
                   <th className="py-2.5 pr-4 whitespace-nowrap">Tự luận</th>
                 )}
-                <th className="py-2.5 text-right whitespace-nowrap">Xem bài</th>
+                <th className="py-2.5 text-right whitespace-nowrap">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -534,16 +727,29 @@ export function TeacherExamResultsClient(props: {
                         )}
                       </td>
                     )}
-                    <td className="py-3 text-right">
-                      <Link
-                        href={`/teacher/attempts/${a.id}`}
-                        className="rounded-lg bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
-                      >
-                        {a.essayGradingStatus &&
-                        a.essayGradingStatus !== "TEACHER_FINALIZED"
-                          ? "Chấm & chốt"
-                          : "Chi tiết"}
-                      </Link>
+                    <td className="py-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <Link
+                          href={`/teacher/attempts/${a.id}`}
+                          className="rounded-lg bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                        >
+                          {a.essayGradingStatus &&
+                          a.essayGradingStatus !== "TEACHER_FINALIZED"
+                            ? "Chấm & chốt"
+                            : "Chi tiết"}
+                        </Link>
+                        {canManage && (
+                          <button
+                            type="button"
+                            disabled={busyAttemptId === a.id}
+                            onClick={() => setTrashTarget(toTrashInfo(a))}
+                            className="no-print inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>Xóa vào thùng rác</span>
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </StaggerRow>
                 ))
@@ -551,6 +757,121 @@ export function TeacherExamResultsClient(props: {
             </tbody>
           </table>
         </div>
+        ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Học sinh</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Lần thứ</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Điểm</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Thời gian nộp</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">Đã chuyển vào thùng rác</th>
+                <th className="py-2.5 text-right whitespace-nowrap">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredTrashedAttempts.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-6 text-center text-slate-500">
+                    Thùng rác chưa có lượt làm bài nào.
+                  </td>
+                </tr>
+              ) : (
+                filteredTrashedAttempts.map((a, idx) => (
+                  <StaggerRow
+                    key={a.id}
+                    index={idx}
+                    className="bg-amber-50/30 transition-colors duration-150 hover:bg-amber-50/70"
+                  >
+                    <td className="py-3 pr-4 min-w-[200px]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-slate-900 whitespace-nowrap">
+                          {a.studentName}
+                        </span>
+                        <span className="whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                          MSSV: {a.studentUsername}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {a.classNames.join(", ") || "—"}
+                      </div>
+                    </td>
+                    <td className="py-3 pr-4 text-xs whitespace-nowrap">
+                      Lần {a.attemptNumber}
+                    </td>
+                    <td className="py-3 pr-4 font-bold text-blue-700 whitespace-nowrap">
+                      {a.essayGradingStatus &&
+                      a.essayGradingStatus !== "TEACHER_FINALIZED"
+                        ? "Chờ chốt TL"
+                        : a.score !== null
+                        ? `${a.score}/10`
+                        : "—"}
+                    </td>
+                    <td className="py-3 pr-4 text-xs text-slate-600 whitespace-nowrap">
+                      {a.submittedAt
+                        ? new Date(a.submittedAt).toLocaleString("vi-VN", {
+                            timeZone: "Asia/Ho_Chi_Minh",
+                          })
+                        : "Chưa nộp"}
+                    </td>
+                    <td className="py-3 pr-4 text-xs text-slate-600">
+                      <div>
+                        {a.deletedAt
+                          ? new Date(a.deletedAt).toLocaleString("vi-VN", {
+                              timeZone: "Asia/Ho_Chi_Minh",
+                            })
+                          : "—"}
+                      </div>
+                      {a.deletedByName && (
+                        <div className="text-[11px] text-slate-500">
+                          Bởi: {a.deletedByName}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <Link
+                          href={`/teacher/attempts/${a.id}`}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          Chi tiết
+                        </Link>
+                        {canManage && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busyAttemptId === a.id}
+                              onClick={() => handleRestoreAttempt(a)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                            >
+                              {busyAttemptId === a.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <RotateCcw className="h-3.5 w-3.5" />
+                              )}
+                              <span>Khôi phục</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyAttemptId === a.id}
+                              onClick={() => setPermanentTarget(toTrashInfo(a))}
+                              className="inline-flex items-center gap-1 rounded-lg bg-red-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-60"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Xóa vĩnh viễn</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </StaggerRow>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+        )}
       </section>
 
       {/* Bảng quản lý thời gian làm bài theo từng câu */}
@@ -808,6 +1129,19 @@ export function TeacherExamResultsClient(props: {
           ))}
         </div>
       </section>
+
+      <AttemptMoveToTrashModal
+        target={trashTarget}
+        busy={Boolean(trashTarget && busyAttemptId === trashTarget.id)}
+        onClose={() => setTrashTarget(null)}
+        onConfirm={handleConfirmMoveToTrash}
+      />
+      <AttemptPermanentDeleteModal
+        target={permanentTarget}
+        busy={Boolean(permanentTarget && busyAttemptId === permanentTarget.id)}
+        onClose={() => setPermanentTarget(null)}
+        onConfirm={handleConfirmPermanentDelete}
+      />
     </div>
   );
 }

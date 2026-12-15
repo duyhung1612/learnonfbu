@@ -351,7 +351,12 @@ export async function DELETE(
       fullName: true,
       role: true,
       status: true,
-      _count: { select: { attempts: true, createdExams: true } },
+      _count: {
+        select: {
+          attempts: { where: { deletedAt: null } },
+          createdExams: true,
+        },
+      },
     },
   });
 

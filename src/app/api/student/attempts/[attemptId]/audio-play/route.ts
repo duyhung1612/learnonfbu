@@ -55,10 +55,11 @@ export async function POST(
       examId: true,
       status: true,
       expiresAt: true,
+      deletedAt: true,
     },
   });
 
-  if (!attempt) {
+  if (!attempt || attempt.deletedAt) {
     return NextResponse.json(
       { error: "Không tìm thấy lượt làm bài." },
       { status: 404 }
@@ -178,9 +179,9 @@ export async function PATCH(
 
   const attempt = await prisma.attempt.findUnique({
     where: { id: attemptId },
-    select: { studentId: true },
+    select: { studentId: true, deletedAt: true },
   });
-  if (!attempt || attempt.studentId !== guard.user.id) {
+  if (!attempt || attempt.deletedAt || attempt.studentId !== guard.user.id) {
     return NextResponse.json({ error: "Không có quyền." }, { status: 403 });
   }
 

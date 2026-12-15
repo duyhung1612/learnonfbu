@@ -27,6 +27,7 @@ export default async function AdminExamsPage({
     prisma.exam.count({ where: { deletedAt: null } }),
     prisma.attempt.count({
       where: {
+        deletedAt: null,
         status: { not: "IN_PROGRESS" },
         student: { isTestAccount: false },
       },
@@ -59,7 +60,9 @@ export default async function AdminExamsPage({
         select: {
           questions: true,
           allowedStudents: true,
-          attempts: { where: { student: { isTestAccount: false } } },
+          attempts: {
+            where: { deletedAt: null, student: { isTestAccount: false } },
+          },
         },
       },
     },

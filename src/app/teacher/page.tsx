@@ -76,13 +76,16 @@ export default async function TeacherDashboardPage() {
         _count: {
           select: {
             questions: true,
-            attempts: { where: { student: { isTestAccount: false } } },
+            attempts: {
+              where: { deletedAt: null, student: { isTestAccount: false } },
+            },
           },
         },
       },
     }),
     prisma.attempt.findMany({
       where: {
+        deletedAt: null,
         status: { not: "IN_PROGRESS" },
         submittedAt: { gte: thirtyDaysAgo },
         student: { isTestAccount: false },

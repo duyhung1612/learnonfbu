@@ -14,10 +14,16 @@ export async function GET(
   const { attemptId } = await context.params;
   const existing = await prisma.attempt.findUnique({
     where: { id: attemptId },
-    select: { id: true, studentId: true, status: true, expiresAt: true },
+    select: {
+      id: true,
+      studentId: true,
+      status: true,
+      expiresAt: true,
+      deletedAt: true,
+    },
   });
 
-  if (!existing) {
+  if (!existing || existing.deletedAt) {
     return NextResponse.json(
       { error: "Không tìm thấy lượt làm bài." },
       { status: 404 }
@@ -60,7 +66,7 @@ export async function GET(
     },
   });
 
-  if (!full) {
+  if (!full || full.deletedAt) {
     return NextResponse.json(
       { error: "Không tìm thấy lượt làm bài." },
       { status: 404 }

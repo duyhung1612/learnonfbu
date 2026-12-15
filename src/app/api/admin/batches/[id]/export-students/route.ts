@@ -38,7 +38,7 @@ export async function GET(
           status: true,
           createdAt: true,
           attempts: {
-            where: { status: { not: "IN_PROGRESS" } },
+            where: { deletedAt: null, status: { not: "IN_PROGRESS" } },
             select: { score: true },
           },
         },

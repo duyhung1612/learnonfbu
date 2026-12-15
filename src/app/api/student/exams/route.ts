@@ -50,7 +50,7 @@ export async function GET() {
       },
       _count: { select: { questions: true } },
       attempts: {
-        where: { studentId },
+        where: { studentId, deletedAt: null },
         orderBy: { attemptNumber: "desc" },
       },
     },

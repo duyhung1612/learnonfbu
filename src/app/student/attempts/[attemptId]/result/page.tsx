@@ -36,10 +36,16 @@ export default async function StudentResultPage({
 
   const base = await prisma.attempt.findUnique({
     where: { id: attemptId },
-    select: { id: true, studentId: true, status: true, expiresAt: true },
+    select: {
+      id: true,
+      studentId: true,
+      status: true,
+      expiresAt: true,
+      deletedAt: true,
+    },
   });
 
-  if (!base) notFound();
+  if (!base || base.deletedAt) notFound();
   if (base.studentId !== user.id) {
     redirect("/forbidden");
   }
@@ -71,7 +77,7 @@ export default async function StudentResultPage({
     loadStudentClassesAndExams({ studentId: user.id }),
   ]);
 
-  if (!full) notFound();
+  if (!full || full.deletedAt) notFound();
 
   const courseNavExams = scopeExamsForCurrentExam(
     catalogData.exams,

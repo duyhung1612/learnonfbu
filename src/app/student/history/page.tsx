@@ -14,7 +14,7 @@ export default async function StudentHistoryPage() {
   const user = await requireRole(["STUDENT"]);
 
   const rawAttempts = await prisma.attempt.findMany({
-    where: { studentId: user.id },
+    where: { studentId: user.id, deletedAt: null },
     orderBy: { startedAt: "desc" },
     include: {
       exam: { select: { id: true, title: true, subject: true } },

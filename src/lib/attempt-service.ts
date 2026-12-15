@@ -58,7 +58,7 @@ export async function finalizeAttempt(
         },
       });
 
-      if (!attempt) {
+      if (!attempt || attempt.deletedAt) {
         return null;
       }
 
@@ -293,6 +293,7 @@ export async function finalizeAttempt(
     const updated = await tx.attempt.updateMany({
       where: {
         id: attemptId,
+        deletedAt: null,
         status: AttemptStatus.IN_PROGRESS,
       },
       data: {
@@ -391,7 +392,7 @@ export async function finalizeAttempt(
     // Thông báo qua Gmail nếu học sinh chỉ còn đúng 1 lượt làm bài
     const [usedAttemptsCount, extraAttempts] = await Promise.all([
       prisma.attempt.count({
-        where: { studentId: pc.studentId, examId: pc.examId },
+        where: { studentId: pc.studentId, examId: pc.examId, deletedAt: null },
       }),
       getStudentExtraAttemptsForExam(pc.studentId, pc.examId),
     ]);
@@ -431,7 +432,7 @@ export async function buildActiveAttemptRunnerData(
     },
   });
 
-  if (!attempt || attempt.status !== "IN_PROGRESS") {
+  if (!attempt || attempt.deletedAt || attempt.status !== "IN_PROGRESS") {
     return null;
   }
 

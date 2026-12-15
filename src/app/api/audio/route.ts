@@ -55,6 +55,7 @@ export async function GET(request: Request) {
         examId: true,
         status: true,
         expiresAt: true,
+        deletedAt: true,
         exam: { select: { deletedAt: true } },
       },
     });
@@ -63,6 +64,9 @@ export async function GET(request: Request) {
     }
 
     if (user.role === "STUDENT") {
+      if (attempt.deletedAt) {
+        return NextResponse.json({ error: "Không tìm thấy lượt làm bài." }, { status: 404 });
+      }
       if (attempt.studentId !== user.id) {
         return NextResponse.json({ error: "Không có quyền truy cập." }, { status: 403 });
       }

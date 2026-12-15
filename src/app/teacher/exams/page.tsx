@@ -117,7 +117,9 @@ export default async function TeacherExamsPage({
         select: {
           questions: true,
           allowedStudents: true,
-          attempts: { where: { student: { isTestAccount: false } } },
+          attempts: {
+            where: { deletedAt: null, student: { isTestAccount: false } },
+          },
         },
       },
     },

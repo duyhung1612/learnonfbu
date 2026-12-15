@@ -53,11 +53,12 @@ export async function POST(
       startedAt: true,
       expiresAt: true,
       status: true,
+      deletedAt: true,
       exam: { select: { title: true, closeAt: true } },
     },
   });
 
-  if (!attempt) {
+  if (!attempt || attempt.deletedAt) {
     return NextResponse.json(
       { error: "Không tìm thấy lượt làm bài." },
       { status: 404 }

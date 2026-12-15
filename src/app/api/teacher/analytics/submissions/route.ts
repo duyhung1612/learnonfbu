@@ -48,6 +48,7 @@ export async function GET(request: Request) {
 
   const attempts = await prisma.attempt.findMany({
     where: {
+      deletedAt: null,
       status: { not: "IN_PROGRESS" },
       submittedAt: { gte: startUtc, lte: endUtc },
       student: { isTestAccount: false },
