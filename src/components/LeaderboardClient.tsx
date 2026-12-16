@@ -724,33 +724,204 @@ export function LeaderboardClient(props: Props) {
       )}
 
       {/* Bảng xếp hạng đầy đủ */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-bold text-slate-900 mb-3">
-          Bảng xếp hạng Top {totalCount}{" "}sinh viên
-        </h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs sm:text-sm">
-            <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-bold text-slate-900 sm:text-lg">
+            Bảng xếp hạng Top {totalCount} sinh viên
+          </h2>
+          <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-600">
+            {sortBy === "diligence"
+              ? "Xếp theo Điểm Chăm"
+              : "Xếp theo Điểm TB kiểm tra"}
+          </span>
+        </div>
+
+        {/* Giao diện thẻ gọn gàng trên điện thoại (< 768px) */}
+        <div className="space-y-3 md:hidden">
+          {ranked.map((r) => {
+            const isMe = r.userId === props.currentUserId;
+            const rankBadgeCls =
+              r.rank === 1
+                ? "bg-amber-400 text-amber-950 ring-1 ring-amber-500/60"
+                : r.rank === 2
+                ? "bg-slate-200 text-slate-800 ring-1 ring-slate-300"
+                : r.rank === 3
+                ? "bg-orange-200 text-orange-950 ring-1 ring-orange-300"
+                : "bg-slate-100 text-slate-700";
+
+            return (
+              <div
+                key={`mobile-${r.userId}`}
+                className={`rounded-2xl border p-3.5 shadow-2xs transition ${
+                  r.isPremium
+                    ? "fbu-premium-card border-2 border-amber-400"
+                    : isMe
+                    ? "border-blue-300 bg-blue-50/50"
+                    : "border-slate-200 bg-white"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      className={`inline-flex h-7 min-w-[2.25rem] shrink-0 items-center justify-center rounded-full px-2 text-xs font-extrabold tabular-nums ${rankBadgeCls}`}
+                    >
+                      #{r.rank}
+                    </span>
+                    {r.equippedCharacter ? (
+                      <AvatarCharacter
+                        gender={r.gender}
+                        equipped={r.equippedCharacter}
+                        size="xs"
+                        isPremium={r.isPremium}
+                      />
+                    ) : (
+                      <AvatarCircle
+                        fullName={r.fullName}
+                        avatarUrl={r.avatarUrl}
+                        size="sm"
+                        isPremium={r.isPremium}
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1 font-semibold text-slate-900">
+                        <StyledUserName
+                          name={r.fullName}
+                          effectKey={
+                            normalizeEquippedCharacter(
+                              r.equippedCharacter,
+                              r.gender
+                            ).nameEffect
+                          }
+                          isPremium={r.isPremium}
+                          showPremiumBadge={Boolean(r.isPremium)}
+                          badgeSize="xs"
+                        />
+                        {isMe && (
+                          <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
+                            Bạn
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                        {r.username && <span className="font-mono">{r.username}</span>}
+                        <span>Lớp: {r.classes.join(", ") || "—"}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  className={`mt-3 grid grid-cols-3 gap-2 rounded-xl p-2.5 text-center text-xs ${
+                    r.isPremium
+                      ? "border border-amber-200/80 bg-white/90"
+                      : "bg-slate-50/90"
+                  }`}
+                >
+                  <div>
+                    <div className="text-[10px] font-semibold uppercase text-slate-500">
+                      Điểm TB
+                    </div>
+                    <div className="mt-0.5 font-extrabold tabular-nums text-blue-700">
+                      {r.completedExamsCount > 0 ? `${r.examAvgScore}/10` : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-semibold uppercase text-slate-500">
+                      Cao nhất
+                    </div>
+                    <div className="mt-0.5 font-bold tabular-nums text-slate-800">
+                      {r.completedExamsCount > 0 ? `${r.bestExamScore}/10` : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-semibold uppercase text-slate-500">
+                      Tỷ lệ đúng
+                    </div>
+                    <div className="mt-0.5 font-bold tabular-nums text-slate-800">
+                      {r.submittedAttemptsCount > 0 ? `${r.accuracyPercent}%` : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-semibold uppercase text-slate-500">
+                      Bài đã làm
+                    </div>
+                    <div className="mt-0.5 font-semibold tabular-nums text-slate-700">
+                      {r.completedExamsCount > 0
+                        ? `${r.completedExamsCount} bài`
+                        : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-semibold uppercase text-slate-500">
+                      Chuỗi học
+                    </div>
+                    <div className="mt-0.5 font-bold tabular-nums text-orange-700">
+                      🔥 {r.currentStreak} ngày
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-semibold uppercase text-slate-500">
+                      Điểm Chăm
+                    </div>
+                    <div className="mt-0.5 font-extrabold tabular-nums text-emerald-700">
+                      {r.diligencePoints.toLocaleString("vi-VN")}đ
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Bảng rộng rãi, căn đều cột số trên máy tính & tablet (>= 768px) */}
+        <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200/90">
+          <table className="w-full min-w-[960px] border-collapse text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-500">
               <tr>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Hạng</th>
-                <th className="py-2.5 pr-4 whitespace-nowrap">Sinh viên</th>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Lớp</th>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Bài đã làm</th>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Tỷ lệ đúng</th>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Cao nhất</th>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Điểm TB (/10)</th>
+                <th className="w-[76px] px-4 py-3 text-center whitespace-nowrap">
+                  Hạng
+                </th>
+                <th className="min-w-[240px] px-3.5 py-3 whitespace-nowrap">
+                  Sinh viên
+                </th>
+                <th className="min-w-[120px] px-3.5 py-3 whitespace-nowrap">
+                  Lớp
+                </th>
+                <th className="px-3.5 py-3 text-right whitespace-nowrap">
+                  Bài đã làm
+                </th>
+                <th className="px-3.5 py-3 text-right whitespace-nowrap">
+                  Tỷ lệ đúng
+                </th>
+                <th className="px-3.5 py-3 text-right whitespace-nowrap">
+                  Cao nhất
+                </th>
+                <th className="px-3.5 py-3 text-right whitespace-nowrap">
+                  Điểm TB (/10)
+                </th>
                 <th
-                  className="py-2.5 pr-3 whitespace-nowrap"
+                  className="px-3.5 py-3 text-right whitespace-nowrap"
                   title="Số ngày học liên tiếp hiện tại (kèm tổng số ngày có hoạt động học trong kỳ nếu khác chuỗi hiện tại)"
                 >
                   Chuỗi học 🔥
                 </th>
-                <th className="py-2.5 text-right whitespace-nowrap">Điểm Chăm</th>
+                <th className="px-4 py-3 text-right whitespace-nowrap">
+                  Điểm Chăm
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {ranked.map((r, rowIdx) => {
                 const isMe = r.userId === props.currentUserId;
+                const rankBadgeCls =
+                  r.rank === 1
+                    ? "bg-amber-400 text-amber-950 ring-1 ring-amber-500/60 shadow-2xs"
+                    : r.rank === 2
+                    ? "bg-slate-200 text-slate-800 ring-1 ring-slate-300"
+                    : r.rank === 3
+                    ? "bg-orange-200 text-orange-950 ring-1 ring-orange-300"
+                    : "bg-slate-100 text-slate-700";
+
                 return (
                   <StaggerRow
                     key={r.userId}
@@ -758,24 +929,32 @@ export function LeaderboardClient(props: Props) {
                     delayStepMs={22}
                     className={
                       r.isPremium && isMe
-                        ? "fbu-premium-leaderboard-row font-semibold ring-1 ring-inset ring-amber-300"
+                        ? "fbu-premium-leaderboard-row font-semibold"
                         : r.isPremium
                         ? "fbu-premium-leaderboard-row"
                         : isMe
                         ? "bg-blue-50/70 font-semibold"
-                        : "hover:bg-slate-50"
+                        : "hover:bg-slate-50/90"
                     }
                   >
-                    <td className="py-3 pr-3 font-bold whitespace-nowrap">{`#${r.rank}`}</td>
-                    <td className="py-3 pr-4 whitespace-nowrap">
-                      <div className="flex items-center gap-2.5">
+                    <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                      <span
+                        className={`inline-flex min-w-[2.25rem] items-center justify-center rounded-full px-2 py-0.5 text-xs font-extrabold tabular-nums ${rankBadgeCls}`}
+                      >
+                        #{r.rank}
+                      </span>
+                    </td>
+                    <td className="px-3.5 py-3.5 min-w-[240px] max-w-[300px]">
+                      <div className="flex items-center gap-3 min-w-0">
                         {r.equippedCharacter ? (
-                          <AvatarCharacter
-                            gender={r.gender}
-                            equipped={r.equippedCharacter}
-                            size="xs"
-                            isPremium={r.isPremium}
-                          />
+                          <div className="shrink-0">
+                            <AvatarCharacter
+                              gender={r.gender}
+                              equipped={r.equippedCharacter}
+                              size="xs"
+                              isPremium={r.isPremium}
+                            />
+                          </div>
                         ) : (
                           <AvatarCircle
                             fullName={r.fullName}
@@ -784,8 +963,8 @@ export function LeaderboardClient(props: Props) {
                             isPremium={r.isPremium}
                           />
                         )}
-                        <div>
-                          <div className="flex flex-wrap items-center gap-1 font-semibold text-slate-900">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5 font-semibold leading-snug text-slate-900">
                             <StyledUserName
                               name={r.fullName}
                               effectKey={
@@ -798,10 +977,14 @@ export function LeaderboardClient(props: Props) {
                               showPremiumBadge={Boolean(r.isPremium)}
                               badgeSize="xs"
                             />
-                            {isMe && <span className="text-blue-700">(Bạn)</span>}
+                            {isMe && (
+                              <span className="shrink-0 rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700">
+                                Bạn
+                              </span>
+                            )}
                           </div>
                           {r.username && (
-                            <div className="font-mono text-[11px] text-slate-500">
+                            <div className="mt-0.5 font-mono text-[11px] text-slate-500">
                               {r.username}
                             </div>
                           )}
@@ -809,15 +992,17 @@ export function LeaderboardClient(props: Props) {
                       </div>
                     </td>
                     <td
-                      className="py-3 pr-3 max-w-[160px] truncate text-xs text-slate-600 whitespace-nowrap"
+                      className="px-3.5 py-3.5 max-w-[165px] truncate text-xs font-medium text-slate-600 whitespace-nowrap"
                       title={r.classes.join(", ") || undefined}
                     >
                       {r.classes.join(", ") || "—"}
                     </td>
-                    <td className="py-3 pr-3 whitespace-nowrap">
+                    <td className="px-3.5 py-3.5 text-right tabular-nums text-slate-700 whitespace-nowrap">
                       {r.completedExamsCount > 0 ? (
                         <span>
-                          {r.completedExamsCount} bài
+                          <strong className="font-semibold text-slate-900">
+                            {r.completedExamsCount} bài
+                          </strong>
                           {r.submittedAttemptsCount > r.completedExamsCount
                             ? ` (${r.submittedAttemptsCount} lượt)`
                             : ""}
@@ -826,31 +1011,37 @@ export function LeaderboardClient(props: Props) {
                         "—"
                       )}
                     </td>
-                    <td className="py-3 pr-3 whitespace-nowrap">
+                    <td className="px-3.5 py-3.5 text-right font-semibold tabular-nums text-slate-700 whitespace-nowrap">
                       {r.submittedAttemptsCount > 0 ? `${r.accuracyPercent}%` : "—"}
                     </td>
-                    <td className="py-3 pr-3 whitespace-nowrap">
+                    <td className="px-3.5 py-3.5 text-right font-semibold tabular-nums text-slate-800 whitespace-nowrap">
                       {r.completedExamsCount > 0 ? `${r.bestExamScore}/10` : "—"}
                     </td>
-                    <td className="py-3 pr-3 font-extrabold text-blue-700 whitespace-nowrap">
-                      {r.completedExamsCount > 0 ? `${r.examAvgScore} / 10` : "—"}
+                    <td className="px-3.5 py-3.5 text-right tabular-nums whitespace-nowrap">
+                      {r.completedExamsCount > 0 ? (
+                        <span className="inline-flex items-center rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-extrabold text-blue-700 ring-1 ring-blue-200/70">
+                          {r.examAvgScore} / 10
+                        </span>
+                      ) : (
+                        "—"
+                      )}
                     </td>
                     <td
-                      className="py-3 pr-3 font-bold text-orange-700 whitespace-nowrap"
+                      className="px-3.5 py-3.5 text-right font-bold tabular-nums text-orange-700 whitespace-nowrap"
                       title={`Chuỗi học liên tiếp hiện tại: ${r.currentStreak} ngày · Tổng số ngày có hoạt động học trong kỳ: ${r.activeDaysCount} ngày`}
                     >
-                      <span>🔥 {r.currentStreak} ngày liên tiếp</span>
+                      <span>🔥 {r.currentStreak} ngày</span>
                       {r.activeDaysCount > r.currentStreak && (
                         <span className="block font-normal text-[11px] text-slate-500">
-                          Tổng {r.activeDaysCount} ngày có học
+                          Tổng {r.activeDaysCount} ngày
                         </span>
                       )}
                     </td>
                     <td
-                      className="py-3 text-right font-bold text-emerald-700 whitespace-nowrap"
+                      className="px-4 py-3.5 text-right font-extrabold tabular-nums text-emerald-700 whitespace-nowrap"
                       title={`Ôn tập: ${r.breakdown.practice} | Kiểm tra: ${r.breakdown.exam} | Ôn thẻ: ${r.breakdown.review} | Đúng hạn: ${r.breakdown.onTime} | Báo lỗi: ${r.breakdown.bug}`}
                     >
-                      {r.diligencePoints}đ
+                      {r.diligencePoints.toLocaleString("vi-VN")}đ
                     </td>
                   </StaggerRow>
                 );

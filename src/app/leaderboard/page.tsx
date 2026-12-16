@@ -73,7 +73,7 @@ export default async function LeaderboardPage({
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
         <LeaderboardClient
           initialPeriod={payload.period}
           initialSortBy={payload.sortBy}
