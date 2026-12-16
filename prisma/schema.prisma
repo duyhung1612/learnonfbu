@@ -217,6 +217,8 @@ model User {
   repliedSupportMessages SupportMessage[]          @relation("SupportReplier")
   extraAttemptGrants     StudentExamExtraAttempt[]
   emailNotificationLogs  EmailNotificationLog[]
+  notifications          UserNotification[]        @relation("UserNotifications")
+  sentNotifications      UserNotification[]        @relation("NotificationSender")
 
   @@index([role, status, isTestAccount])
   @@index([email])
@@ -841,4 +843,23 @@ model UserAvatarPurchase {
 
   @@unique([userId, itemId])
   @@index([userId])
+}
+
+model UserNotification {
+  id          String    @id @default(cuid())
+  userId      String
+  type        String    @default("ADMIN_COIN_GIFT")
+  title       String
+  message     String
+  amountCoins Int?
+  note        String?
+  createdById String?
+  dismissedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  user      User  @relation("UserNotifications", fields: [userId], references: [id], onDelete: Cascade)
+  createdBy User? @relation("NotificationSender", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([userId, dismissedAt, createdAt])
+  @@index([createdById])
 }

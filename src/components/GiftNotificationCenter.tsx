@@ -1,0 +1,240 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
+import { Coins, Gift, Sparkles, X } from "lucide-react";
+import { UX_SPRING } from "./MotionPrimitives";
+
+export interface ActiveGiftNotification {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  amountCoins: number | null;
+  note: string | null;
+  createdAt: string;
+}
+
+const POLL_INTERVAL_MS = 6000;
+
+export function GiftNotificationCenter({
+  userId,
+  initialNotifications,
+}: {
+  userId: string | null;
+  initialNotifications: ActiveGiftNotification[];
+}) {
+  const pathname = usePathname() || "";
+  const [items, setItems] = useState<ActiveGiftNotification[]>(() =>
+    userId ? initialNotifications : []
+  );
+  const [exitDirections, setExitDirections] = useState<Record<string, number>>(
+    {}
+  );
+  const dismissedIdsRef = useRef<Set<string>>(new Set());
+  const prevUserIdRef = useRef<string | null>(userId);
+
+  // Đồng bộ khi người dùng đăng nhập, đổi tài khoản hoặc đăng xuất
+  useEffect(() => {
+    if (prevUserIdRef.current !== userId) {
+      prevUserIdRef.current = userId;
+      dismissedIdsRef.current.clear();
+      setExitDirections({});
+      setItems(userId ? initialNotifications : []);
+    } else if (!userId) {
+      setItems([]);
+    } else if (initialNotifications.length > 0) {
+      setItems((prev) => {
+        const merged = new Map<string, ActiveGiftNotification>();
+        for (const n of initialNotifications) {
+          if (!dismissedIdsRef.current.has(n.id)) merged.set(n.id, n);
+        }
+        for (const n of prev) {
+          if (!dismissedIdsRef.current.has(n.id) && !merged.has(n.id)) {
+            merged.set(n.id, n);
+          }
+        }
+        return Array.from(merged.values());
+      });
+    }
+  }, [userId, initialNotifications]);
+
+  const fetchNotifications = useCallback(async () => {
+    if (!userId) return;
+    try {
+      const res = await fetch("/api/notifications", {
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        notifications?: ActiveGiftNotification[];
+      };
+      if (!Array.isArray(data.notifications)) return;
+      const incoming = data.notifications.filter(
+        (n) => !dismissedIdsRef.current.has(n.id)
+      );
+      setItems((prev) => {
+        if (
+          prev.length === incoming.length &&
+          prev.every((p, idx) => p.id === incoming[idx]?.id)
+        ) {
+          return prev;
+        }
+        return incoming;
+      });
+    } catch {
+      // Giữ nguyên danh sách hiện tại nếu mạng chập chờn
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return;
+
+    void fetchNotifications();
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        void fetchNotifications();
+      }
+    };
+    const onFocus = () => {
+      void fetchNotifications();
+    };
+
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void fetchNotifications();
+      }
+    }, POLL_INTERVAL_MS);
+
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.clearInterval(timer);
+    };
+  }, [userId, pathname, fetchNotifications]);
+
+  const handleDismiss = useCallback(
+    async (id: string, direction: -1 | 1 = 1) => {
+      dismissedIdsRef.current.add(id);
+      setExitDirections((prev) => ({ ...prev, [id]: direction }));
+      setItems((prev) => prev.filter((item) => item.id !== id));
+
+      try {
+        await fetch(`/api/notifications/${encodeURIComponent(id)}/dismiss`, {
+          method: "PATCH",
+          credentials: "same-origin",
+          keepalive: true,
+        });
+      } catch {
+        // Bỏ qua lỗi mạng; lần tải lại tiếp theo sẽ cho phép đóng lại nếu chưa lưu DB
+      }
+    },
+    []
+  );
+
+  if (!userId || items.length === 0) return null;
+
+  return (
+    <div
+      aria-live="assertive"
+      data-testid="gift-notification-center"
+      className="no-print pointer-events-none fixed top-3 left-1/2 z-[80] flex w-[calc(100vw-1.5rem)] max-w-md -translate-x-1/2 flex-col gap-2.5 sm:left-auto sm:right-4 sm:translate-x-0"
+    >
+      <AnimatePresence initial={false}>
+        {items.map((item) => {
+          const exitDir = exitDirections[item.id] ?? 1;
+          return (
+            <motion.div
+              key={item.id}
+              layout
+              role="alert"
+              drag="x"
+              dragConstraints={{ left: 0, right: 0 }}
+              dragElastic={0.85}
+              onDragEnd={(_, info) => {
+                if (
+                  Math.abs(info.offset.x) > 80 ||
+                  Math.abs(info.velocity.x) > 420
+                ) {
+                  void handleDismiss(item.id, info.offset.x >= 0 ? 1 : -1);
+                }
+              }}
+              initial={{ opacity: 0, y: -18, scale: 0.95 }}
+              animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+              exit={{
+                opacity: 0,
+                x: exitDir * 360,
+                scale: 0.94,
+                transition: { duration: 0.22, ease: "easeIn" },
+              }}
+              transition={{ duration: 0.24, ease: UX_SPRING }}
+              whileDrag={{ scale: 1.02 }}
+              className="pointer-events-auto cursor-grab select-none touch-pan-y rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-50 via-white to-yellow-50 p-4 shadow-2xl active:cursor-grabbing"
+            >
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-amber-950 shadow-sm">
+                  <Gift className="h-5 w-5" />
+                </div>
+
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-amber-800">
+                      <Sparkles className="h-3 w-3 shrink-0" />
+                      Quà từ Quản trị viên
+                    </span>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={() => void handleDismiss(item.id, 1)}
+                      aria-label="Đóng thông báo"
+                      title="Đóng thông báo"
+                      className="-mr-1 -mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-200 bg-white/90 text-slate-600 transition hover:bg-amber-100 hover:text-slate-900"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="text-sm font-extrabold text-slate-900 leading-snug">
+                    {item.title}
+                  </div>
+
+                  {typeof item.amountCoins === "number" &&
+                    item.amountCoins > 0 && (
+                      <div className="pt-0.5">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
+                          <Coins className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                          +{item.amountCoins.toLocaleString("vi-VN")} Xu Chăm
+                        </span>
+                      </div>
+                    )}
+
+                  <p className="text-xs leading-relaxed text-slate-700">
+                    {item.message}
+                  </p>
+
+                  {item.note && (
+                    <div className="rounded-xl border border-amber-200 bg-white/80 px-2.5 py-1.5 text-xs text-slate-700">
+                      <span className="font-semibold text-amber-800">
+                        Lời nhắn:{" "}
+                      </span>
+                      <span>{item.note}</span>
+                    </div>
+                  )}
+
+                  <div className="pt-1 text-[11px] font-medium text-slate-500">
+                    Vuốt sang trái/phải hoặc bấm ✕ để tắt thông báo
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          );
+        })}
+      </AnimatePresence>
+    </div>
+  );
+}

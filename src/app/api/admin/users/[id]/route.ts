@@ -191,6 +191,22 @@ export async function PATCH(
         grantedBonus = bonusRes.count === 1;
       }
 
+      // Lưu thông báo bền vững khi Admin tặng Xu Chăm để người nhận thấy ngay hoặc khi đăng nhập lại
+      if (parsed.data.giftCoinsAmount && parsed.data.giftCoinsAmount > 0) {
+        const formattedAmount = parsed.data.giftCoinsAmount.toLocaleString("vi-VN");
+        await tx.userNotification.create({
+          data: {
+            userId: id,
+            type: "ADMIN_COIN_GIFT",
+            title: `Bạn được tặng +${formattedAmount} Xu Chăm!`,
+            message: `Quản trị viên vừa tặng bạn ${formattedAmount} Xu Chăm để đổi phụ kiện trong Cửa hàng nhân vật.`,
+            amountCoins: parsed.data.giftCoinsAmount,
+            note: parsed.data.giftCoinsNote || null,
+            createdById: guard.user.id,
+          },
+        });
+      }
+
       if (parsed.data.isTestAccount === true) {
         await tx.classEnrollment.updateMany({
           where: { studentId: id, studentOrder: { not: null } },

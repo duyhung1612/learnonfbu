@@ -19,9 +19,14 @@ import { ChristmasThemeLayer } from "@/components/ChristmasThemeLayer";
 import { ScrollProgressBar } from "@/components/ScrollProgressBar";
 import { ColorThemeProvider } from "@/components/ColorThemeProvider";
 import { SupportFloatingWidget } from "@/components/SupportFloatingWidget";
+import {
+  GiftNotificationCenter,
+  type ActiveGiftNotification,
+} from "@/components/GiftNotificationCenter";
 import { getAppSettings } from "@/lib/app-settings";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCachedSupportClassOptions } from "@/lib/cskh-server";
+import { prisma } from "@/lib/db/prisma";
 import {
   COLOR_THEME_COOKIE,
   ColorThemeMode,
@@ -105,6 +110,33 @@ export default async function RootLayout({
     headers().catch(() => null),
   ]);
   const nonce = headerStore?.get("x-nonce") ?? undefined;
+  const initialNotifications: ActiveGiftNotification[] = user
+    ? await prisma.userNotification
+        .findMany({
+          where: {
+            userId: user.id,
+            dismissedAt: null,
+          },
+          orderBy: { createdAt: "desc" },
+          take: 10,
+          select: {
+            id: true,
+            type: true,
+            title: true,
+            message: true,
+            amountCoins: true,
+            note: true,
+            createdAt: true,
+          },
+        })
+        .then((rows) =>
+          rows.map((row) => ({
+            ...row,
+            createdAt: row.createdAt.toISOString(),
+          }))
+        )
+        .catch(() => [])
+    : [];
 
   const colorThemeEnabled = settings.colorThemeEnabled !== false;
   const userDbTheme = user ? normalizeColorTheme(user.colorTheme) : null;
@@ -171,6 +203,10 @@ export default async function RootLayout({
                       }
                     : null
                 }
+              />
+              <GiftNotificationCenter
+                userId={user?.id ?? null}
+                initialNotifications={initialNotifications}
               />
             </ColorThemeProvider>
           </ToastProvider>
