@@ -18,13 +18,13 @@ export function PremiumBenefitsCard({
 
   return (
     <section
-      className={`rounded-2xl border p-4 sm:p-5 shadow-xs transition ${
+      className={`rounded-2xl border p-3.5 sm:p-4 shadow-xs transition ${
         isPremium
           ? "fbu-premium-card border-amber-400"
           : "border-amber-200/90 bg-gradient-to-br from-amber-50/70 via-white to-sky-50/60"
       }`}
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-2.5">
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <PremiumBadge size={isCompact ? "xs" : "sm"} />
@@ -44,7 +44,7 @@ export function PremiumBenefitsCard({
         {variant !== "public-home" && (
           <Link
             href="/profile"
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
               isPremium
                 ? "bg-amber-500 text-amber-950 hover:bg-amber-400 shadow-2xs"
                 : "border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
@@ -59,16 +59,16 @@ export function PremiumBenefitsCard({
       </div>
 
       <div
-        className={`mt-3 grid gap-3 ${
+        className={`mt-2.5 grid gap-2.5 ${
           isCompact ? "sm:grid-cols-2" : "md:grid-cols-2"
         }`}
       >
         {/* Cột Sinh viên Thường */}
         <div
-          className={`rounded-xl border p-3 sm:p-3.5 ${
+          className={`rounded-xl border p-2.5 sm:p-3 ${
             !isPremium
               ? "border-blue-300 bg-white/95 ring-1 ring-blue-100"
-              : "border-slate-200 bg-white/80"
+              : "border-slate-200 bg-white/95"
           }`}
         >
           <div className="flex items-center justify-between gap-2">
@@ -80,7 +80,7 @@ export function PremiumBenefitsCard({
               {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
             </span>
           </div>
-          <ul className="mt-2 space-y-1 text-xs text-slate-600">
+          <ul className="mt-1.5 space-y-1 text-[11px] sm:text-xs leading-relaxed text-slate-600">
             <li>
               •{" "}
               <strong className="text-slate-900">
@@ -104,10 +104,10 @@ export function PremiumBenefitsCard({
 
         {/* Cột Sinh viên Premium */}
         <div
-          className={`rounded-xl border p-3 sm:p-3.5 ${
+          className={`rounded-xl border p-2.5 sm:p-3 ${
             isPremium
-              ? "border-amber-400 bg-amber-50/90 ring-1 ring-amber-300"
-              : "border-amber-300 bg-gradient-to-br from-amber-50/90 via-white to-yellow-50/70"
+              ? "border-amber-300 bg-white/95 ring-1 ring-amber-200/80"
+              : "border-amber-300/90 bg-white/95"
           }`}
         >
           <div className="flex items-center justify-between gap-2">
@@ -120,7 +120,7 @@ export function PremiumBenefitsCard({
               {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
             </span>
           </div>
-          <ul className="mt-2 space-y-1 text-xs text-slate-700">
+          <ul className="mt-1.5 space-y-1 text-[11px] sm:text-xs leading-relaxed text-slate-700">
             <li>
               •{" "}
               <strong className="text-amber-900">

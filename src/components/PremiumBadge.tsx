@@ -27,7 +27,7 @@ export function PremiumBadge({
 
   return (
     <span
-      className={`fbu-premium-badge fbu-gold-shine inline-flex shrink-0 items-center rounded-full font-extrabold whitespace-nowrap leading-none ${sizeClass} ${className}`}
+      className={`fbu-premium-badge inline-flex shrink-0 items-center rounded-full font-extrabold whitespace-nowrap leading-none ${sizeClass} ${className}`}
       title={`Tài khoản ${label}`}
     >
       <Crown className={`${iconClass} shrink-0`} />

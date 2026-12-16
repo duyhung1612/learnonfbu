@@ -649,7 +649,7 @@ export function NavbarClient({
                     alt={user.fullName}
                     className={`h-8 w-8 shrink-0 rounded-full object-cover ${
                       user.isPremium
-                        ? "fbu-premium-avatar-ring"
+                        ? "ring-2 ring-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.38)]"
                         : "ring-1 ring-blue-200"
                     }`}
                   />
@@ -657,7 +657,7 @@ export function NavbarClient({
                   <span
                     className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${
                       user.isPremium
-                        ? "fbu-premium-avatar-ring bg-gradient-to-br from-amber-600 to-amber-800"
+                        ? "ring-2 ring-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.38)] bg-gradient-to-br from-amber-600 to-amber-800"
                         : "bg-blue-700"
                     }`}
                   >

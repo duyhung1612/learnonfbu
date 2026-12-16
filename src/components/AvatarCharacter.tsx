@@ -782,11 +782,15 @@ export function StyledUserName(props: {
         }`
       : style.textClass;
 
+  const showLeadingIcon =
+    Boolean(style.icon) &&
+    !(props.isPremium && props.showPremiumBadge && style.icon === "👑");
+
   return (
     <span
       className={`inline-flex flex-wrap items-center gap-1 ${props.className || ""}`}
     >
-      {style.icon && (
+      {showLeadingIcon && (
         <span aria-hidden="true" className="shrink-0 text-[0.9em]">
           {style.icon}
         </span>
@@ -1140,7 +1144,7 @@ export function AvatarCharacter(props: {
       )}
 
       <svg
-        viewBox="-8 -10 144 162"
+        viewBox={eq.pet !== "pet_none" ? "-6 -10 144 162" : "4 -10 112 158"}
         preserveAspectRatio="xMidYMid meet"
         className="h-full w-full drop-shadow-sm fbu-char-float"
         role="img"

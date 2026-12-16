@@ -88,9 +88,9 @@ export default async function StudentHomePage({
         topContent={
           <>
             <div
-              className={`flex flex-wrap items-center justify-between gap-4 ${
+              className={`flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between ${
                 user.isPremium
-                  ? "fbu-premium-card rounded-2xl border-2 p-4 sm:p-5"
+                  ? "fbu-premium-card rounded-2xl border-2 p-4"
                   : ""
               }`}
             >
@@ -131,16 +131,16 @@ export default async function StudentHomePage({
                   </p>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:justify-end">
                 <Link
                   href="/student/classes"
-                  className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100"
+                  className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 whitespace-nowrap hover:bg-blue-100"
                 >
                   Vào không gian Lớp ({classes.length})
                 </Link>
                 <Link
                   href="/student/progress"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-bold text-orange-800 hover:bg-orange-100"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-bold text-orange-800 whitespace-nowrap hover:bg-orange-100"
                 >
                   <Flame className="h-3.5 w-3.5 text-orange-600" />
                   <span>
@@ -149,7 +149,7 @@ export default async function StudentHomePage({
                 </Link>
                 <Link
                   href="/student/history"
-                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 whitespace-nowrap hover:bg-slate-100"
                 >
                   Xem lịch sử làm bài
                 </Link>
