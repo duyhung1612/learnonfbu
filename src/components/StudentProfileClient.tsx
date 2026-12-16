@@ -568,7 +568,7 @@ export function StudentProfileClient(props: ProfileProps) {
 
           <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4">
             <div className="text-xs font-bold text-blue-800 uppercase">
-              Xu Chăm khả dụng (ảo)
+              Xu Chăm khả dụng
             </div>
             <div className="mt-1 text-2xl font-extrabold tabular-nums text-blue-950">
               {shop.availableCoins.toLocaleString("vi-VN")} Xu
