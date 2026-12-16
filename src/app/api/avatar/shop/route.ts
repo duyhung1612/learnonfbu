@@ -154,6 +154,15 @@ export async function POST(request: Request) {
     ]);
 
     let milestoneUnlocked = false;
+    if (!isStaff && item.premiumOnly && !user.isPremium) {
+      return NextResponse.json(
+        {
+          error: `Vật phẩm "${item.name}" chỉ dành cho tài khoản ★ Premium. Vật phẩm đã đổi vẫn được giữ nguyên và sẽ dùng lại được khi bật lại Premium.`,
+        },
+        { status: 403 }
+      );
+    }
+
     if (!isStaff && item.milestone && !owned) {
       const milestones = await computeUserMilestones({
         userId: guard.user.id,
@@ -329,6 +338,7 @@ export async function POST(request: Request) {
         tx.user.findUniqueOrThrow({
           where: { id: guard.user.id },
           select: {
+            isPremium: true,
             gender: true,
             spentVirtualCoins: true,
             equippedCharacter: true,
@@ -339,6 +349,10 @@ export async function POST(request: Request) {
           _sum: { points: true },
         }),
       ]);
+
+      if (item.premiumOnly && !userRow.isPremium) {
+        throw new Error(`PREMIUM_REQUIRED:${item.name}`);
+      }
 
       const totalEarned = earnedAgg._sum.points ?? 0;
       const available = totalEarned - userRow.spentVirtualCoins;
@@ -407,6 +421,15 @@ export async function POST(request: Request) {
       message: `Đã đổi ${item.priceCoins} Xu Chăm để nhận "${item.name}" và mặc ngay!`,
     });
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith("PREMIUM_REQUIRED:")) {
+      const itemName = err.message.slice("PREMIUM_REQUIRED:".length) || item.name;
+      return NextResponse.json(
+        {
+          error: `Vật phẩm "${itemName}" chỉ dành cho tài khoản ★ Premium (đổi bằng Xu Chăm).`,
+        },
+        { status: 403 }
+      );
+    }
     if (err instanceof Error && err.message.startsWith("INSUFFICIENT_COINS:")) {
       const [, avail, need] = err.message.split(":");
       const missing = Math.max(0, Number(need) - Number(avail));

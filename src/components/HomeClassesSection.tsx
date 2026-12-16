@@ -51,6 +51,10 @@ import {
 } from "@/lib/cskh";
 import { getRevealModeMeta } from "@/lib/exam-meta";
 import type { HomeActiveBatchSummary } from "@/lib/home-public-data";
+import {
+  PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
+  STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
+} from "@/lib/daily-attempts";
 import { AnimatedModal, UX_EASE } from "./MotionPrimitives";
 import { BatchDeadlineCountdown } from "./BatchDeadlineCountdown";
 import {
@@ -127,10 +131,6 @@ export function HomeClassesSection({
     "inspect"
   );
 
-  const [orderType, setOrderType] = useState<"SINGLE_MODULE" | "BUNDLE_2_MODULES">(
-    "SINGLE_MODULE"
-  );
-  const [extraClassId, setExtraClassId] = useState("");
   const [guestBuyerName, setGuestBuyerName] = useState("");
   const [guestBuyerPhone, setGuestBuyerPhone] = useState("");
   const [guestBuyerEmail, setGuestBuyerEmail] = useState("");
@@ -138,7 +138,6 @@ export function HomeClassesSection({
     buyerName?: string;
     buyerPhone?: string;
     buyerEmail?: string;
-    extraClassId?: string;
   }>({});
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
@@ -168,8 +167,6 @@ export function HomeClassesSection({
   const currentOwnerKey = resolvePendingOrderOwnerKey(prefillBuyer);
 
   const singleDefaultPrice = activeBatch?.singleModulePrice ?? 20000;
-  const bundleDefaultPrice = activeBatch?.bundle2ModulesPrice ?? 40000;
-  const extraAttemptsPrice = activeBatch?.extraAttemptsPrice ?? 15000;
   const selectedClassPrice = selectedClass
     ? resolveClassMaterialPrice(selectedClass.materialPrice, singleDefaultPrice)
     : singleDefaultPrice;
@@ -344,8 +341,6 @@ export function HomeClassesSection({
     setFormError("");
     setDuplicateNotice(null);
     setCreatedOrder(null);
-    setOrderType("SINGLE_MODULE");
-    setExtraClassId("");
     applyPrefillBuyerFields();
   }
 
@@ -355,8 +350,6 @@ export function HomeClassesSection({
     setFormError("");
     setDuplicateNotice(null);
     setCreatedOrder(null);
-    setOrderType("SINGLE_MODULE");
-    setExtraClassId("");
     applyPrefillBuyerFields();
     setModalView("purchase");
   }
@@ -374,8 +367,6 @@ export function HomeClassesSection({
   function openPurchaseForm() {
     setFormError("");
     setDuplicateNotice(null);
-    setOrderType("SINGLE_MODULE");
-    setExtraClassId("");
     applyPrefillBuyerFields();
     setModalView("purchase");
   }
@@ -417,12 +408,7 @@ export function HomeClassesSection({
       buyerName?: string;
       buyerPhone?: string;
       buyerEmail?: string;
-      extraClassId?: string;
     } = {};
-
-    if (orderType === "BUNDLE_2_MODULES" && !extraClassId) {
-      nextFieldErrors.extraClassId = "Vui lòng chọn thêm học phần thứ 2 cho gói combo.";
-    }
 
     const cleanGuestName = normalizeBuyerNameInput(guestBuyerName);
     const cleanGuestPhone = normalizeVietnamPhoneInput(guestBuyerPhone);
@@ -461,12 +447,8 @@ export function HomeClassesSection({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           classId: selectedClass.id,
-          orderType: isSelectedClassFree ? "SINGLE_MODULE" : orderType,
-          extraClassId: isSelectedClassFree
-            ? null
-            : orderType === "BUNDLE_2_MODULES"
-            ? extraClassId
-            : null,
+          orderType: "SINGLE_MODULE",
+          extraClassId: null,
           paymentProvider: isSelectedClassFree ? "MANUAL" : "SEPAY_VIETQR",
           buyerName: cleanGuestName,
           buyerPhone: cleanGuestPhone,
@@ -634,21 +616,22 @@ export function HomeClassesSection({
                 {activeBatch ? activeBatch.name : "Gói ôn tập theo đợt"}
               </span>
               <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl">
-                Học phần đang mở bán đợt này
+                Các lớp học phần đang mở đợt này
               </h2>
               <p className="mt-1 text-xs sm:text-sm text-slate-600">
-                Gói 1 học phần:{" "}
-                <strong className="text-blue-700">
-                  {formatMaterialPriceVnd(singleDefaultPrice)}
-                </strong>{" "}
-                (3 lượt/bài) · Combo 2 học phần:{" "}
                 <strong className="text-emerald-700">
-                  {formatMaterialPriceVnd(bundleDefaultPrice)}
-                </strong>{" "}
-                · Mua thêm 3 lượt:{" "}
-                <strong className="text-amber-700">
-                  {formatMaterialPriceVnd(extraAttemptsPrice)}
+                  Các lớp đang mở miễn phí
                 </strong>
+                {" · "}Thường:{" "}
+                <strong className="text-blue-700">
+                  {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
+                </strong>
+                {" · "}Premium:{" "}
+                <strong className="text-amber-700">
+                  {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
+                </strong>
+                {" · "}Riêng{" "}
+                <strong className="text-rose-700">NCKH: 20.000đ</strong>
                 {activeBatch?.endsAt && (
                   <span className="mt-1 block">
                     <BatchDeadlineCountdown
@@ -1054,7 +1037,7 @@ export function HomeClassesSection({
                         </div>
                         <div className="rounded-lg bg-white/85 px-2.5 py-1.5 border border-blue-100">
                           <strong className="text-blue-800">3. Vào lớp ngay:</strong>{" "}
-                          Cấp TK &amp; mở đề (3 lượt/bài)
+                          Cấp TK &amp; mở đề ({STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày · Premium {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS})
                         </div>
                       </div>
                     ) : (
@@ -1299,102 +1282,32 @@ export function HomeClassesSection({
                         <strong>
                           {selectedClass.examPreviews.length} bộ đề &amp; bài ôn tập
                         </strong>{" "}
-                        thuộc lớp <strong>{selectedClass.name}</strong> (3 lượt làm
-                        bài/bài). Không cần chuyển khoản hay quét mã QR.
+                        thuộc lớp <strong>{selectedClass.name}</strong> (Thường{" "}
+                        {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài ·
+                        Premium {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài).
+                        Không cần chuyển khoản hay quét mã QR.
                       </p>
                     </div>
                   ) : (
                     <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="text-sm font-extrabold text-slate-900">
-                          Đăng ký gói học phần {selectedClass.code}
+                          Đăng ký lớp {selectedClass.code}
                         </div>
                         <span className="rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-extrabold text-white">
-                          {orderType === "BUNDLE_2_MODULES"
-                            ? formatMaterialPriceVnd(bundleDefaultPrice)
-                            : formatMaterialPriceVnd(selectedClassPrice)}
+                          {formatMaterialPriceVnd(selectedClassPrice)}
                         </span>
                       </div>
 
-                      <div className="grid gap-2 sm:grid-cols-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOrderType("SINGLE_MODULE");
-                            setExtraClassId("");
-                            setDuplicateNotice(null);
-                          }}
-                          className={`rounded-xl border px-3 py-2 text-left text-xs transition ${
-                            orderType === "SINGLE_MODULE"
-                              ? "border-blue-600 bg-blue-50 text-blue-900 font-bold"
-                              : "border-slate-200 bg-white text-slate-700"
-                          }`}
-                        >
-                          <div>1 học phần ({selectedClass.code})</div>
-                          <div className="text-[11px] font-extrabold text-amber-700">
-                            {formatMaterialPriceVnd(selectedClassPrice)} · 3 lượt/bài
-                          </div>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOrderType("BUNDLE_2_MODULES");
-                            setDuplicateNotice(null);
-                          }}
-                          disabled={saleModules.filter((c) => c.id !== selectedClass.id).length === 0}
-                          className={`rounded-xl border px-3 py-2 text-left text-xs transition disabled:opacity-50 ${
-                            orderType === "BUNDLE_2_MODULES"
-                              ? "border-emerald-600 bg-emerald-50 text-emerald-900 font-bold"
-                              : "border-slate-200 bg-white text-slate-700"
-                          }`}
-                        >
-                          <div>Combo 2 học phần</div>
-                          <div className="text-[11px] font-extrabold text-emerald-700">
-                            {formatMaterialPriceVnd(bundleDefaultPrice)} · 3 lượt mỗi học phần
-                          </div>
-                        </button>
-                      </div>
-
-                      {orderType === "BUNDLE_2_MODULES" && (
-                        <div className="pt-1">
-                          <label className="mb-1 block text-xs font-semibold text-slate-700">
-                            Chọn học phần thứ 2 trong combo *
-                          </label>
-                          <select
-                            value={extraClassId}
-                            onChange={(e) => {
-                              setExtraClassId(e.target.value);
-                              if (fieldErrors.extraClassId) {
-                                setFieldErrors((prev) => ({ ...prev, extraClassId: undefined }));
-                              }
-                            }}
-                            required
-                            className={`w-full rounded-xl border bg-white px-3 py-2 text-xs outline-none ${
-                              fieldErrors.extraClassId
-                                ? "border-red-500 focus:border-red-600"
-                                : "border-slate-300 focus:border-emerald-600"
-                            }`}
-                          >
-                            <option value="">-- Chọn học phần thứ 2 --</option>
-                            {saleModules
-                              .filter((c) => c.id !== selectedClass.id)
-                              .map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {c.code} — {c.name} ({c.examPreviews.length} bài)
-                                </option>
-                              ))}
-                          </select>
-                          {fieldErrors.extraClassId && (
-                            <p
-                              role="alert"
-                              className="mt-1 text-[11px] font-medium text-red-600"
-                            >
-                              {fieldErrors.extraClassId}
-                            </p>
-                          )}
+                      <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs text-blue-950">
+                        <div className="font-bold">
+                          Học phần {selectedClass.code} · {formatMaterialPriceVnd(selectedClassPrice)}
                         </div>
-                      )}
+                        <div className="text-[11px] text-blue-800">
+                          Thường: <strong>{STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài</strong> · Premium:{" "}
+                          <strong>{PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài</strong> (reset 00:00 giờ VN)
+                        </div>
+                      </div>
                       <p className="text-xs text-slate-700">
                         Bao gồm{" "}
                         <strong>{selectedClass.materials.length} tài liệu học tập</strong>{" "}
@@ -1516,7 +1429,7 @@ export function HomeClassesSection({
                       <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-xs leading-relaxed text-emerald-950">
                         <strong>Vào lớp miễn phí ngay:</strong> Điền đủ{" "}
                         <strong>Họ tên, Số điện thoại, Gmail</strong> rồi bấm{" "}
-                        <strong>Vào lớp miễn phí</strong> — không hiện mã QR, không qua bước thanh toán. Hệ thống tự tạo tài khoản vào lớp (3 lượt/bài) và gửi mật khẩu tạm qua Gmail bạn đã nhập.
+                        <strong>Vào lớp miễn phí</strong> — không hiện mã QR, không qua bước thanh toán. Hệ thống tự tạo tài khoản vào lớp (Thường {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài · Premium {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài) và gửi mật khẩu tạm qua Gmail bạn đã nhập.
                       </div>
                     ) : (
                       <div className="rounded-xl border border-blue-200 bg-blue-50/80 px-4 py-3 text-xs leading-relaxed text-blue-950">
@@ -1801,7 +1714,7 @@ export function HomeClassesSection({
                 <>
                   <span className="text-[11px] text-emerald-700 font-semibold">
                     {createdOrder?.isFreeEnrollment || createdOrder?.amountVnd === 0
-                      ? "Đã mở quyền vào lớp miễn phí (3 lượt làm bài/bài)."
+                      ? `Đã mở quyền vào lớp miễn phí (Thường ${STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài · Premium ${PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài).`
                       : "Lưu lại mã yêu cầu để đối chiếu khi nhận tài liệu."}
                   </span>
                   <button

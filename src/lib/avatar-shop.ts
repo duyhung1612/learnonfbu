@@ -1537,6 +1537,54 @@ export function normalizeEquippedCharacter(
   };
 }
 
+/**
+ * Lọc vật phẩm Chỉ Premium khi tài khoản hiện không bật nhãn Premium.
+ * Không xóa dữ liệu đã mua trong DB — chỉ trả về mặc định khi hiển thị.
+ */
+export function resolveEffectiveEquippedCharacter(
+  raw: unknown,
+  gender: Gender = "MALE",
+  options?: { allowPremiumItems?: boolean }
+): EquippedCharacter {
+  const normalized = normalizeEquippedCharacter(raw, gender);
+  if (options?.allowPremiumItems) {
+    return normalized;
+  }
+  const defaults = getDefaultEquippedCharacter(gender);
+  return {
+    face: isPremiumOnlyItem(normalized.face) ? defaults.face : normalized.face,
+    hair: isPremiumOnlyItem(normalized.hair) ? defaults.hair : normalized.hair,
+    outfit: isPremiumOnlyItem(normalized.outfit)
+      ? defaults.outfit
+      : normalized.outfit,
+    hat: isPremiumOnlyItem(normalized.hat) ? defaults.hat : normalized.hat,
+    shoes: isPremiumOnlyItem(normalized.shoes)
+      ? defaults.shoes
+      : normalized.shoes,
+    pet: isPremiumOnlyItem(normalized.pet) ? defaults.pet : normalized.pet,
+    frame: isPremiumOnlyItem(normalized.frame)
+      ? defaults.frame
+      : normalized.frame,
+    nameEffect: isPremiumOnlyItem(normalized.nameEffect)
+      ? defaults.nameEffect
+      : normalized.nameEffect,
+    profileBg: isPremiumOnlyItem(normalized.profileBg)
+      ? defaults.profileBg
+      : normalized.profileBg,
+  };
+}
+
+export function resolveEffectiveNameEffect(
+  effectKey: string | null | undefined,
+  allowPremiumItems: boolean
+): string {
+  const key = effectKey || "name_none";
+  if (!allowPremiumItems && isPremiumOnlyItem(key)) {
+    return "name_none";
+  }
+  return key;
+}
+
 const FEMALE_MIDDLE_RE = /(?:^|\s)thị(?:\s|$)/i;
 const FEMALE_GIVEN_NAMES = new Set([
   "hoa",

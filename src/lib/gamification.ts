@@ -2,7 +2,10 @@ import { unstable_cache } from "next/cache";
 import { DiligenceSource, Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { getAppSettings } from "./app-settings";
-import { resolveDisplayGender } from "./avatar-shop";
+import {
+  resolveDisplayGender,
+  resolveEffectiveEquippedCharacter,
+} from "./avatar-shop";
 import {
   getTodayVietnamDateKey,
   getVietnamDateKey,
@@ -598,16 +601,26 @@ const getCachedLeaderboardCore = unstable_cache(
         yesterdayKey
       );
 
+      const displayGender = resolveDisplayGender(
+        s.gender,
+        s.fullName,
+        s.equippedCharacter
+      );
+
       return {
         userId: s.id,
         fullName: s.fullName,
         username: s.username,
         avatarUrl: s.avatarUrl,
         isPremium: s.isPremium,
-        gender: resolveDisplayGender(s.gender, s.fullName, s.equippedCharacter),
+        gender: displayGender,
         equippedCharacter:
           s.equippedCharacter && typeof s.equippedCharacter === "object"
-            ? (s.equippedCharacter as Record<string, string>)
+            ? (resolveEffectiveEquippedCharacter(
+                s.equippedCharacter,
+                displayGender,
+                { allowPremiumItems: s.isPremium }
+              ) as unknown as Record<string, string>)
             : null,
         classes: s.enrollments.map((e) => e.class.code),
         currentStreak: effectiveStreak,
@@ -685,7 +698,21 @@ const getCachedLeaderboardCore = unstable_cache(
       sortBy,
       settings,
       ranked,
-      awards,
+      awards: awards.map((aw) => ({
+        ...aw,
+        user: {
+          ...aw.user,
+          equippedCharacter:
+            aw.user.equippedCharacter &&
+            typeof aw.user.equippedCharacter === "object"
+              ? (resolveEffectiveEquippedCharacter(
+                  aw.user.equippedCharacter,
+                  aw.user.gender,
+                  { allowPremiumItems: aw.user.isPremium }
+                ) as unknown as Record<string, string>)
+              : aw.user.equippedCharacter,
+        },
+      })),
     };
   },
   ["leaderboard-core"],

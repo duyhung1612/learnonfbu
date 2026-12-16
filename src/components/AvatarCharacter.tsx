@@ -7,7 +7,8 @@ import {
   AVATAR_PROFILE_BG_STYLES,
   AvatarShopItem,
   EquippedCharacter,
-  normalizeEquippedCharacter,
+  resolveEffectiveEquippedCharacter,
+  resolveEffectiveNameEffect,
 } from "@/lib/avatar-shop";
 import { PremiumBadge } from "./PremiumBadge";
 
@@ -923,13 +924,16 @@ export function StyledUserName(props: {
   effectKey?: string | null;
   className?: string;
   isPremium?: boolean;
+  allowPremiumItems?: boolean;
   showPremiumBadge?: boolean;
   badgeSize?: "xs" | "sm";
   onDark?: boolean;
 }) {
-  const isDefaultEffect = !props.effectKey || props.effectKey === "name_none";
+  const allowPremium = props.allowPremiumItems ?? Boolean(props.isPremium);
+  const effectiveKey = resolveEffectiveNameEffect(props.effectKey, allowPremium);
+  const isDefaultEffect = effectiveKey === "name_none";
   const style =
-    AVATAR_NAME_EFFECT_STYLES[props.effectKey || "name_none"] ||
+    AVATAR_NAME_EFFECT_STYLES[effectiveKey] ||
     AVATAR_NAME_EFFECT_STYLES.name_none;
 
   const resolvedTextClass =
@@ -979,7 +983,7 @@ export function AvatarItemPreview(props: {
     if (item.key === "frame_none") {
       return (
         <div
-          className={`flex items-center justify-center bg-transparent ${boxCls} ${props.className || ""}`}
+          className={`flex shrink-0 items-center justify-center bg-transparent ${boxCls} ${props.className || ""}`}
         >
           <div className="flex h-12 w-12 items-center justify-center rounded-xl border-2 border-dashed border-slate-300 text-slate-400">
             <svg viewBox="32 20 56 56" className="h-8 w-8 opacity-65">
@@ -994,7 +998,7 @@ export function AvatarItemPreview(props: {
     }
     return (
       <div
-        className={`flex items-center justify-center bg-transparent ${boxCls} ${props.className || ""}`}
+        className={`flex shrink-0 items-center justify-center bg-transparent ${boxCls} ${props.className || ""}`}
       >
         <div
           className={`relative flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center ${frameStyle.containerClass}`}
@@ -1025,12 +1029,13 @@ export function AvatarItemPreview(props: {
     const shortSample = (rawParts[rawParts.length - 1] || "FBU").slice(0, 8);
     return (
       <div
-        className={`flex items-center justify-center bg-transparent ${boxCls} ${props.className || ""}`}
+        className={`flex shrink-0 items-center justify-center bg-transparent ${boxCls} ${props.className || ""}`}
       >
         <div className="flex max-w-full flex-col items-center justify-center rounded-xl border border-slate-200/80 bg-white/80 px-1.5 py-2 text-center shadow-2xs">
           <StyledUserName
             name={shortSample}
             effectKey={item.key}
+            allowPremiumItems
             className="text-[11px] font-extrabold leading-tight justify-center"
           />
           <span className="mt-1 h-0.5 w-8 rounded-full bg-slate-200/90" />
@@ -1044,7 +1049,7 @@ export function AvatarItemPreview(props: {
       AVATAR_PROFILE_BG_STYLES[item.key] || AVATAR_PROFILE_BG_STYLES.bg_none;
     return (
       <div
-        className={`flex items-center justify-center bg-transparent ${boxCls} ${props.className || ""}`}
+        className={`flex shrink-0 items-center justify-center bg-transparent ${boxCls} ${props.className || ""}`}
       >
         <div
           className={`relative flex h-12 w-14 sm:h-14 sm:w-[66px] flex-col justify-between overflow-hidden rounded-xl border p-1.5 shadow-2xs ${bgStyle.cardClass}`}
@@ -1089,7 +1094,7 @@ export function AvatarItemPreview(props: {
   let content: React.ReactNode = null;
 
   if (item.slot === "hat") {
-    viewBox = "22 0 76 44";
+    viewBox = "20 -4 80 46";
     content =
       item.key === "hat_none" ? (
         <g opacity="0.6">
@@ -1116,7 +1121,7 @@ export function AvatarItemPreview(props: {
         renderHatSvg(item.key)
       );
   } else if (item.slot === "hair") {
-    viewBox = "14 8 92 106";
+    viewBox = "12 2 96 114";
     content = (
       <g>
         {renderHairBackSvg(item.key, gender)}
@@ -1167,7 +1172,7 @@ export function AvatarItemPreview(props: {
     viewBox = "32 114 56 26";
     content = renderShoesSvg(item.key);
   } else if (item.slot === "pet") {
-    viewBox = "-2 -2 34 36";
+    viewBox = "-3 -3 36 38";
     content =
       item.key === "pet_none" ? (
         <g opacity="0.6">
@@ -1197,7 +1202,7 @@ export function AvatarItemPreview(props: {
 
   return (
     <div
-      className={`flex items-center justify-center bg-transparent ${boxCls} ${props.className || ""}`}
+      className={`flex shrink-0 items-center justify-center bg-transparent ${boxCls} ${props.className || ""}`}
     >
       <svg
         viewBox={viewBox}
@@ -1218,10 +1223,14 @@ export function AvatarCharacter(props: {
   size?: "xs" | "sm" | "md" | "lg" | "xl";
   showFrame?: boolean;
   isPremium?: boolean;
+  allowPremiumItems?: boolean;
   className?: string;
 }) {
   const gender: Gender = props.gender === "FEMALE" ? "FEMALE" : "MALE";
-  const eq = normalizeEquippedCharacter(props.equipped, gender);
+  const allowPremium = props.allowPremiumItems ?? Boolean(props.isPremium);
+  const eq = resolveEffectiveEquippedCharacter(props.equipped, gender, {
+    allowPremiumItems: allowPremium,
+  });
 
   const dims =
     props.size === "xs"
@@ -1282,7 +1291,8 @@ export function AvatarCharacter(props: {
       )}
 
       <svg
-        viewBox="0 0 120 148"
+        viewBox="-6 -8 132 158"
+        preserveAspectRatio="xMidYMid meet"
         className="h-full w-full drop-shadow-sm fbu-char-float"
         role="img"
         aria-label={`Nhân vật ${gender === "FEMALE" ? "Nữ" : "Nam"}`}

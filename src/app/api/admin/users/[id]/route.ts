@@ -263,6 +263,10 @@ export async function PATCH(
       detail: `Cập nhật ${updated.username}: ${
         parsed.data.status ? `status=${parsed.data.status} ` : ""
       }${
+        parsed.data.isPremium !== undefined
+          ? `isPremium=${parsed.data.isPremium} `
+          : ""
+      }${
         parsed.data.isTestAccount !== undefined
           ? `isTestAccount=${parsed.data.isTestAccount} `
           : ""
@@ -286,6 +290,16 @@ export async function PATCH(
       parsed.data.isTestAccount !== undefined
     ) {
       revalidateTag("classes", { expire: 0 });
+    }
+
+    if (
+      parsed.data.isPremium !== undefined ||
+      parsed.data.isTestAccount !== undefined ||
+      parsed.data.status ||
+      normalizedFullName
+    ) {
+      revalidateTag("leaderboard", { expire: 0 });
+      revalidateTag("home-public", { expire: 0 });
     }
 
     if (target.status === "PENDING" && updated.status === "ACTIVE" && updated.email) {

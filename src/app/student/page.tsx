@@ -13,7 +13,7 @@ import { Navbar } from "@/components/Navbar";
 import { StudentHomeClient } from "@/components/StudentHomeClient";
 import { AvatarCharacter, StyledUserName } from "@/components/AvatarCharacter";
 import { PremiumBenefitsCard } from "@/components/PremiumBenefitsCard";
-import { normalizeEquippedCharacter } from "@/lib/avatar-shop";
+import { resolveEffectiveEquippedCharacter } from "@/lib/avatar-shop";
 
 export const dynamic = "force-dynamic";
 
@@ -72,9 +72,10 @@ export default async function StudentHomePage({
         item.revealMode === "PRACTICE_IMMEDIATE")
   );
 
-  const equippedChar = normalizeEquippedCharacter(
+  const equippedChar = resolveEffectiveEquippedCharacter(
     streakUser?.equippedCharacter,
-    user.gender
+    user.gender,
+    { allowPremiumItems: user.isPremium }
   );
 
   return (

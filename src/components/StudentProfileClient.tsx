@@ -35,6 +35,7 @@ import {
   PREMIUM_DEFAULT_PROFILE_BG,
   SeasonKey,
   isSeasonActive,
+  resolveEffectiveEquippedCharacter,
 } from "@/lib/avatar-shop";
 import {
   AvatarCharacter,
@@ -372,6 +373,12 @@ export function StudentProfileClient(props: ProfileProps) {
   const isStaffFreeShop = !isStudent || Boolean(shop.staffFreeUnlock);
   const isPremium = Boolean(props.user.isPremium || shop.isPremium);
   const unlockedKeySet = new Set(shop.unlockedKeys);
+  const effectiveShopGender = shop.gender === "FEMALE" ? "FEMALE" : "MALE";
+  const activeEquippedCharacter = resolveEffectiveEquippedCharacter(
+    shop.equippedCharacter,
+    effectiveShopGender,
+    { allowPremiumItems: isPremium || isStaffFreeShop }
+  );
 
   const isItemUnlocked = (item: AvatarShopItem) =>
     isStaffFreeShop ||
@@ -379,7 +386,7 @@ export function StudentProfileClient(props: ProfileProps) {
     unlockedKeySet.has(item.key);
 
   const isItemMyCollection = (item: AvatarShopItem) => {
-    const equippedNow = shop.equippedCharacter[item.slot] === item.key;
+    const equippedNow = activeEquippedCharacter[item.slot] === item.key;
     if (equippedNow) return true;
     return !item.isDefault && isItemUnlocked(item);
   };
@@ -409,8 +416,8 @@ export function StudentProfileClient(props: ProfileProps) {
     .sort((a, b) => {
       if (onlyMyItems) {
         const eqDiff =
-          Number(shop.equippedCharacter[b.slot] === b.key) -
-          Number(shop.equippedCharacter[a.slot] === a.key);
+          Number(activeEquippedCharacter[b.slot] === b.key) -
+          Number(activeEquippedCharacter[a.slot] === a.key);
         if (eqDiff !== 0) return eqDiff;
       }
       if (activeSlot === "ALL") {
@@ -444,7 +451,7 @@ export function StudentProfileClient(props: ProfileProps) {
         delete next[item.slot];
         return next;
       }
-      if (shop.equippedCharacter[item.slot] === item.key) {
+      if (activeEquippedCharacter[item.slot] === item.key) {
         if (item.slot in prev) {
           const next = { ...prev };
           delete next[item.slot];
@@ -459,9 +466,8 @@ export function StudentProfileClient(props: ProfileProps) {
     seasonFilter !== "ALL" ? AVATAR_SEASON_META[seasonFilter] : null;
   const isSelectedSeasonOpen =
     seasonFilter !== "ALL" ? activeSeasonSet.has(seasonFilter) : true;
-  const effectiveShopGender = shop.gender === "FEMALE" ? "FEMALE" : "MALE";
   const displayedCharacter: EquippedCharacter = {
-    ...shop.equippedCharacter,
+    ...activeEquippedCharacter,
     ...previewOverrides,
   };
   const hasPreview = Object.keys(previewOverrides).length > 0;
@@ -471,9 +477,9 @@ export function StudentProfileClient(props: ProfileProps) {
       : AVATAR_PROFILE_BG_STYLES[displayedCharacter.profileBg] ||
         AVATAR_PROFILE_BG_STYLES.bg_none;
   const equippedProfileBg =
-    shop.equippedCharacter.profileBg === "bg_none" && isPremium
+    activeEquippedCharacter.profileBg === "bg_none" && isPremium
       ? PREMIUM_DEFAULT_PROFILE_BG
-      : AVATAR_PROFILE_BG_STYLES[shop.equippedCharacter.profileBg] ||
+      : AVATAR_PROFILE_BG_STYLES[activeEquippedCharacter.profileBg] ||
         AVATAR_PROFILE_BG_STYLES.bg_none;
 
   return (
@@ -493,7 +499,7 @@ export function StudentProfileClient(props: ProfileProps) {
               ) : (
                 <AvatarCharacter
                   gender={effectiveShopGender}
-                  equipped={shop.equippedCharacter}
+                  equipped={activeEquippedCharacter}
                   size="sm"
                   isPremium
                 />
@@ -502,7 +508,7 @@ export function StudentProfileClient(props: ProfileProps) {
                 <div className="flex flex-wrap items-center gap-2">
                   <StyledUserName
                     name={fullName || props.user.fullName}
-                    effectKey={shop.equippedCharacter.nameEffect}
+                    effectKey={activeEquippedCharacter.nameEffect}
                     isPremium
                     showPremiumBadge
                     badgeSize="sm"
@@ -735,6 +741,7 @@ export function StudentProfileClient(props: ProfileProps) {
                   equipped={displayedCharacter}
                   size="xl"
                   isPremium={isPremium}
+                  allowPremiumItems={isPremium || isStaffFreeShop || hasPreview}
                 />
               </motion.div>
               <div className="mt-3 text-sm font-bold">
@@ -742,6 +749,7 @@ export function StudentProfileClient(props: ProfileProps) {
                   name={fullName || props.user.fullName}
                   effectKey={displayedCharacter.nameEffect}
                   isPremium={isPremium}
+                  allowPremiumItems={isPremium || isStaffFreeShop || hasPreview}
                   showPremiumBadge={isPremium}
                   badgeSize="xs"
                   onDark={stageProfileBg.isDark}
@@ -1031,7 +1039,7 @@ export function StudentProfileClient(props: ProfileProps) {
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
                 {filteredItems.map((item, idx) => {
-                  const isEquipped = shop.equippedCharacter[item.slot] === item.key;
+                  const isEquipped = activeEquippedCharacter[item.slot] === item.key;
                   const isPreviewing = previewOverrides[item.slot] === item.key;
                   const milestoneState = item.milestone
                     ? shop.milestones?.[item.milestone]
@@ -1040,15 +1048,14 @@ export function StudentProfileClient(props: ProfileProps) {
                     !isStaffFreeShop &&
                     Boolean(item.milestone) &&
                     !milestoneState?.achieved;
-                  const isUnlocked = isItemUnlocked(item);
+                  const isOwned = isItemUnlocked(item);
                   const isPremiumLocked =
                     !isStaffFreeShop &&
                     Boolean(item.premiumOnly) &&
-                    !isPremium &&
-                    !isUnlocked;
+                    !isPremium;
                   const isSeasonClosed =
                     !isStaffFreeShop &&
-                    !isUnlocked &&
+                    !isOwned &&
                     Boolean(item.season) &&
                     !activeSeasonSet.has(item.season as SeasonKey);
                   const canAfford = shop.availableCoins >= item.priceCoins;
@@ -1180,9 +1187,16 @@ export function StudentProfileClient(props: ProfileProps) {
 
                         {isPremiumLocked && (
                           <div className="rounded-lg border border-amber-200 bg-amber-50/90 px-2.5 py-1.5 text-[11px] text-amber-900">
-                            👑 <strong>Chỉ Premium</strong> — Sinh viên thường có
-                            thể xem &amp; mặc thử, cần tài khoản Premium để đổi
-                            bằng <strong>{item.priceCoins} Xu Chăm</strong>.
+                            {isOwned ? (
+                              <>
+                                ✓ <strong>Đã sở hữu (Tạm khóa — cần Premium)</strong> — Vật phẩm bạn đã đổi vẫn được giữ nguyên và sẽ mặc lại ngay khi tài khoản bật lại ★ Premium.
+                              </>
+                            ) : (
+                              <>
+                                👑 <strong>Chỉ Premium</strong> — Sinh viên thường có thể xem &amp; mặc thử, cần tài khoản Premium để đổi bằng{" "}
+                                <strong>{item.priceCoins} Xu Chăm</strong>.
+                              </>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1207,7 +1221,24 @@ export function StudentProfileClient(props: ProfileProps) {
                             <Check className="h-3.5 w-3.5" />
                             Đang mặc
                           </span>
-                        ) : isUnlocked ? (
+                        ) : isPremiumLocked ? (
+                          <button
+                            type="button"
+                            disabled
+                            onClick={(e) => e.stopPropagation()}
+                            title={
+                              isOwned
+                                ? "Vật phẩm đã mua được giữ nguyên, cần bật lại ★ Premium để trang bị"
+                                : `Vật phẩm Chỉ Premium — đổi bằng ${item.priceCoins} Xu Chăm khi dùng tài khoản Premium`
+                            }
+                            className="inline-flex cursor-not-allowed items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 opacity-90"
+                          >
+                            <Lock className="h-3 w-3 shrink-0" />
+                            <span>
+                              {isOwned ? "Cần Premium để mặc" : "Chỉ Premium"}
+                            </span>
+                          </button>
+                        ) : isOwned ? (
                           <button
                             type="button"
                             disabled={Boolean(shopBusyKey)}
@@ -1221,17 +1252,6 @@ export function StudentProfileClient(props: ProfileProps) {
                             className="rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
                           >
                             {isBusy ? "Đang mặc..." : "Mặc ngay"}
-                          </button>
-                        ) : isPremiumLocked ? (
-                          <button
-                            type="button"
-                            disabled
-                            onClick={(e) => e.stopPropagation()}
-                            title={`Vật phẩm Chỉ Premium — đổi bằng ${item.priceCoins} Xu Chăm khi dùng tài khoản Premium`}
-                            className="inline-flex cursor-not-allowed items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 opacity-90"
-                          >
-                            <Lock className="h-3 w-3 shrink-0" />
-                            <span>Chỉ Premium</span>
                           </button>
                         ) : isMilestoneLocked ? (
                           <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-500">

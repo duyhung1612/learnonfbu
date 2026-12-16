@@ -584,8 +584,8 @@ export function OrderCheckoutPanel(props: {
             Mã đăng ký{" "}
             <strong className="font-mono">{props.order.orderCode}</strong> ·{" "}
             <strong className="text-emerald-700">Miễn phí</strong> · Đã mở quyền
-            học phần <strong>{props.order.classCode}</strong> (3 lượt làm
-            bài/bài trong đợt).
+            học phần <strong>{props.order.classCode}</strong> (Thường 5
+            lượt/ngày/bài · Premium 20 lượt/ngày/bài).
           </p>
 
           {props.order.accountCreated && linkedUsername ? (
@@ -804,7 +804,7 @@ export function OrderCheckoutPanel(props: {
               ? " Đã cộng thêm +3 lượt làm bài vào đề kiểm tra này."
               : ` Đã mở quyền học phần ${props.order.classCode}${
                   props.order.extraClassCode ? ` & ${props.order.extraClassCode}` : ""
-                } (3 lượt/bài trong đợt).`}
+                } (Thường 5 lượt/ngày/bài · Premium 20 lượt/ngày/bài).`}
           </p>
           <p className="text-[11px] text-emerald-900/90">
             Email xác nhận đơn đã được gửi tới Gmail liên hệ (nếu chưa thấy ở Hộp thư đến, vui lòng kiểm tra cả mục <strong>Thư rác / Spam</strong>).

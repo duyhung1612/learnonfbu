@@ -756,7 +756,7 @@ export async function sendOrderConfirmedEmail(params: {
       : params.username
       ? [
           isFree
-            ? `Đăng ký vào lớp miễn phí ${params.orderCode}${amountText} — Trạng thái: Đã mở lớp thành công (3 lượt làm bài/bài).`
+            ? `Đăng ký vào lớp miễn phí ${params.orderCode}${amountText} — Trạng thái: Đã mở lớp thành công (Thường 5 lượt/ngày/bài · Premium 20 lượt/ngày/bài).`
             : `Đơn đăng ký ${params.orderCode}${amountText} — Trạng thái: Đã thanh toán & mở lớp thành công.`,
           `Tên đăng nhập: ${params.username} · Lớp đã mở: ${params.classNameOrCode}.`,
           expiryText,
@@ -948,7 +948,7 @@ export async function sendGuestAccountIssuedEmail(params: {
     : `[Learn on FBU] Tài khoản học của bạn — Đơn ${params.orderCode} đã mở lớp`;
   const paragraphs = [
     isFree
-      ? `Đăng ký vào lớp miễn phí (${params.orderCode}) thành công! Hệ thống đã tự tạo tài khoản học cho bạn và mở lớp: ${params.classNameOrCode} (3 lượt làm bài/bài).`
+      ? `Đăng ký vào lớp miễn phí (${params.orderCode}) thành công! Hệ thống đã tự tạo tài khoản học cho bạn và mở lớp: ${params.classNameOrCode} (Thường 5 lượt/ngày/bài · Premium 20 lượt/ngày/bài).`
       : `Đơn đăng ký ${params.orderCode}${amountText} — Trạng thái: Đã thanh toán thành công. Hệ thống đã tự tạo tài khoản học cho bạn và mở lớp: ${params.classNameOrCode}.`,
     expiryText,
     "Mật khẩu dưới đây là mật khẩu tạm. Ngay sau khi đăng nhập lần đầu, hệ thống sẽ yêu cầu bạn đổi sang mật khẩu cá nhân mới và bổ sung số điện thoại/Gmail nếu còn thiếu, trước khi vào học.",
