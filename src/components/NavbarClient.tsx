@@ -20,6 +20,7 @@ import {
   BookOpenCheck,
   ChevronDown,
   Crown,
+  Eye,
   FileText,
   FileUp,
   Film,
@@ -29,23 +30,27 @@ import {
   KeyRound,
   Layers,
   LayoutDashboard,
+  LayoutGrid,
   Loader2,
   LogOut,
-  Menu,
   MessageSquare,
+  MessageSquarePlus,
+  Moon,
   RotateCcw,
   ScrollText,
   Settings,
   Sprout,
+  Sun,
   UserCircle2,
   Users,
   X,
 } from "lucide-react";
-import { FeedbackNavButton } from "./FeedbackModal";
+import { FeedbackComposerModal } from "./FeedbackModal";
 import { AccountDropdownButton } from "./AccountDropdownButton";
-import { ThemeModeSwitcher } from "./ColorThemeProvider";
+import { useColorTheme } from "./ColorThemeProvider";
 import { clearSavedPendingOrderStorage } from "@/lib/pending-order-storage";
 import { PremiumBadge } from "./PremiumBadge";
+import { COLOR_THEME_META, type ColorThemeMode } from "@/lib/color-theme";
 
 export interface NavbarUser {
   id?: string;
@@ -157,9 +162,10 @@ export function NavbarClient({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { theme, colorThemeEnabled, setTheme } = useColorTheme();
   const [openForPath, setOpenForPath] = useState<string | null>(null);
-  const [moreOpenForPath, setMoreOpenForPath] = useState<string | null>(null);
-  const [mobileOpenForPath, setMobileOpenForPath] = useState<string | null>(null);
+  const [toolsOpenForPath, setToolsOpenForPath] = useState<string | null>(null);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState<number | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [pendingNav, setPendingNav] = useState<{
@@ -168,13 +174,11 @@ export function NavbarClient({
   } | null>(null);
   const headerRef = useRef<HTMLElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const moreDropdownRef = useRef<HTMLDivElement>(null);
+  const toolsDropdownRef = useRef<HTMLDivElement>(null);
   const navAreaRef = useRef<HTMLDivElement>(null);
   const measureRowRef = useRef<HTMLDivElement>(null);
-  const moreMeasureRef = useRef<HTMLSpanElement>(null);
   const menuOpen = openForPath === pathname;
-  const moreOpen = moreOpenForPath === pathname;
-  const mobileMenuOpen = mobileOpenForPath === pathname;
+  const toolsOpen = toolsOpenForPath === pathname;
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
@@ -183,20 +187,16 @@ export function NavbarClient({
         setOpenForPath(null);
       }
       if (
-        moreDropdownRef.current &&
-        !moreDropdownRef.current.contains(target)
+        toolsDropdownRef.current &&
+        !toolsDropdownRef.current.contains(target)
       ) {
-        setMoreOpenForPath(null);
-      }
-      if (headerRef.current && !headerRef.current.contains(target)) {
-        setMobileOpenForPath(null);
+        setToolsOpenForPath(null);
       }
     }
     function handleEsc(e: KeyboardEvent) {
       if (e.key === "Escape") {
         setOpenForPath(null);
-        setMoreOpenForPath(null);
-        setMobileOpenForPath(null);
+        setToolsOpenForPath(null);
       }
     }
     document.addEventListener("mousedown", handleOutside);
@@ -276,8 +276,7 @@ export function NavbarClient({
   const recomputeVisibleCount = useCallback(() => {
     const area = navAreaRef.current;
     const row = measureRowRef.current;
-    const moreEl = moreMeasureRef.current;
-    if (!area || !row || !moreEl) return;
+    if (!area || !row) return;
 
     const avail = area.clientWidth - 4;
     if (avail <= 0) return;
@@ -293,20 +292,10 @@ export function NavbarClient({
       return;
     }
 
-    const computedGap = parseFloat(window.getComputedStyle(row).columnGap || "");
-    const gapPx = Number.isFinite(computedGap)
-      ? computedGap
-      : window.innerWidth >= 1536
-      ? 6
-      : window.innerWidth >= 1280
-      ? 4
-      : 2;
-    const reservedForMore = (moreEl.offsetWidth || 72) + gapPx;
-
     let nextCount = 0;
     for (let i = 0; i < children.length; i++) {
       const itemRight = children[i].offsetLeft + children[i].offsetWidth;
-      if (itemRight + reservedForMore <= avail) {
+      if (itemRight <= avail) {
         nextCount = i + 1;
       } else {
         break;
@@ -410,6 +399,7 @@ export function NavbarClient({
   }
 
   return (
+    <>
     <header
       ref={headerRef}
       className="sticky top-0 z-40 border-b border-slate-200/90 bg-white/95 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
@@ -423,13 +413,13 @@ export function NavbarClient({
               width={40}
               height={40}
               priority
-              className="h-8 w-8 xl:h-9 xl:w-9 rounded-full object-cover shadow-xs ring-1 ring-slate-200 shrink-0 transition-transform duration-200 hover:scale-105"
+              className="fbu-brand-logo-ring h-8 w-8 xl:h-9 xl:w-9 rounded-full object-cover shrink-0 transition-transform duration-200 hover:scale-105"
             />
             <div className="leading-tight">
-              <span className="block text-[15px] font-bold tracking-tight text-slate-900 xl:text-base 2xl:text-lg whitespace-nowrap">
+              <span className="fbu-brand-title block text-[15px] font-extrabold tracking-tight xl:text-base 2xl:text-lg whitespace-nowrap">
                 Learn on FBU
               </span>
-              <span className="hidden text-[11px] font-medium text-slate-500 2xl:block whitespace-nowrap">
+              <span className="fbu-brand-subtitle hidden text-[11px] font-medium 2xl:block whitespace-nowrap">
                 Ôn tập &amp; Kiểm tra Tiếng Anh
               </span>
             </div>
@@ -440,7 +430,7 @@ export function NavbarClient({
               ref={navAreaRef}
               className="relative hidden min-w-0 flex-1 items-center lg:flex"
             >
-              {/* Lớp đo ẩn: luôn đo toàn bộ mục để tách các mục tràn sang menu Thêm */}
+              {/* Lớp đo ẩn: luôn đo toàn bộ mục để đẩy mục tràn vào nút mở rộng bên phải */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none invisible absolute inset-0 overflow-hidden"
@@ -466,21 +456,11 @@ export function NavbarClient({
                     );
                   })}
                 </div>
-                <span
-                  ref={moreMeasureRef}
-                  className={getNavItemClasses(true, false)}
-                >
-                  <span>Thêm</span>
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-600" />
-                  <ChevronDown className="h-3.5 w-3.5 shrink-0" />
-                </span>
               </div>
 
               <nav
                 aria-label="Điều hướng chính"
-                className={`flex min-w-0 items-center gap-0.5 xl:gap-1 2xl:gap-1.5 ${
-                  visibleCount === null ? "overflow-hidden" : "overflow-visible"
-                }`}
+                className="flex min-w-0 items-center gap-0.5 overflow-hidden xl:gap-1 2xl:gap-1.5"
               >
                 {visibleNavLinks.map((item) => {
                   const isActive = item.href === activeHref;
@@ -494,7 +474,7 @@ export function NavbarClient({
                       key={item.href}
                       href={item.href}
                       onClick={() => {
-                        setMoreOpenForPath(null);
+                        setToolsOpenForPath(null);
                         if (pathname !== item.href) {
                           setPendingNav({ href: item.href, fromPath: pathname });
                         }
@@ -505,116 +485,19 @@ export function NavbarClient({
                     </Link>
                   );
                 })}
-
-                {overflowNavLinks.length > 0 && (
-                  <div className="relative shrink-0" ref={moreDropdownRef}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setMoreOpenForPath((prev) =>
-                          prev === pathname ? null : pathname
-                        )
-                      }
-                      aria-expanded={moreOpen}
-                      aria-haspopup="menu"
-                      className={getNavItemClasses(
-                        hasActiveOverflow || moreOpen,
-                        false
-                      )}
-                    >
-                      <span>Thêm</span>
-                      {hasOverflowBadge && (
-                        <span
-                          className="h-1.5 w-1.5 rounded-full bg-amber-600"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <ChevronDown
-                        className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
-                          moreOpen ? "rotate-180" : ""
-                        }`}
-                      />
-                    </button>
-
-                    <AnimatePresence>
-                      {moreOpen && (
-                        <motion.div
-                          key="nav-overflow-menu"
-                          role="menu"
-                          initial={{ opacity: 0, scale: 0.94, y: -6 }}
-                          animate={{ opacity: 1, scale: 1, y: 0 }}
-                          exit={{ opacity: 0, scale: 0.95, y: -6 }}
-                          transition={{ duration: 0.16, ease: UX_SPRING }}
-                          className="origin-top-right absolute right-0 mt-2 w-52 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg z-50"
-                        >
-                          {overflowNavLinks.map((item) => {
-                            const isActive = item.href === activeHref;
-                            return (
-                              <Link
-                                key={item.href}
-                                href={item.href}
-                                role="menuitem"
-                                onClick={() => {
-                                  setMoreOpenForPath(null);
-                                  if (pathname !== item.href) {
-                                    setPendingNav({
-                                      href: item.href,
-                                      fromPath: pathname,
-                                    });
-                                  }
-                                }}
-                                className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
-                                  isActive
-                                    ? "bg-blue-50 text-blue-700 font-semibold"
-                                    : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
-                                }`}
-                              >
-                                <span className="flex items-center gap-2 min-w-0">
-                                  {renderNavIcon(
-                                    item.icon,
-                                    "h-4 w-4 shrink-0"
-                                  )}
-                                  <span className="truncate">{item.label}</span>
-                                </span>
-                                {item.badge !== undefined && (
-                                  <span className="rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
-                                    {item.badge}
-                                  </span>
-                                )}
-                              </Link>
-                            );
-                          })}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                )}
               </nav>
             </div>
           )}
         </div>
 
-        {/* Góc phải trên: Nút đổi màu nền 3 chế độ + Góp ý + Avatar dropdown hoặc nút Tài khoản */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pl-1 lg:border-l lg:border-slate-200 lg:pl-3">
-          <ThemeModeSwitcher compact />
-          {user && <FeedbackNavButton />}
-          {user && user.role === "STUDENT" && (user.currentStreak ?? 0) > 0 && (
-            <Link
-              href="/student/progress"
-              title="Chuỗi ngày học liên tiếp"
-              className="hidden sm:inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full bg-orange-50 px-2.5 py-1 text-xs font-bold text-orange-700 ring-1 ring-orange-200 hover:bg-orange-100"
-            >
-              <Flame className="h-3.5 w-3.5 text-orange-600" />
-              <span>{user.currentStreak}</span>
-            </Link>
-          )}
+        {/* Góc phải trên gọn: Chỉ hiện thẻ Tài khoản và 1 nút mở rộng chứa tiện ích + menu phụ */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pl-1">
           {user ? (
             <div className="relative" ref={dropdownRef}>
               <button
                 type="button"
                 onClick={() => {
-                  setMoreOpenForPath(null);
-                  setMobileOpenForPath(null);
+                  setToolsOpenForPath(null);
                   setOpenForPath((prev) =>
                     prev === pathname ? null : pathname
                   );
@@ -844,94 +727,263 @@ export function NavbarClient({
             <AccountDropdownButton variant="navbar" />
           )}
 
-          {navLinks.length > 0 && (
+          {/* Nút mở rộng gọn (Chế độ sáng/tối/bảo vệ mắt, Góp ý, Chuỗi ngày & Menu phụ) */}
+          <div className="relative shrink-0" ref={toolsDropdownRef}>
             <button
               type="button"
               onClick={() => {
                 setOpenForPath(null);
-                setMoreOpenForPath(null);
-                setMobileOpenForPath((prev) =>
+                setToolsOpenForPath((prev) =>
                   prev === pathname ? null : pathname
                 );
               }}
-              aria-expanded={mobileMenuOpen}
-              aria-controls="fbu-mobile-nav-menu"
-              aria-label={mobileMenuOpen ? "Đóng menu điều hướng" : "Mở menu điều hướng"}
-              className={`relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors lg:hidden ${
-                mobileMenuOpen
-                  ? "border-blue-300 bg-blue-50 text-blue-700"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              aria-expanded={toolsOpen}
+              aria-haspopup="menu"
+              aria-controls="fbu-header-expand-menu"
+              aria-label={
+                toolsOpen ? "Đóng tiện ích & menu phụ" : "Mở tiện ích & menu phụ"
+              }
+              title="Tiện ích, giao diện & menu"
+              className={`relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-all duration-150 active:scale-[0.95] ${
+                toolsOpen || hasActiveOverflow
+                  ? "border-blue-300 bg-blue-50 text-blue-700 shadow-2xs"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-slate-50"
               }`}
             >
-              {mobileMenuOpen ? (
-                <X className="h-4.5 w-4.5" />
-              ) : (
-                <Menu className="h-4.5 w-4.5" />
-              )}
-              {hasMobileNavBadge && !mobileMenuOpen && (
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={toolsOpen ? "close" : "open"}
+                  initial={{ rotate: toolsOpen ? -45 : 45, scale: 0.72, opacity: 0 }}
+                  animate={{ rotate: 0, scale: 1, opacity: 1 }}
+                  exit={{ rotate: toolsOpen ? 45 : -45, scale: 0.72, opacity: 0 }}
+                  transition={{ duration: 0.16, ease: UX_SPRING }}
+                  className="flex items-center justify-center"
+                >
+                  {toolsOpen ? (
+                    <X className="h-4.5 w-4.5" />
+                  ) : (
+                    <LayoutGrid className="h-4.5 w-4.5" />
+                  )}
+                </motion.span>
+              </AnimatePresence>
+              {(hasMobileNavBadge || hasOverflowBadge) && !toolsOpen && (
                 <span
                   aria-hidden="true"
                   className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-600 ring-2 ring-white"
                 />
               )}
             </button>
-          )}
+
+            <AnimatePresence>
+              {toolsOpen && (
+                <motion.div
+                  id="fbu-header-expand-menu"
+                  key="header-expand-popover"
+                  role="menu"
+                  initial={{ opacity: 0, scale: 0.94, y: -8 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95, y: -6 }}
+                  transition={{ duration: 0.18, ease: UX_SPRING }}
+                  className="fbu-popover origin-top-right absolute right-0 top-full mt-2 z-50 w-[min(20rem,calc(100vw-1.5rem))] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl space-y-3"
+                >
+                  {colorThemeEnabled && (
+                    <div>
+                      <div className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Giao diện hiển thị
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {(
+                          [
+                            { mode: "LIGHT" as ColorThemeMode, label: "Sáng", Icon: Sun },
+                            { mode: "DARK" as ColorThemeMode, label: "Tối", Icon: Moon },
+                            { mode: "EYE_CARE" as ColorThemeMode, label: "Bảo vệ mắt", Icon: Eye },
+                          ] as const
+                        ).map(({ mode, label, Icon }) => {
+                          const active = theme === mode;
+                          const meta = COLOR_THEME_META[mode];
+                          return (
+                            <button
+                              key={mode}
+                              type="button"
+                              role="menuitem"
+                              title={meta.label}
+                              onClick={(e) => {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                setTheme(mode, {
+                                  x: e.clientX > 0 ? e.clientX : rect.left + rect.width / 2,
+                                  y: e.clientY > 0 ? e.clientY : rect.top + rect.height / 2,
+                                });
+                                setToolsOpenForPath(null);
+                              }}
+                              className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-[11px] font-bold transition-colors ${
+                                active
+                                  ? "border-blue-300 bg-blue-50 text-blue-700"
+                                  : "border-slate-200 bg-slate-50/80 text-slate-700 hover:bg-blue-50/70 hover:text-blue-700"
+                              }`}
+                            >
+                              <Icon className="h-4 w-4 shrink-0" />
+                              <span className="truncate">{label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {user && (
+                    <div>
+                      <div className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Tiện ích nhanh
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setToolsOpenForPath(null);
+                            setFeedbackOpen(true);
+                          }}
+                          className="flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-2 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100"
+                        >
+                          <MessageSquarePlus className="h-4 w-4 shrink-0" />
+                          <span className="truncate">Góp ý</span>
+                        </button>
+
+                        {user.role === "STUDENT" && (
+                          <Link
+                            href="/student/progress"
+                            role="menuitem"
+                            onClick={() => {
+                              setToolsOpenForPath(null);
+                              if (pathname !== "/student/progress") {
+                                setPendingNav({
+                                  href: "/student/progress",
+                                  fromPath: pathname,
+                                });
+                              }
+                            }}
+                            className="flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50/80 px-3 py-2 text-xs font-bold text-orange-800 transition-colors hover:bg-orange-100"
+                          >
+                            <Flame className="h-4 w-4 shrink-0 text-orange-600" />
+                            <span className="truncate">
+                              Chuỗi {user.currentStreak ?? 0} ngày
+                            </span>
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {navLinks.length > 0 && (
+                    <div className="lg:hidden">
+                      <div className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Điều hướng
+                      </div>
+                      <nav
+                        aria-label="Điều hướng di động"
+                        className="grid grid-cols-2 gap-1.5"
+                      >
+                        {navLinks.map((item) => {
+                          const isActive = item.href === activeHref;
+                          const isPending =
+                            !isActive &&
+                            pendingNav?.fromPath === pathname &&
+                            pendingNav?.href === item.href;
+                          return (
+                            <Link
+                              key={item.href}
+                              href={item.href}
+                              role="menuitem"
+                              onClick={() => {
+                                setToolsOpenForPath(null);
+                                if (pathname !== item.href) {
+                                  setPendingNav({
+                                    href: item.href,
+                                    fromPath: pathname,
+                                  });
+                                }
+                              }}
+                              className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-xs font-semibold transition-colors ${
+                                isActive
+                                  ? "border-blue-200 bg-blue-50 text-blue-700"
+                                  : isPending
+                                  ? "border-slate-200 bg-slate-100 text-slate-800"
+                                  : "border-slate-200 bg-slate-50/80 text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                              }`}
+                            >
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                {renderNavIcon(item.icon, "h-3.5 w-3.5 shrink-0")}
+                                <span className="truncate">{item.label}</span>
+                              </span>
+                              {item.badge !== undefined && (
+                                <span className="shrink-0 rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                                  {item.badge}
+                                </span>
+                              )}
+                            </Link>
+                          );
+                        })}
+                      </nav>
+                    </div>
+                  )}
+
+                  {overflowNavLinks.length > 0 && (
+                    <div className="hidden lg:block">
+                      <div className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Menu phụ
+                      </div>
+                      <div className="space-y-1">
+                        {overflowNavLinks.map((item) => {
+                          const isActive = item.href === activeHref;
+                          return (
+                            <Link
+                              key={item.href}
+                              href={item.href}
+                              role="menuitem"
+                              onClick={() => {
+                                setToolsOpenForPath(null);
+                                if (pathname !== item.href) {
+                                  setPendingNav({
+                                    href: item.href,
+                                    fromPath: pathname,
+                                  });
+                                }
+                              }}
+                              className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                                isActive
+                                  ? "bg-blue-50 text-blue-700"
+                                  : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                              }`}
+                            >
+                              <span className="flex min-w-0 items-center gap-2">
+                                {renderNavIcon(item.icon, "h-4 w-4 shrink-0")}
+                                <span className="truncate">{item.label}</span>
+                              </span>
+                              {item.badge !== undefined && (
+                                <span className="rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
+                                  {item.badge}
+                                </span>
+                              )}
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
       </div>
-
-      {/* Menu di động & tablet (< 1024px) — mở gọn khi bấm nút, không ghim tốn chiều cao màn hình */}
-      <AnimatePresence>
-        {navLinks.length > 0 && mobileMenuOpen && (
-          <motion.nav
-            id="fbu-mobile-nav-menu"
-            aria-label="Điều hướng di động"
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.16, ease: UX_SPRING }}
-            className="fbu-popover absolute inset-x-0 top-full z-50 border-b border-slate-200 bg-white px-4 py-3 shadow-lg sm:px-6 lg:hidden"
-          >
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-              {navLinks.map((item) => {
-                const isActive = item.href === activeHref;
-                const isPending =
-                  !isActive &&
-                  pendingNav?.fromPath === pathname &&
-                  pendingNav?.href === item.href;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => {
-                      setMobileOpenForPath(null);
-                      if (pathname !== item.href) {
-                        setPendingNav({ href: item.href, fromPath: pathname });
-                      }
-                    }}
-                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors ${
-                      isActive
-                        ? "border-blue-200 bg-blue-50 text-blue-700"
-                        : isPending
-                        ? "border-slate-200 bg-slate-100 text-slate-800"
-                        : "border-slate-200 bg-slate-50/80 text-slate-700 hover:bg-blue-50 hover:text-blue-700"
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      {renderNavIcon(item.icon, "h-4 w-4 shrink-0")}
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                    {item.badge !== undefined && (
-                      <span className="shrink-0 rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
-                        {item.badge}
-                      </span>
-                    )}
-                  </Link>
-                );
-              })}
-            </div>
-          </motion.nav>
-        )}
-      </AnimatePresence>
     </header>
+
+    {user && (
+      <FeedbackComposerModal
+        open={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+      />
+    )}
+    </>
   );
 }

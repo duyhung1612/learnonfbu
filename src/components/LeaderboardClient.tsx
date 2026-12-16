@@ -560,54 +560,63 @@ export function LeaderboardClient(props: Props) {
 
       {/* Bằng khen online đã chốt trong tháng */}
       {awards.length > 0 && (
-        <section className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm space-y-4">
-          <div className="flex items-center gap-2">
-            <Award className="h-5 w-5 text-emerald-700" />
-            <h2 className="text-base font-bold text-slate-900">
+        <section className="rounded-2xl border border-emerald-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-center gap-2 text-center">
+            <Award className="h-5 w-5 shrink-0 text-emerald-700" />
+            <h2 className="text-base font-bold text-slate-900 sm:text-lg">
               Bằng khen Online Bảng Phong Thần — Tháng {props.monthKey}
             </h2>
           </div>
-          <div className="grid gap-4 sm:grid-cols-3">
-            {awards.map((aw) => (
-              <div
-                key={aw.id}
-                className={`rounded-xl border-2 border-amber-300 bg-gradient-to-br from-amber-50 via-white to-yellow-50 p-4 text-center space-y-1.5 ${
-                  aw.user.isPremium ? "fbu-premium-leaderboard-card" : ""
-                }`}
-              >
-                <div className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
-                  Bằng khen Online · Tháng {aw.monthKey}
-                </div>
-                <div className="text-sm font-extrabold text-slate-900">
-                  Hạng {aw.rank} Bảng Phong Thần
-                </div>
-                <div className="text-base font-bold text-blue-800">
-                  <StyledUserName
-                    name={aw.user.fullName}
-                    effectKey={
-                      aw.user.equippedCharacter
-                        ? normalizeEquippedCharacter(
-                            aw.user.equippedCharacter,
-                            aw.user.gender
-                          ).nameEffect
-                        : undefined
-                    }
-                    isPremium={aw.user.isPremium}
-                    showPremiumBadge={Boolean(aw.user.isPremium)}
-                    badgeSize="xs"
-                    className="justify-center"
-                  />
-                </div>
-                {aw.user.username && (
-                  <div className="text-xs font-mono text-slate-500">
-                    MSSV: {aw.user.username}
+          <div className="mx-auto flex flex-wrap items-stretch justify-center gap-4">
+            {awards.map((aw) => {
+              const cardWidthCls =
+                awards.length === 1
+                  ? "w-full max-w-md"
+                  : awards.length === 2
+                  ? "w-full max-w-md sm:w-[calc(50%-0.5rem)]"
+                  : "w-full max-w-sm sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.333%-0.7rem)]";
+
+              return (
+                <div
+                  key={aw.id}
+                  className={`${cardWidthCls} flex flex-col items-center justify-center rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-amber-50 via-white to-yellow-50 px-5 py-5 text-center shadow-xs space-y-1.5 ${
+                    aw.user.isPremium ? "fbu-premium-leaderboard-card" : ""
+                  }`}
+                >
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
+                    Bằng khen Online · Tháng {aw.monthKey}
                   </div>
-                )}
-                <div className="pt-1 text-xs font-bold text-emerald-700">
-                  {aw.diligencePoints} Điểm Chăm · Thưởng +{aw.bonusPoints} điểm kiểm tra học phần
+                  <div className="text-sm font-extrabold text-slate-900">
+                    Hạng {aw.rank} Bảng Phong Thần
+                  </div>
+                  <div className="w-full text-base font-bold text-blue-800">
+                    <StyledUserName
+                      name={aw.user.fullName}
+                      effectKey={
+                        aw.user.equippedCharacter
+                          ? normalizeEquippedCharacter(
+                              aw.user.equippedCharacter,
+                              aw.user.gender
+                            ).nameEffect
+                          : undefined
+                      }
+                      isPremium={aw.user.isPremium}
+                      showPremiumBadge={Boolean(aw.user.isPremium)}
+                      badgeSize="xs"
+                      className="justify-center"
+                    />
+                  </div>
+                  {aw.user.username && (
+                    <div className="text-xs font-mono text-slate-500">
+                      MSSV: {aw.user.username}
+                    </div>
+                  )}
+                  <div className="pt-1 text-xs font-bold leading-relaxed text-emerald-700">
+                    {aw.diligencePoints.toLocaleString("vi-VN")} Điểm Chăm · Thưởng +{aw.bonusPoints} điểm kiểm tra học phần
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
