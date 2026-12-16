@@ -228,20 +228,113 @@ async function generateXlsxExamTemplate() {
 }
 
 async function generateUsersImportTemplates() {
+  const headers = [
+    "Họ tên",
+    "MSSV",
+    "Gmail",
+    "Ngành học",
+    "Lớp tiếng Anh muốn chọn",
+    "Vai trò",
+  ];
+
+  const sampleRows: string[][] = [
+    [
+      "Nguyễn Minh Khang",
+      "2454800101",
+      "minhkhang.fbu@gmail.com",
+      "Tài chính - Ngân hàng",
+      "Tiếng Anh 1",
+      "Sinh viên",
+    ],
+    [
+      "Trần Lan Anh",
+      "2454800102",
+      "lananh.fbu@gmail.com",
+      "Kế toán",
+      "Tiếng Anh 2, Tiếng Anh 3",
+      "Sinh viên",
+    ],
+    [
+      "Lê Quốc Bảo",
+      "2454800103",
+      "quocbao.fbu@gmail.com",
+      "Quản trị kinh doanh",
+      "Tiếng Anh chuyên ngành 1, Tiếng Anh chuyên ngành 2",
+      "Sinh viên",
+    ],
+    [
+      "Phạm Gia Huy",
+      "2454800104",
+      "giahuy.cntt@gmail.com",
+      "Công nghệ thông tin",
+      "Tiếng Anh chuyên ngành CNTT",
+      "Sinh viên",
+    ],
+    [
+      "Phạm Thảo Vy",
+      "GV002",
+      "thaovy.gv@gmail.com",
+      "Ngôn ngữ Anh",
+      "Tiếng Anh 1, Tiếng Anh chuyên ngành 1",
+      "Giảng viên",
+    ],
+  ];
+
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("DanhSachTaiKhoan");
-  ws.addRow(["Họ tên", "MSSV", "Lớp", "Vai trò"]);
-  ws.addRow(["Nguyễn Minh Khang", "SV2026010", "TA-K12", "Học sinh"]);
-  ws.addRow(["Trần Lan Anh", "SV2026011", "TA-K12", "Học sinh"]);
-  ws.addRow(["Lê Quốc Bảo", "SV2026012", "TA-K13", "Học sinh"]);
-  ws.addRow(["Phạm Thảo Vy", "GV002", "TA-K13", "Giáo viên"]);
+  const headerRow = ws.addRow(headers);
+  headerRow.eachCell((cell) => {
+    cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    cell.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "FF1D4ED8" },
+    };
+    cell.alignment = { vertical: "middle", horizontal: "left" };
+  });
+
+  for (const row of sampleRows) {
+    const added = ws.addRow(row);
+    added.getCell(2).numFmt = "@";
+  }
 
   ws.columns = [
-    { width: 26 },
+    { width: 24 },
     { width: 16 },
-    { width: 14 },
+    { width: 28 },
+    { width: 26 },
+    { width: 42 },
     { width: 14 },
   ];
+
+  const guideWs = wb.addWorksheet("HuongDan");
+  const guideHeader = guideWs.addRow(["Mục / Tên lớp", "Quy ước / Mã lớp khớp tự động"]);
+  guideHeader.eachCell((cell) => {
+    cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    cell.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "FF0F766E" },
+    };
+  });
+  const guideRows: Array<[string, string]> = [
+    ["Họ tên (bắt buộc)", "Họ và tên đầy đủ của sinh viên / giảng viên."],
+    ["MSSV (bắt buộc)", "Dùng làm Tên đăng nhập, chỉ gồm A-Z, 0-9, '.', '-', '_' (2-30 ký tự), không trùng."],
+    ["Gmail", "Địa chỉ Gmail nhận thông báo tài khoản & mật khẩu tạm tự động (không trùng)."],
+    ["Ngành học", "VD: Công nghệ thông tin, Tài chính - Ngân hàng, Kế toán, Quản trị kinh doanh..."],
+    ["Lớp tiếng Anh muốn chọn", "Ghi tên hoặc mã lớp; chọn nhiều lớp ngăn cách bằng dấu phẩy (,)."],
+    ["Vai trò", "Sinh viên (hoặc Học sinh), Giảng viên (hoặc Giáo viên), Admin. Để trống = Sinh viên."],
+    ["Tiếng Anh 1", "Khớp vào lớp TA1"],
+    ["Tiếng Anh 2", "Khớp vào lớp TA2"],
+    ["Tiếng Anh 3", "Khớp vào lớp TA3"],
+    ["Tiếng Anh chuyên ngành 1", "Khớp vào lớp CN01"],
+    ["Tiếng Anh chuyên ngành 2", "Khớp vào lớp CN02"],
+    ["Tiếng Anh chuyên ngành CNTT", "Khớp vào lớp CN-CNTT1"],
+  ];
+  for (const r of guideRows) {
+    guideWs.addRow(r);
+  }
+  guideWs.columns = [{ width: 32 }, { width: 72 }];
 
   const buffer = await wb.xlsx.writeBuffer();
   await fs.writeFile(
@@ -249,11 +342,16 @@ async function generateUsersImportTemplates() {
     Buffer.from(buffer)
   );
 
-  const csvContent =
-    "\uFEFFHọ tên,MSSV,Lớp,Vai trò\n" +
-    "Nguyễn Minh Khang,SV2026010,TA-K12,Học sinh\n" +
-    "Trần Lan Anh,SV2026011,TA-K12,Học sinh\n" +
-    "Lê Quốc Bảo,SV2026012,TA-K13,Học sinh\n";
+  const escapeCsvField = (val: string) =>
+    val.includes(",") || val.includes('"') || val.includes("\n")
+      ? `"${val.replace(/"/g, '""')}"`
+      : val;
+
+  const csvLines = [
+    headers.map(escapeCsvField).join(","),
+    ...sampleRows.map((row) => row.map(escapeCsvField).join(",")),
+  ];
+  const csvContent = "\uFEFF" + csvLines.join("\n") + "\n";
   await fs.writeFile(
     path.join(TEMPLATE_DIR, "mau-import-tai-khoan.csv"),
     csvContent,
@@ -263,12 +361,20 @@ async function generateUsersImportTemplates() {
 
 async function main() {
   await fs.mkdir(TEMPLATE_DIR, { recursive: true });
-  await generateDocxTemplate();
-  await generatePdfTemplate();
-  await generatePptxTemplate();
-  await generateXlsxExamTemplate();
+  const usersOnly = process.argv.includes("--users-only");
+  if (!usersOnly) {
+    await generateDocxTemplate();
+    await generatePdfTemplate();
+    await generatePptxTemplate();
+    await generateXlsxExamTemplate();
+  }
   await generateUsersImportTemplates();
-  console.log("Đã tạo đủ 4 mẫu đề + mẫu import tài khoản tại:", TEMPLATE_DIR);
+  console.log(
+    usersOnly
+      ? "Đã tạo lại mẫu import tài khoản (.xlsx & .csv) tại:"
+      : "Đã tạo đủ 4 mẫu đề + mẫu import tài khoản tại:",
+    TEMPLATE_DIR
+  );
 }
 
 main().catch((err) => {

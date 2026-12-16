@@ -201,12 +201,19 @@ export function AdminUsersClient(props: {
   const [importResult, setImportResult] = useState<{
     createdCount: number;
     errorCount: number;
+    emailSentCount?: number;
+    emailFailedCount?: number;
+    noEmailCount?: number;
     createdAccounts: Array<{
       fullName: string;
       username: string;
+      email?: string | null;
+      major?: string | null;
       defaultPassword: string;
       classCode: string;
       role: Role;
+      emailSent?: boolean;
+      emailStatus?: string;
     }>;
     errors: Array<{ row: number; reason: string }>;
   } | null>(null);
@@ -465,7 +472,21 @@ export function AdminUsersClient(props: {
       }
       setImportResult(data);
       form.reset();
-      showToast("Đã nhập danh sách tài khoản thành công!", "ok");
+      if (data.createdCount === 0 && data.errorCount > 0) {
+        const errMsg = `Không tạo được tài khoản nào (${data.errorCount} dòng bị lỗi). Vui lòng xem chi tiết bên dưới.`;
+        setBanner({ type: "err", text: errMsg });
+        showToast(errMsg, "err");
+      } else {
+        const emailPart =
+          typeof data.emailSentCount === "number" && data.emailSentCount > 0
+            ? `, đã gửi Gmail cho ${data.emailSentCount} tài khoản`
+            : "";
+        const errPart =
+          data.errorCount > 0 ? `, ${data.errorCount} dòng lỗi đã bỏ qua` : "";
+        const okMsg = `Đã tạo ${data.createdCount} tài khoản${emailPart}${errPart}.`;
+        setBanner({ type: "ok", text: okMsg });
+        showToast(okMsg, "ok");
+      }
       await refreshUsers();
     } catch {
       const msg = "Không thể tải file lên máy chủ.";
@@ -710,14 +731,23 @@ export function AdminUsersClient(props: {
   function downloadImportedAccountsCsv() {
     if (!importResult?.createdAccounts.length) return;
     const lines = [
-      "\uFEFFHọ tên,Tên đăng nhập (MSSV),Mật khẩu tạm (bắt buộc đổi),Lớp,Vai trò",
+      "\uFEFFHọ tên,Tên đăng nhập (MSSV),Gmail,Ngành học,Mật khẩu tạm (bắt buộc đổi),Lớp,Vai trò,Trạng thái gửi Gmail",
       ...importResult.createdAccounts.map((a) =>
         [
           escapeCsvCell(a.fullName),
           escapeCsvCell(a.username),
+          escapeCsvCell(a.email || ""),
+          escapeCsvCell(a.major || ""),
           escapeCsvCell(a.defaultPassword),
           escapeCsvCell(a.classCode),
           escapeCsvCell(ROLE_LABEL[a.role]),
+          escapeCsvCell(
+            !a.email
+              ? "Chưa có Gmail"
+              : a.emailSent
+              ? "Đã gửi Gmail"
+              : `Chưa gửi (${a.emailStatus || "LỖI"})`
+          ),
         ].join(",")
       ),
     ];
@@ -1480,10 +1510,16 @@ export function AdminUsersClient(props: {
             </div>
           </div>
 
-          <p className="mt-1 text-xs text-slate-600">
+          <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
             Cột chuẩn: <strong>Họ tên</strong>, <strong>MSSV</strong>,{" "}
-            <strong>Lớp</strong>, <strong>Vai trò</strong>. Hệ thống tự tạo tên
-            đăng nhập = MSSV và sinh mật khẩu tạm ngẫu nhiên riêng cho từng tài khoản (tải CSV ngay sau khi import để phát cho người dùng).
+            <strong>Gmail</strong>, <strong>Ngành học</strong>,{" "}
+            <strong>Lớp tiếng Anh muốn chọn</strong>, <strong>Vai trò</strong>.
+            Có thể ghi tên lớp tiếng Việt như <em>Tiếng Anh 1..3</em>,{" "}
+            <em>Tiếng Anh chuyên ngành 1..2</em>,{" "}
+            <em>Tiếng Anh chuyên ngành CNTT</em> (tự khớp{" "}
+            <span className="font-mono">TA1..TA3, CN01, CN02, CN-CNTT1</span>), chọn
+            nhiều lớp ngăn cách bằng dấu phẩy. Hệ thống tự tạo tên đăng nhập = MSSV,
+            sinh mật khẩu tạm và tự gửi qua Gmail.
           </p>
 
           <form onSubmit={handleImportFile} className="mt-4 space-y-3">
@@ -1506,13 +1542,41 @@ export function AdminUsersClient(props: {
           {importResult && (
             <div className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  Đã tạo:{" "}
-                  <strong className="text-emerald-700">
-                    {importResult.createdCount} tài khoản
-                  </strong>{" "}
-                  · Bỏ qua/lỗi:{" "}
-                  <strong className="text-red-700">{importResult.errorCount}</strong>
+                <div className="space-y-0.5">
+                  <div>
+                    Đã tạo:{" "}
+                    <strong className="text-emerald-700">
+                      {importResult.createdCount} tài khoản
+                    </strong>{" "}
+                    · Bỏ qua/lỗi:{" "}
+                    <strong className="text-red-700">{importResult.errorCount}</strong>
+                  </div>
+                  {importResult.createdCount > 0 && (
+                    <div className="text-[11px] text-slate-600">
+                      Đã gửi Gmail:{" "}
+                      <strong className="text-emerald-700">
+                        {importResult.emailSentCount ?? 0}
+                      </strong>
+                      {(importResult.emailFailedCount ?? 0) > 0 && (
+                        <>
+                          {" "}
+                          · Gửi Gmail lỗi:{" "}
+                          <strong className="text-amber-700">
+                            {importResult.emailFailedCount}
+                          </strong>
+                        </>
+                      )}
+                      {(importResult.noEmailCount ?? 0) > 0 && (
+                        <>
+                          {" "}
+                          · Không có Gmail:{" "}
+                          <strong className="text-slate-700">
+                            {importResult.noEmailCount}
+                          </strong>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
                 {importResult.createdAccounts.length > 0 && (
                   <button
@@ -1527,27 +1591,53 @@ export function AdminUsersClient(props: {
               </div>
 
               {importResult.createdAccounts.length > 0 && (
-                <div className="max-h-40 overflow-y-auto rounded-lg border border-slate-200 bg-white">
+                <div className="max-h-52 overflow-auto rounded-lg border border-slate-200 bg-white">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-100 text-slate-600">
                       <tr>
-                        <th className="px-2.5 py-1.5">MSSV</th>
-                        <th className="px-2.5 py-1.5">Họ tên</th>
-                        <th className="px-2.5 py-1.5">Mật khẩu tạm</th>
-                        <th className="px-2.5 py-1.5">Lớp</th>
+                        <th className="px-2.5 py-1.5 whitespace-nowrap">MSSV</th>
+                        <th className="px-2.5 py-1.5 whitespace-nowrap">Họ tên</th>
+                        <th className="px-2.5 py-1.5 whitespace-nowrap">Gmail</th>
+                        <th className="px-2.5 py-1.5 whitespace-nowrap">Ngành học</th>
+                        <th className="px-2.5 py-1.5 whitespace-nowrap">Lớp</th>
+                        <th className="px-2.5 py-1.5 whitespace-nowrap">MK tạm</th>
+                        <th className="px-2.5 py-1.5 whitespace-nowrap">Gửi Gmail</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {importResult.createdAccounts.map((acc) => (
                         <tr key={acc.username}>
-                          <td className="px-2.5 py-1.5 font-mono font-semibold">
+                          <td className="px-2.5 py-1.5 font-mono font-semibold whitespace-nowrap">
                             {acc.username}
                           </td>
-                          <td className="px-2.5 py-1.5">{acc.fullName}</td>
-                          <td className="px-2.5 py-1.5 font-mono text-blue-700">
+                          <td className="px-2.5 py-1.5 whitespace-nowrap">
+                            {acc.fullName}
+                          </td>
+                          <td className="px-2.5 py-1.5 whitespace-nowrap">
+                            {acc.email || "—"}
+                          </td>
+                          <td className="px-2.5 py-1.5 whitespace-nowrap">
+                            {acc.major || "—"}
+                          </td>
+                          <td className="px-2.5 py-1.5 whitespace-nowrap">
+                            {acc.classCode}
+                          </td>
+                          <td className="px-2.5 py-1.5 font-mono text-blue-700 whitespace-nowrap">
                             {acc.defaultPassword}
                           </td>
-                          <td className="px-2.5 py-1.5">{acc.classCode}</td>
+                          <td className="px-2.5 py-1.5 whitespace-nowrap">
+                            {!acc.email ? (
+                              <span className="text-slate-500">Không có</span>
+                            ) : acc.emailSent ? (
+                              <span className="font-semibold text-emerald-700">
+                                Đã gửi
+                              </span>
+                            ) : (
+                              <span className="font-semibold text-amber-700">
+                                Lỗi ({acc.emailStatus || "FAILED"})
+                              </span>
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -1556,8 +1646,8 @@ export function AdminUsersClient(props: {
               )}
 
               {importResult.errors.length > 0 && (
-                <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-red-800">
-                  <div className="font-semibold">Các dòng bị lỗi / trùng:</div>
+                <div className="max-h-48 overflow-y-auto rounded-lg border border-red-200 bg-red-50 p-2.5 text-red-800">
+                  <div className="font-semibold">Các dòng bị lỗi / trùng (không tạo):</div>
                   <ul className="mt-1 list-disc pl-4 space-y-0.5">
                     {importResult.errors.map((err, i) => (
                       <li key={i}>

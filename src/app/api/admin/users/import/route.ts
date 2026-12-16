@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
-import { Role } from "@prisma/client";
+import { Prisma, Role } from "@prisma/client";
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
@@ -10,7 +10,20 @@ import {
   normalizeUsername,
   normalizeVietnameseFullName,
 } from "@/lib/auth/password";
+import { normalizeAdminMajorInput } from "@/lib/admin-user-shared";
+import {
+  detectImportColumns,
+  IMPORT_USERNAME_RE,
+  parseImportRoleValue,
+  resolveImportClassTokens,
+} from "@/lib/admin-user-import";
 import { checkClassJoinError } from "@/lib/class-service";
+import {
+  isValidEmailFormat,
+  normalizeOptionalEmail,
+  sendBulkAdminCreatedAccountEmails,
+  type AdminCreatedAccountEmailInput,
+} from "@/lib/email";
 import {
   isLikelyPlainTextCsv,
   isZipMagicBytes,
@@ -21,18 +34,9 @@ import { parseCsvRows } from "@/lib/parsers/xlsx";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 
 const MAX_IMPORT_USERS_ROWS = 1000;
-const VALID_CLASS_CODE_RE = /^[A-Z0-9_-]{2,30}$/;
-const VALID_USERNAME_RE = /^[A-Z0-9_-]{3,30}$/;
 
-function normalizeHeader(raw: string): string {
-  return raw
-    .trim()
-    .replace(/đ/g, "d")
-    .replace(/Đ/g, "D")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "");
+function extractRichText(richText: Array<{ text?: string }>): string {
+  return richText.map((p) => p.text || "").join("").trim();
 }
 
 function getCellText(value: ExcelJS.CellValue): string {
@@ -41,30 +45,42 @@ function getCellText(value: ExcelJS.CellValue): string {
   if (typeof value === "number" || typeof value === "boolean") {
     return String(value).trim();
   }
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
   if (typeof value === "object") {
-    if ("text" in value && typeof value.text === "string") return value.text.trim();
-    if ("richText" in value && Array.isArray(value.richText)) {
-      return value.richText.map((p) => p.text || "").join("").trim();
+    const obj = value as unknown as Record<string, unknown>;
+    if ("text" in obj) {
+      if (typeof obj.text === "string") {
+        return obj.text.trim();
+      }
+      if (
+        obj.text &&
+        typeof obj.text === "object" &&
+        "richText" in (obj.text as Record<string, unknown>) &&
+        Array.isArray((obj.text as { richText?: Array<{ text?: string }> }).richText)
+      ) {
+        return extractRichText(
+          (obj.text as { richText: Array<{ text?: string }> }).richText
+        );
+      }
     }
-    if ("result" in value && value.result !== undefined && value.result !== null) {
-      return String(value.result).trim();
+    if ("richText" in obj && Array.isArray(obj.richText)) {
+      return extractRichText(obj.richText as Array<{ text?: string }>);
+    }
+    if ("result" in obj && obj.result !== undefined && obj.result !== null) {
+      return String(obj.result).trim();
+    }
+    if ("hyperlink" in obj && typeof obj.hyperlink === "string") {
+      return obj.hyperlink.replace(/^mailto:/i, "").trim();
     }
   }
   return String(value).trim();
 }
 
-function parseRoleValue(raw: string): Role | null {
-  const norm = normalizeHeader(raw);
-  if (!norm || norm === "hocsinh" || norm === "sinhvien" || norm === "student" || norm === "hs" || norm === "sv") {
-    return Role.STUDENT;
-  }
-  if (norm === "giaovien" || norm === "giangvien" || norm === "teacher" || norm === "gv") {
-    return Role.TEACHER;
-  }
-  if (norm === "admin" || norm === "quantrivien" || norm === "quantri") {
-    return Role.ADMIN;
-  }
-  return null;
+interface ParsedSheetRow {
+  rowNum: number;
+  cells: string[];
 }
 
 export async function POST(request: Request) {
@@ -103,7 +119,7 @@ export async function POST(request: Request) {
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
-    let rows: string[][] = [];
+    let rows: ParsedSheetRow[] = [];
 
     if (filename.endsWith(".csv")) {
       if (!isLikelyPlainTextCsv(buffer)) {
@@ -112,7 +128,11 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
-      rows = parseCsvRows(buffer.toString("utf8"));
+      const csvRows = parseCsvRows(buffer.toString("utf8"));
+      rows = csvRows.map((cells, idx) => ({
+        rowNum: idx + 1,
+        cells,
+      }));
     } else {
       if (!isZipMagicBytes(buffer)) {
         return NextResponse.json(
@@ -134,17 +154,20 @@ export async function POST(request: Request) {
         );
       }
       let rowExceeded = false;
-      sheet.eachRow({ includeEmpty: false }, (row) => {
+      const sheetColCount = Math.max(sheet.columnCount || 0, 6);
+      sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
         if (rows.length > MAX_IMPORT_USERS_ROWS + 1) {
           rowExceeded = true;
           return;
         }
         const vals: string[] = [];
-        const maxCol = Math.min(Math.max(row.cellCount, 4), 20);
+        const maxCol = Math.min(Math.max(sheetColCount, row.cellCount, 6), 20);
         for (let col = 1; col <= maxCol; col++) {
           vals.push(getCellText(row.getCell(col).value));
         }
-        if (vals.some(Boolean)) rows.push(vals);
+        if (vals.some(Boolean)) {
+          rows.push({ rowNum: rowNumber, cells: vals });
+        }
       });
       if (rowExceeded || rows.length - 1 > MAX_IMPORT_USERS_ROWS) {
         return NextResponse.json(
@@ -158,7 +181,10 @@ export async function POST(request: Request) {
 
     if (rows.length < 2) {
       return NextResponse.json(
-        { error: "File danh sách không có dữ liệu (cần dòng tiêu đề và ít nhất 1 dòng tài khoản)." },
+        {
+          error:
+            "File danh sách không có dữ liệu (cần dòng tiêu đề và ít nhất 1 dòng tài khoản).",
+        },
         { status: 400 }
       );
     }
@@ -171,11 +197,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const headers = rows[0].map(normalizeHeader);
-    const colName = headers.findIndex((h) => h === "hoten" || h === "hovaten" || h === "fullname" || h === "name");
-    const colMssv = headers.findIndex((h) => h === "mssv" || h === "masinhvien" || h === "tendangnhap" || h === "username" || h === "ma");
-    const colClass = headers.findIndex((h) => h === "lop" || h === "class" || h === "malop");
-    const colRole = headers.findIndex((h) => h === "vaitro" || h === "role");
+    const { colName, colMssv, colEmail, colMajor, colClass, colRole } =
+      detectImportColumns(rows[0].cells);
 
     const missing: string[] = [];
     if (colName === -1) missing.push("Họ tên");
@@ -183,105 +206,170 @@ export async function POST(request: Request) {
     if (missing.length > 0) {
       return NextResponse.json(
         {
-          error: `Thiếu cột bắt buộc: ${missing.join(", ")}. File cần có các cột: Họ tên, MSSV, Lớp, Vai trò.`,
+          error: `Thiếu cột bắt buộc: ${missing.join(
+            ", "
+          )}. File cần có các cột: Họ tên, MSSV, Gmail, Ngành học, Lớp tiếng Anh muốn chọn, Vai trò.`,
         },
         { status: 400 }
       );
     }
 
-    const existingUsers = await prisma.user.findMany({
-      select: { username: true },
-    });
-    const existingSet = new Set(existingUsers.map((u) => u.username.toUpperCase()));
+    const [existingUsers, dbClasses] = await Promise.all([
+      prisma.user.findMany({
+        select: { username: true, email: true, fullName: true },
+      }),
+      prisma.class.findMany({
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          isOpen: true,
+          maxCapacity: true,
+          teacherId: true,
+        },
+        orderBy: { code: "asc" },
+      }),
+    ]);
 
-    const createdAccounts: Array<{
+    const existingUsernameMap = new Map<
+      string,
+      { username: string; fullName: string }
+    >();
+    const existingEmailMap = new Map<
+      string,
+      { username: string; fullName: string }
+    >();
+    for (const u of existingUsers) {
+      existingUsernameMap.set(u.username.trim().toUpperCase(), {
+        username: u.username,
+        fullName: u.fullName,
+      });
+      if (u.email) {
+        existingEmailMap.set(u.email.trim().toLowerCase(), {
+          username: u.username,
+          fullName: u.fullName,
+        });
+      }
+    }
+
+    const createdInFileUsernames = new Map<string, number>();
+    const createdInFileEmails = new Map<string, number>();
+
+    interface CreatedImportAccount {
+      userId: string;
       fullName: string;
       username: string;
+      email: string | null;
+      major: string | null;
       defaultPassword: string;
       classCode: string;
+      classLabels: string[];
       role: Role;
-    }> = [];
+      emailSent: boolean;
+      emailStatus: string;
+      emailError?: string;
+    }
+
+    const createdAccounts: CreatedImportAccount[] = [];
     const errors: Array<{ row: number; reason: string }> = [];
 
-    const uniqueValidClassCodes = new Set<string>();
     for (let i = 1; i < rows.length; i++) {
-      const rawCls = colClass !== -1 ? (rows[i][colClass] || "").trim().toUpperCase() : "";
-      if (!rawCls) continue;
-      for (const code of rawCls.split(/[,;]/).map((c) => c.trim().toUpperCase()).filter(Boolean)) {
-        if (VALID_CLASS_CODE_RE.test(code)) {
-          uniqueValidClassCodes.add(code);
-        }
-      }
-    }
-    if (uniqueValidClassCodes.size > 0) {
-      await prisma.class.createMany({
-        data: Array.from(uniqueValidClassCodes).map((code) => ({
-          code,
-          name: `Lớp ${code}`,
-        })),
-        skipDuplicates: true,
-      });
-    }
-
-    for (let i = 1; i < rows.length; i++) {
-      const rowNum = i + 1;
-      const cells = rows[i];
-      const fullName = normalizeVietnameseFullName((cells[colName] || "").slice(0, 120));
+      const { rowNum, cells } = rows[i];
+      const rawFullName = (cells[colName] || "").slice(0, 120);
+      const fullName = normalizeVietnameseFullName(rawFullName);
       const rawUsername = (cells[colMssv] || "").trim();
-      const classCode = colClass !== -1 ? (cells[colClass] || "").trim().toUpperCase() : "";
+      const rawEmail = colEmail !== -1 ? (cells[colEmail] || "").trim() : "";
+      const rawMajor = colMajor !== -1 ? (cells[colMajor] || "").trim() : "";
+      const rawClassCell = colClass !== -1 ? (cells[colClass] || "").trim() : "";
       const rawRole = colRole !== -1 ? (cells[colRole] || "").trim() : "";
 
-      if (!fullName) {
-        errors.push({ row: rowNum, reason: "Thiếu Họ tên." });
-        continue;
+      const rowErrors: string[] = [];
+
+      // 1. Họ tên
+      if (!fullName || fullName.length < 2) {
+        rowErrors.push("Thiếu Họ tên hoặc Họ tên quá ngắn (tối thiểu 2 ký tự).");
       }
+
+      // 2. MSSV / tên đăng nhập
+      let username = "";
       if (!rawUsername) {
-        errors.push({ row: rowNum, reason: `Thiếu MSSV cho "${fullName}".` });
-        continue;
+        rowErrors.push(
+          fullName ? `Thiếu MSSV cho "${fullName}".` : "Thiếu MSSV / Tên đăng nhập."
+        );
+      } else {
+        username = normalizeUsername(rawUsername);
+        if (!IMPORT_USERNAME_RE.test(username)) {
+          rowErrors.push(
+            `MSSV / tên đăng nhập "${username}" không hợp lệ (chỉ gồm A-Z, 0-9, '.', '-' hoặc '_', dài 2–30 ký tự).`
+          );
+        } else {
+          const dupDbUser = existingUsernameMap.get(username);
+          const dupFileRow = createdInFileUsernames.get(username);
+          if (dupDbUser) {
+            rowErrors.push(
+              `Trùng MSSV "${username}" (đã tồn tại tài khoản ${dupDbUser.fullName}).`
+            );
+          } else if (dupFileRow !== undefined) {
+            rowErrors.push(
+              `Trùng MSSV "${username}" với dòng ${dupFileRow} trong cùng file.`
+            );
+          }
+        }
       }
 
-      const username = normalizeUsername(rawUsername);
-      if (!VALID_USERNAME_RE.test(username)) {
-        errors.push({
-          row: rowNum,
-          reason: `MSSV / tên đăng nhập "${username}" không hợp lệ (chỉ gồm A-Z, 0-9, '-' hoặc '_', dài 3–30 ký tự).`,
-        });
-        continue;
-      }
-      if (existingSet.has(username)) {
-        errors.push({
-          row: rowNum,
-          reason: `MSSV / tên đăng nhập "${username}" đã tồn tại.`,
-        });
-        continue;
-      }
-
-      const parsedClassCodes = classCode
-        ? classCode
-            .split(/[,;]/)
-            .map((c) => c.trim().toUpperCase())
-            .filter(Boolean)
-        : [];
-      const invalidClassCode = parsedClassCodes.find((c) => !VALID_CLASS_CODE_RE.test(c));
-      if (invalidClassCode) {
-        errors.push({
-          row: rowNum,
-          reason: `Mã lớp "${invalidClassCode}" không hợp lệ (chỉ gồm chữ cái không dấu, số, '-' hoặc '_', dài 2–30 ký tự).`,
-        });
-        continue;
+      // 3. Gmail / Email
+      let cleanEmail: string | null = null;
+      if (rawEmail) {
+        if (!isValidEmailFormat(rawEmail)) {
+          rowErrors.push(`Gmail "${rawEmail}" không đúng định dạng.`);
+        } else {
+          cleanEmail = normalizeOptionalEmail(rawEmail);
+          if (!cleanEmail) {
+            rowErrors.push(`Gmail "${rawEmail}" không hợp lệ.`);
+          } else {
+            const dupDbEmail = existingEmailMap.get(cleanEmail);
+            const dupFileEmailRow = createdInFileEmails.get(cleanEmail);
+            if (dupDbEmail) {
+              rowErrors.push(
+                `Gmail "${cleanEmail}" đã thuộc về tài khoản ${dupDbEmail.fullName} (${dupDbEmail.username}).`
+              );
+            } else if (dupFileEmailRow !== undefined) {
+              rowErrors.push(
+                `Trùng Gmail "${cleanEmail}" với dòng ${dupFileEmailRow} trong cùng file.`
+              );
+            }
+          }
+        }
       }
 
-      const parsedRole = parseRoleValue(rawRole);
+      // 4. Ngành học
+      const cleanMajor = normalizeAdminMajorInput(rawMajor);
+
+      // 5. Vai trò
+      const parsedRole = parseImportRoleValue(rawRole);
       if (!parsedRole) {
-        errors.push({
-          row: rowNum,
-          reason: `Vai trò "${rawRole}" không hợp lệ (dùng Học sinh, Giáo viên hoặc Admin).`,
-        });
+        rowErrors.push(
+          `Vai trò "${rawRole}" không hợp lệ (dùng Sinh viên/Học sinh, Giảng viên/Giáo viên hoặc Admin).`
+        );
+      }
+
+      // 6. Lớp tiếng Anh muốn chọn (chỉ khớp vào lớp có sẵn, không tự tạo lớp mới)
+      const classResolution = resolveImportClassTokens(rawClassCell, dbClasses);
+      if (!classResolution.ok) {
+        rowErrors.push(...classResolution.reasons);
+      }
+
+      if (rowErrors.length > 0 || !parsedRole || !classResolution.ok) {
+        errors.push({ row: rowNum, reason: rowErrors.join(" | ") });
         continue;
       }
 
+      const resolvedClasses = classResolution.classes;
       const defaultPassword = generateRandomTempPassword(10);
       const passwordHash = await hashPassword(defaultPassword);
+
+      let createdUserId = "";
+      const assignedClassLabels: string[] = [];
 
       try {
         await prisma.$transaction(async (tx) => {
@@ -289,98 +377,209 @@ export async function POST(request: Request) {
             data: {
               fullName,
               username,
+              email: cleanEmail,
+              major: cleanMajor,
               passwordHash,
               role: parsedRole,
               status: "ACTIVE",
               approvedAt: new Date(),
               isDefaultPassword: true,
               mustChangePassword: true,
+              mustCompleteProfile: false,
             },
+            select: { id: true },
           });
+          createdUserId = user.id;
 
-          if (parsedClassCodes.length > 0) {
-            for (const code of parsedClassCodes) {
-              const cls = await tx.class.upsert({
-                where: { code },
-                update: {},
-                create: { code, name: `Lớp ${code}` },
-                select: { id: true },
-              });
-              await tx.$queryRaw`SELECT id FROM "Class" WHERE id = ${cls.id} FOR UPDATE`;
-              const freshCls = await tx.class.findUniqueOrThrow({
-                where: { id: cls.id },
-                include: {
-                  _count: {
-                    select: {
-                      enrollments: { where: { student: { isTestAccount: false } } },
-                    },
+          for (const targetCls of resolvedClasses) {
+            await tx.$queryRaw`SELECT id FROM "Class" WHERE id = ${targetCls.id} FOR UPDATE`;
+            const freshCls = await tx.class.findUnique({
+              where: { id: targetCls.id },
+              include: {
+                _count: {
+                  select: {
+                    enrollments: { where: { student: { isTestAccount: false } } },
                   },
                 },
+              },
+            });
+            if (!freshCls) {
+              throw new Error(
+                `CLASS_NOT_FOUND:Lớp ${targetCls.code} không còn tồn tại trên hệ thống.`
+              );
+            }
+
+            if (parsedRole === Role.STUDENT) {
+              const joinErr = checkClassJoinError({
+                code: freshCls.code,
+                isOpen: freshCls.isOpen,
+                maxCapacity: freshCls.maxCapacity,
+                currentCount: freshCls._count.enrollments,
               });
-              if (parsedRole === Role.STUDENT) {
-                const joinErr = checkClassJoinError({
-                  code: freshCls.code,
-                  isOpen: freshCls.isOpen,
-                  maxCapacity: freshCls.maxCapacity,
-                  currentCount: freshCls._count.enrollments,
-                });
-                if (joinErr) {
-                  throw new Error(`CLASS_CAPACITY:${joinErr}`);
-                }
+              if (joinErr) {
+                throw new Error(`CLASS_CAPACITY:${joinErr}`);
               }
-              await tx.classEnrollment.upsert({
-                where: {
-                  classId_studentId: { classId: freshCls.id, studentId: user.id },
+              await tx.classEnrollment.create({
+                data: {
+                  classId: freshCls.id,
+                  studentId: user.id,
+                  batchId: null,
+                  expiresAt: null,
                 },
-                update: {},
-                create: { classId: freshCls.id, studentId: user.id },
               });
+              assignedClassLabels.push(`${freshCls.code} — ${freshCls.name}`);
+            } else if (parsedRole === Role.TEACHER) {
+              if (!freshCls.teacherId) {
+                await tx.class.update({
+                  where: { id: freshCls.id },
+                  data: { teacherId: user.id },
+                });
+                assignedClassLabels.push(
+                  `${freshCls.code} — ${freshCls.name} (Phụ trách)`
+                );
+              } else {
+                await tx.classEnrollment.create({
+                  data: { classId: freshCls.id, studentId: user.id },
+                });
+                assignedClassLabels.push(`${freshCls.code} — ${freshCls.name}`);
+              }
+            } else {
+              await tx.classEnrollment.create({
+                data: { classId: freshCls.id, studentId: user.id },
+              });
+              assignedClassLabels.push(`${freshCls.code} — ${freshCls.name}`);
             }
           }
         });
       } catch (rowErr) {
-        if (rowErr instanceof Error && rowErr.message.startsWith("CLASS_CAPACITY:")) {
+        if (rowErr instanceof Error) {
+          if (rowErr.message.startsWith("CLASS_CAPACITY:")) {
+            errors.push({
+              row: rowNum,
+              reason: rowErr.message.slice("CLASS_CAPACITY:".length),
+            });
+            continue;
+          }
+          if (rowErr.message.startsWith("CLASS_NOT_FOUND:")) {
+            errors.push({
+              row: rowNum,
+              reason: rowErr.message.slice("CLASS_NOT_FOUND:".length),
+            });
+            continue;
+          }
+        }
+        if (
+          rowErr instanceof Prisma.PrismaClientKnownRequestError &&
+          rowErr.code === "P2002"
+        ) {
           errors.push({
             row: rowNum,
-            reason: rowErr.message.slice("CLASS_CAPACITY:".length),
+            reason: `MSSV "${username}" hoặc Gmail "${cleanEmail || ""}" bị trùng khi lưu dữ liệu.`,
           });
           continue;
         }
         throw rowErr;
       }
 
-      existingSet.add(username);
+      existingUsernameMap.set(username, { username, fullName });
+      createdInFileUsernames.set(username, rowNum);
+      if (cleanEmail) {
+        existingEmailMap.set(cleanEmail, { username, fullName });
+        createdInFileEmails.set(cleanEmail, rowNum);
+      }
+
+      const resolvedCodesText =
+        resolvedClasses.length > 0
+          ? resolvedClasses.map((c) => c.code).join(", ")
+          : "—";
+
       createdAccounts.push({
+        userId: createdUserId,
         fullName,
         username,
+        email: cleanEmail,
+        major: cleanMajor,
         defaultPassword,
-        classCode: classCode || "—",
+        classCode: resolvedCodesText,
+        classLabels: assignedClassLabels,
         role: parsedRole,
+        emailSent: false,
+        emailStatus: cleanEmail ? "PENDING" : "NO_EMAIL",
       });
     }
 
+    const emailPayloads: AdminCreatedAccountEmailInput[] = createdAccounts
+      .filter((acc): acc is CreatedImportAccount & { email: string } =>
+        Boolean(acc.email)
+      )
+      .map((acc) => ({
+        userId: acc.userId,
+        email: acc.email,
+        fullName: acc.fullName,
+        username: acc.username,
+        tempPassword: acc.defaultPassword,
+        role: acc.role,
+        major: acc.major,
+        classLabels: acc.classLabels,
+      }));
+
+    if (emailPayloads.length > 0) {
+      const emailResults = await sendBulkAdminCreatedAccountEmails(emailPayloads);
+      for (const acc of createdAccounts) {
+        const res = emailResults.get(acc.userId);
+        if (res) {
+          acc.emailSent = res.delivered;
+          acc.emailStatus = res.status;
+          acc.emailError = res.error;
+        }
+      }
+    }
+
+    const emailSentCount = createdAccounts.filter((a) => a.emailSent).length;
+    const emailFailedCount = createdAccounts.filter(
+      (a) => Boolean(a.email) && !a.emailSent
+    ).length;
+    const noEmailCount = createdAccounts.filter((a) => !a.email).length;
+
     if (createdAccounts.length > 0) {
       revalidateTag("classes", { expire: 0 });
+      revalidateTag("home-public", { expire: 0 });
     }
 
     await recordAccessLog({
       userId: guard.user.id,
       username: guard.user.username,
       action: "ADMIN_IMPORT_USERS",
-      detail: `Import hàng loạt: tạo ${createdAccounts.length} tài khoản, lỗi/bỏ qua ${errors.length} dòng`,
+      detail: `Import hàng loạt: tạo ${createdAccounts.length} tài khoản (gửi Gmail: ${emailSentCount}, gửi lỗi/bỏ qua mail: ${emailFailedCount}, không có Gmail: ${noEmailCount}), lỗi/bỏ qua ${errors.length} dòng`,
       ...extractClientIpInfo(request),
     });
 
     return NextResponse.json({
       createdCount: createdAccounts.length,
       errorCount: errors.length,
-      createdAccounts,
+      emailSentCount,
+      emailFailedCount,
+      noEmailCount,
+      createdAccounts: createdAccounts.map((a) => ({
+        fullName: a.fullName,
+        username: a.username,
+        email: a.email,
+        major: a.major,
+        defaultPassword: a.defaultPassword,
+        classCode: a.classCode,
+        role: a.role,
+        emailSent: a.emailSent,
+        emailStatus: a.emailStatus,
+      })),
       errors,
     });
   } catch (err) {
     console.error("Import users error:", err);
     return NextResponse.json(
-      { error: "Không thể xử lý file import tài khoản. Vui lòng kiểm tra định dạng file." },
+      {
+        error:
+          "Không thể xử lý file import tài khoản. Vui lòng kiểm tra định dạng file.",
+      },
       { status: 500 }
     );
   }

@@ -1006,11 +1006,7 @@ export async function sendGuestAccountIssuedEmail(params: {
   return { delivered: delivery.ok, status: delivery.status };
 }
 
-/**
- * Gửi email cấp tài khoản khi Quản trị viên (ADMIN) tạo tài khoản mới cho Sinh viên hoặc Giảng viên.
- * Mật khẩu tạm chỉ gửi trong email, tuyệt đối không lưu plaintext vào EmailNotificationLog.
- */
-export async function sendAdminCreatedAccountEmail(params: {
+export interface AdminCreatedAccountEmailInput {
   userId: string;
   email: string;
   fullName: string;
@@ -1019,12 +1015,13 @@ export async function sendAdminCreatedAccountEmail(params: {
   role: "STUDENT" | "TEACHER" | "ADMIN";
   major?: string | null;
   classLabels?: string[];
-}): Promise<{ delivered: boolean; status: string; error?: string }> {
-  const cleanEmail = normalizeOptionalEmail(params.email);
-  if (!cleanEmail) {
-    return { delivered: false, status: "NO_EMAIL" };
-  }
+}
 
+function buildAdminCreatedAccountEmailContent(params: AdminCreatedAccountEmailInput): {
+  subject: string;
+  html: string;
+  text: string;
+} {
   const baseUrl = getAppBaseUrl();
   const roleLabel =
     params.role === "TEACHER"
@@ -1073,8 +1070,7 @@ export async function sendAdminCreatedAccountEmail(params: {
     `Đăng nhập tại: ${baseUrl}/login`,
   ];
 
-  const delivery = await deliverRawEmail({
-    to: cleanEmail,
+  return {
     subject,
     html: wrapEmailHtml({
       title: `Cấp tài khoản ${roleLabel}`,
@@ -1085,6 +1081,28 @@ export async function sendAdminCreatedAccountEmail(params: {
       ctaUrl: `${baseUrl}/login`,
     }),
     text: textLines.join("\n"),
+  };
+}
+
+/**
+ * Gửi email cấp tài khoản khi Quản trị viên (ADMIN) tạo tài khoản mới cho Sinh viên hoặc Giảng viên.
+ * Mật khẩu tạm chỉ gửi trong email, tuyệt đối không lưu plaintext vào EmailNotificationLog.
+ */
+export async function sendAdminCreatedAccountEmail(
+  params: AdminCreatedAccountEmailInput
+): Promise<{ delivered: boolean; status: string; error?: string }> {
+  const cleanEmail = normalizeOptionalEmail(params.email);
+  if (!cleanEmail) {
+    return { delivered: false, status: "NO_EMAIL" };
+  }
+
+  const { subject, html, text } = buildAdminCreatedAccountEmailContent(params);
+
+  const delivery = await deliverRawEmail({
+    to: cleanEmail,
+    subject,
+    html,
+    text,
   });
 
   await prisma.emailNotificationLog
@@ -1104,6 +1122,128 @@ export async function sendAdminCreatedAccountEmail(params: {
     .catch(() => null);
 
   return { delivered: delivery.ok, status: delivery.status, error: delivery.error };
+}
+
+/**
+ * Gửi email cấp tài khoản hàng loạt khi Admin import từ Excel/CSV.
+ * Dùng pooled Gmail SMTP transporter (kèm fallback qua deliverRawEmail/Resend nếu cần),
+ * chia nhóm 5 email song song để tối ưu thời gian và giới hạn kết nối.
+ */
+export async function sendBulkAdminCreatedAccountEmails(
+  items: AdminCreatedAccountEmailInput[]
+): Promise<Map<string, { delivered: boolean; status: string; error?: string }>> {
+  const results = new Map<
+    string,
+    { delivered: boolean; status: string; error?: string }
+  >();
+  if (items.length === 0) return results;
+
+  if (!isEmailTransportConfigured()) {
+    for (const item of items) {
+      const cleanEmail = normalizeOptionalEmail(item.email);
+      results.set(
+        item.userId,
+        cleanEmail
+          ? {
+              delivered: false,
+              status: "SKIPPED",
+              error: "Chưa cấu hình GMAIL_USER/GMAIL_APP_PASSWORD hoặc RESEND_API_KEY",
+            }
+          : { delivered: false, status: "NO_EMAIL" }
+      );
+    }
+    return results;
+  }
+
+  const gmailUser = process.env.GMAIL_USER?.trim();
+  const gmailPass = process.env.GMAIL_APP_PASSWORD?.trim().replace(/\s+/g, "");
+  const pooledTransporter =
+    gmailUser && gmailPass
+      ? nodemailer.createTransport({
+          pool: true,
+          maxConnections: 3,
+          maxMessages: 100,
+          service: "gmail",
+          auth: { user: gmailUser, pass: gmailPass },
+        })
+      : null;
+
+  const CHUNK_SIZE = 5;
+  try {
+    for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+      const slice = items.slice(i, i + CHUNK_SIZE);
+      await Promise.all(
+        slice.map(async (item) => {
+          const cleanEmail = normalizeOptionalEmail(item.email);
+          if (!cleanEmail) {
+            results.set(item.userId, { delivered: false, status: "NO_EMAIL" });
+            return;
+          }
+
+          const { subject, html, text } = buildAdminCreatedAccountEmailContent(item);
+          let delivery: { ok: boolean; status: string; error?: string };
+
+          if (pooledTransporter && gmailUser) {
+            try {
+              await pooledTransporter.sendMail({
+                from: `"Learn on FBU" <${gmailUser}>`,
+                replyTo: gmailUser,
+                to: cleanEmail,
+                subject,
+                text,
+                html,
+                headers: {
+                  "Auto-Submitted": "auto-generated",
+                  "X-Auto-Response-Suppress": "OOF, AutoReply",
+                },
+              });
+              delivery = { ok: true, status: "SENT" };
+            } catch {
+              delivery = await deliverRawEmail({
+                to: cleanEmail,
+                subject,
+                html,
+                text,
+              });
+            }
+          } else {
+            delivery = await deliverRawEmail({
+              to: cleanEmail,
+              subject,
+              html,
+              text,
+            });
+          }
+
+          await prisma.emailNotificationLog
+            .create({
+              data: {
+                dedupKey: `admin_user_created:${item.userId}:${Date.now()}:${crypto
+                  .randomUUID()
+                  .slice(0, 8)}`,
+                eventType: "ADMIN_ACCOUNT_CREATED",
+                userId: item.userId,
+                toEmail: cleanEmail,
+                subject,
+                status: delivery.status,
+                errorDetail: delivery.error ? delivery.error.slice(0, 500) : null,
+              },
+            })
+            .catch(() => null);
+
+          results.set(item.userId, {
+            delivered: delivery.ok,
+            status: delivery.status,
+            error: delivery.error,
+          });
+        })
+      );
+    }
+  } finally {
+    pooledTransporter?.close();
+  }
+
+  return results;
 }
 
 export async function testEmailDelivery(toEmail: string): Promise<{
