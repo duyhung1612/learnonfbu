@@ -5,6 +5,7 @@ import "./globals.css";
 import {
   buildSiteJsonLd,
   DEFAULT_SITE_DESCRIPTION,
+  DEFAULT_SITE_KEYWORDS,
   DEFAULT_SITE_TITLE,
   DEFAULT_SOCIAL_IMAGES,
   OG_IMAGE_PATH,
@@ -46,14 +47,7 @@ export const metadata: Metadata = {
   },
   description: DEFAULT_SITE_DESCRIPTION,
   applicationName: SITE_NAME,
-  keywords: [
-    "Learn on FBU",
-    "ôn tập tiếng Anh FBU",
-    "kiểm tra tiếng Anh online",
-    "trắc nghiệm tiếng Anh FBU",
-    "tài liệu tiếng Anh FBU",
-    "tạo đề thi tiếng Anh Word Excel PDF",
-  ],
+  keywords: DEFAULT_SITE_KEYWORDS,
   robots: {
     index: true,
     follow: true,

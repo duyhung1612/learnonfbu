@@ -2,9 +2,23 @@ import type { Metadata } from "next";
 
 export const SITE_NAME = "Learn on FBU";
 export const DEFAULT_SITE_TITLE =
-  "Learn on FBU — Hệ thống Ôn tập & Kiểm tra Tiếng Anh";
+  "Learn on FBU — Ôn Tiếng Anh FBU Miễn Phí";
 export const DEFAULT_SITE_DESCRIPTION =
-  "Nền tảng ôn tập, luyện thi và tạo bài kiểm tra tiếng Anh tự động từ tài liệu Word, Excel, PDF, PowerPoint dành cho giảng viên và sinh viên FBU.";
+  "Learn on FBU (learnonfbu) — web ôn tiếng Anh FBU miễn phí với các học phần Tiếng Anh 1, 2, 3, 4, 5, CNTT1, luyện đề trắc nghiệm, đọc, nghe và chấm điểm tự động.";
+export const DEFAULT_SITE_KEYWORDS = [
+  "Learn on FBU",
+  "learnonfbu",
+  "learn on fbu",
+  "ôn tiếng Anh FBU",
+  "ôn tập tiếng Anh FBU",
+  "Tiếng Anh 1 FBU",
+  "Tiếng Anh 2 FBU",
+  "Tiếng Anh 3 FBU",
+  "Tiếng Anh 4 FBU",
+  "Tiếng Anh 5 FBU",
+  "Tiếng Anh CNTT1 FBU",
+  "trắc nghiệm tiếng Anh FBU",
+];
 export const OG_IMAGE_PATH = "/images/og-learn-on-fbu.png?v=2";
 export const LOGO_IMAGE_PATH = "/images/learn-english-logo.jpg";
 
@@ -34,6 +48,8 @@ type PageSeoInput = {
   /** Đường dẫn tương đối chuẩn hóa bắt đầu bằng "/" */
   canonicalPath: string;
   keywords?: string[];
+  /** Gắn noindex, follow cho trang tiện ích như đăng nhập hoặc quên mật khẩu */
+  noIndex?: boolean;
 };
 
 export function buildPageMetadata({
@@ -42,6 +58,7 @@ export function buildPageMetadata({
   description,
   canonicalPath,
   keywords,
+  noIndex = false,
 }: PageSeoInput): Metadata {
   const fullTitle = absoluteTitle ? title : `${title} — ${SITE_NAME}`;
   const normalizedPath = canonicalPath.startsWith("/")
@@ -52,6 +69,18 @@ export function buildPageMetadata({
     title: absoluteTitle ? { absolute: title } : title,
     description,
     ...(keywords && keywords.length > 0 ? { keywords } : {}),
+    ...(noIndex
+      ? {
+          robots: {
+            index: false,
+            follow: true,
+            googleBot: {
+              index: false,
+              follow: true,
+            },
+          },
+        }
+      : {}),
     alternates: {
       canonical: normalizedPath,
     },
@@ -91,8 +120,12 @@ export function buildSiteJsonLd() {
         "@type": "EducationalOrganization",
         "@id": `${baseUrl}/#organization`,
         name: SITE_NAME,
-        alternateName: "Hệ thống Ôn tập & Kiểm tra Tiếng Anh FBU",
-        url: baseUrl,
+        alternateName: [
+          "learnonfbu",
+          "Ôn Tiếng Anh FBU",
+          "Hệ thống Ôn tập & Kiểm tra Tiếng Anh FBU",
+        ],
+        url: `${baseUrl}/`,
         logo: {
           "@type": "ImageObject",
           url: `${baseUrl}${LOGO_IMAGE_PATH}`,
@@ -102,9 +135,13 @@ export function buildSiteJsonLd() {
         "@type": "WebSite",
         "@id": `${baseUrl}/#website`,
         name: SITE_NAME,
-        alternateName: DEFAULT_SITE_TITLE,
-        url: baseUrl,
-        inLanguage: "vi",
+        alternateName: [
+          "learnonfbu",
+          DEFAULT_SITE_TITLE,
+          "Ôn Tiếng Anh FBU",
+        ],
+        url: `${baseUrl}/`,
+        inLanguage: "vi-VN",
         description: DEFAULT_SITE_DESCRIPTION,
         publisher: {
           "@id": `${baseUrl}/#organization`,

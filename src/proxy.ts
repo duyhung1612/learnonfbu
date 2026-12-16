@@ -240,6 +240,11 @@ export async function proxy(request: NextRequest) {
   if (isProtectedPagePath(pathname)) {
     res.headers.set("Cache-Control", "private, no-store, max-age=0");
   }
+  if (pathname === "/login" || pathname === "/forgot-password") {
+    res.headers.set("X-Robots-Tag", "noindex, follow");
+  } else if (pathname === "/forbidden") {
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
   return res;
 }
 

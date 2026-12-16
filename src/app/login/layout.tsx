@@ -7,6 +7,7 @@ export const metadata = buildPageMetadata({
     "Đăng nhập hệ thống Learn on FBU dành cho sinh viên và giảng viên để vào lớp học, làm bài kiểm tra tiếng Anh và xem điểm.",
   canonicalPath: "/login",
   keywords: ["đăng nhập Learn on FBU", "tài khoản sinh viên FBU"],
+  noIndex: true,
 });
 
 export default function LoginLayout({ children }: { children: ReactNode }) {

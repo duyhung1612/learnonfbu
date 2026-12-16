@@ -4,6 +4,7 @@ import { getCachedHomePublicData } from "@/lib/home-public-data";
 import {
   buildPageMetadata,
   DEFAULT_SITE_DESCRIPTION,
+  DEFAULT_SITE_KEYWORDS,
   DEFAULT_SITE_TITLE,
 } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
@@ -16,6 +17,7 @@ export const metadata = buildPageMetadata({
   absoluteTitle: true,
   description: DEFAULT_SITE_DESCRIPTION,
   canonicalPath: "/",
+  keywords: DEFAULT_SITE_KEYWORDS,
 });
 
 export default async function HomePage() {
@@ -54,7 +56,7 @@ export default async function HomePage() {
       />
 
       <footer className="mt-auto border-t border-slate-200 bg-white py-3 text-center text-xs text-slate-500">
-        Learn on FBU · Hệ thống hỗ trợ ôn tập và kiểm tra tiếng Anh nội bộ
+        Learn on FBU (learnonfbu) · Ôn tiếng Anh FBU miễn phí — Tiếng Anh 1, 2, 3, 4, 5, CNTT1
       </footer>
     </div>
   );

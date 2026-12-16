@@ -275,7 +275,7 @@ export function HomeClient({
 
             <div className="mt-4">
               <p className="max-w-xl text-sm leading-relaxed text-blue-50 sm:text-base">
-                Nền tảng ôn tập &amp; kiểm tra tiếng Anh thông minh dành riêng cho giảng viên và sinh viên FBU. Chỉ cần <strong>1 file đề</strong> (Word, PDF, PowerPoint hoặc Excel), hệ thống tự động tách 4 phần, tạo bài thi chống gian lận, chấm điểm tức thì và xếp hạng trên <strong>Bảng Phong Thần</strong>.
+                <strong>Learn on FBU (learnonfbu)</strong> — nền tảng ôn tiếng Anh FBU miễn phí dành cho sinh viên và giảng viên với các học phần <strong>Tiếng Anh 1, 2, 3, 4, 5, CNTT1</strong>. Luyện trắc nghiệm, bài đọc, nghe chuẩn 2 lượt, chấm điểm tức thì và xếp hạng trên <strong>Bảng Phong Thần</strong>.
               </p>
             </div>
 

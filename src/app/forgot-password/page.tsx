@@ -11,6 +11,7 @@ export const metadata = buildPageMetadata({
     "Khôi phục mật khẩu tài khoản Learn on FBU nhanh chóng bằng mã đăng nhập và Gmail đã đăng ký.",
   canonicalPath: "/forgot-password",
   keywords: ["quên mật khẩu Learn on FBU", "cấp lại mật khẩu sinh viên FBU"],
+  noIndex: true,
 });
 
 export default async function ForgotPasswordPage() {
