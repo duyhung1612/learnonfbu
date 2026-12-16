@@ -1795,7 +1795,7 @@ export function StudentExamRunner({
         transition={{ duration: 0.42, ease: "easeOut" }}
         className={`${
           showSkillBar
-            ? "scroll-mt-[calc(var(--fbu-runner-sticky-h,156px)+14px)]"
+            ? "scroll-mt-[calc(var(--fbu-runner-sticky-h,64px)+14px)]"
             : "scroll-mt-24"
         } rounded-2xl border bg-white p-5 transition-all duration-300 sm:p-6 ${
           isCardActive
@@ -2252,7 +2252,7 @@ export function StudentExamRunner({
       <div
         ref={stickyHeaderRef}
         data-testid="student-exam-sticky-header"
-        className="sticky top-0 z-30 bg-white shadow-sm"
+        className="sticky top-0 z-40 bg-white shadow-sm"
       >
         <header className="border-b border-slate-200 bg-white">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2.5 px-3 py-2 sm:gap-3 sm:px-6 sm:py-3">
@@ -2325,11 +2325,11 @@ export function StudentExamRunner({
             </div>
           </div>
         </header>
+      </div>
 
-        {showSkillBar && (
-          <StudentPinnedSkillBar
-            embeddedInStickyHeader
-            exams={courseExams}
+      {showSkillBar && (
+        <StudentPinnedSkillBar
+          exams={courseExams}
             activeSkillKey={activeSkillKey}
             activeUnitKey={activeUnitKey}
             currentExamId={initialAttempt.exam.id}
@@ -2364,7 +2364,6 @@ export function StudentExamRunner({
             }}
           />
         )}
-      </div>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
         <AnimatePresence initial={false}>
@@ -2645,14 +2644,14 @@ export function StudentExamRunner({
           <aside
             className={`space-y-4 lg:sticky lg:self-start ${
               showSkillBar
-                ? "lg:top-[calc(var(--fbu-runner-sticky-h,156px)+14px)]"
+                ? "lg:top-[calc(var(--fbu-runner-sticky-h,64px)+14px)]"
                 : "lg:top-[84px]"
             }`}
           >
             <div
               className={`overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:flex lg:flex-col ${
                 showSkillBar
-                  ? "lg:max-h-[calc(100vh-var(--fbu-runner-sticky-h,156px)-28px)]"
+                  ? "lg:max-h-[calc(100vh-var(--fbu-runner-sticky-h,64px)-28px)]"
                   : "lg:max-h-[calc(100vh-6.25rem)]"
               }`}
             >

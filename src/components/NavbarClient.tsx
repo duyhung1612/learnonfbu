@@ -31,6 +31,7 @@ import {
   LayoutDashboard,
   Loader2,
   LogOut,
+  Menu,
   MessageSquare,
   RotateCcw,
   ScrollText,
@@ -38,6 +39,7 @@ import {
   Sprout,
   UserCircle2,
   Users,
+  X,
 } from "lucide-react";
 import { FeedbackNavButton } from "./FeedbackModal";
 import { AccountDropdownButton } from "./AccountDropdownButton";
@@ -157,6 +159,7 @@ export function NavbarClient({
   const router = useRouter();
   const [openForPath, setOpenForPath] = useState<string | null>(null);
   const [moreOpenForPath, setMoreOpenForPath] = useState<string | null>(null);
+  const [mobileOpenForPath, setMobileOpenForPath] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState<number | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [pendingNav, setPendingNav] = useState<{
@@ -171,6 +174,7 @@ export function NavbarClient({
   const moreMeasureRef = useRef<HTMLSpanElement>(null);
   const menuOpen = openForPath === pathname;
   const moreOpen = moreOpenForPath === pathname;
+  const mobileMenuOpen = mobileOpenForPath === pathname;
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
@@ -184,11 +188,15 @@ export function NavbarClient({
       ) {
         setMoreOpenForPath(null);
       }
+      if (headerRef.current && !headerRef.current.contains(target)) {
+        setMobileOpenForPath(null);
+      }
     }
     function handleEsc(e: KeyboardEvent) {
       if (e.key === "Escape") {
         setOpenForPath(null);
         setMoreOpenForPath(null);
+        setMobileOpenForPath(null);
       }
     }
     document.addEventListener("mousedown", handleOutside);
@@ -395,6 +403,7 @@ export function NavbarClient({
   const hasOverflowBadge = overflowNavLinks.some(
     (item) => item.badge !== undefined
   );
+  const hasMobileNavBadge = navLinks.some((item) => item.badge !== undefined);
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -428,9 +437,9 @@ export function NavbarClient({
   return (
     <header
       ref={headerRef}
-      className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs"
+      className="sticky top-0 z-40 border-b border-slate-200/90 bg-white/95 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
     >
-      <div className="mx-auto flex max-w-[1560px] items-center justify-between gap-2 px-4 py-2.5 sm:px-6 lg:gap-3 xl:gap-4">
+      <div className="mx-auto flex max-w-[1560px] items-center justify-between gap-2 px-3 py-2 sm:px-6 sm:py-2.5 lg:gap-3 xl:gap-4">
         <div className="flex flex-1 items-center gap-2 lg:gap-3 xl:gap-4 min-w-0">
           <Link href="/" className="flex items-center gap-2 shrink-0 pr-1">
             <Image
@@ -630,6 +639,7 @@ export function NavbarClient({
                 type="button"
                 onClick={() => {
                   setMoreOpenForPath(null);
+                  setMobileOpenForPath(null);
                   setOpenForPath((prev) =>
                     prev === pathname ? null : pathname
                   );
@@ -858,39 +868,95 @@ export function NavbarClient({
           ) : (
             <AccountDropdownButton variant="navbar" />
           )}
+
+          {navLinks.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpenForPath(null);
+                setMoreOpenForPath(null);
+                setMobileOpenForPath((prev) =>
+                  prev === pathname ? null : pathname
+                );
+              }}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="fbu-mobile-nav-menu"
+              aria-label={mobileMenuOpen ? "Đóng menu điều hướng" : "Mở menu điều hướng"}
+              className={`relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors lg:hidden ${
+                mobileMenuOpen
+                  ? "border-blue-300 bg-blue-50 text-blue-700"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {mobileMenuOpen ? (
+                <X className="h-4.5 w-4.5" />
+              ) : (
+                <Menu className="h-4.5 w-4.5" />
+              )}
+              {hasMobileNavBadge && !mobileMenuOpen && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-600 ring-2 ring-white"
+                />
+              )}
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Menu di động & tablet (< 1024px) */}
-      {navLinks.length > 0 && (
-        <nav
-          aria-label="Điều hướng di động"
-          className="flex gap-1.5 overflow-x-auto overflow-y-hidden border-t border-slate-100 px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-6 lg:hidden"
-        >
-          {navLinks.map((item) => {
-            const isActive = item.href === activeHref;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
-                  isActive
-                    ? "bg-blue-50 text-blue-700 font-semibold ring-1 ring-blue-200/70"
-                    : "bg-slate-50 text-slate-700 hover:bg-blue-50 hover:text-blue-700"
-                }`}
-              >
-                {renderNavIcon(item.icon, "h-3.5 w-3.5")}
-                <span>{item.label}</span>
-                {item.badge !== undefined && (
-                  <span className="ml-0.5 rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
-                    {item.badge}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-      )}
+      {/* Menu di động & tablet (< 1024px) — mở gọn khi bấm nút, không ghim tốn chiều cao màn hình */}
+      <AnimatePresence>
+        {navLinks.length > 0 && mobileMenuOpen && (
+          <motion.nav
+            id="fbu-mobile-nav-menu"
+            aria-label="Điều hướng di động"
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.16, ease: UX_SPRING }}
+            className="fbu-popover absolute inset-x-0 top-full z-50 border-b border-slate-200 bg-white px-4 py-3 shadow-lg sm:px-6 lg:hidden"
+          >
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+              {navLinks.map((item) => {
+                const isActive = item.href === activeHref;
+                const isPending =
+                  !isActive &&
+                  pendingNav?.fromPath === pathname &&
+                  pendingNav?.href === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => {
+                      setMobileOpenForPath(null);
+                      if (pathname !== item.href) {
+                        setPendingNav({ href: item.href, fromPath: pathname });
+                      }
+                    }}
+                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors ${
+                      isActive
+                        ? "border-blue-200 bg-blue-50 text-blue-700"
+                        : isPending
+                        ? "border-slate-200 bg-slate-100 text-slate-800"
+                        : "border-slate-200 bg-slate-50/80 text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      {renderNavIcon(item.icon, "h-4 w-4 shrink-0")}
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {item.badge !== undefined && (
+                      <span className="shrink-0 rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                        {item.badge}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          </motion.nav>
+        )}
+      </AnimatePresence>
     </header>
   );
 }

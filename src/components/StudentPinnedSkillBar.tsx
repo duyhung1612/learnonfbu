@@ -512,7 +512,7 @@ export function StudentPinnedSkillBar({
 
   const wrapperClassName = embeddedInStickyHeader
     ? "w-full max-w-full min-w-0 border-t border-slate-200/80 bg-slate-50/90"
-    : "sticky z-20 w-full max-w-full min-w-0 border-b border-slate-200/90 bg-white/95 backdrop-blur-xs shadow-2xs top-[var(--fbu-header-h,101px)] lg:top-[var(--fbu-header-h,57px)]";
+    : "w-full max-w-full min-w-0 border-b border-slate-200/90 bg-white shadow-2xs";
 
   return (
     <>
