@@ -70,6 +70,11 @@ export interface CheckoutOrderPayload {
   hasLinkedStudent?: boolean;
   hasBill?: boolean;
   billUrl?: string | null;
+  isFreeEnrollment?: boolean;
+  accountCreated?: boolean;
+  credentialsEmailed?: boolean;
+  autoSignedIn?: boolean;
+  accountIssuanceBlockedReason?: string | null;
 }
 
 interface ClaimAccountSuccess {
@@ -556,8 +561,132 @@ export function OrderCheckoutPanel(props: {
     );
   }
 
-  // BƯỚC 3: ĐÃ THANH TOÁN THÀNH CÔNG
+  // BƯỚC 3: ĐÃ XÁC NHẬN (MIỄN PHÍ HOẶC THANH TOÁN THÀNH CÔNG)
   if (status === "CONFIRMED") {
+    const isFreeOrder = Boolean(
+      props.order.isFreeEnrollment || props.order.amountVnd === 0
+    );
+
+    if (isFreeOrder && hasLinkedStudent) {
+      return (
+        <div
+          data-testid="free-enrollment-success"
+          className="rounded-2xl border border-emerald-300 bg-emerald-50 p-5 space-y-4 text-emerald-950"
+        >
+          <div className="flex items-center gap-2 font-extrabold text-base">
+            <CheckCircle2 className="h-6 w-6 text-emerald-600 shrink-0" />
+            <span>
+              Đã vào lớp {props.order.classCode} miễn phí thành công!
+            </span>
+          </div>
+
+          <p className="text-xs leading-relaxed">
+            Mã đăng ký{" "}
+            <strong className="font-mono">{props.order.orderCode}</strong> ·{" "}
+            <strong className="text-emerald-700">Miễn phí</strong> · Đã mở quyền
+            học phần <strong>{props.order.classCode}</strong> (3 lượt làm
+            bài/bài trong đợt).
+          </p>
+
+          {props.order.accountCreated && linkedUsername ? (
+            <div className="space-y-3">
+              <div className="rounded-xl border border-emerald-200 bg-white p-4 space-y-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-slate-600">
+                    Tên đăng nhập:{" "}
+                    <strong className="font-mono text-sm text-blue-700">
+                      {linkedUsername}
+                    </strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyText(linkedUsername, "user")}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-blue-50"
+                  >
+                    {copiedCred === "user" ? (
+                      <Check className="h-3 w-3 text-emerald-600" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <p className="border-t border-slate-100 pt-2 text-[11px] text-slate-600">
+                  Mật khẩu tạm đã được gửi qua Gmail{" "}
+                  <strong>{displayBuyerEmail || "bạn đã nhập"}</strong> (kiểm
+                  tra thêm mục <strong>Thư rác / Spam</strong> nếu chưa thấy).
+                  Hệ thống đã tự đăng nhập sẵn — ở bước tiếp theo bạn chỉ cần
+                  đổi mật khẩu cá nhân mới là vào làm bài ngay.
+                </p>
+              </div>
+
+              <a
+                href="/account/password?force=1"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-800"
+              >
+                <KeyRound className="h-4 w-4" />
+                <span>Đổi mật khẩu &amp; Vào lớp học ngay →</span>
+              </a>
+            </div>
+          ) : props.order.autoSignedIn ? (
+            <div className="space-y-2.5">
+              <p className="text-[11px] text-emerald-900/90">
+                Tài khoản{" "}
+                {linkedUsername ? (
+                  <strong className="font-mono">{linkedUsername}</strong>
+                ) : (
+                  "của bạn"
+                )}{" "}
+                đã được mở quyền vào lớp {props.order.classCode} và gửi email xác
+                nhận tới Gmail liên hệ.
+              </p>
+              <a
+                href="/student"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-800"
+              >
+                <span>Vào học &amp; Làm bài ngay →</span>
+              </a>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              <p className="text-[11px] text-emerald-900/90">
+                Tài khoản sẵn có
+                {linkedUsername ? (
+                  <>
+                    {" "}
+                    (<strong className="font-mono">{linkedUsername}</strong>)
+                  </>
+                ) : null}{" "}
+                đã được mở lớp {props.order.classCode} miễn phí. Email xác nhận
+                đã gửi tới Gmail liên hệ — hãy đăng nhập để vào học ngay.
+              </p>
+              <a
+                href="/login"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-800"
+              >
+                <span>Đăng nhập &amp; Vào lớp ngay →</span>
+              </a>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (
+      isFreeOrder &&
+      !hasLinkedStudent &&
+      props.order.accountIssuanceBlockedReason
+    ) {
+      return (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 space-y-2 text-xs text-amber-950">
+          <div className="font-extrabold text-sm">
+            Không thể tự động vào lớp miễn phí {props.order.classCode}
+          </div>
+          <p>{props.order.accountIssuanceBlockedReason}</p>
+        </div>
+      );
+    }
+
     if (claimSuccess) {
       return (
         <div

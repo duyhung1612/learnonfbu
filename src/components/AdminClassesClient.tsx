@@ -97,7 +97,9 @@ export function AdminClassesClient(props: {
     setEditTeacherId(c.teacher?.id || "");
     setEditPurchaseEnabled(c.materialPurchaseEnabled ?? true);
     setEditMaterialPrice(
-      c.materialPrice && c.materialPrice > 0 ? String(c.materialPrice) : ""
+      typeof c.materialPrice === "number" && c.materialPrice >= 0
+        ? String(c.materialPrice)
+        : ""
     );
     setEditPaymentNote(c.materialPaymentNote || "");
     setEditStudentIds(c.students.map((s) => s.id));
@@ -292,7 +294,12 @@ export function AdminClassesClient(props: {
                   <td className="py-3 pr-4 text-xs text-slate-600 whitespace-nowrap">
                     {c.materialPurchaseEnabled === false ? (
                       <span className="text-slate-400">Đã tắt bán</span>
-                    ) : c.materialPrice && c.materialPrice > 0 ? (
+                    ) : c.materialPrice === 0 ? (
+                      <span className="rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 font-bold text-emerald-700">
+                        Miễn phí
+                      </span>
+                    ) : typeof c.materialPrice === "number" &&
+                      c.materialPrice > 0 ? (
                       <span className="rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 font-bold text-amber-800">
                         {formatMaterialPriceVnd(c.materialPrice)}
                       </span>
@@ -427,10 +434,10 @@ export function AdminClassesClient(props: {
                     type="number"
                     min={0}
                     max={50000000}
-                    step={1000}
+                    step={1}
                     value={editMaterialPrice}
                     onChange={(e) => setEditMaterialPrice(e.target.value)}
-                    placeholder={`VD: 40000 (trống = Mặc định ${defaultBatchPrice.toLocaleString("vi-VN")}đ)`}
+                    placeholder={`0 = Miễn phí · Trống = Mặc định ${defaultBatchPrice.toLocaleString("vi-VN")}đ`}
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-blue-600"
                   />
                 </div>

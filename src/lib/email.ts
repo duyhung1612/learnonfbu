@@ -723,10 +723,12 @@ export async function sendOrderConfirmedEmail(params: {
   expiresAt?: Date | null;
 }): Promise<{ delivered: boolean; status: string }> {
   const baseUrl = getAppBaseUrl();
-  const amountText =
-    typeof params.amountVnd === "number" && params.amountVnd > 0
-      ? ` (${params.amountVnd.toLocaleString("vi-VN")}đ)`
-      : "";
+  const isFree = params.amountVnd === 0;
+  const amountText = isFree
+    ? " (Miễn phí)"
+    : typeof params.amountVnd === "number" && params.amountVnd > 0
+    ? ` (${params.amountVnd.toLocaleString("vi-VN")}đ)`
+    : "";
   const expiryText = params.expiresAt
     ? `Hạn đợt học tập hiện tại đến hết ngày ${params.expiresAt.toLocaleDateString(
         "vi-VN",
@@ -751,12 +753,16 @@ export async function sendOrderConfirmedEmail(params: {
         ]
       : params.username
       ? [
-          `Đơn đăng ký ${params.orderCode}${amountText} — Trạng thái: Đã thanh toán & mở lớp thành công.`,
+          isFree
+            ? `Đăng ký vào lớp miễn phí ${params.orderCode}${amountText} — Trạng thái: Đã mở lớp thành công (3 lượt làm bài/bài).`
+            : `Đơn đăng ký ${params.orderCode}${amountText} — Trạng thái: Đã thanh toán & mở lớp thành công.`,
           `Tên đăng nhập: ${params.username} · Lớp đã mở: ${params.classNameOrCode}.`,
           expiryText,
         ]
       : [
-          `Đơn đăng ký ${params.orderCode}${amountText} (${params.classNameOrCode}) — Trạng thái: Đã thanh toán thành công.`,
+          isFree
+            ? `Đăng ký ${params.orderCode}${amountText} (${params.classNameOrCode}) — Trạng thái: Đã mở lớp miễn phí thành công.`
+            : `Đơn đăng ký ${params.orderCode}${amountText} (${params.classNameOrCode}) — Trạng thái: Đã thanh toán thành công.`,
           "Hướng dẫn nhận tài khoản: Nếu bạn chưa nhận tài khoản vào lớp, hãy mở lại đơn trên trang chủ (hoặc bấm 'Đã từng tạo đơn / Nhập mã đơn') rồi chọn 'Tạo tài khoản ngẫu nhiên' hoặc 'Tự tạo / Gắn tài khoản' để vào học ngay.",
           expiryText,
         ];
@@ -766,9 +772,13 @@ export async function sendOrderConfirmedEmail(params: {
     eventType: "ORDER_CONFIRMED",
     userId: params.userId ?? null,
     toEmail: params.email,
-    subject: `[Learn on FBU] Thanh toán thành công đơn ${params.orderCode} — ${params.classNameOrCode}`,
+    subject: isFree
+      ? `[Learn on FBU] Vào lớp miễn phí thành công — ${params.classNameOrCode}`
+      : `[Learn on FBU] Thanh toán thành công đơn ${params.orderCode} — ${params.classNameOrCode}`,
     html: wrapEmailHtml({
-      title: `Xác nhận thanh toán đơn ${params.orderCode}`,
+      title: isFree
+        ? `Xác nhận vào lớp miễn phí ${params.classNameOrCode}`
+        : `Xác nhận thanh toán đơn ${params.orderCode}`,
       greeting: `Xin chào ${displayRecipientName}${
         params.username && displayRecipientName !== params.username
           ? ` (${params.username})`
@@ -918,10 +928,12 @@ export async function sendGuestAccountIssuedEmail(params: {
   }
 
   const baseUrl = getAppBaseUrl();
-  const amountText =
-    typeof params.amountVnd === "number" && params.amountVnd > 0
-      ? ` (${params.amountVnd.toLocaleString("vi-VN")}đ)`
-      : "";
+  const isFree = params.amountVnd === 0;
+  const amountText = isFree
+    ? " (Miễn phí)"
+    : typeof params.amountVnd === "number" && params.amountVnd > 0
+    ? ` (${params.amountVnd.toLocaleString("vi-VN")}đ)`
+    : "";
   const expiryText = params.expiresAt
     ? `Hạn đợt học tập hiện tại đến hết ngày ${params.expiresAt.toLocaleDateString(
         "vi-VN",
@@ -929,9 +941,13 @@ export async function sendGuestAccountIssuedEmail(params: {
       )}.`
     : `Hiệu lực theo đợt học (~${DEFAULT_BATCH_DAYS} ngày).`;
 
-  const subject = `[Learn on FBU] Tài khoản học của bạn — Đơn ${params.orderCode} đã mở lớp`;
+  const subject = isFree
+    ? `[Learn on FBU] Tài khoản học của bạn — Đã vào lớp miễn phí ${params.classNameOrCode}`
+    : `[Learn on FBU] Tài khoản học của bạn — Đơn ${params.orderCode} đã mở lớp`;
   const paragraphs = [
-    `Đơn đăng ký ${params.orderCode}${amountText} — Trạng thái: Đã thanh toán thành công. Hệ thống đã tự tạo tài khoản học cho bạn và mở lớp: ${params.classNameOrCode}.`,
+    isFree
+      ? `Đăng ký vào lớp miễn phí (${params.orderCode}) thành công! Hệ thống đã tự tạo tài khoản học cho bạn và mở lớp: ${params.classNameOrCode} (3 lượt làm bài/bài).`
+      : `Đơn đăng ký ${params.orderCode}${amountText} — Trạng thái: Đã thanh toán thành công. Hệ thống đã tự tạo tài khoản học cho bạn và mở lớp: ${params.classNameOrCode}.`,
     expiryText,
     "Mật khẩu dưới đây là mật khẩu tạm. Ngay sau khi đăng nhập lần đầu, hệ thống sẽ yêu cầu bạn đổi sang mật khẩu cá nhân mới và bổ sung số điện thoại/Gmail nếu còn thiếu, trước khi vào học.",
     "Vui lòng không chia sẻ thông tin đăng nhập cho người khác.",
@@ -961,7 +977,9 @@ export async function sendGuestAccountIssuedEmail(params: {
     to: cleanEmail,
     subject,
     html: wrapEmailHtml({
-      title: `Tài khoản học — Đơn ${params.orderCode}`,
+      title: isFree
+        ? `Tài khoản học — Vào lớp miễn phí ${params.classNameOrCode}`
+        : `Tài khoản học — Đơn ${params.orderCode}`,
       greeting: `Xin chào ${params.fullName},`,
       paragraphs,
       extraHtml: credentialsHtml,

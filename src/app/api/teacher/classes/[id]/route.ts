@@ -157,7 +157,8 @@ export async function PATCH(
       ...(parsed.data.materialPrice !== undefined
         ? {
             materialPrice:
-              parsed.data.materialPrice && parsed.data.materialPrice > 0
+              parsed.data.materialPrice !== null &&
+              parsed.data.materialPrice >= 0
                 ? parsed.data.materialPrice
                 : null,
           }

@@ -3,10 +3,15 @@ import { NextResponse } from "next/server";
 import { MaterialOrderType, PaymentProvider } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, setSessionCookie } from "@/lib/auth/session";
 import { getAppSettings } from "@/lib/app-settings";
 import { normalizeUsername } from "@/lib/auth/password";
-import { getActiveSaleBatch, findDuplicateOrderOrEnrollmentTx } from "@/lib/batch-access";
+import {
+  findDuplicateOrderOrEnrollmentTx,
+  fulfillOrderTransaction,
+  getActiveSaleBatch,
+  OrderFulfillmentError,
+} from "@/lib/batch-access";
 import {
   buildVietQrImageUrl,
   createOrderStatusToken,
@@ -18,6 +23,7 @@ import {
   normalizeBuyerNameInput,
   normalizeVietnamPhoneInput,
   parseBuyerContact,
+  resolveClassMaterialPrice,
   validateBuyerEmailField,
   validateBuyerNameField,
   validateBuyerPhoneField,
@@ -259,11 +265,12 @@ export async function POST(request: Request) {
   } else if (orderType === "BUNDLE_2_MODULES") {
     amountVnd = activeBatch.bundle2ModulesPrice;
   } else {
-    amountVnd =
-      typeof cls.materialPrice === "number" && cls.materialPrice > 0
-        ? cls.materialPrice
-        : activeBatch.singleModulePrice;
+    amountVnd = resolveClassMaterialPrice(
+      cls.materialPrice,
+      activeBatch.singleModulePrice
+    );
   }
+  const isFreeClassOrder = orderType === "SINGLE_MODULE" && amountVnd === 0;
 
   // Mã đơn chuẩn ngắn gọn (không dấu đặc biệt thừa) giúp sinh viên chuyển khoản nhập chính xác & SePay nhận diện 100%
   const safePrefix = "FBU";
@@ -410,14 +417,18 @@ export async function POST(request: Request) {
         targetExamId: validatedExamId,
         batchId: activeBatch.id,
         orderType,
-        paymentProvider: parsed.data.paymentProvider as PaymentProvider,
+        paymentProvider: isFreeClassOrder
+          ? PaymentProvider.MANUAL
+          : (parsed.data.paymentProvider as PaymentProvider),
         userId: linkedUserId,
         buyerName: effectiveBuyerName,
         buyerContact: effectiveBuyerContact,
         studentCode: normalizedStudentCode,
         note: parsed.data.note?.trim() || null,
         amountVnd,
-        paymentConfirmed: Boolean(parsed.data.paymentConfirmed),
+        paymentConfirmed: isFreeClassOrder
+          ? true
+          : Boolean(parsed.data.paymentConfirmed),
         status: "PENDING",
       },
       select: {
@@ -466,6 +477,96 @@ export async function POST(request: Request) {
   }
 
   const created = txResult.created!;
+  const statusToken = createOrderStatusToken(created.orderCode);
+
+  if (isFreeClassOrder) {
+    let fulfillResult;
+    try {
+      fulfillResult = await fulfillOrderTransaction({
+        orderId: created.id,
+        provider: PaymentProvider.MANUAL,
+      });
+    } catch (err) {
+      await prisma.classMaterialOrder
+        .updateMany({
+          where: { id: created.id, fulfilledAt: null },
+          data: { status: "CANCELLED" },
+        })
+        .catch(() => null);
+      if (err instanceof OrderFulfillmentError) {
+        return NextResponse.json({ error: err.message }, { status: err.status });
+      }
+      throw err;
+    }
+
+    if (
+      !currentUser &&
+      fulfillResult.accountCreated &&
+      fulfillResult.studentId &&
+      fulfillResult.studentUsername
+    ) {
+      await setSessionCookie({
+        userId: fulfillResult.studentId,
+        tokenVersion: 0,
+        role: "STUDENT",
+      });
+    }
+
+    const autoSignedIn =
+      (Boolean(currentUser) && currentUser?.role === "STUDENT") ||
+      (!currentUser &&
+        fulfillResult.accountCreated &&
+        Boolean(fulfillResult.studentId));
+
+    recordAccessLogAsync({
+      userId: fulfillResult.studentId ?? currentUser?.id ?? linkedUserId,
+      username:
+        fulfillResult.studentUsername ??
+        currentUser?.username ??
+        normalizedStudentCode ??
+        "GUEST",
+      action: "PUBLIC_FREE_CLASS_ENROLL",
+      detail: `Vào lớp miễn phí ${cls.code} (${created.orderCode}) — ${effectiveBuyerName}`,
+      ipAddress: clientIp === "unknown" ? null : clientIp,
+      xffChain,
+    });
+
+    return NextResponse.json(
+      {
+        ok: true,
+        isFreeEnrollment: true,
+        order: {
+          ...created,
+          status: "CONFIRMED" as const,
+          paymentConfirmed: true,
+          studentCode: fulfillResult.studentUsername ?? created.studentCode,
+          buyerPhone: parsedStoredContact.phone,
+          buyerEmail: parsedStoredContact.email,
+          createdAt: created.createdAt.toISOString(),
+          classCode: cls.code,
+          className: cls.name,
+          extraClassCode: null,
+          extraClassName: null,
+          batchName: activeBatch.name,
+          batchEndsAt: activeBatch.endsAt.toISOString(),
+          hasLinkedStudent: Boolean(fulfillResult.studentId),
+          hasBill: false,
+          paymentNote: null,
+          isFreeEnrollment: true,
+          accountCreated: fulfillResult.accountCreated,
+          credentialsEmailed: fulfillResult.credentialsEmailed,
+          autoSignedIn,
+          accountIssuanceBlockedReason: fulfillResult.accountIssuanceBlockedReason,
+        },
+        vietQrUrl: null,
+        vietQrConfig: null,
+        momoAvailable: false,
+        statusToken,
+        message: `Đã đăng ký vào lớp ${cls.code} miễn phí thành công!`,
+      },
+      { status: 201 }
+    );
+  }
 
   const vietQrConfig = getVietQrConfig();
   const vietQrUrl = buildVietQrImageUrl({
@@ -473,7 +574,6 @@ export async function POST(request: Request) {
     orderCode: created.orderCode,
   });
   const momoAvailable = Boolean(getMomoConfig());
-  const statusToken = createOrderStatusToken(created.orderCode);
   const classCodesLabel = extraCls ? `${cls.code}, ${extraCls.code}` : cls.code;
   const recipientEmail = contactEmail || currentUser?.email;
 

@@ -1,7 +1,10 @@
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
 import { getLeaderboardData } from "@/lib/gamification";
-import type { PublicClassShowcaseItem } from "@/lib/class-materials";
+import {
+  resolveClassMaterialPrice,
+  type PublicClassShowcaseItem,
+} from "@/lib/class-materials";
 import { getActiveSaleBatch, inferModuleTag } from "@/lib/batch-access";
 import type { HeroTopThreeItem, HomeLiveStats } from "@/components/HomeClient";
 
@@ -157,10 +160,10 @@ export const getCachedHomePublicData = unstable_cache(
       teacherName: null,
       moduleTag: inferModuleTag(cls.code, cls.name),
       materialPurchaseEnabled: cls.materialPurchaseEnabled,
-      materialPrice:
-        typeof cls.materialPrice === "number" && cls.materialPrice > 0
-          ? cls.materialPrice
-          : activeBatch.singleModulePrice,
+      materialPrice: resolveClassMaterialPrice(
+        cls.materialPrice,
+        activeBatch.singleModulePrice
+      ),
       materialPaymentNote: cls.materialPaymentNote,
       materials: cls.materials,
       examPreviews: cls.examAssignments

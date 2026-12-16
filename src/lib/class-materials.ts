@@ -111,10 +111,33 @@ export const MATERIAL_ORDER_STATUS_META: Record<
 };
 
 export function formatMaterialPriceVnd(price: number | null | undefined): string {
-  if (typeof price !== "number" || !Number.isFinite(price) || price <= 0) {
+  if (typeof price !== "number" || !Number.isFinite(price) || price < 0) {
     return "Liên hệ báo giá";
   }
+  if (price === 0) {
+    return "Miễn phí";
+  }
   return `${Math.round(price).toLocaleString("vi-VN")}đ`;
+}
+
+export function resolveClassMaterialPrice(
+  materialPrice: number | null | undefined,
+  defaultSingleModulePrice: number
+): number {
+  if (
+    typeof materialPrice === "number" &&
+    Number.isFinite(materialPrice) &&
+    materialPrice >= 0
+  ) {
+    return Math.round(materialPrice);
+  }
+  return Math.round(defaultSingleModulePrice);
+}
+
+export function isFreeMaterialPrice(
+  price: number | null | undefined
+): boolean {
+  return typeof price === "number" && Number.isFinite(price) && price === 0;
 }
 
 export const PLACEHOLDER_BUYER_NAME_TEXT = "Khách chờ thanh toán";
