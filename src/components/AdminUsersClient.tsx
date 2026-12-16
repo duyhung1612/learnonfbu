@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Role, UserStatus } from "@prisma/client";
 import {
   AlertCircle,
@@ -11,10 +10,12 @@ import {
   Clock,
   Coins,
   Copy,
+  Crown,
   Download,
   FileSpreadsheet,
   GraduationCap,
   KeyRound,
+  Loader2,
   Lock,
   Mail,
   Phone,
@@ -53,6 +54,9 @@ export interface AdminUserRow {
   premiumBonusCoins?: number;
   adminBonusCoins?: number;
   isTestAccount?: boolean;
+  isOnline?: boolean;
+  lastActiveAt?: string | null;
+  lastActivePath?: string | null;
   createdAt: string;
   approvedAt?: string | null;
   enrollments: Array<{
@@ -129,14 +133,17 @@ export function AdminUsersClient(props: {
   currentAdminId?: string;
   initialRoleFilter?: string;
   initialStatusFilter?: string;
+  initialClassFilter?: string;
+  initialTierFilter?: string;
+  initialOnlineFilter?: string;
   initialSearch?: string;
   page: number;
   totalPages: number;
   totalUsersCount: number;
+  overallUsersCount?: number;
   pageSize: number;
   recentResetRequests?: PasswordResetRequestLog[];
 }) {
-  const router = useRouter();
   const { showToast } = useToast();
   const [search, setSearch] = useState(props.initialSearch || "");
   const [roleFilter, setRoleFilter] = useState<string>(
@@ -145,13 +152,62 @@ export function AdminUsersClient(props: {
   const [statusFilter, setStatusFilter] = useState<string>(
     props.initialStatusFilter || ""
   );
-  const [overrideData, setOverrideData] = useState<{
-    key: string;
-    users: AdminUserRow[];
-    pendingUsers: AdminUserRow[];
-    totalCount: number;
-    totalPages: number;
-  } | null>(null);
+  const [classFilter, setClassFilter] = useState<string>(
+    props.initialClassFilter || ""
+  );
+  const [tierFilter, setTierFilter] = useState<string>(
+    props.initialTierFilter || ""
+  );
+  const [onlineFilter, setOnlineFilter] = useState<string>(
+    props.initialOnlineFilter || ""
+  );
+  const [users, setUsers] = useState<AdminUserRow[]>(props.initialUsers);
+  const [pendingUsers, setPendingUsers] = useState<AdminUserRow[]>(
+    props.pendingUsers
+  );
+  const [totalCount, setTotalCount] = useState<number>(props.totalUsersCount);
+  const [overallCount, setOverallCount] = useState<number>(
+    props.overallUsersCount ?? props.totalUsersCount
+  );
+  const [totalPages, setTotalPages] = useState<number>(props.totalPages);
+  const [currentPage, setCurrentPage] = useState<number>(props.page);
+  const [isFiltering, setIsFiltering] = useState<boolean>(false);
+  const [filterError, setFilterError] = useState<string>("");
+
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const fetchAbortRef = useRef<AbortController | null>(null);
+  const fetchSeqRef = useRef<number>(0);
+  const isFirstSearchEffectRef = useRef<boolean>(true);
+  const lastRequestedQueryRef = useRef<string>((props.initialSearch || "").trim());
+  const filtersRef = useRef({
+    search: props.initialSearch || "",
+    role: props.initialRoleFilter || "",
+    status: props.initialStatusFilter || "",
+    classId: props.initialClassFilter || "",
+    tier: props.initialTierFilter || "",
+    online: props.initialOnlineFilter || "",
+    page: props.page,
+  });
+
+  useEffect(() => {
+    filtersRef.current = {
+      search,
+      role: roleFilter,
+      status: statusFilter,
+      classId: classFilter,
+      tier: tierFilter,
+      online: onlineFilter,
+      page: currentPage,
+    };
+  }, [
+    search,
+    roleFilter,
+    statusFilter,
+    classFilter,
+    tierFilter,
+    onlineFilter,
+    currentPage,
+  ]);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [selectedPendingIds, setSelectedPendingIds] = useState<string[]>([]);
   const [batchPendingBusy, setBatchPendingBusy] = useState(false);
@@ -224,75 +280,178 @@ export function AdminUsersClient(props: {
     errors: Array<{ row: number; reason: string }>;
   } | null>(null);
 
-  const propsKey = `${props.page}::${props.totalUsersCount}::${
-    props.initialSearch || ""
-  }::${props.initialRoleFilter || ""}::${props.initialStatusFilter || ""}::${
-    props.pendingUsers.length
-  }`;
-
   function buildUsersUrl(next: {
     page?: number;
     role?: string;
     status?: string;
+    classId?: string;
+    tier?: string;
+    online?: string;
     q?: string;
   }) {
     const sp = new URLSearchParams();
-    const qVal = (next.q ?? search).trim();
-    const rVal = (next.role ?? roleFilter).trim();
-    const sVal = (next.status ?? statusFilter).trim();
+    const qVal = (next.q ?? filtersRef.current.search).trim();
+    const rVal = (next.role ?? filtersRef.current.role).trim();
+    const sVal = (next.status ?? filtersRef.current.status).trim();
+    const cVal = (next.classId ?? filtersRef.current.classId).trim();
+    const tVal = (next.tier ?? filtersRef.current.tier).trim();
+    const oVal = (next.online ?? filtersRef.current.online).trim();
     const pVal = next.page ?? 1;
     if (rVal) sp.set("role", rVal);
     if (sVal) sp.set("status", sVal);
+    if (cVal) sp.set("classId", cVal);
+    if (tVal) sp.set("tier", tVal);
+    if (oVal) sp.set("online", oVal);
     if (qVal) sp.set("q", qVal);
     if (pVal > 1) sp.set("page", String(pVal));
     const qs = sp.toString();
     return qs ? `/admin/users?${qs}` : "/admin/users";
   }
 
-  function navigateUsers(next: {
-    page?: number;
-    role?: string;
-    status?: string;
-    q?: string;
-  }) {
-    router.push(buildUsersUrl(next));
-  }
+  const syncUrlSilently = useCallback(
+    (next: {
+      page?: number;
+      role?: string;
+      status?: string;
+      classId?: string;
+      tier?: string;
+      online?: string;
+      q?: string;
+    }) => {
+      if (typeof window === "undefined") return;
+      const nextUrl = buildUsersUrl(next);
+      window.history.replaceState(window.history.state, "", nextUrl);
+    },
+    []
+  );
+
+  const fetchUsersInPlace = useCallback(
+    async (next: {
+      page?: number;
+      role?: string;
+      status?: string;
+      classId?: string;
+      tier?: string;
+      online?: string;
+      q?: string;
+    }) => {
+      const merged = {
+        page: next.page ?? filtersRef.current.page,
+        role: (next.role ?? filtersRef.current.role).trim(),
+        status: (next.status ?? filtersRef.current.status).trim(),
+        classId: (next.classId ?? filtersRef.current.classId).trim(),
+        tier: (next.tier ?? filtersRef.current.tier).trim(),
+        online: (next.online ?? filtersRef.current.online).trim(),
+        q: (next.q ?? filtersRef.current.search).trim(),
+      };
+
+      if (fetchAbortRef.current) {
+        fetchAbortRef.current.abort();
+      }
+      const controller = new AbortController();
+      fetchAbortRef.current = controller;
+      const seq = ++fetchSeqRef.current;
+      lastRequestedQueryRef.current = merged.q;
+
+      setIsFiltering(true);
+      setFilterError("");
+
+      try {
+        const sp = new URLSearchParams();
+        sp.set("page", String(merged.page));
+        sp.set("pageSize", String(props.pageSize));
+        if (merged.role) sp.set("role", merged.role);
+        if (merged.status) sp.set("status", merged.status);
+        if (merged.classId) sp.set("classId", merged.classId);
+        if (merged.tier) sp.set("tier", merged.tier);
+        if (merged.online) sp.set("online", merged.online);
+        if (merged.q) sp.set("q", merged.q);
+
+        const res = await fetch(`/api/admin/users?${sp.toString()}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          const errPayload = await res.json().catch(() => null);
+          throw new Error(
+            errPayload?.error || "Không thể lọc danh sách tài khoản."
+          );
+        }
+        const data = await res.json();
+        if (seq !== fetchSeqRef.current) return;
+
+        setUsers(data.users ?? []);
+        if (Array.isArray(data.pendingUsers)) {
+          setPendingUsers(data.pendingUsers);
+        }
+        setTotalCount(
+          typeof data.totalCount === "number" ? data.totalCount : 0
+        );
+        if (typeof data.overallCount === "number") {
+          setOverallCount(data.overallCount);
+        }
+        setTotalPages(
+          typeof data.totalPages === "number" ? Math.max(1, data.totalPages) : 1
+        );
+        setCurrentPage(typeof data.page === "number" ? data.page : merged.page);
+        syncUrlSilently({
+          ...merged,
+          page: typeof data.page === "number" ? data.page : merged.page,
+        });
+      } catch (err) {
+        if ((err as { name?: string })?.name === "AbortError") return;
+        if (seq !== fetchSeqRef.current) return;
+        setFilterError(
+          err instanceof Error
+            ? err.message
+            : "Lỗi kết nối khi lọc danh sách tài khoản."
+        );
+      } finally {
+        if (seq === fetchSeqRef.current) {
+          setIsFiltering(false);
+        }
+      }
+    },
+    [props.pageSize, syncUrlSilently]
+  );
 
   useEffect(() => {
-    if (search.trim() === (props.initialSearch || "")) return;
+    if (isFirstSearchEffectRef.current) {
+      isFirstSearchEffectRef.current = false;
+      return;
+    }
+    const nextQ = search.trim();
+    if (nextQ === lastRequestedQueryRef.current) {
+      return;
+    }
     const t = window.setTimeout(() => {
-      navigateUsers({
-        page: 1,
-        q: search,
-        role: roleFilter,
-        status: statusFilter,
-      });
-    }, 350);
+      if (search.trim() !== lastRequestedQueryRef.current) {
+        void fetchUsersInPlace({ page: 1, q: search });
+      }
+    }, 250);
     return () => window.clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search]);
+  }, [search, fetchUsersInPlace]);
 
   async function refreshUsers() {
-    const sp = new URLSearchParams();
-    sp.set("page", String(props.page));
-    sp.set("pageSize", String(props.pageSize));
-    if (props.initialRoleFilter) sp.set("role", props.initialRoleFilter);
-    if (props.initialStatusFilter) sp.set("status", props.initialStatusFilter);
-    if (props.initialSearch) sp.set("q", props.initialSearch);
-    const res = await fetch(`/api/admin/users?${sp.toString()}`, {
-      cache: "no-store",
+    await fetchUsersInPlace({ page: filtersRef.current.page });
+  }
+
+  function handleClearAllFilters() {
+    setSearch("");
+    setRoleFilter("");
+    setStatusFilter("");
+    setClassFilter("");
+    setTierFilter("");
+    setOnlineFilter("");
+    void fetchUsersInPlace({
+      page: 1,
+      q: "",
+      role: "",
+      status: "",
+      classId: "",
+      tier: "",
+      online: "",
     });
-    if (res.ok) {
-      const data = await res.json();
-      setOverrideData({
-        key: propsKey,
-        users: data.users,
-        pendingUsers: data.pendingUsers,
-        totalCount: data.totalCount,
-        totalPages: data.totalPages,
-      });
-      router.refresh();
-    }
   }
 
   const hasConflictCheckInput =
@@ -799,19 +958,148 @@ export function AdminUsersClient(props: {
     URL.revokeObjectURL(url);
   }
 
-  const activeOverride =
-    overrideData && overrideData.key === propsKey ? overrideData : null;
-  const users = activeOverride ? activeOverride.users : props.initialUsers;
-  const pendingUsers = activeOverride
-    ? activeOverride.pendingUsers
-    : props.pendingUsers;
-  const displayedTotalCount = activeOverride
-    ? activeOverride.totalCount
-    : props.totalUsersCount;
-  const displayedTotalPages = activeOverride
-    ? activeOverride.totalPages
-    : props.totalPages;
-  const safeUserPage = Math.min(Math.max(1, props.page), displayedTotalPages);
+  const displayedTotalCount = totalCount;
+  const displayedTotalPages = Math.max(1, totalPages);
+  const safeUserPage = Math.min(Math.max(1, currentPage), displayedTotalPages);
+  const activeFilterCount = [
+    search.trim(),
+    roleFilter,
+    statusFilter,
+    classFilter,
+    tierFilter,
+    onlineFilter,
+  ].filter(Boolean).length;
+
+  function renderUserActions(u: AdminUserRow, compactMobile = false) {
+    return (
+      <div
+        className={`flex flex-wrap items-center gap-1.5 ${
+          compactMobile ? "justify-start" : "justify-center"
+        }`}
+      >
+        {u.status === "PENDING" ? (
+          <>
+            <button
+              type="button"
+              disabled={busyUserId === u.id}
+              onClick={() => handleApproveUser(u)}
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-emerald-700 active:scale-[0.97] disabled:opacity-50"
+            >
+              <Check className="h-3.5 w-3.5" />
+              <span>{busyUserId === u.id ? "Đang xử lý..." : "Duyệt"}</span>
+            </button>
+            <button
+              type="button"
+              disabled={busyUserId === u.id}
+              onClick={() => handleRejectPendingUser(u)}
+              className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 transition hover:bg-red-50 active:scale-[0.97] disabled:opacity-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Từ chối</span>
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              disabled={busyUserId === u.id}
+              onClick={() => void handleTogglePremium(u)}
+              title="Gắn / gỡ quyền Premium (SV thường: 5 lượt/ngày/bài; SV Premium: 20 lượt/ngày/bài; GV Premium: không giới hạn upload/ngày)"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition active:scale-[0.97] disabled:opacity-50 ${
+                u.isPremium
+                  ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                  : "border-slate-200 text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              <span>{u.isPremium ? "★ Premium" : "☆ Free"}</span>
+            </button>
+
+            {u.role === "STUDENT" && (
+              <button
+                type="button"
+                disabled={busyUserId === u.id}
+                onClick={() => {
+                  setGiftCoinsUser(u);
+                  setGiftCoinsAmount("500");
+                  setGiftCoinsNote("");
+                }}
+                title={`Tặng Xu Chăm cho sinh viên (đã tặng: ${(
+                  u.adminBonusCoins ?? 0
+                ).toLocaleString("vi-VN")} Xu)`}
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50/70 px-2.5 py-1 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 active:scale-[0.97] disabled:opacity-50"
+              >
+                <Coins className="h-3.5 w-3.5" />
+                <span>Tặng Xu</span>
+              </button>
+            )}
+
+            {u.role === "STUDENT" && (
+              <button
+                type="button"
+                disabled={busyUserId === u.id}
+                onClick={() => void handleToggleTestAccount(u)}
+                title="Ẩn / hiện tài khoản test khỏi danh sách lớp, bảng điểm, tổng kết và Bảng Phong Thần"
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition active:scale-[0.97] disabled:opacity-50 ${
+                  u.isTestAccount
+                    ? "border-purple-300 bg-purple-50 text-purple-800 hover:bg-purple-100"
+                    : "border-slate-200 text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                <span>{u.isTestAccount ? "Ẩn lớp" : "HS thật"}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              disabled={busyUserId === u.id}
+              onClick={() => setResetConfirmUser(u)}
+              title="Sinh mật khẩu tạm ngẫu nhiên và bắt buộc đổi ở lần đăng nhập tới"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100 active:scale-[0.97] disabled:opacity-50"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>{busyUserId === u.id ? "Đang xử lý..." : "Đặt lại MK"}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={busyUserId === u.id}
+              onClick={() => handleToggleLock(u)}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition active:scale-[0.97] disabled:opacity-50 ${
+                u.status === "ACTIVE"
+                  ? "border-red-200 text-red-700 hover:bg-red-50"
+                  : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+              }`}
+            >
+              {u.status === "ACTIVE" ? (
+                <>
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>Khóa</span>
+                </>
+              ) : (
+                <>
+                  <Unlock className="h-3.5 w-3.5" />
+                  <span>Mở khóa</span>
+                </>
+              )}
+            </button>
+
+            {u.id !== props.currentAdminId && (
+              <button
+                type="button"
+                disabled={busyUserId === u.id}
+                onClick={() => setDeleteConfirmUser(u)}
+                title="Xóa vĩnh viễn tài khoản và bài làm của tài khoản này"
+                className="inline-flex items-center gap-1 rounded-lg border border-red-300 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 transition hover:bg-red-100 active:scale-[0.97] disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Xóa</span>
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
 
   return (
     <PageFadeIn className="space-y-6">
@@ -1702,33 +1990,78 @@ export function AdminUsersClient(props: {
       </div>
 
       {/* Danh sách tài khoản */}
-      <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-bold text-slate-900">
-            Danh sách tài khoản ({displayedTotalCount})
-          </h2>
+      <section
+        style={{ overflowAnchor: "none" }}
+        className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm"
+      >
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-bold text-slate-900">
+                Danh sách tài khoản
+              </h2>
+              <span
+                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  activeFilterCount > 0
+                    ? "border border-blue-200 bg-blue-50 text-blue-700"
+                    : "border border-slate-200 bg-slate-100 text-slate-700"
+                }`}
+              >
+                {activeFilterCount > 0
+                  ? `Khớp ${displayedTotalCount.toLocaleString("vi-VN")} / ${overallCount.toLocaleString("vi-VN")} tài khoản`
+                  : `${displayedTotalCount.toLocaleString("vi-VN")} tài khoản`}
+              </span>
+              {isFiltering && (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-700">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Đang lọc...
+                </span>
+              )}
+            </div>
 
-          <div className="flex flex-wrap gap-2">
+            {activeFilterCount > 0 && (
+              <button
+                type="button"
+                onClick={handleClearAllFilters}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.97]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Xóa lọc ({activeFilterCount})</span>
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-12">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                navigateUsers({
-                  page: 1,
-                  q: search,
-                  role: roleFilter,
-                  status: statusFilter,
-                });
+                void fetchUsersInPlace({ page: 1, q: search });
               }}
-              className="relative w-full sm:w-auto"
+              className="relative sm:col-span-2 lg:col-span-4"
             >
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
+                ref={searchInputRef}
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Tìm tên, MSSV, SĐT, Gmail, ngành, lớp..."
-                className="w-full sm:w-64 rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-xs outline-none focus:border-blue-600"
+                placeholder="Tìm tên, MSSV, Gmail, SĐT, ngành, lớp..."
+                className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-8 py-2 text-xs text-slate-900 outline-none focus:border-blue-600"
               />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch("");
+                    void fetchUsersInPlace({ page: 1, q: "" });
+                    searchInputRef.current?.focus({ preventScroll: true });
+                  }}
+                  aria-label="Xóa từ khóa tìm kiếm"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </form>
 
             <select
@@ -1736,13 +2069,14 @@ export function AdminUsersClient(props: {
               onChange={(e) => {
                 const v = e.target.value;
                 setRoleFilter(v);
-                navigateUsers({ page: 1, role: v, status: statusFilter, q: search });
+                void fetchUsersInPlace({ page: 1, role: v });
               }}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600"
+              aria-label="Lọc theo vai trò"
+              className="lg:col-span-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-600"
             >
               <option value="">Tất cả vai trò</option>
-              <option value="STUDENT">Học sinh</option>
-              <option value="TEACHER">Giáo viên</option>
+              <option value="STUDENT">Sinh viên</option>
+              <option value="TEACHER">Giảng viên</option>
               <option value="ADMIN">Admin</option>
             </select>
 
@@ -1751,58 +2085,296 @@ export function AdminUsersClient(props: {
               onChange={(e) => {
                 const v = e.target.value;
                 setStatusFilter(v);
-                navigateUsers({ page: 1, role: roleFilter, status: v, q: search });
+                void fetchUsersInPlace({ page: 1, status: v });
               }}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600"
+              aria-label="Lọc theo trạng thái"
+              className="lg:col-span-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-600"
             >
               <option value="">Tất cả trạng thái</option>
-              <option value="PENDING">Chờ duyệt</option>
               <option value="ACTIVE">Hoạt động</option>
+              <option value="PENDING">Chờ duyệt</option>
               <option value="LOCKED">Đã khóa</option>
             </select>
+
+            <select
+              value={classFilter}
+              onChange={(e) => {
+                const v = e.target.value;
+                setClassFilter(v);
+                void fetchUsersInPlace({ page: 1, classId: v });
+              }}
+              aria-label="Lọc theo lớp học phần"
+              className="lg:col-span-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-600"
+            >
+              <option value="">Tất cả lớp</option>
+              {props.classes.map((cls) => (
+                <option key={cls.id} value={cls.id}>
+                  {cls.code} — {cls.name}
+                </option>
+              ))}
+            </select>
+
+            <div className="grid grid-cols-2 gap-2 sm:col-span-2 lg:col-span-2">
+              <select
+                value={tierFilter}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setTierFilter(v);
+                  void fetchUsersInPlace({ page: 1, tier: v });
+                }}
+                aria-label="Lọc gói Premium hoặc Thường"
+                className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-blue-600"
+              >
+                <option value="">Premium & Thường</option>
+                <option value="premium">Premium</option>
+                <option value="standard">Thường</option>
+              </select>
+
+              <select
+                value={onlineFilter}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setOnlineFilter(v);
+                  void fetchUsersInPlace({ page: 1, online: v });
+                }}
+                aria-label="Lọc Online hoặc Offline"
+                className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-blue-600"
+              >
+                <option value="">Online & Offline</option>
+                <option value="online">Đang online</option>
+                <option value="offline">Offline</option>
+              </select>
+            </div>
           </div>
         </div>
 
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[1220px] text-left text-sm">
-            <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
-              <tr>
-                <th className="py-2.5 pr-4 whitespace-nowrap">STT</th>
-                <th className="py-2.5 pr-4 whitespace-nowrap">MSSV / Tên ĐN</th>
-                <th className="py-2.5 pr-4 whitespace-nowrap">Họ tên</th>
-                <th className="py-2.5 pr-4 whitespace-nowrap">SĐT / Gmail / Ngành</th>
-                <th className="py-2.5 pr-4 whitespace-nowrap">Vai trò</th>
-                <th className="py-2.5 pr-4 whitespace-nowrap">Lớp</th>
-                <th
-                  className="py-2.5 pr-4 whitespace-nowrap"
-                  title="Thời gian học sinh đăng ký xin vào web hoặc tài khoản được tạo"
-                >
-                  Xin vào web
-                </th>
-                <th
-                  className="py-2.5 pr-4 whitespace-nowrap"
-                  title="Thời gian tài khoản được Admin hoặc Giáo viên duyệt vào web"
-                >
-                  Thời gian duyệt
-                </th>
-                <th className="py-2.5 pr-4 whitespace-nowrap">Trạng thái</th>
-                <th className="py-2.5 pl-4 text-center whitespace-nowrap">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {users.length === 0 ? (
+        {filterError && (
+          <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+            {filterError}
+          </div>
+        )}
+
+        <div className="mt-4 min-h-[280px]" style={{ overflowAnchor: "none" }}>
+          {/* Desktop table */}
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full min-w-[1260px] text-left text-sm">
+              <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
                 <tr>
-                  <td colSpan={10} className="py-8 text-center text-sm text-slate-500">
-                    Không có tài khoản nào khớp bộ lọc.
-                  </td>
+                  <th className="py-2.5 pr-4 whitespace-nowrap">STT</th>
+                  <th className="py-2.5 pr-4 whitespace-nowrap">MSSV / Tên ĐN</th>
+                  <th className="py-2.5 pr-4 whitespace-nowrap">Họ tên</th>
+                  <th className="py-2.5 pr-4 whitespace-nowrap">SĐT / Gmail / Ngành</th>
+                  <th className="py-2.5 pr-4 whitespace-nowrap">Vai trò</th>
+                  <th className="py-2.5 pr-4 whitespace-nowrap">Lớp</th>
+                  <th
+                    className="py-2.5 pr-4 whitespace-nowrap"
+                    title="Thời gian học sinh đăng ký xin vào web hoặc tài khoản được tạo"
+                  >
+                    Xin vào web
+                  </th>
+                  <th
+                    className="py-2.5 pr-4 whitespace-nowrap"
+                    title="Thời gian tài khoản được Admin hoặc Giáo viên duyệt vào web"
+                  >
+                    Thời gian duyệt
+                  </th>
+                  <th className="py-2.5 pr-4 whitespace-nowrap">Trạng thái</th>
+                  <th className="py-2.5 pl-4 text-center whitespace-nowrap">Thao tác</th>
                 </tr>
-              ) : (
-                users.map((u, idx) => {
-                const requestedParts = formatDateTimeParts(u.createdAt);
-                const approvedParts =
-                  u.status !== "PENDING"
-                    ? formatDateTimeParts(u.approvedAt)
-                    : null;
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {users.length === 0 ? (
+                  <tr>
+                    <td colSpan={10} className="py-10 text-center text-sm text-slate-500">
+                      Không có tài khoản nào khớp bộ lọc.
+                      {activeFilterCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleClearAllFilters}
+                          className="ml-2 font-semibold text-blue-700 hover:underline"
+                        >
+                          Xóa bộ lọc
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ) : (
+                  users.map((u, idx) => {
+                    const requestedParts = formatDateTimeParts(u.createdAt);
+                    const approvedParts =
+                      u.status !== "PENDING"
+                        ? formatDateTimeParts(u.approvedAt)
+                        : null;
+                    const classLabels = Array.from(
+                      new Set([
+                        ...u.enrollments.map(formatEnrollmentLabel),
+                        ...(u.managedClasses ?? []).map((mc) => `${mc.code} (GV)`),
+                      ])
+                    );
+                    return (
+                      <tr
+                        key={u.id}
+                        className="transition-colors duration-150 hover:bg-blue-50/40"
+                      >
+                        <td className="py-3 pr-4 text-xs font-semibold text-slate-500 whitespace-nowrap">
+                          {(safeUserPage - 1) * props.pageSize + idx + 1}
+                        </td>
+                        <td className="py-3 pr-4 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <span
+                              title={u.isOnline ? "Đang online" : "Offline"}
+                              className={`h-2 w-2 shrink-0 rounded-full ${
+                                u.isOnline ? "bg-emerald-500" : "bg-slate-400"
+                              }`}
+                            />
+                            <span>{u.username}</span>
+                          </div>
+                        </td>
+                        <td className="py-3 pr-4 text-sm text-slate-800 whitespace-nowrap">
+                          <span>{u.fullName}</span>
+                          {u.isPremium && (
+                            <span className="ml-2 inline-flex items-center gap-0.5 whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                              <Crown className="h-2.5 w-2.5" />
+                              Premium
+                            </span>
+                          )}
+                          {u.isTestAccount && (
+                            <span className="ml-2 inline-block whitespace-nowrap rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-semibold text-purple-800">
+                              Ẩn lớp (Test)
+                            </span>
+                          )}
+                          {u.isDefaultPassword && (
+                            <span className="ml-2 inline-block whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                              MK mặc định
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 pr-4 text-xs text-slate-600 max-w-[220px]">
+                          {u.phone || u.email || u.major ? (
+                            <div className="space-y-0.5 leading-snug">
+                              {u.phone && (
+                                <div className="font-mono text-[11px] font-semibold text-slate-800">
+                                  {u.phone}
+                                </div>
+                              )}
+                              {u.email && (
+                                <div className="truncate text-[11px] text-slate-600" title={u.email}>
+                                  {u.email}
+                                </div>
+                              )}
+                              {u.major && (
+                                <div className="truncate text-[11px] font-medium text-blue-700" title={u.major}>
+                                  {u.major}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="py-3 pr-4 text-xs font-medium text-slate-700 whitespace-nowrap">
+                          {ROLE_LABEL[u.role]}
+                        </td>
+                        <td
+                          className="py-3 pr-4 max-w-[180px] truncate text-xs text-slate-600 whitespace-nowrap"
+                          title={classLabels.join(", ")}
+                        >
+                          {classLabels.length > 0 ? classLabels.join(", ") : "—"}
+                        </td>
+                        <td
+                          className="py-3 pr-4 whitespace-nowrap"
+                          title={requestedParts?.full || undefined}
+                        >
+                          {requestedParts ? (
+                            <div className="leading-tight">
+                              <div className="text-xs font-medium text-slate-800">
+                                {requestedParts.date}
+                              </div>
+                              <div className="font-mono text-[11px] text-slate-500">
+                                {requestedParts.time}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td
+                          className="py-3 pr-4 whitespace-nowrap"
+                          title={approvedParts?.full || "Chưa được duyệt"}
+                        >
+                          {approvedParts ? (
+                            <div className="leading-tight">
+                              <div className="text-xs font-medium text-emerald-700">
+                                {approvedParts.date}
+                              </div>
+                              <div className="font-mono text-[11px] text-slate-500">
+                                {approvedParts.time}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="inline-flex whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                              Chưa duyệt
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 pr-4 whitespace-nowrap">
+                          <div className="flex flex-col items-start gap-1">
+                            {u.status === "ACTIVE" ? (
+                              <span className="inline-flex whitespace-nowrap items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                                Hoạt động
+                              </span>
+                            ) : u.status === "PENDING" ? (
+                              <span className="inline-flex whitespace-nowrap items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                                Chờ duyệt
+                              </span>
+                            ) : (
+                              <span className="inline-flex whitespace-nowrap items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">
+                                Đã khóa
+                              </span>
+                            )}
+                            <span
+                              className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                                u.isOnline ? "text-emerald-700" : "text-slate-500"
+                              }`}
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  u.isOnline ? "bg-emerald-500" : "bg-slate-400"
+                                }`}
+                              />
+                              {u.isOnline ? "Online" : "Offline"}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-3 pl-4 text-center whitespace-nowrap">
+                          {renderUserActions(u)}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile card view */}
+          <div className="space-y-3 md:hidden">
+            {users.length === 0 ? (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
+                <p>Không có tài khoản nào khớp bộ lọc.</p>
+                {activeFilterCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearAllFilters}
+                    className="mt-2 inline-flex items-center gap-1 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Xóa bộ lọc
+                  </button>
+                )}
+              </div>
+            ) : (
+              users.map((u, idx) => {
                 const classLabels = Array.from(
                   new Set([
                     ...u.enrollments.map(formatEnrollmentLabel),
@@ -1810,240 +2382,92 @@ export function AdminUsersClient(props: {
                   ])
                 );
                 return (
-                <StaggerRow
-                  key={u.id}
-                  index={idx}
-                  className="transition-colors duration-150 hover:bg-blue-50/40"
-                >
-                  <td className="py-3 pr-4 text-xs font-semibold text-slate-500 whitespace-nowrap">
-                    {(safeUserPage - 1) * props.pageSize + idx + 1}
-                  </td>
-                  <td className="py-3 pr-4 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
-                    {u.username}
-                  </td>
-                  <td className="py-3 pr-4 text-sm text-slate-800 whitespace-nowrap">
-                    {u.fullName}
-                    {u.isTestAccount && (
-                      <span className="ml-2 inline-block whitespace-nowrap rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-semibold text-purple-800">
-                        Ẩn lớp (Test)
-                      </span>
-                    )}
-                    {u.isDefaultPassword && (
-                      <span className="ml-2 inline-block whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
-                        MK mặc định
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-3 pr-4 text-xs text-slate-600 max-w-[220px]">
-                    {u.phone || u.email || u.major ? (
-                      <div className="space-y-0.5 leading-snug">
-                        {u.phone && (
-                          <div className="font-mono text-[11px] font-semibold text-slate-800">
-                            {u.phone}
-                          </div>
-                        )}
-                        {u.email && (
-                          <div className="truncate text-[11px] text-slate-600" title={u.email}>
-                            {u.email}
-                          </div>
-                        )}
-                        {u.major && (
-                          <div className="truncate text-[11px] font-medium text-blue-700" title={u.major}>
-                            {u.major}
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="text-slate-400">—</span>
-                    )}
-                  </td>
-                  <td className="py-3 pr-4 text-xs font-medium text-slate-700 whitespace-nowrap">
-                    {ROLE_LABEL[u.role]}
-                  </td>
-                  <td className="py-3 pr-4 max-w-[180px] truncate text-xs text-slate-600 whitespace-nowrap" title={classLabels.join(", ")}>
-                    {classLabels.length > 0 ? classLabels.join(", ") : "—"}
-                  </td>
-                  <td
-                    className="py-3 pr-4 whitespace-nowrap"
-                    title={requestedParts?.full || undefined}
+                  <div
+                    key={u.id}
+                    className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-2.5"
                   >
-                    {requestedParts ? (
-                      <div className="leading-tight">
-                        <div className="text-xs font-medium text-slate-800">
-                          {requestedParts.date}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-semibold text-slate-400">
+                            #{(safeUserPage - 1) * props.pageSize + idx + 1}
+                          </span>
+                          <span
+                            title={u.isOnline ? "Đang online" : "Offline"}
+                            className={`h-2 w-2 rounded-full ${
+                              u.isOnline ? "bg-emerald-500" : "bg-slate-400"
+                            }`}
+                          />
+                          <span className="font-bold text-slate-900 break-words">
+                            {u.fullName}
+                          </span>
+                          {u.isPremium && (
+                            <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                              <Crown className="h-2.5 w-2.5" />
+                              Premium
+                            </span>
+                          )}
                         </div>
-                        <div className="font-mono text-[11px] text-slate-500">
-                          {requestedParts.time}
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                          <span className="font-mono font-semibold text-slate-700">
+                            {u.username}
+                          </span>
+                          <span>· {ROLE_LABEL[u.role]}</span>
+                          <span
+                            className={
+                              u.isOnline
+                                ? "font-semibold text-emerald-700"
+                                : "text-slate-500"
+                            }
+                          >
+                            · {u.isOnline ? "Online" : "Offline"}
+                          </span>
                         </div>
                       </div>
-                    ) : (
-                      <span className="text-xs text-slate-400">—</span>
-                    )}
-                  </td>
-                  <td
-                    className="py-3 pr-4 whitespace-nowrap"
-                    title={approvedParts?.full || "Chưa được duyệt"}
-                  >
-                    {approvedParts ? (
-                      <div className="leading-tight">
-                        <div className="text-xs font-medium text-emerald-700">
-                          {approvedParts.date}
-                        </div>
-                        <div className="font-mono text-[11px] text-slate-500">
-                          {approvedParts.time}
-                        </div>
-                      </div>
-                    ) : (
-                      <span className="inline-flex whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
-                        Chưa duyệt
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-3 pr-4 whitespace-nowrap">
-                    {u.status === "ACTIVE" ? (
-                      <span className="inline-flex whitespace-nowrap items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                        Hoạt động
-                      </span>
-                    ) : u.status === "PENDING" ? (
-                      <span className="inline-flex whitespace-nowrap items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                        Chờ duyệt
-                      </span>
-                    ) : (
-                      <span className="inline-flex whitespace-nowrap items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">
-                        Đã khóa
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-3 text-center whitespace-nowrap">
-                    <div className="inline-flex items-center justify-center gap-1.5">
-                      {u.status === "PENDING" ? (
-                        <>
-                          <button
-                            type="button"
-                            disabled={busyUserId === u.id}
-                            onClick={() => handleApproveUser(u)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-emerald-700 active:scale-[0.97] disabled:opacity-50"
-                          >
-                            <Check className="h-3.5 w-3.5" />
-                            <span>{busyUserId === u.id ? "Đang xử lý..." : "Duyệt"}</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyUserId === u.id}
-                            onClick={() => handleRejectPendingUser(u)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 transition hover:bg-red-50 active:scale-[0.97] disabled:opacity-50"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>Từ chối</span>
-                          </button>
-                        </>
+
+                      {u.status === "ACTIVE" ? (
+                        <span className="shrink-0 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                          Hoạt động
+                        </span>
+                      ) : u.status === "PENDING" ? (
+                        <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                          Chờ duyệt
+                        </span>
                       ) : (
-                        <>
-                          <button
-                            type="button"
-                            disabled={busyUserId === u.id}
-                            onClick={() => void handleTogglePremium(u)}
-                            title="Gắn / gỡ quyền Premium (SV thường: 5 lượt/ngày/bài; SV Premium: 20 lượt/ngày/bài; GV Premium: không giới hạn upload/ngày)"
-                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition active:scale-[0.97] disabled:opacity-50 ${
-                              u.isPremium
-                                ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
-                                : "border-slate-200 text-slate-600 hover:bg-slate-100"
-                            }`}
-                          >
-                            <span>{u.isPremium ? "★ Premium" : "☆ Free"}</span>
-                          </button>
-
-                          {u.role === "STUDENT" && (
-                            <button
-                              type="button"
-                              disabled={busyUserId === u.id}
-                              onClick={() => {
-                                setGiftCoinsUser(u);
-                                setGiftCoinsAmount("500");
-                                setGiftCoinsNote("");
-                              }}
-                              title={`Tặng Xu Chăm cho sinh viên (đã tặng: ${(
-                                u.adminBonusCoins ?? 0
-                              ).toLocaleString("vi-VN")} Xu)`}
-                              className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50/70 px-2.5 py-1 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 active:scale-[0.97] disabled:opacity-50"
-                            >
-                              <Coins className="h-3.5 w-3.5" />
-                              <span>Tặng Xu</span>
-                            </button>
-                          )}
-
-                          {u.role === "STUDENT" && (
-                            <button
-                              type="button"
-                              disabled={busyUserId === u.id}
-                              onClick={() => void handleToggleTestAccount(u)}
-                              title="Ẩn / hiện tài khoản test khỏi danh sách lớp, bảng điểm, tổng kết và Bảng Phong Thần"
-                              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition active:scale-[0.97] disabled:opacity-50 ${
-                                u.isTestAccount
-                                  ? "border-purple-300 bg-purple-50 text-purple-800 hover:bg-purple-100"
-                                  : "border-slate-200 text-slate-600 hover:bg-slate-100"
-                              }`}
-                            >
-                              <span>{u.isTestAccount ? "Ẩn lớp" : "HS thật"}</span>
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            disabled={busyUserId === u.id}
-                            onClick={() => setResetConfirmUser(u)}
-                            title="Sinh mật khẩu tạm ngẫu nhiên và bắt buộc đổi ở lần đăng nhập tới"
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100 active:scale-[0.97] disabled:opacity-50"
-                          >
-                            <RotateCcw className="h-3.5 w-3.5" />
-                            <span>{busyUserId === u.id ? "Đang xử lý..." : "Đặt lại MK"}</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            disabled={busyUserId === u.id}
-                            onClick={() => handleToggleLock(u)}
-                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition active:scale-[0.97] disabled:opacity-50 ${
-                              u.status === "ACTIVE"
-                                ? "border-red-200 text-red-700 hover:bg-red-50"
-                                : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-                            }`}
-                          >
-                            {u.status === "ACTIVE" ? (
-                              <>
-                                <Lock className="h-3.5 w-3.5" />
-                                <span>Khóa</span>
-                              </>
-                            ) : (
-                              <>
-                                <Unlock className="h-3.5 w-3.5" />
-                                <span>Mở khóa</span>
-                              </>
-                            )}
-                          </button>
-
-                          {u.id !== props.currentAdminId && (
-                            <button
-                              type="button"
-                              disabled={busyUserId === u.id}
-                              onClick={() => setDeleteConfirmUser(u)}
-                              title="Xóa vĩnh viễn tài khoản và bài làm của tài khoản này"
-                              className="inline-flex items-center gap-1 rounded-lg border border-red-300 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 transition hover:bg-red-100 active:scale-[0.97] disabled:opacity-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              <span>Xóa</span>
-                            </button>
-                          )}
-                        </>
+                        <span className="shrink-0 rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-semibold text-red-800">
+                          Đã khóa
+                        </span>
                       )}
                     </div>
-                  </td>
-                </StaggerRow>
+
+                    {(u.phone || u.email || u.major || classLabels.length > 0) && (
+                      <div className="rounded-xl bg-slate-50 p-2.5 text-xs space-y-1">
+                        {u.phone && (
+                          <div className="font-mono text-slate-800">{u.phone}</div>
+                        )}
+                        {u.email && (
+                          <div className="break-all text-slate-600">{u.email}</div>
+                        )}
+                        {u.major && (
+                          <div className="font-medium text-blue-700">{u.major}</div>
+                        )}
+                        {classLabels.length > 0 && (
+                          <div className="text-slate-700">
+                            Lớp:{" "}
+                            <span className="font-semibold">
+                              {classLabels.join(", ")}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="pt-1">{renderUserActions(u, true)}</div>
+                  </div>
                 );
-                })
-              )}
-            </tbody>
-          </table>
+              })
+            )}
+          </div>
         </div>
 
         <PaginationBar
@@ -2052,7 +2476,7 @@ export function AdminUsersClient(props: {
           totalItems={displayedTotalCount}
           pageSize={props.pageSize}
           itemLabel="tài khoản"
-          onPageChange={(nextPage) => navigateUsers({ page: nextPage })}
+          onPageChange={(nextPage) => void fetchUsersInPlace({ page: nextPage })}
         />
       </section>
 

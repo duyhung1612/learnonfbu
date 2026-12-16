@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
-import { Prisma, Role } from "@prisma/client";
+import { Role } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
+import {
+  parseAdminUsersFilters,
+  queryAdminUsersList,
+} from "@/lib/admin-users-query";
 import {
   generateRandomTempPassword,
   hashPassword,
@@ -44,136 +48,55 @@ const createUserSchema = z.object({
   customPassword: z.string().optional(),
 });
 
-const USER_ROW_SELECT = {
-  id: true,
-  fullName: true,
-  username: true,
-  email: true,
-  phone: true,
-  major: true,
-  role: true,
-  status: true,
-  isDefaultPassword: true,
-  mustChangePassword: true,
-  isPremium: true,
-  premiumBonusCoins: true,
-  adminBonusCoins: true,
-  isTestAccount: true,
-  createdAt: true,
-  approvedAt: true,
-  enrollments: {
-    select: {
-      studentOrder: true,
-      class: { select: { id: true, code: true, name: true } },
-    },
-  },
-  managedClasses: {
-    select: { id: true, code: true, name: true },
-  },
-  _count: {
-    select: {
-      attempts: { where: { deletedAt: null } },
-      createdExams: true,
-    },
-  },
-} as const;
-
 export async function GET(request: Request) {
   const guard = await guardApi(["ADMIN"]);
   if (!guard.ok) return guard.response;
 
   const { searchParams } = new URL(request.url);
-  const q = searchParams.get("q")?.trim() || "";
-  const role = searchParams.get("role")?.trim() || "";
-  const status = searchParams.get("status")?.trim() || "";
-  const classId = searchParams.get("classId")?.trim() || "";
-
-  const where: Prisma.UserWhereInput = {
-    ...(q
-      ? {
-          OR: [
-            { fullName: { contains: q, mode: "insensitive" } },
-            { username: { contains: q, mode: "insensitive" } },
-            { email: { contains: q, mode: "insensitive" } },
-            { phone: { contains: q, mode: "insensitive" } },
-            { major: { contains: q, mode: "insensitive" } },
-            {
-              enrollments: {
-                some: { class: { code: { contains: q, mode: "insensitive" } } },
-              },
-            },
-            {
-              managedClasses: {
-                some: { code: { contains: q, mode: "insensitive" } },
-              },
-            },
-          ],
-        }
-      : {}),
-    ...(role && Object.values(Role).includes(role as Role)
-      ? { role: role as Role }
-      : {}),
-    ...(status === "PENDING" || status === "ACTIVE" || status === "LOCKED"
-      ? { status }
-      : {}),
-    ...(classId
-      ? {
-          OR: [
-            { enrollments: { some: { classId } } },
-            { managedClasses: { some: { id: classId } } },
-          ],
-        }
-      : {}),
-  };
+  const filters = parseAdminUsersFilters({
+    q: searchParams.get("q"),
+    role: searchParams.get("role"),
+    status: searchParams.get("status"),
+    classId: searchParams.get("classId"),
+    tier: searchParams.get("tier"),
+    online: searchParams.get("online"),
+    page: searchParams.get("page"),
+    pageSize: searchParams.get("pageSize"),
+  });
 
   const wantsPagination =
     searchParams.has("page") || searchParams.has("pageSize");
 
   if (!wantsPagination) {
-    const users = await prisma.user.findMany({
-      where,
-      orderBy: [{ role: "asc" }, { createdAt: "desc" }],
-      select: USER_ROW_SELECT,
+    const result = await queryAdminUsersList({
+      ...filters,
+      page: 1,
+      pageSize: 10000,
+      includePending: false,
     });
-    return NextResponse.json({ users });
+    return NextResponse.json(
+      { users: result.users },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   }
 
-  const rawPage = Number(searchParams.get("page"));
-  const requestedPage =
-    Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
-  const rawPageSize = Number(searchParams.get("pageSize"));
-  const pageSize =
-    Number.isFinite(rawPageSize) && rawPageSize >= 1
-      ? Math.min(100, Math.floor(rawPageSize))
-      : 25;
-
-  const [totalCount, pendingUsers] = await Promise.all([
-    prisma.user.count({ where }),
-    prisma.user.findMany({
-      where: { status: "PENDING" },
-      orderBy: { createdAt: "desc" },
-      select: USER_ROW_SELECT,
-    }),
-  ]);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const safePage = Math.min(requestedPage, totalPages);
-
-  const users = await prisma.user.findMany({
-    where,
-    orderBy: [{ role: "asc" }, { createdAt: "desc" }],
-    skip: (safePage - 1) * pageSize,
-    take: pageSize,
-    select: USER_ROW_SELECT,
+  const result = await queryAdminUsersList({
+    ...filters,
+    includePending: true,
   });
 
-  return NextResponse.json({
-    users,
-    pendingUsers,
-    totalCount,
-    page: safePage,
-    totalPages,
-    pageSize,
-  });
+  return NextResponse.json(
+    {
+      users: result.users,
+      pendingUsers: result.pendingUsers,
+      totalCount: result.totalCount,
+      overallCount: result.overallCount,
+      page: result.page,
+      totalPages: result.totalPages,
+      pageSize: result.pageSize,
+    },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 export async function POST(request: Request) {
