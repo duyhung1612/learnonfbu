@@ -22,6 +22,7 @@ const PUBLIC_API_EXACT_PATHS = new Set([
 const PUBLIC_API_PREFIXES = [
   "/api/public/",
   "/api/cron/",
+  "/api/webhooks/",
   "/api/payments/webhook/",
   "/api/payments/momo/ipn",
 ];
@@ -30,7 +31,8 @@ function isExternalWebhookOrCronPath(pathname: string): boolean {
   return (
     pathname.startsWith("/api/payments/webhook/") ||
     pathname === "/api/payments/momo/ipn" ||
-    pathname.startsWith("/api/cron/")
+    pathname.startsWith("/api/cron/") ||
+    pathname.startsWith("/api/webhooks/")
   );
 }
 

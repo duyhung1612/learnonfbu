@@ -132,6 +132,17 @@ export const CLASS_ALIAS_TO_CODE: Record<string, string> = {
   "chuyen nganh cong nghe thong tin 1": "CN-CNTT1",
   "lop tieng anh chuyen nganh cntt": "CN-CNTT1",
   "lop cn cntt1": "CN-CNTT1",
+  "tieng anh cntt": "CN-CNTT1",
+  "tieng anh cntt 1": "CN-CNTT1",
+  "tieng anh cntt1": "CN-CNTT1",
+  "tieng anh cong nghe thong tin": "CN-CNTT1",
+  "tieng anh cong nghe thong tin 1": "CN-CNTT1",
+  "ta cntt": "CN-CNTT1",
+  "ta cntt 1": "CN-CNTT1",
+  "ta cntt1": "CN-CNTT1",
+  cntt: "CN-CNTT1",
+  "cntt 1": "CN-CNTT1",
+  cntt1: "CN-CNTT1",
 };
 
 export interface ImportableClassOption {
@@ -203,7 +214,7 @@ export function resolveImportClassTokens(
       continue;
     }
 
-    // 2. Prefix code match for formats like "CODE — Name", "CODE - Name", "CODE (Name)"
+    // 2. Prefix code or alias match for formats like "CODE — Name", "Tiếng Anh 1 (TA1)", "Tiếng Anh 1 - Cơ bản"
     const prefixPart = token.split(/\s*(?:—|–|\s-\s|\()\s*/)[0]?.trim() || "";
     if (prefixPart && prefixPart !== token) {
       const prefixUpper = prefixPart.replace(/\s+/g, "").toUpperCase();
@@ -216,8 +227,54 @@ export function resolveImportClassTokens(
       }
     }
 
-    // 3. Canonical alias lookup
-    const aliasCode = CLASS_ALIAS_TO_CODE[norm] || CLASS_ALIAS_TO_CODE[compact];
+    // 2b. Check parenthesized code/alias like "Tiếng Anh chuyên ngành CNTT (CN-CNTT1)"
+    const parenMatches = token.match(/\(([^)]+)\)/g);
+    if (parenMatches) {
+      let matchedFromParen = false;
+      for (const rawParen of parenMatches) {
+        const inner = rawParen.slice(1, -1).trim();
+        if (!inner) continue;
+        const innerUpper = inner.replace(/\s+/g, "").toUpperCase();
+        const innerCompact = compactImportKey(inner);
+        const innerNorm = normalizeImportKey(inner);
+        const parenCodeMatch =
+          availableClasses.find((c) => c.code.trim().toUpperCase() === innerUpper) ||
+          (() => {
+            const cMatches = availableClasses.filter(
+              (c) => compactImportKey(c.code) === innerCompact
+            );
+            return cMatches.length === 1 ? cMatches[0] : undefined;
+          })();
+        if (parenCodeMatch) {
+          addResolved(parenCodeMatch);
+          matchedFromParen = true;
+          break;
+        }
+        const parenAlias =
+          CLASS_ALIAS_TO_CODE[innerNorm] || CLASS_ALIAS_TO_CODE[innerCompact];
+        if (parenAlias) {
+          const targetUpper = parenAlias.toUpperCase();
+          const aliasMatched = availableClasses.find(
+            (c) => c.code.trim().toUpperCase() === targetUpper
+          );
+          if (aliasMatched) {
+            addResolved(aliasMatched);
+            matchedFromParen = true;
+            break;
+          }
+        }
+      }
+      if (matchedFromParen) continue;
+    }
+
+    // 3. Canonical alias lookup (full token or prefix before separator/parenthesis)
+    const prefixNorm = prefixPart ? normalizeImportKey(prefixPart) : "";
+    const prefixCompact = prefixPart ? compactImportKey(prefixPart) : "";
+    const aliasCode =
+      CLASS_ALIAS_TO_CODE[norm] ||
+      CLASS_ALIAS_TO_CODE[compact] ||
+      (prefixNorm ? CLASS_ALIAS_TO_CODE[prefixNorm] : undefined) ||
+      (prefixCompact ? CLASS_ALIAS_TO_CODE[prefixCompact] : undefined);
     if (aliasCode) {
       const targetUpper = aliasCode.toUpperCase();
       const aliasMatched = availableClasses.find(
