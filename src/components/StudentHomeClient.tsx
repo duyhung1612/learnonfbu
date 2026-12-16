@@ -51,37 +51,35 @@ export function StudentHomeClient({
   }, [classes.length, exams, selectedClassId]);
 
   return (
-    <>
-      {exams.length > 0 && (
-        <StudentPinnedSkillBar
-          exams={navExams}
-          activeSkillKey={skillFilter}
-          activeUnitKey={unitFilter}
-          classes={classOptions}
-          selectedClassId={selectedClassId}
-          onSelectClassId={(cid) => {
-            setSelectedClassId(cid);
-            setSkillFilter(null);
-            setUnitFilter(null);
-          }}
-          onSelectSkillFilter={(skill) => setSkillFilter(skill)}
-          onSelectUnitFilter={(unitKey) => setUnitFilter(unitKey)}
-        />
-      )}
-
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
-        <PageFadeIn className="space-y-6">
-          {topContent}
-
-          <StudentExamsCatalogClient
-            exams={scopedExams}
-            skillFilter={skillFilter}
-            onClearSkillFilter={() => setSkillFilter(null)}
-            unitFilter={unitFilter}
-            onClearUnitFilter={() => setUnitFilter(null)}
+    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-4 sm:px-6 sm:py-6">
+      <PageFadeIn className="space-y-4 sm:space-y-5">
+        {exams.length > 0 && (
+          <StudentPinnedSkillBar
+            exams={navExams}
+            activeSkillKey={skillFilter}
+            activeUnitKey={unitFilter}
+            classes={classOptions}
+            selectedClassId={selectedClassId}
+            onSelectClassId={(cid) => {
+              setSelectedClassId(cid);
+              setSkillFilter(null);
+              setUnitFilter(null);
+            }}
+            onSelectSkillFilter={(skill) => setSkillFilter(skill)}
+            onSelectUnitFilter={(unitKey) => setUnitFilter(unitKey)}
           />
-        </PageFadeIn>
-      </main>
-    </>
+        )}
+
+        {topContent}
+
+        <StudentExamsCatalogClient
+          exams={scopedExams}
+          skillFilter={skillFilter}
+          onClearSkillFilter={() => setSkillFilter(null)}
+          unitFilter={unitFilter}
+          onClearUnitFilter={() => setUnitFilter(null)}
+        />
+      </PageFadeIn>
+    </main>
   );
 }

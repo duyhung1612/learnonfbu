@@ -342,31 +342,6 @@ export function NavbarClient({
     };
   }, [recomputeVisibleCount, navLinks, activeHref]);
 
-  useLayoutEffect(() => {
-    const el = headerRef.current;
-    if (!el || typeof document === "undefined") return;
-
-    const syncHeight = () => {
-      const h = Math.round(el.getBoundingClientRect().height);
-      if (h > 0) {
-        document.documentElement.style.setProperty("--fbu-header-h", `${h}px`);
-      }
-    };
-
-    syncHeight();
-    const observer =
-      typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver(syncHeight)
-        : null;
-    observer?.observe(el);
-    window.addEventListener("resize", syncHeight);
-
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", syncHeight);
-    };
-  }, [navLinks.length]);
-
   const getNavItemClasses = (isActive: boolean, isPending: boolean) =>
     `inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 active:scale-[0.97] xl:px-2 xl:text-[13px] 2xl:gap-1.5 2xl:px-2.5 2xl:text-sm ${
       isActive

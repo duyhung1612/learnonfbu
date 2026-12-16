@@ -147,19 +147,18 @@ export default async function StudentResultPage({
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
 
-      {courseNavExams.length > 0 && (
-        <StudentPinnedSkillBar
-          exams={courseNavExams}
-          activeSkillKey={activeSkillKey}
-          activeUnitKey={activeUnitKey}
-          currentExamId={full.exam.id}
-          preferredExamId={full.exam.id}
-          currentAttemptQuestionsByType={examCountsByType}
-        />
-      )}
-
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
-        <PageFadeIn className="space-y-6">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 sm:px-6 sm:py-6">
+        <PageFadeIn className="space-y-5">
+          {courseNavExams.length > 0 && (
+            <StudentPinnedSkillBar
+              exams={courseNavExams}
+              activeSkillKey={activeSkillKey}
+              activeUnitKey={activeUnitKey}
+              currentExamId={full.exam.id}
+              preferredExamId={full.exam.id}
+              currentAttemptQuestionsByType={examCountsByType}
+            />
+          )}
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>

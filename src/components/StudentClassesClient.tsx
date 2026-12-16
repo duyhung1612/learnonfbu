@@ -185,20 +185,18 @@ export function StudentClassesClient({
   }
 
   return (
-    <>
-      {classNavExams.length > 0 && (
-        <StudentPinnedSkillBar
-          exams={classNavExams}
-          activeSkillKey={skillFilter}
-          activeUnitKey={unitFilter}
-          onSelectSkillFilter={(skill) => setSkillFilter(skill)}
-          onSelectUnitFilter={(unitKey) => setUnitFilter(unitKey)}
-        />
-      )}
-
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8 space-y-6">
-        <PageFadeIn className="space-y-6">
-          {headerSection}
+    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-4 sm:px-6 sm:py-6 space-y-5">
+      <PageFadeIn className="space-y-5">
+        {classNavExams.length > 0 && (
+          <StudentPinnedSkillBar
+            exams={classNavExams}
+            activeSkillKey={skillFilter}
+            activeUnitKey={unitFilter}
+            onSelectSkillFilter={(skill) => setSkillFilter(skill)}
+            onSelectUnitFilter={(unitKey) => setUnitFilter(unitKey)}
+          />
+        )}
+        {headerSection}
           <div className="space-y-6">
             {/* Chọn lớp nếu sinh viên thuộc nhiều lớp */}
             {classes.length > 1 && (
@@ -530,6 +528,5 @@ export function StudentClassesClient({
         </PageFadeIn>
         {purchaseSection}
       </main>
-    </>
   );
 }

@@ -1450,3 +1450,10 @@ body {
 [data-reduce-motion="true"] .fbu-gold-shine::after {
   animation: none !important;
 }
+
+/* Mọi thanh lọc học phần, kỹ năng, Unit bên dưới header chính luôn trôi tự nhiên */
+[data-testid="student-pinned-skill-bar"],
+[data-testid="student-pinned-unit-bar"] {
+  position: static !important;
+  top: auto !important;
+}

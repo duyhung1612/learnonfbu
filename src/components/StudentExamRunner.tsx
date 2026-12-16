@@ -2327,45 +2327,46 @@ export function StudentExamRunner({
         </header>
       </div>
 
-      {showSkillBar && (
-        <StudentPinnedSkillBar
-          exams={courseExams}
-            activeSkillKey={activeSkillKey}
-            activeUnitKey={activeUnitKey}
-            currentExamId={initialAttempt.exam.id}
-            preferredExamId={initialAttempt.exam.id}
-            customOrder={presentTypesInAttempt}
-            currentAttemptQuestionsByType={attemptCountsByType}
-            currentAttemptUnits={currentAttemptUnits}
-            runnerContext={{
-              currentExamId: initialAttempt.exam.id,
-              currentExamTitle: initialAttempt.exam.title,
-              currentSkillLabel: activeSkillKey
-                ? SKILL_NAV_META[activeSkillKey].label
-                : initialAttempt.exam.title,
-              answeredCount,
-              totalQuestions: questions.length,
-              remainingTimeLabel: formatDuration(remainingSeconds),
-              hasIncompleteMatching,
-              hasSectionInAttempt: (kind) =>
-                presentTypesInAttempt.includes(kind),
-              onSelectInternalSection: selectInternalSection,
-              hasUnitInAttempt: (unitKey) =>
-                currentAttemptUnits.some((u) => u.unitKey === unitKey),
-              onSelectInternalUnit: selectInternalUnit,
-              onPauseAndLeave: flushBeforeLeave,
-              onSubmitAndLeave: submitBeforeSwitch,
-              onJumpToMissingMatching: () => {
-                const firstMissing = incompleteMatchingDetails[0];
-                if (firstMissing) {
-                  jumpToQuestion(firstMissing.q, firstMissing.idx);
-                }
-              },
-            }}
-          />
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-4 sm:px-6">
+        {showSkillBar && (
+          <div className="mb-4">
+            <StudentPinnedSkillBar
+              exams={courseExams}
+              activeSkillKey={activeSkillKey}
+              activeUnitKey={activeUnitKey}
+              currentExamId={initialAttempt.exam.id}
+              preferredExamId={initialAttempt.exam.id}
+              customOrder={presentTypesInAttempt}
+              currentAttemptQuestionsByType={attemptCountsByType}
+              currentAttemptUnits={currentAttemptUnits}
+              runnerContext={{
+                currentExamId: initialAttempt.exam.id,
+                currentExamTitle: initialAttempt.exam.title,
+                currentSkillLabel: activeSkillKey
+                  ? SKILL_NAV_META[activeSkillKey].label
+                  : initialAttempt.exam.title,
+                answeredCount,
+                totalQuestions: questions.length,
+                remainingTimeLabel: formatDuration(remainingSeconds),
+                hasIncompleteMatching,
+                hasSectionInAttempt: (kind) =>
+                  presentTypesInAttempt.includes(kind),
+                onSelectInternalSection: selectInternalSection,
+                hasUnitInAttempt: (unitKey) =>
+                  currentAttemptUnits.some((u) => u.unitKey === unitKey),
+                onSelectInternalUnit: selectInternalUnit,
+                onPauseAndLeave: flushBeforeLeave,
+                onSubmitAndLeave: submitBeforeSwitch,
+                onJumpToMissingMatching: () => {
+                  const firstMissing = incompleteMatchingDetails[0];
+                  if (firstMissing) {
+                    jumpToQuestion(firstMissing.q, firstMissing.idx);
+                  }
+                },
+              }}
+            />
+          </div>
         )}
-
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
         <AnimatePresence initial={false}>
           {!isOnline && (
             <motion.div

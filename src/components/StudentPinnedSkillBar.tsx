@@ -79,7 +79,6 @@ export function StudentPinnedSkillBar({
   onSelectClassId,
   onSelectSkillFilter,
   onSelectUnitFilter,
-  embeddedInStickyHeader = false,
   runnerContext,
 }: {
   exams: StudentSkillNavExamSummary[];
@@ -95,7 +94,6 @@ export function StudentPinnedSkillBar({
   onSelectClassId?: (classId: string) => void;
   onSelectSkillFilter?: (skill: QuestionKind | null) => void;
   onSelectUnitFilter?: (unitKey: string | null) => void;
-  embeddedInStickyHeader?: boolean;
   runnerContext?: RunnerSwitchContext;
 }) {
   const router = useRouter();
@@ -510,16 +508,15 @@ export function StudentPinnedSkillBar({
       unitGroups.every((u) => u.isInternalToExam)
   );
 
-  const wrapperClassName = embeddedInStickyHeader
-    ? "w-full max-w-full min-w-0 border-t border-slate-200/80 bg-slate-50/90"
-    : "w-full max-w-full min-w-0 border-b border-slate-200/90 bg-white shadow-2xs";
+  const wrapperClassName =
+    "static w-full max-w-full min-w-0 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs";
 
   return (
     <>
       <div className={wrapperClassName} data-testid="student-pinned-skill-bar">
-        <div className="mx-auto w-full max-w-6xl min-w-0">
+        <div className="w-full min-w-0">
           {classes && classes.length > 1 && onSelectClassId && (
-            <div className="flex w-full min-w-0 items-center gap-1.5 overflow-x-auto overflow-y-hidden border-b border-slate-100 px-4 py-1.5 text-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-6">
+            <div className="flex w-full min-w-0 items-center gap-1.5 overflow-x-auto overflow-y-hidden border-b border-slate-100 px-3.5 py-2 text-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-4">
               <span className="shrink-0 font-bold text-slate-500">Học phần:</span>
               <button
                 type="button"
@@ -563,7 +560,7 @@ export function StudentPinnedSkillBar({
               ref={trackRef}
               role="tablist"
               aria-label="Các phần kỹ năng học phần"
-              className="flex w-full min-w-0 items-center gap-2 overflow-x-auto overflow-y-hidden px-4 py-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-6 md:flex-wrap md:gap-3 md:overflow-visible md:py-3"
+              className="flex w-full min-w-0 items-center gap-2 overflow-x-auto overflow-y-hidden px-3.5 py-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-4 md:flex-wrap md:gap-2.5 md:overflow-visible md:py-3"
             >
               {groups.map((g) => {
                 const isActive =
@@ -622,7 +619,7 @@ export function StudentPinnedSkillBar({
               role="tablist"
               aria-label="Các Unit trong phần"
               data-testid="student-pinned-unit-bar"
-              className="flex w-full min-w-0 items-center gap-1.5 overflow-x-auto overflow-y-hidden border-t border-slate-100 bg-slate-50/70 px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-6 md:flex-wrap md:gap-2 md:overflow-visible md:py-2.5"
+              className="flex w-full min-w-0 items-center gap-1.5 overflow-x-auto overflow-y-hidden border-t border-slate-100 bg-slate-50/70 px-3.5 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-4 md:flex-wrap md:gap-2 md:overflow-visible md:py-2.5"
             >
               {showAllInternalUnitsBtn && (
                 <button

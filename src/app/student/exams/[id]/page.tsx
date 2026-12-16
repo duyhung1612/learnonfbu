@@ -498,18 +498,17 @@ export default async function StudentExamDetailPage({
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
 
-      {courseNavExams.length > 0 && (
-        <StudentPinnedSkillBar
-          exams={courseNavExams}
-          activeSkillKey={activeSkillKey}
-          activeUnitKey={activeUnitKey}
-          currentExamId={exam.id}
-          preferredExamId={exam.id}
-          currentAttemptQuestionsByType={examCountsByType}
-        />
-      )}
-
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 sm:px-6 sm:py-8 space-y-6">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 sm:px-6 sm:py-6 space-y-5">
+        {courseNavExams.length > 0 && (
+          <StudentPinnedSkillBar
+            exams={courseNavExams}
+            activeSkillKey={activeSkillKey}
+            activeUnitKey={activeUnitKey}
+            currentExamId={exam.id}
+            preferredExamId={exam.id}
+            currentAttemptQuestionsByType={examCountsByType}
+          />
+        )}
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           {/* Banner Ảnh bìa bài kiểm tra */}
           <div className="relative h-40 sm:h-52 w-full overflow-hidden bg-slate-100">
