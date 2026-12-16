@@ -9,6 +9,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Coins,
   Copy,
   Download,
   FileSpreadsheet,
@@ -49,6 +50,8 @@ export interface AdminUserRow {
   isDefaultPassword: boolean;
   mustChangePassword?: boolean;
   isPremium?: boolean;
+  premiumBonusCoins?: number;
+  adminBonusCoins?: number;
   isTestAccount?: boolean;
   createdAt: string;
   approvedAt?: string | null;
@@ -162,6 +165,9 @@ export function AdminUsersClient(props: {
   const [deleteConfirmUser, setDeleteConfirmUser] = useState<AdminUserRow | null>(
     null
   );
+  const [giftCoinsUser, setGiftCoinsUser] = useState<AdminUserRow | null>(null);
+  const [giftCoinsAmount, setGiftCoinsAmount] = useState("500");
+  const [giftCoinsNote, setGiftCoinsNote] = useState("");
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
@@ -635,6 +641,37 @@ export function AdminUsersClient(props: {
           : `Đã hiện lại ${user.username} trong lớp và Bảng Phong Thần.`,
         "ok"
       );
+      await refreshUsers();
+    });
+  }
+
+  async function handleGiftCoins(user: AdminUserRow) {
+    const parsedAmount = Math.floor(Number(giftCoinsAmount));
+    if (!Number.isFinite(parsedAmount) || parsedAmount < 1 || parsedAmount > 100000) {
+      showToast("Vui lòng nhập số Xu tặng từ 1 đến 100.000 Xu.", "err");
+      return;
+    }
+    await runUserAction(user.id, async () => {
+      const res = await fetch(`/api/admin/users/${user.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          giftCoinsAmount: parsedAmount,
+          giftCoinsNote: giftCoinsNote.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Không thể tặng Xu cho tài khoản này.", "err");
+        return;
+      }
+      showToast(
+        data.message ||
+          `Đã tặng +${parsedAmount.toLocaleString("vi-VN")} Xu Chăm cho ${user.username}!`,
+        "ok"
+      );
+      setGiftCoinsUser(null);
+      setGiftCoinsNote("");
       await refreshUsers();
     });
   }
@@ -1920,6 +1957,25 @@ export function AdminUsersClient(props: {
                             <button
                               type="button"
                               disabled={busyUserId === u.id}
+                              onClick={() => {
+                                setGiftCoinsUser(u);
+                                setGiftCoinsAmount("500");
+                                setGiftCoinsNote("");
+                              }}
+                              title={`Tặng Xu Chăm cho sinh viên (đã tặng: ${(
+                                u.adminBonusCoins ?? 0
+                              ).toLocaleString("vi-VN")} Xu)`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50/70 px-2.5 py-1 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 active:scale-[0.97] disabled:opacity-50"
+                            >
+                              <Coins className="h-3.5 w-3.5" />
+                              <span>Tặng Xu</span>
+                            </button>
+                          )}
+
+                          {u.role === "STUDENT" && (
+                            <button
+                              type="button"
+                              disabled={busyUserId === u.id}
                               onClick={() => void handleToggleTestAccount(u)}
                               title="Ẩn / hiện tài khoản test khỏi danh sách lớp, bảng điểm, tổng kết và Bảng Phong Thần"
                               className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition active:scale-[0.97] disabled:opacity-50 ${
@@ -2164,6 +2220,140 @@ export function AdminUsersClient(props: {
               </button>
             </div>
           </>
+        )}
+      </AnimatedModal>
+
+      <AnimatedModal
+        open={Boolean(giftCoinsUser)}
+        onClose={() => {
+          if (busyUserId !== giftCoinsUser?.id) setGiftCoinsUser(null);
+        }}
+        maxWidthClass="max-w-md"
+      >
+        {giftCoinsUser && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleGiftCoins(giftCoinsUser);
+            }}
+            className="space-y-4"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                <Coins className="h-5 w-5 text-amber-600 shrink-0" />
+                <span>Tặng Xu Chăm cho sinh viên</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setGiftCoinsUser(null)}
+                className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs space-y-1">
+              <div className="font-bold text-slate-900">
+                {giftCoinsUser.fullName}{" "}
+                <span className="font-mono text-slate-600">
+                  ({giftCoinsUser.username})
+                </span>
+              </div>
+              <div className="text-amber-900">
+                Admin đã tặng trước đó:{" "}
+                <strong>
+                  {(giftCoinsUser.adminBonusCoins ?? 0).toLocaleString("vi-VN")}{" "}
+                  Xu
+                </strong>
+                {(giftCoinsUser.premiumBonusCoins ?? 0) > 0 && (
+                  <>
+                    {" · "}Quà Premium:{" "}
+                    <strong>
+                      +
+                      {giftCoinsUser.premiumBonusCoins!.toLocaleString("vi-VN")}{" "}
+                      Xu
+                    </strong>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Số Xu Chăm muốn tặng (1 – 100.000 Xu) *
+              </label>
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {[100, 200, 500, 1000, 2000].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setGiftCoinsAmount(String(preset))}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
+                      Number(giftCoinsAmount) === preset
+                        ? "border-amber-500 bg-amber-500 text-white"
+                        : "border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                    }`}
+                  >
+                    +{preset.toLocaleString("vi-VN")} Xu
+                  </button>
+                ))}
+              </div>
+              <input
+                type="number"
+                required
+                min={1}
+                max={100000}
+                step={1}
+                value={giftCoinsAmount}
+                onChange={(e) => setGiftCoinsAmount(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-bold text-slate-900 outline-none focus:border-amber-500"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Lý do / ghi chú (không bắt buộc)
+              </label>
+              <input
+                type="text"
+                maxLength={200}
+                value={giftCoinsNote}
+                onChange={(e) => setGiftCoinsNote(e.target.value)}
+                placeholder="Ví dụ: Thưởng tích cực phát biểu, hỗ trợ lớp..."
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-blue-600"
+              />
+            </div>
+
+            <p className="text-[11px] leading-relaxed text-slate-500">
+              Xu Chăm tặng chỉ dùng đổi phụ kiện trong Cửa hàng nhân vật, không
+              cộng Điểm Chăm hay làm thay đổi thứ hạng Bảng Phong Thần.
+            </p>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={busyUserId === giftCoinsUser.id}
+                onClick={() => setGiftCoinsUser(null)}
+                className="whitespace-nowrap rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={busyUserId === giftCoinsUser.id}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-50"
+              >
+                <Coins className="h-3.5 w-3.5" />
+                <span>
+                  {busyUserId === giftCoinsUser.id
+                    ? "Đang tặng..."
+                    : `Xác nhận tặng +${(
+                        Math.floor(Number(giftCoinsAmount)) || 0
+                      ).toLocaleString("vi-VN")} Xu`}
+                </span>
+              </button>
+            </div>
+          </form>
         )}
       </AnimatedModal>
     </PageFadeIn>

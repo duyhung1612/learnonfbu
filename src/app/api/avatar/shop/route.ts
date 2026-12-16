@@ -343,6 +343,7 @@ export async function POST(request: Request) {
             gender: true,
             spentVirtualCoins: true,
             premiumBonusCoins: true,
+            adminBonusCoins: true,
             equippedCharacter: true,
           },
         }),
@@ -359,6 +360,7 @@ export async function POST(request: Request) {
       const { totalEarnedCoins, availableCoins } = calculateAvatarShopCoins({
         earnedFromStudyCoins: earnedAgg._sum.points ?? 0,
         premiumBonusCoins: userRow.premiumBonusCoins,
+        adminBonusCoins: userRow.adminBonusCoins,
         spentVirtualCoins: userRow.spentVirtualCoins,
       });
       if (availableCoins < item.priceCoins) {

@@ -49,6 +49,7 @@ import { useToast } from "./ToastProvider";
 interface ShopState {
   studyEarnedCoins?: number;
   premiumBonusCoins?: number;
+  adminBonusCoins?: number;
   totalEarnedCoins: number;
   spentCoins: number;
   availableCoins: number;
@@ -331,6 +332,7 @@ export function StudentProfileClient(props: ProfileProps) {
       setShop({
         studyEarnedCoins: data.studyEarnedCoins,
         premiumBonusCoins: data.premiumBonusCoins,
+        adminBonusCoins: data.adminBonusCoins,
         totalEarnedCoins: data.totalEarnedCoins,
         spentCoins: data.spentCoins,
         availableCoins: data.availableCoins,
@@ -585,6 +587,15 @@ export function StudentProfileClient(props: ProfileProps) {
                   · Quà Premium:{" "}
                   <strong>
                     +{shop.premiumBonusCoins!.toLocaleString("vi-VN")} Xu
+                  </strong>
+                </>
+              )}
+              {(shop.adminBonusCoins ?? 0) > 0 && (
+                <>
+                  {" "}
+                  · Admin tặng:{" "}
+                  <strong>
+                    +{shop.adminBonusCoins!.toLocaleString("vi-VN")} Xu
                   </strong>
                 </>
               )}{" "}

@@ -56,6 +56,8 @@ const USER_ROW_SELECT = {
   isDefaultPassword: true,
   mustChangePassword: true,
   isPremium: true,
+  premiumBonusCoins: true,
+  adminBonusCoins: true,
   isTestAccount: true,
   createdAt: true,
   approvedAt: true,

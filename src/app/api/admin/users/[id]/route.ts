@@ -33,6 +33,17 @@ const patchUserSchema = z.object({
   isPremium: z.boolean().optional(),
   isTestAccount: z.boolean().optional(),
   classIds: z.array(z.string()).optional(),
+  giftCoinsAmount: z
+    .number()
+    .int("Số Xu tặng phải là số nguyên.")
+    .min(1, "Số Xu tặng phải từ 1 trở lên.")
+    .max(100000, "Mỗi lần tặng tối đa 100.000 Xu.")
+    .optional(),
+  giftCoinsNote: z
+    .string()
+    .trim()
+    .max(200, "Lý do tặng Xu tối đa 200 ký tự.")
+    .optional(),
 });
 
 export async function PATCH(
@@ -133,6 +144,9 @@ export async function PATCH(
           ...(parsed.data.isTestAccount !== undefined
             ? { isTestAccount: parsed.data.isTestAccount }
             : {}),
+          ...(parsed.data.giftCoinsAmount
+            ? { adminBonusCoins: { increment: parsed.data.giftCoinsAmount } }
+            : {}),
           ...(passwordHashUpdate ? { passwordHash: passwordHashUpdate } : {}),
           ...(isDefaultPasswordUpdate !== undefined
             ? { isDefaultPassword: isDefaultPasswordUpdate }
@@ -153,6 +167,7 @@ export async function PATCH(
           mustChangePassword: true,
           isPremium: true,
           premiumBonusCoins: true,
+          adminBonusCoins: true,
           isTestAccount: true,
           createdAt: true,
           approvedAt: true,
@@ -277,12 +292,24 @@ export async function PATCH(
       }
     }
 
+    const isCoinGiftOnly =
+      Boolean(parsed.data.giftCoinsAmount) &&
+      !parsed.data.status &&
+      !parsed.data.role &&
+      !parsed.data.resetToDefaultPassword &&
+      !parsed.data.customPassword &&
+      parsed.data.isPremium === undefined &&
+      parsed.data.isTestAccount === undefined &&
+      !parsed.data.classIds;
+
     await recordAccessLog({
       userId: guard.user.id,
       username: guard.user.username,
       action:
         target.status === "PENDING" && updated.status === "ACTIVE"
           ? "ADMIN_APPROVE_USER"
+          : isCoinGiftOnly
+          ? "ADMIN_GIFT_COINS"
           : "ADMIN_UPDATE_USER",
       detail: `Cập nhật ${updated.username}: ${
         parsed.data.status ? `status=${parsed.data.status} ` : ""
@@ -291,6 +318,14 @@ export async function PATCH(
           ? `isPremium=${parsed.data.isPremium}${
               premiumBonusGranted
                 ? ` (+${PREMIUM_WELCOME_BONUS_COINS} Xu Premium)`
+                : ""
+            } `
+          : ""
+      }${
+        parsed.data.giftCoinsAmount
+          ? `tặng +${parsed.data.giftCoinsAmount} Xu${
+              parsed.data.giftCoinsNote
+                ? ` (${parsed.data.giftCoinsNote})`
                 : ""
             } `
           : ""
@@ -345,6 +380,7 @@ export async function PATCH(
       premiumBonusCoinsAwarded: premiumBonusGranted
         ? PREMIUM_WELCOME_BONUS_COINS
         : 0,
+      giftedCoinsAmount: parsed.data.giftCoinsAmount ?? 0,
       resetPassword: newPlainPassword,
       emailSent: resetEmailSent,
       emailTargetMasked: resetEmailTargetMasked,
@@ -352,6 +388,10 @@ export async function PATCH(
       message:
         target.status === "PENDING" && updated.status === "ACTIVE"
           ? `Đã duyệt tài khoản ${updated.username} thành công.`
+          : parsed.data.giftCoinsAmount
+          ? `Đã tặng +${parsed.data.giftCoinsAmount.toLocaleString(
+              "vi-VN"
+            )} Xu Chăm cho ${updated.fullName} (${updated.username})!`
           : "Cập nhật tài khoản thành công.",
     });
   } catch (err) {

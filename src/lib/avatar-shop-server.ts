@@ -82,6 +82,7 @@ export async function buildAvatarShopState(userId: string) {
         gender: true,
         spentVirtualCoins: true,
         premiumBonusCoins: true,
+        adminBonusCoins: true,
         equippedCharacter: true,
         currentStreak: true,
         longestStreak: true,
@@ -100,6 +101,7 @@ export async function buildAvatarShopState(userId: string) {
   const coinSummary = calculateAvatarShopCoins({
     earnedFromStudyCoins: earnedAgg._sum.points ?? 0,
     premiumBonusCoins: user.premiumBonusCoins,
+    adminBonusCoins: user.adminBonusCoins,
     spentVirtualCoins: user.spentVirtualCoins,
   });
   const milestones = await computeUserMilestones({
@@ -132,6 +134,7 @@ export async function buildAvatarShopState(userId: string) {
   return {
     studyEarnedCoins: coinSummary.studyEarnedCoins,
     premiumBonusCoins: coinSummary.premiumBonusCoins,
+    adminBonusCoins: coinSummary.adminBonusCoins,
     totalEarnedCoins: coinSummary.totalEarnedCoins,
     spentCoins: coinSummary.spentCoins,
     availableCoins: coinSummary.availableCoins,

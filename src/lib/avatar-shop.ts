@@ -1297,10 +1297,12 @@ export const PREMIUM_WELCOME_BONUS_COINS = 1000;
 export function calculateAvatarShopCoins(params: {
   earnedFromStudyCoins: number;
   premiumBonusCoins?: number | null;
+  adminBonusCoins?: number | null;
   spentVirtualCoins: number;
 }): {
   studyEarnedCoins: number;
   premiumBonusCoins: number;
+  adminBonusCoins: number;
   totalEarnedCoins: number;
   spentCoins: number;
   availableCoins: number;
@@ -1311,12 +1313,15 @@ export function calculateAvatarShopCoins(params: {
       : 0;
   const studyEarnedCoins = cleanNonNegative(params.earnedFromStudyCoins);
   const premiumBonusCoins = cleanNonNegative(params.premiumBonusCoins);
+  const adminBonusCoins = cleanNonNegative(params.adminBonusCoins);
   const spentCoins = cleanNonNegative(params.spentVirtualCoins);
-  const totalEarnedCoins = studyEarnedCoins + premiumBonusCoins;
+  const totalEarnedCoins =
+    studyEarnedCoins + premiumBonusCoins + adminBonusCoins;
   const availableCoins = Math.max(0, totalEarnedCoins - spentCoins);
   return {
     studyEarnedCoins,
     premiumBonusCoins,
+    adminBonusCoins,
     totalEarnedCoins,
     spentCoins,
     availableCoins,

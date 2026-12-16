@@ -175,6 +175,7 @@ model User {
   spentVirtualCoins     Int        @default(0)
   premiumBonusCoins     Int        @default(0)
   premiumBonusGrantedAt DateTime?
+  adminBonusCoins       Int        @default(0)
   equippedCharacter     Json?
   isPremium         Boolean    @default(false)
   isTestAccount     Boolean    @default(false)
