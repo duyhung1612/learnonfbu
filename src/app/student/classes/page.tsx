@@ -6,6 +6,8 @@ import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
 import { Navbar } from "@/components/Navbar";
 import { StudentClassesClient } from "@/components/StudentClassesClient";
 import { HomeClassesSection } from "@/components/HomeClassesSection";
+import { PremiumBadge } from "@/components/PremiumBadge";
+import { PremiumBenefitsCard } from "@/components/PremiumBenefitsCard";
 
 export const dynamic = "force-dynamic";
 
@@ -36,22 +38,32 @@ export default async function StudentClassesPage() {
         classes={classes}
         exams={exams}
         headerSection={
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900">
-                Lớp học của tôi
-              </h1>
-              <p className="mt-1 text-sm text-slate-600">
-                Theo dõi toàn bộ bài kiểm tra, bài ôn tập theo lớp, bài phải làm
-                ngay, bài sắp mở và bảng điểm từng bạn trong lớp.
-              </p>
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-2xl font-bold text-slate-900">
+                    Lớp học của tôi
+                  </h1>
+                  {user.isPremium && <PremiumBadge size="sm" />}
+                </div>
+                <p className="mt-1 text-sm text-slate-600">
+                  Theo dõi toàn bộ bài kiểm tra, bài ôn tập theo lớp, bài phải làm
+                  ngay, bài sắp mở và bảng điểm từng bạn trong lớp.
+                </p>
+              </div>
+              <Link
+                href="/student"
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                Xem tất cả bài kiểm tra →
+              </Link>
             </div>
-            <Link
-              href="/student"
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-            >
-              Xem tất cả bài kiểm tra →
-            </Link>
+
+            <PremiumBenefitsCard
+              variant="student-classes"
+              isPremium={user.isPremium}
+            />
           </div>
         }
         purchaseSection={

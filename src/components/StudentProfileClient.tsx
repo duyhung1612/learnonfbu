@@ -32,6 +32,7 @@ import {
   ItemRarity,
   MilestoneKey,
   MilestoneProgress,
+  PREMIUM_DEFAULT_PROFILE_BG,
   SeasonKey,
   isSeasonActive,
 } from "@/lib/avatar-shop";
@@ -40,6 +41,7 @@ import {
   AvatarItemPreview,
   StyledUserName,
 } from "./AvatarCharacter";
+import { PremiumBadge } from "./PremiumBadge";
 import { AnimatedModal, StaggerCard, UX_SPRING } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 
@@ -48,6 +50,7 @@ interface ShopState {
   spentCoins: number;
   availableCoins: number;
   staffFreeUnlock?: boolean;
+  isPremium?: boolean;
   gender: Gender;
   equippedCharacter: EquippedCharacter;
   unlockedKeys: string[];
@@ -64,6 +67,7 @@ interface ProfileProps {
     email?: string | null;
     reduceMotion?: boolean;
     role: Role;
+    isPremium?: boolean;
     gender: Gender;
     avatarUrl: string | null;
     currentStreak: number;
@@ -174,6 +178,7 @@ export function StudentProfileClient(props: ProfileProps) {
   const [rarityFilter, setRarityFilter] = useState<"ALL" | ItemRarity>("ALL");
   const [seasonFilter, setSeasonFilter] = useState<"ALL" | SeasonKey>("ALL");
   const [onlyMyItems, setOnlyMyItems] = useState(false);
+  const [onlyPremiumItems, setOnlyPremiumItems] = useState(false);
   const [confirmBuyItem, setConfirmBuyItem] = useState<AvatarShopItem | null>(
     null
   );
@@ -325,6 +330,7 @@ export function StudentProfileClient(props: ProfileProps) {
         spentCoins: data.spentCoins,
         availableCoins: data.availableCoins,
         staffFreeUnlock: Boolean(data.staffFreeUnlock),
+        isPremium: Boolean(data.isPremium ?? props.user.isPremium),
         gender: data.gender,
         equippedCharacter: data.equippedCharacter,
         unlockedKeys: data.unlockedKeys,
@@ -364,11 +370,12 @@ export function StudentProfileClient(props: ProfileProps) {
       SEASON_ORDER.filter((s) => isSeasonActive(s))
   );
   const isStaffFreeShop = !isStudent || Boolean(shop.staffFreeUnlock);
+  const isPremium = Boolean(props.user.isPremium || shop.isPremium);
   const unlockedKeySet = new Set(shop.unlockedKeys);
 
   const isItemUnlocked = (item: AvatarShopItem) =>
     isStaffFreeShop ||
-    (item.priceCoins === 0 && !item.milestone) ||
+    (item.priceCoins === 0 && !item.milestone && !item.premiumOnly) ||
     unlockedKeySet.has(item.key);
 
   const isItemMyCollection = (item: AvatarShopItem) => {
@@ -378,9 +385,13 @@ export function StudentProfileClient(props: ProfileProps) {
   };
 
   const myItemsCount = fullCatalog.filter(isItemMyCollection).length;
+  const premiumItemsCount = fullCatalog.filter((i) => i.premiumOnly).length;
 
   const filteredItems = fullCatalog
     .filter((item) => {
+      if (onlyPremiumItems && !item.premiumOnly) {
+        return false;
+      }
       if (onlyMyItems && !isItemMyCollection(item)) {
         return false;
       }
@@ -416,11 +427,15 @@ export function StudentProfileClient(props: ProfileProps) {
     });
 
   const hasSecondaryFilter =
-    rarityFilter !== "ALL" || seasonFilter !== "ALL" || onlyMyItems;
+    rarityFilter !== "ALL" ||
+    seasonFilter !== "ALL" ||
+    onlyMyItems ||
+    onlyPremiumItems;
   const resetSecondaryFilters = () => {
     setRarityFilter("ALL");
     setSeasonFilter("ALL");
     setOnlyMyItems(false);
+    setOnlyPremiumItems(false);
   };
   const handleTogglePreview = (item: AvatarShopItem) => {
     setPreviewOverrides((prev) => {
@@ -451,14 +466,75 @@ export function StudentProfileClient(props: ProfileProps) {
   };
   const hasPreview = Object.keys(previewOverrides).length > 0;
   const stageProfileBg =
-    AVATAR_PROFILE_BG_STYLES[displayedCharacter.profileBg] ||
-    AVATAR_PROFILE_BG_STYLES.bg_none;
+    displayedCharacter.profileBg === "bg_none" && isPremium
+      ? PREMIUM_DEFAULT_PROFILE_BG
+      : AVATAR_PROFILE_BG_STYLES[displayedCharacter.profileBg] ||
+        AVATAR_PROFILE_BG_STYLES.bg_none;
   const equippedProfileBg =
-    AVATAR_PROFILE_BG_STYLES[shop.equippedCharacter.profileBg] ||
-    AVATAR_PROFILE_BG_STYLES.bg_none;
+    shop.equippedCharacter.profileBg === "bg_none" && isPremium
+      ? PREMIUM_DEFAULT_PROFILE_BG
+      : AVATAR_PROFILE_BG_STYLES[shop.equippedCharacter.profileBg] ||
+        AVATAR_PROFILE_BG_STYLES.bg_none;
 
   return (
     <div className="space-y-6">
+      {/* Thẻ thành viên Premium (khung vàng, tên ánh kim, avatar vòng sáng & đặc quyền) */}
+      {isStudent && isPremium && (
+        <section className="fbu-premium-card rounded-2xl border-2 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              {avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={avatarUrl}
+                  alt={fullName || props.user.fullName}
+                  className="fbu-premium-avatar-ring h-14 w-14 shrink-0 rounded-full object-cover sm:h-16 sm:w-16"
+                />
+              ) : (
+                <AvatarCharacter
+                  gender={effectiveShopGender}
+                  equipped={shop.equippedCharacter}
+                  size="sm"
+                  isPremium
+                />
+              )}
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <StyledUserName
+                    name={fullName || props.user.fullName}
+                    effectKey={shop.equippedCharacter.nameEffect}
+                    isPremium
+                    showPremiumBadge
+                    badgeSize="sm"
+                    className="text-base font-extrabold sm:text-lg"
+                  />
+                </div>
+                <p className="text-xs text-slate-600">
+                  MSSV: <strong className="font-mono">{props.user.username}</strong>
+                  {" · "}
+                  Lớp:{" "}
+                  <strong>
+                    {props.user.classes.join(", ") || "Chưa xếp lớp"}
+                  </strong>
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+              <span className="rounded-full border border-amber-300 bg-amber-100/90 px-3 py-1 text-amber-950">
+                ⚡ 20 lượt làm bài/ngày/bài
+              </span>
+              <span className="rounded-full border border-amber-300 bg-white/90 px-3 py-1 text-amber-900">
+                👑 Avatar vòng sáng &amp; Nền hồ sơ Premium
+              </span>
+              <span className="rounded-full border border-amber-300 bg-white/90 px-3 py-1 text-amber-900">
+                🛍️ Mở khóa đồ Chỉ Premium (Xu Chăm)
+              </span>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Thẻ tổng quan */}
       {isStudent ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -658,17 +734,23 @@ export function StudentProfileClient(props: ProfileProps) {
                   gender={effectiveShopGender}
                   equipped={displayedCharacter}
                   size="xl"
+                  isPremium={isPremium}
                 />
               </motion.div>
               <div className="mt-3 text-sm font-bold">
                 <StyledUserName
                   name={fullName || props.user.fullName}
                   effectKey={displayedCharacter.nameEffect}
+                  isPremium={isPremium}
+                  showPremiumBadge={isPremium}
+                  badgeSize="xs"
+                  onDark={stageProfileBg.isDark}
                   className={
+                    !isPremium &&
                     displayedCharacter.nameEffect === "name_none" &&
                     stageProfileBg.isDark
                       ? "[&>span:last-child]:!text-white"
-                      : ""
+                      : "justify-center"
                   }
                 />
               </div>
@@ -811,14 +893,44 @@ export function StudentProfileClient(props: ProfileProps) {
               <button
                 type="button"
                 onClick={() => {
-                  const next = !onlyMyItems;
-                  setOnlyMyItems(next);
+                  const next = !onlyPremiumItems;
+                  setOnlyPremiumItems(next);
                   if (next) {
+                    setOnlyMyItems(false);
                     setActiveSlot("ALL");
                     setSeasonFilter("ALL");
                   }
                 }}
                 className={`inline-flex min-w-0 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-2 text-xs font-bold transition lg:w-auto ${
+                  onlyPremiumItems
+                    ? "border-amber-500 bg-gradient-to-r from-amber-500 to-yellow-400 text-amber-950 shadow-sm"
+                    : "border-amber-300 bg-amber-50/80 text-amber-900 hover:border-amber-400 hover:bg-amber-100"
+                }`}
+              >
+                <span>👑 Chỉ Premium</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.2 text-[10px] tabular-nums ${
+                    onlyPremiumItems
+                      ? "bg-amber-950/15 text-amber-950"
+                      : "bg-amber-200/80 text-amber-950"
+                  }`}
+                >
+                  {premiumItemsCount}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !onlyMyItems;
+                  setOnlyMyItems(next);
+                  if (next) {
+                    setOnlyPremiumItems(false);
+                    setActiveSlot("ALL");
+                    setSeasonFilter("ALL");
+                  }
+                }}
+                className={`col-span-2 inline-flex min-w-0 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-2 text-xs font-bold transition lg:col-span-1 lg:w-auto ${
                   onlyMyItems
                     ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
                     : "border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50"
@@ -857,6 +969,15 @@ export function StudentProfileClient(props: ProfileProps) {
                       {isSelectedSeasonOpen
                         ? "Đang mở bán — có thể đổi bằng Xu Chăm ngay."
                         : "Ngoài mùa nên tạm khóa đổi mới — ấn vào thẻ để mặc thử."}
+                    </>
+                  ) : onlyPremiumItems ? (
+                    <>
+                      👑 <strong>Vật phẩm Chỉ Premium</strong>: các phụ kiện độc
+                      quyền đổi bằng <strong>Xu Chăm</strong> (
+                      <strong>{filteredItems.length}</strong> món).{" "}
+                      {isPremium
+                        ? "Tài khoản Premium của bạn có thể đổi ngay bằng Xu Chăm."
+                        : "Sinh viên thường có thể xem & mặc thử; cần tài khoản Premium để đổi."}
                     </>
                   ) : onlyMyItems ? (
                     <>
@@ -920,6 +1041,11 @@ export function StudentProfileClient(props: ProfileProps) {
                     Boolean(item.milestone) &&
                     !milestoneState?.achieved;
                   const isUnlocked = isItemUnlocked(item);
+                  const isPremiumLocked =
+                    !isStaffFreeShop &&
+                    Boolean(item.premiumOnly) &&
+                    !isPremium &&
+                    !isUnlocked;
                   const isSeasonClosed =
                     !isStaffFreeShop &&
                     !isUnlocked &&
@@ -950,6 +1076,8 @@ export function StudentProfileClient(props: ProfileProps) {
                           ? "border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-200"
                           : isEquipped
                           ? "border-emerald-400 bg-emerald-50/70 hover:shadow-sm"
+                          : item.premiumOnly
+                          ? "border-amber-300 bg-gradient-to-br from-amber-50/70 via-white to-yellow-50/40 hover:border-amber-400 hover:shadow-sm"
                           : `${rarityMeta.borderClass} bg-white hover:border-indigo-300 hover:shadow-sm`
                       }`}
                     >
@@ -988,6 +1116,9 @@ export function StudentProfileClient(props: ProfileProps) {
                             </div>
 
                             <div className="flex flex-wrap items-center gap-1">
+                              {item.premiumOnly && (
+                                <PremiumBadge size="xs" label="Chỉ Premium" />
+                              )}
                               <span
                                 className={`rounded-full border px-2 py-0.2 text-[10px] font-bold ${rarityMeta.badgeClass}`}
                               >
@@ -1046,6 +1177,14 @@ export function StudentProfileClient(props: ProfileProps) {
                             <strong>{seasonMeta.windowLabel}</strong>.
                           </div>
                         )}
+
+                        {isPremiumLocked && (
+                          <div className="rounded-lg border border-amber-200 bg-amber-50/90 px-2.5 py-1.5 text-[11px] text-amber-900">
+                            👑 <strong>Chỉ Premium</strong> — Sinh viên thường có
+                            thể xem &amp; mặc thử, cần tài khoản Premium để đổi
+                            bằng <strong>{item.priceCoins} Xu Chăm</strong>.
+                          </div>
+                        )}
                       </div>
 
                       <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
@@ -1082,6 +1221,17 @@ export function StudentProfileClient(props: ProfileProps) {
                             className="rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
                           >
                             {isBusy ? "Đang mặc..." : "Mặc ngay"}
+                          </button>
+                        ) : isPremiumLocked ? (
+                          <button
+                            type="button"
+                            disabled
+                            onClick={(e) => e.stopPropagation()}
+                            title={`Vật phẩm Chỉ Premium — đổi bằng ${item.priceCoins} Xu Chăm khi dùng tài khoản Premium`}
+                            className="inline-flex cursor-not-allowed items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 opacity-90"
+                          >
+                            <Lock className="h-3 w-3 shrink-0" />
+                            <span>Chỉ Premium</span>
                           </button>
                         ) : isMilestoneLocked ? (
                           <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-500">
@@ -1154,10 +1304,18 @@ export function StudentProfileClient(props: ProfileProps) {
             <img
               src={avatarUrl}
               alt={fullName}
-              className="h-16 w-16 rounded-full object-cover ring-2 ring-blue-200"
+              className={`h-16 w-16 rounded-full object-cover ${
+                isPremium ? "fbu-premium-avatar-ring" : "ring-2 ring-blue-200"
+              }`}
             />
           ) : (
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-blue-700 text-lg font-bold text-white">
+            <div
+              className={`flex h-16 w-16 items-center justify-center rounded-full text-lg font-bold text-white ${
+                isPremium
+                  ? "fbu-premium-avatar-ring bg-gradient-to-br from-amber-600 to-amber-800"
+                  : "bg-blue-700"
+              }`}
+            >
               {getInitials(fullName)}
             </div>
           )}
@@ -1418,6 +1576,9 @@ export function StudentProfileClient(props: ProfileProps) {
                   {confirmBuyItem.name}
                 </div>
                 <div className="flex flex-wrap items-center gap-1">
+                  {confirmBuyItem.premiumOnly && (
+                    <PremiumBadge size="xs" label="Chỉ Premium" />
+                  )}
                   <span
                     className={`rounded-full border px-2 py-0.2 text-[10px] font-bold ${
                       AVATAR_RARITY_META[confirmBuyItem.rarity].badgeClass

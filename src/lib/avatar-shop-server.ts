@@ -77,6 +77,7 @@ export async function buildAvatarShopState(userId: string) {
       select: {
         id: true,
         role: true,
+        isPremium: true,
         gender: true,
         spentVirtualCoins: true,
         equippedCharacter: true,
@@ -105,7 +106,7 @@ export async function buildAvatarShopState(userId: string) {
   const activeSeasons = getActiveSeasons();
 
   const defaultKeys = AVATAR_SHOP_CATALOG.filter(
-    (i) => i.isDefault || (i.priceCoins === 0 && !i.milestone)
+    (i) => i.isDefault || (i.priceCoins === 0 && !i.milestone && !i.premiumOnly)
   ).map((i) => i.key);
   const milestoneUnlockedKeys = AVATAR_SHOP_CATALOG.filter(
     (i) => i.milestone && milestones[i.milestone]?.achieved
@@ -127,6 +128,7 @@ export async function buildAvatarShopState(userId: string) {
     spentCoins: user.spentVirtualCoins,
     availableCoins,
     staffFreeUnlock: isStaff,
+    isPremium: user.isPremium,
     gender: user.gender,
     equippedCharacter: normalizeEquippedCharacter(
       user.equippedCharacter,

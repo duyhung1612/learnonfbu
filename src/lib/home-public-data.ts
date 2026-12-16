@@ -137,6 +137,7 @@ export const getCachedHomePublicData = unstable_cache(
         rank: (idx + 1) as 1 | 2 | 3,
         fullName: r.fullName,
         gender: r.gender,
+        isPremium: r.isPremium,
         equippedCharacter: r.equippedCharacter,
       }));
 

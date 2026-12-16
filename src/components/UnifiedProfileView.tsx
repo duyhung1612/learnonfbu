@@ -8,6 +8,7 @@ import {
 import { buildAvatarShopState } from "@/lib/avatar-shop-server";
 import { Navbar } from "@/components/Navbar";
 import { StudentProfileClient } from "@/components/StudentProfileClient";
+import { PremiumBadge } from "@/components/PremiumBadge";
 
 export async function UnifiedProfileView() {
   const user = await requireUser();
@@ -24,6 +25,7 @@ export async function UnifiedProfileView() {
           email: true,
           reduceMotion: true,
           role: true,
+          isPremium: true,
           gender: true,
           avatarUrl: true,
           currentStreak: true,
@@ -71,17 +73,24 @@ export async function UnifiedProfileView() {
     ]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div
+      className={`min-h-screen flex flex-col ${
+        dbUser.isPremium ? "fbu-premium-page-bg" : "bg-slate-50"
+      }`}
+    >
       <Navbar user={user} />
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            {isStudent
-              ? "Trang cá nhân & Nhân vật sinh viên"
-              : dbUser.role === "TEACHER"
-              ? "Trang cá nhân & Nhân vật Giảng viên"
-              : "Trang cá nhân & Nhân vật Quản trị viên"}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold text-slate-900">
+              {isStudent
+                ? "Trang cá nhân & Nhân vật sinh viên"
+                : dbUser.role === "TEACHER"
+                ? "Trang cá nhân & Nhân vật Giảng viên"
+                : "Trang cá nhân & Nhân vật Quản trị viên"}
+            </h1>
+            {dbUser.isPremium && <PremiumBadge size="md" />}
+          </div>
           <p className="mt-1 text-sm text-slate-600">
             Chỉnh sửa thông tin cá nhân, chọn giới tính &amp; trang trí nhân vật hoạt họa bằng Xu Chăm tích lũy (hoàn toàn miễn phí, không thu tiền).
           </p>
@@ -95,6 +104,7 @@ export async function UnifiedProfileView() {
             email: dbUser.email,
             reduceMotion: dbUser.reduceMotion,
             role: dbUser.role,
+            isPremium: dbUser.isPremium,
             gender: dbUser.gender,
             avatarUrl: dbUser.avatarUrl,
             currentStreak: getEffectiveStreak(

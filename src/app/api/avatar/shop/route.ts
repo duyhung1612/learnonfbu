@@ -123,12 +123,14 @@ export async function POST(request: Request) {
   if (d.action === "EQUIP") {
     const isStaff = guard.user.role !== "STUDENT";
     const isStarterFree =
-      Boolean(item.isDefault) || (item.priceCoins === 0 && !item.milestone);
+      Boolean(item.isDefault) ||
+      (item.priceCoins === 0 && !item.milestone && !item.premiumOnly);
 
     const [user, owned, earnedAgg] = await Promise.all([
       prisma.user.findUniqueOrThrow({
         where: { id: guard.user.id },
         select: {
+          isPremium: true,
           gender: true,
           equippedCharacter: true,
           currentStreak: true,
@@ -172,6 +174,14 @@ export async function POST(request: Request) {
     }
 
     if (!owned && !milestoneUnlocked) {
+      if (item.premiumOnly && !user.isPremium) {
+        return NextResponse.json(
+          {
+            error: `Vật phẩm "${item.name}" chỉ dành cho tài khoản ★ Premium.`,
+          },
+          { status: 403 }
+        );
+      }
       return NextResponse.json(
         { error: "Bạn chưa mở khóa vật phẩm này bằng Xu Chăm." },
         { status: 400 }
@@ -217,6 +227,22 @@ export async function POST(request: Request) {
       ...state,
       message: `Đã mở khóa miễn phí & trang bị "${item.name}"!`,
     });
+  }
+
+  // Vật phẩm chỉ dành cho tài khoản Premium (sinh viên thường chỉ được xem, không được đổi)
+  if (item.premiumOnly) {
+    const buyer = await prisma.user.findUniqueOrThrow({
+      where: { id: guard.user.id },
+      select: { isPremium: true },
+    });
+    if (!buyer.isPremium) {
+      return NextResponse.json(
+        {
+          error: `Vật phẩm "${item.name}" chỉ dành cho tài khoản ★ Premium (đổi bằng Xu Chăm).`,
+        },
+        { status: 403 }
+      );
+    }
   }
 
   // Vật phẩm cực hiếm mở khóa theo mốc học tập (0 Xu, không cần mua bằng tiền)

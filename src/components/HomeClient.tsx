@@ -19,6 +19,7 @@ import type { PublicClassShowcaseItem } from "@/lib/class-materials";
 import type { HomeActiveBatchSummary } from "@/lib/home-public-data";
 import { CountUpNumber, UX_EASE, UX_STD } from "./MotionPrimitives";
 import { AvatarCharacter, StyledUserName } from "./AvatarCharacter";
+import { PremiumBenefitsCard } from "./PremiumBenefitsCard";
 import {
   HomeClassesSection,
   type HomeClassesSupportContact,
@@ -29,6 +30,7 @@ export interface HeroTopThreeItem {
   rank: 1 | 2 | 3;
   fullName: string;
   gender: Gender;
+  isPremium?: boolean;
   equippedCharacter?: Record<string, string> | null;
 }
 
@@ -175,6 +177,7 @@ function HeroTopThreePodium({
                       gender={slot.gender}
                       equipped={slot.equippedCharacter}
                       size="sm"
+                      isPremium={slot.isPremium}
                     />
                   </div>
                   <div
@@ -184,6 +187,9 @@ function HeroTopThreePodium({
                     <StyledUserName
                       name={slot.fullName}
                       effectKey={slot.equippedCharacter?.nameEffect}
+                      isPremium={slot.isPremium}
+                      showPremiumBadge={Boolean(slot.isPremium)}
+                      badgeSize="xs"
                       className="line-clamp-2 break-words justify-center"
                     />
                   </div>
@@ -402,6 +408,11 @@ export function HomeClient({
             );
           })}
         </div>
+      </section>
+
+      {/* 3B. QUYỀN LỢI TÀI KHOẢN PREMIUM VS SINH VIÊN THƯỜNG (20 vs 5 lượt/ngày) */}
+      <section className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6 sm:pb-10">
+        <PremiumBenefitsCard variant="public-home" />
       </section>
 
       {/* 3. QUY TRÌNH 3 BƯỚC RÕ RÀNG */}

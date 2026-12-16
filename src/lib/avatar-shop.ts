@@ -46,6 +46,7 @@ export interface AvatarShopItem {
   priceCoins: number;
   rarity: ItemRarity;
   isDefault?: boolean;
+  premiumOnly?: boolean;
   season?: SeasonKey;
   milestone?: MilestoneKey;
   recommendedGender?: "MALE" | "FEMALE" | "ALL";
@@ -561,6 +562,17 @@ export const AVATAR_SHOP_CATALOG: AvatarShopItem[] = [
     recommendedGender: "ALL",
     accentColor: "#f59e0b",
   },
+  {
+    key: "outfit_premium_royal",
+    slot: "outfit",
+    name: "Lễ Phục Hoàng Gia Premium",
+    description: "Áo choàng nhung xanh hoàng gia viền vàng ánh kim dành riêng cho tài khoản Premium.",
+    priceCoins: 220,
+    rarity: "RARE",
+    premiumOnly: true,
+    recommendedGender: "ALL",
+    accentColor: "#1e3a8a",
+  },
 
   // ================= HAT (Mũ & Vương miện) =================
   {
@@ -688,6 +700,17 @@ export const AVATAR_SHOP_CATALOG: AvatarShopItem[] = [
     milestone: "EXAMS_ABOVE_8_10",
     recommendedGender: "ALL",
     accentColor: "#84cc16",
+  },
+  {
+    key: "hat_premium_crown",
+    slot: "hat",
+    name: "Vương Miện Hoàng Kim Premium",
+    description: "Vương miện vàng ròng đính đá quý dành riêng cho tài khoản Premium (đổi bằng Xu Chăm).",
+    priceCoins: 180,
+    rarity: "RARE",
+    premiumOnly: true,
+    recommendedGender: "ALL",
+    accentColor: "#fbbf24",
   },
 
   // ================= SHOES (Giày) =================
@@ -903,6 +926,17 @@ export const AVATAR_SHOP_CATALOG: AvatarShopItem[] = [
     recommendedGender: "ALL",
     accentColor: "#f97316",
   },
+  {
+    key: "pet_premium_dragon",
+    slot: "pet",
+    name: "Rồng Vàng Hộ Mệnh Premium",
+    description: "Linh thú rồng vàng bé phát sáng đồng hành độc quyền cùng tài khoản Premium.",
+    priceCoins: 260,
+    rarity: "MYTHIC",
+    premiumOnly: true,
+    recommendedGender: "ALL",
+    accentColor: "#f59e0b",
+  },
 
   // ================= FRAME (Khung avatar - mục mới) =================
   {
@@ -1011,6 +1045,17 @@ export const AVATAR_SHOP_CATALOG: AvatarShopItem[] = [
     recommendedGender: "ALL",
     accentColor: "#fbbf24",
   },
+  {
+    key: "frame_premium_halo",
+    slot: "frame",
+    name: "Khung Hào Quang Hoàng Kim Premium",
+    description: "Khung vàng đa tầng kết hợp vòng hào quang rực rỡ dành riêng cho tài khoản Premium.",
+    priceCoins: 200,
+    rarity: "MYTHIC",
+    premiumOnly: true,
+    recommendedGender: "ALL",
+    accentColor: "#f59e0b",
+  },
 
   // ================= NAME EFFECT (Hiệu ứng tên - mục mới) =================
   {
@@ -1106,6 +1151,17 @@ export const AVATAR_SHOP_CATALOG: AvatarShopItem[] = [
     milestone: "STREAK_14_DAYS",
     recommendedGender: "ALL",
     accentColor: "#14b8a6",
+  },
+  {
+    key: "name_premium_gold",
+    slot: "nameEffect",
+    name: "Tên Ánh Kim Hoàng Gia Premium",
+    description: "Hiệu ứng tên ánh kim vàng ròng kèm vương miện nổi bật dành riêng cho Premium.",
+    priceCoins: 160,
+    rarity: "RARE",
+    premiumOnly: true,
+    recommendedGender: "ALL",
+    accentColor: "#eab308",
   },
 
   // ================= PROFILE BG (Nền trang cá nhân - mục mới) =================
@@ -1215,11 +1271,26 @@ export const AVATAR_SHOP_CATALOG: AvatarShopItem[] = [
     recommendedGender: "ALL",
     accentColor: "#b45309",
   },
+  {
+    key: "bg_premium_royal",
+    slot: "profileBg",
+    name: "Nền Điện Vàng Premium",
+    description: "Phông nền đại sảnh hoàng kim sang trọng dành riêng cho hồ sơ Premium.",
+    priceCoins: 240,
+    rarity: "MYTHIC",
+    premiumOnly: true,
+    recommendedGender: "ALL",
+    accentColor: "#d97706",
+  },
 ];
 
 export const AVATAR_ITEM_BY_KEY = new Map<string, AvatarShopItem>(
   AVATAR_SHOP_CATALOG.map((item) => [item.key, item])
 );
+
+export function isPremiumOnlyItem(itemKey: string): boolean {
+  return Boolean(AVATAR_ITEM_BY_KEY.get(itemKey)?.premiumOnly);
+}
 
 export const AVATAR_FRAME_STYLES: Record<
   string,
@@ -1284,6 +1355,12 @@ export const AVATAR_FRAME_STYLES: Record<
     badge: "✦",
     badgeBgClass: "bg-gradient-to-r from-amber-500 to-orange-600 text-white",
   },
+  frame_premium_halo: {
+    containerClass:
+      "fbu-premium-avatar-ring rounded-2xl border-[3px] border-amber-400 bg-gradient-to-br from-amber-50 via-yellow-100/90 to-orange-100 p-1.5 ring-2 ring-yellow-300",
+    badge: "👑",
+    badgeBgClass: "bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-600 text-amber-950",
+  },
 };
 
 export const AVATAR_NAME_EFFECT_STYLES: Record<
@@ -1328,6 +1405,10 @@ export const AVATAR_NAME_EFFECT_STYLES: Record<
   name_mythic_aurora: {
     textClass: "fbu-name-aurora bg-clip-text text-transparent font-black",
     icon: "🌟",
+  },
+  name_premium_gold: {
+    textClass: "fbu-premium-name font-black",
+    icon: "👑",
   },
 };
 
@@ -1397,6 +1478,22 @@ export const AVATAR_PROFILE_BG_STYLES: Record<
     isDark: true,
     decorEmoji: "👑",
   },
+  bg_premium_royal: {
+    cardClass:
+      "border-amber-400 bg-gradient-to-br from-slate-950 via-amber-950 to-indigo-950 shadow-[0_12px_32px_-8px_rgba(245,158,11,0.35)]",
+    isDark: true,
+    decorEmoji: "👑✨",
+  },
+};
+
+export const PREMIUM_DEFAULT_PROFILE_BG: {
+  cardClass: string;
+  isDark: boolean;
+  decorEmoji?: string;
+} = {
+  cardClass: "fbu-premium-stage-bg border-amber-300",
+  isDark: false,
+  decorEmoji: "👑",
 };
 
 export function getDefaultEquippedCharacter(

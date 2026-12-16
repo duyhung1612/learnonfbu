@@ -9,6 +9,7 @@ import {
   EquippedCharacter,
   normalizeEquippedCharacter,
 } from "@/lib/avatar-shop";
+import { PremiumBadge } from "./PremiumBadge";
 
 const SKIN_TONE = "#fde1c3";
 
@@ -25,6 +26,7 @@ const OUTFIT_MAIN_MAP: Record<string, string> = {
   outfit_halloween_cape: "#581c87",
   outfit_opening_uniform: "#f8fafc",
   outfit_legend_robe: "#78350f",
+  outfit_premium_royal: "#1e3a8a",
 };
 
 const OUTFIT_TRIM_MAP: Record<string, string> = {
@@ -40,6 +42,7 @@ const OUTFIT_TRIM_MAP: Record<string, string> = {
   outfit_halloween_cape: "#f97316",
   outfit_opening_uniform: "#dc2626",
   outfit_legend_robe: "#fbbf24",
+  outfit_premium_royal: "#fbbf24",
 };
 
 const SHOE_COLOR_MAP: Record<string, string> = {
@@ -158,15 +161,24 @@ function renderHairFrontSvg(hairKey: string) {
 function renderOutfitBackSvg(outfitKey: string) {
   if (
     outfitKey !== "outfit_halloween_cape" &&
-    outfitKey !== "outfit_legend_robe"
+    outfitKey !== "outfit_legend_robe" &&
+    outfitKey !== "outfit_premium_royal"
   ) {
     return null;
   }
+  const fillColor =
+    outfitKey === "outfit_legend_robe"
+      ? "#b45309"
+      : outfitKey === "outfit_premium_royal"
+      ? "#172554"
+      : "#3b0764";
   return (
     <path
       d="M33 74 L24 118 L96 118 L87 74 Z"
-      fill={outfitKey === "outfit_legend_robe" ? "#b45309" : "#3b0764"}
-      opacity="0.92"
+      fill={fillColor}
+      stroke={outfitKey === "outfit_premium_royal" ? "#fbbf24" : "none"}
+      strokeWidth={outfitKey === "outfit_premium_royal" ? "1.6" : undefined}
+      opacity="0.94"
     />
   );
 }
@@ -313,6 +325,22 @@ function renderOutfitFrontSvg(outfitKey: string, gender: Gender) {
             stroke="#f59e0b"
             strokeWidth="1.2"
           />
+        </g>
+      )}
+
+      {outfitKey === "outfit_premium_royal" && (
+        <g>
+          <path d="M42 74 L74 108 L66 108 L36 76 Z" fill="#fbbf24" opacity="0.92" />
+          <rect x="35" y="102" width="50" height="4.5" rx="2" fill="#f59e0b" />
+          <circle
+            cx="60"
+            cy="88"
+            r="5.2"
+            fill="#fde047"
+            stroke="#d97706"
+            strokeWidth="1.3"
+          />
+          <polygon points="60,84.5 63,88 60,91.5 57,88" fill="#ef4444" />
         </g>
       )}
     </>
@@ -696,6 +724,33 @@ function renderHatSvg(hatKey: string) {
           <circle cx="60" cy="16" r="3" fill="#facc15" />
         </g>
       )}
+      {hatKey === "hat_premium_crown" && (
+        <g>
+          <polygon
+            points="38,28 38,11 49,19 60,4 71,19 82,11 82,28"
+            fill="#fbbf24"
+            stroke="#b45309"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+          <rect
+            x="38"
+            y="25"
+            width="44"
+            height="5"
+            rx="2"
+            fill="#d97706"
+            stroke="#92400e"
+            strokeWidth="0.9"
+          />
+          <circle cx="38" cy="10" r="2.2" fill="#fef08a" />
+          <circle cx="60" cy="4" r="2.8" fill="#fef08a" />
+          <circle cx="82" cy="10" r="2.2" fill="#fef08a" />
+          <polygon points="60,14 63.5,19 60,24 56.5,19" fill="#ef4444" />
+          <circle cx="47" cy="21" r="2" fill="#38bdf8" />
+          <circle cx="73" cy="21" r="2" fill="#38bdf8" />
+        </g>
+      )}
     </>
   );
 }
@@ -842,6 +897,22 @@ function renderPetLocalSvg(petKey: string) {
           <circle cx="18" cy="16" r="1.5" fill="#0f172a" />
         </g>
       );
+    case "pet_premium_dragon":
+      return (
+        <g>
+          <path d="M1 16 Q6 6 11 15" fill="#fde047" stroke="#d97706" strokeWidth="0.8" />
+          <path d="M29 16 Q24 6 19 15" fill="#fde047" stroke="#d97706" strokeWidth="0.8" />
+          <polygon points="10,9 12,2 15,8 18,2 20,9" fill="#fbbf24" stroke="#b45309" strokeWidth="0.8" />
+          <ellipse cx="15" cy="19" rx="10" ry="10.5" fill="#f59e0b" stroke="#b45309" strokeWidth="0.9" />
+          <ellipse cx="15" cy="22" rx="6" ry="6" fill="#fef3c7" />
+          <circle cx="11.5" cy="16.5" r="1.7" fill="#0f172a" />
+          <circle cx="18.5" cy="16.5" r="1.7" fill="#0f172a" />
+          <circle cx="12" cy="16" r="0.6" fill="#ffffff" />
+          <circle cx="19" cy="16" r="0.6" fill="#ffffff" />
+          <circle cx="4" cy="7" r="1.4" fill="#fde047" />
+          <circle cx="26" cy="7" r="1.4" fill="#fde047" />
+        </g>
+      );
     default:
       return null;
   }
@@ -851,19 +922,36 @@ export function StyledUserName(props: {
   name: string;
   effectKey?: string | null;
   className?: string;
+  isPremium?: boolean;
+  showPremiumBadge?: boolean;
+  badgeSize?: "xs" | "sm";
+  onDark?: boolean;
 }) {
+  const isDefaultEffect = !props.effectKey || props.effectKey === "name_none";
   const style =
     AVATAR_NAME_EFFECT_STYLES[props.effectKey || "name_none"] ||
     AVATAR_NAME_EFFECT_STYLES.name_none;
 
+  const resolvedTextClass =
+    props.isPremium && isDefaultEffect
+      ? `fbu-premium-name font-extrabold${
+          props.onDark ? " fbu-premium-name-on-dark" : ""
+        }`
+      : style.textClass;
+
   return (
-    <span className={`inline-flex items-center gap-1 ${props.className || ""}`}>
+    <span
+      className={`inline-flex flex-wrap items-center gap-1 ${props.className || ""}`}
+    >
       {style.icon && (
         <span aria-hidden="true" className="shrink-0 text-[0.9em]">
           {style.icon}
         </span>
       )}
-      <span className={style.textClass}>{props.name}</span>
+      <span className={resolvedTextClass}>{props.name}</span>
+      {props.isPremium && props.showPremiumBadge && (
+        <PremiumBadge size={props.badgeSize ?? "xs"} />
+      )}
     </span>
   );
 }
@@ -1129,6 +1217,7 @@ export function AvatarCharacter(props: {
   equipped?: Partial<EquippedCharacter> | Record<string, string> | null;
   size?: "xs" | "sm" | "md" | "lg" | "xl";
   showFrame?: boolean;
+  isPremium?: boolean;
   className?: string;
 }) {
   const gender: Gender = props.gender === "FEMALE" ? "FEMALE" : "MALE";
@@ -1145,17 +1234,41 @@ export function AvatarCharacter(props: {
       ? "h-32 w-28"
       : "h-44 w-36";
 
-  const frameStyle =
-    props.showFrame === false
-      ? AVATAR_FRAME_STYLES.frame_none
-      : AVATAR_FRAME_STYLES[eq.frame] || AVATAR_FRAME_STYLES.frame_none;
-  const hasFrame = props.showFrame !== false && eq.frame !== "frame_none";
+  const showFrameEnabled = props.showFrame !== false;
+  const hasEquippedFrame = showFrameEnabled && eq.frame !== "frame_none";
+  const isAutoPremiumFrame =
+    showFrameEnabled && Boolean(props.isPremium) && eq.frame === "frame_none";
+
+  const frameStyle = !showFrameEnabled
+    ? AVATAR_FRAME_STYLES.frame_none
+    : hasEquippedFrame
+    ? AVATAR_FRAME_STYLES[eq.frame] || AVATAR_FRAME_STYLES.frame_none
+    : isAutoPremiumFrame
+    ? {
+        containerClass:
+          props.size === "xs"
+            ? "fbu-premium-avatar-ring rounded-xl border-2 border-amber-400 bg-gradient-to-br from-amber-50/90 via-yellow-50/80 to-orange-100/70 p-0.5"
+            : "fbu-premium-avatar-ring rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-50/90 via-yellow-50/80 to-orange-100/70 p-1.5 shadow-md",
+        badge: "👑",
+        badgeBgClass:
+          "bg-gradient-to-r from-amber-500 to-yellow-400 text-amber-950",
+      }
+    : AVATAR_FRAME_STYLES.frame_none;
+
+  const hasFrame = hasEquippedFrame || isAutoPremiumFrame;
+  const extraPremiumGlowClass =
+    showFrameEnabled &&
+    props.isPremium &&
+    hasEquippedFrame &&
+    !frameStyle.containerClass.includes("fbu-premium-avatar-ring")
+      ? "fbu-premium-avatar-ring rounded-2xl"
+      : "";
 
   const outfitMain = OUTFIT_MAIN_MAP[eq.outfit] || "#1d4ed8";
 
   return (
     <div
-      className={`relative inline-flex items-center justify-center ${dims} ${frameStyle.containerClass} ${props.className || ""}`}
+      className={`relative inline-flex items-center justify-center ${dims} ${frameStyle.containerClass} ${extraPremiumGlowClass} ${props.className || ""}`}
     >
       {hasFrame && frameStyle.badge && props.size !== "xs" && (
         <span

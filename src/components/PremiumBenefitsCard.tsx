@@ -1,0 +1,154 @@
+import Link from "next/link";
+import { CheckCircle2, Crown, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import {
+  PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
+  STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
+} from "@/lib/daily-attempts";
+import { PremiumBadge } from "./PremiumBadge";
+
+export function PremiumBenefitsCard({
+  variant = "student-home",
+  isPremium = false,
+}: {
+  variant?: "student-home" | "student-classes" | "public-home";
+  isPremium?: boolean;
+}) {
+  const isCompact = variant === "student-classes";
+
+  return (
+    <section
+      className={`rounded-2xl border p-4 sm:p-5 shadow-xs transition ${
+        isPremium
+          ? "fbu-premium-card border-amber-400"
+          : "border-amber-200/90 bg-gradient-to-br from-amber-50/70 via-white to-sky-50/60"
+      }`}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <PremiumBadge size={isCompact ? "xs" : "sm"} />
+            <h2 className="text-sm font-extrabold text-slate-900 sm:text-base">
+              {isPremium
+                ? "Bạn đang sử dụng đặc quyền Tài khoản Premium"
+                : "Quyền lợi Tài khoản Premium & Sinh viên Thường"}
+            </h2>
+          </div>
+          <p className="text-xs leading-relaxed text-slate-600">
+            {isPremium
+              ? `Bạn được ${PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt làm bài/ngày/bài, nhận diện khung vàng ánh kim và mở khóa vật phẩm Chỉ Premium đổi bằng Xu Chăm.`
+              : `Mọi sinh viên đều học đủ 100% nội dung và chấm điểm công bằng. Nâng cấp Premium giúp tăng gấp 4 lần lượt luyện tập mỗi ngày (${PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} so với ${STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày).`}
+          </p>
+        </div>
+
+        {variant !== "public-home" && (
+          <Link
+            href="/profile"
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              isPremium
+                ? "bg-amber-500 text-amber-950 hover:bg-amber-400 shadow-2xs"
+                : "border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              {isPremium ? "Cửa hàng Chỉ Premium" : "Xem vật phẩm Chỉ Premium"}
+            </span>
+          </Link>
+        )}
+      </div>
+
+      <div
+        className={`mt-3 grid gap-3 ${
+          isCompact ? "sm:grid-cols-2" : "md:grid-cols-2"
+        }`}
+      >
+        {/* Cột Sinh viên Thường */}
+        <div
+          className={`rounded-xl border p-3 sm:p-3.5 ${
+            !isPremium
+              ? "border-blue-300 bg-white/95 ring-1 ring-blue-100"
+              : "border-slate-200 bg-white/80"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
+              <CheckCircle2 className="h-4 w-4 text-blue-600 shrink-0" />
+              Sinh viên Thường
+            </span>
+            <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-[11px] font-extrabold text-blue-800 whitespace-nowrap">
+              {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
+            </span>
+          </div>
+          <ul className="mt-2 space-y-1 text-xs text-slate-600">
+            <li>
+              •{" "}
+              <strong className="text-slate-900">
+                {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày cho mỗi bài
+              </strong>{" "}
+              (tự reset 00:00 giờ Việt Nam).
+            </li>
+            <li>
+              • Học đủ 100% tài liệu, bài ôn &amp; đề kiểm tra — không khóa nội
+              dung học, chấm điểm chuẩn 10/10.
+            </li>
+            {!isCompact && (
+              <li>
+                • Có thể xem &amp; mặc thử vật phẩm{" "}
+                <strong className="text-amber-800">Chỉ Premium</strong> trong Cửa
+                hàng nhân vật.
+              </li>
+            )}
+          </ul>
+        </div>
+
+        {/* Cột Sinh viên Premium */}
+        <div
+          className={`rounded-xl border p-3 sm:p-3.5 ${
+            isPremium
+              ? "border-amber-400 bg-amber-50/90 ring-1 ring-amber-300"
+              : "border-amber-300 bg-gradient-to-br from-amber-50/90 via-white to-yellow-50/70"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-900">
+              <Crown className="h-4 w-4 text-amber-600 shrink-0" />
+              Tài khoản Premium
+            </span>
+            <span className="fbu-premium-badge inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold whitespace-nowrap">
+              <Zap className="h-3 w-3 shrink-0" />
+              {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
+            </span>
+          </div>
+          <ul className="mt-2 space-y-1 text-xs text-slate-700">
+            <li>
+              •{" "}
+              <strong className="text-amber-900">
+                {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày cho mỗi bài
+              </strong>{" "}
+              (gấp 4 lần thường, tự reset 00:00 giờ VN).
+            </li>
+            <li>
+              • Thẻ khung vàng, huy hiệu Premium trên Bảng Phong Thần, tên ánh
+              kim, avatar vòng sáng &amp; nền hồ sơ riêng.
+            </li>
+            {!isCompact && (
+              <li>
+                • Mở khóa đổi phụ kiện{" "}
+                <strong className="text-amber-900">Chỉ Premium</strong> bằng{" "}
+                <strong>Xu Chăm</strong> tích từ học tập.
+              </li>
+            )}
+          </ul>
+        </div>
+      </div>
+
+      <div className="mt-2.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+        <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+        <span>
+          Cam kết công bằng học tập: không cộng điểm ảo, không ưu tiên điểm số và
+          không khóa bài học của sinh viên thường.
+        </span>
+      </div>
+    </section>
+  );
+}

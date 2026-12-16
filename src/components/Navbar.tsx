@@ -12,6 +12,7 @@ export interface NavbarUser {
   username: string;
   role: Role;
   isDefaultPassword?: boolean;
+  isPremium?: boolean;
   avatarUrl?: string | null;
   currentStreak?: number;
 }
@@ -34,7 +35,7 @@ export async function Navbar({ user }: { user: NavbarUser | null }) {
       prisma.user
         .findUnique({
           where: { id: user.id },
-          select: { currentStreak: true, lastStudyDate: true },
+          select: { isPremium: true, currentStreak: true, lastStudyDate: true },
         })
         .catch(() => null),
     ]);
@@ -42,6 +43,7 @@ export async function Navbar({ user }: { user: NavbarUser | null }) {
     if (streakRow) {
       effectiveUser = {
         ...user,
+        isPremium: streakRow.isPremium,
         currentStreak: getEffectiveStreak(
           streakRow.currentStreak,
           streakRow.lastStudyDate

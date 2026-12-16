@@ -8,6 +8,7 @@ import { Award, Crown, Flame, Loader2, Medal, Settings2, Trophy } from "lucide-r
 import { getInitials } from "@/lib/auth/password";
 import { normalizeEquippedCharacter } from "@/lib/avatar-shop";
 import { AvatarCharacter, StyledUserName } from "./AvatarCharacter";
+import { PremiumBadge } from "./PremiumBadge";
 import { StaggerRow, UX_SPRING } from "./MotionPrimitives";
 import { AnimatedSelect } from "./AnimatedSelect";
 import { PaginationBar } from "./PaginationBar";
@@ -21,6 +22,7 @@ interface LeaderboardEntry {
   fullName: string;
   username: string;
   avatarUrl: string | null;
+  isPremium?: boolean;
   gender?: Gender;
   equippedCharacter?: Record<string, string> | null;
   classes: string[];
@@ -57,6 +59,9 @@ interface MonthlyAwardItem {
     fullName: string;
     username: string;
     avatarUrl: string | null;
+    isPremium?: boolean;
+    gender?: Gender;
+    equippedCharacter?: unknown;
   };
 }
 
@@ -87,10 +92,12 @@ function AvatarCircle({
   fullName,
   avatarUrl,
   size = "md",
+  isPremium = false,
 }: {
   fullName: string;
   avatarUrl: string | null;
   size?: "sm" | "md" | "lg";
+  isPremium?: boolean;
 }) {
   const cls =
     size === "lg"
@@ -106,13 +113,19 @@ function AvatarCircle({
       <img
         src={avatarUrl}
         alt={fullName}
-        className={`${cls} shrink-0 rounded-full object-cover ring-2 ring-amber-200`}
+        className={`${cls} shrink-0 rounded-full object-cover ${
+          isPremium ? "fbu-premium-avatar-ring" : "ring-2 ring-amber-200"
+        }`}
       />
     );
   }
   return (
     <span
-      className={`${cls} inline-flex shrink-0 items-center justify-center rounded-full bg-blue-700 font-bold text-white`}
+      className={`${cls} inline-flex shrink-0 items-center justify-center rounded-full font-bold text-white ${
+        isPremium
+          ? "fbu-premium-avatar-ring bg-gradient-to-br from-amber-600 to-amber-800"
+          : "bg-blue-700"
+      }`}
     >
       {initials || "F"}
     </span>
@@ -277,9 +290,16 @@ export function LeaderboardClient(props: Props) {
           </div>
 
           {mine && (
-            <div className="w-full sm:w-auto rounded-2xl border border-amber-300 bg-white px-5 py-3.5 text-left sm:text-right shadow-xs">
-              <div className="text-[11px] font-bold uppercase text-slate-500">
-                Thứ hạng của bạn ({periodLabel})
+            <div
+              className={`w-full sm:w-auto rounded-2xl border px-5 py-3.5 text-left sm:text-right shadow-xs ${
+                mine.isPremium
+                  ? "fbu-premium-card border-amber-400"
+                  : "border-amber-300 bg-white"
+              }`}
+            >
+              <div className="flex flex-wrap items-center gap-1.5 sm:justify-end text-[11px] font-bold uppercase text-slate-500">
+                {mine.isPremium && <PremiumBadge size="xs" />}
+                <span>Thứ hạng của bạn ({periodLabel})</span>
               </div>
               <div className="mt-0.5 text-2xl font-extrabold text-amber-700">
                 Hạng #{mine.rank}
@@ -447,7 +467,9 @@ export function LeaderboardClient(props: Props) {
                 className={`flex flex-col ${orderClass}`}
               >
                 <div
-                  className={`rounded-t-2xl border-2 border-b-0 p-5 text-center space-y-2 ${ringStyle}`}
+                  className={`rounded-t-2xl border-2 border-b-0 p-5 text-center space-y-2 ${ringStyle} ${
+                    item.isPremium ? "ring-2 ring-amber-300/70" : ""
+                  }`}
                 >
                   <div className="flex items-center justify-center gap-1.5">
                     <span
@@ -468,12 +490,14 @@ export function LeaderboardClient(props: Props) {
                         gender={item.gender}
                         equipped={item.equippedCharacter}
                         size={rank === 1 ? "lg" : "md"}
+                        isPremium={item.isPremium}
                       />
                       <div className="absolute -bottom-1 -right-1 z-10 rounded-full ring-2 ring-white">
                         <AvatarCircle
                           fullName={item.fullName}
                           avatarUrl={item.avatarUrl}
                           size="sm"
+                          isPremium={item.isPremium}
                         />
                       </div>
                     </div>
@@ -488,6 +512,10 @@ export function LeaderboardClient(props: Props) {
                           item.gender
                         ).nameEffect
                       }
+                      isPremium={item.isPremium}
+                      showPremiumBadge={Boolean(item.isPremium)}
+                      badgeSize="xs"
+                      className="justify-center"
                     />
                   </div>
                   {(item.username || item.classes.length > 0) && (
@@ -550,7 +578,21 @@ export function LeaderboardClient(props: Props) {
                   Hạng {aw.rank} Bảng Phong Thần
                 </div>
                 <div className="text-base font-bold text-blue-800">
-                  {aw.user.fullName}
+                  <StyledUserName
+                    name={aw.user.fullName}
+                    effectKey={
+                      aw.user.equippedCharacter
+                        ? normalizeEquippedCharacter(
+                            aw.user.equippedCharacter,
+                            aw.user.gender
+                          ).nameEffect
+                        : undefined
+                    }
+                    isPremium={aw.user.isPremium}
+                    showPremiumBadge={Boolean(aw.user.isPremium)}
+                    badgeSize="xs"
+                    className="justify-center"
+                  />
                 </div>
                 {aw.user.username && (
                   <div className="text-xs font-mono text-slate-500">
@@ -715,16 +757,18 @@ export function LeaderboardClient(props: Props) {
                             gender={r.gender}
                             equipped={r.equippedCharacter}
                             size="xs"
+                            isPremium={r.isPremium}
                           />
                         ) : (
                           <AvatarCircle
                             fullName={r.fullName}
                             avatarUrl={r.avatarUrl}
                             size="sm"
+                            isPremium={r.isPremium}
                           />
                         )}
                         <div>
-                          <div className="font-semibold text-slate-900">
+                          <div className="flex flex-wrap items-center gap-1 font-semibold text-slate-900">
                             <StyledUserName
                               name={r.fullName}
                               effectKey={
@@ -733,7 +777,10 @@ export function LeaderboardClient(props: Props) {
                                   r.gender
                                 ).nameEffect
                               }
-                            />{" "}
+                              isPremium={r.isPremium}
+                              showPremiumBadge={Boolean(r.isPremium)}
+                              badgeSize="xs"
+                            />
                             {isMe && <span className="text-blue-700">(Bạn)</span>}
                           </div>
                           {r.username && (

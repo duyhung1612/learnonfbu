@@ -377,6 +377,7 @@ const getCachedLeaderboardCore = unstable_cache(
         fullName: true,
         username: true,
         avatarUrl: true,
+        isPremium: true,
         gender: true,
         equippedCharacter: true,
         currentStreak: true,
@@ -397,6 +398,7 @@ const getCachedLeaderboardCore = unstable_cache(
             fullName: true,
             username: true,
             avatarUrl: true,
+            isPremium: true,
             gender: true,
             equippedCharacter: true,
           },
@@ -601,6 +603,7 @@ const getCachedLeaderboardCore = unstable_cache(
         fullName: s.fullName,
         username: s.username,
         avatarUrl: s.avatarUrl,
+        isPremium: s.isPremium,
         gender: resolveDisplayGender(s.gender, s.fullName, s.equippedCharacter),
         equippedCharacter:
           s.equippedCharacter && typeof s.equippedCharacter === "object"

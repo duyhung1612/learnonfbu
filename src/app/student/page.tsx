@@ -11,6 +11,9 @@ import {
 import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
 import { Navbar } from "@/components/Navbar";
 import { StudentHomeClient } from "@/components/StudentHomeClient";
+import { AvatarCharacter, StyledUserName } from "@/components/AvatarCharacter";
+import { PremiumBenefitsCard } from "@/components/PremiumBenefitsCard";
+import { normalizeEquippedCharacter } from "@/lib/avatar-shop";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +48,11 @@ export default async function StudentHomePage({
       }),
       prisma.user.findUnique({
         where: { id: user.id },
-        select: { currentStreak: true, lastStudyDate: true },
+        select: {
+          currentStreak: true,
+          lastStudyDate: true,
+          equippedCharacter: true,
+        },
       }),
     ]);
 
@@ -65,6 +72,11 @@ export default async function StudentHomePage({
         item.revealMode === "PRACTICE_IMMEDIATE")
   );
 
+  const equippedChar = normalizeEquippedCharacter(
+    streakUser?.equippedCharacter,
+    user.gender
+  );
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
@@ -74,20 +86,49 @@ export default async function StudentHomePage({
         exams={exams}
         topContent={
           <>
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h1 className="text-2xl font-bold text-slate-900">
-                  Xin chào, {user.fullName}
-                </h1>
-                <p className="mt-1 text-sm text-slate-600">
-                  MSSV: <strong className="font-mono">{user.username}</strong> ·{" "}
-                  Lớp:{" "}
-                  <strong>
-                    {classes.length > 0
-                      ? classes.map((c) => c.code).join(", ")
-                      : "Chưa xếp lớp"}
-                  </strong>
-                </p>
+            <div
+              className={`flex flex-wrap items-center justify-between gap-4 ${
+                user.isPremium
+                  ? "fbu-premium-card rounded-2xl border-2 p-4 sm:p-5"
+                  : ""
+              }`}
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                {user.isPremium && (
+                  <Link href="/profile" className="shrink-0" title="Tùy chỉnh nhân vật Premium">
+                    <AvatarCharacter
+                      gender={user.gender}
+                      equipped={equippedChar}
+                      size="sm"
+                      isPremium
+                    />
+                  </Link>
+                )}
+                <div className="min-w-0">
+                  <h1 className="text-xl font-bold text-slate-900 sm:text-2xl flex flex-wrap items-center gap-2">
+                    <span>Xin chào,</span>
+                    {user.isPremium ? (
+                      <StyledUserName
+                        name={user.fullName}
+                        effectKey={equippedChar.nameEffect}
+                        isPremium
+                        showPremiumBadge
+                        badgeSize="sm"
+                      />
+                    ) : (
+                      <span>{user.fullName}</span>
+                    )}
+                  </h1>
+                  <p className="mt-1 text-sm text-slate-600">
+                    MSSV: <strong className="font-mono">{user.username}</strong> ·{" "}
+                    Lớp:{" "}
+                    <strong>
+                      {classes.length > 0
+                        ? classes.map((c) => c.code).join(", ")
+                        : "Chưa xếp lớp"}
+                    </strong>
+                  </p>
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Link
@@ -113,6 +154,11 @@ export default async function StudentHomePage({
                 </Link>
               </div>
             </div>
+
+            <PremiumBenefitsCard
+              variant="student-home"
+              isPremium={user.isPremium}
+            />
 
             {classes.some((c) => c.isExpired) && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900 shadow-xs">

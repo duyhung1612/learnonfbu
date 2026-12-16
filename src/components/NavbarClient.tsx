@@ -43,6 +43,7 @@ import { FeedbackNavButton } from "./FeedbackModal";
 import { AccountDropdownButton } from "./AccountDropdownButton";
 import { ThemeModeSwitcher } from "./ColorThemeProvider";
 import { clearSavedPendingOrderStorage } from "@/lib/pending-order-storage";
+import { PremiumBadge } from "./PremiumBadge";
 
 export interface NavbarUser {
   id?: string;
@@ -50,6 +51,7 @@ export interface NavbarUser {
   username: string;
   role: Role;
   isDefaultPassword?: boolean;
+  isPremium?: boolean;
   avatarUrl?: string | null;
   currentStreak?: number;
 }
@@ -634,23 +636,46 @@ export function NavbarClient({
                 }}
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
-                className="flex items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-2 xl:gap-2 xl:pl-1.5 xl:pr-2.5 2xl:gap-2.5 2xl:pr-3 shadow-xs transition-all duration-150 hover:border-blue-300 hover:bg-slate-50 active:scale-[0.97]"
+                className={`flex items-center gap-2 rounded-full border py-1 pl-1 pr-2 xl:gap-2 xl:pl-1.5 xl:pr-2.5 2xl:gap-2.5 2xl:pr-3 shadow-xs transition-all duration-150 active:scale-[0.97] ${
+                  user.isPremium
+                    ? "border-amber-300 bg-gradient-to-r from-amber-50/90 to-white hover:border-amber-400"
+                    : "border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50"
+                }`}
               >
                 {user.avatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={user.avatarUrl}
                     alt={user.fullName}
-                    className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-blue-200"
+                    className={`h-8 w-8 shrink-0 rounded-full object-cover ${
+                      user.isPremium
+                        ? "fbu-premium-avatar-ring"
+                        : "ring-1 ring-blue-200"
+                    }`}
                   />
                 ) : (
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-700 text-xs font-bold text-white">
+                  <span
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${
+                      user.isPremium
+                        ? "fbu-premium-avatar-ring bg-gradient-to-br from-amber-600 to-amber-800"
+                        : "bg-blue-700"
+                    }`}
+                  >
                     {getInitials(user.fullName)}
                   </span>
                 )}
-                <div className="hidden min-w-0 max-w-[100px] text-left leading-tight sm:block md:max-w-[140px] lg:max-w-[96px] xl:max-w-[132px] 2xl:max-w-[185px]">
-                  <div className="truncate text-xs font-semibold text-slate-900">
-                    {user.fullName}
+                <div className="hidden min-w-0 max-w-[116px] text-left leading-tight sm:block md:max-w-[150px] lg:max-w-[110px] xl:max-w-[150px] 2xl:max-w-[200px]">
+                  <div className="flex items-center gap-1 min-w-0">
+                    <span
+                      className={`truncate text-xs font-semibold ${
+                        user.isPremium
+                          ? "fbu-premium-name font-extrabold"
+                          : "text-slate-900"
+                      }`}
+                    >
+                      {user.fullName}
+                    </span>
+                    {user.isPremium && <PremiumBadge size="xs" />}
                   </div>
                   <div className="hidden truncate text-[11px] text-slate-500 xl:block">
                     <span className="hidden 2xl:inline">{user.username} · </span>
@@ -678,8 +703,17 @@ export function NavbarClient({
                     className="origin-top-right absolute right-0 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg z-50"
                   >
                     <div className="border-b border-slate-100 px-3 py-2 2xl:hidden">
-                      <div className="truncate text-xs font-semibold text-slate-900">
-                        {user.fullName}
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`truncate text-xs font-semibold ${
+                            user.isPremium
+                              ? "fbu-premium-name font-extrabold"
+                              : "text-slate-900"
+                          }`}
+                        >
+                          {user.fullName}
+                        </span>
+                        {user.isPremium && <PremiumBadge size="xs" />}
                       </div>
                       <div className="truncate text-[11px] text-slate-500">
                         {user.username} · {ROLE_LABELS[user.role]}
