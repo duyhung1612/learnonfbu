@@ -86,6 +86,9 @@ export default async function StudentResultPage({
     catalogData.exams,
     full.exam.id
   );
+  const currentExamSummary = catalogData.exams.find(
+    (e) => e.id === full.exam.id
+  );
   const activeSkillKey =
     (full.exam.questions[0]?.questionType as QuestionKind | undefined) ?? null;
   const examCountsByType: Partial<Record<QuestionKind, number>> = {};
@@ -172,6 +175,31 @@ export default async function StudentResultPage({
                     ? "Tự động nộp khi hết thời gian"
                     : "Đã nộp bài"}
                 </p>
+                {currentExamSummary && (
+                  <div className="mt-2">
+                    <span
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                        (currentExamSummary.remainingAttemptsToday ?? 0) === 0
+                          ? "bg-rose-100 text-rose-800"
+                          : (currentExamSummary.remainingAttemptsToday ?? 0) === 1
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-emerald-100 text-emerald-800"
+                      }`}
+                    >
+                      {(currentExamSummary.remainingAttemptsToday ?? 0) === 0
+                        ? `Hết lượt hôm nay (${
+                            currentExamSummary.attemptsUsedToday ?? 0
+                          }/${
+                            currentExamSummary.dailyMaxAttempts ??
+                            currentExamSummary.maxAttempts
+                          }) · Reset 00:00 ngày mai, mai làm tiếp`
+                        : `Hôm nay còn ${currentExamSummary.remainingAttemptsToday}/${
+                            currentExamSummary.dailyMaxAttempts ??
+                            currentExamSummary.maxAttempts
+                          } lượt làm bài`}
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap gap-2">

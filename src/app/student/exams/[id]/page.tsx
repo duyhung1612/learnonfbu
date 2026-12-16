@@ -18,12 +18,11 @@ import {
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { canStudentAccessExam } from "@/lib/exam-access";
+import { getStudentExtraAttemptsForExam } from "@/lib/batch-access";
 import {
-  getActiveSaleBatch,
-  getStudentExtraAttemptsForExam,
-  resolveStudentEffectiveMaxAttempts,
-} from "@/lib/batch-access";
-import { getAppSettings } from "@/lib/app-settings";
+  formatDailyExhaustedMessage,
+  summarizeDailyAttempts,
+} from "@/lib/daily-attempts";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { formatDuration } from "@/lib/grading";
 import { resolveExamCoverUrl } from "@/lib/exam-cover";
@@ -79,6 +78,7 @@ export default async function StudentExamDetailPage({
 
   const expiredByBatch = Boolean(access.expiredByBatch);
   const exam = access.exam;
+  const now = new Date();
   const [
     examMeta,
     questionCount,
@@ -87,8 +87,6 @@ export default async function StudentExamDetailPage({
     rawAttempts,
     myEnrollments,
     bonusAttempts,
-    activeBatch,
-    appSettings,
     catalogData,
   ] = await Promise.all([
     prisma.exam.findUnique({
@@ -158,9 +156,7 @@ export default async function StudentExamDetailPage({
         },
       },
     }),
-    getStudentExtraAttemptsForExam(user.id, exam.id),
-    getActiveSaleBatch(),
-    getAppSettings(),
+    getStudentExtraAttemptsForExam(user.id, exam.id, prisma, now),
     loadStudentClassesAndExams({
       studentId: user.id,
       isPremium: user.isPremium,
@@ -181,7 +177,6 @@ export default async function StudentExamDetailPage({
           points: s.points,
         }));
 
-  const now = new Date();
   const attempts = await Promise.all(
     rawAttempts.map(async (att) => {
       if (att.status === "IN_PROGRESS" && now >= att.expiresAt) {
@@ -210,19 +205,18 @@ export default async function StudentExamDetailPage({
     isMiniTest: exam.isMiniTest,
   });
 
-  const effectiveMaxAttempts = resolveStudentEffectiveMaxAttempts({
+  const daily = summarizeDailyAttempts({
+    attempts,
     baseMaxAttempts: exam.maxAttempts,
     extraAttempts: bonusAttempts,
     isPremium: user.isPremium,
+    now,
   });
-  const remainingAttempts = Math.max(
-    0,
-    effectiveMaxAttempts - submittedAttempts.length
-  );
+  const effectiveMaxAttempts = daily.dailyMaxAttempts;
+  const remainingAttempts = daily.remainingToday;
   const isUpcoming = publishMeta.isUpcoming;
   const isClosed = publishMeta.isClosed;
-  const exhausted =
-    submittedAttempts.length >= effectiveMaxAttempts && !activeAttempt;
+  const exhausted = daily.exhaustedToday;
 
   const canStart =
     !expiredByBatch &&
@@ -242,7 +236,10 @@ export default async function StudentExamDetailPage({
   } else if (isClosed) {
     disabledReason = "Bài kiểm tra này đã đóng.";
   } else if (exhausted) {
-    disabledReason = `Bạn đã dùng hết ${submittedAttempts.length}/${effectiveMaxAttempts} lượt làm bài cho phép.`;
+    disabledReason = formatDailyExhaustedMessage(
+      daily.usedToday,
+      daily.dailyMaxAttempts
+    );
   }
 
   // Xây dựng thống kê các bạn cùng lớp của sinh viên
@@ -458,8 +455,12 @@ export default async function StudentExamDetailPage({
 
   const personalStatusLabel = activeAttempt
     ? "Đang làm dở"
+    : exhausted
+    ? "Hết lượt hôm nay · Mai làm tiếp"
+    : daily.usedToday > 0
+    ? `Hôm nay: ${daily.usedToday}/${daily.dailyMaxAttempts} lượt`
     : submittedAttempts.length > 0
-    ? `Đã làm ${submittedAttempts.length}/${effectiveMaxAttempts} lượt`
+    ? `Đã làm ${submittedAttempts.length} lượt trước đó`
     : "Chưa làm";
 
   const advancedFeatures = [
@@ -587,20 +588,10 @@ export default async function StudentExamDetailPage({
                 disabledReason={disabledReason}
                 exhausted={exhausted}
                 expiredByBatch={expiredByBatch}
-                primaryClassId={
-                  examMeta?.allowedClasses[0]?.class.id ??
-                  myEnrollments[0]?.classId ??
-                  null
-                }
-                primaryClassCode={
-                  examMeta?.allowedClasses[0]?.class.code ?? null
-                }
-                buyerName={user.fullName}
-                studentCode={user.username}
-                extraAttemptsPrice={activeBatch.extraAttemptsPrice}
-                extraAttemptsCount={activeBatch.extraAttemptsCount}
-                messengerUrl={appSettings.supportMessengerUrl}
-                zaloPhone={appSettings.supportZaloPhone}
+                dailyMaxAttempts={daily.dailyMaxAttempts}
+                attemptsUsedToday={daily.usedToday}
+                remainingAttemptsToday={daily.remainingToday}
+                isPremium={user.isPremium}
                 initialSection={activeSkillKey}
                 initialUnit={matchedInternalUnit ? matchedInternalUnit.unitKey : null}
               />
@@ -668,7 +659,7 @@ export default async function StudentExamDetailPage({
                 <div className="flex items-center justify-between gap-1 text-xs text-slate-500">
                   <span className="inline-flex items-center gap-1.5">
                     <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                    <span>Số lần làm bài</span>
+                    <span>Lượt làm bài hôm nay</span>
                   </span>
                   {user.isPremium && (
                     <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
@@ -677,7 +668,7 @@ export default async function StudentExamDetailPage({
                   )}
                 </div>
                 <div className="mt-1 text-lg font-bold text-slate-900">
-                  {submittedAttempts.length} / {effectiveMaxAttempts} lượt
+                  {daily.usedToday} / {effectiveMaxAttempts} lượt
                 </div>
                 <div
                   className={`mt-0.5 text-xs font-semibold ${
@@ -688,7 +679,12 @@ export default async function StudentExamDetailPage({
                       : "text-emerald-700"
                   }`}
                 >
-                  Còn lại: {remainingAttempts} lượt
+                  {remainingAttempts === 0
+                    ? "Hết lượt hôm nay · Reset 00:00 ngày mai"
+                    : `Còn lại hôm nay: ${remainingAttempts} lượt`}
+                </div>
+                <div className="mt-0.5 text-[11px] text-slate-500">
+                  Tự reset 00:00 giờ VN mỗi ngày · Không cộng dồn
                 </div>
               </div>
 

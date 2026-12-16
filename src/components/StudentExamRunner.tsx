@@ -102,6 +102,12 @@ export interface RunnerAttemptData {
   serverNow: string;
   tabSwitchCount?: number;
   audioPlayMap: Record<string, number>;
+  dailyAttempts?: {
+    usedToday: number;
+    dailyLimit: number;
+    remainingToday: number;
+    isPremium: boolean;
+  };
   sections: RunnerSectionInfo[];
   exam: {
     id: string;
@@ -2270,6 +2276,23 @@ export function StudentExamRunner({
 
             <div className="flex shrink-0 items-center gap-2 sm:gap-3">
               <ThemeModeSwitcher compact />
+              {initialAttempt.dailyAttempts && (
+                <span
+                  data-testid="runner-daily-attempts-badge"
+                  title={`Hôm nay đã dùng ${initialAttempt.dailyAttempts.usedToday}/${initialAttempt.dailyAttempts.dailyLimit} lượt (gồm lượt đang làm). Tự làm mới vào 00:00 ngày mai, không cộng dồn.`}
+                  className={`inline-block whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-bold sm:px-2.5 sm:py-1.5 sm:text-xs ${
+                    initialAttempt.dailyAttempts.remainingToday === 0
+                      ? "border-amber-300 bg-amber-50 text-amber-800"
+                      : initialAttempt.dailyAttempts.remainingToday === 1
+                      ? "border-amber-300 bg-amber-50 text-amber-800"
+                      : "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  }`}
+                >
+                  {initialAttempt.dailyAttempts.remainingToday === 0
+                    ? `Lượt cuối hôm nay (${initialAttempt.dailyAttempts.usedToday}/${initialAttempt.dailyAttempts.dailyLimit})`
+                    : `Còn ${initialAttempt.dailyAttempts.remainingToday}/${initialAttempt.dailyAttempts.dailyLimit} lượt hôm nay`}
+                </span>
+              )}
               <span className="hidden whitespace-nowrap rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 sm:inline-block">
                 {answeredCount}/{questions.length} câu
               </span>

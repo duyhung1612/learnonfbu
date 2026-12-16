@@ -31,6 +31,9 @@ export interface StudentExamCardData {
   creatorName: string;
   durationMinutes: number;
   maxAttempts: number;
+  dailyMaxAttempts?: number;
+  attemptsUsedToday?: number;
+  remainingAttemptsToday?: number;
   extraAttempts?: number;
   isPremiumAttemptBoost?: boolean;
   isBatchExpired?: boolean;
@@ -96,12 +99,21 @@ export function StudentExamCard({ exam }: { exam: StudentExamCardData }) {
   const todoBadge = exam.isBatchExpired
     ? { label: "Hết hạn đợt", className: "bg-rose-700 text-white shadow-sm" }
     : TODO_BADGE_MAP[exam.todoBucket];
-  const remainingAttempts = Math.max(0, exam.maxAttempts - exam.submittedCount);
+  const dailyMax = exam.dailyMaxAttempts ?? exam.maxAttempts;
+  const usedToday = exam.attemptsUsedToday ?? 0;
+  const remainingToday =
+    exam.remainingAttemptsToday ?? Math.max(0, dailyMax - usedToday);
+  const isExhaustedToday =
+    !exam.isBatchExpired &&
+    !publishMeta.isUpcoming &&
+    !publishMeta.isClosed &&
+    !exam.activeAttemptId &&
+    remainingToday === 0;
   const canAttemptNow =
     !exam.isBatchExpired &&
     !publishMeta.isUpcoming &&
     !publishMeta.isClosed &&
-    (Boolean(exam.activeAttemptId) || exam.submittedCount < exam.maxAttempts);
+    (Boolean(exam.activeAttemptId) || remainingToday > 0);
 
   return (
     <div
@@ -216,7 +228,7 @@ export function StudentExamCard({ exam }: { exam: StudentExamCardData }) {
             <span className="inline-flex items-center gap-1.5">
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
               <span>
-                Lượt: <strong>{exam.submittedCount}</strong>/{exam.maxAttempts}
+                Hôm nay <strong>{usedToday}/{dailyMax}</strong>
               </span>
             </span>
             {typeof exam.classTotalStudents === "number" &&
@@ -234,24 +246,26 @@ export function StudentExamCard({ exam }: { exam: StudentExamCardData }) {
               )}
             <div className="col-span-2 flex flex-wrap items-center justify-between gap-1.5 border-t border-slate-200/70 pt-2 mt-0.5">
               <span className="inline-flex items-center gap-1.5">
-                <span className="text-slate-600">Số lượt còn lại:</span>
+                <span className="text-slate-600">Lượt còn lại hôm nay:</span>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                    remainingAttempts === 0
+                    remainingToday === 0
                       ? "bg-rose-100 text-rose-800"
-                      : remainingAttempts === 1
+                      : remainingToday === 1
                       ? "bg-amber-100 text-amber-800"
                       : "bg-emerald-100 text-emerald-800"
                   }`}
                 >
-                  {remainingAttempts === 0
-                    ? "Hết lượt"
-                    : `Còn ${remainingAttempts} lượt`}
+                  {remainingToday === 0
+                    ? "Hết lượt hôm nay · Reset 00:00 ngày mai"
+                    : remainingToday === 1
+                    ? "Còn 1 lượt hôm nay"
+                    : `Còn ${remainingToday}/${dailyMax} lượt hôm nay`}
                 </span>
               </span>
               {exam.isPremiumAttemptBoost && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                  ★ Premium · 20 lượt
+                  ★ Premium · {!exam.extraAttempts && dailyMax === 20 ? "20 lượt/ngày" : `${dailyMax} lượt/ngày`}
                 </span>
               )}
             </div>
@@ -318,39 +332,46 @@ export function StudentExamCard({ exam }: { exam: StudentExamCardData }) {
       </div>
 
       {/* Chân thẻ nút thao tác */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-5 py-3.5 bg-slate-50/40">
-        <div className="flex flex-wrap items-center gap-2">
-          {canAttemptNow ? (
-            <Link
-              href={`/student/exams/${exam.id}`}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
-            >
-              <PlayCircle className="h-4 w-4" />
-              {exam.activeAttemptId
-                ? "Tiếp tục làm bài"
-                : exam.submittedCount > 0
-                ? "Làm lại bài"
-                : "Vào làm bài"}
-            </Link>
-          ) : (
-            <Link
-              href={`/student/exams/${exam.id}`}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100"
-            >
-              <Eye className="h-3.5 w-3.5" />
-              <span>Xem thông tin &amp; bảng điểm lớp</span>
-            </Link>
-          )}
+      <div className="space-y-2 border-t border-slate-100 px-5 py-3.5 bg-slate-50/40">
+        {isExhaustedToday && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-800">
+            Bạn đã hết lượt hôm nay — 00:00 ngày mai tự reset, mai làm tiếp nhé!
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {canAttemptNow ? (
+              <Link
+                href={`/student/exams/${exam.id}`}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
+              >
+                <PlayCircle className="h-4 w-4" />
+                {exam.activeAttemptId
+                  ? "Tiếp tục làm bài"
+                  : exam.submittedCount > 0
+                  ? "Làm lại bài"
+                  : "Vào làm bài"}
+              </Link>
+            ) : (
+              <Link
+                href={`/student/exams/${exam.id}`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                <span>Xem thông tin &amp; bảng điểm lớp</span>
+              </Link>
+            )}
 
-          {exam.latestSubmittedId && (
-            <Link
-              href={`/student/attempts/${exam.latestSubmittedId}/result`}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-              <span>Xem kết quả gần nhất</span>
-            </Link>
-          )}
+            {exam.latestSubmittedId && (
+              <Link
+                href={`/student/attempts/${exam.latestSubmittedId}/result`}
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                <span>Xem kết quả gần nhất</span>
+              </Link>
+            )}
+          </div>
         </div>
       </div>
     </div>

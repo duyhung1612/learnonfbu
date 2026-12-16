@@ -25,6 +25,21 @@ import {
   parseBuyerContact,
 } from "@/lib/class-materials";
 import { normalizeBankReferenceCode } from "@/lib/payments/vietqr-sepay";
+import {
+  PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
+  STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
+  getVietnamDayBoundsUtc,
+  resolveStudentDailyMaxAttempts,
+  resolveStudentEffectiveMaxAttempts,
+} from "@/lib/daily-attempts";
+
+export {
+  PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
+  STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
+  getVietnamDayBoundsUtc,
+  resolveStudentDailyMaxAttempts,
+  resolveStudentEffectiveMaxAttempts,
+};
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
@@ -126,10 +141,22 @@ export async function getActiveSaleBatch(
   });
 }
 
+function buildActiveExtraAttemptWhere(
+  studentId: string,
+  now: Date
+): Prisma.StudentExamExtraAttemptWhereInput {
+  return {
+    studentId,
+    order: { status: MaterialOrderStatus.CONFIRMED },
+    OR: [{ batchId: null }, { batch: { endsAt: { gt: now } } }],
+  };
+}
+
 export async function getStudentExtraAttemptsMap(
   studentId: string,
   examIds?: string[],
-  db: DbClient = prisma
+  db: DbClient = prisma,
+  now: Date = new Date()
 ): Promise<Map<string, number>> {
   const map = new Map<string, number>();
   if (examIds && examIds.length === 0) return map;
@@ -137,7 +164,7 @@ export async function getStudentExtraAttemptsMap(
   const grouped = await db.studentExamExtraAttempt.groupBy({
     by: ["examId"],
     where: {
-      studentId,
+      ...buildActiveExtraAttemptWhere(studentId, now),
       ...(examIds ? { examId: { in: examIds } } : {}),
     },
     _sum: { extraAttempts: true },
@@ -152,26 +179,19 @@ export async function getStudentExtraAttemptsMap(
   return map;
 }
 
-export const PREMIUM_STUDENT_MAX_ATTEMPTS = 20;
-
-export function resolveStudentEffectiveMaxAttempts(params: {
-  baseMaxAttempts: number;
-  extraAttempts: number;
-  isPremium: boolean;
-}): number {
-  const base = params.isPremium
-    ? Math.max(params.baseMaxAttempts, PREMIUM_STUDENT_MAX_ATTEMPTS)
-    : params.baseMaxAttempts;
-  return base + params.extraAttempts;
-}
+export const PREMIUM_STUDENT_MAX_ATTEMPTS = PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS;
 
 export async function getStudentExtraAttemptsForExam(
   studentId: string,
   examId: string,
-  db: DbClient = prisma
+  db: DbClient = prisma,
+  now: Date = new Date()
 ): Promise<number> {
   const agg = await db.studentExamExtraAttempt.aggregate({
-    where: { studentId, examId },
+    where: {
+      ...buildActiveExtraAttemptWhere(studentId, now),
+      examId,
+    },
     _sum: { extraAttempts: true },
   });
   return agg._sum.extraAttempts ?? 0;

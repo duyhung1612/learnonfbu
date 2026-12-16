@@ -529,6 +529,7 @@ export async function sendLowAttemptRemainingEmail(params: {
   examId: string;
   examTitle: string;
   remainingAttempts: number;
+  dailyLimit?: number;
 }): Promise<{ delivered: boolean; status: string }> {
   if (params.remainingAttempts !== 1) {
     return { delivered: false, status: "NOT_ONE_LEFT" };
@@ -549,10 +550,11 @@ export async function sendLowAttemptRemainingEmail(params: {
   }
 
   const baseUrl = getAppBaseUrl();
+  const limitLabel = params.dailyLimit ? `/${params.dailyLimit} lượt hôm nay` : " trong hôm nay";
   const lines = [
     `Bạn vừa hoàn thành một lượt làm bài "${params.examTitle}".`,
-    "Hiện tại bạn chỉ còn ĐÚNG 1 LƯỢT làm bài cuối cùng cho đề này.",
-    "Hãy ôn tập kỹ lại các câu đã sai trước khi dùng lượt cuối — hoặc bạn có thể mua thêm +3 lượt (15.000đ) nếu muốn luyện thêm sau khi hết lượt.",
+    `Hiện tại bạn chỉ còn ĐÚNG 1 LƯỢT làm bài cuối cùng${limitLabel} cho đề này.`,
+    "Hãy ôn tập kỹ lại các câu đã sai trước khi dùng lượt cuối hôm nay. Sang 00:00 ngày mai, số lượt làm bài sẽ tự động làm mới lại từ đầu (không cộng dồn lượt thừa).",
   ];
 
   return dispatchDeduplicatedEmail({
@@ -560,7 +562,7 @@ export async function sendLowAttemptRemainingEmail(params: {
     eventType: "ONE_ATTEMPT_LEFT",
     userId: student.id,
     toEmail: student.email,
-    subject: `[Learn on FBU] Nhắc nhở: Bạn chỉ còn 1 lượt làm bài "${params.examTitle}"`,
+    subject: `[Learn on FBU] Nhắc nhở: Bạn chỉ còn 1 lượt làm bài hôm nay "${params.examTitle}"`,
     html: wrapEmailHtml({
       title: "Nhắc nhở còn 1 lượt làm bài",
       greeting: `Xin chào ${student.fullName} (${student.username}),`,

@@ -287,9 +287,10 @@ export default async function StudentHomePage({
                           <div className="text-[11px] text-slate-500">
                             {mt.questionCount} câu · {mt.durationMinutes} phút · Còn{" "}
                             <strong className="text-slate-700">
-                              {Math.max(0, mt.maxAttempts - mt.submittedCount)}
+                              {mt.remainingAttemptsToday ?? mt.maxAttempts}/
+                              {mt.dailyMaxAttempts ?? mt.maxAttempts}
                             </strong>{" "}
-                            lượt
+                            lượt hôm nay
                           </div>
                         </div>
                         <span className="shrink-0 whitespace-nowrap rounded-lg bg-blue-700 px-2.5 py-1 text-[11px] font-bold text-white">

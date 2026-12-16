@@ -6,8 +6,8 @@ import { resolveExamCoverUrl } from "@/lib/exam-cover";
 import {
   getStudentExtraAttemptsMap,
   isEnrollmentExpired,
-  resolveStudentEffectiveMaxAttempts,
 } from "@/lib/batch-access";
+import { summarizeDailyAttempts } from "@/lib/daily-attempts";
 
 export async function GET() {
   const guard = await guardApi(["STUDENT"]);
@@ -59,8 +59,11 @@ export async function GET() {
 
   const extraAttemptsMap = await getStudentExtraAttemptsMap(
     studentId,
-    exams.map((e) => e.id)
+    exams.map((e) => e.id),
+    prisma,
+    now
   );
+
   const formatted = await Promise.all(
     exams.map(async (exam) => {
       // Tự chốt lượt làm hết giờ nếu còn treo IN_PROGRESS
@@ -75,14 +78,15 @@ export async function GET() {
       );
 
       const extraAttempts = extraAttemptsMap.get(exam.id) ?? 0;
-      const effectiveMaxAttempts = resolveStudentEffectiveMaxAttempts({
+      const daily = summarizeDailyAttempts({
+        attempts,
         baseMaxAttempts: exam.maxAttempts,
         extraAttempts,
         isPremium: guard.user.isPremium,
+        now,
       });
-      const isPremiumAttemptBoost =
-        guard.user.isPremium &&
-        effectiveMaxAttempts > exam.maxAttempts + extraAttempts;
+      const effectiveMaxAttempts = daily.dailyMaxAttempts;
+      const isPremiumAttemptBoost = guard.user.isPremium;
       const isDirect = exam.allowedStudents.length > 0;
       const hasActiveClass = exam.allowedClasses.some((ac) =>
         activeClassIdSet.has(ac.class.id)
@@ -94,8 +98,7 @@ export async function GET() {
       const isUpcoming = Boolean(exam.openAt && now < exam.openAt);
       const isClosedByTime = Boolean(exam.closeAt && now >= exam.closeAt);
       const isClosed = exam.status === "CLOSED" || isClosedByTime;
-      const exhaustedAttempts =
-        submittedAttempts.length >= effectiveMaxAttempts && !activeAttempt;
+      const exhaustedAttempts = daily.exhaustedToday;
 
       let category: "OPEN" | "UPCOMING" | "CLOSED" | "COMPLETED" = "OPEN";
       if (isUpcoming && !isClosed) {
@@ -124,12 +127,12 @@ export async function GET() {
         classNames: exam.allowedClasses.map((ac) => ac.class.code),
         durationMinutes: exam.durationMinutes,
         maxAttempts: effectiveMaxAttempts,
+        dailyMaxAttempts: daily.dailyMaxAttempts,
+        attemptsUsedToday: daily.usedToday,
+        remainingAttemptsToday: daily.remainingToday,
         baseMaxAttempts: exam.maxAttempts,
         extraAttempts,
-        remainingAttempts: Math.max(
-          0,
-          effectiveMaxAttempts - submittedAttempts.length
-        ),
+        remainingAttempts: daily.remainingToday,
         isPremiumAttemptBoost,
         isBatchExpired,
         displayMode: exam.displayMode,

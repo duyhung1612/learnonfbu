@@ -3,10 +3,12 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canStudentAccessExam } from "@/lib/exam-access";
+import { getStudentExtraAttemptsForExam } from "@/lib/batch-access";
 import {
-  getStudentExtraAttemptsForExam,
+  formatDailyExhaustedMessage,
+  getVietnamDayBoundsUtc,
   resolveStudentEffectiveMaxAttempts,
-} from "@/lib/batch-access";
+} from "@/lib/daily-attempts";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { shuffleArray } from "@/lib/grading";
 import { SECTION_ORDER } from "@/lib/exam-sections";
@@ -84,24 +86,33 @@ export async function POST(
     }
   }
 
-  const [refreshedCount, bonusAttempts] = await Promise.all([
+  const dayBounds = getVietnamDayBoundsUtc(now);
+  const [usedToday, bonusAttempts] = await Promise.all([
     prisma.attempt.count({
-      where: { studentId: guard.user.id, examId: exam.id, deletedAt: null },
+      where: {
+        studentId: guard.user.id,
+        examId: exam.id,
+        deletedAt: null,
+        startedAt: { gte: dayBounds.startUtc, lt: dayBounds.nextDayStartUtc },
+      },
     }),
-    getStudentExtraAttemptsForExam(guard.user.id, exam.id),
+    getStudentExtraAttemptsForExam(guard.user.id, exam.id, prisma, now),
   ]);
-  const effectiveMaxAttempts = resolveStudentEffectiveMaxAttempts({
+  const dailyMaxAttempts = resolveStudentEffectiveMaxAttempts({
     baseMaxAttempts: exam.maxAttempts,
     extraAttempts: bonusAttempts,
     isPremium: guard.user.isPremium,
   });
 
-  if (refreshedCount >= effectiveMaxAttempts) {
+  if (usedToday >= dailyMaxAttempts) {
     return NextResponse.json(
       {
-        error: `Bạn đã hết số lần làm bài cho phép (${refreshedCount}/${effectiveMaxAttempts} lượt). Hãy mua thêm 3 lượt để làm tiếp.`,
+        error: formatDailyExhaustedMessage(usedToday, dailyMaxAttempts),
         exhausted: true,
-        effectiveMaxAttempts,
+        dailyLimit: dailyMaxAttempts,
+        usedToday,
+        remainingToday: 0,
+        effectiveMaxAttempts: dailyMaxAttempts,
       },
       { status: 400 }
     );
@@ -189,6 +200,8 @@ export async function POST(
   let created: { id: string; attemptNumber: number };
   try {
     created = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${guard.user.id} FOR UPDATE`;
+
       const concurrentInProgress = await tx.attempt.findFirst({
         where: {
           studentId: guard.user.id,
@@ -203,23 +216,31 @@ export async function POST(
         return concurrentInProgress;
       }
 
-      const [currentCount, maxAttemptAgg, txBonusAttempts] = await Promise.all([
-        tx.attempt.count({
-          where: { studentId: guard.user.id, examId: exam.id, deletedAt: null },
-        }),
-        tx.attempt.aggregate({
-          where: { studentId: guard.user.id, examId: exam.id },
-          _max: { attemptNumber: true },
-        }),
-        getStudentExtraAttemptsForExam(guard.user.id, exam.id, tx),
-      ]);
-      const txEffectiveMax = resolveStudentEffectiveMaxAttempts({
+      const [currentTodayCount, maxAttemptAgg, txBonusAttempts] =
+        await Promise.all([
+          tx.attempt.count({
+            where: {
+              studentId: guard.user.id,
+              examId: exam.id,
+              deletedAt: null,
+              startedAt: { gte: dayBounds.startUtc, lt: dayBounds.nextDayStartUtc },
+            },
+          }),
+          tx.attempt.aggregate({
+            where: { studentId: guard.user.id, examId: exam.id },
+            _max: { attemptNumber: true },
+          }),
+          getStudentExtraAttemptsForExam(guard.user.id, exam.id, tx, now),
+        ]);
+      const txDailyMax = resolveStudentEffectiveMaxAttempts({
         baseMaxAttempts: exam.maxAttempts,
         extraAttempts: txBonusAttempts,
         isPremium: guard.user.isPremium,
       });
-      if (currentCount >= txEffectiveMax) {
-        throw new Error(`MAX_ATTEMPTS_REACHED:${txEffectiveMax}`);
+      if (currentTodayCount >= txDailyMax) {
+        throw new Error(
+          `MAX_ATTEMPTS_REACHED:${currentTodayCount}:${txDailyMax}`
+        );
       }
 
       const nextAttemptNumber = (maxAttemptAgg._max.attemptNumber ?? 0) + 1;
@@ -241,12 +262,17 @@ export async function POST(
     });
   } catch (err) {
     if (err instanceof Error && err.message.startsWith("MAX_ATTEMPTS_REACHED")) {
-      const cap = err.message.split(":")[1] || String(effectiveMaxAttempts);
+      const parts = err.message.split(":");
+      const used = Number(parts[1] ?? dailyMaxAttempts);
+      const cap = Number(parts[2] ?? dailyMaxAttempts);
       return NextResponse.json(
         {
-          error: `Bạn đã hết số lần làm bài cho phép (tối đa ${cap} lượt). Hãy mua thêm 3 lượt để làm tiếp.`,
+          error: formatDailyExhaustedMessage(used, cap),
           exhausted: true,
-          effectiveMaxAttempts: Number(cap),
+          dailyLimit: cap,
+          usedToday: used,
+          remainingToday: 0,
+          effectiveMaxAttempts: cap,
         },
         { status: 400 }
       );

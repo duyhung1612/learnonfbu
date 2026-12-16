@@ -6,8 +6,8 @@ import { resolveExamCoverUrl } from "@/lib/exam-cover";
 import {
   getStudentExtraAttemptsMap,
   isEnrollmentExpired,
-  resolveStudentEffectiveMaxAttempts,
 } from "@/lib/batch-access";
+import { summarizeDailyAttempts } from "@/lib/daily-attempts";
 import {
   resolveStudentTodoBucket,
   type StudentTodoBucket,
@@ -326,30 +326,29 @@ export async function loadStudentClassesAndExams(params: {
   const sortedClassIds = Array.from(new Set(classIds)).sort();
   const sortedExamIds = Array.from(new Set(examIds)).sort();
 
-  const [peerStats, extraAttemptsMap, questionMetaRows] =
-    await Promise.all([
-      getCachedClassExamPeerStats(sortedClassIds, sortedExamIds),
-      getStudentExtraAttemptsMap(studentId, examIds),
-      examIds.length > 0
-        ? prisma.question.findMany({
-            where: { examId: { in: examIds } },
-            orderBy: [{ examId: "asc" }, { orderIndex: "asc" }],
-            select: {
-              id: true,
-              examId: true,
-              questionType: true,
-              essaySubtype: true,
-              readingPassage: true,
-              content: true,
-              essayPromptHint: true,
-              explanation: true,
-              audioFileKey: true,
-              audioFileName: true,
-              imageFileName: true,
-            },
-          })
-        : Promise.resolve([]),
-    ]);
+  const [peerStats, extraAttemptsMap, questionMetaRows] = await Promise.all([
+    getCachedClassExamPeerStats(sortedClassIds, sortedExamIds),
+    getStudentExtraAttemptsMap(studentId, examIds, prisma, now),
+    examIds.length > 0
+      ? prisma.question.findMany({
+          where: { examId: { in: examIds } },
+          orderBy: [{ examId: "asc" }, { orderIndex: "asc" }],
+          select: {
+            id: true,
+            examId: true,
+            questionType: true,
+            essaySubtype: true,
+            readingPassage: true,
+            content: true,
+            essayPromptHint: true,
+            explanation: true,
+            audioFileKey: true,
+            audioFileName: true,
+            imageFileName: true,
+          },
+        })
+      : Promise.resolve([]),
+  ]);
 
   const countsByExam = new Map<string, Partial<Record<QuestionKind, number>>>();
   const realTypesByExam = new Map<string, QuestionKind[]>();
@@ -399,13 +398,15 @@ export async function loadStudentClassesAndExams(params: {
       );
 
       const extraAttempts = extraAttemptsMap.get(exam.id) ?? 0;
-      const effectiveMaxAttempts = resolveStudentEffectiveMaxAttempts({
+      const daily = summarizeDailyAttempts({
+        attempts,
         baseMaxAttempts: exam.maxAttempts,
         extraAttempts,
         isPremium,
+        now,
       });
-      const isPremiumAttemptBoost =
-        isPremium && effectiveMaxAttempts > exam.maxAttempts + extraAttempts;
+      const effectiveMaxAttempts = daily.dailyMaxAttempts;
+      const isPremiumAttemptBoost = isPremium;
       const hasActiveClass = exam.allowedClasses.some((ac) =>
         activeClassIdSet.has(ac.class.id)
       );
@@ -418,8 +419,7 @@ export async function loadStudentClassesAndExams(params: {
       const isUpcoming = Boolean(exam.openAt && now < exam.openAt);
       const isClosedByTime = Boolean(exam.closeAt && now >= exam.closeAt);
       const isClosed = exam.status === "CLOSED" || isClosedByTime;
-      const exhausted =
-        submitted.length >= effectiveMaxAttempts && !active;
+      const exhausted = daily.exhaustedToday;
 
       let group: "OPEN" | "UPCOMING" | "COMPLETED" | "CLOSED" = "OPEN";
       if (isBatchExpired) group = submitted.length > 0 ? "COMPLETED" : "CLOSED";
@@ -497,6 +497,9 @@ export async function loadStudentClassesAndExams(params: {
             : Array.from(new Set(exam.sections.map((sec) => sec.type))),
         durationMinutes: exam.durationMinutes,
         maxAttempts: effectiveMaxAttempts,
+        dailyMaxAttempts: daily.dailyMaxAttempts,
+        attemptsUsedToday: daily.usedToday,
+        remainingAttemptsToday: daily.remainingToday,
         extraAttempts,
         isPremiumAttemptBoost,
         isBatchExpired,

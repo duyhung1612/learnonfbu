@@ -24,10 +24,11 @@ import {
   computeAttemptAntiCheatFlags,
   syncAttemptReviewCards,
 } from "@/lib/gamification";
+import { getStudentExtraAttemptsForExam } from "@/lib/batch-access";
 import {
-  getStudentExtraAttemptsForExam,
+  getVietnamDayBoundsUtc,
   resolveStudentEffectiveMaxAttempts,
-} from "@/lib/batch-access";
+} from "@/lib/daily-attempts";
 import { sendLowAttemptRemainingEmail } from "@/lib/email";
 import type { RunnerAttemptData, RunnerQuestion } from "@/components/StudentExamRunner";
 
@@ -387,26 +388,34 @@ export async function finalizeAttempt(
       });
     }
 
-    // Thông báo qua Gmail nếu học sinh chỉ còn đúng 1 lượt làm bài
-    const [usedAttemptsCount, extraAttempts] = await Promise.all([
+    // Thông báo qua Gmail nếu học sinh chỉ còn đúng 1 lượt làm bài hôm nay
+    const nowPost = new Date();
+    const dayBounds = getVietnamDayBoundsUtc(nowPost);
+    const [usedTodayCount, extraAttempts] = await Promise.all([
       prisma.attempt.count({
-        where: { studentId: pc.studentId, examId: pc.examId, deletedAt: null },
+        where: {
+          studentId: pc.studentId,
+          examId: pc.examId,
+          deletedAt: null,
+          startedAt: { gte: dayBounds.startUtc, lt: dayBounds.nextDayStartUtc },
+        },
       }),
-      getStudentExtraAttemptsForExam(pc.studentId, pc.examId),
+      getStudentExtraAttemptsForExam(pc.studentId, pc.examId, prisma, nowPost),
     ]);
-    const effectiveMax = resolveStudentEffectiveMaxAttempts({
+    const dailyLimit = resolveStudentEffectiveMaxAttempts({
       baseMaxAttempts: pc.baseMaxAttempts,
       extraAttempts,
       isPremium: pc.studentIsPremium,
     });
-    const remaining = effectiveMax - usedAttemptsCount;
-    if (remaining === 1) {
+    const remainingToday = Math.max(0, dailyLimit - usedTodayCount);
+    if (remainingToday === 1) {
       await sendLowAttemptRemainingEmail({
         attemptId: pc.attemptId,
         studentId: pc.studentId,
         examId: pc.examId,
         examTitle: pc.examTitle,
         remainingAttempts: 1,
+        dailyLimit,
       }).catch(() => null);
     }
   }
@@ -420,6 +429,7 @@ export async function buildActiveAttemptRunnerData(
   const attempt = await prisma.attempt.findUnique({
     where: { id: attemptId },
     include: {
+      student: { select: { isPremium: true } },
       exam: {
         include: {
           sections: { orderBy: { orderIndex: "asc" } },
@@ -437,6 +447,31 @@ export async function buildActiveAttemptRunnerData(
   if (!attempt || attempt.deletedAt || attempt.status !== "IN_PROGRESS") {
     return null;
   }
+
+  const nowRunner = new Date();
+  const dayBounds = getVietnamDayBoundsUtc(nowRunner);
+  const [usedToday, extraAttempts] = await Promise.all([
+    prisma.attempt.count({
+      where: {
+        studentId: attempt.studentId,
+        examId: attempt.examId,
+        deletedAt: null,
+        startedAt: { gte: dayBounds.startUtc, lt: dayBounds.nextDayStartUtc },
+      },
+    }),
+    getStudentExtraAttemptsForExam(
+      attempt.studentId,
+      attempt.examId,
+      prisma,
+      nowRunner
+    ),
+  ]);
+  const dailyLimit = resolveStudentEffectiveMaxAttempts({
+    baseMaxAttempts: attempt.exam.maxAttempts,
+    extraAttempts,
+    isPremium: attempt.student.isPremium,
+  });
+  const remainingToday = Math.max(0, dailyLimit - usedToday);
 
   const qById = new Map(attempt.exam.questions.map((q) => [q.id, q]));
   const storedOrder = Array.isArray(attempt.questionOrder)
@@ -619,6 +654,12 @@ export async function buildActiveAttemptRunnerData(
     serverNow: new Date().toISOString(),
     tabSwitchCount: attempt.tabSwitchCount,
     audioPlayMap,
+    dailyAttempts: {
+      usedToday,
+      dailyLimit,
+      remainingToday,
+      isPremium: attempt.student.isPremium,
+    },
     sections,
     exam: {
       id: attempt.exam.id,

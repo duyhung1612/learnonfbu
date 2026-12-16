@@ -217,8 +217,10 @@ export function AppSettingsClient({
                 <strong>10/10</strong> (không chặn điểm ở 8).
               </li>
               <li>
-                Sinh viên <strong>★ Premium</strong> được tăng giới hạn lên{" "}
-                <strong>20 lượt/bài</strong>; sinh viên thường giữ nguyên giới hạn theo đề và lượt mua thêm.
+                Sinh viên thường tối thiểu{" "}
+                <strong>5 lượt/ngày/bài</strong>; Sinh viên{" "}
+                <strong>★ Premium</strong> tối thiểu{" "}
+                <strong>20 lượt/ngày/bài</strong> (không hạ giới hạn đề đặt cao hơn, cộng lượt mua thêm còn hiệu lực, tự reset 00:00 giờ Việt Nam, không cộng dồn).
               </li>
             </ul>
           </div>

@@ -76,6 +76,9 @@ export interface StudentSkillNavExamSummary {
   activeAttemptId: string | null;
   submittedCount: number;
   maxAttempts: number;
+  dailyMaxAttempts?: number;
+  attemptsUsedToday?: number;
+  remainingAttemptsToday?: number;
   durationMinutes: number;
   revealMode: "PRACTICE_IMMEDIATE" | "EXAM_AFTER_SUBMIT" | "EXAM_AFTER_CLOSE";
   assignedClassIds: string[];
@@ -375,6 +378,11 @@ export function toSkillNavExamSummary(
     activeAttemptId: exam.activeAttemptId,
     submittedCount: exam.submittedCount,
     maxAttempts: exam.maxAttempts,
+    dailyMaxAttempts: exam.dailyMaxAttempts ?? exam.maxAttempts,
+    attemptsUsedToday: exam.attemptsUsedToday ?? 0,
+    remainingAttemptsToday:
+      exam.remainingAttemptsToday ??
+      Math.max(0, (exam.dailyMaxAttempts ?? exam.maxAttempts) - (exam.attemptsUsedToday ?? 0)),
     durationMinutes: exam.durationMinutes,
     revealMode: exam.revealMode,
     assignedClassIds: exam.assignedClassIds,
@@ -382,7 +390,9 @@ export function toSkillNavExamSummary(
       !exam.isBatchExpired &&
       exam.group === "OPEN" &&
       exam.questionCount > 0 &&
-      (Boolean(exam.activeAttemptId) || exam.submittedCount < exam.maxAttempts),
+      (Boolean(exam.activeAttemptId) ||
+        (exam.remainingAttemptsToday ??
+          Math.max(0, exam.maxAttempts - (exam.attemptsUsedToday ?? 0))) > 0),
   };
 }
 
@@ -511,7 +521,10 @@ export function buildSkillNavGroups(
       unitSummaries: [],
       activeAttemptId: null,
       submittedCount: 0,
-      maxAttempts: 3,
+      maxAttempts: 5,
+      dailyMaxAttempts: 5,
+      attemptsUsedToday: 0,
+      remainingAttemptsToday: 5,
       durationMinutes: 120,
       revealMode: "EXAM_AFTER_SUBMIT",
       assignedClassIds: [],
@@ -575,7 +588,10 @@ export function buildUnitNavGroups(
           unitSummaries: options.currentAttemptUnits ?? [],
           activeAttemptId: null,
           submittedCount: 0,
-          maxAttempts: 3,
+          maxAttempts: 5,
+          dailyMaxAttempts: 5,
+          attemptsUsedToday: 0,
+          remainingAttemptsToday: 5,
           durationMinutes: 120,
           revealMode: "EXAM_AFTER_SUBMIT",
           assignedClassIds: [],

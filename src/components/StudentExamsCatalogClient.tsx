@@ -92,7 +92,7 @@ export function StudentExamsCatalogClient({
     },
     {
       key: "COMPLETED",
-      title: "Bài đã hoàn thành / hết lượt",
+      title: "Bài đã hoàn thành / hết lượt hôm nay",
       emptyText: "Bạn chưa hoàn thành bài nào.",
     },
     {
