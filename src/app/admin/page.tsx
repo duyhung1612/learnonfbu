@@ -111,6 +111,13 @@ export default async function AdminDashboardPage() {
             </div>
             <div className="flex flex-wrap gap-2.5">
               <Link
+                href="/admin/online"
+                className="inline-flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700 transition-all duration-150 hover:bg-emerald-100 active:scale-[0.97]"
+              >
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                Trực tuyến (Online/Offline)
+              </Link>
+              <Link
                 href="/admin/users"
                 className="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
               >

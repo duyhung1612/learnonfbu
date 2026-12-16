@@ -1,0 +1,278 @@
+import { Role, UserStatus } from "@prisma/client";
+import { prisma } from "@/lib/db/prisma";
+
+/** Khoảng thời gian không hoạt động trước khi tự chuyển Offline (2 phút). */
+export const ONLINE_WINDOW_MS = 2 * 60 * 1000;
+
+/** Chu kỳ gửi nhịp hoạt động nhẹ trên trình duyệt khi tab đang mở (45 giây). */
+export const HEARTBEAT_INTERVAL_MS = 45 * 1000;
+
+export type PresenceRoleFilter = "ALL" | "STUDENT" | "TEACHER" | "ADMIN";
+export type PresenceStatusFilter = "all" | "online" | "offline";
+
+export interface AdminPresenceUserItem {
+  id: string;
+  fullName: string;
+  username: string;
+  role: Role;
+  status: UserStatus;
+  isPremium: boolean;
+  isTestAccount: boolean;
+  classes: Array<{
+    id: string;
+    code: string;
+    name: string;
+  }>;
+  isOnline: boolean;
+  lastActiveAt: string | null;
+  lastActivePath: string | null;
+  pageLabel: string;
+}
+
+export interface AdminPresenceSummary {
+  totalCount: number;
+  onlineCount: number;
+  offlineCount: number;
+  studentOnlineCount: number;
+  filteredCount: number;
+  onlineWindowSeconds: number;
+  serverTime: string;
+}
+
+export interface AdminPresenceSnapshot {
+  summary: AdminPresenceSummary;
+  classes: Array<{
+    id: string;
+    code: string;
+    name: string;
+  }>;
+  users: AdminPresenceUserItem[];
+}
+
+export function sanitizePresencePath(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const cleaned = raw
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .split("#")[0]
+    .split("?")[0]
+    .trim();
+  if (!cleaned || !cleaned.startsWith("/")) return null;
+  return cleaned.slice(0, 160);
+}
+
+export function isUserOnline(
+  lastActiveAt: Date | string | null | undefined,
+  lastOfflineAt?: Date | string | null,
+  nowMs: number = Date.now()
+): boolean {
+  if (!lastActiveAt) return false;
+  const activeMs =
+    lastActiveAt instanceof Date
+      ? lastActiveAt.getTime()
+      : new Date(lastActiveAt).getTime();
+  if (!Number.isFinite(activeMs)) return false;
+
+  if (nowMs - activeMs > ONLINE_WINDOW_MS) {
+    return false;
+  }
+
+  if (lastOfflineAt) {
+    const offlineMs =
+      lastOfflineAt instanceof Date
+        ? lastOfflineAt.getTime()
+        : new Date(lastOfflineAt).getTime();
+    if (Number.isFinite(offlineMs) && offlineMs >= activeMs) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export function describeActivityPath(path: string | null | undefined): string {
+  if (!path) return "Chưa ghi nhận";
+  if (path === "/") return "Trang chủ";
+  if (path === "/student") return "Trang sinh viên (Bài kiểm tra)";
+  if (path.startsWith("/student/attempts/")) return "Đang làm bài kiểm tra";
+  if (path.startsWith("/student/exams/")) return "Xem chi tiết bài thi";
+  if (path === "/student/classes" || path.startsWith("/student/classes/")) {
+    return "Không gian lớp học";
+  }
+  if (path === "/student/review") return "Ôn tập chống quên";
+  if (path === "/student/progress") return "Tiến độ & Cây Tri Thức";
+  if (path === "/student/history") return "Lịch sử làm bài";
+  if (path === "/student/profile" || path === "/profile") {
+    return "Hồ sơ & Cửa hàng nhân vật";
+  }
+  if (path === "/leaderboard") return "Bảng Phong Thần";
+  if (path === "/media") return "Link giải trí";
+  if (path === "/study-method") return "Cách học tiếng Anh";
+  if (path === "/feedback") return "Góp ý & CSKH";
+  if (path === "/account/password") return "Đổi mật khẩu / Cập nhật hồ sơ";
+  if (path === "/admin/online") return "Quản trị — Theo dõi trực tuyến";
+  if (path === "/admin" || path.startsWith("/admin/")) return "Trang quản trị";
+  if (path === "/teacher" || path.startsWith("/teacher/")) {
+    return "Trang giảng viên";
+  }
+  return path;
+}
+
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase()
+    .trim();
+}
+
+export async function loadAdminPresenceSnapshot(options?: {
+  role?: PresenceRoleFilter;
+  status?: PresenceStatusFilter;
+  classId?: string;
+  q?: string;
+}): Promise<AdminPresenceSnapshot> {
+  const roleFilter: PresenceRoleFilter = options?.role ?? "STUDENT";
+  const statusFilter: PresenceStatusFilter = options?.status ?? "all";
+  const classIdFilter = (options?.classId ?? "").trim();
+  const normalizedQuery = normalizeSearchText(options?.q ?? "");
+  const nowMs = Date.now();
+
+  const [allUsers, classes] = await Promise.all([
+    prisma.user.findMany({
+      where: roleFilter === "ALL" ? undefined : { role: roleFilter },
+      select: {
+        id: true,
+        fullName: true,
+        username: true,
+        role: true,
+        status: true,
+        isPremium: true,
+        isTestAccount: true,
+        lastActiveAt: true,
+        lastActivePath: true,
+        lastOfflineAt: true,
+        enrollments: {
+          select: {
+            class: {
+              select: {
+                id: true,
+                code: true,
+                name: true,
+              },
+            },
+          },
+        },
+      },
+    }),
+    prisma.class.findMany({
+      orderBy: { code: "asc" },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+      },
+    }),
+  ]);
+
+  let studentOnlineCount = 0;
+  if (roleFilter === "STUDENT" || roleFilter === "ALL") {
+    for (const u of allUsers) {
+      if (
+        u.role === "STUDENT" &&
+        isUserOnline(u.lastActiveAt, u.lastOfflineAt, nowMs)
+      ) {
+        studentOnlineCount += 1;
+      }
+    }
+  } else {
+    const studentPresenceRows = await prisma.user.findMany({
+      where: {
+        role: "STUDENT",
+        lastActiveAt: {
+          gte: new Date(nowMs - ONLINE_WINDOW_MS),
+        },
+      },
+      select: {
+        lastActiveAt: true,
+        lastOfflineAt: true,
+      },
+    });
+    for (const row of studentPresenceRows) {
+      if (isUserOnline(row.lastActiveAt, row.lastOfflineAt, nowMs)) {
+        studentOnlineCount += 1;
+      }
+    }
+  }
+
+  let onlineCount = 0;
+  let offlineCount = 0;
+
+  const mapped = allUsers.map((u) => {
+    const online = isUserOnline(u.lastActiveAt, u.lastOfflineAt, nowMs);
+    if (online) {
+      onlineCount += 1;
+    } else {
+      offlineCount += 1;
+    }
+    const cleanPath = sanitizePresencePath(u.lastActivePath);
+    return {
+      item: {
+        id: u.id,
+        fullName: u.fullName,
+        username: u.username,
+        role: u.role,
+        status: u.status,
+        isPremium: u.isPremium,
+        isTestAccount: u.isTestAccount,
+        classes: u.enrollments.map((e) => e.class),
+        isOnline: online,
+        lastActiveAt: u.lastActiveAt ? u.lastActiveAt.toISOString() : null,
+        lastActivePath: cleanPath,
+        pageLabel: describeActivityPath(cleanPath),
+      } satisfies AdminPresenceUserItem,
+      lastActiveMs: u.lastActiveAt ? u.lastActiveAt.getTime() : -1,
+    };
+  });
+
+  const filtered = mapped.filter(({ item }) => {
+    if (statusFilter === "online" && !item.isOnline) return false;
+    if (statusFilter === "offline" && item.isOnline) return false;
+    if (classIdFilter && !item.classes.some((c) => c.id === classIdFilter)) {
+      return false;
+    }
+    if (normalizedQuery) {
+      const haystack = normalizeSearchText(
+        `${item.fullName} ${item.username} ${item.classes
+          .map((c) => `${c.code} ${c.name}`)
+          .join(" ")}`
+      );
+      if (!haystack.includes(normalizedQuery)) return false;
+    }
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    if (a.item.isOnline !== b.item.isOnline) {
+      return a.item.isOnline ? -1 : 1;
+    }
+    if (a.lastActiveMs !== b.lastActiveMs) {
+      return b.lastActiveMs - a.lastActiveMs;
+    }
+    return a.item.fullName.localeCompare(b.item.fullName, "vi");
+  });
+
+  return {
+    summary: {
+      totalCount: allUsers.length,
+      onlineCount,
+      offlineCount,
+      studentOnlineCount,
+      filteredCount: filtered.length,
+      onlineWindowSeconds: Math.round(ONLINE_WINDOW_MS / 1000),
+      serverTime: new Date(nowMs).toISOString(),
+    },
+    classes,
+    users: filtered.map((entry) => entry.item),
+  };
+}

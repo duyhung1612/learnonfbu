@@ -23,6 +23,7 @@ import {
   GiftNotificationCenter,
   type ActiveGiftNotification,
 } from "@/components/GiftNotificationCenter";
+import { PresenceHeartbeat } from "@/components/PresenceHeartbeat";
 import { getAppSettings } from "@/lib/app-settings";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCachedSupportClassOptions } from "@/lib/cskh-server";
@@ -208,6 +209,7 @@ export default async function RootLayout({
                 userId={user?.id ?? null}
                 initialNotifications={initialNotifications}
               />
+              <PresenceHeartbeat userId={user?.id ?? null} />
             </ColorThemeProvider>
           </ToastProvider>
         </MotionProvider>

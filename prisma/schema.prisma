@@ -185,6 +185,9 @@ model User {
   // Tài khoản cấp tự động từ đơn mua khách: bắt bổ sung SĐT/Gmail còn thiếu ở lần đăng nhập đầu
   mustCompleteProfile Boolean  @default(false)
   reduceMotion      Boolean    @default(false)
+  lastActiveAt      DateTime?
+  lastActivePath    String?
+  lastOfflineAt     DateTime?
   currentStreak     Int        @default(0)
   longestStreak     Int        @default(0)
   lastStudyDate     String?
@@ -221,6 +224,7 @@ model User {
   sentNotifications      UserNotification[]        @relation("NotificationSender")
 
   @@index([role, status, isTestAccount])
+  @@index([role, status, lastActiveAt])
   @@index([email])
   @@index([phone])
 }

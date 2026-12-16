@@ -9,7 +9,10 @@ export async function POST(request: Request) {
     await prisma.user
       .update({
         where: { id: user.id },
-        data: { tokenVersion: { increment: 1 } },
+        data: {
+          tokenVersion: { increment: 1 },
+          lastOfflineAt: new Date(),
+        },
       })
       .catch(() => null);
     recordAccessLogAsync({

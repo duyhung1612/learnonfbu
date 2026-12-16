@@ -36,6 +36,7 @@ import {
   MessageSquare,
   MessageSquarePlus,
   Moon,
+  Radio,
   RotateCcw,
   ScrollText,
   Settings,
@@ -86,7 +87,8 @@ type NavIconName =
   | "study"
   | "leaderboard"
   | "feedback"
-  | "settings";
+  | "settings"
+  | "online";
 
 function renderNavIcon(name: NavIconName, className: string) {
   switch (name) {
@@ -124,6 +126,8 @@ function renderNavIcon(name: NavIconName, className: string) {
       return <MessageSquare className={className} />;
     case "settings":
       return <Settings className={className} />;
+    case "online":
+      return <Radio className={className} />;
   }
 }
 
@@ -221,6 +225,7 @@ export function NavbarClient({
           ? [
               { href: "/admin", label: "Tổng quan", icon: "dashboard" },
               { href: "/admin/users", label: "Tài khoản", icon: "users" },
+              { href: "/admin/online", label: "Trực tuyến", icon: "online" },
               { href: "/admin/classes", label: "Lớp học", icon: "classes" },
               { href: "/admin/exams", label: "Bài kiểm tra", icon: "exams" },
               {

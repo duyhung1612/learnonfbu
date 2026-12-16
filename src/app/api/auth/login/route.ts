@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { normalizeUsername, verifyPassword } from "@/lib/auth/password";
 import { getHomePathForRole, setSessionCookie } from "@/lib/auth/session";
+import { sanitizePresencePath } from "@/lib/presence";
 import {
   extractClientIp,
   extractXffChain,
@@ -202,6 +203,23 @@ export async function POST(request: Request) {
       role: user.role,
     });
 
+    const redirectTo = user.mustChangePassword
+      ? "/account/password?force=1"
+      : user.mustCompleteProfile && (!user.phone || !user.email)
+      ? "/account/password?force=1&complete=1"
+      : getHomePathForRole(user.role);
+
+    void prisma.user
+      .update({
+        where: { id: user.id },
+        data: {
+          lastActiveAt: new Date(),
+          lastOfflineAt: null,
+          lastActivePath: sanitizePresencePath(redirectTo),
+        },
+      })
+      .catch(() => null);
+
     recordAccessLogAsync({
       userId: user.id,
       username: user.username,
@@ -222,11 +240,7 @@ export async function POST(request: Request) {
           mustChangePassword: user.mustChangePassword,
           reduceMotion: user.reduceMotion,
         },
-        redirectTo: user.mustChangePassword
-          ? "/account/password?force=1"
-          : user.mustCompleteProfile && (!user.phone || !user.email)
-          ? "/account/password?force=1&complete=1"
-          : getHomePathForRole(user.role),
+        redirectTo,
       },
       { headers: { "Cache-Control": "no-store" } }
     );
