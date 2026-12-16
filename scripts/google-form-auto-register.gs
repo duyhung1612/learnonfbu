@@ -255,7 +255,7 @@ function detectColumns_(sheet) {
     var colIndex = i + 1;
     if (!key) continue;
 
-    if (colTimestamp === -1 && (key === "timestamp" || key === "dauhoigian" || key === "thoigian")) {
+    if (colTimestamp === -1 && (key === "timestamp" || key === "dauthoigian" || key === "thoigian")) {
       colTimestamp = colIndex;
     } else if (
       colName === -1 &&
@@ -263,7 +263,9 @@ function detectColumns_(sheet) {
         key === "hovaten" ||
         key === "fullname" ||
         key === "tensinhvien" ||
-        key === "hotensinhvien")
+        key === "hotensinhvien" ||
+        key.indexOf("hovaten") === 0 ||
+        key.indexOf("hoten") === 0)
     ) {
       colName = colIndex;
     } else if (
@@ -273,7 +275,12 @@ function detectColumns_(sheet) {
         key === "masv" ||
         key === "tendangnhap" ||
         key === "username" ||
-        key === "masosinhvien")
+        key === "masosinhvien" ||
+        key.indexOf("mssv") === 0 ||
+        key.indexOf("masinhvien") === 0 ||
+        key.indexOf("masosinhvien") === 0 ||
+        key.indexOf("masv") === 0 ||
+        key.indexOf("tendangnhap") !== -1)
     ) {
       colMssv = colIndex;
     } else if (
@@ -283,12 +290,20 @@ function detectColumns_(sheet) {
         key === "diachigmail" ||
         key === "diachiemail" ||
         key === "gmailnhanmatkhau" ||
-        key === "emailnhanmatkhau")
+        key === "emailnhanmatkhau" ||
+        key.indexOf("gmail") === 0 ||
+        key.indexOf("email") === 0 ||
+        key.indexOf("diachigmail") === 0 ||
+        key.indexOf("diachiemail") === 0)
     ) {
       colEmail = colIndex;
     } else if (
       colMajor === -1 &&
-      (key === "nganhhoc" || key === "nganh" || key === "chuyennganh" || key === "major")
+      (key === "nganhhoc" ||
+        key === "nganh" ||
+        key === "chuyennganh" ||
+        key === "major" ||
+        key.indexOf("nganhhoc") === 0)
     ) {
       colMajor = colIndex;
     } else if (
@@ -301,7 +316,8 @@ function detectColumns_(sheet) {
         key === "lophocphandangky" ||
         key === "lopdangky" ||
         key.indexOf("loptienganh") === 0 ||
-        key.indexOf("chonlop") === 0)
+        key.indexOf("chonlop") === 0 ||
+        key.indexOf("lopmuonchon") === 0)
     ) {
       colClass = colIndex;
     } else if (

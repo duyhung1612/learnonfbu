@@ -341,39 +341,55 @@ export function detectImportColumns(headerRow: string[]): ImportColumnIndices {
   const findFirst = (predicate: (h: string) => boolean) =>
     compactHeaders.findIndex(predicate);
 
-  const colName = findFirst((h) =>
-    ["hoten", "hovaten", "fullname", "name", "tensinhvien", "tentaikhoan"].includes(h)
+  const colName = findFirst(
+    (h) =>
+      ["hoten", "hovaten", "fullname", "name", "tensinhvien", "tentaikhoan"].includes(h) ||
+      h.startsWith("hovaten") ||
+      h.startsWith("hoten")
   );
 
-  const colMssv = findFirst((h) =>
-    [
-      "mssv",
-      "masinhvien",
-      "masv",
-      "tendangnhap",
-      "username",
-      "ma",
-      "manguoidung",
-      "magv",
-      "magiangvien",
-    ].includes(h)
+  const colMssv = findFirst(
+    (h) =>
+      [
+        "mssv",
+        "masinhvien",
+        "masv",
+        "tendangnhap",
+        "username",
+        "ma",
+        "manguoidung",
+        "magv",
+        "magiangvien",
+      ].includes(h) ||
+      h.startsWith("mssv") ||
+      h.startsWith("masinhvien") ||
+      h.startsWith("masosinhvien") ||
+      h.startsWith("masv") ||
+      h.includes("tendangnhap")
   );
 
-  const colEmail = findFirst((h) =>
-    [
-      "gmail",
-      "email",
-      "diachigmail",
-      "diachiemail",
-      "mail",
-      "gmailemail",
-      "gmailnhanmatkhau",
-      "emailnhanmatkhau",
-    ].includes(h)
+  const colEmail = findFirst(
+    (h) =>
+      [
+        "gmail",
+        "email",
+        "diachigmail",
+        "diachiemail",
+        "mail",
+        "gmailemail",
+        "gmailnhanmatkhau",
+        "emailnhanmatkhau",
+      ].includes(h) ||
+      h.startsWith("gmail") ||
+      h.startsWith("email") ||
+      h.startsWith("diachigmail") ||
+      h.startsWith("diachiemail")
   );
 
-  const colMajor = findFirst((h) =>
-    ["nganhhoc", "nganh", "chuyennganh", "major", "khoanganh"].includes(h)
+  const colMajor = findFirst(
+    (h) =>
+      ["nganhhoc", "nganh", "chuyennganh", "major", "khoanganh"].includes(h) ||
+      h.startsWith("nganhhoc")
   );
 
   const colClass = findFirst(
