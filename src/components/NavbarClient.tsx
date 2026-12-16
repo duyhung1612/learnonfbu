@@ -627,7 +627,7 @@ export function NavbarClient({
                                 });
                               }
                             }}
-                            className="flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50/80 px-3 py-2 text-xs font-bold text-orange-800 transition-colors hover:bg-orange-100"
+                            className="flex items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-2.5 py-2 text-xs font-bold text-orange-800 transition-colors hover:bg-orange-100"
                           >
                             <Flame className="h-4 w-4 shrink-0 text-orange-600" />
                             <span className="truncate">
