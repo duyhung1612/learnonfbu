@@ -18,6 +18,7 @@ import {
   sendPasswordResetTempEmail,
 } from "@/lib/email";
 import { maskContact } from "@/lib/mask-pii";
+import { PREMIUM_WELCOME_BONUS_COINS } from "@/lib/avatar-shop";
 
 const patchUserSchema = z.object({
   status: z.nativeEnum(UserStatus).optional(),
@@ -118,7 +119,7 @@ export async function PATCH(
       : {};
 
   try {
-    const updated = await prisma.$transaction(async (tx) => {
+    const { user: updated, premiumBonusGranted } = await prisma.$transaction(async (tx) => {
       const u = await tx.user.update({
         where: { id },
         data: {
@@ -151,11 +152,29 @@ export async function PATCH(
           isDefaultPassword: true,
           mustChangePassword: true,
           isPremium: true,
+          premiumBonusCoins: true,
           isTestAccount: true,
           createdAt: true,
           approvedAt: true,
         },
       });
+
+      // Tặng 1.000 Xu Chăm đúng 1 lần duy nhất khi tài khoản được nâng cấp lên Premium
+      let grantedBonus = false;
+      if (parsed.data.isPremium === true) {
+        const bonusRes = await tx.user.updateMany({
+          where: {
+            id,
+            premiumBonusGrantedAt: null,
+            premiumBonusCoins: 0,
+          },
+          data: {
+            premiumBonusCoins: PREMIUM_WELCOME_BONUS_COINS,
+            premiumBonusGrantedAt: new Date(),
+          },
+        });
+        grantedBonus = bonusRes.count === 1;
+      }
 
       if (parsed.data.isTestAccount === true) {
         await tx.classEnrollment.updateMany({
@@ -227,7 +246,12 @@ export async function PATCH(
         }
       }
 
-      return u;
+      return {
+        user: grantedBonus
+          ? { ...u, premiumBonusCoins: PREMIUM_WELCOME_BONUS_COINS }
+          : u,
+        premiumBonusGranted: grantedBonus,
+      };
     });
 
     let resetEmailSent = false;
@@ -264,7 +288,11 @@ export async function PATCH(
         parsed.data.status ? `status=${parsed.data.status} ` : ""
       }${
         parsed.data.isPremium !== undefined
-          ? `isPremium=${parsed.data.isPremium} `
+          ? `isPremium=${parsed.data.isPremium}${
+              premiumBonusGranted
+                ? ` (+${PREMIUM_WELCOME_BONUS_COINS} Xu Premium)`
+                : ""
+            } `
           : ""
       }${
         parsed.data.isTestAccount !== undefined
@@ -313,6 +341,10 @@ export async function PATCH(
 
     return NextResponse.json({
       user: updated,
+      premiumBonusGranted,
+      premiumBonusCoinsAwarded: premiumBonusGranted
+        ? PREMIUM_WELCOME_BONUS_COINS
+        : 0,
       resetPassword: newPlainPassword,
       emailSent: resetEmailSent,
       emailTargetMasked: resetEmailTargetMasked,

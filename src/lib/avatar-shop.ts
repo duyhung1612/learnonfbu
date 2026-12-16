@@ -1292,6 +1292,37 @@ export function isPremiumOnlyItem(itemKey: string): boolean {
   return Boolean(AVATAR_ITEM_BY_KEY.get(itemKey)?.premiumOnly);
 }
 
+export const PREMIUM_WELCOME_BONUS_COINS = 1000;
+
+export function calculateAvatarShopCoins(params: {
+  earnedFromStudyCoins: number;
+  premiumBonusCoins?: number | null;
+  spentVirtualCoins: number;
+}): {
+  studyEarnedCoins: number;
+  premiumBonusCoins: number;
+  totalEarnedCoins: number;
+  spentCoins: number;
+  availableCoins: number;
+} {
+  const cleanNonNegative = (n: number | null | undefined) =>
+    typeof n === "number" && Number.isFinite(n)
+      ? Math.max(0, Math.floor(n))
+      : 0;
+  const studyEarnedCoins = cleanNonNegative(params.earnedFromStudyCoins);
+  const premiumBonusCoins = cleanNonNegative(params.premiumBonusCoins);
+  const spentCoins = cleanNonNegative(params.spentVirtualCoins);
+  const totalEarnedCoins = studyEarnedCoins + premiumBonusCoins;
+  const availableCoins = Math.max(0, totalEarnedCoins - spentCoins);
+  return {
+    studyEarnedCoins,
+    premiumBonusCoins,
+    totalEarnedCoins,
+    spentCoins,
+    availableCoins,
+  };
+}
+
 export const AVATAR_FRAME_STYLES: Record<
   string,
   {

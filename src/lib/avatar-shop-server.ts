@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/prisma";
 import {
   AVATAR_MILESTONE_META,
   AVATAR_SHOP_CATALOG,
+  calculateAvatarShopCoins,
   getActiveSeasons,
   MilestoneKey,
   MilestoneProgress,
@@ -80,6 +81,7 @@ export async function buildAvatarShopState(userId: string) {
         isPremium: true,
         gender: true,
         spentVirtualCoins: true,
+        premiumBonusCoins: true,
         equippedCharacter: true,
         currentStreak: true,
         longestStreak: true,
@@ -95,13 +97,17 @@ export async function buildAvatarShopState(userId: string) {
     }),
   ]);
 
-  const totalEarnedCoins = earnedAgg._sum.points ?? 0;
-  const availableCoins = Math.max(0, totalEarnedCoins - user.spentVirtualCoins);
+  const coinSummary = calculateAvatarShopCoins({
+    earnedFromStudyCoins: earnedAgg._sum.points ?? 0,
+    premiumBonusCoins: user.premiumBonusCoins,
+    spentVirtualCoins: user.spentVirtualCoins,
+  });
   const milestones = await computeUserMilestones({
     userId,
     currentStreak: user.currentStreak,
     longestStreak: user.longestStreak,
-    totalEarnedCoins,
+    // Mốc 500 Điểm Chăm chỉ tính điểm tích từ học tập, không cộng quà Xu Premium
+    totalEarnedCoins: coinSummary.studyEarnedCoins,
   });
   const activeSeasons = getActiveSeasons();
 
@@ -124,9 +130,11 @@ export async function buildAvatarShopState(userId: string) {
       );
 
   return {
-    totalEarnedCoins,
-    spentCoins: user.spentVirtualCoins,
-    availableCoins,
+    studyEarnedCoins: coinSummary.studyEarnedCoins,
+    premiumBonusCoins: coinSummary.premiumBonusCoins,
+    totalEarnedCoins: coinSummary.totalEarnedCoins,
+    spentCoins: coinSummary.spentCoins,
+    availableCoins: coinSummary.availableCoins,
     staffFreeUnlock: isStaff,
     isPremium: user.isPremium,
     gender: user.gender,

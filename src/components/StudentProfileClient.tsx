@@ -47,6 +47,8 @@ import { AnimatedModal, StaggerCard, UX_SPRING } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 
 interface ShopState {
+  studyEarnedCoins?: number;
+  premiumBonusCoins?: number;
   totalEarnedCoins: number;
   spentCoins: number;
   availableCoins: number;
@@ -327,6 +329,8 @@ export function StudentProfileClient(props: ProfileProps) {
         ? (data.catalog as AvatarShopItem[])
         : AVATAR_SHOP_CATALOG;
       setShop({
+        studyEarnedCoins: data.studyEarnedCoins,
+        premiumBonusCoins: data.premiumBonusCoins,
         totalEarnedCoins: data.totalEarnedCoins,
         spentCoins: data.spentCoins,
         availableCoins: data.availableCoins,
@@ -530,6 +534,11 @@ export function StudentProfileClient(props: ProfileProps) {
               <span className="rounded-full border border-amber-300 bg-amber-100/90 px-3 py-1 text-amber-950">
                 ⚡ 20 lượt làm bài/ngày/bài
               </span>
+              <span className="rounded-full border border-amber-300 bg-amber-100/90 px-3 py-1 text-amber-950">
+                🪙 Quà Premium: +
+                {(shop.premiumBonusCoins || 1000).toLocaleString("vi-VN")} Xu
+                Chăm
+              </span>
               <span className="rounded-full border border-amber-300 bg-white/90 px-3 py-1 text-amber-900">
                 👑 Avatar vòng sáng &amp; Nền hồ sơ Premium
               </span>
@@ -565,8 +574,21 @@ export function StudentProfileClient(props: ProfileProps) {
               {shop.availableCoins.toLocaleString("vi-VN")} Xu
             </div>
             <div className="text-[11px] text-blue-800">
-              Tổng tích lũy: {shop.totalEarnedCoins}đ · Hôm nay:{" "}
-              {props.progress.todayDiligencePoints}/100đ
+              Học tập:{" "}
+              {(
+                shop.studyEarnedCoins ?? props.progress.totalDiligencePoints
+              ).toLocaleString("vi-VN")}
+              đ
+              {(shop.premiumBonusCoins ?? 0) > 0 && (
+                <>
+                  {" "}
+                  · Quà Premium:{" "}
+                  <strong>
+                    +{shop.premiumBonusCoins!.toLocaleString("vi-VN")} Xu
+                  </strong>
+                </>
+              )}{" "}
+              · Hôm nay: {props.progress.todayDiligencePoints}/100đ
             </div>
           </div>
 

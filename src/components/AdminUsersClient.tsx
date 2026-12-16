@@ -605,7 +605,9 @@ export function AdminUsersClient(props: {
       }
       showToast(
         nextVal
-          ? `Đã bật nhãn Premium cho ${user.username}.`
+          ? data.premiumBonusGranted
+            ? `Đã bật nhãn Premium cho ${user.username} và tặng ngay +1.000 Xu Chăm!`
+            : `Đã bật nhãn Premium cho ${user.username} (đã nhận quà 1.000 Xu trước đó).`
           : `Đã chuyển ${user.username} về tài khoản thường.`,
         "ok"
       );

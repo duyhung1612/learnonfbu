@@ -171,9 +171,11 @@ model User {
   colorTheme         String?
   tokenVersion       Int        @default(0)
   avatarUrl         String?
-  gender            Gender     @default(UNSPECIFIED)
-  spentVirtualCoins Int        @default(0)
-  equippedCharacter Json?
+  gender                Gender     @default(UNSPECIFIED)
+  spentVirtualCoins     Int        @default(0)
+  premiumBonusCoins     Int        @default(0)
+  premiumBonusGrantedAt DateTime?
+  equippedCharacter     Json?
   isPremium         Boolean    @default(false)
   isTestAccount     Boolean    @default(false)
   email             String?

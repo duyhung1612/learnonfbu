@@ -7,6 +7,7 @@ import { guardApi } from "@/lib/auth/api-guard";
 import {
   AVATAR_ITEM_BY_KEY,
   AVATAR_SEASON_META,
+  calculateAvatarShopCoins,
   EquippedCharacter,
   getDefaultEquippedCharacter,
   isSeasonActive,
@@ -341,6 +342,7 @@ export async function POST(request: Request) {
             isPremium: true,
             gender: true,
             spentVirtualCoins: true,
+            premiumBonusCoins: true,
             equippedCharacter: true,
           },
         }),
@@ -354,10 +356,13 @@ export async function POST(request: Request) {
         throw new Error(`PREMIUM_REQUIRED:${item.name}`);
       }
 
-      const totalEarned = earnedAgg._sum.points ?? 0;
-      const available = totalEarned - userRow.spentVirtualCoins;
-      if (available < item.priceCoins) {
-        throw new Error(`INSUFFICIENT_COINS:${available}:${item.priceCoins}`);
+      const { totalEarnedCoins, availableCoins } = calculateAvatarShopCoins({
+        earnedFromStudyCoins: earnedAgg._sum.points ?? 0,
+        premiumBonusCoins: userRow.premiumBonusCoins,
+        spentVirtualCoins: userRow.spentVirtualCoins,
+      });
+      if (availableCoins < item.priceCoins) {
+        throw new Error(`INSUFFICIENT_COINS:${availableCoins}:${item.priceCoins}`);
       }
 
       const cur = normalizeEquippedCharacter(
@@ -369,9 +374,9 @@ export async function POST(request: Request) {
         [item.slot]: item.key,
       };
 
-      const maxSpendableBeforePurchase = totalEarned - item.priceCoins;
+      const maxSpendableBeforePurchase = totalEarnedCoins - item.priceCoins;
       if (maxSpendableBeforePurchase < 0) {
-        throw new Error(`INSUFFICIENT_COINS:${available}:${item.priceCoins}`);
+        throw new Error(`INSUFFICIENT_COINS:${availableCoins}:${item.priceCoins}`);
       }
 
       const debit = await tx.user.updateMany({
@@ -385,7 +390,7 @@ export async function POST(request: Request) {
         },
       });
       if (debit.count === 0) {
-        throw new Error(`INSUFFICIENT_COINS:${available}:${item.priceCoins}`);
+        throw new Error(`INSUFFICIENT_COINS:${availableCoins}:${item.priceCoins}`);
       }
 
       await tx.userAvatarPurchase.create({

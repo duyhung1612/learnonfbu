@@ -4,6 +4,7 @@ import {
   PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
   STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
 } from "@/lib/daily-attempts";
+import { PREMIUM_WELCOME_BONUS_COINS } from "@/lib/avatar-shop";
 import { PremiumBadge } from "./PremiumBadge";
 
 export function PremiumBenefitsCard({
@@ -131,13 +132,12 @@ export function PremiumBenefitsCard({
               • Thẻ khung vàng, huy hiệu Premium trên Bảng Phong Thần, tên ánh
               kim, avatar vòng sáng &amp; nền hồ sơ riêng.
             </li>
-            {!isCompact && (
-              <li>
-                • Mở khóa đổi phụ kiện{" "}
-                <strong className="text-amber-900">Chỉ Premium</strong> bằng{" "}
-                <strong>Xu Chăm</strong> tích từ học tập.
-              </li>
-            )}
+            <li>
+              • <strong>Tặng ngay {PREMIUM_WELCOME_BONUS_COINS.toLocaleString("vi-VN")} Xu Chăm</strong> khi lên
+              Premium (1 lần) để đổi phụ kiện{" "}
+              <strong className="text-amber-900">Chỉ Premium</strong> (không
+              cộng Điểm Chăm hay điểm thi).
+            </li>
           </ul>
         </div>
       </div>
