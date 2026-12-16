@@ -7,10 +7,12 @@ import {
   AVATAR_PROFILE_BG_STYLES,
   AvatarShopItem,
   EquippedCharacter,
+  getSeasonalPremiumFrameMeta,
   resolveEffectiveEquippedCharacter,
   resolveEffectiveNameEffect,
 } from "@/lib/avatar-shop";
 import { PremiumBadge } from "./PremiumBadge";
+import { renderPetArtworkSvg } from "./PetArtwork";
 
 const SKIN_TONE = "#fde1c3";
 
@@ -756,169 +758,6 @@ function renderHatSvg(hatKey: string) {
   );
 }
 
-function renderPetLocalSvg(petKey: string) {
-  switch (petKey) {
-    case "pet_owl":
-      return (
-        <g>
-          <ellipse cx="14" cy="18" rx="11" ry="13" fill="#92400e" />
-          <ellipse cx="14" cy="21" rx="7" ry="8" fill="#fde68a" />
-          <circle cx="10" cy="13" r="3.5" fill="#ffffff" />
-          <circle cx="18" cy="13" r="3.5" fill="#ffffff" />
-          <circle cx="10" cy="13" r="1.5" fill="#0f172a" />
-          <circle cx="18" cy="13" r="1.5" fill="#0f172a" />
-          <polygon points="14,15 11,18 17,18" fill="#f59e0b" />
-        </g>
-      );
-    case "pet_barn_owl":
-      return (
-        <g>
-          <polygon points="6,10 9,3 12,10" fill="#78350f" />
-          <polygon points="16,10 19,3 22,10" fill="#78350f" />
-          <ellipse cx="14" cy="19" rx="11" ry="12" fill="#a16207" />
-          <ellipse cx="14" cy="15" rx="9" ry="6" fill="#fef3c7" />
-          <circle cx="10" cy="15" r="2.6" fill="#facc15" />
-          <circle cx="18" cy="15" r="2.6" fill="#facc15" />
-          <circle cx="10" cy="15" r="1.2" fill="#0f172a" />
-          <circle cx="18" cy="15" r="1.2" fill="#0f172a" />
-          <polygon points="14,17 12,20 16,20" fill="#ea580c" />
-        </g>
-      );
-    case "pet_reindeer":
-      return (
-        <g>
-          <path
-            d="M9 6 L6 0 M9 3 L12 1 M19 6 L22 0 M19 3 L16 1"
-            stroke="#78350f"
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-          <ellipse cx="14" cy="18" rx="11" ry="12" fill="#b45309" />
-          <circle cx="10" cy="15" r="1.6" fill="#0f172a" />
-          <circle cx="18" cy="15" r="1.6" fill="#0f172a" />
-          <circle cx="14" cy="19" r="3" fill="#dc2626" />
-        </g>
-      );
-    case "pet_corgi":
-      return (
-        <g>
-          <polygon points="6,10 10,2 13,10" fill="#ea580c" />
-          <polygon points="15,10 18,2 22,10" fill="#ea580c" />
-          <ellipse cx="14" cy="19" rx="11" ry="11" fill="#f97316" />
-          <ellipse cx="14" cy="22" rx="7" ry="7" fill="#fff7ed" />
-          <circle cx="10" cy="16" r="1.6" fill="#0f172a" />
-          <circle cx="18" cy="16" r="1.6" fill="#0f172a" />
-          <circle cx="14" cy="20" r="2.2" fill="#0f172a" />
-        </g>
-      );
-    case "pet_cat":
-      return (
-        <g>
-          <polygon points="6,11 9,2 13,10" fill="#fb923c" />
-          <polygon points="15,10 19,2 22,11" fill="#1e293b" />
-          <ellipse cx="14" cy="19" rx="10.5" ry="10.5" fill="#fff7ed" stroke="#fdba74" strokeWidth="1" />
-          <circle cx="10" cy="17" r="1.6" fill="#0f172a" />
-          <circle cx="18" cy="17" r="1.6" fill="#0f172a" />
-          <polygon points="14,19 12.5,21 15.5,21" fill="#f43f5e" />
-          <line x1="5" y1="19" x2="9" y2="19.5" stroke="#94a3b8" strokeWidth="1" />
-          <line x1="19" y1="19.5" x2="23" y2="19" stroke="#94a3b8" strokeWidth="1" />
-        </g>
-      );
-    case "pet_dog":
-      return (
-        <g>
-          <polygon points="6,11 9,3 13,10" fill="#d97706" />
-          <polygon points="15,10 19,3 22,11" fill="#d97706" />
-          <ellipse cx="14" cy="19" rx="11" ry="10.5" fill="#f59e0b" />
-          <ellipse cx="14" cy="22" rx="8" ry="6.5" fill="#fef3c7" />
-          <circle cx="10" cy="16" r="1.6" fill="#0f172a" />
-          <circle cx="18" cy="16" r="1.6" fill="#0f172a" />
-          <circle cx="14" cy="20" r="2" fill="#0f172a" />
-          <ellipse cx="14" cy="23.5" rx="2" ry="1.5" fill="#fb7185" />
-        </g>
-      );
-    case "pet_panda":
-      return (
-        <g>
-          <circle cx="7" cy="9" r="4" fill="#0f172a" />
-          <circle cx="21" cy="9" r="4" fill="#0f172a" />
-          <ellipse cx="14" cy="19" rx="11" ry="10.5" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1" />
-          <ellipse cx="10" cy="17" rx="3" ry="3.5" fill="#0f172a" />
-          <ellipse cx="18" cy="17" rx="3" ry="3.5" fill="#0f172a" />
-          <circle cx="10" cy="16.5" r="1.1" fill="#ffffff" />
-          <circle cx="18" cy="16.5" r="1.1" fill="#ffffff" />
-          <ellipse cx="14" cy="21" rx="2" ry="1.3" fill="#0f172a" />
-          <line x1="25" y1="12" x2="25" y2="27" stroke="#16a34a" strokeWidth="2.5" strokeLinecap="round" />
-        </g>
-      );
-    case "pet_dragon":
-      return (
-        <g>
-          <polygon points="3,16 9,12 8,21" fill="#22d3ee" />
-          <polygon points="9,8 11,1 14,9" fill="#f59e0b" />
-          <polygon points="16,9 19,1 21,8" fill="#f59e0b" />
-          <ellipse cx="15" cy="19" rx="11" ry="11" fill="#0891b2" />
-          <ellipse cx="15" cy="22" rx="6.5" ry="6.5" fill="#a5f3fc" />
-          <circle cx="11" cy="16" r="1.7" fill="#fef08a" />
-          <circle cx="19" cy="16" r="1.7" fill="#fef08a" />
-          <circle cx="11" cy="16" r="0.9" fill="#0f172a" />
-          <circle cx="19" cy="16" r="0.9" fill="#0f172a" />
-        </g>
-      );
-    case "pet_tet_lucky_cat":
-      return (
-        <g>
-          <polygon points="6,11 9,3 13,10" fill="#ef4444" />
-          <polygon points="15,10 19,3 22,11" fill="#ef4444" />
-          <ellipse cx="14" cy="19" rx="10.5" ry="10.5" fill="#ffffff" stroke="#f59e0b" strokeWidth="1.2" />
-          <circle cx="10" cy="17" r="1.5" fill="#0f172a" />
-          <circle cx="18" cy="17" r="1.5" fill="#0f172a" />
-          <rect x="9" y="23" width="10" height="5" rx="2" fill="#fde047" />
-        </g>
-      );
-    case "pet_halloween_bat":
-      return (
-        <g>
-          <path d="M2 16 Q6 8 11 15" fill="#6b21a8" />
-          <path d="M28 16 Q24 8 19 15" fill="#6b21a8" />
-          <ellipse cx="15" cy="18" rx="8" ry="8" fill="#4c1d95" />
-          <circle cx="12.5" cy="17" r="1.5" fill="#fb923c" />
-          <circle cx="17.5" cy="17" r="1.5" fill="#fb923c" />
-        </g>
-      );
-    case "pet_phoenix":
-      return (
-        <g>
-          <path d="M2 18 Q8 6 14 16" fill="#f97316" />
-          <path d="M28 18 Q22 6 16 16" fill="#f97316" />
-          <polygon points="15,2 12,10 18,10" fill="#facc15" />
-          <ellipse cx="15" cy="19" rx="9" ry="10" fill="#ea580c" />
-          <ellipse cx="15" cy="21" rx="5.5" ry="6" fill="#fde047" />
-          <circle cx="12" cy="16" r="1.5" fill="#0f172a" />
-          <circle cx="18" cy="16" r="1.5" fill="#0f172a" />
-        </g>
-      );
-    case "pet_premium_dragon":
-      return (
-        <g>
-          <path d="M1 16 Q6 6 11 15" fill="#fde047" stroke="#d97706" strokeWidth="0.8" />
-          <path d="M29 16 Q24 6 19 15" fill="#fde047" stroke="#d97706" strokeWidth="0.8" />
-          <polygon points="10,9 12,2 15,8 18,2 20,9" fill="#fbbf24" stroke="#b45309" strokeWidth="0.8" />
-          <ellipse cx="15" cy="19" rx="10" ry="10.5" fill="#f59e0b" stroke="#b45309" strokeWidth="0.9" />
-          <ellipse cx="15" cy="22" rx="6" ry="6" fill="#fef3c7" />
-          <circle cx="11.5" cy="16.5" r="1.7" fill="#0f172a" />
-          <circle cx="18.5" cy="16.5" r="1.7" fill="#0f172a" />
-          <circle cx="12" cy="16" r="0.6" fill="#ffffff" />
-          <circle cx="19" cy="16" r="0.6" fill="#ffffff" />
-          <circle cx="4" cy="7" r="1.4" fill="#fde047" />
-          <circle cx="26" cy="7" r="1.4" fill="#fde047" />
-        </g>
-      );
-    default:
-      return null;
-  }
-}
-
 export function StyledUserName(props: {
   name: string;
   effectKey?: string | null;
@@ -1172,31 +1011,31 @@ export function AvatarItemPreview(props: {
     viewBox = "32 114 56 26";
     content = renderShoesSvg(item.key);
   } else if (item.slot === "pet") {
-    viewBox = "-3 -3 36 38";
+    viewBox = "0 0 64 64";
     content =
       item.key === "pet_none" ? (
         <g opacity="0.6">
           <circle
-            cx="15"
-            cy="16"
-            r="12"
+            cx="32"
+            cy="32"
+            r="21"
             fill="none"
             stroke="#94a3b8"
-            strokeWidth="1.8"
-            strokeDasharray="3 2.5"
+            strokeWidth="3.2"
+            strokeDasharray="6 4.5"
           />
           <line
-            x1="7"
-            y1="24"
-            x2="23"
-            y2="8"
+            x1="18"
+            y1="46"
+            x2="46"
+            y2="18"
             stroke="#94a3b8"
-            strokeWidth="1.8"
+            strokeWidth="3.2"
             strokeLinecap="round"
           />
         </g>
       ) : (
-        renderPetLocalSvg(item.key)
+        renderPetArtworkSvg(item.key)
       );
   }
 
@@ -1247,20 +1086,22 @@ export function AvatarCharacter(props: {
   const hasEquippedFrame = showFrameEnabled && eq.frame !== "frame_none";
   const isAutoPremiumFrame =
     showFrameEnabled && Boolean(props.isPremium) && eq.frame === "frame_none";
+  const seasonalPremiumFrame = isAutoPremiumFrame
+    ? getSeasonalPremiumFrameMeta()
+    : null;
 
   const frameStyle = !showFrameEnabled
     ? AVATAR_FRAME_STYLES.frame_none
     : hasEquippedFrame
     ? AVATAR_FRAME_STYLES[eq.frame] || AVATAR_FRAME_STYLES.frame_none
-    : isAutoPremiumFrame
+    : seasonalPremiumFrame
     ? {
         containerClass:
           props.size === "xs"
-            ? "fbu-premium-avatar-ring rounded-xl border-2 border-amber-400 bg-gradient-to-br from-amber-50/90 via-yellow-50/80 to-orange-100/70 p-0.5"
-            : "fbu-premium-avatar-ring rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-50/90 via-yellow-50/80 to-orange-100/70 p-1.5 shadow-md",
-        badge: "👑",
-        badgeBgClass:
-          "bg-gradient-to-r from-amber-500 to-yellow-400 text-amber-950",
+            ? seasonalPremiumFrame.compactContainerClass
+            : seasonalPremiumFrame.containerClass,
+        badge: seasonalPremiumFrame.badge,
+        badgeBgClass: seasonalPremiumFrame.badgeBgClass,
       }
     : AVATAR_FRAME_STYLES.frame_none;
 
@@ -1268,9 +1109,17 @@ export function AvatarCharacter(props: {
   const extraPremiumGlowClass =
     showFrameEnabled &&
     props.isPremium &&
-    hasEquippedFrame &&
-    !frameStyle.containerClass.includes("fbu-premium-avatar-ring")
-      ? "fbu-premium-avatar-ring rounded-2xl"
+    hasEquippedFrame
+      ? `${
+          !frameStyle.containerClass.includes("fbu-premium-avatar-ring")
+            ? "fbu-premium-avatar-ring rounded-2xl"
+            : ""
+        } ${
+          props.size !== "xs" &&
+          !frameStyle.containerClass.includes("fbu-premium-avatar-halo")
+            ? "fbu-premium-avatar-halo"
+            : ""
+        }`.trim()
       : "";
 
   const outfitMain = OUTFIT_MAIN_MAP[eq.outfit] || "#1d4ed8";
@@ -1291,7 +1140,7 @@ export function AvatarCharacter(props: {
       )}
 
       <svg
-        viewBox="-6 -8 132 158"
+        viewBox="-8 -10 144 162"
         preserveAspectRatio="xMidYMid meet"
         className="h-full w-full drop-shadow-sm fbu-char-float"
         role="img"
@@ -1356,8 +1205,8 @@ export function AvatarCharacter(props: {
 
         {/* Thú cưng đồng hành bên phải */}
         {eq.pet !== "pet_none" && (
-          <g className="fbu-pet-bob" transform="translate(86, 91)">
-            {renderPetLocalSvg(eq.pet)}
+          <g className="fbu-pet-bob" transform="translate(86, 86) scale(0.68)">
+            {renderPetArtworkSvg(eq.pet)}
           </g>
         )}
       </svg>

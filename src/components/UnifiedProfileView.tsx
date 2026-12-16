@@ -75,7 +75,9 @@ export async function UnifiedProfileView() {
   return (
     <div
       className={`min-h-screen flex flex-col ${
-        dbUser.isPremium ? "fbu-premium-page-bg" : "bg-slate-50"
+        dbUser.isPremium
+          ? "fbu-premium-page-bg fbu-premium-starry-snow"
+          : "bg-slate-50"
       }`}
     >
       <Navbar user={user} />

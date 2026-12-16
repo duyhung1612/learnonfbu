@@ -293,7 +293,7 @@ export function LeaderboardClient(props: Props) {
             <div
               className={`w-full sm:w-auto rounded-2xl border px-5 py-3.5 text-left sm:text-right shadow-xs ${
                 mine.isPremium
-                  ? "fbu-premium-card border-amber-400"
+                  ? "fbu-premium-card fbu-premium-leaderboard-card border-amber-400"
                   : "border-amber-300 bg-white"
               }`}
             >
@@ -468,7 +468,9 @@ export function LeaderboardClient(props: Props) {
               >
                 <div
                   className={`rounded-t-2xl border-2 border-b-0 p-5 text-center space-y-2 ${ringStyle} ${
-                    item.isPremium ? "ring-2 ring-amber-300/70" : ""
+                    item.isPremium
+                      ? "fbu-premium-leaderboard-card ring-2 ring-amber-400/80"
+                      : ""
                   }`}
                 >
                   <div className="flex items-center justify-center gap-1.5">
@@ -569,7 +571,9 @@ export function LeaderboardClient(props: Props) {
             {awards.map((aw) => (
               <div
                 key={aw.id}
-                className="rounded-xl border-2 border-amber-300 bg-gradient-to-br from-amber-50 via-white to-yellow-50 p-4 text-center space-y-1.5"
+                className={`rounded-xl border-2 border-amber-300 bg-gradient-to-br from-amber-50 via-white to-yellow-50 p-4 text-center space-y-1.5 ${
+                  aw.user.isPremium ? "fbu-premium-leaderboard-card" : ""
+                }`}
               >
                 <div className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
                   Bằng khen Online · Tháng {aw.monthKey}
@@ -744,7 +748,11 @@ export function LeaderboardClient(props: Props) {
                     index={rowIdx}
                     delayStepMs={22}
                     className={
-                      isMe
+                      r.isPremium && isMe
+                        ? "fbu-premium-leaderboard-row font-semibold ring-1 ring-inset ring-amber-300"
+                        : r.isPremium
+                        ? "fbu-premium-leaderboard-row"
+                        : isMe
                         ? "bg-blue-50/70 font-semibold"
                         : "hover:bg-slate-50"
                     }

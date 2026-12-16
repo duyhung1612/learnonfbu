@@ -34,6 +34,7 @@ import {
   MilestoneProgress,
   PREMIUM_DEFAULT_PROFILE_BG,
   SeasonKey,
+  getSeasonalPremiumFrameMeta,
   isSeasonActive,
   resolveEffectiveEquippedCharacter,
 } from "@/lib/avatar-shop";
@@ -542,10 +543,10 @@ export function StudentProfileClient(props: ProfileProps) {
                 Chăm
               </span>
               <span className="rounded-full border border-amber-300 bg-white/90 px-3 py-1 text-amber-900">
-                👑 Avatar vòng sáng &amp; Nền hồ sơ Premium
+                ✨ {getSeasonalPremiumFrameMeta().seasonLabel} &amp; Vòng sáng
               </span>
               <span className="rounded-full border border-amber-300 bg-white/90 px-3 py-1 text-amber-900">
-                🛍️ Mở khóa đồ Chỉ Premium (Xu Chăm)
+                ❄️ Nền hồ sơ tuyết sao Premium
               </span>
             </div>
           </div>

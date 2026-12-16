@@ -927,6 +927,16 @@ export const AVATAR_SHOP_CATALOG: AvatarShopItem[] = [
     accentColor: "#f97316",
   },
   {
+    key: "pet_bunny",
+    slot: "pet",
+    name: "Thỏ Bông Cà Rốt",
+    description: "Chú thỏ trắng tai dài ôm củ cà rốt giòn rụm kèm nơ hồng đáng yêu.",
+    priceCoins: 75,
+    rarity: "FINE",
+    recommendedGender: "ALL",
+    accentColor: "#f97316",
+  },
+  {
     key: "pet_premium_dragon",
     slot: "pet",
     name: "Rồng Vàng Hộ Mệnh Premium",
@@ -936,6 +946,17 @@ export const AVATAR_SHOP_CATALOG: AvatarShopItem[] = [
     premiumOnly: true,
     recommendedGender: "ALL",
     accentColor: "#f59e0b",
+  },
+  {
+    key: "pet_premium_bunny",
+    slot: "pet",
+    name: "Thỏ Hoàng Gia Nơ Vàng Premium",
+    description: "Thỏ trắng hoàng gia tỏa hào quang vàng, đeo nơ vàng ánh kim và ôm cà rốt độc quyền Premium.",
+    priceCoins: 230,
+    rarity: "RARE",
+    premiumOnly: true,
+    recommendedGender: "ALL",
+    accentColor: "#fbbf24",
   },
 
   // ================= FRAME (Khung avatar - mục mới) =================
@@ -1516,7 +1537,7 @@ export const AVATAR_PROFILE_BG_STYLES: Record<
   },
   bg_premium_royal: {
     cardClass:
-      "border-amber-400 bg-gradient-to-br from-slate-950 via-amber-950 to-indigo-950 shadow-[0_12px_32px_-8px_rgba(245,158,11,0.35)]",
+      "fbu-premium-starry-snow border-amber-400 bg-gradient-to-br from-slate-950 via-amber-950 to-indigo-950 shadow-[0_12px_32px_-8px_rgba(245,158,11,0.35)]",
     isDark: true,
     decorEmoji: "👑✨",
   },
@@ -1527,10 +1548,77 @@ export const PREMIUM_DEFAULT_PROFILE_BG: {
   isDark: boolean;
   decorEmoji?: string;
 } = {
-  cardClass: "fbu-premium-stage-bg border-amber-300",
+  cardClass: "fbu-premium-stage-bg fbu-premium-starry-snow border-amber-300",
   isDark: false,
-  decorEmoji: "👑",
+  decorEmoji: "👑❄️",
 };
+
+export function getSeasonalPremiumFrameMeta(now: Date = new Date()): {
+  seasonLabel: string;
+  containerClass: string;
+  compactContainerClass: string;
+  badge: string;
+  badgeBgClass: string;
+} {
+  const mmdd = getCurrentVietnamMonthDay(now);
+  if (isSeasonActive("CHRISTMAS", mmdd)) {
+    return {
+      seasonLabel: "Khung vàng Giáng Sinh",
+      containerClass:
+        "fbu-premium-avatar-ring fbu-premium-avatar-halo rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-50 via-sky-50 to-emerald-50 p-1.5 shadow-md ring-2 ring-amber-300",
+      compactContainerClass:
+        "fbu-premium-avatar-ring rounded-xl border-2 border-amber-400 bg-gradient-to-br from-amber-50 via-sky-50 to-emerald-50 p-0.5",
+      badge: "❄️",
+      badgeBgClass:
+        "bg-gradient-to-r from-amber-500 via-yellow-400 to-sky-400 text-slate-950",
+    };
+  }
+  if (isSeasonActive("TET", mmdd)) {
+    return {
+      seasonLabel: "Khung vàng Tết",
+      containerClass:
+        "fbu-premium-avatar-ring fbu-premium-avatar-halo rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-red-50 via-amber-50 to-yellow-100 p-1.5 shadow-md ring-2 ring-amber-300",
+      compactContainerClass:
+        "fbu-premium-avatar-ring rounded-xl border-2 border-amber-400 bg-gradient-to-br from-red-50 via-amber-50 to-yellow-100 p-0.5",
+      badge: "🧧",
+      badgeBgClass:
+        "bg-gradient-to-r from-red-600 via-amber-500 to-yellow-400 text-white",
+    };
+  }
+  if (isSeasonActive("HALLOWEEN", mmdd)) {
+    return {
+      seasonLabel: "Khung vàng Halloween",
+      containerClass:
+        "fbu-premium-avatar-ring fbu-premium-avatar-halo rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-50 via-orange-50 to-purple-100 p-1.5 shadow-md ring-2 ring-amber-300",
+      compactContainerClass:
+        "fbu-premium-avatar-ring rounded-xl border-2 border-amber-400 bg-gradient-to-br from-amber-50 via-orange-50 to-purple-100 p-0.5",
+      badge: "🎃",
+      badgeBgClass:
+        "bg-gradient-to-r from-orange-600 via-amber-500 to-yellow-400 text-white",
+    };
+  }
+  if (isSeasonActive("BACK_TO_SCHOOL", mmdd)) {
+    return {
+      seasonLabel: "Khung vàng Khai Giảng",
+      containerClass:
+        "fbu-premium-avatar-ring fbu-premium-avatar-halo rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-emerald-50 via-amber-50 to-sky-50 p-1.5 shadow-md ring-2 ring-amber-300",
+      compactContainerClass:
+        "fbu-premium-avatar-ring rounded-xl border-2 border-amber-400 bg-gradient-to-br from-emerald-50 via-amber-50 to-sky-50 p-0.5",
+      badge: "🎓",
+      badgeBgClass:
+        "bg-gradient-to-r from-emerald-600 via-amber-500 to-yellow-400 text-white",
+    };
+  }
+  return {
+    seasonLabel: "Khung vàng Hoàng Gia",
+    containerClass:
+      "fbu-premium-avatar-ring fbu-premium-avatar-halo rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-50/95 via-yellow-50/85 to-orange-100/75 p-1.5 shadow-md ring-2 ring-amber-300",
+    compactContainerClass:
+      "fbu-premium-avatar-ring rounded-xl border-2 border-amber-400 bg-gradient-to-br from-amber-50/95 via-yellow-50/85 to-orange-100/75 p-0.5",
+    badge: "👑",
+    badgeBgClass: "bg-gradient-to-r from-amber-500 to-yellow-400 text-amber-950",
+  };
+}
 
 export function getDefaultEquippedCharacter(
   gender: Gender = "MALE"
