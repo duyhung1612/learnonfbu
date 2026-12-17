@@ -721,6 +721,9 @@ model AppSetting {
   supportMessengerUrl         String   @default("https://www.facebook.com/nguyendhung.1612")
   supportZaloPhone            String   @default("0356458178")
   supportBankInfo             String?
+  googleFormAutoCreateEnabled Boolean  @default(true)
+  googleFormAutoPausedAt      DateTime?
+  googleFormAutoPauseReason   String?
   updatedAt                   DateTime @updatedAt
 }
 
@@ -752,12 +755,13 @@ model FeedbackReport {
   questionId       String?
   attemptId        String?
   questionSnapshot Json?
-  teacherReply     String?
-  repliedById      String?
-  repliedAt        DateTime?
-  bonusAwarded     Boolean          @default(false)
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  teacherReply       String?
+  repliedById        String?
+  repliedAt          DateTime?
+  studentSeenReplyAt DateTime?
+  bonusAwarded       Boolean          @default(false)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
 
   user      User      @relation("FeedbackAuthor", fields: [userId], references: [id], onDelete: Cascade)
   replier   User?     @relation("FeedbackReplier", fields: [repliedById], references: [id], onDelete: SetNull)
@@ -768,6 +772,7 @@ model FeedbackReport {
   @@index([userId])
   @@index([status])
   @@index([category])
+  @@index([userId, repliedAt, studentSeenReplyAt])
 }
 
 model ReviewCard {
@@ -857,6 +862,8 @@ model UserNotification {
   message     String
   amountCoins Int?
   note        String?
+  actionUrl   String?
+  refId       String?
   createdById String?
   dismissedAt DateTime?
   createdAt   DateTime  @default(now())
@@ -865,5 +872,29 @@ model UserNotification {
   createdBy User? @relation("NotificationSender", fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([userId, dismissedAt, createdAt])
+  @@index([userId, type, refId])
   @@index([createdById])
+}
+
+model GoogleFormSubmissionLog {
+  id             String   @id @default(cuid())
+  idempotencyKey String   @unique
+  sheetRow       Int?
+  submittedAt    String?
+  username       String?
+  fullName       String?
+  email          String?
+  major          String?
+  classesRaw     String?
+  outcome        String
+  sheetStatus    String
+  reason         String?
+  emailSent      Boolean  @default(false)
+  createdUserId  String?
+  ipAddress      String?
+  createdAt      DateTime @default(now())
+
+  @@index([outcome, createdAt])
+  @@index([createdAt])
+  @@index([username])
 }

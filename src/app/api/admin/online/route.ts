@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guardApi } from "@/lib/auth/api-guard";
+import { prisma } from "@/lib/db/prisma";
 import {
   loadAdminPresenceSnapshot,
   type PresenceRoleFilter,
@@ -21,6 +22,17 @@ const VALID_STATUSES = new Set<PresenceStatusFilter>([
 export async function GET(request: NextRequest) {
   const guard = await guardApi(["ADMIN"]);
   if (!guard.ok) return guard.response;
+
+  await prisma.user
+    .update({
+      where: { id: guard.user.id },
+      data: {
+        lastActiveAt: new Date(),
+        lastOfflineAt: null,
+      },
+      select: { id: true },
+    })
+    .catch(() => null);
 
   const params = request.nextUrl.searchParams;
   const rawRole = (params.get("role") || "STUDENT").toUpperCase();

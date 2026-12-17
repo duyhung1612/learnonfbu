@@ -50,12 +50,39 @@ export function normalizeEssayText(raw: string | null | undefined): string {
     .toLocaleLowerCase("vi-VN");
 }
 
+/**
+ * Chuẩn hóa thông minh cho câu điền đáp án / tự luận ngắn:
+ * - Không phân biệt hoa/thường, bỏ khoảng trắng thừa, chuẩn hóa ngoặc/gạch nối Unicode.
+ * - Chuẩn hóa dấu chấm/phẩy giữa chữ số (`$1,5 MILLION` == `$1.5 million`, `1,000` == `1.000`).
+ * - Chuẩn hóa dấu chấm phẩy/phẩy (`;` / `,`), khoảng trắng cạnh dấu câu và dấu câu kết thúc thừa ở cuối (`.,;`).
+ * - Vẫn bảo toàn giá trị khác biệt (`1.5` != `15`, `1.5` != `1.6`, `cat` != `cats`).
+ */
+export function normalizeFillBlankForMatch(
+  raw: string | null | undefined
+): string {
+  const base = normalizeEssayText(raw);
+  if (!base) return "";
+
+  return base
+    .replace(/[‘’`]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[–—]/g, "-")
+    .replace(/([$€£¥₫])\s+(?=\d)/g, "$1")
+    .replace(/(\d)\s+%/g, "$1%")
+    .replace(/(\d)[,.](?=\d)/g, "$1.")
+    .replace(/\s+([.,;?!])/g, "$1")
+    .replace(/\s*[,;]+\s*/g, ", ")
+    .replace(/[.,;\s]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function isEssayAutoMatch(
   studentAnswer: string | null | undefined,
   sampleAnswer: string | null | undefined,
   acceptableAnswers: unknown
 ): boolean {
-  const normStudent = normalizeEssayText(studentAnswer);
+  const normStudent = normalizeFillBlankForMatch(studentAnswer);
   if (!normStudent) return false;
 
   const candidates: string[] = [];
@@ -68,7 +95,7 @@ export function isEssayAutoMatch(
     }
   }
 
-  return candidates.some((c) => normalizeEssayText(c) === normStudent);
+  return candidates.some((c) => normalizeFillBlankForMatch(c) === normStudent);
 }
 
 export function computeMatchingRatio(

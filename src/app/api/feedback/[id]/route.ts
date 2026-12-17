@@ -86,6 +86,17 @@ export async function PATCH(
   let awardedPoints = 0;
   let bonusNote = "";
 
+  const nextReplyText =
+    d.teacherReply !== undefined
+      ? d.teacherReply.trim()
+      : (existing.teacherReply || "").trim();
+  const prevReplyText = (existing.teacherReply || "").trim();
+  const shouldNotifyStudentOfAdminReply =
+    guard.user.role === "ADMIN" &&
+    existing.user.role === "STUDENT" &&
+    nextReplyText.length > 0 &&
+    nextReplyText !== prevReplyText;
+
   const updated = await prisma.$transaction(async (tx) => {
     let nextBonusAwarded = existing.bonusAwarded;
 
@@ -113,16 +124,44 @@ export async function PATCH(
       }
     }
 
-    return tx.feedbackReport.update({
+    const updatedReport = await tx.feedbackReport.update({
       where: { id: existing.id },
       data: {
         status: d.status,
         teacherReply: d.teacherReply ?? existing.teacherReply,
         repliedById: guard.user.id,
         repliedAt: now,
+        ...(shouldNotifyStudentOfAdminReply ? { studentSeenReplyAt: null } : {}),
         bonusAwarded: nextBonusAwarded,
       },
     });
+
+    if (shouldNotifyStudentOfAdminReply) {
+      await tx.userNotification.updateMany({
+        where: {
+          userId: existing.userId,
+          type: "ADMIN_FEEDBACK_REPLY",
+          refId: existing.id,
+          dismissedAt: null,
+        },
+        data: { dismissedAt: now },
+      });
+
+      await tx.userNotification.create({
+        data: {
+          userId: existing.userId,
+          type: "ADMIN_FEEDBACK_REPLY",
+          title: "Admin đã trả lời góp ý của bạn",
+          message: `Góp ý "${existing.title}" đã có phản hồi mới từ Quản trị viên.`,
+          note: nextReplyText.slice(0, 180),
+          actionUrl: `/feedback?reportId=${existing.id}`,
+          refId: existing.id,
+          createdById: guard.user.id,
+        },
+      });
+    }
+
+    return updatedReport;
   });
 
   await recordAccessLog({

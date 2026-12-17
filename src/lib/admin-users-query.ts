@@ -237,7 +237,7 @@ export function serializeAdminUserRow(
   };
 }
 
-function matchesAdminUserQuery(
+export function matchesAdminUserQuery(
   candidate: {
     fullName: string;
     username: string;
@@ -266,7 +266,7 @@ function matchesAdminUserQuery(
     return true;
   }
 
-  if (digitQuery.length >= 2 && candidate.phone) {
+  if (digitQuery.length >= 3 && candidate.phone) {
     const phoneDigits = candidate.phone.replace(/\D/g, "");
     if (phoneDigits.includes(digitQuery)) {
       return true;
@@ -274,6 +274,14 @@ function matchesAdminUserQuery(
   }
 
   return false;
+}
+
+export function extractPhoneSearchDigits(rawQuery: string): string {
+  const trimmed = rawQuery.trim();
+  if (!trimmed || !/^[+\d\s.()-]+$/.test(trimmed)) {
+    return "";
+  }
+  return trimmed.replace(/\D/g, "");
 }
 
 export async function queryAdminUsersList(
@@ -290,7 +298,7 @@ export async function queryAdminUsersList(
   const nowMs = Date.now();
   const baseWhere = buildBaseAdminUsersWhere(filters, nowMs);
   const normalizedQuery = normalizeAdminSearchText(filters.q);
-  const digitQuery = filters.q.replace(/\D/g, "");
+  const digitQuery = extractPhoneSearchDigits(filters.q);
 
   const [overallCount, pendingRaw] = await Promise.all([
     prisma.user.count(),

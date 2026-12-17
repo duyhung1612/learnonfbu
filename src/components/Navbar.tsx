@@ -21,9 +21,10 @@ export async function Navbar({ user }: { user: NavbarUser | null }) {
   let dueReviewCount = 0;
   let adminInboxCount = 0;
   let teacherOrderCount = 0;
+  let unreadFeedbackReplyCount = 0;
   let effectiveUser = user;
   if (user?.role === "STUDENT" && user.id) {
-    const [count, streakRow] = await Promise.all([
+    const [count, streakRow, unreadFeedbackCount] = await Promise.all([
       prisma.reviewCard
         .count({
           where: {
@@ -38,8 +39,20 @@ export async function Navbar({ user }: { user: NavbarUser | null }) {
           select: { isPremium: true, currentStreak: true, lastStudyDate: true },
         })
         .catch(() => null),
+      prisma.feedbackReport
+        .count({
+          where: {
+            userId: user.id,
+            studentSeenReplyAt: null,
+            teacherReply: { not: null },
+            NOT: { teacherReply: "" },
+            replier: { role: "ADMIN" },
+          },
+        })
+        .catch(() => 0),
     ]);
     dueReviewCount = count;
+    unreadFeedbackReplyCount = unreadFeedbackCount;
     if (streakRow) {
       effectiveUser = {
         ...user,
@@ -83,6 +96,7 @@ export async function Navbar({ user }: { user: NavbarUser | null }) {
       dueReviewCount={dueReviewCount}
       adminInboxCount={adminInboxCount}
       teacherOrderCount={teacherOrderCount}
+      unreadFeedbackReplyCount={unreadFeedbackReplyCount}
     />
   );
 }

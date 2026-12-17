@@ -3,11 +3,20 @@
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 
-/** Chu kỳ gửi nhịp hoạt động khi tab đang hiển thị (45 giây — rất nhẹ cho điện thoại). */
-const HEARTBEAT_INTERVAL_MS = 45 * 1000;
+/** Chu kỳ gửi nhịp khi tab đang hiển thị (30 giây — luôn trong ngưỡng Online 2 phút). */
+const HEARTBEAT_INTERVAL_MS = 30 * 1000;
+/** Với Quản trị viên đang mở máy tính/chuyển tab xử lý công việc (Google Sheet/Vercel): giữ nhịp nền nhẹ mỗi 60 giây. */
+const ADMIN_BACKGROUND_INTERVAL_MS = 60 * 1000;
 const MIN_PATH_PING_GAP_MS = 15 * 1000;
+const MIN_ACTIVITY_PING_GAP_MS = 25 * 1000;
 
-export function PresenceHeartbeat({ userId }: { userId: string | null }) {
+export function PresenceHeartbeat({
+  userId,
+  userRole = null,
+}: {
+  userId: string | null;
+  userRole?: string | null;
+}) {
   const pathname = usePathname() || "/";
   const lastSentAtRef = useRef(0);
   const lastSentPathRef = useRef<string | null>(null);
@@ -20,10 +29,15 @@ export function PresenceHeartbeat({ userId }: { userId: string | null }) {
     }
 
     let cancelled = false;
+    const isAdmin = userRole === "ADMIN";
 
-    const sendHeartbeat = async (force: boolean) => {
+    const sendHeartbeat = async (force: boolean, allowWhenHidden = false) => {
       if (cancelled) return;
-      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+      if (
+        !allowWhenHidden &&
+        typeof document !== "undefined" &&
+        document.visibilityState !== "visible"
+      ) {
         return;
       }
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
@@ -49,56 +63,56 @@ export function PresenceHeartbeat({ userId }: { userId: string | null }) {
           keepalive: true,
         });
       } catch {
-        // Mất mạng hoặc trình duyệt hủy request — sẽ tự chuyển Offline sau ngưỡng thời gian
+        // Mất mạng hoặc trình duyệt hủy request — sẽ tự chuyển Offline sau ngưỡng 2 phút
       }
     };
 
-    const sendOfflineSignal = () => {
-      if (
-        typeof navigator === "undefined" ||
-        typeof navigator.sendBeacon !== "function"
-      ) {
-        return;
-      }
-      try {
-        const blob = new Blob(
-          [JSON.stringify({ offline: true, path: pathname })],
-          { type: "application/json" }
-        );
-        navigator.sendBeacon("/api/presence/heartbeat", blob);
-      } catch {
-        // Bỏ qua nếu trình duyệt chặn beacon
-      }
-    };
+    void sendHeartbeat(false, isAdmin);
 
-    void sendHeartbeat(false);
+    const intervalMs = isAdmin
+      ? ADMIN_BACKGROUND_INTERVAL_MS
+      : HEARTBEAT_INTERVAL_MS;
 
     const intervalId = window.setInterval(() => {
-      void sendHeartbeat(true);
-    }, HEARTBEAT_INTERVAL_MS);
+      void sendHeartbeat(true, isAdmin);
+    }, isAdmin ? 30 * 1000 : intervalMs);
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        void sendHeartbeat(false);
+        void sendHeartbeat(false, true);
       }
     };
 
+    const handleWindowFocus = () => {
+      void sendHeartbeat(false, isAdmin);
+    };
+
     const handleOnline = () => {
-      void sendHeartbeat(true);
+      void sendHeartbeat(true, isAdmin);
+    };
+
+    const handleUserActivity = () => {
+      if (Date.now() - lastSentAtRef.current >= MIN_ACTIVITY_PING_GAP_MS) {
+        void sendHeartbeat(true, false);
+      }
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", handleWindowFocus);
     window.addEventListener("online", handleOnline);
-    window.addEventListener("pagehide", sendOfflineSignal);
+    window.addEventListener("pointerdown", handleUserActivity, { passive: true });
+    window.addEventListener("keydown", handleUserActivity, { passive: true });
 
     return () => {
       cancelled = true;
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", handleWindowFocus);
       window.removeEventListener("online", handleOnline);
-      window.removeEventListener("pagehide", sendOfflineSignal);
+      window.removeEventListener("pointerdown", handleUserActivity);
+      window.removeEventListener("keydown", handleUserActivity);
     };
-  }, [userId, pathname]);
+  }, [userId, userRole, pathname]);
 
   return null;
 }

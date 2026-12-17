@@ -127,6 +127,8 @@ export default async function RootLayout({
             message: true,
             amountCoins: true,
             note: true,
+            actionUrl: true,
+            refId: true,
             createdAt: true,
           },
         })
@@ -209,7 +211,10 @@ export default async function RootLayout({
                 userId={user?.id ?? null}
                 initialNotifications={initialNotifications}
               />
-              <PresenceHeartbeat userId={user?.id ?? null} />
+              <PresenceHeartbeat
+                userId={user?.id ?? null}
+                userRole={user?.role ?? null}
+              />
             </ColorThemeProvider>
           </ToastProvider>
         </MotionProvider>

@@ -138,7 +138,7 @@ export default async function AdminUsersPage({
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-8 sm:px-6">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-slate-900">
             Quản lý tài khoản người dùng

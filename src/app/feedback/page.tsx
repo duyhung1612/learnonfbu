@@ -8,15 +8,20 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export default async function MyFeedbackPage() {
-  const user = await requireUser();
+export default async function MyFeedbackPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ reportId?: string }>;
+}) {
+  const [user, resolved] = await Promise.all([requireUser(), searchParams]);
+  const highlightReportId = (resolved.reportId || "").trim() || null;
 
   const rows = await prisma.feedbackReport.findMany({
     where: { userId: user.id },
     orderBy: { createdAt: "desc" },
     include: {
       user: { select: { id: true, fullName: true, username: true, role: true } },
-      replier: { select: { fullName: true, username: true } },
+      replier: { select: { fullName: true, username: true, role: true } },
       exam: { select: { id: true, title: true, shareCode: true } },
     },
   });
@@ -35,6 +40,12 @@ export default async function MyFeedbackPage() {
       delete cloned.expectedAnswer;
       safeSnapshot = cloned as FeedbackItemRow["questionSnapshot"];
     }
+    const isUnreadAdminReply = Boolean(
+      user.role === "STUDENT" &&
+        r.teacherReply?.trim() &&
+        r.replier?.role === "ADMIN" &&
+        !r.studentSeenReplyAt
+    );
     return {
       id: r.id,
       category: r.category,
@@ -45,6 +56,8 @@ export default async function MyFeedbackPage() {
       questionSnapshot: safeSnapshot,
       teacherReply: r.teacherReply,
       repliedAt: r.repliedAt?.toISOString() ?? null,
+      studentSeenReplyAt: r.studentSeenReplyAt?.toISOString() ?? null,
+      isUnreadAdminReply,
       bonusAwarded: r.bonusAwarded,
       createdAt: r.createdAt.toISOString(),
       user: r.user,
@@ -69,6 +82,7 @@ export default async function MyFeedbackPage() {
         <FeedbackManageClient
           initialReports={initialReports}
           canModerate={false}
+          highlightReportId={highlightReportId}
         />
       </main>
     </div>

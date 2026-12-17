@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Headset, Loader2, Mail, Save, Send, Shield, Sparkles } from "lucide-react";
 import type { AppSettingValues } from "@/lib/app-settings";
 import { useToast } from "./ToastProvider";
+import { GoogleFormProtectionPanel } from "./GoogleFormProtectionPanel";
 
 export function AppSettingsClient({
   initialSettings,
@@ -494,6 +495,14 @@ export function AppSettingsClient({
         </div>
       )}
     </section>
+    )}
+
+    {isAdmin && (
+      <GoogleFormProtectionPanel
+        initialEnabled={initialSettings.googleFormAutoCreateEnabled}
+        initialPausedAt={initialSettings.googleFormAutoPausedAt}
+        initialPauseReason={initialSettings.googleFormAutoPauseReason}
+      />
     )}
     </div>
   );

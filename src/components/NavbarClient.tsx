@@ -158,11 +158,13 @@ export function NavbarClient({
   dueReviewCount = 0,
   adminInboxCount = 0,
   teacherOrderCount = 0,
+  unreadFeedbackReplyCount = 0,
 }: {
   user: NavbarUser | null;
   dueReviewCount?: number;
   adminInboxCount?: number;
   teacherOrderCount?: number;
+  unreadFeedbackReplyCount?: number;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -170,6 +172,9 @@ export function NavbarClient({
   const [openForPath, setOpenForPath] = useState<string | null>(null);
   const [toolsOpenForPath, setToolsOpenForPath] = useState<string | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [liveUnreadFeedbackCount, setLiveUnreadFeedbackCount] = useState<number>(
+    unreadFeedbackReplyCount
+  );
   const [visibleCount, setVisibleCount] = useState<number | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [pendingNav, setPendingNav] = useState<{
@@ -183,6 +188,24 @@ export function NavbarClient({
   const measureRowRef = useRef<HTMLDivElement>(null);
   const menuOpen = openForPath === pathname;
   const toolsOpen = toolsOpenForPath === pathname;
+
+  useEffect(() => {
+    setLiveUnreadFeedbackCount(unreadFeedbackReplyCount);
+  }, [unreadFeedbackReplyCount]);
+
+  useEffect(() => {
+    const handleNotifUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<{ unreadFeedbackReplyCount?: number }>)
+        ?.detail;
+      if (typeof detail?.unreadFeedbackReplyCount === "number") {
+        setLiveUnreadFeedbackCount(detail.unreadFeedbackReplyCount);
+      }
+    };
+    window.addEventListener("fbu-notifications-updated", handleNotifUpdate);
+    return () => {
+      window.removeEventListener("fbu-notifications-updated", handleNotifUpdate);
+    };
+  }, []);
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
@@ -536,11 +559,21 @@ export function NavbarClient({
                   )}
                 </motion.span>
               </AnimatePresence>
-              {(hasMobileNavBadge || hasOverflowBadge) && !toolsOpen && (
+              {user?.role === "STUDENT" && liveUnreadFeedbackCount > 0 && !toolsOpen ? (
                 <span
-                  aria-hidden="true"
-                  className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-600 ring-2 ring-white"
-                />
+                  aria-label={`${liveUnreadFeedbackCount} phản hồi góp ý mới từ Admin`}
+                  className="absolute -top-1.5 -right-1.5 inline-flex min-w-[1.15rem] h-[1.15rem] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-extrabold leading-none text-white ring-2 ring-white shadow-sm"
+                >
+                  {liveUnreadFeedbackCount > 99 ? "99+" : liveUnreadFeedbackCount}
+                </span>
+              ) : (
+                (hasMobileNavBadge || hasOverflowBadge) &&
+                !toolsOpen && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-600 ring-2 ring-white"
+                  />
+                )
               )}
             </button>
 
@@ -641,6 +674,36 @@ export function NavbarClient({
                           </Link>
                         )}
                       </div>
+                      {user.role === "STUDENT" && (
+                        <Link
+                          href="/feedback"
+                          role="menuitem"
+                          onClick={() => {
+                            setToolsOpenForPath(null);
+                            if (pathname !== "/feedback") {
+                              setPendingNav({
+                                href: "/feedback",
+                                fromPath: pathname,
+                              });
+                            }
+                          }}
+                          className={`mt-1.5 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+                            liveUnreadFeedbackCount > 0
+                              ? "border-red-300 bg-red-50 text-red-700 hover:bg-red-100"
+                              : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 truncate">
+                            <MessageSquare className="h-4 w-4 shrink-0" />
+                            <span className="truncate">Phản hồi góp ý của tôi</span>
+                          </span>
+                          {liveUnreadFeedbackCount > 0 && (
+                            <span className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
+                              {liveUnreadFeedbackCount}
+                            </span>
+                          )}
+                        </Link>
+                      )}
                     </div>
                   )}
 
@@ -860,6 +923,22 @@ export function NavbarClient({
                         >
                           <History className="h-4 w-4" />
                           <span>Lịch sử làm bài</span>
+                        </Link>
+                        <Link
+                          href="/feedback"
+                          role="menuitem"
+                          onClick={() => setOpenForPath(null)}
+                          className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                        >
+                          <span className="flex items-center gap-2">
+                            <MessageSquare className="h-4 w-4" />
+                            <span>Góp ý của tôi</span>
+                          </span>
+                          {liveUnreadFeedbackCount > 0 && (
+                            <span className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
+                              {liveUnreadFeedbackCount}
+                            </span>
+                          )}
                         </Link>
                       </>
                     )}

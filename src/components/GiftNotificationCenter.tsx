@@ -1,9 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { Coins, Gift, Sparkles, X } from "lucide-react";
+import {
+  ArrowRight,
+  Coins,
+  Gift,
+  MessageSquareCheck,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { UX_SPRING } from "./MotionPrimitives";
 
 export interface ActiveGiftNotification {
@@ -13,6 +20,8 @@ export interface ActiveGiftNotification {
   message: string;
   amountCoins: number | null;
   note: string | null;
+  actionUrl?: string | null;
+  refId?: string | null;
   createdAt: string;
 }
 
@@ -26,6 +35,7 @@ export function GiftNotificationCenter({
   initialNotifications: ActiveGiftNotification[];
 }) {
   const pathname = usePathname() || "";
+  const router = useRouter();
   const [items, setItems] = useState<ActiveGiftNotification[]>(() =>
     userId ? initialNotifications : []
   );
@@ -35,7 +45,6 @@ export function GiftNotificationCenter({
   const dismissedIdsRef = useRef<Set<string>>(new Set());
   const prevUserIdRef = useRef<string | null>(userId);
 
-  // Đồng bộ khi người dùng đăng nhập, đổi tài khoản hoặc đăng xuất
   useEffect(() => {
     if (prevUserIdRef.current !== userId) {
       prevUserIdRef.current = userId;
@@ -70,7 +79,18 @@ export function GiftNotificationCenter({
       if (!res.ok) return;
       const data = (await res.json()) as {
         notifications?: ActiveGiftNotification[];
+        unreadFeedbackReplyCount?: number;
       };
+      if (
+        typeof window !== "undefined" &&
+        typeof data.unreadFeedbackReplyCount === "number"
+      ) {
+        window.dispatchEvent(
+          new CustomEvent("fbu-notifications-updated", {
+            detail: { unreadFeedbackReplyCount: data.unreadFeedbackReplyCount },
+          })
+        );
+      }
       if (!Array.isArray(data.notifications)) return;
       const incoming = data.notifications.filter(
         (n) => !dismissedIdsRef.current.has(n.id)
@@ -137,6 +157,17 @@ export function GiftNotificationCenter({
     []
   );
 
+  const handleOpenFeedbackAction = useCallback(
+    async (item: ActiveGiftNotification) => {
+      await handleDismiss(item.id, 1);
+      const targetUrl =
+        item.actionUrl ||
+        (item.refId ? `/feedback?reportId=${encodeURIComponent(item.refId)}` : "/feedback");
+      router.push(targetUrl);
+    },
+    [handleDismiss, router]
+  );
+
   if (!userId || items.length === 0) return null;
 
   return (
@@ -148,6 +179,8 @@ export function GiftNotificationCenter({
       <AnimatePresence initial={false}>
         {items.map((item) => {
           const exitDir = exitDirections[item.id] ?? 1;
+          const isFeedbackReply = item.type === "ADMIN_FEEDBACK_REPLY";
+
           return (
             <motion.div
               key={item.id}
@@ -174,18 +207,38 @@ export function GiftNotificationCenter({
               }}
               transition={{ duration: 0.24, ease: UX_SPRING }}
               whileDrag={{ scale: 1.02 }}
-              className="pointer-events-auto cursor-grab select-none touch-pan-y rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-50 via-white to-yellow-50 p-4 shadow-2xl active:cursor-grabbing"
+              className={`pointer-events-auto cursor-grab select-none touch-pan-y rounded-2xl border-2 p-4 shadow-2xl active:cursor-grabbing ${
+                isFeedbackReply
+                  ? "border-rose-400 bg-gradient-to-br from-rose-50 via-white to-orange-50"
+                  : "border-amber-400 bg-gradient-to-br from-amber-50 via-white to-yellow-50"
+              }`}
             >
               <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-amber-950 shadow-sm">
-                  <Gift className="h-5 w-5" />
+                <div
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl shadow-sm ${
+                    isFeedbackReply
+                      ? "bg-rose-600 text-white"
+                      : "bg-amber-500 text-amber-950"
+                  }`}
+                >
+                  {isFeedbackReply ? (
+                    <MessageSquareCheck className="h-5 w-5" />
+                  ) : (
+                    <Gift className="h-5 w-5" />
+                  )}
                 </div>
 
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-amber-800">
+                    <span
+                      className={`inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider ${
+                        isFeedbackReply ? "text-rose-700" : "text-amber-800"
+                      }`}
+                    >
                       <Sparkles className="h-3 w-3 shrink-0" />
-                      Quà từ Quản trị viên
+                      {isFeedbackReply
+                        ? "Phản hồi góp ý từ Quản trị viên"
+                        : "Quà từ Quản trị viên"}
                     </span>
                     <button
                       type="button"
@@ -193,7 +246,11 @@ export function GiftNotificationCenter({
                       onClick={() => void handleDismiss(item.id, 1)}
                       aria-label="Đóng thông báo"
                       title="Đóng thông báo"
-                      className="-mr-1 -mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-200 bg-white/90 text-slate-600 transition hover:bg-amber-100 hover:text-slate-900"
+                      className={`-mr-1 -mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border bg-white/90 text-slate-600 transition hover:text-slate-900 ${
+                        isFeedbackReply
+                          ? "border-rose-200 hover:bg-rose-100"
+                          : "border-amber-200 hover:bg-amber-100"
+                      }`}
                     >
                       <X className="h-4 w-4" />
                     </button>
@@ -203,7 +260,8 @@ export function GiftNotificationCenter({
                     {item.title}
                   </div>
 
-                  {typeof item.amountCoins === "number" &&
+                  {!isFeedbackReply &&
+                    typeof item.amountCoins === "number" &&
                     item.amountCoins > 0 && (
                       <div className="pt-0.5">
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
@@ -218,11 +276,35 @@ export function GiftNotificationCenter({
                   </p>
 
                   {item.note && (
-                    <div className="rounded-xl border border-amber-200 bg-white/80 px-2.5 py-1.5 text-xs text-slate-700">
-                      <span className="font-semibold text-amber-800">
-                        Lời nhắn:{" "}
+                    <div
+                      className={`rounded-xl border bg-white/85 px-2.5 py-1.5 text-xs text-slate-700 ${
+                        isFeedbackReply
+                          ? "border-rose-200"
+                          : "border-amber-200"
+                      }`}
+                    >
+                      <span
+                        className={`font-semibold ${
+                          isFeedbackReply ? "text-rose-700" : "text-amber-800"
+                        }`}
+                      >
+                        {isFeedbackReply ? "Nội dung trả lời: " : "Lời nhắn: "}
                       </span>
                       <span>{item.note}</span>
+                    </div>
+                  )}
+
+                  {isFeedbackReply && (
+                    <div className="pt-1.5">
+                      <button
+                        type="button"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={() => void handleOpenFeedbackAction(item)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-rose-700 active:scale-[0.97]"
+                      >
+                        <span>Xem ngay</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   )}
 

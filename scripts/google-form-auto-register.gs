@@ -120,11 +120,20 @@ function backfillPendingRows() {
       }
 
       var result = processSingleRow_(sheet, rowNum, cols, config);
-      if (result.outcome === "CREATED") {
+      if (result.outcome === "PAUSED") {
+        SpreadsheetApp.flush();
+        ui.alert(
+          "Hệ thống đang tạm dừng tạo tự động",
+          (result.sheetStatus || "Admin hoặc hệ thống chống spam đang tạm dừng tạo tài khoản tự động.") +
+            "\nVui lòng vào Admin -> Cài đặt để kiểm tra nhật ký và bấm Bật lại trước khi chạy bù tiếp.",
+          ui.ButtonSet.OK
+        );
+        return;
+      } else if (result.outcome === "CREATED" || result.outcome === "PENDING_ADMIN") {
         createdCount++;
         SpreadsheetApp.flush();
         Utilities.sleep(350);
-      } else if (result.outcome === "EXISTS") {
+      } else if (result.outcome === "EXISTS" || result.outcome === "NEEDS_ADMIN_REVIEW") {
         existsCount++;
         SpreadsheetApp.flush();
         Utilities.sleep(200);
@@ -366,7 +375,12 @@ function formatMissingColumnsMessage_(cols) {
 
 function isRowAlreadyDone_(statusText) {
   var s = String(statusText || "").trim();
-  return s.indexOf("Đã tạo") === 0 || s.indexOf("Đã tồn tại") === 0;
+  return (
+    s.indexOf("Đã tạo") === 0 ||
+    s.indexOf("Đã tồn tại") === 0 ||
+    s.indexOf("Cần Admin kiểm tra") === 0 ||
+    s.indexOf("Chờ Admin duyệt") === 0
+  );
 }
 
 function writeStatusCell_(sheet, rowNum, statusCol, text) {
@@ -412,6 +426,7 @@ function processSingleRow_(sheet, rowNum, cols, config, forceRetry) {
     return { outcome: "ERROR", sheetStatus: colErr };
   }
 
+  var ss = sheet.getParent();
   var payload = {
     fullName: fullName,
     mssv: mssv,
@@ -419,6 +434,8 @@ function processSingleRow_(sheet, rowNum, cols, config, forceRetry) {
     major: major,
     classes: classes,
     sheetRow: rowNum,
+    spreadsheetId: ss ? ss.getId() : "",
+    sheetName: sheet.getName(),
     submittedAt: submittedAt
   };
 
@@ -442,10 +459,31 @@ function processSingleRow_(sheet, rowNum, cols, config, forceRetry) {
       data = null;
     }
 
-    if (code === 201 || (data && data.status === "CREATED")) {
+    if (data && data.status === "PAUSED") {
+      var pausedStatus = data.sheetStatus || "Tạm dừng tự động (Chờ Admin bật lại)";
+      writeStatusCell_(sheet, rowNum, cols.statusCol, pausedStatus);
+      return { outcome: "PAUSED", sheetStatus: pausedStatus };
+    }
+
+    if (code === 202 || (data && data.status === "PENDING_ADMIN")) {
+      var pendingStatus =
+        (data && data.sheetStatus) ||
+        "Chờ Admin duyệt (Gmail đã dùng cho quá 2 MSSV)";
+      writeStatusCell_(sheet, rowNum, cols.statusCol, pendingStatus);
+      return { outcome: "PENDING_ADMIN", sheetStatus: pendingStatus };
+    }
+
+    if (code === 200 || code === 201 || (data && data.status === "CREATED")) {
       var createdStatus = (data && data.sheetStatus) || "Đã tạo";
       writeStatusCell_(sheet, rowNum, cols.statusCol, createdStatus);
       return { outcome: "CREATED", sheetStatus: createdStatus };
+    }
+
+    if (data && data.status === "NEEDS_ADMIN_REVIEW") {
+      var reviewStatus =
+        data.sheetStatus || "Cần Admin kiểm tra (MSSV đã có tài khoản với Gmail khác)";
+      writeStatusCell_(sheet, rowNum, cols.statusCol, reviewStatus);
+      return { outcome: "NEEDS_ADMIN_REVIEW", sheetStatus: reviewStatus };
     }
 
     if (code === 409 || (data && data.status === "EXISTS")) {

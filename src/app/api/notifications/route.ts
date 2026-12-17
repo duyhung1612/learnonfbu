@@ -8,23 +8,38 @@ export async function GET() {
   });
   if (!guard.ok) return guard.response;
 
-  const rows = await prisma.userNotification.findMany({
-    where: {
-      userId: guard.user.id,
-      dismissedAt: null,
-    },
-    orderBy: { createdAt: "desc" },
-    take: 10,
-    select: {
-      id: true,
-      type: true,
-      title: true,
-      message: true,
-      amountCoins: true,
-      note: true,
-      createdAt: true,
-    },
-  });
+  const [rows, unreadFeedbackReplyCount] = await Promise.all([
+    prisma.userNotification.findMany({
+      where: {
+        userId: guard.user.id,
+        dismissedAt: null,
+      },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+      select: {
+        id: true,
+        type: true,
+        title: true,
+        message: true,
+        amountCoins: true,
+        note: true,
+        actionUrl: true,
+        refId: true,
+        createdAt: true,
+      },
+    }),
+    guard.user.role === "STUDENT"
+      ? prisma.feedbackReport.count({
+          where: {
+            userId: guard.user.id,
+            studentSeenReplyAt: null,
+            teacherReply: { not: null },
+            NOT: { teacherReply: "" },
+            replier: { role: "ADMIN" },
+          },
+        })
+      : Promise.resolve(0),
+  ]);
 
   return NextResponse.json(
     {
@@ -32,6 +47,7 @@ export async function GET() {
         ...row,
         createdAt: row.createdAt.toISOString(),
       })),
+      unreadFeedbackReplyCount,
     },
     { headers: { "Cache-Control": "no-store" } }
   );

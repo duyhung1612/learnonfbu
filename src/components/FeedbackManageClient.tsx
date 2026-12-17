@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Award, Bug, CheckCircle2, Loader2, MessageSquare } from "lucide-react";
 import { PageFadeIn, StaggerCard } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
@@ -22,6 +22,8 @@ export interface FeedbackItemRow {
   } | null;
   teacherReply: string | null;
   repliedAt: string | null;
+  studentSeenReplyAt?: string | null;
+  isUnreadAdminReply?: boolean;
   bonusAwarded: boolean;
   createdAt: string;
   user: {
@@ -33,6 +35,7 @@ export interface FeedbackItemRow {
   replier: {
     fullName: string;
     username: string;
+    role?: string;
   } | null;
   exam: {
     id: string;
@@ -55,12 +58,27 @@ const STATUS_META: Record<
 export function FeedbackManageClient(props: {
   initialReports: FeedbackItemRow[];
   canModerate: boolean;
+  highlightReportId?: string | null;
 }) {
   const { showToast } = useToast();
   const [reports, setReports] = useState(props.initialReports);
   const [statusFilter, setStatusFilter] = useState("");
   const [catFilter, setCatFilter] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>(() =>
+    props.initialReports
+      .filter(
+        (r) =>
+          r.isUnreadAdminReply ||
+          (Boolean(props.highlightReportId) && r.id === props.highlightReportId)
+      )
+      .map((r) => r.id)
+  );
+  const markedSeenRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    setReports(props.initialReports);
+  }, [props.initialReports]);
   const [drafts, setDrafts] = useState<
     Record<
       string,
@@ -71,6 +89,85 @@ export function FeedbackManageClient(props: {
       }
     >
   >({});
+
+  useEffect(() => {
+    if (props.canModerate) return;
+
+    if (props.highlightReportId) {
+      const targetEl = document.getElementById(
+        `feedback-report-${props.highlightReportId}`
+      );
+      if (targetEl) {
+        window.setTimeout(() => {
+          targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 120);
+      }
+    }
+
+    const idsToMark = reports
+      .filter((r) => {
+        if (markedSeenRef.current.has(r.id)) return false;
+        if (props.highlightReportId) {
+          return r.id === props.highlightReportId && r.isUnreadAdminReply;
+        }
+        return Boolean(r.isUnreadAdminReply);
+      })
+      .map((r) => r.id);
+
+    if (idsToMark.length === 0) return;
+
+    for (const id of idsToMark) {
+      markedSeenRef.current.add(id);
+    }
+
+    void (async () => {
+      let latestUnreadCount: number | null = null;
+      for (const id of idsToMark) {
+        try {
+          const res = await fetch(`/api/feedback/${encodeURIComponent(id)}/seen`, {
+            method: "POST",
+            credentials: "same-origin",
+          });
+          if (res.ok) {
+            const payload = await res.json().catch(() => null);
+            if (typeof payload?.unreadFeedbackReplyCount === "number") {
+              latestUnreadCount = payload.unreadFeedbackReplyCount;
+            }
+          }
+        } catch {
+          // Bỏ qua lỗi mạng tạm thời
+        }
+      }
+
+      setReports((prev) =>
+        prev.map((item) =>
+          idsToMark.includes(item.id)
+            ? {
+                ...item,
+                isUnreadAdminReply: false,
+                studentSeenReplyAt:
+                  item.studentSeenReplyAt || new Date().toISOString(),
+              }
+            : item
+        )
+      );
+
+      setRecentlyViewedIds((prev) =>
+        Array.from(new Set([...prev, ...idsToMark]))
+      );
+
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("fbu-notifications-updated", {
+            detail: {
+              unreadFeedbackReplyCount:
+                latestUnreadCount !== null ? latestUnreadCount : 0,
+            },
+          })
+        );
+      }
+    })();
+  }, [props.canModerate, props.highlightReportId, reports]);
 
   const filtered = reports.filter((r) => {
     if (statusFilter && r.status !== statusFilter) return false;
@@ -168,16 +265,33 @@ export function FeedbackManageClient(props: {
           {filtered.map((r, idx) => {
             const meta = STATUS_META[r.status];
             const draft = getDraft(r);
+            const isHighlighted =
+              !props.canModerate &&
+              (r.id === props.highlightReportId ||
+                Boolean(r.isUnreadAdminReply) ||
+                recentlyViewedIds.includes(r.id));
 
             return (
               <StaggerCard
                 key={r.id}
                 index={idx}
                 delayStepMs={35}
-                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3"
+                className={`rounded-2xl border bg-white p-5 shadow-sm space-y-3 ${
+                  isHighlighted
+                    ? "border-rose-400 ring-2 ring-rose-200"
+                    : "border-slate-200"
+                }`}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div
+                  id={`feedback-report-${r.id}`}
+                  className="flex flex-wrap items-center justify-between gap-2 scroll-mt-24"
+                >
                   <div className="flex flex-wrap items-center gap-2">
+                    {isHighlighted && r.teacherReply && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-bold text-white">
+                        Phản hồi mới từ Admin
+                      </span>
+                    )}
                     <span
                       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
                         r.category === "QUESTION_BUG"

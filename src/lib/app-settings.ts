@@ -32,6 +32,9 @@ export interface AppSettingValues {
   supportMessengerUrl: string;
   supportZaloPhone: string;
   supportBankInfo: string;
+  googleFormAutoCreateEnabled: boolean;
+  googleFormAutoPausedAt: string | null;
+  googleFormAutoPauseReason: string | null;
 }
 
 const DEFAULT_APP_SETTINGS: AppSettingValues = {
@@ -49,6 +52,9 @@ const DEFAULT_APP_SETTINGS: AppSettingValues = {
   supportMessengerUrl: DEFAULT_SUPPORT_MESSENGER_URL,
   supportZaloPhone: DEFAULT_SUPPORT_ZALO_PHONE,
   supportBankInfo: "",
+  googleFormAutoCreateEnabled: true,
+  googleFormAutoPausedAt: null,
+  googleFormAutoPauseReason: null,
 };
 
 const fetchCachedAppSettings = unstable_cache(
@@ -77,6 +83,11 @@ const fetchCachedAppSettings = unstable_cache(
       supportZaloPhone:
         row.supportZaloPhone?.trim() || DEFAULT_SUPPORT_ZALO_PHONE,
       supportBankInfo: row.supportBankInfo?.trim() || "",
+      googleFormAutoCreateEnabled: row.googleFormAutoCreateEnabled,
+      googleFormAutoPausedAt: row.googleFormAutoPausedAt
+        ? row.googleFormAutoPausedAt.toISOString()
+        : null,
+      googleFormAutoPauseReason: row.googleFormAutoPauseReason?.trim() || null,
     };
   },
   ["app-settings-default"],
@@ -94,4 +105,37 @@ export async function getAppSettings(): Promise<AppSettingValues> {
 export function getStartOfTodayVietnamUtc(): Date {
   const todayKey = getTodayVietnamDateKey();
   return new Date(`${todayKey}T00:00:00+07:00`);
+}
+
+/**
+ * Đọc trực tiếp trạng thái bật/tạm dừng Google Form từ DB (không qua cache 60s)
+ * để nút tạm dừng/bật lại của Admin và cơ chế tự tạm dừng khi spam có hiệu lực ngay lập tức.
+ */
+export async function getGoogleFormProtectionState(): Promise<{
+  enabled: boolean;
+  pausedAt: string | null;
+  pauseReason: string | null;
+}> {
+  try {
+    const row = await prisma.appSetting.findUnique({
+      where: { id: "default" },
+      select: {
+        googleFormAutoCreateEnabled: true,
+        googleFormAutoPausedAt: true,
+        googleFormAutoPauseReason: true,
+      },
+    });
+    if (!row) {
+      return { enabled: true, pausedAt: null, pauseReason: null };
+    }
+    return {
+      enabled: row.googleFormAutoCreateEnabled,
+      pausedAt: row.googleFormAutoPausedAt
+        ? row.googleFormAutoPausedAt.toISOString()
+        : null,
+      pauseReason: row.googleFormAutoPauseReason?.trim() || null,
+    };
+  } catch {
+    return { enabled: true, pausedAt: null, pauseReason: null };
+  }
 }
