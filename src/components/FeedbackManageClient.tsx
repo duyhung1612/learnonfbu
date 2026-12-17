@@ -91,6 +91,13 @@ export function FeedbackManageClient(props: {
   >({});
 
   useEffect(() => {
+    if (props.highlightReportId) {
+      setStatusFilter("");
+      setCatFilter("");
+    }
+  }, [props.highlightReportId]);
+
+  useEffect(() => {
     if (props.canModerate) return;
 
     if (props.highlightReportId) {
@@ -162,6 +169,7 @@ export function FeedbackManageClient(props: {
             detail: {
               unreadFeedbackReplyCount:
                 latestUnreadCount !== null ? latestUnreadCount : 0,
+              seenFeedbackIds: idsToMark,
             },
           })
         );

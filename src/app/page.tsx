@@ -56,7 +56,7 @@ export default async function HomePage() {
       />
 
       <footer className="mt-auto border-t border-slate-200 bg-white py-3 text-center text-xs text-slate-500">
-        Learn on FBU (learnonfbu) · Ôn tiếng Anh FBU miễn phí — Tiếng Anh 1, 2, 3, 4, 5, CNTT1
+        Learn on FBU (learnonfbu) · Ôn tiếng Anh FBU miễn phí — Tiếng Anh 1, 2, 3, 4, 5, Tiếng Anh chuyên ngành FBU &amp; CNTT1
       </footer>
     </div>
   );

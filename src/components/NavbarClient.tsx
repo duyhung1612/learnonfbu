@@ -561,6 +561,7 @@ export function NavbarClient({
               </AnimatePresence>
               {user?.role === "STUDENT" && liveUnreadFeedbackCount > 0 && !toolsOpen ? (
                 <span
+                  data-testid="unread-feedback-badge"
                   aria-label={`${liveUnreadFeedbackCount} phản hồi góp ý mới từ Admin`}
                   className="absolute -top-1.5 -right-1.5 inline-flex min-w-[1.15rem] h-[1.15rem] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-extrabold leading-none text-white ring-2 ring-white shadow-sm"
                 >
@@ -698,7 +699,10 @@ export function NavbarClient({
                             <span className="truncate">Phản hồi góp ý của tôi</span>
                           </span>
                           {liveUnreadFeedbackCount > 0 && (
-                            <span className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
+                            <span
+                              data-testid="unread-feedback-menu-badge"
+                              className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white"
+                            >
                               {liveUnreadFeedbackCount}
                             </span>
                           )}
@@ -935,7 +939,10 @@ export function NavbarClient({
                             <span>Góp ý của tôi</span>
                           </span>
                           {liveUnreadFeedbackCount > 0 && (
-                            <span className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
+                            <span
+                              data-testid="unread-feedback-menu-badge"
+                              className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white"
+                            >
                               {liveUnreadFeedbackCount}
                             </span>
                           )}

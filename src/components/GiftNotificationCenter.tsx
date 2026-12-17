@@ -157,6 +157,32 @@ export function GiftNotificationCenter({
 
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisible);
+    const onNotifUpdated = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{
+          seenFeedbackIds?: string[];
+        }>
+      )?.detail;
+      if (Array.isArray(detail?.seenFeedbackIds) && detail.seenFeedbackIds.length > 0) {
+        const seenSet = new Set(detail.seenFeedbackIds);
+        setItems((prev) => {
+          const next: ActiveGiftNotification[] = [];
+          for (const item of prev) {
+            if (
+              item.type === "ADMIN_FEEDBACK_REPLY" &&
+              item.refId &&
+              seenSet.has(item.refId)
+            ) {
+              dismissedIdsRef.current.add(item.id);
+              continue;
+            }
+            next.push(item);
+          }
+          return next;
+        });
+      }
+    };
+    window.addEventListener("fbu-notifications-updated", onNotifUpdated);
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         void fetchNotifications();
@@ -166,6 +192,7 @@ export function GiftNotificationCenter({
     return () => {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("fbu-notifications-updated", onNotifUpdated);
       window.clearInterval(timer);
     };
   }, [userId, pathname, fetchNotifications]);
@@ -196,8 +223,11 @@ export function GiftNotificationCenter({
         item.actionUrl ||
         (item.refId ? `/feedback?reportId=${encodeURIComponent(item.refId)}` : "/feedback");
       router.push(targetUrl);
+      if (pathname === "/feedback") {
+        router.refresh();
+      }
     },
-    [handleDismiss, router]
+    [handleDismiss, pathname, router]
   );
 
   if (!userId || items.length === 0) return null;
@@ -206,7 +236,7 @@ export function GiftNotificationCenter({
     <div
       aria-live="assertive"
       data-testid="gift-notification-center"
-      className="no-print pointer-events-none fixed top-3 left-1/2 z-[80] flex w-[calc(100vw-1.5rem)] max-w-md -translate-x-1/2 flex-col gap-2.5 sm:left-auto sm:right-4 sm:translate-x-0"
+      className="no-print pointer-events-none fixed top-[4.25rem] left-1/2 z-[80] flex w-[calc(100vw-1.5rem)] max-w-md -translate-x-1/2 flex-col gap-2.5 sm:top-[4.5rem] sm:left-auto sm:right-4 sm:translate-x-0"
     >
       <AnimatePresence initial={false}>
         {items.map((item) => {
@@ -216,6 +246,11 @@ export function GiftNotificationCenter({
           return (
             <motion.div
               key={item.id}
+              data-testid={
+                isFeedbackReply
+                  ? "feedback-reply-notification"
+                  : "admin-gift-notification"
+              }
               layout
               role="alert"
               drag="x"
@@ -330,6 +365,7 @@ export function GiftNotificationCenter({
                     <div className="pt-1.5">
                       <button
                         type="button"
+                        data-testid="feedback-reply-view-now-btn"
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={() => void handleOpenFeedbackAction(item)}
                         className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-rose-700 active:scale-[0.97]"

@@ -75,6 +75,8 @@ export const getCurrentUser = cache(async () => {
       currentStreak: true,
       longestStreak: true,
       lastStudyDate: true,
+      lastActiveAt: true,
+      lastOfflineAt: true,
       createdAt: true,
     },
   });
@@ -83,8 +85,32 @@ export const getCurrentUser = cache(async () => {
   if (user.status !== "ACTIVE") return null;
   if (user.tokenVersion !== payload.tokenVersion) return null;
 
-  const { tokenVersion: _tv, ...safeUser } = user;
+  if (user.role === "ADMIN") {
+    const lastActiveMs = user.lastActiveAt?.getTime() ?? 0;
+    if (
+      !user.lastActiveAt ||
+      user.lastOfflineAt !== null ||
+      Date.now() - lastActiveMs >= 30_000
+    ) {
+      await prisma.user
+        .update({
+          where: { id: user.id },
+          data: { lastActiveAt: new Date(), lastOfflineAt: null },
+          select: { id: true },
+        })
+        .catch(() => null);
+    }
+  }
+
+  const {
+    tokenVersion: _tv,
+    lastActiveAt: _la,
+    lastOfflineAt: _lo,
+    ...safeUser
+  } = user;
   void _tv;
+  void _la;
+  void _lo;
   return safeUser;
 });
 

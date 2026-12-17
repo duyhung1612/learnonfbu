@@ -4,19 +4,25 @@ export const SITE_NAME = "Learn on FBU";
 export const DEFAULT_SITE_TITLE =
   "Learn on FBU — Ôn Tiếng Anh FBU Miễn Phí";
 export const DEFAULT_SITE_DESCRIPTION =
-  "Learn on FBU (learnonfbu) — web ôn tiếng Anh FBU miễn phí với các học phần Tiếng Anh 1, 2, 3, 4, 5, CNTT1, luyện đề trắc nghiệm, đọc, nghe và chấm điểm tự động.";
+  "Learn on FBU (learnonfbu) — ôn tiếng Anh FBU miễn phí: Tiếng Anh 1, 2, 3, 4, 5, Tiếng Anh chuyên ngành FBU và CNTT1, luyện đề và chấm điểm tự động.";
 export const DEFAULT_SITE_KEYWORDS = [
   "Learn on FBU",
   "learnonfbu",
   "learn on fbu",
+  "learn on fbu ôn tiếng Anh",
   "ôn tiếng Anh FBU",
+  "ôn tiếng Anh FBU miễn phí",
   "ôn tập tiếng Anh FBU",
   "Tiếng Anh 1 FBU",
   "Tiếng Anh 2 FBU",
   "Tiếng Anh 3 FBU",
   "Tiếng Anh 4 FBU",
   "Tiếng Anh 5 FBU",
+  "Tiếng Anh chuyên ngành FBU",
+  "Tiếng Anh chuyên ngành 1 FBU",
+  "Tiếng Anh chuyên ngành 2 FBU",
   "Tiếng Anh CNTT1 FBU",
+  "CNTT1 FBU",
   "trắc nghiệm tiếng Anh FBU",
 ];
 export const OG_IMAGE_PATH = "/images/og-learn-on-fbu.png?v=2";
@@ -137,12 +143,15 @@ export function buildSiteJsonLd() {
         name: SITE_NAME,
         alternateName: [
           "learnonfbu",
+          "learn on fbu",
+          "Learn on FBU Ôn Tiếng Anh FBU Miễn Phí",
           DEFAULT_SITE_TITLE,
-          "Ôn Tiếng Anh FBU",
+          "Ôn Tiếng Anh FBU Miễn Phí",
         ],
         url: `${baseUrl}/`,
         inLanguage: "vi-VN",
         description: DEFAULT_SITE_DESCRIPTION,
+        keywords: DEFAULT_SITE_KEYWORDS.join(", "),
         publisher: {
           "@id": `${baseUrl}/#organization`,
         },

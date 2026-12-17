@@ -106,6 +106,15 @@ export default async function AdminUsersPage({
   );
 
   const nowMs = Date.now();
+  await prisma.user
+    .update({
+      where: { id: user.id },
+      data: { lastActiveAt: new Date(nowMs), lastOfflineAt: null },
+      select: { id: true },
+    })
+    .catch(() => null);
+
+  const resetUsernamesUpper = new Set(resetUsernames.map((u) => u.toUpperCase()));
   const resetMatchedRaw =
     resetUserIds.length > 0 || resetUsernames.length > 0
       ? await prisma.user.findMany({
@@ -113,7 +122,7 @@ export default async function AdminUsersPage({
             OR: [
               ...(resetUserIds.length > 0 ? [{ id: { in: resetUserIds } }] : []),
               ...(resetUsernames.length > 0
-                ? [{ username: { in: resetUsernames } }]
+                ? [{ username: { in: Array.from(new Set([...resetUsernames, ...resetUsernamesUpper])) } }]
                 : []),
             ],
           },
@@ -126,11 +135,14 @@ export default async function AdminUsersPage({
   );
 
   const serializedResetRequests = recentResetLogs.map((l) => {
+    const logUsernameUpper = (l.username || "").trim().toUpperCase();
     const matchedUser =
       (l.userId
         ? resetMatchedUsers.find((u) => u.id === l.userId)
         : undefined) ||
-      resetMatchedUsers.find((u) => u.username === l.username) ||
+      resetMatchedUsers.find(
+        (u) => u.username.toUpperCase() === logUsernameUpper
+      ) ||
       null;
     const requestStatus: "PENDING" | "COMPLETED" | "CANCELLED" =
       l.action === "PASSWORD_RESET_REQUEST_DONE"
@@ -150,9 +162,9 @@ export default async function AdminUsersPage({
   });
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="min-h-screen flex flex-col bg-slate-50 overflow-x-hidden">
       <Navbar user={user} />
-      <main className="mx-auto w-full max-w-[1640px] flex-1 px-3 py-8 sm:px-5 lg:px-6">
+      <main className="mx-auto w-full min-w-0 max-w-[1640px] flex-1 px-3 py-8 sm:px-4 lg:px-5">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-slate-900">
             Quản lý tài khoản người dùng

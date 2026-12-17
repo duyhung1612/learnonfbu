@@ -8,6 +8,14 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminOnlinePage() {
   const user = await requireRole(["ADMIN"]);
+  const { prisma } = await import("@/lib/db/prisma");
+  await prisma.user
+    .update({
+      where: { id: user.id },
+      data: { lastActiveAt: new Date(), lastOfflineAt: null },
+      select: { id: true },
+    })
+    .catch(() => null);
   const initialData = await loadAdminPresenceSnapshot({
     role: "STUDENT",
     status: "all",

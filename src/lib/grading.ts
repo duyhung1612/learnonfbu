@@ -44,9 +44,10 @@ export function roundScore2(val: number): number {
 export function normalizeEssayText(raw: string | null | undefined): string {
   if (!raw) return "";
   return raw
+    .normalize("NFC")
+    .replace(/[\u200b-\u200d\ufeff]/g, "")
+    .replace(/[\u00a0\u202f\s]+/g, " ")
     .trim()
-    .replace(/\u00a0/g, " ")
-    .replace(/\s+/g, " ")
     .toLocaleLowerCase("vi-VN");
 }
 
@@ -67,9 +68,11 @@ export function normalizeFillBlankForMatch(
     .replace(/[‘’`]/g, "'")
     .replace(/[“”]/g, '"')
     .replace(/[–—]/g, "-")
+    .replace(/，/g, ",")
+    .replace(/．/g, ".")
     .replace(/([$€£¥₫])\s+(?=\d)/g, "$1")
     .replace(/(\d)\s+%/g, "$1%")
-    .replace(/(\d)[,.](?=\d)/g, "$1.")
+    .replace(/(\d)\s*[,.]\s*(?=\d)/g, "$1.")
     .replace(/\s+([.,;?!])/g, "$1")
     .replace(/\s*[,;]+\s*/g, ", ")
     .replace(/[.,;\s]+$/g, "")
@@ -116,8 +119,8 @@ export function computeMatchingRatio(
 
   let matched = 0;
   for (const p of pairs) {
-    const picked = (studentMap[p.id] || "").trim().toLowerCase();
-    const expected = (p.right || "").trim().toLowerCase();
+    const picked = normalizeEssayText(studentMap[p.id]);
+    const expected = normalizeEssayText(p.right);
     if (picked && expected && picked === expected) {
       matched++;
     }

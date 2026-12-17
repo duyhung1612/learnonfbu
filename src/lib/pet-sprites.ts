@@ -55,6 +55,21 @@ export const PET_SPRITE_MANIFEST: Record<string, PetSpriteEntry> =
     SPRITE_ENABLED_PET_KEYS.map((petKey) => [petKey, makePetSpriteEntry(petKey)])
   );
 
+export const FLYING_PET_KEYS = new Set<string>([
+  "pet_owl",
+  "pet_barn_owl",
+  "pet_halloween_bat",
+  "pet_dragon",
+  "pet_phoenix",
+  "pet_premium_dragon",
+]);
+
+/** Trả về true nếu thú cưng thuộc nhóm có cánh (cú, dơi, rồng, phượng hoàng) để bay lượn khi tự di chuyển. */
+export function isFlyingPet(petKey: string | null | undefined): boolean {
+  if (!petKey) return false;
+  return FLYING_PET_KEYS.has(petKey);
+}
+
 /**
  * Trả về cấu hình sprite sheet WebP cho pet nếu đã có;
  * pet chưa có sprite (hoặc `pet_none`) trả về `null` để tự fallback về SVG cũ.

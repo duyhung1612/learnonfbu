@@ -1,8 +1,11 @@
 import { Role, UserStatus } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 
-/** Khoảng thời gian không hoạt động trước khi tự chuyển Offline (2 phút). */
+/** Khoảng thời gian không hoạt động trước khi tự chuyển Offline (2 phút cho SV/GV). */
 export const ONLINE_WINDOW_MS = 2 * 60 * 1000;
+
+/** Quản trị viên đang mở máy làm việc có cửa sổ duy trì Online 15 phút (trừ khi bấm Đăng xuất). */
+export const ADMIN_ONLINE_WINDOW_MS = 15 * 60 * 1000;
 
 /** Chu kỳ gửi nhịp hoạt động nhẹ trên trình duyệt khi tab đang mở (45 giây). */
 export const HEARTBEAT_INTERVAL_MS = 45 * 1000;
@@ -63,7 +66,8 @@ export function sanitizePresencePath(raw: unknown): string | null {
 export function isUserOnline(
   lastActiveAt: Date | string | null | undefined,
   lastOfflineAt?: Date | string | null,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  role?: Role | string | null
 ): boolean {
   if (!lastActiveAt) return false;
   const activeMs =
@@ -72,7 +76,8 @@ export function isUserOnline(
       : new Date(lastActiveAt).getTime();
   if (!Number.isFinite(activeMs)) return false;
 
-  if (nowMs - activeMs > ONLINE_WINDOW_MS) {
+  const windowMs = role === "ADMIN" ? ADMIN_ONLINE_WINDOW_MS : ONLINE_WINDOW_MS;
+  if (nowMs - activeMs > windowMs) {
     return false;
   }
 
@@ -180,7 +185,7 @@ export async function loadAdminPresenceSnapshot(options?: {
     for (const u of allUsers) {
       if (
         u.role === "STUDENT" &&
-        isUserOnline(u.lastActiveAt, u.lastOfflineAt, nowMs)
+        isUserOnline(u.lastActiveAt, u.lastOfflineAt, nowMs, u.role)
       ) {
         studentOnlineCount += 1;
       }
@@ -199,7 +204,7 @@ export async function loadAdminPresenceSnapshot(options?: {
       },
     });
     for (const row of studentPresenceRows) {
-      if (isUserOnline(row.lastActiveAt, row.lastOfflineAt, nowMs)) {
+      if (isUserOnline(row.lastActiveAt, row.lastOfflineAt, nowMs, "STUDENT")) {
         studentOnlineCount += 1;
       }
     }
@@ -209,7 +214,7 @@ export async function loadAdminPresenceSnapshot(options?: {
   let offlineCount = 0;
 
   const mapped = allUsers.map((u) => {
-    const online = isUserOnline(u.lastActiveAt, u.lastOfflineAt, nowMs);
+    const online = isUserOnline(u.lastActiveAt, u.lastOfflineAt, nowMs, u.role);
     if (online) {
       onlineCount += 1;
     } else {
@@ -235,11 +240,21 @@ export async function loadAdminPresenceSnapshot(options?: {
     };
   });
 
+  const isSingleTokenQuery = Boolean(normalizedQuery) && !/\s/.test(normalizedQuery);
+  const exactUsernameMatches = isSingleTokenQuery
+    ? mapped.filter(
+        ({ item }) => normalizeSearchText(item.username) === normalizedQuery
+      )
+    : [];
+
   const filtered = mapped.filter(({ item }) => {
     if (statusFilter === "online" && !item.isOnline) return false;
     if (statusFilter === "offline" && item.isOnline) return false;
     if (classIdFilter && !item.classes.some((c) => c.id === classIdFilter)) {
       return false;
+    }
+    if (exactUsernameMatches.length > 0) {
+      return normalizeSearchText(item.username) === normalizedQuery;
     }
     if (normalizedQuery) {
       const haystack = normalizeSearchText(

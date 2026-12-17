@@ -209,7 +209,7 @@ export async function POST(request: Request) {
       ? "/account/password?force=1&complete=1"
       : getHomePathForRole(user.role);
 
-    void prisma.user
+    await prisma.user
       .update({
         where: { id: user.id },
         data: {
@@ -217,6 +217,7 @@ export async function POST(request: Request) {
           lastOfflineAt: null,
           lastActivePath: sanitizePresencePath(redirectTo),
         },
+        select: { id: true },
       })
       .catch(() => null);
 

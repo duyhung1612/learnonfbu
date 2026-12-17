@@ -16,7 +16,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import type { PetAnimationState } from "@/lib/pet-sprites";
+import { isFlyingPet, type PetAnimationState } from "@/lib/pet-sprites";
 import {
   PET_EQUIPPED_EVENT,
   PET_REACTION_EVENT,
@@ -31,10 +31,11 @@ const DESKTOP_SIZE = 80;
 const MOBILE_SIZE = 64;
 const VIEWPORT_MARGIN = 8;
 const DRAG_THRESHOLD_PX = 6;
-const SLEEP_AFTER_MS = 30_000;
+const SLEEP_AFTER_MS = 45_000;
 const SULK_IDLE_MS = 120_000;
 const AUTO_HIDE_SEEK_MS = 140_000;
 const TOUCH_STALE_SULK_MS = 24 * 60 * 60 * 1000;
+const ROAM_RESUME_AFTER_DRAG_MS = 1200;
 
 const STUDY_QUOTES = [
   "Học từng chút mỗi ngày sẽ tiến bộ rất nhanh đó!",
@@ -92,6 +93,7 @@ interface PersistedPetState {
   y: number;
   hasCustomPos: boolean;
   hidden: boolean;
+  autoRoam: boolean;
   hideAndSeekEnabled: boolean;
   foundCount: number;
   lastPetTouchAt: number;
@@ -329,16 +331,34 @@ export function GlobalFloatingPet({
   });
   const [hasCustomPos, setHasCustomPos] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const [autoRoam, setAutoRoam] = useState(true);
   const [hideAndSeekEnabled, setHideAndSeekEnabled] = useState(true);
   const [foundCount, setFoundCount] = useState(0);
   const [lastPetTouchAt, setLastPetTouchAt] = useState(() => Date.now());
   const [lastDailyJoyDate, setLastDailyJoyDate] = useState<string | null>(null);
 
   const [isDragging, setIsDragging] = useState(false);
+  const [isRoaming, setIsRoaming] = useState(false);
+  const [facing, setFacing] = useState<"right" | "left">("right");
   const [isResetting, setIsResetting] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
+
+  const posRef = useRef<{ x: number; y: number }>(pos);
+  posRef.current = pos;
+  const roamResumeAtRef = useRef<number>(0);
+  const roamStateRef = useRef<{
+    phase: "move" | "pause";
+    phaseEndsAt: number;
+    dir: 1 | -1;
+    wavePhase: number;
+  }>({
+    phase: "move",
+    phaseEndsAt: 0,
+    dir: 1,
+    wavePhase: 0,
+  });
 
   const [mood, setMood] = useState<PetAnimationState>("idle");
   const [moodNonce, setMoodNonce] = useState(0);
@@ -393,6 +413,7 @@ export function GlobalFloatingPet({
     y: pos.y,
     hasCustomPos,
     hidden,
+    autoRoam,
     hideAndSeekEnabled,
     foundCount,
     lastPetTouchAt,
@@ -403,6 +424,7 @@ export function GlobalFloatingPet({
     y: pos.y,
     hasCustomPos,
     hidden,
+    autoRoam,
     hideAndSeekEnabled,
     foundCount,
     lastPetTouchAt,
@@ -510,6 +532,8 @@ export function GlobalFloatingPet({
 
     const nextHidden = Boolean(restored?.hidden);
     const nextHasCustom = Boolean(restored?.hasCustomPos);
+    const nextAutoRoam =
+      typeof restored?.autoRoam === "boolean" ? restored.autoRoam : true;
     const nextHideSeekEnabled =
       typeof restored?.hideAndSeekEnabled === "boolean"
         ? restored.hideAndSeekEnabled
@@ -530,11 +554,18 @@ export function GlobalFloatingPet({
 
     setHidden(nextHidden);
     setHasCustomPos(nextHasCustom);
+    setAutoRoam(nextAutoRoam);
     setHideAndSeekEnabled(nextHideSeekEnabled);
     setFoundCount(nextFoundCount);
     setLastPetTouchAt(nextTouchAt);
     setLastDailyJoyDate(nextDailyJoyDate);
 
+    let initialPos = getDefaultPosition(
+      metrics.size,
+      metrics.vw,
+      metrics.vh,
+      metrics.isMobile
+    );
     if (
       nextHasCustom &&
       typeof restored?.x === "number" &&
@@ -542,12 +573,24 @@ export function GlobalFloatingPet({
       Number.isFinite(restored.x) &&
       Number.isFinite(restored.y)
     ) {
-      setPos(clampPosition(restored.x, restored.y, metrics.size, metrics.vw, metrics.vh));
-    } else {
-      setPos(
-        getDefaultPosition(metrics.size, metrics.vw, metrics.vh, metrics.isMobile)
+      initialPos = clampPosition(
+        restored.x,
+        restored.y,
+        metrics.size,
+        metrics.vw,
+        metrics.vh
       );
     }
+    posRef.current = initialPos;
+    setPos(initialPos);
+    const startDir: 1 | -1 = initialPos.x > metrics.vw * 0.55 ? -1 : 1;
+    roamStateRef.current = {
+      phase: "move",
+      phaseEndsAt: Date.now() + 4800,
+      dir: startDir,
+      wavePhase: 0,
+    };
+    setFacing(startDir === 1 ? "right" : "left");
 
     // Kiểm tra trạng thái dỗi thực tế: lâu không học / bỏ dở bài / lâu chưa chạm pet
     const todayKey = getVietnamDateKey();
@@ -627,6 +670,184 @@ export function GlobalFloatingPet({
       setPointerDistance(null);
     }
   }, [isTimedExamPage, hidingSpot]);
+
+  const flyingSpecies = isFlyingPet(equippedPet.petKey);
+
+  // Vòng lặp di chuyển tự động (đi bộ hoặc bay lượn) qua nhiều vị trí trên màn hình
+  useEffect(() => {
+    const canRoam =
+      mounted &&
+      Boolean(userId) &&
+      !isAuthPage &&
+      equippedPet.petKey !== "pet_none" &&
+      !hidden &&
+      !hidingSpot &&
+      !isDragging &&
+      !settingsOpen &&
+      autoRoam &&
+      !reduceMotion &&
+      !isAsleep &&
+      !isSulking &&
+      !isJoyDance &&
+      !isResetting;
+
+    if (!canRoam) {
+      setIsRoaming(false);
+      return;
+    }
+
+    let rafId = 0;
+    let lastTick = performance.now();
+    let lastUiCommit = 0;
+    const nowInit = Date.now();
+
+    if (roamStateRef.current.phaseEndsAt <= nowInit) {
+      const m = getViewportMetrics();
+      const dir: 1 | -1 = posRef.current.x > m.vw * 0.55 ? -1 : 1;
+      roamStateRef.current = {
+        phase: "move",
+        phaseEndsAt: nowInit + 4600,
+        dir,
+        wavePhase: 0,
+      };
+      setFacing(dir === 1 ? "right" : "left");
+    }
+
+    const step = (nowPerf: number) => {
+      const dt = Math.min(0.08, Math.max(0.008, (nowPerf - lastTick) / 1000));
+      lastTick = nowPerf;
+      const nowMs = Date.now();
+
+      if (dragRef.current.active) {
+        setIsRoaming((prev) => (prev ? false : prev));
+        rafId = window.requestAnimationFrame(step);
+        return;
+      }
+
+      if (nowMs < roamResumeAtRef.current) {
+        setIsRoaming((prev) => (prev ? false : prev));
+        rafId = window.requestAnimationFrame(step);
+        return;
+      }
+
+      const rs = roamStateRef.current;
+      if (nowMs >= rs.phaseEndsAt) {
+        if (rs.phase === "move") {
+          rs.phase = "pause";
+          rs.phaseEndsAt = nowMs + 1300 + Math.round(Math.random() * 800);
+          setIsRoaming(false);
+          persistPartial({ x: posRef.current.x, y: posRef.current.y });
+        } else {
+          rs.phase = "move";
+          rs.phaseEndsAt = nowMs + 3800 + Math.round(Math.random() * 2400);
+          if (Math.random() < 0.28) {
+            rs.dir = rs.dir === 1 ? -1 : 1;
+          }
+          setFacing(rs.dir === 1 ? "right" : "left");
+          setIsRoaming(true);
+        }
+        rafId = window.requestAnimationFrame(step);
+        return;
+      }
+
+      if (rs.phase === "pause") {
+        setIsRoaming((prev) => (prev ? false : prev));
+        rafId = window.requestAnimationFrame(step);
+        return;
+      }
+
+      setIsRoaming((prev) => (prev ? prev : true));
+
+      const metrics = getViewportMetrics();
+      const { vw, vh, isMobile, size } = metrics;
+      const minX = isMobile ? 12 : 16;
+      const minY = 88;
+      const bottomMargin = isMobile ? 20 : 16;
+
+      let curX = posRef.current.x;
+      let curY = posRef.current.y;
+
+      const maxXNormal =
+        curY > vh - 148
+          ? Math.max(minX + 64, vw - size - 164)
+          : Math.max(minX + 64, vw - size - minX);
+      const maxX = isTimedExamPage
+        ? Math.max(
+            minX + 64,
+            Math.min(maxXNormal, isMobile ? vw - size - 164 : Math.round(vw * 0.36))
+          )
+        : maxXNormal;
+      const maxY = Math.max(minY, vh - size - bottomMargin);
+
+      const speedX = flyingSpecies ? (isMobile ? 54 : 70) : isMobile ? 42 : 54;
+      curX += rs.dir * speedX * dt;
+
+      let hitEdge = false;
+      if (curX >= maxX) {
+        curX = maxX;
+        rs.dir = -1;
+        setFacing("left");
+        rs.phase = "pause";
+        rs.phaseEndsAt = nowMs + 700;
+        setIsRoaming(false);
+        hitEdge = true;
+      } else if (curX <= minX) {
+        curX = minX;
+        rs.dir = 1;
+        setFacing("right");
+        rs.phase = "pause";
+        rs.phaseEndsAt = nowMs + 700;
+        setIsRoaming(false);
+        hitEdge = true;
+      }
+
+      if (isTimedExamPage) {
+        curY = maxY;
+      } else if (flyingSpecies) {
+        rs.wavePhase += dt * 2.5;
+        curY = Math.min(maxY, Math.max(minY, curY + Math.sin(rs.wavePhase) * 26 * dt));
+      } else {
+        curY = Math.min(maxY, Math.max(minY, curY));
+      }
+
+      const nextPos = {
+        x: Math.round(curX * 10) / 10,
+        y: Math.round(curY * 10) / 10,
+      };
+      posRef.current = nextPos;
+
+      if (hitEdge || nowPerf - lastUiCommit >= 32) {
+        lastUiCommit = nowPerf;
+        setPos(nextPos);
+      }
+
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      setIsRoaming(false);
+    };
+  }, [
+    mounted,
+    userId,
+    isAuthPage,
+    equippedPet.petKey,
+    flyingSpecies,
+    hidden,
+    hidingSpot,
+    isDragging,
+    settingsOpen,
+    autoRoam,
+    reduceMotion,
+    isAsleep,
+    isSulking,
+    isJoyDance,
+    isResetting,
+    isTimedExamPage,
+    persistPartial,
+  ]);
 
   // Tôn trọng cả cài đặt giảm chuyển động của web và của hệ điều hành
   useEffect(() => {
@@ -954,6 +1175,7 @@ export function GlobalFloatingPet({
     if (!drag.moved) {
       drag.moved = true;
       setIsDragging(true);
+      setIsRoaming(false);
       setControlsOpen(false);
       setSettingsOpen(false);
     }
@@ -968,6 +1190,7 @@ export function GlobalFloatingPet({
       viewport.vw,
       viewport.vh
     );
+    posRef.current = clamped;
     setPos(clamped);
   };
 
@@ -1007,8 +1230,14 @@ export function GlobalFloatingPet({
         viewport.vw,
         viewport.vh
       );
+      posRef.current = finalPos;
       setPos(finalPos);
       setHasCustomPos(true);
+      const resumeAt = Date.now() + ROAM_RESUME_AFTER_DRAG_MS;
+      roamResumeAtRef.current = resumeAt;
+      roamStateRef.current.phase = "pause";
+      roamStateRef.current.phaseEndsAt = resumeAt;
+      setFacing(roamStateRef.current.dir === 1 ? "right" : "left");
       persistPartial({
         x: finalPos.x,
         y: finalPos.y,
@@ -1040,10 +1269,14 @@ export function GlobalFloatingPet({
       setIsResetting(false);
     }, 260);
     setPos(def);
+    posRef.current = def;
     setHasCustomPos(false);
     setHidingSpot(null);
     setPointerDistance(null);
     setControlsOpen(false);
+    roamResumeAtRef.current = Date.now() + 2500;
+    roamStateRef.current.phase = "pause";
+    roamStateRef.current.phaseEndsAt = Date.now() + 2500;
     persistPartial({
       x: def.x,
       y: def.y,
@@ -1128,6 +1361,29 @@ export function GlobalFloatingPet({
       setPointerDistance(null);
     }
     persistPartial({ hideAndSeekEnabled: next });
+  };
+
+  const handleSetAutoRoamMode = (nextRoam: boolean) => {
+    setAutoRoam(nextRoam);
+    if (nextRoam) {
+      const m = getViewportMetrics();
+      const dir: 1 | -1 = posRef.current.x > m.vw * 0.55 ? -1 : 1;
+      roamResumeAtRef.current = Date.now() + 250;
+      roamStateRef.current = {
+        phase: "move",
+        phaseEndsAt: Date.now() + 4800,
+        dir,
+        wavePhase: 0,
+      };
+      setFacing(dir === 1 ? "right" : "left");
+    } else {
+      setIsRoaming(false);
+    }
+    persistPartial({
+      x: posRef.current.x,
+      y: posRef.current.y,
+      autoRoam: nextRoam,
+    });
   };
 
   const bubblePlacement = useMemo(() => {
@@ -1300,6 +1556,9 @@ export function GlobalFloatingPet({
     ? "sleep"
     : "normal";
 
+  const activeRoaming =
+    isRoaming && effectiveEmotion === "normal" && !isDragging && !reduceMotion;
+
   const effectiveMood: PetAnimationState =
     effectiveEmotion === "joy"
       ? "happy"
@@ -1307,6 +1566,8 @@ export function GlobalFloatingPet({
       ? "sad"
       : effectiveEmotion === "sleep"
       ? "sleep"
+      : activeRoaming
+      ? "wave"
       : mood;
 
   const motionClass =
@@ -1324,6 +1585,10 @@ export function GlobalFloatingPet({
         : "fbu-floating-pet-sleep"
       : reduceMotion
       ? ""
+      : activeRoaming
+      ? flyingSpecies
+        ? "fbu-pet-fly-glide"
+        : "fbu-pet-walk-stride"
       : effectiveMood === "happy"
       ? "fbu-floating-pet-jump"
       : effectiveMood === "sad"
@@ -1337,7 +1602,11 @@ export function GlobalFloatingPet({
       ? "Đang dỗi"
       : effectiveEmotion === "sleep"
       ? "Đang ngủ"
-      : "Bình thường";
+      : activeRoaming
+      ? flyingSpecies
+        ? "Đang bay dạo"
+        : "Đang đi dạo"
+      : "Đứng yên";
 
   return (
     <div
@@ -1345,6 +1614,10 @@ export function GlobalFloatingPet({
       data-pet-key={equippedPet.petKey}
       data-pet-mood={effectiveMood}
       data-pet-emotion={effectiveEmotion}
+      data-pet-roaming={activeRoaming ? "true" : "false"}
+      data-pet-auto-roam={autoRoam ? "true" : "false"}
+      data-pet-facing={facing}
+      data-pet-locomotion={flyingSpecies ? "fly" : "walk"}
       data-pet-premium={showPremiumDecor ? "true" : "false"}
       data-pet-sleeping={isAsleep ? "true" : "false"}
       data-pet-hiding="false"
@@ -1507,20 +1780,49 @@ export function GlobalFloatingPet({
         </div>
       )}
 
-      {/* Khung vẽ Sprite thú cưng */}
+      {/* Bụi chân / luồng gió nhỏ phía sau khi pet đang tự đi bộ hoặc bay */}
+      {activeRoaming && (
+        <span
+          aria-hidden="true"
+          className={`fbu-pet-trail-puff pointer-events-none absolute bottom-1 z-10 text-[10px] ${
+            facing === "right" ? "-left-2.5" : "-right-2.5"
+          }`}
+        >
+          {flyingSpecies ? "✨" : "💨"}
+        </span>
+      )}
+
+      {/* Khung vẽ Sprite thú cưng — tách lớp lật hướng (scaleX) khỏi lớp animation để @keyframes không ghi đè hướng quay đầu */}
       <div
-        className={`relative flex h-full w-full items-center justify-center overflow-visible ${motionClass}`}
+        key={`emotion-${effectiveEmotion}`}
+        className={`relative flex h-full w-full items-center justify-center overflow-visible ${
+          reduceMotion || activeRoaming ? "" : "fbu-pet-emotion-pop"
+        }`}
       >
-        <PetSprite
-          petKey={equippedPet.petKey}
-          state={effectiveMood}
-          reactionNonce={moodNonce}
-          sizeClass="h-full w-full"
-          alt={equippedPet.petName}
-          interactive={false}
-          showSpeechBubble={false}
-          animate={!reduceMotion}
-        />
+        <div
+          style={{
+            transform:
+              facing === "left" && effectiveEmotion !== "sulk"
+                ? "scaleX(-1)"
+                : "scaleX(1)",
+          }}
+          className="relative flex h-full w-full items-center justify-center overflow-visible transition-transform duration-200"
+        >
+          <div
+            className={`relative flex h-full w-full items-center justify-center overflow-visible ${motionClass}`}
+          >
+            <PetSprite
+              petKey={equippedPet.petKey}
+              state={effectiveMood}
+              reactionNonce={moodNonce}
+              sizeClass="h-full w-full"
+              alt={equippedPet.petName}
+              interactive={false}
+              showSpeechBubble={false}
+              animate={!reduceMotion}
+            />
+          </div>
+        </div>
       </div>
 
       {/* Bong bóng câu động viên tự căn trong màn hình */}
@@ -1628,8 +1930,57 @@ export function GlobalFloatingPet({
             </button>
           </div>
 
-          <div className="mt-2.5 space-y-2">
-            <div className="flex items-center justify-between gap-2">
+          <div className="mt-2.5 space-y-2.5">
+            <div>
+              <div className="mb-1 flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-slate-700">
+                  Pet tự di chuyển ({flyingSpecies ? "Bay" : "Đi bộ"})
+                </span>
+                <span
+                  className={`font-bold ${
+                    autoRoam ? "text-emerald-700" : "text-slate-500"
+                  }`}
+                >
+                  {autoRoam ? "Đang bật" : "Đứng yên"}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                <button
+                  type="button"
+                  data-testid="floating-pet-mode-roam"
+                  onClick={() => handleSetAutoRoamMode(true)}
+                  className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                    autoRoam
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  Đi dạo
+                </button>
+                <button
+                  type="button"
+                  data-testid="floating-pet-mode-stay"
+                  onClick={() => handleSetAutoRoamMode(false)}
+                  className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                    !autoRoam
+                      ? "bg-blue-600 text-white shadow-xs"
+                      : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  Đứng yên
+                </button>
+                <button
+                  type="button"
+                  data-testid="floating-pet-mode-hide"
+                  onClick={handleHidePet}
+                  className="rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
+                >
+                  Ẩn pet
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
               <span className="font-semibold text-slate-700">
                 Trò chơi trốn tìm
               </span>

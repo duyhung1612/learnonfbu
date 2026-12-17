@@ -1,6 +1,7 @@
 import { Prisma, Role, UserStatus } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import {
+  ADMIN_ONLINE_WINDOW_MS,
   isUserOnline,
   ONLINE_WINDOW_MS,
   sanitizePresencePath,
@@ -188,18 +189,24 @@ export function buildBaseAdminUsersWhere(
   }
 
   if (filters.online === "online") {
-    const cutoff = new Date(nowMs - ONLINE_WINDOW_MS);
+    const regularCutoff = new Date(nowMs - ONLINE_WINDOW_MS);
+    const adminCutoff = new Date(nowMs - ADMIN_ONLINE_WINDOW_MS);
     andConditions.push({
-      lastActiveAt: { gte: cutoff },
       lastOfflineAt: null,
+      OR: [
+        { role: "ADMIN", lastActiveAt: { gte: adminCutoff } },
+        { role: { not: "ADMIN" }, lastActiveAt: { gte: regularCutoff } },
+      ],
     });
   } else if (filters.online === "offline") {
-    const cutoff = new Date(nowMs - ONLINE_WINDOW_MS);
+    const regularCutoff = new Date(nowMs - ONLINE_WINDOW_MS);
+    const adminCutoff = new Date(nowMs - ADMIN_ONLINE_WINDOW_MS);
     andConditions.push({
       OR: [
         { lastActiveAt: null },
-        { lastActiveAt: { lt: cutoff } },
         { lastOfflineAt: { not: null } },
+        { role: "ADMIN", lastActiveAt: { lt: adminCutoff } },
+        { role: { not: "ADMIN" }, lastActiveAt: { lt: regularCutoff } },
       ],
     });
   }
@@ -226,7 +233,7 @@ export function serializeAdminUserRow(
     premiumBonusCoins: u.premiumBonusCoins,
     adminBonusCoins: u.adminBonusCoins,
     isTestAccount: u.isTestAccount,
-    isOnline: isUserOnline(u.lastActiveAt, u.lastOfflineAt, nowMs),
+    isOnline: isUserOnline(u.lastActiveAt, u.lastOfflineAt, nowMs, u.role),
     lastActiveAt: u.lastActiveAt ? u.lastActiveAt.toISOString() : null,
     lastActivePath: sanitizePresencePath(u.lastActivePath),
     createdAt: u.createdAt.toISOString(),
@@ -358,9 +365,19 @@ export async function queryAdminUsersList(
     },
   });
 
-  const matchedIds = candidates
-    .filter((c) => matchesAdminUserQuery(c, normalizedQuery, digitQuery))
-    .map((c) => c.id);
+  const isSingleTokenQuery = Boolean(normalizedQuery) && !/\s/.test(normalizedQuery);
+  const exactUsernameIds = isSingleTokenQuery
+    ? candidates
+        .filter((c) => normalizeAdminSearchText(c.username) === normalizedQuery)
+        .map((c) => c.id)
+    : [];
+
+  const matchedIds =
+    exactUsernameIds.length > 0
+      ? exactUsernameIds
+      : candidates
+          .filter((c) => matchesAdminUserQuery(c, normalizedQuery, digitQuery))
+          .map((c) => c.id);
 
   const totalCount = matchedIds.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / filters.pageSize));

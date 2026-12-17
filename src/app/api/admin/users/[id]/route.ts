@@ -292,15 +292,23 @@ export async function PATCH(
 
     if (parsed.data.resetToDefaultPassword && newPlainPassword) {
       const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      if (parsed.data.resetRequestId) {
+        await prisma.accessLog
+          .updateMany({
+            where: {
+              id: parsed.data.resetRequestId,
+              action: "PASSWORD_RESET_REQUEST",
+            },
+            data: { action: "PASSWORD_RESET_REQUEST_DONE" },
+          })
+          .catch(() => null);
+      }
       await prisma.accessLog
         .updateMany({
           where: {
             action: "PASSWORD_RESET_REQUEST",
             createdAt: { gte: sevenDaysAgo },
             OR: [
-              ...(parsed.data.resetRequestId
-                ? [{ id: parsed.data.resetRequestId }]
-                : []),
               { userId: updated.id },
               { username: updated.username },
             ],

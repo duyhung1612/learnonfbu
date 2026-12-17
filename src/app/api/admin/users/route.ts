@@ -52,7 +52,7 @@ export async function GET(request: Request) {
   const guard = await guardApi(["ADMIN"]);
   if (!guard.ok) return guard.response;
 
-  void prisma.user
+  await prisma.user
     .update({
       where: { id: guard.user.id },
       data: { lastActiveAt: new Date(), lastOfflineAt: null },

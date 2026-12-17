@@ -275,7 +275,11 @@ export function HomeClient({
 
             <div className="mt-4">
               <p className="max-w-xl text-sm leading-relaxed text-blue-50 sm:text-base">
-                <strong>Learn on FBU (learnonfbu)</strong> — nền tảng ôn tiếng Anh FBU miễn phí dành cho sinh viên và giảng viên với các học phần <strong>Tiếng Anh 1, 2, 3, 4, 5, CNTT1</strong>. Luyện trắc nghiệm, bài đọc, nghe chuẩn 2 lượt, chấm điểm tức thì và xếp hạng trên <strong>Bảng Phong Thần</strong>.
+                <strong>Learn on FBU (learnonfbu)</strong> — nền tảng{" "}
+                <strong>ôn tiếng Anh FBU miễn phí</strong> với đầy đủ học phần{" "}
+                <strong>Tiếng Anh 1, 2, 3, 4, 5</strong>,{" "}
+                <strong>Tiếng Anh chuyên ngành FBU</strong> và{" "}
+                <strong>CNTT1</strong>. Luyện trắc nghiệm, bài đọc, nghe chuẩn 2 lượt, chấm điểm tức thì và xếp hạng trên <strong>Bảng Phong Thần</strong>.
               </p>
             </div>
 

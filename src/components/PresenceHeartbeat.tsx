@@ -5,10 +5,10 @@ import { usePathname } from "next/navigation";
 
 /** Chu kỳ gửi nhịp khi tab đang hiển thị (30 giây — luôn trong ngưỡng Online 2 phút). */
 const HEARTBEAT_INTERVAL_MS = 30 * 1000;
-/** Với Quản trị viên đang mở máy tính/chuyển tab xử lý công việc (Google Sheet/Vercel): giữ nhịp nền nhẹ mỗi 60 giây. */
-const ADMIN_BACKGROUND_INTERVAL_MS = 60 * 1000;
+/** Với Quản trị viên đang mở máy tính/chuyển tab xử lý công việc: giữ nhịp nền nhẹ mỗi 25 giây. */
+const ADMIN_BACKGROUND_INTERVAL_MS = 25 * 1000;
 const MIN_PATH_PING_GAP_MS = 15 * 1000;
-const MIN_ACTIVITY_PING_GAP_MS = 25 * 1000;
+const MIN_ACTIVITY_PING_GAP_MS = 20 * 1000;
 
 export function PresenceHeartbeat({
   userId,
@@ -67,7 +67,7 @@ export function PresenceHeartbeat({
       }
     };
 
-    void sendHeartbeat(false, isAdmin);
+    void sendHeartbeat(true, isAdmin);
 
     const intervalMs = isAdmin
       ? ADMIN_BACKGROUND_INTERVAL_MS
@@ -75,16 +75,16 @@ export function PresenceHeartbeat({
 
     const intervalId = window.setInterval(() => {
       void sendHeartbeat(true, isAdmin);
-    }, isAdmin ? 30 * 1000 : intervalMs);
+    }, intervalMs);
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        void sendHeartbeat(false, true);
+        void sendHeartbeat(true, true);
       }
     };
 
     const handleWindowFocus = () => {
-      void sendHeartbeat(false, isAdmin);
+      void sendHeartbeat(true, isAdmin);
     };
 
     const handleOnline = () => {
@@ -93,7 +93,7 @@ export function PresenceHeartbeat({
 
     const handleUserActivity = () => {
       if (Date.now() - lastSentAtRef.current >= MIN_ACTIVITY_PING_GAP_MS) {
-        void sendHeartbeat(true, false);
+        void sendHeartbeat(true, isAdmin);
       }
     };
 
@@ -102,6 +102,8 @@ export function PresenceHeartbeat({
     window.addEventListener("online", handleOnline);
     window.addEventListener("pointerdown", handleUserActivity, { passive: true });
     window.addEventListener("keydown", handleUserActivity, { passive: true });
+    window.addEventListener("scroll", handleUserActivity, { passive: true });
+    window.addEventListener("touchstart", handleUserActivity, { passive: true });
 
     return () => {
       cancelled = true;
@@ -111,6 +113,8 @@ export function PresenceHeartbeat({
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("pointerdown", handleUserActivity);
       window.removeEventListener("keydown", handleUserActivity);
+      window.removeEventListener("scroll", handleUserActivity);
+      window.removeEventListener("touchstart", handleUserActivity);
     };
   }, [userId, userRole, pathname]);
 
