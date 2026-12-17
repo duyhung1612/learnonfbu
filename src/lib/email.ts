@@ -120,6 +120,7 @@ async function deliverRawEmail(params: {
   error?: string;
   gmailError?: string;
   resendError?: string;
+  messageId?: string;
 }> {
   const gmailUser = process.env.GMAIL_USER?.trim();
   const gmailPass = process.env.GMAIL_APP_PASSWORD?.trim().replace(/\s+/g, "");
@@ -135,7 +136,7 @@ async function deliverRawEmail(params: {
           pass: gmailPass,
         },
       });
-      await transporter.sendMail({
+      const info = await transporter.sendMail({
         from: `"Learn on FBU" <${gmailUser}>`,
         replyTo: gmailUser,
         to: params.to,
@@ -147,7 +148,12 @@ async function deliverRawEmail(params: {
           "X-Auto-Response-Suppress": "OOF, AutoReply",
         },
       });
-      return { ok: true, status: "SENT", provider: "GMAIL" };
+      return {
+        ok: true,
+        status: "SENT",
+        provider: "GMAIL",
+        messageId: info.messageId,
+      };
     } catch (err) {
       gmailError =
         err instanceof Error ? err.message : "Gmail SMTP send failed";
@@ -1257,6 +1263,7 @@ export async function testEmailDelivery(toEmail: string): Promise<{
   error?: string;
   gmailError?: string;
   resendError?: string;
+  messageId?: string;
 }> {
   const cleanEmail = normalizeOptionalEmail(toEmail);
   const gmailConfigured = Boolean(
@@ -1322,5 +1329,159 @@ export async function testEmailDelivery(toEmail: string): Promise<{
     error: delivery.error,
     gmailError: delivery.gmailError,
     resendError: delivery.resendError,
+  };
+}
+
+/**
+ * Gửi email thông báo chính thức từ quản trị viên Learn on FBU (hỗ trợ dedupKey chống gửi trùng).
+ */
+export async function sendAdminNoticeEmail(params: {
+  toEmail: string;
+  subject: string;
+  title: string;
+  greeting: string;
+  paragraphs: string[];
+  extraTitle?: string;
+  extraItems?: string[];
+  ctaLabel?: string;
+  ctaUrl?: string;
+  footerNote?: string;
+  dedupKey?: string;
+  userId?: string | null;
+}): Promise<{
+  ok: boolean;
+  status: string;
+  provider?: "GMAIL" | "RESEND" | "NONE";
+  messageId?: string;
+  error?: string;
+  skippedDuplicate: boolean;
+}> {
+  const cleanEmail = normalizeOptionalEmail(params.toEmail);
+  if (!cleanEmail) {
+    return {
+      ok: false,
+      status: "INVALID_EMAIL",
+      error: "Địa chỉ email không hợp lệ.",
+      skippedDuplicate: false,
+    };
+  }
+
+  const cleanDedupKey = params.dedupKey?.trim() || undefined;
+  if (cleanDedupKey) {
+    const existing = await prisma.emailNotificationLog
+      .findUnique({ where: { dedupKey: cleanDedupKey } })
+      .catch(() => null);
+    if (existing?.status === "SENT") {
+      return {
+        ok: true,
+        status: "ALREADY_SENT",
+        provider: "GMAIL",
+        skippedDuplicate: true,
+      };
+    }
+  }
+
+  const extraItems = (params.extraItems || []).filter((item) => item.trim().length > 0);
+  const extraHtml =
+    extraItems.length > 0 || params.extraTitle?.trim()
+      ? `<div style="margin:16px 0;padding:14px 16px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;">
+          ${
+            params.extraTitle?.trim()
+              ? `<div style="font-size:13px;color:#0f172a;font-weight:700;margin-bottom:6px;">${escapeHtml(
+                  params.extraTitle.trim()
+                )}</div>`
+              : ""
+          }
+          ${extraItems
+            .map(
+              (item) =>
+                `<div style="font-size:13px;color:#334155;line-height:1.6;">• ${escapeHtml(
+                  item.trim()
+                )}</div>`
+            )
+            .join("")}
+        </div>`
+      : undefined;
+
+  const textParts: string[] = [params.greeting, "", ...params.paragraphs];
+  if (params.extraTitle?.trim() || extraItems.length > 0) {
+    textParts.push("");
+    if (params.extraTitle?.trim()) textParts.push(params.extraTitle.trim());
+    for (const item of extraItems) {
+      textParts.push(`- ${item.trim()}`);
+    }
+  }
+  if (params.ctaUrl?.trim()) {
+    textParts.push("");
+    textParts.push(
+      params.ctaLabel?.trim()
+        ? `${params.ctaLabel.trim()}: ${params.ctaUrl.trim()}`
+        : params.ctaUrl.trim()
+    );
+  }
+  if (params.footerNote?.trim()) {
+    textParts.push("", params.footerNote.trim());
+  }
+
+  const delivery = await deliverRawEmail({
+    to: cleanEmail,
+    subject: params.subject,
+    html: wrapEmailHtml({
+      title: params.title,
+      greeting: params.greeting,
+      paragraphs: params.paragraphs,
+      extraHtml,
+      ctaLabel: params.ctaLabel,
+      ctaUrl: params.ctaUrl,
+      footerNote: params.footerNote,
+    }),
+    text: textParts.join("\n"),
+  });
+
+  const errorDetail = delivery.error ? delivery.error.slice(0, 500) : null;
+  if (cleanDedupKey) {
+    await prisma.emailNotificationLog
+      .upsert({
+        where: { dedupKey: cleanDedupKey },
+        create: {
+          dedupKey: cleanDedupKey,
+          eventType: "ADMIN_NOTICE",
+          userId: params.userId || null,
+          toEmail: cleanEmail,
+          subject: params.subject,
+          status: delivery.status,
+          errorDetail,
+        },
+        update: {
+          toEmail: cleanEmail,
+          subject: params.subject,
+          status: delivery.status,
+          errorDetail,
+        },
+      })
+      .catch(() => null);
+  } else {
+    await prisma.emailNotificationLog
+      .create({
+        data: {
+          dedupKey: `admin_notice:${Date.now()}:${crypto.randomBytes(4).toString("hex")}`,
+          eventType: "ADMIN_NOTICE",
+          userId: params.userId || null,
+          toEmail: cleanEmail,
+          subject: params.subject,
+          status: delivery.status,
+          errorDetail,
+        },
+      })
+      .catch(() => null);
+  }
+
+  return {
+    ok: delivery.ok,
+    status: delivery.status,
+    provider: delivery.provider,
+    messageId: delivery.messageId,
+    error: delivery.error,
+    skippedDuplicate: false,
   };
 }
