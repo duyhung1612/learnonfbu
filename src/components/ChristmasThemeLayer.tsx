@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { usePathname } from "next/navigation";
+import { useMobileResultLite } from "@/lib/use-mobile-result-lite";
 
 const emptySubscribe = () => () => {};
 
@@ -64,6 +65,7 @@ export function ChristmasThemeLayer({
   initialEnabled?: boolean;
 }) {
   const pathname = usePathname() || "";
+  const isMobileResultLite = useMobileResultLite(pathname);
   const isClient = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -103,7 +105,7 @@ export function ChristmasThemeLayer({
 
   // Nhấn chuột / chạm liên tục từ 3 lần trở lên sẽ tạo hiệu ứng tuyết bung nhẹ tại vị trí nhấn
   useEffect(() => {
-    if (!isClient || pathname.startsWith("/student/attempts/")) return;
+    if (!isClient || isMobileResultLite || pathname.startsWith("/student/attempts/")) return;
 
     const handlePointerDown = (e: PointerEvent) => {
       if (e.button !== 0 && e.pointerType === "mouse") return;
@@ -174,10 +176,10 @@ export function ChristmasThemeLayer({
       }
       cleanupTimersRef.current = [];
     };
-  }, [isClient, pathname]);
+  }, [isClient, isMobileResultLite, pathname]);
 
   // Chỉ mount ở phía client để tránh thuộc tính inline style trong SSR HTML bị CSP chặn.
-  if (!isClient) return null;
+  if (!isClient || isMobileResultLite) return null;
 
   return (
     <>

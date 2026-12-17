@@ -1,7 +1,9 @@
 "use client";
 
 import { ReactNode, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { useMobileResultLite } from "@/lib/use-mobile-result-lite";
 
 /** Lucian UX/UI Prompt motion easing presets */
 export const UX_EASE = [0.2, 0.8, 0.2, 1] as const;
@@ -17,6 +19,8 @@ export function MotionProvider({
   nonce?: string;
   reduceMotion?: boolean;
 }) {
+  const pathname = usePathname() || "";
+  const isMobileResultLite = useMobileResultLite(pathname);
   const [liveOverride, setLiveOverride] = useState<{
     serverBase: boolean;
     value: boolean;
@@ -55,7 +59,7 @@ export function MotionProvider({
 
   return (
     <MotionConfig
-      reducedMotion={effectiveReduceMotion ? "always" : "never"}
+      reducedMotion={effectiveReduceMotion || isMobileResultLite ? "always" : "never"}
       nonce={nonce}
     >
       {children}

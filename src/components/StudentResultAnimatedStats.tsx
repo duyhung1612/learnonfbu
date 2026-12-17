@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion";
 import { UX_EASE } from "./MotionPrimitives";
+import { useIsMobileLite } from "@/lib/use-mobile-result-lite";
 
 export function StudentResultStatsGrid(props: {
   score: number;
@@ -9,10 +10,19 @@ export function StudentResultStatsGrid(props: {
   totalQuestions: number;
   percent: number;
   durationFormatted: string;
+  initialIsMobile?: boolean;
 }) {
+  const isMobileLite = useIsMobileLite(props.initialIsMobile ?? false);
   const radius = 22;
   const circumference = 2 * Math.PI * radius;
-  const dashOffset = circumference * (1 - Math.min(100, Math.max(0, props.percent)) / 100);
+  const dashOffset =
+    circumference * (1 - Math.min(100, Math.max(0, props.percent)) / 100);
+  const ringStroke =
+    props.percent >= 70
+      ? "#059669"
+      : props.percent >= 50
+      ? "#d97706"
+      : "#dc2626";
 
   return (
     <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -58,25 +68,33 @@ export function StudentResultStatsGrid(props: {
             stroke="var(--fbu-border-strong)"
             strokeWidth="5"
           />
-          <motion.circle
-            cx="27"
-            cy="27"
-            r={radius}
-            fill="none"
-            stroke={
-              props.percent >= 70
-                ? "#059669"
-                : props.percent >= 50
-                ? "#d97706"
-                : "#dc2626"
-            }
-            strokeWidth="5"
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            initial={{ strokeDashoffset: circumference }}
-            animate={{ strokeDashoffset: dashOffset }}
-            transition={{ duration: 0.72, ease: UX_EASE }}
-          />
+          {isMobileLite ? (
+            <circle
+              cx="27"
+              cy="27"
+              r={radius}
+              fill="none"
+              stroke={ringStroke}
+              strokeWidth="5"
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={dashOffset}
+            />
+          ) : (
+            <motion.circle
+              cx="27"
+              cy="27"
+              r={radius}
+              fill="none"
+              stroke={ringStroke}
+              strokeWidth="5"
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              initial={{ strokeDashoffset: circumference }}
+              animate={{ strokeDashoffset: dashOffset }}
+              transition={{ duration: 0.72, ease: UX_EASE }}
+            />
+          )}
         </svg>
       </div>
 

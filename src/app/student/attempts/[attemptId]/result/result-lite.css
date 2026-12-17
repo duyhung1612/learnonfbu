@@ -1,0 +1,33 @@
+/* Chế độ siêu nhẹ cho trang kết quả trên điện thoại (Safari iOS / Zalo WebView / Android Chrome) */
+[data-result-lite="true"],
+[data-result-lite="true"] *,
+[data-result-lite="true"] *::before,
+[data-result-lite="true"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+[data-result-lite="true"] header,
+[data-result-lite="true"] .backdrop-blur-md,
+[data-result-lite="true"] .backdrop-blur-xs,
+[data-result-lite="true"] [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+[data-result-lite="true"] .fbu-cskh-float,
+[data-result-lite="true"] .fbu-cskh-pulse,
+[data-result-lite="true"] .fbu-snow-flake,
+[data-result-lite="true"] .fbu-click-snow,
+[data-result-lite="true"] [class*="fbu-floating-pet"],
+[data-result-lite="true"] [class*="fbu-pet-"] {
+  animation: none !important;
+  will-change: auto !important;
+}
+
+[data-result-lite="true"] .fbu-result-card {
+  contain: layout style;
+  box-shadow: none !important;
+}

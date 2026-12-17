@@ -3,6 +3,10 @@
 import { useEffect } from "react";
 import type { PetAnimationState } from "@/lib/pet-sprites";
 import { dispatchPetReaction, type PetEmotionMode } from "@/lib/pet-events";
+import {
+  isMobileViewportClient,
+  isStudentResultPath,
+} from "@/lib/mobile-result-mode";
 
 export function PetReactionTrigger({
   mood,
@@ -22,6 +26,13 @@ export function PetReactionTrigger({
   durationMs?: number;
 }) {
   useEffect(() => {
+    if (
+      typeof window !== "undefined" &&
+      isStudentResultPath(window.location.pathname) &&
+      isMobileViewportClient()
+    ) {
+      return;
+    }
     const timer = window.setTimeout(() => {
       dispatchPetReaction({
         mood,

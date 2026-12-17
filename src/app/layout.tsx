@@ -20,6 +20,7 @@ import { ScrollProgressBar } from "@/components/ScrollProgressBar";
 import { ColorThemeProvider } from "@/components/ColorThemeProvider";
 import { SupportFloatingWidget } from "@/components/SupportFloatingWidget";
 import { GlobalFloatingPet } from "@/components/GlobalFloatingPet";
+import { HideOnMobileResult } from "@/components/MobileResultEffectsGate";
 import {
   GiftNotificationCenter,
   type ActiveGiftNotification,
@@ -241,18 +242,20 @@ export default async function RootLayout({
                 userId={user?.id ?? null}
                 initialNotifications={initialNotifications}
               />
-              <GlobalFloatingPet
-                userId={user?.id ?? null}
-                initialPetKey={equippedPetItem?.key ?? "pet_none"}
-                initialPetName={equippedPetItem?.name ?? "Thú cưng"}
-                initialIsPremiumPet={Boolean(equippedPetItem?.premiumOnly)}
-                isPremiumAccount={
-                  Boolean(user?.isPremium) || user?.role !== "STUDENT"
-                }
-                currentStreak={user?.currentStreak ?? 0}
-                lastStudyDate={user?.lastStudyDate ?? null}
-                hasInProgressAttempt={hasInProgressAttempt}
-              />
+              <HideOnMobileResult>
+                <GlobalFloatingPet
+                  userId={user?.id ?? null}
+                  initialPetKey={equippedPetItem?.key ?? "pet_none"}
+                  initialPetName={equippedPetItem?.name ?? "Thú cưng"}
+                  initialIsPremiumPet={Boolean(equippedPetItem?.premiumOnly)}
+                  isPremiumAccount={
+                    Boolean(user?.isPremium) || user?.role !== "STUDENT"
+                  }
+                  currentStreak={user?.currentStreak ?? 0}
+                  lastStudyDate={user?.lastStudyDate ?? null}
+                  hasInProgressAttempt={hasInProgressAttempt}
+                />
+              </HideOnMobileResult>
               <PresenceHeartbeat
                 userId={user?.id ?? null}
                 userRole={user?.role ?? null}

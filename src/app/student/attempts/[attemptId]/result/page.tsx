@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { CheckCircle2, Clock3, Lock, XCircle } from "lucide-react";
+import { Clock3, Lock } from "lucide-react";
+import "./result-lite.css";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { finalizeAttempt } from "@/lib/attempt-service";
@@ -11,9 +13,8 @@ import {
   formatDuration,
 } from "@/lib/grading";
 import { MatchingPairItem } from "@/lib/parsers/types";
-import { ESSAY_SUBTYPE_LABELS, SECTION_LABELS } from "@/lib/exam-sections";
+import { SECTION_LABELS } from "@/lib/exam-sections";
 import { Navbar } from "@/components/Navbar";
-import { PageFadeIn, StaggerCard } from "@/components/MotionPrimitives";
 import { StudentPinnedSkillBar } from "@/components/StudentPinnedSkillBar";
 import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
 import {
@@ -22,8 +23,13 @@ import {
 } from "@/lib/student-skill-nav";
 import type { QuestionKind } from "@/lib/parsers/types";
 import { StudentResultStatsGrid } from "@/components/StudentResultAnimatedStats";
-import { QuestionBugButton } from "@/components/FeedbackModal";
 import { PetReactionTrigger } from "@/components/PetReactionTrigger";
+import { isMobileUserAgent } from "@/lib/mobile-result-mode";
+import { MobileResultDocumentFlag } from "@/components/MobileResultEffectsGate";
+import {
+  StudentResultReviewClient,
+  type ResultReviewItem,
+} from "@/components/StudentResultReviewClient";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +38,11 @@ export default async function StudentResultPage({
 }: {
   params: Promise<{ attemptId: string }>;
 }) {
-  const user = await requireRole(["STUDENT"]);
+  const [user, headerStore] = await Promise.all([
+    requireRole(["STUDENT"]),
+    headers().catch(() => null),
+  ]);
+  const initialIsMobile = isMobileUserAgent(headerStore?.get("user-agent"));
   const { attemptId } = await params;
 
   const base = await prisma.attempt.findUnique({
@@ -160,12 +170,154 @@ export default async function StudentResultPage({
       ? Math.round((full.correctCount / full.totalQuestions) * 100)
       : 0;
 
+  const essaySec = breakdown.sectionBreakdown.find((s) => s.type === "ESSAY");
+  const essayQsCount = orderedQuestions.filter(
+    (x) => x.questionType === "ESSAY"
+  ).length;
+  const matchSec = breakdown.sectionBreakdown.find((s) => s.type === "MATCHING");
+  const matchQsCount = orderedQuestions.filter(
+    (x) => x.questionType === "MATCHING"
+  ).length;
+  const matchMaxPts =
+    matchSec && matchQsCount > 0
+      ? Math.round((matchSec.maxPoints / matchQsCount) * 100) / 100
+      : 0;
+
+  const reviewItems: ResultReviewItem[] =
+    !isEssayPending && canReveal
+      ? orderedQuestions.map((q, idx) => {
+          const ans = answerMap.get(q.id);
+
+          if (q.questionType === "ESSAY") {
+            const maxPts =
+              essaySec && essayQsCount > 0
+                ? essaySec.maxPoints / essayQsCount
+                : 0;
+            const ratio =
+              ans?.manualScoreRatio !== null &&
+              ans?.manualScoreRatio !== undefined
+                ? ans.manualScoreRatio
+                : ans?.autoScoreRatio ?? 0;
+            const clampedRatio = Math.max(0, Math.min(1, ratio));
+            const earned = Math.round(ratio * maxPts * 100) / 100;
+            const acceptable = Array.isArray(q.essayAcceptableAnswers)
+              ? (q.essayAcceptableAnswers as string[])
+              : [];
+
+            return {
+              id: q.id,
+              questionNumber: idx + 1,
+              questionType: "ESSAY",
+              content: q.content,
+              explanation: q.explanation,
+              isCorrect: clampedRatio >= 0.999,
+              essaySubtype: q.essaySubtype,
+              essayEarned: earned,
+              essayMaxPts: Math.round(maxPts * 100) / 100,
+              essayTextAnswer: ans?.textAnswer?.trim() || "",
+              essaySampleAnswer: q.essaySampleAnswer,
+              essayAcceptable: acceptable,
+              essayTeacherFeedback: ans?.teacherFeedback,
+              studentAnswerSummary: ans?.textAnswer || "",
+            };
+          }
+
+          if (q.questionType === "MATCHING") {
+            const pairs = Array.isArray(q.matchingPairs)
+              ? (q.matchingPairs as unknown as MatchingPairItem[])
+              : [];
+            const studentMap =
+              ans?.matchingAnswers && typeof ans.matchingAnswers === "object"
+                ? (ans.matchingAnswers as Record<string, string>)
+                : {};
+            const matchRes = computeMatchingRatio(ans?.matchingAnswers, pairs);
+            const matchEarnedPts =
+              Math.round(matchRes.ratio * matchMaxPts * 100) / 100;
+            const isOk =
+              matchRes.totalPairs > 0 &&
+              matchRes.matchedPairs === matchRes.totalPairs;
+
+            return {
+              id: q.id,
+              questionNumber: idx + 1,
+              questionType: "MATCHING",
+              content: q.content,
+              explanation: q.explanation,
+              isCorrect: isOk,
+              matchingPairs: pairs.map((p) => {
+                const picked = studentMap[p.id] || "";
+                const ok =
+                  picked.trim().toLowerCase() === p.right.trim().toLowerCase();
+                return {
+                  id: p.id,
+                  left: p.left,
+                  picked,
+                  right: p.right,
+                  isOk: ok,
+                };
+              }),
+              matchedPairs: matchRes.matchedPairs,
+              totalPairs: matchRes.totalPairs,
+              matchingEarnedPts: matchEarnedPts,
+              matchingMaxPts: matchMaxPts,
+              studentAnswerSummary: JSON.stringify(studentMap),
+            };
+          }
+
+          const cOrder = choiceOrderMap[q.id];
+          const cById = new Map(q.choices.map((c) => [c.id, c]));
+          const orderedChoices = Array.isArray(cOrder)
+            ? cOrder
+                .map((cId) => cById.get(cId))
+                .filter((c): c is NonNullable<typeof c> => Boolean(c))
+            : q.choices;
+
+          const isCorrect = Boolean(ans?.isCorrect);
+          const correctIdx = orderedChoices.findIndex((c) => c.isCorrect);
+          const correctLabel =
+            correctIdx >= 0
+              ? displayLabels[correctIdx]
+              : q.correctOptionLabel;
+
+          return {
+            id: q.id,
+            questionNumber: idx + 1,
+            questionType: q.questionType as QuestionKind,
+            content: q.content,
+            explanation: q.explanation,
+            isCorrect,
+            readingPassage: q.readingPassage,
+            imageUrl: q.imageFileKey
+              ? `/api/question-image?attemptId=${encodeURIComponent(
+                  full.id
+                )}&questionId=${encodeURIComponent(q.id)}`
+              : null,
+            choices: orderedChoices.map((c, cIdx) => ({
+              id: c.id,
+              label: displayLabels[cIdx] || c.label,
+              content: c.content,
+              isCorrect: c.isCorrect,
+              isPicked: ans?.selectedChoiceId === c.id,
+            })),
+            hasSelectedChoice: Boolean(ans?.selectedChoiceId),
+            correctLabel,
+            studentAnswerSummary:
+              orderedChoices.find((c) => c.id === ans?.selectedChoiceId)
+                ?.content || "",
+          };
+        })
+      : [];
+
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div
+      data-result-lite={initialIsMobile ? "true" : undefined}
+      className="min-h-screen flex flex-col bg-slate-50"
+    >
+      <MobileResultDocumentFlag initialIsMobile={initialIsMobile} />
       <Navbar user={user} />
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 sm:px-6 sm:py-6">
-        <PageFadeIn className="space-y-5">
+        <div className="space-y-5">
           {courseNavExams.length > 0 && (
             <StudentPinnedSkillBar
               exams={courseNavExams}
@@ -234,20 +386,22 @@ export default async function StudentResultPage({
               </div>
             </div>
 
-            <PetReactionTrigger
-              mood={resultPetMood}
-              emotion={
-                !isEssayPending && finalScore >= 8
-                  ? "joy"
-                  : !isEssayPending && finalScore < 5
-                  ? "sulk"
-                  : "normal"
-              }
-              message={resultPetMessage}
-              celebrate={!isEssayPending && finalScore >= 8}
-              hearts={!isEssayPending && finalScore >= 8}
-              clearSulk={isEssayPending || finalScore >= 5}
-            />
+            {!initialIsMobile && (
+              <PetReactionTrigger
+                mood={resultPetMood}
+                emotion={
+                  !isEssayPending && finalScore >= 8
+                    ? "joy"
+                    : !isEssayPending && finalScore < 5
+                    ? "sulk"
+                    : "normal"
+                }
+                message={resultPetMessage}
+                celebrate={!isEssayPending && finalScore >= 8}
+                hearts={!isEssayPending && finalScore >= 8}
+                clearSulk={isEssayPending || finalScore >= 5}
+              />
+            )}
 
             {isEssayPending ? (
               <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center text-sm text-amber-950">
@@ -268,6 +422,7 @@ export default async function StudentResultPage({
                   totalQuestions={full.totalQuestions}
                   percent={percent}
                   durationFormatted={formatDuration(full.durationSeconds)}
+                  initialIsMobile={initialIsMobile}
                 />
 
                 {(breakdown.sectionBreakdown.length > 1 ||
@@ -315,361 +470,14 @@ export default async function StudentResultPage({
               </p>
             </div>
           ) : !isEssayPending && canReveal ? (
-            <section className="space-y-4">
-              <h2 className="text-lg font-bold text-slate-900">
-                Xem lại từng câu hỏi và giải thích
-              </h2>
-
-              {orderedQuestions.map((q, idx) => {
-                const ans = answerMap.get(q.id);
-
-                if (q.questionType === "ESSAY") {
-                  const essaySec = breakdown.sectionBreakdown.find(
-                    (s) => s.type === "ESSAY"
-                  );
-                  const essayQsCount = orderedQuestions.filter(
-                    (x) => x.questionType === "ESSAY"
-                  ).length;
-                  const maxPts =
-                    essaySec && essayQsCount > 0
-                      ? essaySec.maxPoints / essayQsCount
-                      : 0;
-                  const ratio =
-                    ans?.manualScoreRatio !== null &&
-                    ans?.manualScoreRatio !== undefined
-                      ? ans.manualScoreRatio
-                      : ans?.autoScoreRatio ?? 0;
-                  const earned = Math.round(ratio * maxPts * 100) / 100;
-                  const acceptable = Array.isArray(q.essayAcceptableAnswers)
-                    ? (q.essayAcceptableAnswers as string[])
-                    : [];
-
-                  return (
-                    <StaggerCard
-                      key={q.id}
-                      index={idx}
-                      delayStepMs={45}
-                      className="rounded-2xl border border-purple-200 bg-white p-5 shadow-sm space-y-3"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-bold text-slate-900">
-                            Câu {idx + 1}: {q.content}
-                          </span>
-                          {q.essaySubtype && (
-                            <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-[11px] font-semibold text-purple-800">
-                              {ESSAY_SUBTYPE_LABELS[q.essaySubtype]}
-                            </span>
-                          )}
-                        </div>
-                        <span className="rounded-full bg-purple-100 px-3 py-1 text-xs font-bold text-purple-900">
-                          Điểm: {earned}/{Math.round(maxPts * 100) / 100}đ
-                        </span>
-                      </div>
-
-                      <div className="grid gap-3 sm:grid-cols-2 text-xs">
-                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                          <div className="font-bold text-slate-700 mb-1">
-                            Bài làm của bạn:
-                          </div>
-                          <div className="whitespace-pre-line text-slate-900">
-                            {ans?.textAnswer?.trim() || "(Chưa trả lời)"}
-                          </div>
-                        </div>
-                        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 space-y-1">
-                          <div className="font-bold text-emerald-900">
-                            Đáp án mẫu:
-                          </div>
-                          <div className="text-slate-800">
-                            {q.essaySampleAnswer || "—"}
-                          </div>
-                          {acceptable.length > 0 && (
-                            <div className="text-[11px] text-slate-600">
-                              Chấp nhận thêm: {acceptable.join(" | ")}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {ans?.teacherFeedback && (
-                        <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-950">
-                          <strong>Nhận xét của giảng viên:</strong>{" "}
-                          {ans.teacherFeedback}
-                        </div>
-                      )}
-
-                      {q.explanation && (
-                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
-                          <strong>Giải thích:</strong> {q.explanation}
-                        </div>
-                      )}
-
-                      <QuestionBugButton
-                        examId={full.exam.id}
-                        questionId={q.id}
-                        attemptId={full.id}
-                        questionNumber={idx + 1}
-                        studentAnswerSummary={ans?.textAnswer || ""}
-                      />
-                    </StaggerCard>
-                  );
-                }
-
-                if (q.questionType === "MATCHING") {
-                  const pairs = Array.isArray(q.matchingPairs)
-                    ? (q.matchingPairs as unknown as MatchingPairItem[])
-                    : [];
-                  const studentMap =
-                    ans?.matchingAnswers &&
-                    typeof ans.matchingAnswers === "object"
-                      ? (ans.matchingAnswers as Record<string, string>)
-                      : {};
-                  const matchRes = computeMatchingRatio(
-                    ans?.matchingAnswers,
-                    pairs
-                  );
-                  const matchSec = breakdown.sectionBreakdown.find(
-                    (s) => s.type === "MATCHING"
-                  );
-                  const matchQsCount = orderedQuestions.filter(
-                    (x) => x.questionType === "MATCHING"
-                  ).length;
-                  const matchMaxPts =
-                    matchSec && matchQsCount > 0
-                      ? Math.round((matchSec.maxPoints / matchQsCount) * 100) / 100
-                      : 0;
-                  const matchEarnedPts =
-                    Math.round(matchRes.ratio * matchMaxPts * 100) / 100;
-                  const isOk =
-                    matchRes.totalPairs > 0 &&
-                    matchRes.matchedPairs === matchRes.totalPairs;
-
-                  return (
-                    <StaggerCard
-                      key={q.id}
-                      index={idx}
-                      delayStepMs={45}
-                      className={`rounded-2xl border bg-white p-5 shadow-sm space-y-3 ${
-                        isOk ? "border-emerald-300" : "border-amber-300"
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-sm font-bold text-slate-900">
-                          Câu {idx + 1} (Matching): {q.content}
-                        </span>
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          <span className="whitespace-nowrap rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
-                            {`Đúng ${matchRes.matchedPairs}/${matchRes.totalPairs} cặp`}
-                          </span>
-                          {matchMaxPts > 0 && (
-                            <span className="whitespace-nowrap rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-900">
-                              {`Điểm: ${matchEarnedPts}/${matchMaxPts}đ`}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="space-y-2 text-xs">
-                        {pairs.map((p, pIdx) => {
-                          const picked = studentMap[p.id] || "";
-                          const ok =
-                            picked.trim().toLowerCase() ===
-                            p.right.trim().toLowerCase();
-                          return (
-                            <div
-                              key={p.id}
-                              className={`grid gap-2 rounded-xl border p-2.5 sm:grid-cols-[1.2fr_1.4fr_1.4fr_auto] sm:items-center ${
-                                ok
-                                  ? "border-emerald-300 bg-emerald-50 text-slate-900"
-                                  : "border-red-200 bg-red-50 text-slate-900"
-                              }`}
-                            >
-                              <div className="min-w-0 font-semibold break-words">
-                                {pIdx + 1}. {p.left}
-                              </div>
-                              <div className="min-w-0 break-words">
-                                Bạn chọn: <strong>{picked || "(Chưa chọn)"}</strong>
-                              </div>
-                              <div className="min-w-0 break-words">
-                                Đáp án đúng: <strong>{p.right}</strong>
-                              </div>
-                              <div
-                                className={`whitespace-nowrap sm:text-right font-bold ${
-                                  ok ? "text-emerald-700" : "text-red-700"
-                                }`}
-                              >
-                                {ok ? "✓ Đúng" : "✗ Sai"}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {q.explanation && (
-                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
-                          <strong>Giải thích:</strong> {q.explanation}
-                        </div>
-                      )}
-
-                      <QuestionBugButton
-                        examId={full.exam.id}
-                        questionId={q.id}
-                        attemptId={full.id}
-                        questionNumber={idx + 1}
-                        studentAnswerSummary={JSON.stringify(studentMap)}
-                      />
-                    </StaggerCard>
-                  );
-                }
-
-                // Trắc nghiệm & Phần Nghe
-                const cOrder = choiceOrderMap[q.id];
-                const cById = new Map(q.choices.map((c) => [c.id, c]));
-                const orderedChoices = Array.isArray(cOrder)
-                  ? cOrder
-                      .map((cId) => cById.get(cId))
-                      .filter((c): c is NonNullable<typeof c> => Boolean(c))
-                  : q.choices;
-
-                const isCorrect = Boolean(ans?.isCorrect);
-                const correctIdx = orderedChoices.findIndex((c) => c.isCorrect);
-                const correctLabel =
-                  correctIdx >= 0
-                    ? displayLabels[correctIdx]
-                    : q.correctOptionLabel;
-
-                return (
-                  <StaggerCard
-                    key={q.id}
-                    index={idx}
-                    delayStepMs={45}
-                    className={`rounded-2xl border bg-white p-5 shadow-sm ${
-                      isCorrect ? "border-emerald-300" : "border-red-300"
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                      <span className="text-sm font-bold text-slate-900">
-                        Câu {idx + 1}
-                        {q.questionType === "LISTENING"
-                          ? " (Phần Nghe)"
-                          : q.questionType === "READING"
-                          ? " (Phần Bài đọc)"
-                          : ""}
-                        : {q.content}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
-                          isCorrect
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-red-100 text-red-800"
-                        }`}
-                      >
-                        {isCorrect ? (
-                          <>
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            <span>Đúng</span>
-                          </>
-                        ) : (
-                          <>
-                            <XCircle className="h-3.5 w-3.5" />
-                            <span>Sai</span>
-                          </>
-                        )}
-                      </span>
-                    </div>
-
-                    {q.questionType === "READING" && q.readingPassage && (
-                      <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 text-xs leading-relaxed text-slate-800 whitespace-pre-line">
-                        <div className="mb-1 font-bold text-emerald-900">
-                          Đoạn văn bài đọc:
-                        </div>
-                        {q.readingPassage}
-                      </div>
-                    )}
-
-                    {q.imageFileKey && (
-                      <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={`/api/question-image?attemptId=${encodeURIComponent(
-                            full.id
-                          )}&questionId=${encodeURIComponent(q.id)}`}
-                          alt={`Ảnh minh họa Câu ${idx + 1}`}
-                          className="mx-auto max-h-60 w-auto rounded-lg object-contain"
-                        />
-                      </div>
-                    )}
-
-                    <div className="grid gap-2 sm:grid-cols-2 text-xs">
-                      {orderedChoices.map((c, cIdx) => {
-                        const label = displayLabels[cIdx] || c.label;
-                        const isPicked = ans?.selectedChoiceId === c.id;
-                        const isWrongPicked = isPicked && !c.isCorrect;
-
-                        return (
-                          <div
-                            key={c.id}
-                            className={`rounded-xl border p-3 ${
-                              c.isCorrect
-                                ? "border-emerald-400 bg-emerald-50 text-slate-900 font-semibold"
-                                : isWrongPicked
-                                ? "border-red-400 bg-red-50 text-slate-900 font-semibold"
-                                : "border-slate-200 bg-slate-50 text-slate-700"
-                            }`}
-                          >
-                            <span>
-                              {c.content ? `${label}. ${c.content}` : `(${label})`}
-                            </span>
-                            {isPicked && (
-                              <span
-                                className={`ml-2 text-[11px] font-semibold underline ${
-                                  isWrongPicked
-                                    ? "text-red-700"
-                                    : "text-emerald-700"
-                                }`}
-                              >
-                                (Bạn chọn)
-                              </span>
-                            )}
-                            {c.isCorrect && (
-                              <span className="ml-2 text-[11px] font-bold text-emerald-700">
-                                ✓ Đáp án đúng
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {!ans?.selectedChoiceId && (
-                      <div className="mt-2 text-xs font-semibold text-red-700">
-                        Bạn chưa chọn đáp án cho câu này. Đáp án đúng là{" "}
-                        {correctLabel}.
-                      </div>
-                    )}
-
-                    {q.explanation && (
-                      <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700 whitespace-pre-line">
-                        <strong>Giải thích:</strong> {q.explanation}
-                      </div>
-                    )}
-
-                    <QuestionBugButton
-                      examId={full.exam.id}
-                      questionId={q.id}
-                      attemptId={full.id}
-                      questionNumber={idx + 1}
-                      studentAnswerSummary={
-                        orderedChoices.find((c) => c.id === ans?.selectedChoiceId)
-                          ?.content || ""
-                      }
-                    />
-                  </StaggerCard>
-                );
-              })}
-            </section>
+            <StudentResultReviewClient
+              examId={full.exam.id}
+              attemptId={full.id}
+              items={reviewItems}
+              initialIsMobile={initialIsMobile}
+            />
           ) : null}
-        </PageFadeIn>
+        </div>
       </main>
     </div>
   );

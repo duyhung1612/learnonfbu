@@ -29,6 +29,7 @@ import {
 import { AnimatedModal, UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { IS_TURNSTILE_CLIENT_ENABLED, TurnstileWidget } from "./TurnstileWidget";
 import { useToast } from "./ToastProvider";
+import { useMobileResultLite } from "@/lib/use-mobile-result-lite";
 
 type SupportTopicValue = "CLASS_PURCHASE" | "ACCOUNT_HELP" | "GENERAL";
 
@@ -98,6 +99,7 @@ export function SupportFloatingWidget({
   } | null;
 }) {
   const pathname = usePathname() || "";
+  const isMobileResultLite = useMobileResultLite(pathname);
   const { showToast } = useToast();
 
   const [dockOpen, setDockOpen] = useState(false);
@@ -434,7 +436,7 @@ export function SupportFloatingWidget({
 
         {/* Nút chính CSKH với hiệu ứng nổi & pulse tinh tế */}
         <div className="pointer-events-auto relative flex items-center gap-2">
-          {!dockOpen && (
+          {!dockOpen && !isMobileResultLite && (
             <span
               aria-hidden="true"
               className="fbu-cskh-pulse pointer-events-none absolute inset-0 rounded-full bg-blue-500/35"
@@ -448,10 +450,14 @@ export function SupportFloatingWidget({
             aria-expanded={dockOpen}
             aria-label={dockOpen ? "Đóng menu CSKH" : "Mở hỗ trợ CSKH: Messenger, Zalo, Nhắn tin"}
             title="Hỗ trợ CSKH · Mua lớp · Messenger & Zalo"
-            className={`relative inline-flex items-center gap-2 rounded-full px-3.5 py-2.5 text-xs font-extrabold text-white shadow-xl transition-all duration-200 hover:scale-105 active:scale-95 ${
+            className={`relative inline-flex items-center gap-2 rounded-full px-3.5 py-2.5 text-xs font-extrabold text-white ${
+              isMobileResultLite ? "shadow-sm" : "shadow-xl transition-all duration-200 hover:scale-105 active:scale-95"
+            } ${
               dockOpen
                 ? "bg-slate-800 hover:bg-slate-900"
-                : "fbu-cskh-float bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-600 hover:from-blue-800 hover:to-indigo-700"
+                : `${
+                    isMobileResultLite ? "" : "fbu-cskh-float "
+                  }bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-600 hover:from-blue-800 hover:to-indigo-700`
             }`}
           >
             {dockOpen ? (
