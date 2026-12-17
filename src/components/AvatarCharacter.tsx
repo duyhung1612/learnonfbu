@@ -13,6 +13,11 @@ import {
 } from "@/lib/avatar-shop";
 import { PremiumBadge } from "./PremiumBadge";
 import { renderPetArtworkSvg } from "./PetArtwork";
+import { PetSprite } from "./PetSprite";
+import {
+  getPetSpriteEntry,
+  type PetAnimationState,
+} from "@/lib/pet-sprites";
 
 const SKIN_TONE = "#fde1c3";
 
@@ -1015,32 +1020,46 @@ export function AvatarItemPreview(props: {
     viewBox = "32 114 56 26";
     content = renderShoesSvg(item.key);
   } else if (item.slot === "pet") {
-    viewBox = "0 0 64 64";
-    content =
-      item.key === "pet_none" ? (
-        <g opacity="0.6">
-          <circle
-            cx="32"
-            cy="32"
-            r="21"
-            fill="none"
-            stroke="#94a3b8"
-            strokeWidth="3.2"
-            strokeDasharray="6 4.5"
+    if (item.key !== "pet_none") {
+      return (
+        <div
+          className={`flex shrink-0 items-center justify-center bg-transparent ${boxCls} ${props.className || ""}`}
+        >
+          <PetSprite
+            petKey={item.key}
+            state="idle"
+            sizeClass="h-full w-full"
+            alt={item.name}
+            animate
+            interactive={false}
           />
-          <line
-            x1="18"
-            y1="46"
-            x2="46"
-            y2="18"
-            stroke="#94a3b8"
-            strokeWidth="3.2"
-            strokeLinecap="round"
-          />
-        </g>
-      ) : (
-        renderPetArtworkSvg(item.key)
+        </div>
       );
+    }
+
+    viewBox = "0 0 64 64";
+    content = (
+      <g opacity="0.6">
+        <circle
+          cx="32"
+          cy="32"
+          r="21"
+          fill="none"
+          stroke="#94a3b8"
+          strokeWidth="3.2"
+          strokeDasharray="6 4.5"
+        />
+        <line
+          x1="18"
+          y1="46"
+          x2="46"
+          y2="18"
+          stroke="#94a3b8"
+          strokeWidth="3.2"
+          strokeLinecap="round"
+        />
+      </g>
+    );
   }
 
   return (
@@ -1067,6 +1086,8 @@ export function AvatarCharacter(props: {
   showFrame?: boolean;
   isPremium?: boolean;
   allowPremiumItems?: boolean;
+  petState?: PetAnimationState;
+  interactivePet?: boolean;
   className?: string;
 }) {
   const gender: Gender = props.gender === "FEMALE" ? "FEMALE" : "MALE";
@@ -1127,10 +1148,23 @@ export function AvatarCharacter(props: {
       : "";
 
   const outfitMain = OUTFIT_MAIN_MAP[eq.outfit] || "#1d4ed8";
+  const hasSpritePet = Boolean(getPetSpriteEntry(eq.pet));
+  const effectiveInteractivePet =
+    props.interactivePet ?? props.size !== "xs";
+  const petOverlaySizeClass =
+    props.size === "xs"
+      ? "h-6 w-6"
+      : props.size === "sm"
+      ? "h-8 w-8"
+      : props.size === "md"
+      ? "h-12 w-12"
+      : props.size === "lg"
+      ? "h-16 w-16"
+      : "h-20 w-20";
 
   return (
     <div
-      className={`relative inline-flex items-center justify-center ${dims} ${frameStyle.containerClass} ${extraPremiumGlowClass} ${props.className || ""}`}
+      className={`relative inline-flex items-center justify-center overflow-visible ${dims} ${frameStyle.containerClass} ${extraPremiumGlowClass} ${props.className || ""}`}
     >
       {hasFrame && frameStyle.badge && props.size !== "xs" && (
         <span
@@ -1208,12 +1242,29 @@ export function AvatarCharacter(props: {
         {renderHatSvg(eq.hat)}
 
         {/* Thú cưng đồng hành bên phải */}
-        {eq.pet !== "pet_none" && (
+        {eq.pet !== "pet_none" && !hasSpritePet && (
           <g className="fbu-pet-bob" transform="translate(86, 86) scale(0.68)">
             {renderPetArtworkSvg(eq.pet)}
           </g>
         )}
       </svg>
+
+      {eq.pet !== "pet_none" && hasSpritePet && (
+        <div className="pointer-events-auto absolute bottom-[1%] -right-[8%] z-10">
+          <PetSprite
+            petKey={eq.pet}
+            state={props.petState || "idle"}
+            sizeClass={petOverlaySizeClass}
+            alt="Thú cưng đồng hành"
+            interactive={effectiveInteractivePet}
+            showSpeechBubble={
+              effectiveInteractivePet &&
+              (props.size === "lg" || props.size === "xl")
+            }
+            animate={props.size !== "xs"}
+          />
+        </div>
+      )}
     </div>
   );
 }

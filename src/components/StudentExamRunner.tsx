@@ -45,6 +45,8 @@ import { AudioListeningPlayer } from "./AudioListeningPlayer";
 import { QuestionBugButton } from "./FeedbackModal";
 import { ThemeModeSwitcher } from "./ColorThemeProvider";
 import { StudentPinnedSkillBar } from "./StudentPinnedSkillBar";
+import { ExamPetCompanion } from "./ExamPetCompanion";
+import type { PetAnimationState } from "@/lib/pet-sprites";
 
 export interface RunnerChoice {
   id: string;
@@ -263,15 +265,56 @@ export function StudentExamRunner({
   courseExams = [],
   initialSection = null,
   initialUnit = null,
+  equippedPetKey = "pet_none",
+  equippedPetName = "Thú cưng",
 }: {
   initialAttempt: RunnerAttemptData;
   courseExams?: StudentSkillNavExamSummary[];
   initialSection?: QuestionKind | null;
   initialUnit?: string | null;
+  equippedPetKey?: string;
+  equippedPetName?: string;
 }) {
   const router = useRouter();
   const runnerRootRef = useRef<HTMLDivElement>(null);
   const stickyHeaderRef = useRef<HTMLDivElement>(null);
+  const [petMood, setPetMood] = useState<PetAnimationState>("idle");
+  const [petMoodNonce, setPetMoodNonce] = useState(0);
+  const [petSpeech, setPetSpeech] = useState<string | null>(null);
+  const petMoodTimerRef = useRef<number | null>(null);
+
+  const triggerPetFeedback = useCallback((isCorrect: boolean | null) => {
+    if (petMoodTimerRef.current !== null) {
+      window.clearTimeout(petMoodTimerRef.current);
+      petMoodTimerRef.current = null;
+    }
+    if (isCorrect === true) {
+      setPetMood("happy");
+      setPetSpeech("Đúng rồi! Giỏi quá! 🎉");
+      setPetMoodNonce((n) => n + 1);
+    } else if (isCorrect === false) {
+      setPetMood("sad");
+      setPetSpeech("Tiếc quá, xem giải thích nhé!");
+      setPetMoodNonce((n) => n + 1);
+    } else {
+      setPetMood("idle");
+      setPetSpeech(null);
+      setPetMoodNonce((n) => n + 1);
+      return;
+    }
+    petMoodTimerRef.current = window.setTimeout(() => {
+      setPetMood("idle");
+      setPetSpeech(null);
+    }, 3200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (petMoodTimerRef.current !== null) {
+        window.clearTimeout(petMoodTimerRef.current);
+      }
+    };
+  }, []);
   const [questions, setQuestions] = useState<RunnerQuestion[]>(
     initialAttempt.questions
   );
@@ -1106,6 +1149,9 @@ export function StudentExamRunner({
             q.id === questionId ? { ...q, feedback: data.feedback } : q
           )
         );
+        triggerPetFeedback(Boolean(data.feedback.isCorrect));
+      } else {
+        triggerPetFeedback(null);
       }
     }
   }
@@ -1192,6 +1238,7 @@ export function StudentExamRunner({
           q.id === questionId ? { ...q, feedback: data.feedback } : q
         )
       );
+      triggerPetFeedback(Boolean(data.feedback.isCorrect));
     }
   }
 
@@ -2907,6 +2954,17 @@ export function StudentExamRunner({
             />
           </div>
         </div>
+      )}
+      {equippedPetKey && equippedPetKey !== "pet_none" && (
+        <ExamPetCompanion
+          petKey={equippedPetKey}
+          petName={equippedPetName}
+          mood={petMood}
+          moodNonce={petMoodNonce}
+          message={petSpeech}
+          allowSleep
+          variant="floating"
+        />
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -8,6 +8,8 @@ import { CheckCircle2, Eye, Loader2, RotateCcw, XCircle } from "lucide-react";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
+import { ExamPetCompanion } from "./ExamPetCompanion";
+import type { PetAnimationState } from "@/lib/pet-sprites";
 
 export interface ReviewCardItem {
   id: string;
@@ -33,6 +35,8 @@ export function StudentReviewClient(props: {
   initialCards: ReviewCardItem[];
   initialDueCount?: number;
   totalCardsCount: number;
+  equippedPetKey?: string;
+  equippedPetName?: string;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -41,6 +45,32 @@ export function StudentReviewClient(props: {
   const [revealed, setRevealed] = useState(false);
   const [pickedChoiceLabel, setPickedChoiceLabel] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [petMood, setPetMood] = useState<PetAnimationState>("idle");
+  const [petMoodNonce, setPetMoodNonce] = useState(0);
+  const [petSpeech, setPetSpeech] = useState<string | null>(null);
+  const petMoodTimerRef = useRef<number | null>(null);
+
+  function triggerPetMood(nextMood: PetAnimationState, speech: string | null) {
+    if (petMoodTimerRef.current !== null) {
+      window.clearTimeout(petMoodTimerRef.current);
+      petMoodTimerRef.current = null;
+    }
+    setPetMood(nextMood);
+    setPetSpeech(speech);
+    setPetMoodNonce((n) => n + 1);
+    petMoodTimerRef.current = window.setTimeout(() => {
+      setPetMood("idle");
+      setPetSpeech(null);
+    }, 2800);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (petMoodTimerRef.current !== null) {
+        window.clearTimeout(petMoodTimerRef.current);
+      }
+    };
+  }, []);
 
   const visibleCards = langFilter
     ? cards.filter((c) => c.language === langFilter)
@@ -81,6 +111,12 @@ export function StudentReviewClient(props: {
       setCards((prev) => prev.filter((c) => c.id !== current.id));
       setRevealed(false);
       setPickedChoiceLabel(null);
+      triggerPetMood(
+        effectiveRemembered ? "happy" : "sad",
+        effectiveRemembered
+          ? "Nhớ siêu tốt! Tiếp tục nhé! 🎉"
+          : "Không sao, ôn lại sẽ nhớ ngay!"
+      );
       showToast(
         effectiveRemembered
           ? `Đã nhớ! Hẹn ôn lại sau ${data.nextIntervalDays} ngày${
@@ -124,6 +160,18 @@ export function StudentReviewClient(props: {
           ))}
         </select>
       </div>
+
+      {props.equippedPetKey && props.equippedPetKey !== "pet_none" && (
+        <ExamPetCompanion
+          petKey={props.equippedPetKey}
+          petName={props.equippedPetName || "Thú cưng đồng hành"}
+          mood={petMood}
+          moodNonce={petMoodNonce}
+          message={petSpeech}
+          allowSleep
+          variant="inline"
+        />
+      )}
 
       <AnimatePresence mode="wait">
         {!current ? (
@@ -223,6 +271,12 @@ export function StudentReviewClient(props: {
                       onClick={() => {
                         setPickedChoiceLabel(c.label);
                         setRevealed(true);
+                        triggerPetMood(
+                          c.isCorrect ? "happy" : "sad",
+                          c.isCorrect
+                            ? "Đúng rồi! Tuyệt vời! ★"
+                            : "Ôi nhầm một chút rồi, xem đáp án nhé!"
+                        );
                       }}
                       className={`rounded-lg border px-3 py-2.5 text-left transition ${
                         revealed && c.isCorrect

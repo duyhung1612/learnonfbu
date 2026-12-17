@@ -6,6 +6,10 @@ import {
   ReviewCardItem,
   StudentReviewClient,
 } from "@/components/StudentReviewClient";
+import {
+  AVATAR_ITEM_BY_KEY,
+  resolveEffectiveEquippedCharacter,
+} from "@/lib/avatar-shop";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +20,7 @@ export default async function StudentReviewPage() {
   const visibleWhere = buildVisibleReviewCardWhere(user.id, now);
   const dueWhere = { ...visibleWhere, nextReviewAt: { lte: now } };
 
-  const [dueCards, dueCount, totalCount] = await Promise.all([
+  const [dueCards, dueCount, totalCount, studentProfile] = await Promise.all([
     prisma.reviewCard.findMany({
       where: dueWhere,
       orderBy: { nextReviewAt: "asc" },
@@ -30,7 +34,18 @@ export default async function StudentReviewPage() {
     }),
     prisma.reviewCard.count({ where: dueWhere }),
     prisma.reviewCard.count({ where: visibleWhere }),
+    prisma.user.findUnique({
+      where: { id: user.id },
+      select: { equippedCharacter: true, gender: true, isPremium: true },
+    }),
   ]);
+
+  const effectiveCharacter = resolveEffectiveEquippedCharacter(
+    studentProfile?.equippedCharacter,
+    studentProfile?.gender ?? "MALE",
+    { allowPremiumItems: Boolean(studentProfile?.isPremium) }
+  );
+  const petItem = AVATAR_ITEM_BY_KEY.get(effectiveCharacter.pet);
 
   const initialCards: ReviewCardItem[] = dueCards.map((c) => ({
     id: c.id,
@@ -83,6 +98,8 @@ export default async function StudentReviewPage() {
           initialCards={initialCards}
           initialDueCount={dueCount}
           totalCardsCount={totalCount}
+          equippedPetKey={effectiveCharacter.pet}
+          equippedPetName={petItem?.name || "Thú cưng đồng hành"}
         />
       </main>
     </div>

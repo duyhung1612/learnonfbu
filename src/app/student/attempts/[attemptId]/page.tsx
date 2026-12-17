@@ -12,6 +12,10 @@ import {
   scopeExamsForCurrentExam,
 } from "@/lib/student-skill-nav";
 import { StudentExamRunner } from "@/components/StudentExamRunner";
+import {
+  AVATAR_ITEM_BY_KEY,
+  resolveEffectiveEquippedCharacter,
+} from "@/lib/avatar-shop";
 
 export const dynamic = "force-dynamic";
 
@@ -54,16 +58,27 @@ export default async function StudentAttemptPage({
     redirect(`/student/attempts/${base.id}/result`);
   }
 
-  const [initialAttempt, catalogData] = await Promise.all([
+  const [initialAttempt, catalogData, studentProfile] = await Promise.all([
     buildActiveAttemptRunnerData(attemptId),
     loadStudentClassesAndExams({
       studentId: user.id,
       isPremium: user.isPremium,
     }),
+    prisma.user.findUnique({
+      where: { id: user.id },
+      select: { equippedCharacter: true, gender: true, isPremium: true },
+    }),
   ]);
   if (!initialAttempt) {
     redirect(`/student/attempts/${attemptId}/result`);
   }
+
+  const effectiveCharacter = resolveEffectiveEquippedCharacter(
+    studentProfile?.equippedCharacter,
+    studentProfile?.gender ?? "MALE",
+    { allowPremiumItems: Boolean(studentProfile?.isPremium) }
+  );
+  const petItem = AVATAR_ITEM_BY_KEY.get(effectiveCharacter.pet);
 
   const courseNavExams = scopeExamsForCurrentExam(
     catalogData.exams,
@@ -89,6 +104,8 @@ export default async function StudentAttemptPage({
       courseExams={courseNavExams}
       initialSection={initialSection}
       initialUnit={initialUnit}
+      equippedPetKey={effectiveCharacter.pet}
+      equippedPetName={petItem?.name || "Thú cưng đồng hành"}
     />
   );
 }
