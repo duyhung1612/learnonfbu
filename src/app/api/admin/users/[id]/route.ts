@@ -44,6 +44,7 @@ const patchUserSchema = z.object({
     .trim()
     .max(200, "Lý do tặng Xu tối đa 200 ký tự.")
     .optional(),
+  resetRequestId: z.string().trim().min(1).optional(),
 });
 
 export async function PATCH(
@@ -290,6 +291,24 @@ export async function PATCH(
     let resetEmailStatus: string | undefined;
 
     if (parsed.data.resetToDefaultPassword && newPlainPassword) {
+      const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      await prisma.accessLog
+        .updateMany({
+          where: {
+            action: "PASSWORD_RESET_REQUEST",
+            createdAt: { gte: sevenDaysAgo },
+            OR: [
+              ...(parsed.data.resetRequestId
+                ? [{ id: parsed.data.resetRequestId }]
+                : []),
+              { userId: updated.id },
+              { username: updated.username },
+            ],
+          },
+          data: { action: "PASSWORD_RESET_REQUEST_DONE" },
+        })
+        .catch(() => null);
+
       const savedGmail = await resolveUserSavedGmail(updated.id, updated.email);
       if (savedGmail) {
         resetEmailTargetMasked = maskContact(savedGmail);

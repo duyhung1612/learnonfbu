@@ -4,9 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Role, UserStatus } from "@prisma/client";
 import {
   AlertCircle,
+  Ban,
   BookOpenCheck,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Coins,
   Copy,
@@ -123,6 +126,7 @@ export interface PasswordResetRequestLog {
   username: string;
   detail: string;
   createdAt: string;
+  requestStatus?: "PENDING" | "COMPLETED" | "CANCELLED";
   matchedUser?: AdminUserRow | null;
 }
 
@@ -218,9 +222,73 @@ export function AdminUsersClient(props: {
   const [resetConfirmUser, setResetConfirmUser] = useState<AdminUserRow | null>(
     null
   );
+  const [resetConfirmRequestId, setResetConfirmRequestId] = useState<
+    string | null
+  >(null);
+  const [resetRequests, setResetRequests] = useState<PasswordResetRequestLog[]>(
+    () => props.recentResetRequests || []
+  );
+  const [cancellingResetId, setCancellingResetId] = useState<string | null>(
+    null
+  );
+  const [resetPanelOpen, setResetPanelOpen] = useState(true);
+  const [pendingPanelOpen, setPendingPanelOpen] = useState(true);
   const [deleteConfirmUser, setDeleteConfirmUser] = useState<AdminUserRow | null>(
     null
   );
+
+  useEffect(() => {
+    setResetRequests(props.recentResetRequests || []);
+  }, [props.recentResetRequests]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const savedReset = window.localStorage.getItem(
+        "fbu_admin_users_reset_panel_open"
+      );
+      if (savedReset === "0") setResetPanelOpen(false);
+      else if (savedReset === "1") setResetPanelOpen(true);
+
+      const savedPending = window.localStorage.getItem(
+        "fbu_admin_users_pending_panel_open"
+      );
+      if (savedPending === "0") setPendingPanelOpen(false);
+      else if (savedPending === "1") setPendingPanelOpen(true);
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn localStorage
+    }
+  }, []);
+
+  function toggleResetPanel() {
+    setResetPanelOpen((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(
+          "fbu_admin_users_reset_panel_open",
+          next ? "1" : "0"
+        );
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }
+
+  function togglePendingPanel() {
+    setPendingPanelOpen((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(
+          "fbu_admin_users_pending_panel_open",
+          next ? "1" : "0"
+        );
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }
   const [giftCoinsUser, setGiftCoinsUser] = useState<AdminUserRow | null>(null);
   const [giftCoinsAmount, setGiftCoinsAmount] = useState("500");
   const [giftCoinsNote, setGiftCoinsNote] = useState("");
@@ -835,13 +903,20 @@ export function AdminUsersClient(props: {
     });
   }
 
-  async function handleResetPassword(user: AdminUserRow) {
+  async function handleResetPassword(
+    user: AdminUserRow,
+    requestId?: string | null
+  ) {
     setResetConfirmUser(null);
+    setResetConfirmRequestId(null);
     await runUserAction(user.id, async () => {
       const res = await fetch(`/api/admin/users/${user.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ resetToDefaultPassword: true }),
+        body: JSON.stringify({
+          resetToDefaultPassword: true,
+          ...(requestId ? { resetRequestId: requestId } : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -850,6 +925,18 @@ export function AdminUsersClient(props: {
         showToast(msg, "err");
         return;
       }
+      setResetRequests((prev) =>
+        prev.map((item) => {
+          const isMatch =
+            (requestId && item.id === requestId) ||
+            item.userId === user.id ||
+            item.username === user.username;
+          if (isMatch && (item.requestStatus ?? "PENDING") === "PENDING") {
+            return { ...item, requestStatus: "COMPLETED" };
+          }
+          return item;
+        })
+      );
       const emailNote = data.emailSent
         ? ` Đã tự động gửi mật khẩu tạm tới Gmail ${data.emailTargetMasked || "đã lưu"}.`
         : data.emailTargetMasked
@@ -867,6 +954,45 @@ export function AdminUsersClient(props: {
       );
       await refreshUsers();
     });
+  }
+
+  async function handleCancelResetRequest(reqLog: PasswordResetRequestLog) {
+    if (cancellingResetId || (reqLog.requestStatus ?? "PENDING") !== "PENDING") {
+      return;
+    }
+    setCancellingResetId(reqLog.id);
+    try {
+      const res = await fetch(
+        `/api/admin/password-reset-requests/${encodeURIComponent(reqLog.id)}/cancel`,
+        { method: "POST" }
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        const msg = data?.error || "Không thể hủy yêu cầu quên mật khẩu.";
+        showToast(msg, "err");
+        return;
+      }
+      setResetRequests((prev) =>
+        prev.map((item) =>
+          item.id === reqLog.id
+            ? {
+                ...item,
+                requestStatus: "CANCELLED",
+                detail: `${item.detail} [Admin hủy yêu cầu]`,
+              }
+            : item
+        )
+      );
+      showToast(
+        data?.message ||
+          "Đã hủy yêu cầu (không cấp mật khẩu mới và không gửi Gmail).",
+        "ok"
+      );
+    } catch {
+      showToast("Lỗi kết nối khi hủy yêu cầu quên mật khẩu.", "err");
+    } finally {
+      setCancellingResetId(null);
+    }
   }
 
   async function handleDeleteUser(user: AdminUserRow) {
@@ -971,13 +1097,15 @@ export function AdminUsersClient(props: {
   ].filter(Boolean).length;
 
   function renderUserActions(u: AdminUserRow, compactMobile = false) {
-    const btnPad = compactMobile ? "px-2.5 py-1 text-xs" : "px-2 py-1 text-[11px]";
+    const btnPad = compactMobile
+      ? "px-2.5 py-1.5 text-xs"
+      : "px-2 py-1 text-xs whitespace-nowrap shrink-0";
     return (
       <div
         className={
           compactMobile
             ? "flex flex-wrap items-center justify-start gap-1.5"
-            : "inline-flex flex-nowrap items-center justify-end gap-1"
+            : "inline-flex flex-nowrap items-center justify-center gap-1"
         }
       >
         {u.status === "PENDING" ? (
@@ -988,7 +1116,7 @@ export function AdminUsersClient(props: {
               onClick={() => handleApproveUser(u)}
               className={`inline-flex items-center gap-1 rounded-lg bg-emerald-600 ${btnPad} font-semibold text-white transition hover:bg-emerald-700 active:scale-[0.97] disabled:opacity-50`}
             >
-              <Check className="h-3.5 w-3.5" />
+              <Check className="h-3.5 w-3.5 shrink-0" />
               <span>{busyUserId === u.id ? "Đang xử lý..." : "Duyệt"}</span>
             </button>
             <button
@@ -997,7 +1125,7 @@ export function AdminUsersClient(props: {
               onClick={() => handleRejectPendingUser(u)}
               className={`inline-flex items-center gap-1 rounded-lg border border-red-200 ${btnPad} font-medium text-red-700 transition hover:bg-red-50 active:scale-[0.97] disabled:opacity-50`}
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-3.5 w-3.5 shrink-0" />
               <span>Từ chối</span>
             </button>
           </>
@@ -1031,7 +1159,7 @@ export function AdminUsersClient(props: {
                 ).toLocaleString("vi-VN")} Xu)`}
                 className={`inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50/70 ${btnPad} font-semibold text-amber-800 transition hover:bg-amber-100 active:scale-[0.97] disabled:opacity-50`}
               >
-                <Coins className="h-3.5 w-3.5" />
+                <Coins className="h-3.5 w-3.5 shrink-0" />
                 <span>Tặng Xu</span>
               </button>
             )}
@@ -1055,11 +1183,14 @@ export function AdminUsersClient(props: {
             <button
               type="button"
               disabled={busyUserId === u.id}
-              onClick={() => setResetConfirmUser(u)}
+              onClick={() => {
+                setResetConfirmRequestId(null);
+                setResetConfirmUser(u);
+              }}
               title="Sinh mật khẩu tạm ngẫu nhiên và bắt buộc đổi ở lần đăng nhập tới"
               className={`inline-flex items-center gap-1 rounded-lg border border-slate-200 ${btnPad} font-medium text-slate-700 transition hover:bg-slate-100 active:scale-[0.97] disabled:opacity-50`}
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" />
               <span>{busyUserId === u.id ? "Xử lý..." : "Đặt lại MK"}</span>
             </button>
 
@@ -1075,12 +1206,12 @@ export function AdminUsersClient(props: {
             >
               {u.status === "ACTIVE" ? (
                 <>
-                  <Lock className="h-3.5 w-3.5" />
+                  <Lock className="h-3.5 w-3.5 shrink-0" />
                   <span>Khóa</span>
                 </>
               ) : (
                 <>
-                  <Unlock className="h-3.5 w-3.5" />
+                  <Unlock className="h-3.5 w-3.5 shrink-0" />
                   <span>Mở khóa</span>
                 </>
               )}
@@ -1094,7 +1225,7 @@ export function AdminUsersClient(props: {
                 title="Xóa vĩnh viễn tài khoản và bài làm của tài khoản này"
                 className={`inline-flex items-center gap-1 rounded-lg border border-red-300 bg-red-50 ${btnPad} font-semibold text-red-700 transition hover:bg-red-100 active:scale-[0.97] disabled:opacity-50`}
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 className="h-3.5 w-3.5 shrink-0" />
                 <span>Xóa</span>
               </button>
             )}
@@ -1104,76 +1235,150 @@ export function AdminUsersClient(props: {
     );
   }
 
+  const pendingResetCount = resetRequests.filter(
+    (r) => (r.requestStatus ?? "PENDING") === "PENDING"
+  ).length;
+
   return (
     <PageFadeIn className="space-y-6">
-      {props.recentResetRequests && props.recentResetRequests.length > 0 && (
-        <section className="rounded-2xl border border-blue-200 bg-blue-50/70 p-5 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div className="flex items-center gap-2 text-blue-950">
-              <KeyRound className="h-4 w-4 text-blue-700" />
+      {resetRequests.length > 0 && (
+        <section className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4 sm:p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 text-blue-950">
+              <KeyRound className="h-4 w-4 text-blue-700 shrink-0" />
               <h2 className="text-sm font-bold">
-                Yêu cầu quên mật khẩu gần đây ({props.recentResetRequests.length})
+                Yêu cầu quên mật khẩu gần đây ({resetRequests.length})
               </h2>
+              {pendingResetCount > 0 && (
+                <span className="rounded-full bg-blue-700 px-2 py-0.5 text-[11px] font-bold text-white">
+                  {pendingResetCount} chờ xử lý
+                </span>
+              )}
             </div>
-            <span className="text-xs text-blue-800">
-              Kiểm tra mã đăng nhập và bấm Sinh mật khẩu tạm ngẫu nhiên nếu hợp lệ.
-            </span>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {resetPanelOpen && (
+                <span className="hidden sm:inline text-xs text-blue-800">
+                  Kiểm tra mã đăng nhập để Cấp mật khẩu tạm hoặc Hủy yêu cầu.
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={toggleResetPanel}
+                aria-expanded={resetPanelOpen}
+                className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-xs font-semibold text-blue-800 transition hover:bg-blue-100"
+              >
+                {resetPanelOpen ? (
+                  <>
+                    <ChevronUp className="h-3.5 w-3.5" />
+                    <span>Thu gọn</span>
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                    <span>Mở rộng</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
-          <div className="space-y-2 max-h-48 overflow-y-auto">
-            {props.recentResetRequests.map((reqLog) => {
-              const matchedUser =
-                reqLog.matchedUser ||
-                (reqLog.userId
-                  ? users.find((u) => u.id === reqLog.userId)
-                  : users.find((u) => u.username === reqLog.username));
-              return (
-                <div
-                  key={reqLog.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-white px-3.5 py-2 text-xs"
-                >
-                  <div>
-                    <span className="font-mono font-bold text-slate-900">
-                      {reqLog.username}
-                    </span>
-                    <span className="mx-2 text-slate-300">|</span>
-                    <span className="text-slate-700">{reqLog.detail}</span>
-                    <span className="ml-2 text-slate-400">
-                      (
-                      {new Date(reqLog.createdAt).toLocaleString("vi-VN", {
-                        timeZone: "Asia/Ho_Chi_Minh",
-                      })}
-                      )
-                    </span>
+
+          {resetPanelOpen && (
+            <div className="mt-3 space-y-2 max-h-56 overflow-y-auto pr-0.5">
+              {resetRequests.map((reqLog) => {
+                const matchedUser =
+                  reqLog.matchedUser ||
+                  (reqLog.userId
+                    ? users.find((u) => u.id === reqLog.userId)
+                    : users.find((u) => u.username === reqLog.username));
+                const reqStatus = reqLog.requestStatus ?? "PENDING";
+
+                return (
+                  <div
+                    key={reqLog.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-white px-3.5 py-2 text-xs"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <span className="font-mono font-bold text-slate-900">
+                        {reqLog.username}
+                      </span>
+                      <span className="mx-2 text-slate-300">|</span>
+                      <span className="text-slate-700">{reqLog.detail}</span>
+                      <span className="ml-2 text-slate-400">
+                        (
+                        {new Date(reqLog.createdAt).toLocaleString("vi-VN", {
+                          timeZone: "Asia/Ho_Chi_Minh",
+                        })}
+                        )
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      {reqStatus === "COMPLETED" ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Hoàn thành
+                        </span>
+                      ) : reqStatus === "CANCELLED" ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                          <Ban className="h-3.5 w-3.5" />
+                          Đã hủy
+                        </span>
+                      ) : (
+                        <>
+                          {matchedUser && (
+                            <button
+                              type="button"
+                              disabled={
+                                busyUserId === matchedUser.id ||
+                                cancellingResetId === reqLog.id
+                              }
+                              onClick={() => {
+                                setResetConfirmRequestId(reqLog.id);
+                                setResetConfirmUser(matchedUser);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              <span>Cấp mật khẩu tạm</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={cancellingResetId === reqLog.id}
+                            onClick={() => void handleCancelResetRequest(reqLog)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                          >
+                            <Ban className="h-3 w-3" />
+                            <span>
+                              {cancellingResetId === reqLog.id
+                                ? "Đang hủy..."
+                                : "Hủy yêu cầu"}
+                            </span>
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                  {matchedUser && (
-                    <button
-                      type="button"
-                      disabled={busyUserId === matchedUser.id}
-                      onClick={() => setResetConfirmUser(matchedUser)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
-                    >
-                      <RotateCcw className="h-3 w-3" />
-                      <span>Cấp mật khẩu tạm</span>
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </section>
       )}
 
       {pendingUsers.length > 0 && (
-        <section className="rounded-2xl border border-amber-300 bg-amber-50 p-6 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4 sm:p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-amber-950">
-              <Clock className="h-5 w-5 text-amber-700" />
+              <Clock className="h-5 w-5 text-amber-700 shrink-0" />
               <h2 className="text-base font-bold">
                 Yêu cầu đăng ký đang chờ duyệt ({pendingUsers.length})
               </h2>
             </div>
+
             <div className="flex flex-wrap items-center gap-2">
-              {selectedPendingIds.length > 0 && (
+              {pendingPanelOpen && selectedPendingIds.length > 0 && (
                 <>
                   <button
                     type="button"
@@ -1202,13 +1407,34 @@ export function AdminUsersClient(props: {
                   </button>
                 </>
               )}
-              <span className="text-xs text-amber-800">
-                Sinh viên chỉ đăng nhập và làm bài được sau khi bấm Duyệt.
-              </span>
+              {pendingPanelOpen && (
+                <span className="hidden sm:inline text-xs text-amber-800">
+                  Sinh viên chỉ đăng nhập và làm bài được sau khi bấm Duyệt.
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={togglePendingPanel}
+                aria-expanded={pendingPanelOpen}
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
+              >
+                {pendingPanelOpen ? (
+                  <>
+                    <ChevronUp className="h-3.5 w-3.5" />
+                    <span>Thu gọn</span>
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                    <span>Mở rộng</span>
+                  </>
+                )}
+              </button>
             </div>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-amber-200 bg-white">
+          {pendingPanelOpen && (
+            <div className="mt-3 overflow-x-auto rounded-xl border border-amber-200 bg-white">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-amber-100 bg-amber-50/70 text-xs uppercase text-slate-600">
                 <tr>
@@ -1305,7 +1531,8 @@ export function AdminUsersClient(props: {
                 ))}
               </tbody>
             </table>
-          </div>
+            </div>
+          )}
         </section>
       )}
       {banner && (
@@ -2158,7 +2385,7 @@ export function AdminUsersClient(props: {
         )}
 
         <div className="mt-4 min-h-[280px]" style={{ overflowAnchor: "none" }}>
-          {/* Desktop table — thiết kế 6 cột gọn để luôn thấy rõ cột Thao tác không cần cuộn ngang */}
+          {/* Desktop table — thiết kế 6 cột cân đối, Thao tác căn giữa 1 dòng dễ đọc */}
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full table-auto text-left text-sm">
               <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
@@ -2168,12 +2395,12 @@ export function AdminUsersClient(props: {
                   <th className="py-2.5 pr-3 whitespace-nowrap">Lớp</th>
                   <th
                     className="py-2.5 pr-3 whitespace-nowrap"
-                    title="Thời gian tạo / xin vào web và thời gian duyệt"
+                    title="Ngày tạo tài khoản và ngày được duyệt vào web"
                   >
                     Tạo / Duyệt
                   </th>
-                  <th className="py-2.5 pr-3 whitespace-nowrap">Trạng thái</th>
-                  <th className="py-2.5 pl-2 text-right whitespace-nowrap">Thao tác</th>
+                  <th className="py-2.5 px-2 text-center whitespace-nowrap">Trạng thái</th>
+                  <th className="py-2.5 pl-2 text-center whitespace-nowrap">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -2210,59 +2437,63 @@ export function AdminUsersClient(props: {
                         key={u.id}
                         className="transition-colors duration-150 hover:bg-blue-50/40"
                       >
-                        <td className="py-2.5 pr-3">
+                        <td className="py-2.5 pr-3 min-w-[230px]">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-xs font-semibold text-slate-400">
                               {(safeUserPage - 1) * props.pageSize + idx + 1}.
                             </span>
                             <span
                               title={u.isOnline ? "Đang online" : "Offline"}
-                              className={`h-2 w-2 shrink-0 rounded-full ${
+                              className={`h-2.5 w-2.5 shrink-0 rounded-full ${
                                 u.isOnline ? "bg-emerald-500" : "bg-slate-400"
                               }`}
                             />
                             <span className="font-semibold text-slate-900">
                               {u.fullName}
                             </span>
-                            {u.isPremium && (
+                            {u.isPremium ? (
                               <span className="inline-flex items-center gap-0.5 whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
                                 <Crown className="h-2.5 w-2.5" />
                                 Premium
                               </span>
+                            ) : (
+                              u.isDefaultPassword && (
+                                <span className="inline-block whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                                  MK mặc định
+                                </span>
+                              )
                             )}
                             {u.isTestAccount && (
                               <span className="inline-block whitespace-nowrap rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-semibold text-purple-800">
                                 Ẩn lớp
                               </span>
                             )}
-                            {u.isDefaultPassword && (
-                              <span className="inline-block whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
-                                MK mặc định
-                              </span>
-                            )}
                           </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                            <span className="font-mono font-semibold text-slate-700">
+                          <div className="mt-1 inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2 py-0.5 text-xs">
+                            <span className="font-mono font-semibold text-slate-800">
                               {u.username}
                             </span>
-                            <span>· {ROLE_LABEL[u.role]}</span>
+                            <span className="text-slate-400">·</span>
+                            <span className="font-medium text-slate-600">
+                              {ROLE_LABEL[u.role]}
+                            </span>
                           </div>
                         </td>
-                        <td className="py-2.5 pr-3 text-xs text-slate-600 max-w-[190px]">
+                        <td className="py-2.5 pr-3 text-xs text-slate-600 max-w-[200px]">
                           {u.phone || u.email || u.major ? (
                             <div className="space-y-0.5 leading-snug">
                               {u.phone && (
-                                <div className="font-mono text-[11px] font-semibold text-slate-800">
+                                <div className="font-mono text-xs font-semibold text-slate-800">
                                   {u.phone}
                                 </div>
                               )}
                               {u.email && (
-                                <div className="truncate text-[11px] text-slate-600" title={u.email}>
+                                <div className="truncate text-xs text-slate-600" title={u.email}>
                                   {u.email}
                                 </div>
                               )}
                               {u.major && (
-                                <div className="truncate text-[11px] font-medium text-blue-700" title={u.major}>
+                                <div className="truncate text-xs font-medium text-blue-700" title={u.major}>
                                   {u.major}
                                 </div>
                               )}
@@ -2272,31 +2503,39 @@ export function AdminUsersClient(props: {
                           )}
                         </td>
                         <td
-                          className="py-2.5 pr-3 max-w-[130px] truncate text-xs text-slate-600"
+                          className="py-2.5 pr-3 max-w-[130px] truncate text-xs text-slate-700"
                           title={classLabels.join(", ")}
                         >
                           {classLabels.length > 0 ? classLabels.join(", ") : "—"}
                         </td>
                         <td
-                          className="py-2.5 pr-3 whitespace-nowrap text-[11px] leading-snug"
-                          title={`Tạo: ${requestedParts?.full || "—"} | Duyệt: ${approvedParts?.full || "Chưa duyệt"}`}
+                          className="py-2.5 pr-3 whitespace-nowrap text-xs leading-snug"
+                          title={`Ngày tạo: ${requestedParts?.full || "—"} | Ngày duyệt: ${
+                            u.status === "PENDING"
+                              ? "Chờ duyệt"
+                              : approvedParts?.full || "Tạo trực tiếp"
+                          }`}
                         >
                           <div className="text-slate-700">
-                            Tạo:{" "}
+                            <span className="text-slate-500">Ngày tạo:</span>{" "}
                             <span className="font-medium">
                               {requestedParts?.date || "—"}
                             </span>
                           </div>
-                          {approvedParts ? (
+                          {u.status === "PENDING" ? (
+                            <div className="font-semibold text-amber-700">
+                              Chờ duyệt
+                            </div>
+                          ) : approvedParts ? (
                             <div className="text-emerald-700">
-                              Duyệt:{" "}
+                              <span className="text-emerald-600">Ngày duyệt:</span>{" "}
                               <span className="font-medium">{approvedParts.date}</span>
                             </div>
                           ) : (
-                            <div className="text-amber-700 font-medium">Chưa duyệt</div>
+                            <div className="text-slate-500">Tạo trực tiếp</div>
                           )}
                         </td>
-                        <td className="py-2.5 pr-3 whitespace-nowrap">
+                        <td className="py-2.5 px-2 text-center whitespace-nowrap">
                           {u.status === "ACTIVE" ? (
                             <span className="inline-flex whitespace-nowrap items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
                               Hoạt động
@@ -2311,7 +2550,7 @@ export function AdminUsersClient(props: {
                             </span>
                           )}
                         </td>
-                        <td className="py-2.5 pl-2 text-right whitespace-nowrap">
+                        <td className="py-2.5 pl-2 text-center whitespace-nowrap">
                           {renderUserActions(u)}
                         </td>
                       </tr>
@@ -2340,6 +2579,11 @@ export function AdminUsersClient(props: {
               </div>
             ) : (
               users.map((u, idx) => {
+                const requestedParts = formatDateTimeParts(u.createdAt);
+                const approvedParts =
+                  u.status !== "PENDING"
+                    ? formatDateTimeParts(u.approvedAt)
+                    : null;
                 const classLabels = Array.from(
                   new Set([
                     ...u.enrollments.map(formatEnrollmentLabel),
@@ -2405,27 +2649,45 @@ export function AdminUsersClient(props: {
                       )}
                     </div>
 
-                    {(u.phone || u.email || u.major || classLabels.length > 0) && (
-                      <div className="rounded-xl bg-slate-50 p-2.5 text-xs space-y-1">
-                        {u.phone && (
-                          <div className="font-mono text-slate-800">{u.phone}</div>
-                        )}
-                        {u.email && (
-                          <div className="break-all text-slate-600">{u.email}</div>
-                        )}
-                        {u.major && (
-                          <div className="font-medium text-blue-700">{u.major}</div>
-                        )}
-                        {classLabels.length > 0 && (
-                          <div className="text-slate-700">
-                            Lớp:{" "}
-                            <span className="font-semibold">
-                              {classLabels.join(", ")}
-                            </span>
-                          </div>
+                    <div className="rounded-xl bg-slate-50 p-2.5 text-xs space-y-1">
+                      {u.phone && (
+                        <div className="font-mono text-slate-800">{u.phone}</div>
+                      )}
+                      {u.email && (
+                        <div className="break-all text-slate-600">{u.email}</div>
+                      )}
+                      {u.major && (
+                        <div className="font-medium text-blue-700">{u.major}</div>
+                      )}
+                      {classLabels.length > 0 && (
+                        <div className="text-slate-700">
+                          Lớp:{" "}
+                          <span className="font-semibold">
+                            {classLabels.join(", ")}
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex flex-wrap gap-x-3 gap-y-0.5 pt-0.5 text-[11px] text-slate-600">
+                        <span>
+                          Ngày tạo:{" "}
+                          <strong className="text-slate-800">
+                            {requestedParts?.date || "—"}
+                          </strong>
+                        </span>
+                        {u.status === "PENDING" ? (
+                          <span className="font-semibold text-amber-700">
+                            Chờ duyệt
+                          </span>
+                        ) : approvedParts ? (
+                          <span className="text-emerald-700">
+                            Ngày duyệt:{" "}
+                            <strong>{approvedParts.date}</strong>
+                          </span>
+                        ) : (
+                          <span>Tạo trực tiếp</span>
                         )}
                       </div>
-                    )}
+                    </div>
 
                     <div className="pt-1">{renderUserActions(u, true)}</div>
                   </div>
@@ -2447,7 +2709,10 @@ export function AdminUsersClient(props: {
 
       <AnimatedModal
         open={Boolean(resetConfirmUser)}
-        onClose={() => setResetConfirmUser(null)}
+        onClose={() => {
+          setResetConfirmUser(null);
+          setResetConfirmRequestId(null);
+        }}
         maxWidthClass="max-w-md"
       >
         {resetConfirmUser && (
@@ -2458,7 +2723,10 @@ export function AdminUsersClient(props: {
               </h3>
               <button
                 type="button"
-                onClick={() => setResetConfirmUser(null)}
+                onClick={() => {
+                  setResetConfirmUser(null);
+                  setResetConfirmRequestId(null);
+                }}
                 className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100"
               >
                 <X className="h-4 w-4" />
@@ -2478,7 +2746,10 @@ export function AdminUsersClient(props: {
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setResetConfirmUser(null)}
+                onClick={() => {
+                  setResetConfirmUser(null);
+                  setResetConfirmRequestId(null);
+                }}
                 className="whitespace-nowrap rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Hủy
@@ -2486,7 +2757,9 @@ export function AdminUsersClient(props: {
               <button
                 type="button"
                 disabled={busyUserId === resetConfirmUser.id}
-                onClick={() => void handleResetPassword(resetConfirmUser)}
+                onClick={() =>
+                  void handleResetPassword(resetConfirmUser, resetConfirmRequestId)
+                }
                 className="whitespace-nowrap rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
               >
                 Xác nhận sinh mật khẩu tạm

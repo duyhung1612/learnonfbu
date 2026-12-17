@@ -68,15 +68,22 @@ export default async function AdminUsersPage({
     }),
     prisma.accessLog.findMany({
       where: {
-        action: "PASSWORD_RESET_REQUEST",
+        action: {
+          in: [
+            "PASSWORD_RESET_REQUEST",
+            "PASSWORD_RESET_REQUEST_DONE",
+            "PASSWORD_RESET_REQUEST_CANCELLED",
+          ],
+        },
         createdAt: { gte: sevenDaysAgo },
       },
       orderBy: { createdAt: "desc" },
-      take: 15,
+      take: 25,
       select: {
         id: true,
         userId: true,
         username: true,
+        action: true,
         detail: true,
         createdAt: true,
       },
@@ -125,12 +132,19 @@ export default async function AdminUsersPage({
         : undefined) ||
       resetMatchedUsers.find((u) => u.username === l.username) ||
       null;
+    const requestStatus: "PENDING" | "COMPLETED" | "CANCELLED" =
+      l.action === "PASSWORD_RESET_REQUEST_DONE"
+        ? "COMPLETED"
+        : l.action === "PASSWORD_RESET_REQUEST_CANCELLED"
+        ? "CANCELLED"
+        : "PENDING";
     return {
       id: l.id,
       userId: l.userId,
       username: l.username || "—",
       detail: l.detail || "Yêu cầu cấp lại mật khẩu",
       createdAt: l.createdAt.toISOString(),
+      requestStatus,
       matchedUser,
     };
   });
@@ -138,7 +152,7 @@ export default async function AdminUsersPage({
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-8 sm:px-6">
+      <main className="mx-auto w-full max-w-[1640px] flex-1 px-3 py-8 sm:px-5 lg:px-6">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-slate-900">
             Quản lý tài khoản người dùng
