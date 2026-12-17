@@ -45,8 +45,7 @@ import { AudioListeningPlayer } from "./AudioListeningPlayer";
 import { QuestionBugButton } from "./FeedbackModal";
 import { ThemeModeSwitcher } from "./ColorThemeProvider";
 import { StudentPinnedSkillBar } from "./StudentPinnedSkillBar";
-import { ExamPetCompanion } from "./ExamPetCompanion";
-import type { PetAnimationState } from "@/lib/pet-sprites";
+import { dispatchPetReaction } from "@/lib/pet-events";
 
 export interface RunnerChoice {
   id: string;
@@ -265,8 +264,6 @@ export function StudentExamRunner({
   courseExams = [],
   initialSection = null,
   initialUnit = null,
-  equippedPetKey = "pet_none",
-  equippedPetName = "Thú cưng",
 }: {
   initialAttempt: RunnerAttemptData;
   courseExams?: StudentSkillNavExamSummary[];
@@ -278,42 +275,58 @@ export function StudentExamRunner({
   const router = useRouter();
   const runnerRootRef = useRef<HTMLDivElement>(null);
   const stickyHeaderRef = useRef<HTMLDivElement>(null);
-  const [petMood, setPetMood] = useState<PetAnimationState>("idle");
-  const [petMoodNonce, setPetMoodNonce] = useState(0);
-  const [petSpeech, setPetSpeech] = useState<string | null>(null);
-  const petMoodTimerRef = useRef<number | null>(null);
+  const correctStreakRef = useRef(0);
+  const wrongStreakRef = useRef(0);
 
   const triggerPetFeedback = useCallback((isCorrect: boolean | null) => {
-    if (petMoodTimerRef.current !== null) {
-      window.clearTimeout(petMoodTimerRef.current);
-      petMoodTimerRef.current = null;
-    }
     if (isCorrect === true) {
-      setPetMood("happy");
-      setPetSpeech("Đúng rồi! Giỏi quá! 🎉");
-      setPetMoodNonce((n) => n + 1);
-    } else if (isCorrect === false) {
-      setPetMood("sad");
-      setPetSpeech("Tiếc quá, xem giải thích nhé!");
-      setPetMoodNonce((n) => n + 1);
-    } else {
-      setPetMood("idle");
-      setPetSpeech(null);
-      setPetMoodNonce((n) => n + 1);
-      return;
-    }
-    petMoodTimerRef.current = window.setTimeout(() => {
-      setPetMood("idle");
-      setPetSpeech(null);
-    }, 3200);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (petMoodTimerRef.current !== null) {
-        window.clearTimeout(petMoodTimerRef.current);
+      correctStreakRef.current += 1;
+      wrongStreakRef.current = 0;
+      const streak = correctStreakRef.current;
+      if (streak >= 2) {
+        dispatchPetReaction({
+          mood: "happy",
+          emotion: "joy",
+          celebrate: true,
+          hearts: true,
+          clearSulk: true,
+          message: `Chuỗi ${streak} câu đúng liên tiếp! Đỉnh quá! 💖✨`,
+          durationMs: 3600,
+        });
+      } else {
+        dispatchPetReaction({
+          mood: "happy",
+          clearSulk: true,
+          hearts: true,
+          message: "Đúng rồi! Giỏi quá! 🎉",
+          durationMs: 3000,
+        });
       }
-    };
+    } else if (isCorrect === false) {
+      wrongStreakRef.current += 1;
+      correctStreakRef.current = 0;
+      if (wrongStreakRef.current >= 3) {
+        dispatchPetReaction({
+          mood: "sad",
+          emotion: "sulk",
+          message: "Sai liên tiếp 3 câu rồi, mình bình tĩnh đọc kỹ lại nhé...",
+          durationMs: 3800,
+        });
+      } else {
+        dispatchPetReaction({
+          mood: "sad",
+          message: "Tiếc quá, xem giải thích nhé!",
+          durationMs: 3200,
+        });
+      }
+    } else {
+      dispatchPetReaction({
+        mood: "idle",
+        clearSulk: true,
+        message: null,
+        durationMs: 0,
+      });
+    }
   }, []);
   const [questions, setQuestions] = useState<RunnerQuestion[]>(
     initialAttempt.questions
@@ -2954,17 +2967,6 @@ export function StudentExamRunner({
             />
           </div>
         </div>
-      )}
-      {equippedPetKey && equippedPetKey !== "pet_none" && (
-        <ExamPetCompanion
-          petKey={equippedPetKey}
-          petName={equippedPetName}
-          mood={petMood}
-          moodNonce={petMoodNonce}
-          message={petSpeech}
-          allowSleep
-          variant="floating"
-        />
       )}
     </div>
   );

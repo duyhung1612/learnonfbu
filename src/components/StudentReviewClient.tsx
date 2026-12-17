@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -8,7 +8,7 @@ import { CheckCircle2, Eye, Loader2, RotateCcw, XCircle } from "lucide-react";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
-import { ExamPetCompanion } from "./ExamPetCompanion";
+import { dispatchPetReaction } from "@/lib/pet-events";
 import type { PetAnimationState } from "@/lib/pet-sprites";
 
 export interface ReviewCardItem {
@@ -45,32 +45,33 @@ export function StudentReviewClient(props: {
   const [revealed, setRevealed] = useState(false);
   const [pickedChoiceLabel, setPickedChoiceLabel] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [petMood, setPetMood] = useState<PetAnimationState>("idle");
-  const [petMoodNonce, setPetMoodNonce] = useState(0);
-  const [petSpeech, setPetSpeech] = useState<string | null>(null);
-  const petMoodTimerRef = useRef<number | null>(null);
+  const correctStreakRef = useRef(0);
 
   function triggerPetMood(nextMood: PetAnimationState, speech: string | null) {
-    if (petMoodTimerRef.current !== null) {
-      window.clearTimeout(petMoodTimerRef.current);
-      petMoodTimerRef.current = null;
+    if (nextMood === "happy") {
+      correctStreakRef.current += 1;
+      const streak = correctStreakRef.current;
+      dispatchPetReaction({
+        mood: "happy",
+        emotion: streak >= 2 ? "joy" : "normal",
+        celebrate: streak >= 2,
+        hearts: true,
+        clearSulk: true,
+        message:
+          streak >= 2
+            ? `Ôn đúng ${streak} câu liên tiếp! Quá siêu! 💖✨`
+            : speech,
+        durationMs: streak >= 2 ? 3400 : 2800,
+      });
+    } else {
+      correctStreakRef.current = 0;
+      dispatchPetReaction({
+        mood: nextMood,
+        message: speech,
+        durationMs: 2800,
+      });
     }
-    setPetMood(nextMood);
-    setPetSpeech(speech);
-    setPetMoodNonce((n) => n + 1);
-    petMoodTimerRef.current = window.setTimeout(() => {
-      setPetMood("idle");
-      setPetSpeech(null);
-    }, 2800);
   }
-
-  useEffect(() => {
-    return () => {
-      if (petMoodTimerRef.current !== null) {
-        window.clearTimeout(petMoodTimerRef.current);
-      }
-    };
-  }, []);
 
   const visibleCards = langFilter
     ? cards.filter((c) => c.language === langFilter)
@@ -160,18 +161,6 @@ export function StudentReviewClient(props: {
           ))}
         </select>
       </div>
-
-      {props.equippedPetKey && props.equippedPetKey !== "pet_none" && (
-        <ExamPetCompanion
-          petKey={props.equippedPetKey}
-          petName={props.equippedPetName || "Thú cưng đồng hành"}
-          mood={petMood}
-          moodNonce={petMoodNonce}
-          message={petSpeech}
-          allowSleep
-          variant="inline"
-        />
-      )}
 
       <AnimatePresence mode="wait">
         {!current ? (

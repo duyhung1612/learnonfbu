@@ -9,6 +9,7 @@ import {
   Award,
   Camera,
   Check,
+  ChevronDown,
   Coins,
   Flame,
   Loader2,
@@ -19,7 +20,9 @@ import {
 } from "lucide-react";
 import { getInitials } from "@/lib/auth/password";
 import { STREAK_MILESTONES } from "@/lib/gamification";
+import { dispatchPetEquippedChange } from "@/lib/pet-events";
 import {
+  AVATAR_ITEM_BY_KEY,
   AVATAR_MILESTONE_META,
   AVATAR_PROFILE_BG_STYLES,
   AVATAR_RARITY_META,
@@ -136,10 +139,10 @@ const RARITY_FILTER_OPTIONS: Array<{
   label: string;
 }> = [
   { key: "ALL", label: "Độ hiếm: Tất cả" },
-  { key: "COMMON", label: "Thường (20–50 Xu)" },
-  { key: "FINE", label: "Đẹp (80–150 Xu)" },
-  { key: "RARE", label: "Hiếm (200–300 Xu)" },
-  { key: "MYTHIC", label: "Cực hiếm (Mốc học)" },
+  { key: "COMMON", label: "Thường" },
+  { key: "FINE", label: "Đẹp" },
+  { key: "RARE", label: "Hiếm" },
+  { key: "MYTHIC", label: "Cực hiếm" },
 ];
 
 const RARITY_SORT_RANK: Record<ItemRarity, number> = {
@@ -356,6 +359,26 @@ export function StudentProfileClient(props: ProfileProps) {
             return next;
           });
         }
+        const nextIsPremium = Boolean(
+          data.isPremium ?? props.user.isPremium
+        );
+        const nextEffective = resolveEffectiveEquippedCharacter(
+          data.equippedCharacter,
+          data.gender === "FEMALE" ? "FEMALE" : "MALE",
+          {
+            allowPremiumItems:
+              nextIsPremium || !isStudent || Boolean(data.staffFreeUnlock),
+          }
+        );
+        const nextPetItem =
+          nextEffective.pet !== "pet_none"
+            ? AVATAR_ITEM_BY_KEY.get(nextEffective.pet) ?? null
+            : null;
+        dispatchPetEquippedChange({
+          petKey: nextPetItem?.key ?? "pet_none",
+          petName: nextPetItem?.name ?? "Thú cưng",
+          isPremiumPet: Boolean(nextPetItem?.premiumOnly),
+        });
       }
       if (data.gender) {
         setGender(data.gender);
@@ -864,73 +887,94 @@ export function StudentProfileClient(props: ProfileProps) {
 
           {/* Cửa hàng theo từng danh mục, độ hiếm, mùa & Đồ của tôi */}
           <div className="min-w-0 space-y-3.5 rounded-2xl border border-slate-200 bg-white/95 p-4 sm:p-5 shadow-2xs">
-            {/* Bộ lọc gọn 1 hàng trên máy tính, 2x2 cân đối trên điện thoại */}
-            <div className="grid grid-cols-2 gap-2 border-b border-slate-100 pb-3 lg:flex lg:items-center lg:gap-2">
-              <select
-                aria-label="Lọc theo mục"
-                value={activeSlot}
-                onChange={(e) => setActiveSlot(e.target.value as SlotFilter)}
-                className="min-w-0 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs focus:border-indigo-500 focus:outline-none lg:flex-1"
-              >
-                <option value="ALL">
-                  🛍️ Mục: Tất cả ({fullCatalog.length})
-                </option>
-                {SLOT_ORDER.map((slot) => {
-                  const count = fullCatalog.filter((i) => i.slot === slot).length;
-                  const meta = SLOT_META[slot];
-                  return (
-                    <option key={slot} value={slot}>
-                      {meta.emoji} {meta.shortLabel} ({count})
-                    </option>
-                  );
-                })}
-              </select>
-
-              <select
-                aria-label="Lọc theo độ hiếm"
-                value={rarityFilter}
-                onChange={(e) =>
-                  setRarityFilter(e.target.value as "ALL" | ItemRarity)
-                }
-                className="min-w-0 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs focus:border-indigo-500 focus:outline-none lg:flex-1"
-              >
-                {RARITY_FILTER_OPTIONS.map((opt) => (
-                  <option key={opt.key} value={opt.key}>
-                    {opt.label}
+            {/* Bộ lọc 1 hàng thoáng trên máy tính, xuống hàng cân đối trên điện thoại */}
+            <div
+              data-testid="shop-filter-bar"
+              className="grid grid-cols-2 gap-2 border-b border-slate-100 pb-3 lg:flex lg:flex-wrap lg:items-center lg:gap-2"
+            >
+              <div className="relative col-span-2 lg:col-span-1 lg:min-w-[168px] lg:flex-[1.2]">
+                <select
+                  aria-label="Lọc theo mục"
+                  value={activeSlot}
+                  onChange={(e) => setActiveSlot(e.target.value as SlotFilter)}
+                  className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="ALL">
+                    🛍️ Mục: Tất cả ({fullCatalog.length})
                   </option>
-                ))}
-              </select>
+                  {SLOT_ORDER.map((slot) => {
+                    const count = fullCatalog.filter((i) => i.slot === slot).length;
+                    const meta = SLOT_META[slot];
+                    return (
+                      <option key={slot} value={slot}>
+                        {meta.emoji} {meta.shortLabel} ({count})
+                      </option>
+                    );
+                  })}
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
+                />
+              </div>
 
-              <select
-                aria-label="Lọc theo mùa"
-                value={seasonFilter}
-                onChange={(e) => {
-                  const nextSeason = e.target.value as "ALL" | SeasonKey;
-                  setSeasonFilter(nextSeason);
-                  if (
-                    nextSeason !== "ALL" &&
-                    activeSlot !== "ALL" &&
-                    !fullCatalog.some(
-                      (i) => i.season === nextSeason && i.slot === activeSlot
-                    )
-                  ) {
-                    setActiveSlot("ALL");
+              <div className="relative lg:min-w-[140px] lg:flex-1">
+                <select
+                  aria-label="Lọc theo độ hiếm"
+                  value={rarityFilter}
+                  onChange={(e) =>
+                    setRarityFilter(e.target.value as "ALL" | ItemRarity)
                   }
-                }}
-                className="min-w-0 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs focus:border-indigo-500 focus:outline-none lg:flex-1"
-              >
-                <option value="ALL">🎉 Mùa: Tất cả</option>
-                {SEASON_ORDER.map((sKey) => {
-                  const sMeta = AVATAR_SEASON_META[sKey];
-                  const isOpen = activeSeasonSet.has(sKey);
-                  return (
-                    <option key={sKey} value={sKey}>
-                      {sMeta.emoji} {sMeta.label.replace("Mùa ", "")} (
-                      {isOpen ? "Đang mở" : "Đã khóa"})
+                  className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-indigo-500 focus:outline-none"
+                >
+                  {RARITY_FILTER_OPTIONS.map((opt) => (
+                    <option key={opt.key} value={opt.key}>
+                      {opt.label}
                     </option>
-                  );
-                })}
-              </select>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
+                />
+              </div>
+
+              <div className="relative lg:min-w-[126px] lg:flex-[0.95]">
+                <select
+                  aria-label="Lọc theo mùa"
+                  value={seasonFilter}
+                  onChange={(e) => {
+                    const nextSeason = e.target.value as "ALL" | SeasonKey;
+                    setSeasonFilter(nextSeason);
+                    if (
+                      nextSeason !== "ALL" &&
+                      activeSlot !== "ALL" &&
+                      !fullCatalog.some(
+                        (i) => i.season === nextSeason && i.slot === activeSlot
+                      )
+                    ) {
+                      setActiveSlot("ALL");
+                    }
+                  }}
+                  className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="ALL">🎉 Mùa: Tất cả</option>
+                  {SEASON_ORDER.map((sKey) => {
+                    const sMeta = AVATAR_SEASON_META[sKey];
+                    const isOpen = activeSeasonSet.has(sKey);
+                    return (
+                      <option key={sKey} value={sKey}>
+                        {sMeta.emoji} {sMeta.label.replace("Mùa ", "")} (
+                        {isOpen ? "Đang mở" : "Đã khóa"})
+                      </option>
+                    );
+                  })}
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
+                />
+              </div>
 
               <button
                 type="button"
@@ -943,7 +987,7 @@ export function StudentProfileClient(props: ProfileProps) {
                     setSeasonFilter("ALL");
                   }
                 }}
-                className={`inline-flex min-w-0 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-2 text-xs font-bold transition lg:w-auto ${
+                className={`inline-flex min-w-0 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-2 text-xs font-bold transition lg:w-auto ${
                   onlyPremiumItems
                     ? "border-amber-500 bg-gradient-to-r from-amber-500 to-yellow-400 text-amber-950 shadow-sm"
                     : "border-amber-300 bg-amber-50/80 text-amber-900 hover:border-amber-400 hover:bg-amber-100"
@@ -972,7 +1016,7 @@ export function StudentProfileClient(props: ProfileProps) {
                     setSeasonFilter("ALL");
                   }
                 }}
-                className={`col-span-2 inline-flex min-w-0 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-2 text-xs font-bold transition lg:col-span-1 lg:w-auto ${
+                className={`inline-flex min-w-0 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-2 text-xs font-bold transition lg:w-auto ${
                   onlyMyItems
                     ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
                     : "border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50"
@@ -1183,7 +1227,7 @@ export function StudentProfileClient(props: ProfileProps) {
                               )}
                             </div>
 
-                            <p className="text-xs text-slate-600 line-clamp-2">
+                            <p className="text-xs leading-relaxed text-slate-600 break-words">
                               {item.description}
                             </p>
                           </div>

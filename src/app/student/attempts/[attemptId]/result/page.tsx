@@ -23,11 +23,7 @@ import {
 import type { QuestionKind } from "@/lib/parsers/types";
 import { StudentResultStatsGrid } from "@/components/StudentResultAnimatedStats";
 import { QuestionBugButton } from "@/components/FeedbackModal";
-import { ExamPetCompanion } from "@/components/ExamPetCompanion";
-import {
-  AVATAR_ITEM_BY_KEY,
-  resolveEffectiveEquippedCharacter,
-} from "@/lib/avatar-shop";
+import { PetReactionTrigger } from "@/components/PetReactionTrigger";
 
 export const dynamic = "force-dynamic";
 
@@ -63,7 +59,7 @@ export default async function StudentResultPage({
     }
   }
 
-  const [full, catalogData, studentProfile] = await Promise.all([
+  const [full, catalogData] = await Promise.all([
     prisma.attempt.findUnique({
       where: { id: attemptId },
       include: {
@@ -83,20 +79,9 @@ export default async function StudentResultPage({
       studentId: user.id,
       isPremium: user.isPremium,
     }),
-    prisma.user.findUnique({
-      where: { id: user.id },
-      select: { equippedCharacter: true, gender: true, isPremium: true },
-    }),
   ]);
 
   if (!full || full.deletedAt) notFound();
-
-  const effectiveCharacter = resolveEffectiveEquippedCharacter(
-    studentProfile?.equippedCharacter,
-    studentProfile?.gender ?? "MALE",
-    { allowPremiumItems: Boolean(studentProfile?.isPremium) }
-  );
-  const petItem = AVATAR_ITEM_BY_KEY.get(effectiveCharacter.pet);
 
   const courseNavExams = scopeExamsForCurrentExam(
     catalogData.exams,
@@ -249,18 +234,20 @@ export default async function StudentResultPage({
               </div>
             </div>
 
-            {effectiveCharacter.pet !== "pet_none" && (
-              <div className="mt-4">
-                <ExamPetCompanion
-                  petKey={effectiveCharacter.pet}
-                  petName={petItem?.name || "Thú cưng đồng hành"}
-                  mood={resultPetMood}
-                  message={resultPetMessage}
-                  allowSleep={false}
-                  variant="inline"
-                />
-              </div>
-            )}
+            <PetReactionTrigger
+              mood={resultPetMood}
+              emotion={
+                !isEssayPending && finalScore >= 8
+                  ? "joy"
+                  : !isEssayPending && finalScore < 5
+                  ? "sulk"
+                  : "normal"
+              }
+              message={resultPetMessage}
+              celebrate={!isEssayPending && finalScore >= 8}
+              hearts={!isEssayPending && finalScore >= 8}
+              clearSulk={isEssayPending || finalScore >= 5}
+            />
 
             {isEssayPending ? (
               <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center text-sm text-amber-950">

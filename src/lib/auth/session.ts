@@ -69,10 +69,12 @@ export const getCurrentUser = cache(async () => {
       colorTheme: true,
       tokenVersion: true,
       avatarUrl: true,
+      equippedCharacter: true,
       isPremium: true,
       isTestAccount: true,
       currentStreak: true,
       longestStreak: true,
+      lastStudyDate: true,
       createdAt: true,
     },
   });

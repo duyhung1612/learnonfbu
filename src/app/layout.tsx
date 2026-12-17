@@ -19,11 +19,16 @@ import { ChristmasThemeLayer } from "@/components/ChristmasThemeLayer";
 import { ScrollProgressBar } from "@/components/ScrollProgressBar";
 import { ColorThemeProvider } from "@/components/ColorThemeProvider";
 import { SupportFloatingWidget } from "@/components/SupportFloatingWidget";
+import { GlobalFloatingPet } from "@/components/GlobalFloatingPet";
 import {
   GiftNotificationCenter,
   type ActiveGiftNotification,
 } from "@/components/GiftNotificationCenter";
 import { PresenceHeartbeat } from "@/components/PresenceHeartbeat";
+import {
+  AVATAR_ITEM_BY_KEY,
+  resolveEffectiveEquippedCharacter,
+} from "@/lib/avatar-shop";
 import { getAppSettings } from "@/lib/app-settings";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCachedSupportClassOptions } from "@/lib/cskh-server";
@@ -111,35 +116,50 @@ export default async function RootLayout({
     headers().catch(() => null),
   ]);
   const nonce = headerStore?.get("x-nonce") ?? undefined;
-  const initialNotifications: ActiveGiftNotification[] = user
-    ? await prisma.userNotification
-        .findMany({
-          where: {
-            userId: user.id,
-            dismissedAt: null,
-          },
-          orderBy: { createdAt: "desc" },
-          take: 10,
-          select: {
-            id: true,
-            type: true,
-            title: true,
-            message: true,
-            amountCoins: true,
-            note: true,
-            actionUrl: true,
-            refId: true,
-            createdAt: true,
-          },
-        })
-        .then((rows) =>
-          rows.map((row) => ({
-            ...row,
-            createdAt: row.createdAt.toISOString(),
-          }))
-        )
-        .catch(() => [])
-    : [];
+  const [initialNotifications, hasInProgressAttempt] = await Promise.all([
+    user
+      ? prisma.userNotification
+          .findMany({
+            where: {
+              userId: user.id,
+              dismissedAt: null,
+            },
+            orderBy: { createdAt: "desc" },
+            take: 10,
+            select: {
+              id: true,
+              type: true,
+              title: true,
+              message: true,
+              amountCoins: true,
+              note: true,
+              actionUrl: true,
+              refId: true,
+              createdAt: true,
+            },
+          })
+          .then((rows) =>
+            rows.map((row) => ({
+              ...row,
+              createdAt: row.createdAt.toISOString(),
+            }))
+          )
+          .catch(() => [] as ActiveGiftNotification[])
+      : Promise.resolve([] as ActiveGiftNotification[]),
+    user && user.role === "STUDENT"
+      ? prisma.attempt
+          .findFirst({
+            where: {
+              studentId: user.id,
+              status: "IN_PROGRESS",
+              deletedAt: null,
+            },
+            select: { id: true },
+          })
+          .then((row) => Boolean(row))
+          .catch(() => false)
+      : Promise.resolve(false),
+  ]);
 
   const colorThemeEnabled = settings.colorThemeEnabled !== false;
   const userDbTheme = user ? normalizeColorTheme(user.colorTheme) : null;
@@ -153,6 +173,16 @@ export default async function RootLayout({
     : "LIGHT";
   // Hiệu ứng chuyển động gắn riêng theo từng tài khoản đang đăng nhập; khi đăng xuất hoặc đổi sang tài khoản khác luôn khôi phục đúng cấu hình của tài khoản đó (mặc định BẬT).
   const reduceMotion = user ? Boolean(user.reduceMotion) : false;
+  const effectiveCharacter = user
+    ? resolveEffectiveEquippedCharacter(user.equippedCharacter, user.gender, {
+        allowPremiumItems: Boolean(user.isPremium) || user.role !== "STUDENT",
+      })
+    : null;
+  const equippedPetKey = effectiveCharacter?.pet ?? "pet_none";
+  const equippedPetItem =
+    equippedPetKey !== "pet_none"
+      ? AVATAR_ITEM_BY_KEY.get(equippedPetKey) ?? null
+      : null;
   const serializedSiteJsonLd = JSON.stringify(buildSiteJsonLd()).replace(
     /</g,
     "\\u003c"
@@ -210,6 +240,18 @@ export default async function RootLayout({
               <GiftNotificationCenter
                 userId={user?.id ?? null}
                 initialNotifications={initialNotifications}
+              />
+              <GlobalFloatingPet
+                userId={user?.id ?? null}
+                initialPetKey={equippedPetItem?.key ?? "pet_none"}
+                initialPetName={equippedPetItem?.name ?? "Thú cưng"}
+                initialIsPremiumPet={Boolean(equippedPetItem?.premiumOnly)}
+                isPremiumAccount={
+                  Boolean(user?.isPremium) || user?.role !== "STUDENT"
+                }
+                currentStreak={user?.currentStreak ?? 0}
+                lastStudyDate={user?.lastStudyDate ?? null}
+                hasInProgressAttempt={hasInProgressAttempt}
               />
               <PresenceHeartbeat
                 userId={user?.id ?? null}

@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { UX_SPRING } from "./MotionPrimitives";
+import { dispatchPetReaction } from "@/lib/pet-events";
 
 export interface ActiveGiftNotification {
   id: string;
@@ -43,12 +44,39 @@ export function GiftNotificationCenter({
     {}
   );
   const dismissedIdsRef = useRef<Set<string>>(new Set());
+  const celebratedGiftIdsRef = useRef<Set<string>>(new Set());
   const prevUserIdRef = useRef<string | null>(userId);
+
+  const celebrateCoinGift = useCallback((rows: ActiveGiftNotification[]) => {
+    const newGift = rows.find(
+      (n) =>
+        n.type !== "ADMIN_FEEDBACK_REPLY" &&
+        (n.amountCoins ?? 0) > 0 &&
+        !dismissedIdsRef.current.has(n.id) &&
+        !celebratedGiftIdsRef.current.has(n.id)
+    );
+    if (!newGift) return;
+    for (const n of rows) {
+      if (n.type !== "ADMIN_FEEDBACK_REPLY" && (n.amountCoins ?? 0) > 0) {
+        celebratedGiftIdsRef.current.add(n.id);
+      }
+    }
+    dispatchPetReaction({
+      mood: "happy",
+      emotion: "joy",
+      celebrate: true,
+      hearts: true,
+      clearSulk: true,
+      message: `Woa! Bạn vừa được tặng +${newGift.amountCoins} Xu Chăm kìa! 🎉💖`,
+      durationMs: 4800,
+    });
+  }, []);
 
   useEffect(() => {
     if (prevUserIdRef.current !== userId) {
       prevUserIdRef.current = userId;
       dismissedIdsRef.current.clear();
+      celebratedGiftIdsRef.current.clear();
       setExitDirections({});
       setItems(userId ? initialNotifications : []);
     } else if (!userId) {
@@ -67,7 +95,10 @@ export function GiftNotificationCenter({
         return Array.from(merged.values());
       });
     }
-  }, [userId, initialNotifications]);
+    if (userId && initialNotifications.length > 0) {
+      celebrateCoinGift(initialNotifications);
+    }
+  }, [userId, initialNotifications, celebrateCoinGift]);
 
   const fetchNotifications = useCallback(async () => {
     if (!userId) return;
@@ -95,6 +126,7 @@ export function GiftNotificationCenter({
       const incoming = data.notifications.filter(
         (n) => !dismissedIdsRef.current.has(n.id)
       );
+      celebrateCoinGift(incoming);
       setItems((prev) => {
         if (
           prev.length === incoming.length &&
@@ -107,7 +139,7 @@ export function GiftNotificationCenter({
     } catch {
       // Giữ nguyên danh sách hiện tại nếu mạng chập chờn
     }
-  }, [userId]);
+  }, [userId, celebrateCoinGift]);
 
   useEffect(() => {
     if (!userId) return;
