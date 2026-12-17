@@ -262,67 +262,95 @@ export function AdminBatchesPanel({
       {/* Form tạo đợt mới */}
       <form
         onSubmit={handleCreateBatch}
-        className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-6"
+        className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-12"
       >
-        <input
-          type="text"
-          required
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          placeholder="Mã đợt (VD: DOT-01-2027)"
-          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-mono uppercase outline-none focus:border-blue-600"
-        />
-        <input
-          type="text"
-          required
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Tên đợt ôn thi..."
-          className="sm:col-span-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
-        />
-        <input
-          type="datetime-local"
-          required
-          value={endsAt}
-          onChange={(e) => setEndsAt(e.target.value)}
-          aria-label="Ngày hết hạn đợt (giờ Việt Nam UTC+7)"
-          title="Hạn đợt tính theo giờ Việt Nam (UTC+7)"
-          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
-        />
-        <div className="flex items-center gap-1.5">
+        <div className="min-w-0 lg:col-span-3">
+          <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+            Mã đợt *
+          </label>
+          <input
+            type="text"
+            required
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="VD: DOT-01-2027"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-mono uppercase outline-none focus:border-blue-600"
+          />
+        </div>
+        <div className="min-w-0 sm:col-span-2 lg:col-span-5">
+          <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+            Tên đợt ôn thi *
+          </label>
+          <input
+            type="text"
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Tên đợt ôn thi..."
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+          />
+        </div>
+        <div className="min-w-0 lg:col-span-4">
+          <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+            Hạn kết thúc (Giờ VN) *
+          </label>
+          <input
+            type="datetime-local"
+            required
+            value={endsAt}
+            onChange={(e) => setEndsAt(e.target.value)}
+            aria-label="Ngày hết hạn đợt (giờ Việt Nam UTC+7)"
+            title="Hạn đợt tính theo giờ Việt Nam (UTC+7)"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+          />
+        </div>
+        <div className="min-w-0 lg:col-span-3">
+          <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+            Giá 1 học phần (VNĐ)
+          </label>
           <input
             type="number"
             min={1000}
             value={singlePrice}
             onChange={(e) => setSinglePrice(Number(e.target.value) || 20000)}
             title="Giá 1 học phần (VNĐ)"
-            className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-blue-600"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-mono outline-none focus:border-blue-600"
           />
+        </div>
+        <div className="min-w-0 lg:col-span-3">
+          <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+            Giá Combo 2 học phần (VNĐ)
+          </label>
           <input
             type="number"
             min={1000}
             value={bundlePrice}
             onChange={(e) => setBundlePrice(Number(e.target.value) || 40000)}
             title="Giá Combo 2 học phần (VNĐ)"
-            className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-blue-600"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-mono outline-none focus:border-blue-600"
           />
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="min-w-0 lg:col-span-3">
+          <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+            Giá mua thêm 3 lượt (VNĐ)
+          </label>
           <input
             type="number"
             min={1000}
             value={extraPrice}
             onChange={(e) => setExtraPrice(Number(e.target.value) || 15000)}
             title="Giá mua thêm 3 lượt (VNĐ)"
-            className="w-20 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs outline-none focus:border-blue-600"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-mono outline-none focus:border-blue-600"
           />
+        </div>
+        <div className="min-w-0 flex items-end sm:col-span-2 lg:col-span-3">
           <button
             type="submit"
             disabled={creating}
-            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
+            className="inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-blue-700 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
           >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Tạo đợt</span>
+            <Plus className="h-3.5 w-3.5 shrink-0" />
+            <span>{creating ? "Đang tạo..." : "Tạo đợt"}</span>
           </button>
         </div>
       </form>

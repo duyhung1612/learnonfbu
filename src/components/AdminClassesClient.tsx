@@ -256,34 +256,34 @@ export function AdminClassesClient(props: {
             Danh sách lớp ({classes.length})
           </h2>
         </div>
-        <div className="overflow-x-auto">
+        <div className="hidden overflow-x-auto lg:block">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
               <tr>
-                <th className="py-2.5 pr-4 whitespace-nowrap">Mã lớp</th>
-                <th className="py-2.5 pr-4 whitespace-nowrap">Tên lớp</th>
-                <th className="py-2.5 pr-4 whitespace-nowrap">Giáo viên phụ trách</th>
-                <th className="py-2.5 pr-4 whitespace-nowrap">Sĩ số</th>
-                <th className="py-2.5 pr-4 whitespace-nowrap">Giá lớp</th>
-                <th className="py-2.5 pr-4 whitespace-nowrap">Bài được giao</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Mã lớp</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Tên lớp</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Giáo viên phụ trách</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Sĩ số</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Giá lớp</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Bài được giao</th>
                 <th className="py-2.5 text-right whitespace-nowrap">Quản lý</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {classes.map((c) => (
-                <tr key={c.id}>
-                  <td className="py-3 pr-4 font-mono text-xs font-bold text-blue-700 whitespace-nowrap">
+                <tr key={c.id} className="hover:bg-slate-50/70">
+                  <td className="py-3 pr-3 align-middle font-mono text-xs font-bold text-blue-700 whitespace-nowrap">
                     {c.code}
                   </td>
-                  <td className="py-3 pr-4 font-medium text-slate-800 whitespace-nowrap">
+                  <td className="py-3 pr-3 align-middle font-medium text-slate-800 leading-snug">
                     {c.name}
                   </td>
-                  <td className="py-3 pr-4 text-xs text-slate-600 whitespace-nowrap">
+                  <td className="py-3 pr-3 align-middle text-xs text-slate-600 leading-snug">
                     {c.teacher
                       ? `${c.teacher.fullName} (${c.teacher.username})`
                       : "Chưa gán"}
                   </td>
-                  <td className="py-3 pr-4 text-xs font-semibold whitespace-nowrap">
+                  <td className="py-3 pr-3 align-middle text-xs font-semibold whitespace-nowrap">
                     {c._count.enrollments} / {c.maxCapacity} học sinh
                     {!c.isOpen && (
                       <span className="ml-1.5 inline-block whitespace-nowrap rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
@@ -291,7 +291,7 @@ export function AdminClassesClient(props: {
                       </span>
                     )}
                   </td>
-                  <td className="py-3 pr-4 text-xs text-slate-600 whitespace-nowrap">
+                  <td className="py-3 pr-3 align-middle text-xs text-slate-600 whitespace-nowrap">
                     {c.materialPurchaseEnabled === false ? (
                       <span className="text-slate-400">Đã tắt bán</span>
                     ) : c.materialPrice === 0 ? (
@@ -309,10 +309,10 @@ export function AdminClassesClient(props: {
                       </span>
                     )}
                   </td>
-                  <td className="py-3 pr-4 text-xs text-slate-600 whitespace-nowrap">
+                  <td className="py-3 pr-3 align-middle text-xs text-slate-600 whitespace-nowrap">
                     {c._count.examAssignments} bài
                   </td>
-                  <td className="py-3 text-right whitespace-nowrap">
+                  <td className="py-3 align-middle text-right whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => openEdit(c)}
@@ -326,6 +326,83 @@ export function AdminClassesClient(props: {
               ))}
             </tbody>
           </table>
+        </div>
+
+        <div className="space-y-3 lg:hidden">
+          {classes.map((c) => (
+            <div
+              key={c.id}
+              className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded-md bg-blue-100 px-2 py-0.5 font-mono text-xs font-bold text-blue-800">
+                      {c.code}
+                    </span>
+                    {!c.isOpen && (
+                      <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                        Đóng
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1 text-sm font-bold text-slate-900 break-words">
+                    {c.name}
+                  </div>
+                </div>
+                <div className="shrink-0 text-xs">
+                  {c.materialPurchaseEnabled === false ? (
+                    <span className="text-slate-400">Đã tắt bán</span>
+                  ) : c.materialPrice === 0 ? (
+                    <span className="rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 font-bold text-emerald-700">
+                      Miễn phí
+                    </span>
+                  ) : typeof c.materialPrice === "number" &&
+                    c.materialPrice > 0 ? (
+                    <span className="rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 font-bold text-amber-800">
+                      {formatMaterialPriceVnd(c.materialPrice)}
+                    </span>
+                  ) : (
+                    <span className="rounded-md bg-blue-50 border border-blue-200 px-2 py-0.5 font-semibold text-blue-800">
+                      {formatMaterialPriceVnd(defaultBatchPrice)}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+                <span>
+                  GV:{" "}
+                  <strong className="text-slate-800">
+                    {c.teacher
+                      ? `${c.teacher.fullName} (${c.teacher.username})`
+                      : "Chưa gán"}
+                  </strong>
+                </span>
+                <span>
+                  Sĩ số:{" "}
+                  <strong className="text-slate-800">
+                    {c._count.enrollments} / {c.maxCapacity} HS
+                  </strong>
+                </span>
+                <span>
+                  Bài giao:{" "}
+                  <strong className="text-slate-800">
+                    {c._count.examAssignments} bài
+                  </strong>
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => openEdit(c)}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+              >
+                <Users className="h-3.5 w-3.5 shrink-0" />
+                <span>Sửa lớp &amp; xếp HS</span>
+              </button>
+            </div>
+          ))}
         </div>
       </section>
 

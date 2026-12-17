@@ -259,7 +259,7 @@ export function GoogleFormProtectionPanel(props: {
         ))}
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200">
+      <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
         <table className="w-full min-w-[680px] text-left text-xs">
           <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase text-slate-600">
             <tr>
@@ -332,6 +332,61 @@ export function GoogleFormProtectionPanel(props: {
             )}
           </tbody>
         </table>
+      </div>
+
+      <div className="space-y-2.5 md:hidden">
+        {loading && logs.length === 0 ? (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-6 text-center text-xs text-slate-500">
+            Đang tải nhật ký Google Form...
+          </div>
+        ) : logs.length === 0 ? (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-6 text-center text-xs text-slate-500">
+            Chưa có bản ghi nào trong mục này.
+          </div>
+        ) : (
+          logs.map((log) => {
+            const badge = OUTCOME_BADGE[log.outcome] || {
+              label: log.outcome,
+              cls: "bg-slate-100 text-slate-700",
+            };
+            return (
+              <div
+                key={log.id}
+                className="rounded-xl border border-slate-200 bg-white p-3 text-xs space-y-1.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-mono font-bold text-slate-900">
+                      {log.username || "—"}
+                      {log.sheetRow ? ` · Dòng #${log.sheetRow}` : ""}
+                    </div>
+                    <div className="font-medium text-slate-800 break-words">
+                      {log.fullName || "—"}
+                    </div>
+                  </div>
+                  <span
+                    className={`inline-flex shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${badge.cls}`}
+                  >
+                    {badge.label}
+                  </span>
+                </div>
+                {log.email && (
+                  <div className="text-[11px] text-slate-500 break-all">
+                    {log.email}
+                  </div>
+                )}
+                <div className="text-[11px] text-slate-500">
+                  {new Date(log.createdAt).toLocaleString("vi-VN", {
+                    timeZone: "Asia/Ho_Chi_Minh",
+                  })}
+                </div>
+                <div className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-slate-700 break-words">
+                  {log.reason || log.sheetStatus}
+                </div>
+              </div>
+            );
+          })
+        )}
       </div>
     </section>
   );

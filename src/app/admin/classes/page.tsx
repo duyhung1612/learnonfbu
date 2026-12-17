@@ -94,9 +94,9 @@ export default async function AdminClassesPage() {
   }));
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="min-h-screen flex flex-col bg-slate-50 overflow-x-hidden">
       <Navbar user={user} />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 space-y-8">
+      <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 py-8 sm:px-6 space-y-8">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Quản lý lớp học &amp; Đợt bán</h1>
           <p className="mt-1 text-sm text-slate-600">

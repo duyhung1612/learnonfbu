@@ -1462,15 +1462,15 @@ export function AdminUsersClient(props: {
                           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                           className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs transition-colors duration-200 ${
                             isCancelled
-                              ? "border-slate-200 bg-slate-50/85"
+                              ? "border-slate-200 bg-slate-50/80"
                               : "border-blue-200 bg-white"
                           }`}
                         >
-                          <div className={`min-w-0 flex-1 ${isCancelled ? "opacity-65" : ""}`}>
+                          <div className={`min-w-0 flex-1 ${isCancelled ? "opacity-85" : ""}`}>
                             <span
                               className={`font-mono font-bold ${
                                 isCancelled
-                                  ? "text-slate-500 line-through decoration-slate-400"
+                                  ? "text-slate-600 line-through decoration-slate-400"
                                   : "text-slate-900"
                               }`}
                             >
@@ -1479,7 +1479,7 @@ export function AdminUsersClient(props: {
                             <span className="mx-2 text-slate-300">|</span>
                             <span
                               className={
-                                isCancelled ? "text-slate-500" : "text-slate-700"
+                                isCancelled ? "text-slate-600" : "text-slate-700"
                               }
                             >
                               {reqLog.detail}
@@ -2608,19 +2608,19 @@ export function AdminUsersClient(props: {
           }`}
           style={{ overflowAnchor: "none" }}
         >
-          {/* Desktop table — table-fixed cố định tỷ lệ cột thẳng trục, cột Thao tác căn giữa ngang 1 dòng, không kéo ngang */}
-          <div className="hidden overflow-x-auto lg:block">
+          {/* Desktop table — hiện từ >=1280px (xl), cố định tỷ lệ cột đủ chỗ cho 7 nút thao tác 1 dòng */}
+          <div className="hidden overflow-x-auto xl:block">
             <table
               data-testid="admin-users-desktop-table"
               className="w-full table-fixed border-collapse text-left text-sm"
             >
               <colgroup>
-                <col className="w-[20%]" />
-                <col className="w-[14%]" />
-                <col className="w-[8%]" />
-                <col className="w-[10%]" />
-                <col className="w-[9%]" />
-                <col className="w-[39%]" />
+                <col className="w-[18%]" />
+                <col className="w-[13%]" />
+                <col className="w-[7%]" />
+                <col className="w-[10.5%]" />
+                <col className="w-[8.5%]" />
+                <col className="w-[43%]" />
               </colgroup>
               <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-bold uppercase tracking-wide text-slate-600">
                 <tr>
@@ -2807,10 +2807,10 @@ export function AdminUsersClient(props: {
             </table>
           </div>
 
-          {/* Mobile card view */}
-          <div className="space-y-3 lg:hidden">
+          {/* Mobile & Laptop nhỏ (<1280px) card view */}
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:hidden">
             {users.length === 0 ? (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
+              <div className="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
                 <p>Không có tài khoản nào khớp bộ lọc.</p>
                 {activeFilterCount > 0 && (
                   <button
