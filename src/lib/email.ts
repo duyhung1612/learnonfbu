@@ -1485,3 +1485,214 @@ export async function sendAdminNoticeEmail(params: {
     skippedDuplicate: false,
   };
 }
+
+/**
+ * Gửi lại thông tin đăng nhập cho sinh viên đã được tạo tài khoản từ Google Form
+ * nhưng trước đó chưa nhận được email do Gmail chạm giới hạn gửi trong ngày.
+ */
+export async function sendGoogleFormResendCredentialsEmail(params: {
+  userId: string;
+  toEmail: string;
+  fullName: string;
+  username: string;
+  tempPassword: string;
+  classLabels: string[];
+}): Promise<{
+  ok: boolean;
+  status: string;
+  provider?: "GMAIL" | "RESEND" | "NONE";
+  messageId?: string;
+  isQuotaExceeded: boolean;
+  error?: string;
+}> {
+  const cleanEmail = normalizeOptionalEmail(params.toEmail);
+  if (!cleanEmail) {
+    return {
+      ok: false,
+      status: "INVALID_EMAIL",
+      isQuotaExceeded: false,
+      error: "Địa chỉ Gmail không hợp lệ.",
+    };
+  }
+
+  const baseUrl = getAppBaseUrl();
+  const loginUrl = `${baseUrl}/login`;
+  const classSummary =
+    params.classLabels.filter((c) => c.trim().length > 0).join(", ") ||
+    "Theo lớp đã đăng ký trên Google Form";
+
+  const subject =
+    "[Learn on FBU] Xin lỗi gửi chậm & gửi lại thông tin tài khoản của bạn";
+  const greeting = `Chào bạn ${params.fullName},`;
+
+  // Giữ đúng thứ tự nội dung theo yêu cầu:
+  // 1) Xin lỗi gửi chậm -> 2) Giải thích chạm giới hạn & tài khoản vẫn còn, không bị khóa
+  // -> 3) Cảm ơn đã kiên nhẫn chờ & tin tưởng -> 4) Thông tin đăng nhập, hướng dẫn, lưu ý & lời chúc ôn thi tốt.
+  const introParagraphs = [
+    "Đầu tiên, Learn on FBU thành thật xin lỗi bạn vì đã gửi thư thông tin tài khoản chậm hơn dự kiến và khiến bạn phải chờ đợi.",
+    "Do số lượng sinh viên đăng ký cùng lúc rất đông nên hệ thống gửi thư của web tạm thời chạm giới hạn gửi trong ngày của Gmail, khiến mật khẩu trước đó chưa thể chuyển tới hộp thư của bạn. Bạn hoàn toàn yên tâm: tài khoản của bạn vẫn còn nguyên trên hệ thống và KHÔNG bị khóa.",
+    "Ban Quản Trị Learn on FBU chân thành cảm ơn bạn đã kiên nhẫn chờ đợi và tin tưởng lựa chọn đồng hành ôn tập cùng Learn on FBU.",
+  ];
+
+  const guideParagraphs = [
+    `Hướng dẫn đổi mật khẩu lần đầu: Bạn truy cập ${loginUrl}, nhập Tên đăng nhập và Mật khẩu tạm ở khung trên. Hệ thống sẽ tự động mở màn hình đổi mật khẩu lần đầu — bạn chỉ cần đặt mật khẩu mới (tối thiểu 8 ký tự gồm chữ hoa, chữ thường và số) để bảo mật tài khoản và vào học ngay.`,
+    "Lưu ý quan trọng: Bạn nhớ kiểm tra thêm mục Thư rác (Spam) hoặc Thư quảng cáo (Promotions) nếu tìm lại thư sau này nhé. Bạn KHÔNG cần điền lại Google Form nữa để tránh trùng lặp. Nếu cần hỗ trợ đăng nhập hoặc lớp học, bạn hãy nhắn trực tiếp Zalo chăm sóc khách hàng: 0356458178.",
+    "Chúc bạn ôn tập thật hiệu quả, giữ tinh thần thật tốt và đạt kết quả thật cao trong kỳ thi sắp tới nhé!",
+  ];
+
+  const renderParagraphs = (list: string[]) =>
+    list
+      .map(
+        (p) =>
+          `<p style="margin:0 0 12px;color:#334155;font-size:14px;line-height:1.65;">${escapeHtml(
+            p
+          )}</p>`
+      )
+      .join("");
+
+  const credentialsBoxHtml = `
+    <div style="margin:18px 0;padding:16px 18px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;">
+      <div style="font-size:14px;font-weight:800;color:#1e3a8a;margin-bottom:10px;">
+        Thông tin đăng nhập Learn on FBU của bạn
+      </div>
+      <table role="presentation" style="width:100%;border-collapse:collapse;font-size:13.5px;color:#0f172a;">
+        <tr>
+          <td style="padding:5px 8px 5px 0;color:#475569;width:145px;">Tên đăng nhập:</td>
+          <td style="padding:5px 0;font-weight:800;font-family:monospace;font-size:14.5px;color:#1e3a8a;">${escapeHtml(
+            params.username
+          )}</td>
+        </tr>
+        <tr>
+          <td style="padding:5px 8px 5px 0;color:#475569;">Mật khẩu tạm:</td>
+          <td style="padding:5px 0;font-weight:800;font-family:monospace;font-size:14.5px;color:#0f172a;">${escapeHtml(
+            params.tempPassword
+          )}</td>
+        </tr>
+        <tr>
+          <td style="padding:5px 8px 5px 0;color:#475569;">Lớp đã đăng ký:</td>
+          <td style="padding:5px 0;font-weight:700;color:#0f172a;">${escapeHtml(
+            classSummary
+          )}</td>
+        </tr>
+        <tr>
+          <td style="padding:5px 8px 5px 0;color:#475569;">Link web:</td>
+          <td style="padding:5px 0;font-weight:700;"><a href="${escapeHtml(
+            baseUrl
+          )}" style="color:#1d4ed8;text-decoration:none;">${escapeHtml(
+    baseUrl
+  )}</a></td>
+        </tr>
+      </table>
+    </div>
+  `;
+
+  const html = `<!DOCTYPE html>
+<html lang="vi">
+<body style="margin:0;padding:24px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+  <div style="max-width:580px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
+    <div style="background:linear-gradient(135deg,#1e3a8a,#1d4ed8);color:#ffffff;padding:20px 24px;">
+      <div style="font-size:12px;font-weight:700;opacity:0.88;letter-spacing:0.06em;">LEARN ON FBU</div>
+      <div style="font-size:18px;font-weight:800;margin-top:4px;">Gửi lại thông tin tài khoản &amp; lời xin lỗi gửi chậm</div>
+    </div>
+    <div style="padding:24px;">
+      <p style="margin:0 0 14px;color:#0f172a;font-size:15px;font-weight:700;">${escapeHtml(
+        greeting
+      )}</p>
+      ${renderParagraphs(introParagraphs)}
+      ${credentialsBoxHtml}
+      ${renderParagraphs(guideParagraphs)}
+      <div style="margin:20px 0 16px;">
+        <a href="${escapeHtml(
+          loginUrl
+        )}" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 22px;border-radius:10px;">
+          Đăng nhập Learn on FBU ngay
+        </a>
+      </div>
+      <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0 12px;" />
+      <p style="margin:0;color:#64748b;font-size:12px;line-height:1.5;">
+        Email gửi từ hệ thống Learn on FBU (learnonfbu.support@gmail.com). Vui lòng không chia sẻ mật khẩu cho người khác. Hỗ trợ nhanh qua Zalo CSKH: 0356458178.
+      </p>
+    </div>
+  </div>
+</body>
+</html>`;
+
+  const text = [
+    greeting,
+    "",
+    ...introParagraphs,
+    "",
+    "--- THÔNG TIN ĐĂNG NHẬP CỦA BẠN ---",
+    `- Tên đăng nhập: ${params.username}`,
+    `- Mật khẩu tạm: ${params.tempPassword}`,
+    `- Lớp đã đăng ký: ${classSummary}`,
+    `- Link web: ${baseUrl}`,
+    `- Link đăng nhập trực tiếp: ${loginUrl}`,
+    "",
+    ...guideParagraphs,
+    "",
+    "Trân trọng,",
+    "Ban Quản Trị Learn on FBU",
+  ].join("\n");
+
+  const delivery = await deliverRawEmail({
+    to: cleanEmail,
+    subject,
+    html,
+    text,
+  });
+
+  const rawError = delivery.gmailError || delivery.error || "";
+  const isQuotaExceeded =
+    /550[- ]5\.4\.5|Daily user sending limit exceeded|sending limit/i.test(
+      rawError
+    );
+  const okViaGmail = delivery.ok && delivery.provider === "GMAIL";
+  const errorDetail = rawError ? rawError.slice(0, 500) : null;
+
+  if (okViaGmail) {
+    await prisma.emailNotificationLog
+      .upsert({
+        where: { dedupKey: `gf_resend_cred:${params.userId}` },
+        create: {
+          dedupKey: `gf_resend_cred:${params.userId}`,
+          eventType: "GOOGLE_FORM_RESEND_CREDENTIALS",
+          userId: params.userId,
+          toEmail: cleanEmail,
+          subject,
+          status: "SENT",
+          errorDetail: null,
+        },
+        update: {
+          toEmail: cleanEmail,
+          subject,
+          status: "SENT",
+          errorDetail: null,
+        },
+      })
+      .catch(() => null);
+  } else {
+    await prisma.emailNotificationLog
+      .create({
+        data: {
+          dedupKey: `gf_resend_cred_fail:${params.userId}:${Date.now()}`,
+          eventType: "GOOGLE_FORM_RESEND_CREDENTIALS",
+          userId: params.userId,
+          toEmail: cleanEmail,
+          subject,
+          status: "FAILED",
+          errorDetail: errorDetail || `Provider=${delivery.provider || "NONE"}`,
+        },
+      })
+      .catch(() => null);
+  }
+
+  return {
+    ok: okViaGmail,
+    status: okViaGmail ? "SENT" : "FAILED",
+    provider: delivery.provider,
+    messageId: delivery.messageId,
+    isQuotaExceeded,
+    error: rawError || undefined,
+  };
+}

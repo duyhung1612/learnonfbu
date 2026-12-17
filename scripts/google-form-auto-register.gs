@@ -11,9 +11,11 @@
  */
 
 var DEFAULT_API_URL = "https://learnonfbu.vercel.app/api/webhooks/google-form-register";
+var DEFAULT_RESEND_API_URL = "https://learnonfbu.vercel.app/api/webhooks/google-form-resend";
 var DEFAULT_WEBHOOK_SECRET = ""; // Dán khóa bí mật trùng với GOOGLE_FORM_WEBHOOK_SECRET trên Vercel (hoặc đặt trong Script Properties)
 var STATUS_COLUMN_HEADER = "Trạng thái tạo tài khoản";
 var MAX_BACKFILL_MS = 270000; // 4 phút 30 giây (tránh vượt giới hạn 6 phút của Apps Script)
+var RESEND_BATCH_SIZE = 15; // Gửi rải từng đợt nhỏ để tránh chạm giới hạn Gmail
 
 /**
  * Tạo menu "Learn on FBU" trên thanh công cụ Google Sheet mỗi khi mở bảng tính.
@@ -22,6 +24,7 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu("Learn on FBU")
     .addItem("Chạy bù các dòng cũ chưa tạo", "backfillPendingRows")
+    .addItem("Gửi lại Gmail chưa nhận (đợt 15 dòng)", "resendFailedEmailsBatch")
     .addItem("Chạy lại dòng đang chọn", "processActiveRow")
     .addSeparator()
     .addItem("Kiểm tra cấu hình kết nối", "checkConfigStatus")
@@ -232,10 +235,243 @@ function checkConfigStatus() {
 function getConfig_() {
   var props = PropertiesService.getScriptProperties();
   var apiUrl = (props.getProperty("API_URL") || DEFAULT_API_URL || "").trim();
+  var resendApiUrl = (props.getProperty("RESEND_API_URL") || DEFAULT_RESEND_API_URL || "").trim();
   var secret = (props.getProperty("WEBHOOK_SECRET") || DEFAULT_WEBHOOK_SECRET || "").trim();
   return {
     apiUrl: apiUrl,
+    resendApiUrl: resendApiUrl,
     secret: secret
+  };
+}
+
+function isRowNeedsEmailResend_(statusText) {
+  var s = String(statusText || "").trim();
+  if (!s) return false;
+  var lower = s.toLowerCase();
+  if (s.indexOf("Đã gửi lại") === 0 || s.indexOf("Đã đăng nhập") === 0) {
+    return false;
+  }
+  return (
+    (s.indexOf("Đã tạo") === 0 && lower.indexOf("chưa gửi được") !== -1) ||
+    lower.indexOf("lỗi: chạm giới hạn") === 0
+  );
+}
+
+/**
+ * Menu Sheet: Gửi lại Gmail từng đợt nhỏ (cũ nhất trước) cho các dòng "Đã tạo (chưa gửi được Gmail...)".
+ */
+function resendFailedEmailsBatch() {
+  var ui = SpreadsheetApp.getUi();
+  var config = getConfig_();
+  if (!config.secret) {
+    ui.alert(
+      "Thiếu khóa bí mật",
+      "Vui lòng cài đặt WEBHOOK_SECRET trong Project Settings -> Script Properties trước khi chạy.",
+      ui.ButtonSet.OK
+    );
+    return;
+  }
+
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(5000)) {
+    ui.alert(
+      "Đang có tiến trình khác chạy",
+      "Hệ thống đang xử lý dòng khác, vui lòng đợi vài giây rồi thử lại.",
+      ui.ButtonSet.OK
+    );
+    return;
+  }
+
+  try {
+    var summary = resendFailedEmailsBatchCore_(RESEND_BATCH_SIZE, config);
+    var lines = [
+      "Kết quả đợt gửi lại Gmail (cũ nhất trước):",
+      "• Tổng dòng chưa gửi được trước khi chạy: " + summary.totalUnsentBefore,
+      "• Đã gửi lại thành công (Đã gửi lại): " + summary.resentCount,
+      "• Đã nhận trước đó / Đã tự đổi mật khẩu: " + (summary.alreadySentCount + summary.alreadyActiveCount),
+      "• Lỗi khác: " + summary.errorCount,
+      "• Còn chờ gửi tiếp: " + summary.remainingPending
+    ];
+    if (summary.stoppedByQuota) {
+      lines.push("");
+      lines.push("Tạm dừng sớm vì Gmail chạm lại giới hạn gửi trong ngày. Hãy chạy lại đợt tiếp theo khi mở hạn mức.");
+    }
+    ui.alert("Gửi lại Gmail Learn on FBU", lines.join("\n"), ui.ButtonSet.OK);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Hàm chạy không cần UI dialog (dùng được trực tiếp trong trình soạn Apps Script).
+ */
+function resendFailedEmailsBatchHeadless() {
+  var config = getConfig_();
+  if (!config.secret) {
+    throw new Error("Thiếu WEBHOOK_SECRET trong Script Properties.");
+  }
+  var lock = LockService.getDocumentLock();
+  lock.waitLock(30000);
+  try {
+    var summary = resendFailedEmailsBatchCore_(RESEND_BATCH_SIZE, config);
+    Logger.log("RESEND_BATCH_SUMMARY=" + JSON.stringify(summary));
+    return summary;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function resendFailedEmailsBatchCore_(batchLimit, config) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheets = ss.getSheets();
+  var sheet = sheets[0];
+  var cols = ensureColumns_(sheet);
+
+  for (var sIdx = 0; sIdx < sheets.length; sIdx++) {
+    var candidate = sheets[sIdx];
+    var cCols = detectColumns_(candidate);
+    if (cCols.colMssv > 0 && cCols.statusCol > 0) {
+      sheet = candidate;
+      cols = ensureColumns_(sheet);
+      break;
+    }
+  }
+
+  var lastRow = sheet.getLastRow();
+  var pendingRows = [];
+  if (lastRow >= 2 && cols.statusCol > 0 && cols.colMssv > 0) {
+    var lastCol = Math.max(sheet.getLastColumn(), cols.statusCol);
+    var values = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+    for (var i = 0; i < values.length; i++) {
+      var rowArr = values[i];
+      var statusVal = String(rowArr[cols.statusCol - 1] || "").trim();
+      var mssvVal = String(rowArr[cols.colMssv - 1] || "").trim();
+      var emailVal = cols.colEmail > 0 ? String(rowArr[cols.colEmail - 1] || "").trim() : "";
+      if (mssvVal && isRowNeedsEmailResend_(statusVal)) {
+        pendingRows.push({
+          rowNum: i + 2,
+          mssv: mssvVal,
+          email: emailVal
+        });
+      }
+    }
+  }
+
+  var totalUnsentBefore = pendingRows.length;
+  var limit = Math.min(pendingRows.length, batchLimit || RESEND_BATCH_SIZE);
+  var resentCount = 0;
+  var alreadySentCount = 0;
+  var alreadyActiveCount = 0;
+  var errorCount = 0;
+  var processed = 0;
+  var stoppedByQuota = false;
+  var stoppedReason = "";
+  var details = [];
+
+  for (var j = 0; j < limit; j++) {
+    var item = pendingRows[j];
+    processed++;
+    try {
+      var res = UrlFetchApp.fetch(config.resendApiUrl, {
+        method: "post",
+        contentType: "application/json",
+        headers: {
+          Authorization: "Bearer " + config.secret
+        },
+        payload: JSON.stringify({
+          mssv: item.mssv,
+          email: item.email,
+          sheetRow: item.rowNum
+        }),
+        muteHttpExceptions: true
+      });
+      var code = res.getResponseCode();
+      var data = null;
+      try {
+        data = JSON.parse(res.getContentText() || "");
+      } catch (e) {
+        data = null;
+      }
+
+      var statusText = (data && data.sheetStatus) || "";
+      if (code === 429 || (data && data.status === "QUOTA_EXCEEDED")) {
+        stoppedByQuota = true;
+        stoppedReason = (data && data.error) || "Gmail chạm giới hạn gửi trong ngày";
+        writeStatusCell_(
+          sheet,
+          item.rowNum,
+          cols.statusCol,
+          statusText || "Đã tạo (chưa gửi được Gmail: Đang chờ mở lại hạn mức)"
+        );
+        SpreadsheetApp.flush();
+        details.push({ row: item.rowNum, mssv: item.mssv, outcome: "QUOTA_EXCEEDED" });
+        break;
+      }
+
+      if (res.getResponseCode() === 200 && data && data.status === "RESENT") {
+        resentCount++;
+        writeStatusCell_(sheet, item.rowNum, cols.statusCol, statusText || "Đã gửi lại");
+        details.push({ row: item.rowNum, mssv: item.mssv, outcome: "RESENT" });
+      } else if (data && data.status === "ALREADY_SENT") {
+        alreadySentCount++;
+        writeStatusCell_(
+          sheet,
+          item.rowNum,
+          cols.statusCol,
+          statusText || "Đã gửi lại (trước đó đã nhận)"
+        );
+        details.push({ row: item.rowNum, mssv: item.mssv, outcome: "ALREADY_SENT" });
+      } else if (data && data.status === "ALREADY_ACTIVE") {
+        alreadyActiveCount++;
+        writeStatusCell_(
+          sheet,
+          item.rowNum,
+          cols.statusCol,
+          statusText || "Đã đăng nhập & đổi mật khẩu (không gửi lại)"
+        );
+        details.push({ row: item.rowNum, mssv: item.mssv, outcome: "ALREADY_ACTIVE" });
+      } else {
+        errorCount++;
+        var errMsg =
+          statusText ||
+          (data && (data.error || data.message)) ||
+          "Lỗi HTTP " + code;
+        if (String(errMsg).indexOf("Lỗi:") !== 0) {
+          errMsg = "Lỗi: " + errMsg;
+        }
+        writeStatusCell_(sheet, item.rowNum, cols.statusCol, errMsg);
+        details.push({ row: item.rowNum, mssv: item.mssv, outcome: "ERROR", message: errMsg });
+      }
+      SpreadsheetApp.flush();
+    } catch (err) {
+      errorCount++;
+      var netMsg = "Lỗi: Không kết nối được API gửi lại (" + err + ")";
+      writeStatusCell_(sheet, item.rowNum, cols.statusCol, netMsg);
+      SpreadsheetApp.flush();
+      details.push({ row: item.rowNum, mssv: item.mssv, outcome: "ERROR", message: netMsg });
+    }
+
+    if (j < limit - 1) {
+      Utilities.sleep(1500);
+    }
+  }
+
+  var remainingPending = stoppedByQuota
+    ? totalUnsentBefore - resentCount - alreadySentCount - alreadyActiveCount - errorCount
+    : Math.max(0, totalUnsentBefore - limit);
+
+  return {
+    sheetName: sheet.getName(),
+    totalUnsentBefore: totalUnsentBefore,
+    processed: processed,
+    resentCount: resentCount,
+    alreadySentCount: alreadySentCount,
+    alreadyActiveCount: alreadyActiveCount,
+    errorCount: errorCount,
+    remainingPending: remainingPending,
+    stoppedByQuota: stoppedByQuota,
+    stoppedReason: stoppedReason,
+    details: details
   };
 }
 
