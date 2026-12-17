@@ -1546,8 +1546,6 @@ body {
   .fbu-pet-heart-float,
   .fbu-pet-peek,
   .fbu-pet-paw-glow,
-  .fbu-pet-walk-stride,
-  .fbu-pet-fly-glide,
   .fbu-pet-emotion-pop,
   .fbu-pet-trail-puff,
   .fbu-check-bounce {
@@ -1590,8 +1588,6 @@ body {
 [data-reduce-motion="true"] .fbu-pet-heart-float,
 [data-reduce-motion="true"] .fbu-pet-peek,
 [data-reduce-motion="true"] .fbu-pet-paw-glow,
-[data-reduce-motion="true"] .fbu-pet-walk-stride,
-[data-reduce-motion="true"] .fbu-pet-fly-glide,
 [data-reduce-motion="true"] .fbu-pet-emotion-pop,
 [data-reduce-motion="true"] .fbu-pet-trail-puff,
 [data-reduce-motion="true"] .fbu-check-bounce {
@@ -1808,30 +1804,6 @@ body {
   animation: fbuPetPawGlow 1.5s ease-in-out infinite;
 }
 
-@keyframes fbuPetWalkStride {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) rotate(-3deg) scale(1, 1);
-  }
-  25% {
-    transform: translate3d(0, -5px, 0) rotate(2.5deg) scale(0.98, 1.03);
-  }
-  50% {
-    transform: translate3d(0, 0, 0) rotate(3deg) scale(1.02, 0.97);
-  }
-  75% {
-    transform: translate3d(0, -5px, 0) rotate(-2.5deg) scale(0.98, 1.03);
-  }
-}
-
-@keyframes fbuPetFlyGlide {
-  0%, 100% {
-    transform: translate3d(0, 2px, 0) rotate(-4deg) scale(1);
-  }
-  50% {
-    transform: translate3d(0, -8px, 0) rotate(5deg) scale(1.04, 0.97);
-  }
-}
-
 @keyframes fbuPetEmotionPop {
   0% {
     opacity: 0.72;
@@ -1871,14 +1843,6 @@ body {
   100% {
     transform: scale(1) rotate(0deg);
   }
-}
-
-.fbu-pet-walk-stride {
-  animation: fbuPetWalkStride 0.48s ease-in-out infinite;
-}
-
-.fbu-pet-fly-glide {
-  animation: fbuPetFlyGlide 0.92s ease-in-out infinite;
 }
 
 .fbu-pet-emotion-pop {
