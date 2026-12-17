@@ -1,6 +1,10 @@
 import mammoth from "mammoth";
 import { validateZipBufferSafety } from "./zip-safety";
 import { detectSectionDirective, parseQuestionTextLines } from "./common";
+import {
+  isHeaderFooterNoiseLine,
+  stripDocumentHeaderFooterNoise,
+} from "../question-text-sanitizer";
 import { ParseResult } from "./types";
 
 function decodeHtmlEntities(input: string): string {
@@ -222,8 +226,12 @@ export async function parseDocxBuffer(buffer: Buffer): Promise<ParseResult> {
       const rawResult = await mammoth.extractRawText({ buffer });
       lines = rawResult.value
         .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter(Boolean);
+        .map((l) => stripDocumentHeaderFooterNoise(l))
+        .filter((l) => Boolean(l) && !isHeaderFooterNoiseLine(l));
+    } else {
+      lines = lines
+        .map((l) => stripDocumentHeaderFooterNoise(l))
+        .filter((l) => Boolean(l) && !isHeaderFooterNoiseLine(l));
     }
 
     const parsed = parseQuestionTextLines(lines);

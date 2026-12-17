@@ -72,6 +72,9 @@ export function ChristmasThemeLayer({
     () => false
   );
   const [enabled, setEnabled] = useState<boolean>(initialEnabled);
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
+    typeof window !== "undefined" ? isReducedMotionActive() : false
+  );
   const [burstFlakes, setBurstFlakes] = useState<ClickSnowFlake[]>([]);
   const clickTimesRef = useRef<number[]>([]);
   const flakeIdRef = useRef(0);
@@ -96,10 +99,31 @@ export function ChristmasThemeLayer({
     const onThemeUpdated = () => {
       void loadTheme();
     };
+    const syncMotion = () => {
+      const next = isReducedMotionActive();
+      setReducedMotion(next);
+      if (next) setBurstFlakes([]);
+    };
+    syncMotion();
+
+    const observer =
+      typeof MutationObserver !== "undefined"
+        ? new MutationObserver(syncMotion)
+        : null;
+    if (observer && typeof document !== "undefined") {
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-reduce-motion"],
+      });
+    }
+
     window.addEventListener("fbu-theme-updated", onThemeUpdated);
+    window.addEventListener("fbu-motion-change", syncMotion);
     return () => {
       active = false;
+      observer?.disconnect();
       window.removeEventListener("fbu-theme-updated", onThemeUpdated);
+      window.removeEventListener("fbu-motion-change", syncMotion);
     };
   }, []);
 
@@ -179,7 +203,7 @@ export function ChristmasThemeLayer({
   }, [isClient, isMobileResultLite, pathname]);
 
   // Chỉ mount ở phía client để tránh thuộc tính inline style trong SSR HTML bị CSP chặn.
-  if (!isClient || isMobileResultLite) return null;
+  if (!isClient || isMobileResultLite || reducedMotion) return null;
 
   return (
     <>

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import {
   buildLeaderboardViewerPayload,
+  canFinalizeMonthKey,
   getLeaderboardData,
   LEADERBOARD_TOP_LIMIT,
   LeaderboardPeriod,
@@ -75,8 +76,16 @@ export async function POST(request: Request) {
   const classId = undefined;
 
   const data = await getLeaderboardData({ period, sortBy, classId });
+  if (!canFinalizeMonthKey(data.monthKey)) {
+    return NextResponse.json(
+      {
+        error: `Chưa hết tháng ${data.monthKey}, chỉ có thể chốt Bảng Phong Thần vào ngày cuối tháng hoặc sau khi sang tháng mới.`,
+      },
+      { status: 400 }
+    );
+  }
   const existingMonthCount = await prisma.monthlyAward.count({
-    where: { monthKey: data.monthKey },
+    where: { monthKey: data.monthKey, awardedById: { not: null } },
   });
   if (existingMonthCount > 0) {
     return NextResponse.json(
@@ -112,7 +121,7 @@ export async function POST(request: Request) {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`award_${data.monthKey}`}))`;
 
       const lockedCheck = await tx.monthlyAward.count({
-        where: { monthKey: data.monthKey },
+        where: { monthKey: data.monthKey, awardedById: { not: null } },
       });
       if (lockedCheck > 0) {
         throw new Error("ALREADY_FINALIZED");
@@ -129,8 +138,20 @@ export async function POST(request: Request) {
             ? data.settings.top2BonusPoints
             : data.settings.top3BonusPoints;
 
-        const row = await tx.monthlyAward.create({
-          data: {
+        const row = await tx.monthlyAward.upsert({
+          where: {
+            monthKey_rank: {
+              monthKey: data.monthKey,
+              rank,
+            },
+          },
+          update: {
+            userId: item.userId,
+            diligencePoints: item.diligencePoints,
+            bonusPoints: bonus,
+            awardedById: guard.user.id,
+          },
+          create: {
             monthKey: data.monthKey,
             rank,
             userId: item.userId,

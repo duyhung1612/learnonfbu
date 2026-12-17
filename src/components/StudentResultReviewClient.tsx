@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { EssaySubtypeKind, QuestionKind } from "@/lib/parsers/types";
 import { ESSAY_SUBTYPE_LABELS } from "@/lib/exam-sections";
+import { stripDocumentHeaderFooterNoise } from "@/lib/question-text-sanitizer";
 import { useIsMobileLite } from "@/lib/use-mobile-result-lite";
 import { useToast } from "./ToastProvider";
 
@@ -385,7 +386,7 @@ export function StudentResultReviewClient({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-bold text-slate-900">
-                      Câu {q.questionNumber}: {q.content}
+                      Câu {q.questionNumber}: {stripDocumentHeaderFooterNoise(q.content)}
                     </span>
                     {q.essaySubtype && (
                       <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-[11px] font-semibold text-purple-800">
@@ -431,7 +432,7 @@ export function StudentResultReviewClient({
 
                 {q.explanation && (
                   <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
-                    <strong>Giải thích:</strong> {q.explanation}
+                    <strong>Giải thích:</strong> {stripDocumentHeaderFooterNoise(q.explanation)}
                   </div>
                 )}
 
@@ -451,7 +452,7 @@ export function StudentResultReviewClient({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-bold text-slate-900">
-                    Câu {q.questionNumber} (Matching): {q.content}
+                    Câu {q.questionNumber} (Matching): {stripDocumentHeaderFooterNoise(q.content)}
                   </span>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <span className="whitespace-nowrap rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
@@ -476,13 +477,16 @@ export function StudentResultReviewClient({
                       }`}
                     >
                       <div className="min-w-0 font-semibold break-words">
-                        {pIdx + 1}. {p.left}
+                        {pIdx + 1}. {stripDocumentHeaderFooterNoise(p.left)}
                       </div>
                       <div className="min-w-0 break-words">
-                        Bạn chọn: <strong>{p.picked || "(Chưa chọn)"}</strong>
+                        Bạn chọn:{" "}
+                        <strong>
+                          {p.picked ? stripDocumentHeaderFooterNoise(p.picked) : "(Chưa chọn)"}
+                        </strong>
                       </div>
                       <div className="min-w-0 break-words">
-                        Đáp án đúng: <strong>{p.right}</strong>
+                        Đáp án đúng: <strong>{stripDocumentHeaderFooterNoise(p.right)}</strong>
                       </div>
                       <div
                         className={`whitespace-nowrap sm:text-right font-bold ${
@@ -497,7 +501,7 @@ export function StudentResultReviewClient({
 
                 {q.explanation && (
                   <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
-                    <strong>Giải thích:</strong> {q.explanation}
+                    <strong>Giải thích:</strong> {stripDocumentHeaderFooterNoise(q.explanation)}
                   </div>
                 )}
 
@@ -525,7 +529,7 @@ export function StudentResultReviewClient({
                     : q.questionType === "READING"
                     ? " (Phần Bài đọc)"
                     : ""}
-                  : {q.content}
+                  : {stripDocumentHeaderFooterNoise(q.content)}
                 </span>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
@@ -553,7 +557,7 @@ export function StudentResultReviewClient({
                   <div className="mb-1 font-bold text-emerald-900">
                     Đoạn văn bài đọc:
                   </div>
-                  {q.readingPassage}
+                  {stripDocumentHeaderFooterNoise(q.readingPassage)}
                 </div>
               )}
 
@@ -611,7 +615,9 @@ export function StudentResultReviewClient({
                       }`}
                     >
                       <span>
-                        {c.content ? `${c.label}. ${c.content}` : `(${c.label})`}
+                        {stripDocumentHeaderFooterNoise(c.content)
+                          ? `${c.label}. ${stripDocumentHeaderFooterNoise(c.content)}`
+                          : `(${c.label})`}
                       </span>
                       {c.isPicked && (
                         <span
@@ -641,7 +647,7 @@ export function StudentResultReviewClient({
 
               {q.explanation && (
                 <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700 whitespace-pre-line">
-                  <strong>Giải thích:</strong> {q.explanation}
+                  <strong>Giải thích:</strong> {stripDocumentHeaderFooterNoise(q.explanation)}
                 </div>
               )}
 

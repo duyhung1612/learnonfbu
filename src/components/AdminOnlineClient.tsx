@@ -19,6 +19,9 @@ import type {
   PresenceRoleFilter,
   PresenceStatusFilter,
 } from "@/lib/presence";
+import { maskStudentCode } from "@/lib/mask-pii";
+import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
+import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 
 const AUTO_REFRESH_INTERVAL_MS = 10 * 1000;
 
@@ -80,6 +83,7 @@ export function AdminOnlineClient({
 }: {
   initialData: AdminPresenceSnapshot;
 }) {
+  const { masked } = useAdminPiiMask();
   const [data, setData] = useState<AdminPresenceSnapshot>(initialData);
   const [role, setRole] = useState<PresenceRoleFilter>("STUDENT");
   const [status, setStatus] = useState<PresenceStatusFilter>("all");
@@ -222,6 +226,7 @@ export function AdminOnlineClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <AdminPiiMaskToggle />
           <span className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600">
             Cập nhật lúc{" "}
             <strong className="font-mono text-slate-900">
@@ -321,6 +326,21 @@ export function AdminOnlineClient({
               / {data.summary.totalCount} tài khoản
             </span>
           </div>
+          {role === "STUDENT" &&
+            typeof data.summary.activeCount === "number" && (
+              <p className="mt-1 text-[11px] text-slate-500">
+                {data.summary.activeCount} hoạt động
+                {(data.summary.pendingCount ?? 0) > 0
+                  ? ` + ${data.summary.pendingCount} chờ duyệt`
+                  : ""}
+                {(data.summary.lockedCount ?? 0) > 0
+                  ? ` + ${data.summary.lockedCount} khóa`
+                  : ""}
+                {(data.summary.testCount ?? 0) > 0
+                  ? ` (${data.summary.testCount} TK test)`
+                  : ""}
+              </p>
+            )}
         </div>
       </div>
 
@@ -505,10 +525,14 @@ export function AdminOnlineClient({
                           )}
                         </div>
                         <div className="mt-0.5 font-mono text-xs text-slate-500">
-                          {item.username}
+                          {masked ? maskStudentCode(item.username) : item.username}
                           {item.status !== "ACTIVE" && (
                             <span className="ml-2 font-sans text-amber-700">
-                              ({item.status})
+                              (
+                              {item.status === "PENDING"
+                                ? "Chờ duyệt"
+                                : "Đã khóa"}
+                              )
                             </span>
                           )}
                         </div>
@@ -589,7 +613,7 @@ export function AdminOnlineClient({
                       )}
                     </div>
                     <p className="mt-0.5 font-mono text-xs text-slate-500">
-                      {item.username}
+                      {masked ? maskStudentCode(item.username) : item.username}
                       {role === "ALL" ? ` · ${ROLE_LABELS[item.role]}` : ""}
                     </p>
                   </div>

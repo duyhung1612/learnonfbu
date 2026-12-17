@@ -1,9 +1,17 @@
 import { requireRole } from "@/lib/auth/session";
 import { getAppSettings } from "@/lib/app-settings";
+import { buildPageMetadata } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 import { AppSettingsClient } from "@/components/AppSettingsClient";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Cài đặt Hệ thống",
+  description: "Cấu hình hệ thống, chế độ giao diện, Bảng Phong Thần và nhật ký Google Form.",
+  canonicalPath: "/admin/settings",
+  noIndex: true,
+});
 
 export default async function AdminSettingsPage() {
   const user = await requireRole(["ADMIN"]);
@@ -12,7 +20,7 @@ export default async function AdminSettingsPage() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6 space-y-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
             Cấu hình Hệ thống &amp; Chế độ Premium

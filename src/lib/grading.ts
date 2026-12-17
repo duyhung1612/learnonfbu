@@ -80,13 +80,79 @@ export function normalizeFillBlankForMatch(
     .trim();
 }
 
+/**
+ * Chuẩn hóa biểu thức số và tiền tệ tương đương (1,5 == 1.5, 1,50 == 1.5,
+ * 75.000 == 75,000 == 75000, $75,000 == 75.000$, 1.500,5 == 1,500.50)
+ * mà vẫn giữ khác biệt giá trị thật (1.5 != 15, 75.000 != 750.000).
+ */
+function normalizeSingleNumericToken(token: string): string {
+  // Bỏ qua ngày tháng hoặc chuỗi có nhiều dấu phân cách kiểu không phải số thuần
+  if (token.includes("/")) return token;
+
+  // Dạng phân cách hàng nghìn thuần: 75.000, 75,000, 1,250,000, 1 000 000
+  if (/^\d{1,3}(?:[.,\s]\d{3})+$/.test(token)) {
+    return token.replace(/[.,\s]/g, "");
+  }
+
+  // Dạng hỗn hợp vừa có phân cách hàng nghìn vừa có phần thập phân: 1,500.50 hoặc 1.500,50
+  const mixedMatch = token.match(
+    /^(\d{1,3}(?:[.,\s]\d{3})+)([.,])(\d{1,2})$/
+  );
+  if (mixedMatch) {
+    const intPart = mixedMatch[1].replace(/[.,\s]/g, "");
+    const decPart = mixedMatch[3].replace(/0+$/, "");
+    return decPart ? `${intPart}.${decPart}` : intPart;
+  }
+
+  // Dạng thập phân đơn: 1,5 | 1.5 | 1,50 | 0.750
+  const decMatch = token.match(/^(\d+)[,.](\d+)$/);
+  if (decMatch) {
+    const intPart = decMatch[1];
+    const decPart = decMatch[2].replace(/0+$/, "");
+    return decPart ? `${intPart}.${decPart}` : intPart;
+  }
+
+  return token;
+}
+
+export function normalizeNumericTokensForMatch(
+  raw: string | null | undefined
+): string {
+  const base = normalizeEssayText(raw);
+  if (!base) return "";
+
+  const normalized = base
+    .replace(/[‘’`]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[–—]/g, "-")
+    .replace(/，/g, ",")
+    .replace(/．/g, ".")
+    // Đưa ký hiệu tiền tệ về chuẩn trước số (75.000$ -> $75.000, 75000 đ -> ₫75000)
+    .replace(/(\d[\d.,\s]*\d|\d)\s*([$€£¥₫])/g, "$2$1")
+    .replace(/([$€£¥₫])\s+(?=\d)/g, "$1")
+    .replace(/\b(\d[\d.,\s]*\d|\d)\s*(?:vnđ|vnd|đồng|dong|đ)\b/gi, "₫$1")
+    .replace(/(\d)\s+%/g, "$1%")
+    // Chuẩn hóa từng cụm số (bao gồm cả số có khoảng trắng hàng nghìn như "75 000")
+    .replace(/\d+(?:[.,]\d+|\s\d{3})+/g, (match) =>
+      normalizeSingleNumericToken(match)
+    )
+    .replace(/\s+([.,;?!])/g, "$1")
+    .replace(/\s*[,;]+\s*/g, ", ")
+    .replace(/[.,;\s]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return normalized;
+}
+
 export function isEssayAutoMatch(
   studentAnswer: string | null | undefined,
   sampleAnswer: string | null | undefined,
   acceptableAnswers: unknown
 ): boolean {
   const normStudent = normalizeFillBlankForMatch(studentAnswer);
-  if (!normStudent) return false;
+  const normStudentNumeric = normalizeNumericTokensForMatch(studentAnswer);
+  if (!normStudent && !normStudentNumeric) return false;
 
   const candidates: string[] = [];
   if (sampleAnswer) candidates.push(sampleAnswer);
@@ -98,7 +164,18 @@ export function isEssayAutoMatch(
     }
   }
 
-  return candidates.some((c) => normalizeFillBlankForMatch(c) === normStudent);
+  return candidates.some((c) => {
+    if (normStudent && normalizeFillBlankForMatch(c) === normStudent) {
+      return true;
+    }
+    if (
+      normStudentNumeric &&
+      normalizeNumericTokensForMatch(c) === normStudentNumeric
+    ) {
+      return true;
+    }
+    return false;
+  });
 }
 
 export function computeMatchingRatio(

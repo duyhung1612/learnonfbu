@@ -3,6 +3,7 @@ import { parsePdfBuffer } from "./pdf";
 import { parsePptxBuffer } from "./pptx";
 import { parseSpreadsheetBuffer } from "./xlsx";
 import { stripUnsafeMarkup } from "./common";
+import { stripDocumentHeaderFooterNoise } from "../question-text-sanitizer";
 import {
   extractInitialExamPreview,
   isUnrecoverableFatalError,
@@ -10,29 +11,33 @@ import {
 } from "./ai-normalizer";
 import { MAX_FILE_SIZE_BYTES, ParseResult, ParsedQuestion } from "./types";
 
+function sanitizeQuestionText(raw: string): string {
+  return stripDocumentHeaderFooterNoise(stripUnsafeMarkup(raw));
+}
+
 function sanitizeParseResult(result: ParseResult): ParseResult {
   const cleanQuestions: ParsedQuestion[] = result.questions.map((q) => ({
     ...q,
     readingPassage: q.readingPassage
-      ? stripUnsafeMarkup(q.readingPassage)
+      ? sanitizeQuestionText(q.readingPassage)
       : q.readingPassage,
-    content: stripUnsafeMarkup(q.content),
-    explanation: stripUnsafeMarkup(q.explanation),
+    content: sanitizeQuestionText(q.content),
+    explanation: sanitizeQuestionText(q.explanation),
     essayPromptHint: q.essayPromptHint
-      ? stripUnsafeMarkup(q.essayPromptHint)
+      ? sanitizeQuestionText(q.essayPromptHint)
       : q.essayPromptHint,
     essaySampleAnswer: q.essaySampleAnswer
-      ? stripUnsafeMarkup(q.essaySampleAnswer)
+      ? sanitizeQuestionText(q.essaySampleAnswer)
       : q.essaySampleAnswer,
-    essayAcceptableAnswers: q.essayAcceptableAnswers?.map(stripUnsafeMarkup),
+    essayAcceptableAnswers: q.essayAcceptableAnswers?.map(sanitizeQuestionText),
     choices: q.choices.map((c) => ({
       ...c,
-      content: stripUnsafeMarkup(c.content),
+      content: sanitizeQuestionText(c.content),
     })),
     matchingPairs: q.matchingPairs?.map((p) => ({
       ...p,
-      left: stripUnsafeMarkup(p.left),
-      right: stripUnsafeMarkup(p.right),
+      left: sanitizeQuestionText(p.left),
+      right: sanitizeQuestionText(p.right),
     })),
   }));
   return { ...result, questions: cleanQuestions };

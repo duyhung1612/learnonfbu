@@ -20,6 +20,10 @@ import {
   stripAudioTagsFromText,
 } from "./common";
 import {
+  isHeaderFooterNoiseLine,
+  stripDocumentHeaderFooterNoise,
+} from "../question-text-sanitizer";
+import {
   AiImportReport,
   CHOICE_LABELS,
   ChoiceLabel,
@@ -113,11 +117,12 @@ export async function extractRawTextLines(params: {
     const pages = Array.isArray(text) ? text : [String(text || "")];
     return pages
       .flatMap((p) => p.split(/\r?\n/))
-      .map((l) => l.trim())
+      .map((l) => stripDocumentHeaderFooterNoise(l))
       .filter(
         (l) =>
           l.length > 0 &&
-          !/^(?:(?:trang|page)\s*)?\d+(?:\s*\/\s*\d+)?$|^-\s*\d+\s*-$/i.test(l)
+          !/^(?:(?:trang|page)\s*)?\d+(?:\s*\/\s*\d+)?$|^-\s*\d+\s*-$/i.test(l) &&
+          !isHeaderFooterNoiseLine(l)
       );
   }
 

@@ -1,0 +1,164 @@
+const ACTION_LABELS: Record<string, string> = {
+  LOGIN_SUCCESS: "Đăng nhập thành công",
+  LOGIN_FAILED: "Đăng nhập thất bại",
+  LOGIN_BLOCKED_PENDING: "Đăng nhập khi chờ duyệt",
+  LOGOUT: "Đăng xuất",
+  REGISTER_PENDING: "Đăng ký chờ duyệt",
+  START_EXAM: "Bắt đầu làm bài",
+  SUBMIT_EXAM: "Nộp bài kiểm tra",
+  AUTO_SUBMIT_EXAM: "Tự động nộp khi hết giờ",
+  ANTI_CHEAT_AUTO_SUBMIT: "Tự nộp do chuyển tab",
+  PASSWORD_CHANGED: "Đổi mật khẩu",
+  CHANGE_PASSWORD_FAILED: "Đổi mật khẩu thất bại",
+  PASSWORD_RESET_REQUEST: "Yêu cầu cấp lại mật khẩu",
+  PASSWORD_RESET_REQUEST_DONE: "Đã cấp lại mật khẩu",
+  PASSWORD_RESET_REQUEST_CANCELLED: "Hủy yêu cầu mật khẩu",
+  COMPLETE_PROFILE: "Hoàn thiện hồ sơ",
+  UPDATE_PROFILE: "Cập nhật hồ sơ",
+  PROFILE_PASSWORD_FAILED: "Đổi mật khẩu hồ sơ lỗi",
+  BUY_AVATAR_ITEM: "Mua phụ kiện nhân vật",
+  ADMIN_CREATE_USER: "Admin tạo tài khoản",
+  ADMIN_UPDATE_USER: "Admin cập nhật tài khoản",
+  ADMIN_APPROVE_USER: "Admin duyệt tài khoản",
+  ADMIN_REJECT_USER: "Admin từ chối tài khoản",
+  ADMIN_DELETE_USER: "Admin xóa tài khoản",
+  ADMIN_GIFT_COINS: "Admin tặng Xu Chăm",
+  ADMIN_IMPORT_USERS: "Admin nhập Excel/CSV",
+  ADMIN_CREATE_BATCH: "Admin tạo đợt ôn thi",
+  ADMIN_UPDATE_BATCH: "Admin sửa đợt ôn thi",
+  ADMIN_EXPORT_BATCH_STUDENTS: "Xuất danh sách SV đợt",
+  ADMIN_PURGE_EXPIRED_BATCH_STUDENTS: "Dọn tài khoản hết hạn đợt",
+  ADMIN_GRANT_EXAM_COLLABORATOR: "Chia sẻ quyền đề thi",
+  ADMIN_CANCEL_PASSWORD_RESET_REQUEST: "Hủy yêu cầu quên MK",
+  ADMIN_SEND_NOTICE_EMAIL: "Admin gửi thông báo Gmail",
+  ADMIN_TEST_EMAIL: "Kiểm tra gửi email",
+  ADMIN_UPDATE_SUPPORT_TICKET: "Cập nhật tin nhắn CSKH",
+  ADMIN_TRANSFER_TEACHER_DATA: "Chuyển dữ liệu giảng viên",
+  TEACHER_CREATE_CLASS: "Tạo lớp học phần",
+  TEACHER_UPDATE_CLASS: "Cập nhật lớp học phần",
+  TEACHER_DELETE_CLASS: "Xóa lớp học phần",
+  TEACHER_ADD_STUDENT_CLASS: "Thêm SV vào lớp",
+  TEACHER_TRANSFER_STUDENT: "Chuyển lớp sinh viên",
+  TEACHER_REMOVE_STUDENT_CLASS: "Gỡ SV khỏi lớp",
+  TEACHER_APPROVE_STUDENT: "Duyệt sinh viên vào lớp",
+  TEACHER_REJECT_STUDENT: "Từ chối sinh viên",
+  TEACHER_SET_STUDENT_PENDING: "Chuyển SV về chờ duyệt",
+  TEACHER_UPDATE_STUDENT_STATUS: "Cập nhật trạng thái SV",
+  TEACHER_APPROVE_ORDER_ENROLL: "Duyệt đơn & mở lớp",
+  TEACHER_UPDATE_MATERIAL_ORDER: "Cập nhật đơn mua lớp",
+  TEACHER_CREATE_CLASS_MATERIAL: "Thêm tài liệu lớp",
+  TEACHER_DELETE_CLASS_MATERIAL: "Xóa tài liệu lớp",
+  CREATE_DRAFT_EXAM: "Tạo bài kiểm tra nháp",
+  PUBLISH_EXAM: "Xuất bản bài kiểm tra",
+  EXAM_MOVE_TO_TRASH: "Chuyển đề vào thùng rác",
+  EXAM_RESTORE_FROM_TRASH: "Khôi phục đề từ thùng rác",
+  EXAM_PERMANENT_DELETE: "Xóa vĩnh viễn đề thi",
+  ATTEMPT_MOVE_TO_TRASH: "Chuyển bài làm vào thùng rác",
+  REPORT_QUESTION_BUG: "Báo lỗi câu hỏi",
+  SUBMIT_FEEDBACK: "Gửi góp ý",
+  REPLY_FEEDBACK: "Phản hồi góp ý",
+  SHARE_MEDIA_RESOURCE: "Chia sẻ link giải trí",
+  AWARD_MONTHLY_TOP3: "Chốt thưởng Top 3 tháng",
+  CRON_EXPIRE_ATTEMPTS: "Hệ thống tự chốt bài hết giờ",
+  UPDATE_APP_SETTINGS: "Cập nhật cài đặt web",
+  PUBLIC_FREE_CLASS_ENROLL: "SV tự vào lớp miễn phí",
+  PUBLIC_MATERIAL_ORDER: "Tạo đơn mua lớp",
+  PUBLIC_SUPPORT_MESSAGE: "Gửi tin nhắn CSKH",
+  ORDER_BILL_UPLOADED: "Tải ảnh bill chuyển khoản",
+  ORDER_TRANSFER_REPORTED: "Báo đã chuyển khoản",
+  SEPAY_AUTO_APPROVE: "SePay tự duyệt đơn",
+  SEPAY_WEBHOOK_REJECTED: "SePay từ chối webhook",
+  SEPAY_WEBHOOK_IGNORED: "SePay bỏ qua giao dịch",
+  GOOGLE_FORM_AUTO_CREATE_USER: "Tạo TK tự động (Google Form)",
+  GOOGLE_FORM_RESEND_CREDENTIALS: "Gửi lại Gmail (Google Form)",
+  GOOGLE_FORM_CONFLICT_EMAIL: "Google Form trùng MSSV khác Gmail",
+  GOOGLE_FORM_REJECTED: "Chặn dòng Google Form lỗi",
+  GOOGLE_FORM_AUTO_PAUSED: "Tự tạm dừng Google Form",
+};
+
+export function formatAccessLogActionLabel(action: string): string {
+  if (!action) return "—";
+  if (ACTION_LABELS[action]) return ACTION_LABELS[action];
+  return action
+    .replace(/_/g, " ")
+    .toLowerCase()
+    .replace(/^\w/, (ch) => ch.toUpperCase());
+}
+
+export function formatAccessLogActor(
+  username: string,
+  fullName: string | null
+): { usernameLabel: string; fullNameLabel: string } {
+  const cleanUser = (username || "").trim();
+  const cleanFull = (fullName || "")
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (cleanUser === "GOOGLE_FORM_WEBHOOK") {
+    return {
+      usernameLabel: "GOOGLE_FORM",
+      fullNameLabel: cleanFull || "Hệ thống Google Form",
+    };
+  }
+  if (cleanUser === "VERCEL_CRON") {
+    return {
+      usernameLabel: "CRON_HỆ_THỐNG",
+      fullNameLabel: cleanFull || "Tác vụ tự động",
+    };
+  }
+
+  return {
+    usernameLabel: cleanUser || "—",
+    fullNameLabel: cleanFull || "—",
+  };
+}
+
+export function formatAccessLogDetail(
+  detail: string | null | undefined,
+  ipAddress?: string | null
+): string {
+  if (!detail) return "—";
+  let text = detail.trim();
+
+  // Sửa bản ghi nộp bài cũ bị "Điểm: null/10 (null/N)"
+  text = text.replace(
+    /-\s*Điểm:\s*null\/10\s*\(null\/(\d+)\)/gi,
+    "- Đang chờ chấm tự luận ($1 câu)"
+  );
+  text = text.replace(/Điểm:\s*null\/10/gi, "Đang chờ chấm tự luận");
+
+  // Bỏ [XFF: ...] bị lặp lại cùng IP đã hiển thị ở cột IP
+  const cleanIp = (ipAddress || "").trim();
+  text = text.replace(/\s*\[XFF:\s*([^\]]+)\]/gi, (full, xffVal: string) => {
+    const trimmedXff = xffVal.trim();
+    if (!cleanIp || trimmedXff === cleanIp) {
+      return "";
+    }
+    return ` (Proxy: ${trimmedXff})`;
+  });
+
+  // Việt hóa một số nhãn trạng thái/vai trò tiếng Anh thô trong detail
+  text = text
+    .replace(/\brole=STUDENT\b/g, "vai trò=Sinh viên")
+    .replace(/\brole=TEACHER\b/g, "vai trò=Giảng viên")
+    .replace(/\brole=ADMIN\b/g, "vai trò=Quản trị")
+    .replace(/\bstatus=ACTIVE\b/g, "trạng thái=Hoạt động")
+    .replace(/\bstatus=PENDING\b/g, "trạng thái=Chờ duyệt")
+    .replace(/\bstatus=LOCKED\b/g, "trạng thái=Đã khóa")
+    .replace(/\bisPremium=true\b/g, "Premium=Bật")
+    .replace(/\bisPremium=false\b/g, "Premium=Tắt")
+    .replace(/\bisTestAccount=true\b/g, "TK Test=Có")
+    .replace(/\bisTestAccount=false\b/g, "TK Test=Không")
+    .replace(/→\s*RESOLVED\b/g, "→ Đã sửa")
+    .replace(/→\s*EXPLAINED\b/g, "→ Đã giải thích")
+    .replace(/→\s*IN_PROGRESS\b/g, "→ Đang xử lý")
+    .replace(/→\s*REJECTED\b/g, "→ Không phải lỗi")
+    .replace(/->\s*RESOLVED\b/g, "→ Đã xử lý xong")
+    .replace(/->\s*REPLIED\b/g, "→ Đã phản hồi")
+    .replace(/->\s*NEW\b/g, "→ Mới")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+
+  return text || "—";
+}

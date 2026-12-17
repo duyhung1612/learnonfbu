@@ -44,6 +44,9 @@ import { AnimatedModal, PageFadeIn, StaggerRow } from "./MotionPrimitives";
 import { PaginationBar } from "./PaginationBar";
 import { useToast } from "./ToastProvider";
 import { sanitizeExcelCell } from "@/lib/excel-safe";
+import { maskEmail, maskPhone, maskStudentCode } from "@/lib/mask-pii";
+import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
+import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 
 export interface AdminUserRow {
   id: string;
@@ -152,6 +155,7 @@ export function AdminUsersClient(props: {
   recentResetRequests?: PasswordResetRequestLog[];
 }) {
   const { showToast } = useToast();
+  const { masked } = useAdminPiiMask();
   const [search, setSearch] = useState(props.initialSearch || "");
   const [roleFilter, setRoleFilter] = useState<string>(
     props.initialRoleFilter || ""
@@ -1705,7 +1709,7 @@ export function AdminUsersClient(props: {
                       {idx + 1}
                     </td>
                     <td className="px-4 py-2.5 font-mono text-xs font-bold text-slate-900 whitespace-nowrap">
-                      {pu.username}
+                      {masked ? maskStudentCode(pu.username) : pu.username}
                     </td>
                     <td className="px-4 py-2.5 text-sm font-medium text-slate-800 whitespace-nowrap">
                       {pu.fullName}
@@ -2467,16 +2471,19 @@ export function AdminUsersClient(props: {
               )}
             </div>
 
-            {activeFilterCount > 0 && (
-              <button
-                type="button"
-                onClick={handleClearAllFilters}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.97]"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Xóa lọc ({activeFilterCount})</span>
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <AdminPiiMaskToggle />
+              {activeFilterCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearAllFilters}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.97]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Xóa lọc ({activeFilterCount})</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
@@ -2608,41 +2615,33 @@ export function AdminUsersClient(props: {
           }`}
           style={{ overflowAnchor: "none" }}
         >
-          {/* Desktop table — hiện từ >=1280px (xl), cố định tỷ lệ cột đủ chỗ cho 7 nút thao tác 1 dòng */}
+          {/* Desktop table — căn giữa 1 dòng thoáng rõ ràng */}
           <div className="hidden overflow-x-auto xl:block">
             <table
               data-testid="admin-users-desktop-table"
-              className="w-full table-fixed border-collapse text-left text-sm"
+              className="w-full min-w-[1280px] border-collapse text-center text-sm"
             >
-              <colgroup>
-                <col className="w-[18%]" />
-                <col className="w-[13%]" />
-                <col className="w-[7%]" />
-                <col className="w-[10.5%]" />
-                <col className="w-[8.5%]" />
-                <col className="w-[43%]" />
-              </colgroup>
               <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-bold uppercase tracking-wide text-slate-600">
                 <tr>
-                  <th className="py-3 pl-2.5 pr-2 text-left align-middle whitespace-nowrap">
+                  <th className="py-3 px-2.5 text-center align-middle whitespace-nowrap">
                     Tài khoản
                   </th>
-                  <th className="py-3 px-2 text-left align-middle whitespace-nowrap">
+                  <th className="py-3 px-2.5 text-center align-middle whitespace-nowrap">
                     Liên hệ / Ngành
                   </th>
-                  <th className="py-3 px-2 text-left align-middle whitespace-nowrap">
+                  <th className="py-3 px-2 text-center align-middle whitespace-nowrap">
                     Lớp
                   </th>
                   <th
-                    className="py-3 px-2 text-left align-middle whitespace-nowrap"
+                    className="py-3 px-2.5 text-center align-middle whitespace-nowrap"
                     title="Ngày tạo tài khoản và ngày được duyệt vào web"
                   >
                     Tạo / Duyệt
                   </th>
-                  <th className="py-3 px-1.5 text-center align-middle whitespace-nowrap">
+                  <th className="py-3 px-2 text-center align-middle whitespace-nowrap">
                     Trạng thái
                   </th>
-                  <th className="py-3 px-2 text-center align-middle whitespace-nowrap">
+                  <th className="py-3 px-2.5 text-center align-middle whitespace-nowrap">
                     Thao tác
                   </th>
                 </tr>
@@ -2678,110 +2677,113 @@ export function AdminUsersClient(props: {
                         ...(u.managedClasses ?? []).map((mc) => `${mc.code} (GV)`),
                       ])
                     );
+                    const displayUsername = masked
+                      ? maskStudentCode(u.username)
+                      : u.username;
+                    const displayPhone = u.phone
+                      ? masked
+                        ? maskPhone(u.phone)
+                        : u.phone
+                      : null;
+                    const displayEmail = u.email
+                      ? masked
+                        ? maskEmail(u.email)
+                        : u.email
+                      : null;
+                    const contactSummary = [displayPhone, displayEmail, u.major]
+                      .filter(Boolean)
+                      .join(" · ");
+                    const fullContactTitle = [u.phone, u.email, u.major]
+                      .filter(Boolean)
+                      .join(" · ");
+                    const createdApprovedOneLine = `${
+                      requestedParts?.date || "—"
+                    } / ${
+                      u.status === "PENDING"
+                        ? "Chờ duyệt"
+                        : approvedParts?.date || "Trực tiếp"
+                    }`;
+
                     return (
                       <tr
                         key={u.id}
                         className="transition-colors duration-150 hover:bg-blue-50/40"
                       >
-                        <td className="py-3 pl-2.5 pr-2 text-left align-middle min-w-0">
-                          <div className="flex flex-wrap items-center gap-1">
+                        <td
+                          className="py-3 px-2.5 text-center align-middle whitespace-nowrap"
+                          title={`${u.fullName} · ${displayUsername} · ${ROLE_LABEL[u.role]}`}
+                        >
+                          <div className="inline-flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap">
                             <span className="text-xs font-semibold tabular-nums text-slate-400">
                               {(safeUserPage - 1) * props.pageSize + idx + 1}.
                             </span>
                             <span
                               title={effectiveOnline ? "Đang online" : "Offline"}
-                              className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                              className={`h-2 w-2 shrink-0 rounded-full ${
                                 effectiveOnline ? "bg-emerald-500" : "bg-slate-400"
                               }`}
                             />
-                            <span className="truncate text-sm font-semibold text-slate-900" title={u.fullName}>
+                            <span className="max-w-[140px] truncate text-sm font-semibold text-slate-900">
                               {u.fullName}
                             </span>
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                              {displayUsername}
+                            </span>
+                            {u.role !== "STUDENT" && (
+                              <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
+                                {ROLE_LABEL[u.role]}
+                              </span>
+                            )}
                             {u.isPremium ? (
-                              <span className="inline-flex items-center gap-0.5 whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                              <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
                                 <Crown className="h-3 w-3" />
                                 Premium
                               </span>
                             ) : (
                               u.isDefaultPassword && (
-                                <span className="inline-block whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
                                   MK mặc định
                                 </span>
                               )
                             )}
                             {u.isTestAccount && (
-                              <span className="inline-block whitespace-nowrap rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-semibold text-purple-800">
+                              <span className="rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-semibold text-purple-800">
                                 Ẩn lớp
                               </span>
                             )}
                           </div>
-                          <div className="mt-1 inline-flex max-w-full whitespace-nowrap items-center gap-1.5 rounded-md bg-slate-100 px-2 py-0.5 text-xs">
-                            <span className="font-mono font-semibold text-slate-800">
-                              {u.username}
-                            </span>
-                            <span className="text-slate-400">·</span>
-                            <span className="font-medium text-slate-600 whitespace-nowrap">
-                              {ROLE_LABEL[u.role]}
-                            </span>
-                          </div>
                         </td>
-                        <td className="py-3 px-2 text-left align-middle text-xs text-slate-600 min-w-0">
-                          {u.phone || u.email || u.major ? (
-                            <div className="space-y-0.5 leading-snug min-w-0">
-                              {u.phone && (
-                                <div className="truncate font-mono text-xs font-semibold text-slate-800">
-                                  {u.phone}
-                                </div>
-                              )}
-                              {u.email && (
-                                <div className="truncate text-xs text-slate-600" title={u.email}>
-                                  {u.email}
-                                </div>
-                              )}
-                              {u.major && (
-                                <div className="truncate text-xs font-medium text-blue-700" title={u.major}>
-                                  {u.major}
-                                </div>
-                              )}
+                        <td
+                          className="py-3 px-2.5 text-center align-middle whitespace-nowrap text-xs text-slate-600"
+                          title={masked ? undefined : fullContactTitle}
+                        >
+                          {contactSummary ? (
+                            <div className="mx-auto max-w-[230px] truncate">
+                              {contactSummary}
                             </div>
                           ) : (
                             <span className="text-slate-400">—</span>
                           )}
                         </td>
                         <td
-                          className="py-3 px-2 text-left align-middle min-w-0 truncate text-xs font-medium text-slate-700"
+                          className="py-3 px-2 text-center align-middle whitespace-nowrap text-xs font-medium text-slate-700"
                           title={classLabels.join(", ")}
                         >
-                          {classLabels.length > 0 ? classLabels.join(", ") : "—"}
+                          <div className="mx-auto max-w-[125px] truncate">
+                            {classLabels.length > 0 ? classLabels.join(", ") : "—"}
+                          </div>
                         </td>
                         <td
-                          className="py-3 px-2 text-left align-middle whitespace-nowrap text-xs leading-snug tabular-nums"
+                          className="py-3 px-2.5 text-center align-middle whitespace-nowrap text-xs tabular-nums text-slate-700"
                           title={`Ngày tạo: ${requestedParts?.full || "—"} | Ngày duyệt: ${
                             u.status === "PENDING"
                               ? "Chờ duyệt"
                               : approvedParts?.full || "Tạo trực tiếp"
                           }`}
                         >
-                          <div className="text-slate-700">
-                            <span className="text-slate-500">Tạo:</span>{" "}
-                            <span className="font-medium">
-                              {requestedParts?.date || "—"}
-                            </span>
-                          </div>
-                          {u.status === "PENDING" ? (
-                            <div className="font-semibold text-amber-700">
-                              Chờ duyệt
-                            </div>
-                          ) : approvedParts ? (
-                            <div className="text-emerald-700">
-                              <span className="text-emerald-600">Duyệt:</span>{" "}
-                              <span className="font-medium">{approvedParts.date}</span>
-                            </div>
-                          ) : (
-                            <div className="text-slate-500">Tạo trực tiếp</div>
-                          )}
+                          {createdApprovedOneLine}
                         </td>
-                        <td className="py-3 px-1.5 text-center align-middle whitespace-nowrap">
+                        <td className="py-3 px-2 text-center align-middle whitespace-nowrap">
                           {u.status === "ACTIVE" ? (
                             <span className="inline-flex whitespace-nowrap items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
                               Hoạt động
@@ -2796,7 +2798,7 @@ export function AdminUsersClient(props: {
                             </span>
                           )}
                         </td>
-                        <td className="py-3 px-2 text-center align-middle whitespace-nowrap">
+                        <td className="py-3 px-2.5 text-center align-middle whitespace-nowrap">
                           {renderUserActions(u)}
                         </td>
                       </tr>
@@ -2878,7 +2880,7 @@ export function AdminUsersClient(props: {
                         </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                           <span className="font-mono font-semibold text-slate-700">
-                            {u.username}
+                            {masked ? maskStudentCode(u.username) : u.username}
                           </span>
                           <span>· {ROLE_LABEL[u.role]}</span>
                           <span
@@ -2910,10 +2912,14 @@ export function AdminUsersClient(props: {
 
                     <div className="rounded-xl bg-slate-50 p-2.5 text-xs space-y-1">
                       {u.phone && (
-                        <div className="font-mono text-slate-800">{u.phone}</div>
+                        <div className="font-mono text-slate-800">
+                          {masked ? maskPhone(u.phone) : u.phone}
+                        </div>
                       )}
                       {u.email && (
-                        <div className="break-all text-slate-600">{u.email}</div>
+                        <div className="break-all text-slate-600">
+                          {masked ? maskEmail(u.email) : u.email}
+                        </div>
                       )}
                       {u.major && (
                         <div className="font-medium text-blue-700">{u.major}</div>

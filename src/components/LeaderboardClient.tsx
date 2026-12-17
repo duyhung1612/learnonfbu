@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Gender } from "@prisma/client";
 import { motion } from "framer-motion";
@@ -37,6 +37,7 @@ interface LeaderboardEntry {
     onTime: number;
     review: number;
     bug: number;
+    streakBonus?: number;
   };
   examTotalScore: number;
   examAvgScore: number;
@@ -54,6 +55,7 @@ interface MonthlyAwardItem {
   rank: number;
   diligencePoints: number;
   bonusPoints: number;
+  isHonorPreview?: boolean;
   user: {
     id: string;
     fullName: string;
@@ -80,6 +82,8 @@ interface Props {
     top2BonusPoints: number;
     top3BonusPoints: number;
   };
+  isOfficiallyFinalized?: boolean;
+  canFinalizeMonth?: boolean;
   canConfigure: boolean;
   currentUserId: string;
   page: number;
@@ -145,8 +149,44 @@ export function LeaderboardClient(props: Props) {
   const [ranked, setRanked] = useState<LeaderboardEntry[]>(props.ranked);
   const [mine, setMine] = useState<LeaderboardEntry | null>(props.mine);
   const [awards, setAwards] = useState<MonthlyAwardItem[]>(props.awards);
+  const [isOfficiallyFinalized, setIsOfficiallyFinalized] = useState(
+    Boolean(props.isOfficiallyFinalized)
+  );
+  const [canFinalizeMonth, setCanFinalizeMonth] = useState(
+    Boolean(props.canFinalizeMonth)
+  );
   const [loading, setLoading] = useState(false);
   const [awarding, setAwarding] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef(0);
+
+  useEffect(() => {
+    setPeriod(props.initialPeriod);
+    setSortBy(props.initialSortBy);
+    setClassId(props.initialClassId || "");
+    setPage(props.page || 1);
+    setTotalPages(props.totalPages || 1);
+    setTotalCount(props.totalCount || 0);
+    setTopThree(props.topThree);
+    setRanked(props.ranked);
+    setMine(props.mine);
+    setAwards(props.awards);
+    setIsOfficiallyFinalized(Boolean(props.isOfficiallyFinalized));
+    setCanFinalizeMonth(Boolean(props.canFinalizeMonth));
+  }, [
+    props.initialPeriod,
+    props.initialSortBy,
+    props.initialClassId,
+    props.page,
+    props.totalPages,
+    props.totalCount,
+    props.topThree,
+    props.ranked,
+    props.mine,
+    props.awards,
+    props.isOfficiallyFinalized,
+    props.canFinalizeMonth,
+  ]);
 
   const [top1, setTop1] = useState(props.settings.top1BonusPoints);
   const [top2, setTop2] = useState(props.settings.top2BonusPoints);
@@ -176,7 +216,12 @@ export function LeaderboardClient(props: Props) {
     nextClassId: string,
     nextPage = 1
   ) {
+    const seq = ++requestSeqRef.current;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setLoading(true);
+    syncLeaderboardUrl(nextPeriod, nextSortBy, nextClassId, nextPage);
     try {
       const sp = new URLSearchParams();
       sp.set("period", nextPeriod);
@@ -186,8 +231,10 @@ export function LeaderboardClient(props: Props) {
       sp.set("pageSize", String(props.pageSize));
       const res = await fetch(`/api/leaderboard?${sp.toString()}`, {
         cache: "no-store",
+        signal: controller.signal,
       });
       const data = await res.json();
+      if (seq !== requestSeqRef.current) return;
       if (res.ok) {
         setTopThree(data.topThree || (data.ranked || []).slice(0, 3));
         setRanked(data.ranked || []);
@@ -196,15 +243,21 @@ export function LeaderboardClient(props: Props) {
         setPage(data.page ?? nextPage);
         setMine(data.mine || null);
         setAwards(data.awards || []);
-        syncLeaderboardUrl(
-          nextPeriod,
-          nextSortBy,
-          nextClassId,
-          data.page ?? nextPage
-        );
+        if (typeof data.isOfficiallyFinalized === "boolean") {
+          setIsOfficiallyFinalized(data.isOfficiallyFinalized);
+        }
+        if (typeof data.canFinalizeMonth === "boolean") {
+          setCanFinalizeMonth(data.canFinalizeMonth);
+        }
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
       }
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }
 
@@ -248,6 +301,7 @@ export function LeaderboardClient(props: Props) {
         return;
       }
       setAwards(data.awards || []);
+      setIsOfficiallyFinalized(true);
       showToast(data.message || "Đã trao Bằng khen online!", "ok");
     } finally {
       setAwarding(false);
@@ -262,6 +316,8 @@ export function LeaderboardClient(props: Props) {
       : "Tất cả thời gian";
 
   const safeLeaderboardPage = Math.min(Math.max(1, page), Math.max(1, totalPages));
+  const isHonorPreviewOnly =
+    !isOfficiallyFinalized && awards.some((aw) => aw.isHonorPreview);
 
   return (
     <div className="space-y-6">
@@ -309,8 +365,11 @@ export function LeaderboardClient(props: Props) {
                 {mine.completedExamsCount > 0 ? ` (Cao nhất ${mine.bestExamScore}/10)` : ""}
               </div>
               <div className="mt-0.5 text-[11px] font-semibold text-slate-600">
-                {mine.diligencePoints} Điểm Chăm · 🔥 Chuỗi {mine.currentStreak} ngày
-                {mine.activeDaysCount > 0 ? ` (${mine.activeDaysCount} ngày học)` : ""}
+                {mine.diligencePoints.toLocaleString("vi-VN")} Điểm Chăm · 🔥 Chuỗi{" "}
+                {mine.currentStreak.toLocaleString("vi-VN")} ngày
+                {mine.activeDaysCount > 0
+                  ? ` (${mine.activeDaysCount.toLocaleString("vi-VN")} ngày học)`
+                  : ""}
               </div>
             </div>
           )}
@@ -529,7 +588,7 @@ export function LeaderboardClient(props: Props) {
                   )}
                   <div className="pt-1 whitespace-nowrap text-xl font-extrabold text-blue-700 tabular-nums">
                     {sortBy === "diligence"
-                      ? `${item.diligencePoints} Điểm Chăm`
+                      ? `${item.diligencePoints.toLocaleString("vi-VN")} Điểm Chăm`
                       : `${Number(item.examAvgScore.toFixed(2))} / 10`}
                   </div>
                   <div className="text-xs font-medium text-slate-600">
@@ -538,10 +597,10 @@ export function LeaderboardClient(props: Props) {
                   <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
                     <span className="inline-flex whitespace-nowrap items-center gap-1 rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-800">
                       <Flame className="h-3.5 w-3.5 shrink-0 text-orange-600" />
-                      Chuỗi {item.currentStreak} ngày
+                      Chuỗi {item.currentStreak.toLocaleString("vi-VN")} ngày
                     </span>
                     <span className="inline-flex whitespace-nowrap items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-800">
-                      {item.diligencePoints} Điểm Chăm
+                      {item.diligencePoints.toLocaleString("vi-VN")} Điểm Chăm
                     </span>
                   </div>
                 </div>
@@ -564,7 +623,9 @@ export function LeaderboardClient(props: Props) {
           <div className="flex flex-wrap items-center justify-center gap-2 text-center">
             <Award className="h-5 w-5 shrink-0 text-emerald-700" />
             <h2 className="text-base font-bold text-slate-900 sm:text-lg">
-              Bằng khen Online Bảng Phong Thần — Tháng {props.monthKey}
+              {isHonorPreviewOnly
+                ? `Bằng khen Vinh danh (Tạm tính trong tháng ${props.monthKey})`
+                : `Bằng khen Online Bảng Phong Thần — Tháng ${props.monthKey}`}
             </h2>
           </div>
           <div className="mx-auto flex flex-wrap items-stretch justify-center gap-4">
@@ -584,7 +645,9 @@ export function LeaderboardClient(props: Props) {
                   }`}
                 >
                   <div className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
-                    Bằng khen Online · Tháng {aw.monthKey}
+                    {aw.isHonorPreview
+                      ? `Vinh danh tháng ${aw.monthKey}`
+                      : `Bằng khen Online · Tháng ${aw.monthKey}`}
                   </div>
                   <div className="text-sm font-extrabold text-slate-900">
                     Hạng {aw.rank} Bảng Phong Thần
@@ -643,10 +706,18 @@ export function LeaderboardClient(props: Props) {
             </div>
             <button
               type="button"
-              disabled={awarding || awards.length > 0 || classId !== "" || period !== "month"}
+              disabled={
+                awarding ||
+                isOfficiallyFinalized ||
+                !canFinalizeMonth ||
+                classId !== "" ||
+                period !== "month"
+              }
               title={
-                awards.length > 0
+                isOfficiallyFinalized
                   ? `Tháng ${props.monthKey} đã chốt Bằng khen chính thức`
+                  : !canFinalizeMonth
+                  ? `Chưa hết tháng ${props.monthKey} — chỉ có thể chốt vào ngày cuối tháng hoặc sau khi sang tháng mới`
                   : classId !== "" || period !== "month"
                   ? "Chuyển bộ lọc về Toàn trường · Tháng này để chốt Bằng khen"
                   : undefined
@@ -660,8 +731,10 @@ export function LeaderboardClient(props: Props) {
                 <Medal className="h-3.5 w-3.5" />
               )}
               <span>
-                {awards.length > 0
+                {isOfficiallyFinalized
                   ? `Đã chốt tháng ${props.monthKey}`
+                  : !canFinalizeMonth
+                  ? `Chờ cuối tháng để chốt (${props.monthKey})`
                   : `Chốt & Trao Bằng khen tháng ${props.monthKey}`}
               </span>
             </button>
@@ -856,7 +929,7 @@ export function LeaderboardClient(props: Props) {
                       Chuỗi học
                     </div>
                     <div className="mt-0.5 font-bold tabular-nums text-orange-700">
-                      🔥 {r.currentStreak} ngày
+                      🔥 {r.currentStreak.toLocaleString("vi-VN")} ngày
                     </div>
                   </div>
                   <div>
@@ -1028,18 +1101,18 @@ export function LeaderboardClient(props: Props) {
                     </td>
                     <td
                       className="px-3.5 py-3.5 text-right font-bold tabular-nums text-orange-700 whitespace-nowrap"
-                      title={`Chuỗi học liên tiếp hiện tại: ${r.currentStreak} ngày · Tổng số ngày có hoạt động học trong kỳ: ${r.activeDaysCount} ngày`}
+                      title={`Chuỗi học liên tiếp hiện tại: ${r.currentStreak.toLocaleString("vi-VN")} ngày · Tổng số ngày có hoạt động học trong kỳ: ${r.activeDaysCount.toLocaleString("vi-VN")} ngày`}
                     >
-                      <span>🔥 {r.currentStreak} ngày</span>
+                      <span>🔥 {r.currentStreak.toLocaleString("vi-VN")} ngày</span>
                       {r.activeDaysCount > r.currentStreak && (
                         <span className="block font-normal text-[11px] text-slate-500">
-                          Tổng {r.activeDaysCount} ngày
+                          Tổng {r.activeDaysCount.toLocaleString("vi-VN")} ngày
                         </span>
                       )}
                     </td>
                     <td
                       className="px-4 py-3.5 text-right font-extrabold tabular-nums text-emerald-700 whitespace-nowrap"
-                      title={`Ôn tập: ${r.breakdown.practice} | Kiểm tra: ${r.breakdown.exam} | Ôn thẻ: ${r.breakdown.review} | Đúng hạn: ${r.breakdown.onTime} | Báo lỗi: ${r.breakdown.bug}`}
+                      title={`Ôn tập: ${r.breakdown.practice.toLocaleString("vi-VN")} | Kiểm tra: ${r.breakdown.exam.toLocaleString("vi-VN")} | Ôn thẻ: ${r.breakdown.review.toLocaleString("vi-VN")} | Đúng hạn: ${r.breakdown.onTime.toLocaleString("vi-VN")} | Báo lỗi: ${r.breakdown.bug.toLocaleString("vi-VN")}${(r.breakdown.streakBonus ?? 0) > 0 ? ` | Quà/Chuỗi: ${(r.breakdown.streakBonus ?? 0).toLocaleString("vi-VN")}` : ""}`}
                     >
                       {r.diligencePoints.toLocaleString("vi-VN")}đ
                     </td>

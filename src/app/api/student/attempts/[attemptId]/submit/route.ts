@@ -175,13 +175,17 @@ export async function POST(
   });
 
   if (wasInProgress && finalized) {
+    const scoreSummary =
+      finalized.score === null || finalized.correctCount === null
+        ? `Đang chờ chấm tự luận (${finalized.totalQuestions} câu)`
+        : `Điểm: ${finalized.score}/10 (${finalized.correctCount}/${finalized.totalQuestions})`;
     recordAccessLogAsync({
       userId: guard.user.id,
       username: guard.user.username,
       action:
         targetStatus === "AUTO_SUBMITTED" ? "AUTO_SUBMIT_EXAM" : "SUBMIT_EXAM",
       examId: attempt.examId,
-      detail: `Nộp bài "${attempt.exam.title}" - Điểm: ${finalized.score}/10 (${finalized.correctCount}/${finalized.totalQuestions})`,
+      detail: `Nộp bài "${attempt.exam.title}" - ${scoreSummary}`,
       ...extractClientIpInfo(request),
     });
   }

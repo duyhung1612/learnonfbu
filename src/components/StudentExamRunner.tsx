@@ -28,6 +28,7 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { formatDuration } from "@/lib/grading";
+import { stripDocumentHeaderFooterNoise } from "@/lib/question-text-sanitizer";
 import {
   ESSAY_SUBTYPE_LABELS,
   SECTION_LABELS,
@@ -1940,7 +1941,7 @@ export function StudentExamRunner({
                   Xem lại đoạn văn bài đọc (nhấn để mở / đóng)
                 </summary>
                 <div className="mt-2 max-h-72 overflow-y-auto whitespace-pre-line leading-relaxed text-slate-800 border-t border-emerald-200/70 pt-2">
-                  {q.readingPassage}
+                  {stripDocumentHeaderFooterNoise(q.readingPassage)}
                 </div>
               </details>
             );
@@ -1951,14 +1952,14 @@ export function StudentExamRunner({
                 Đoạn văn bài đọc
               </div>
               <div className="max-h-80 overflow-y-auto whitespace-pre-line text-sm leading-relaxed text-slate-800">
-                {q.readingPassage}
+                {stripDocumentHeaderFooterNoise(q.readingPassage)}
               </div>
             </div>
           );
         })()}
 
         <p className="whitespace-pre-line text-base font-medium leading-relaxed text-slate-900">
-          {q.content}
+          {stripDocumentHeaderFooterNoise(q.content)}
         </p>
 
         {/* Ảnh minh họa câu Nghe (khi có kèm lựa chọn text hoặc tách riêng khỏi layout Picture Description compact) */}
@@ -2210,7 +2211,7 @@ export function StudentExamRunner({
                       {c.displayLabel}
                     </span>
                     <span className="flex-1 pt-0.5">
-                      {c.content || `(${c.displayLabel})`}
+                      {stripDocumentHeaderFooterNoise(c.content) || `(${c.displayLabel})`}
                     </span>
                     {q.feedback && isCorrectChoice && (
                       <span className="shrink-0 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
@@ -2267,7 +2268,8 @@ export function StudentExamRunner({
               </div>
               {q.feedback.explanation && (
                 <p className="mt-2 text-xs leading-relaxed text-slate-900 whitespace-pre-line">
-                  <strong>Giải thích:</strong> {q.feedback.explanation}
+                  <strong>Giải thích:</strong>{" "}
+                  {stripDocumentHeaderFooterNoise(q.feedback.explanation)}
                 </p>
               )}
             </motion.div>

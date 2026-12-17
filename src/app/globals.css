@@ -1490,9 +1490,15 @@ body {
   animation: fbuStarSnowDrift 14s ease-in-out infinite;
 }
 
-.fbu-premium-starry-snow > * {
+.fbu-premium-starry-snow > :not(header) {
   position: relative;
   z-index: 1;
+}
+
+.fbu-premium-starry-snow > header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
 }
 
 .fbu-premium-leaderboard-card {

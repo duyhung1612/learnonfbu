@@ -826,7 +826,7 @@ export function GlobalFloatingPet({
         isTimedExamPage,
       };
 
-      if (nowMs - lastAvoidScanRef.current >= 650) {
+      if (nowMs - lastAvoidScanRef.current >= 320) {
         avoidRectsRef.current = scanPageAvoidRects(metrics.vw, metrics.vh);
         lastAvoidScanRef.current = nowMs;
       }
@@ -1043,6 +1043,7 @@ export function GlobalFloatingPet({
       !mounted ||
       !userId ||
       hidden ||
+      reduceMotion ||
       equippedPet.petKey === "pet_none" ||
       isAuthPage ||
       isTimedExamPage ||
@@ -1070,6 +1071,7 @@ export function GlobalFloatingPet({
     mounted,
     userId,
     hidden,
+    reduceMotion,
     equippedPet.petKey,
     isAuthPage,
     isTimedExamPage,
@@ -1611,7 +1613,7 @@ export function GlobalFloatingPet({
         data-testid="floating-pet-restore-btn"
         onClick={handleRestorePet}
         title={`Hiện thú cưng ${equippedPet.petName}`}
-        className="no-print fixed bottom-4 left-3 sm:left-4 z-[45] inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-white/95 px-3 py-1.5 text-xs font-bold text-slate-800 shadow-lg backdrop-blur-xs transition hover:scale-105"
+        className="no-print fixed bottom-4 left-3 sm:left-4 z-[30] inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-white/95 px-3 py-1.5 text-xs font-bold text-slate-800 shadow-lg backdrop-blur-xs transition hover:scale-105"
       >
         <span aria-hidden="true">🐾</span>
         <span>Hiện pet</span>
@@ -1637,7 +1639,7 @@ export function GlobalFloatingPet({
           }}
           aria-label={`Tìm thấy ${equippedPet.petName}`}
           title="Bấm vào thú cưng đang trốn!"
-          className="no-print fixed z-[44] flex h-14 w-[68px] cursor-pointer items-end justify-center overflow-visible rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+          className="no-print fixed z-[30] flex h-14 w-[68px] cursor-pointer items-end justify-center overflow-visible rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
         >
           {/* Phần đầu / tai thú cưng lấp ló phía trên bụi lá */}
           <div
@@ -1690,7 +1692,7 @@ export function GlobalFloatingPet({
         {/* Thanh gợi ý từng bước + Nút gọi pet về ngay */}
         <div
           data-testid="floating-pet-hideseek-hud"
-          className="no-print fixed bottom-4 left-3 sm:left-4 z-[45] max-w-[min(295px,calc(100vw-24px))] rounded-2xl border border-amber-300 bg-white/95 p-3 text-slate-800 shadow-xl backdrop-blur-xs"
+          className="no-print fixed bottom-4 left-3 sm:left-4 z-[30] max-w-[min(295px,calc(100vw-24px))] rounded-2xl border border-amber-300 bg-white/95 p-3 text-slate-800 shadow-xl backdrop-blur-xs"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-900">
@@ -1805,7 +1807,7 @@ export function GlobalFloatingPet({
       role="button"
       tabIndex={0}
       aria-label={`${equippedPet.petName} — ${emotionLabel}. Kéo để di chuyển hoặc chạm để tương tác`}
-      className={`group no-print fixed top-0 left-0 z-[45] h-16 w-16 sm:h-20 sm:w-20 touch-none select-none overflow-visible will-change-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-2xl ${
+      className={`group no-print fixed top-0 left-0 z-[30] h-16 w-16 sm:h-20 sm:w-20 touch-none select-none overflow-visible will-change-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-2xl ${
         isDragging
           ? "cursor-grabbing drop-shadow-[0_14px_24px_rgba(15,23,42,0.34)]"
           : "cursor-grab drop-shadow-[0_8px_16px_rgba(15,23,42,0.18)]"

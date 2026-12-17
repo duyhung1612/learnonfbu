@@ -1,5 +1,6 @@
 import { Mail, MessageCircle, Phone, User } from "lucide-react";
 import { parseBuyerContact } from "@/lib/class-materials";
+import { maskEmail, maskPhone, maskStudentCode } from "@/lib/mask-pii";
 
 export function BuyerContactBadges({
   buyerName,
@@ -10,6 +11,7 @@ export function BuyerContactBadges({
   studentCode,
   showZaloLink = true,
   compact = false,
+  maskPii = false,
 }: {
   buyerName: string;
   buyerContact?: string | null;
@@ -19,10 +21,18 @@ export function BuyerContactBadges({
   studentCode?: string | null;
   showZaloLink?: boolean;
   compact?: boolean;
+  maskPii?: boolean;
 }) {
   const parsed = parseBuyerContact(buyerContact);
   const phone = buyerPhone || parsed.phone;
   const email = buyerEmail || parsed.email;
+  const displayPhone = phone ? (maskPii ? maskPhone(phone) : phone) : null;
+  const displayEmail = email ? (maskPii ? maskEmail(email) : email) : null;
+  const displayStudentCode = studentCode
+    ? maskPii
+      ? maskStudentCode(studentCode)
+      : studentCode
+    : null;
 
   return (
     <div className={compact ? "space-y-1 text-xs" : "space-y-1.5 text-xs"}>
@@ -31,9 +41,9 @@ export function BuyerContactBadges({
           <User className="h-3.5 w-3.5 shrink-0 text-slate-500" />
           <span>{buyerName}</span>
         </span>
-        {studentCode && (
+        {displayStudentCode && (
           <span className="font-mono text-[11px] text-slate-600">
-            (MSSV: {studentCode})
+            (MSSV: {displayStudentCode})
           </span>
         )}
       </div>
@@ -43,15 +53,15 @@ export function BuyerContactBadges({
           <span className="inline-flex items-center gap-1">
             <Phone className="h-3 w-3 shrink-0 text-emerald-600" />
             <span className="text-slate-500">SĐT:</span>{" "}
-            {phone ? (
+            {displayPhone && phone ? (
               <>
                 <a
                   href={`tel:${phone}`}
                   className="font-mono font-bold text-slate-900 hover:text-blue-700 hover:underline"
                 >
-                  {phone}
+                  {displayPhone}
                 </a>
-                {showZaloLink && (
+                {showZaloLink && !maskPii && (
                   <a
                     href={`https://zalo.me/${phone}`}
                     target="_blank"
@@ -71,12 +81,12 @@ export function BuyerContactBadges({
           <span className="inline-flex items-center gap-1">
             <Mail className="h-3 w-3 shrink-0 text-blue-600" />
             <span className="text-slate-500">Gmail:</span>{" "}
-            {email ? (
+            {displayEmail && email ? (
               <a
                 href={`mailto:${email}`}
                 className="break-all font-semibold text-blue-800 hover:underline"
               >
-                {email}
+                {displayEmail}
               </a>
             ) : (
               <span className="italic text-slate-400">Chưa có (đơn cũ)</span>

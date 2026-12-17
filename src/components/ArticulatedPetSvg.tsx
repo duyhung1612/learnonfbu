@@ -968,9 +968,11 @@ export const ArticulatedPetSvg = forwardRef<
           const etx = pose.eyes.tx.toFixed(2);
           const ety = pose.eyes.ty.toFixed(2);
           const bsy = pose.eyes.blinkScaleY.toFixed(3);
+          const perspectiveSx =
+            Math.abs(pose.faceShiftX) > 1.5 ? "0.90" : "0.96";
           eyesRef.current.setAttribute(
             "transform",
-            `translate(${etx} ${ety}) translate(32 ${pivots.eyeY}) scale(1 ${bsy}) translate(-32 ${-pivots.eyeY})`
+            `translate(${etx} ${ety}) translate(32 ${pivots.eyeY}) scale(${perspectiveSx} ${bsy}) translate(-32 ${-pivots.eyeY})`
           );
         }
       },

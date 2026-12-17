@@ -3,6 +3,14 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
+import {
+  formatAccessLogActionLabel,
+  formatAccessLogActor,
+  formatAccessLogDetail,
+} from "@/lib/access-log-labels";
+import { maskIp, maskPiiInText, maskStudentCode } from "@/lib/mask-pii";
+import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
+import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { PaginationBar } from "./PaginationBar";
 
 interface LogRow {
@@ -27,6 +35,7 @@ export function AdminLogsClient(props: {
   actionOptions: string[];
 }) {
   const router = useRouter();
+  const { masked } = useAdminPiiMask();
   const [search, setSearch] = useState(props.initialSearch);
   const [actionFilter, setActionFilter] = useState(props.initialAction);
 
@@ -63,9 +72,10 @@ export function AdminLogsClient(props: {
     <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 xl:p-6 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="text-sm font-bold text-slate-900 tabular-nums">
-          Hiển thị {startIdx}–{endIdx} / {props.totalCount} bản ghi
+          Hiển thị {startIdx}–{endIdx} / {props.totalCount.toLocaleString("vi-VN")} bản ghi
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <AdminPiiMaskToggle />
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -95,7 +105,7 @@ export function AdminLogsClient(props: {
             <option value="">Tất cả hành động</option>
             {props.actionOptions.map((act) => (
               <option key={act} value={act}>
-                {act}
+                {formatAccessLogActionLabel(act)}
               </option>
             ))}
           </select>
@@ -117,16 +127,16 @@ export function AdminLogsClient(props: {
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] lg:min-w-0 lg:table-fixed text-left text-sm">
+        <table className="w-full min-w-[920px] text-left text-sm">
           <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
             <tr>
-              <th className="w-[12%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Thời gian</th>
-              <th className="w-[16%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Tài khoản</th>
-              <th className="w-[13%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Họ tên</th>
-              <th className="w-[12%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Hành động</th>
-              <th className="w-[14%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Bài thi</th>
-              <th className="w-[22%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Chi tiết</th>
-              <th className="w-[11%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">IP</th>
+              <th className="py-2.5 px-2.5 whitespace-nowrap">Thời gian</th>
+              <th className="py-2.5 px-2.5 whitespace-nowrap">Tài khoản</th>
+              <th className="py-2.5 px-2.5 whitespace-nowrap">Họ tên</th>
+              <th className="py-2.5 px-2.5 whitespace-nowrap">Hành động</th>
+              <th className="py-2.5 px-2.5 whitespace-nowrap">Bài thi</th>
+              <th className="py-2.5 px-2.5">Chi tiết</th>
+              <th className="py-2.5 px-2.5 whitespace-nowrap">IP</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -137,51 +147,63 @@ export function AdminLogsClient(props: {
                 </td>
               </tr>
             ) : (
-              props.logs.map((l) => (
-                <tr key={l.id} className="hover:bg-slate-50/70">
-                  <td className="py-2.5 px-1.5 xl:px-2 text-xs text-slate-500 lg:whitespace-normal xl:whitespace-nowrap">
-                    {new Date(l.createdAt).toLocaleString("vi-VN", {
-                      timeZone: "Asia/Ho_Chi_Minh",
-                    })}
-                  </td>
-                  <td
-                    className="py-2.5 px-1.5 xl:px-2 font-mono text-[11px] font-semibold break-all text-slate-800"
-                    title={l.username}
-                  >
-                    {l.username}
-                  </td>
-                  <td
-                    className="py-2.5 px-1.5 xl:px-2 text-xs text-slate-700 truncate overflow-hidden"
-                    title={l.fullName || undefined}
-                  >
-                    {l.fullName || "—"}
-                  </td>
-                  <td
-                    className="py-2.5 px-1.5 xl:px-2 text-xs font-semibold text-blue-700 truncate overflow-hidden"
-                    title={l.action}
-                  >
-                    {l.action}
-                  </td>
-                  <td
-                    className="py-2.5 px-1.5 xl:px-2 text-xs text-slate-600 truncate overflow-hidden"
-                    title={l.examTitle || undefined}
-                  >
-                    {l.examTitle || "—"}
-                  </td>
-                  <td
-                    className="py-2.5 px-1.5 xl:px-2 text-xs text-slate-600 break-words"
-                    title={l.detail || undefined}
-                  >
-                    {l.detail || "—"}
-                  </td>
-                  <td
-                    className="py-2.5 px-1.5 xl:px-2 font-mono text-[11px] text-slate-400 truncate overflow-hidden"
-                    title={l.ipAddress || undefined}
-                  >
-                    {l.ipAddress || "—"}
-                  </td>
-                </tr>
-              ))
+              props.logs.map((l) => {
+                const actor = formatAccessLogActor(l.username, l.fullName);
+                const displayUser = masked
+                  ? maskStudentCode(actor.usernameLabel)
+                  : actor.usernameLabel;
+                const formattedDetail = formatAccessLogDetail(
+                  l.detail,
+                  l.ipAddress
+                );
+                const displayDetail = masked
+                  ? maskPiiInText(formattedDetail)
+                  : formattedDetail;
+                const displayIp = l.ipAddress
+                  ? masked
+                    ? maskIp(l.ipAddress)
+                    : l.ipAddress
+                  : "—";
+
+                return (
+                  <tr key={l.id} className="hover:bg-slate-50/70">
+                    <td className="py-2.5 px-2.5 text-xs text-slate-500 whitespace-nowrap">
+                      {new Date(l.createdAt).toLocaleString("vi-VN", {
+                        timeZone: "Asia/Ho_Chi_Minh",
+                      })}
+                    </td>
+                    <td
+                      className="py-2.5 px-2.5 font-mono text-xs font-semibold whitespace-nowrap text-slate-800"
+                      title={masked ? undefined : l.username}
+                    >
+                      {displayUser}
+                    </td>
+                    <td className="py-2.5 px-2.5 text-xs text-slate-700 whitespace-nowrap">
+                      {actor.fullNameLabel}
+                    </td>
+                    <td
+                      className="py-2.5 px-2.5 text-xs font-semibold text-blue-700 whitespace-nowrap"
+                      title={l.action}
+                    >
+                      <span className="inline-block rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800">
+                        {formatAccessLogActionLabel(l.action)}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-2.5 text-xs text-slate-600 min-w-[140px] max-w-[220px] whitespace-normal break-words">
+                      {l.examTitle || "—"}
+                    </td>
+                    <td className="py-2.5 px-2.5 text-xs text-slate-600 min-w-[240px] whitespace-normal break-words">
+                      {displayDetail}
+                    </td>
+                    <td
+                      className="py-2.5 px-2.5 font-mono text-[11px] text-slate-500 whitespace-nowrap"
+                      title={masked ? undefined : l.ipAddress || undefined}
+                    >
+                      {displayIp}
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>

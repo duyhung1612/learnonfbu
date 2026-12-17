@@ -11,6 +11,7 @@ import {
   stripAudioTagsFromText,
   stripUnsafeMarkup,
 } from "./common";
+import { stripDocumentHeaderFooterNoise } from "../question-text-sanitizer";
 import {
   buildFallbackRawSnippet,
   buildUnnumberedFallbackLines,
@@ -501,29 +502,33 @@ async function repairBatchWithGemini(params: {
   return fixedMap;
 }
 
+function cleanQuestionText(raw: string): string {
+  return stripDocumentHeaderFooterNoise(stripUnsafeMarkup(raw));
+}
+
 function sanitizeQuestionOutput(q: ParsedQuestion): ParsedQuestion {
   return {
     ...q,
     readingPassage: q.readingPassage
-      ? stripUnsafeMarkup(q.readingPassage)
+      ? cleanQuestionText(q.readingPassage)
       : q.readingPassage,
-    content: stripUnsafeMarkup(q.content),
+    content: cleanQuestionText(q.content),
     explanation: sanitizeQuestionExplanation(q.explanation || ""),
     essayPromptHint: q.essayPromptHint
-      ? stripUnsafeMarkup(q.essayPromptHint)
+      ? cleanQuestionText(q.essayPromptHint)
       : q.essayPromptHint,
     essaySampleAnswer: q.essaySampleAnswer
-      ? sanitizeEssaySampleAnswer(q.essaySampleAnswer)
+      ? cleanQuestionText(sanitizeEssaySampleAnswer(q.essaySampleAnswer))
       : q.essaySampleAnswer,
-    essayAcceptableAnswers: q.essayAcceptableAnswers?.map(stripUnsafeMarkup),
+    essayAcceptableAnswers: q.essayAcceptableAnswers?.map(cleanQuestionText),
     choices: q.choices.map((c) => ({
       ...c,
-      content: stripUnsafeMarkup(c.content),
+      content: cleanQuestionText(c.content),
     })),
     matchingPairs: q.matchingPairs?.map((p) => ({
       ...p,
-      left: stripUnsafeMarkup(p.left),
-      right: stripUnsafeMarkup(p.right),
+      left: cleanQuestionText(p.left),
+      right: cleanQuestionText(p.right),
     })),
   };
 }

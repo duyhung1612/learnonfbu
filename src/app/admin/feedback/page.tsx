@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { getAppSettings } from "@/lib/app-settings";
 import { buildBuyerNameEmailLookup } from "@/lib/batch-access";
 import { extractEmailFromContact } from "@/lib/email";
@@ -15,8 +16,22 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminFeedbackManagePage() {
-  const user = await requireRole(["ADMIN"]);
+export const metadata = buildPageMetadata({
+  title: "Góp ý, CSKH & Đơn mua lớp",
+  description: "Tiếp nhận đơn mua lớp, tin nhắn CSKH và góp ý báo lỗi câu hỏi.",
+  canonicalPath: "/admin/feedback",
+  noIndex: true,
+});
+
+export default async function AdminFeedbackManagePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string; status?: string }>;
+}) {
+  const [user, resolvedParams] = await Promise.all([
+    requireRole(["ADMIN"]),
+    searchParams,
+  ]);
 
   const [rows, orderRows, ticketRows, classes, settings] = await Promise.all([
     prisma.feedbackReport.findMany({
@@ -267,6 +282,14 @@ export default async function AdminFeedbackManagePage() {
           initialReports={initialReports}
           classes={classes}
           zaloPhone={settings.supportZaloPhone}
+          initialTab={
+            resolvedParams.tab === "feedback" ||
+            resolvedParams.tab === "tickets" ||
+            resolvedParams.tab === "orders"
+              ? resolvedParams.tab
+              : undefined
+          }
+          initialFeedbackStatus={resolvedParams.status || ""}
         />
       </main>
     </div>

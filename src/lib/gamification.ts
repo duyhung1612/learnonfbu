@@ -316,6 +316,30 @@ export async function syncAttemptReviewCards(
 export type LeaderboardPeriod = "month" | "week" | "all";
 export type LeaderboardSortBy = "avg" | "diligence";
 
+export function canFinalizeMonthKey(
+  monthKey: string,
+  now = new Date()
+): boolean {
+  const vnToday = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+  const currentMonth = vnToday.slice(0, 7);
+  if (currentMonth > monthKey) return true;
+  if (currentMonth < monthKey) return false;
+  const [yearStr, monthStr] = monthKey.split("-");
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  if (!Number.isFinite(year) || !Number.isFinite(month) || month < 1 || month > 12) {
+    return false;
+  }
+  const lastDayOfMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const currentDay = Number(vnToday.slice(8, 10));
+  return currentDay >= lastDayOfMonth;
+}
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
@@ -462,6 +486,7 @@ const getCachedLeaderboardCore = unstable_cache(
       onTime: number;
       review: number;
       bug: number;
+      streakBonus: number;
     }
   >();
 
@@ -477,7 +502,15 @@ const getCachedLeaderboardCore = unstable_cache(
   const ensureBreakdown = (userId: string) => {
     let cur = pointsByUser.get(userId);
     if (!cur) {
-      cur = { total: 0, practice: 0, exam: 0, onTime: 0, review: 0, bug: 0 };
+      cur = {
+        total: 0,
+        practice: 0,
+        exam: 0,
+        onTime: 0,
+        review: 0,
+        bug: 0,
+        streakBonus: 0,
+      };
       pointsByUser.set(userId, cur);
     }
     return cur;
@@ -511,6 +544,7 @@ const getCachedLeaderboardCore = unstable_cache(
     else if (log.source === "ON_TIME") cur.onTime += log.points;
     else if (log.source === "REVIEW") cur.review += log.points;
     else if (log.source === "BUG_REPORT") cur.bug += log.points;
+    else if (log.source === "STREAK_BONUS") cur.streakBonus += log.points;
   }
 
   const examStatsByUser = new Map<
@@ -577,6 +611,7 @@ const getCachedLeaderboardCore = unstable_cache(
         onTime: 0,
         review: 0,
         bug: 0,
+        streakBonus: 0,
       };
       const es = examStatsByUser.get(s.id);
       const allScores = es ? es.allScores : [];
@@ -692,27 +727,63 @@ const getCachedLeaderboardCore = unstable_cache(
           : 0,
     }));
 
+    const isCurrentMonth = monthKey === todayKey.slice(0, 7);
+    const isOfficiallyFinalized =
+      awards.some((aw) => Boolean(aw.awardedById)) ||
+      (!isCurrentMonth && awards.length > 0);
+    const canFinalizeMonth = canFinalizeMonthKey(monthKey);
+    const rankedByUserId = new Map(ranked.map((r) => [r.userId, r]));
+    const honorPreviewIds = awards
+      .filter((aw) => !aw.awardedById && isCurrentMonth && period !== "month")
+      .map((aw) => aw.userId);
+    const honorMonthPointsMap = new Map<string, number>();
+    if (honorPreviewIds.length > 0) {
+      const grouped = await prisma.diligenceLog.groupBy({
+        by: ["userId"],
+        where: {
+          userId: { in: honorPreviewIds },
+          dateKey: { startsWith: `${monthKey}-` },
+        },
+        _sum: { points: true },
+      });
+      for (const row of grouped) {
+        honorMonthPointsMap.set(row.userId, row._sum.points ?? 0);
+      }
+    }
+
     return {
       monthKey,
       period,
       sortBy,
       settings,
+      isOfficiallyFinalized,
+      canFinalizeMonth,
       ranked,
-      awards: awards.map((aw) => ({
-        ...aw,
-        user: {
-          ...aw.user,
-          equippedCharacter:
-            aw.user.equippedCharacter &&
-            typeof aw.user.equippedCharacter === "object"
-              ? (resolveEffectiveEquippedCharacter(
-                  aw.user.equippedCharacter,
-                  aw.user.gender,
-                  { allowPremiumItems: aw.user.isPremium }
-                ) as unknown as Record<string, string>)
-              : aw.user.equippedCharacter,
-        },
-      })),
+      awards: awards.map((aw) => {
+        const isHonorPreview = !aw.awardedById && isCurrentMonth;
+        const syncedDiligencePoints = isHonorPreview
+          ? period === "month"
+            ? rankedByUserId.get(aw.userId)?.diligencePoints ?? aw.diligencePoints
+            : honorMonthPointsMap.get(aw.userId) ?? aw.diligencePoints
+          : aw.diligencePoints;
+        return {
+          ...aw,
+          diligencePoints: syncedDiligencePoints,
+          isHonorPreview,
+          user: {
+            ...aw.user,
+            equippedCharacter:
+              aw.user.equippedCharacter &&
+              typeof aw.user.equippedCharacter === "object"
+                ? (resolveEffectiveEquippedCharacter(
+                    aw.user.equippedCharacter,
+                    aw.user.gender,
+                    { allowPremiumItems: aw.user.isPremium }
+                  ) as unknown as Record<string, string>)
+                : aw.user.equippedCharacter,
+          },
+        };
+      }),
     };
   },
   ["leaderboard-core"],
@@ -777,6 +848,8 @@ export function buildLeaderboardViewerPayload<
     period: params.data.period,
     sortBy: params.data.sortBy,
     settings: params.data.settings,
+    isOfficiallyFinalized: params.data.isOfficiallyFinalized,
+    canFinalizeMonth: params.data.canFinalizeMonth,
     topThree,
     ranked: topRanked,
     mine,

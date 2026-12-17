@@ -17,6 +17,7 @@ interface ClassItem {
   name: string;
   maxCapacity: number;
   isOpen: boolean;
+  isPublicOnHome?: boolean;
   materialPurchaseEnabled?: boolean;
   materialPrice?: number | null;
   materialPaymentNote?: string | null;
@@ -250,11 +251,22 @@ export function AdminClassesClient(props: {
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex items-center gap-2 text-slate-900 mb-4">
-          <GraduationCap className="h-5 w-5 text-blue-700" />
-          <h2 className="text-base font-bold">
-            Danh sách lớp ({classes.length})
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-slate-900 mb-4">
+          <div className="flex items-center gap-2">
+            <GraduationCap className="h-5 w-5 text-blue-700" />
+            <h2 className="text-base font-bold">
+              Danh sách lớp ({classes.length})
+            </h2>
+          </div>
+          {classes.some((c) => c.isPublicOnHome === false) && (
+            <span className="text-xs text-slate-600">
+              {classes.filter((c) => c.isPublicOnHome !== false).length} lớp công khai trên Trang chủ ·{" "}
+              <strong className="text-amber-700">
+                {classes.filter((c) => c.isPublicOnHome === false).length} lớp chưa công khai
+              </strong>{" "}
+              (chưa có đề xuất bản hoặc tài liệu mở)
+            </span>
+          )}
         </div>
         <div className="hidden overflow-x-auto lg:block">
           <table className="w-full text-left text-sm">
@@ -276,7 +288,15 @@ export function AdminClassesClient(props: {
                     {c.code}
                   </td>
                   <td className="py-3 pr-3 align-middle font-medium text-slate-800 leading-snug">
-                    {c.name}
+                    <span>{c.name}</span>
+                    {c.isPublicOnHome === false && (
+                      <span
+                        title="Lớp chưa có bài kiểm tra đã xuất bản hoặc tài liệu hiển thị nên chưa xuất hiện trong danh sách công khai ở Trang chủ"
+                        className="ml-2 inline-block whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800"
+                      >
+                        Chưa công khai
+                      </span>
+                    )}
                   </td>
                   <td className="py-3 pr-3 align-middle text-xs text-slate-600 leading-snug">
                     {c.teacher

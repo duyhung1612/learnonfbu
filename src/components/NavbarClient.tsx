@@ -306,14 +306,16 @@ export function NavbarClient({
     const row = measureRowRef.current;
     if (!area || !row) return;
 
-    const avail = area.clientWidth - 4;
+    const avail = Math.floor(area.getBoundingClientRect().width) - 4;
     if (avail <= 0) return;
 
+    const areaLeft = area.getBoundingClientRect().left;
     const children = Array.from(row.children) as HTMLElement[];
     if (children.length === 0) return;
 
-    const last = children[children.length - 1];
-    if (last.offsetLeft + last.offsetWidth <= avail) {
+    const lastRect = children[children.length - 1].getBoundingClientRect();
+    const rowLeft = row.getBoundingClientRect().left;
+    if (Math.ceil(lastRect.right - rowLeft) <= avail) {
       setVisibleCount((prev) =>
         prev === children.length ? prev : children.length
       );
@@ -322,8 +324,8 @@ export function NavbarClient({
 
     let nextCount = 0;
     for (let i = 0; i < children.length; i++) {
-      const itemRight = children[i].offsetLeft + children[i].offsetWidth;
-      if (itemRight <= avail) {
+      const itemRight = Math.ceil(children[i].getBoundingClientRect().right - rowLeft);
+      if (itemRight <= avail && areaLeft >= 0) {
         nextCount = i + 1;
       } else {
         break;
@@ -359,8 +361,13 @@ export function NavbarClient({
     };
   }, [recomputeVisibleCount, navLinks, activeHref]);
 
+  const isDenseAdminNav = user?.role === "ADMIN" || navLinks.length >= 8;
   const getNavItemClasses = (isActive: boolean, isPending: boolean) =>
-    `inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 active:scale-[0.97] xl:px-2 xl:text-[13px] 2xl:gap-1.5 2xl:px-2.5 2xl:text-sm ${
+    `inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 active:scale-[0.97] xl:px-2 xl:text-[13px] ${
+      isDenseAdminNav
+        ? "2xl:gap-1 2xl:px-2 2xl:text-[13.5px]"
+        : "2xl:gap-1.5 2xl:px-2.5 2xl:text-sm"
+    } ${
       isActive
         ? "bg-blue-50 text-blue-700 font-semibold shadow-2xs ring-1 ring-blue-200/70"
         : isPending
@@ -376,8 +383,9 @@ export function NavbarClient({
       )}
       <span>{item.label}</span>
       {item.badge !== undefined && (
-        <span className="ml-1 rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
-          {item.badge}
+        <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white shadow-xs">
+          <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+          <span>{item.badge}</span>
         </span>
       )}
     </>
@@ -432,7 +440,7 @@ export function NavbarClient({
       ref={headerRef}
       className="sticky top-0 z-40 border-b border-slate-200/90 bg-white/95 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
     >
-      <div className="mx-auto flex max-w-[1560px] items-center justify-between gap-2 px-3 py-2 sm:px-6 sm:py-2.5 lg:gap-3 xl:gap-4">
+      <div className="mx-auto flex max-w-[1840px] items-center justify-between gap-2 px-3 py-2 sm:px-6 sm:py-2.5 lg:gap-3 xl:gap-4">
         <div className="flex flex-1 items-center gap-2 lg:gap-3 xl:gap-4 min-w-0">
           <Link href="/" className="flex items-center gap-2 shrink-0 pr-1">
             <Image
@@ -447,9 +455,11 @@ export function NavbarClient({
               <span className="fbu-brand-title block text-[15px] font-extrabold tracking-tight xl:text-base 2xl:text-lg whitespace-nowrap">
                 Learn on FBU
               </span>
-              <span className="fbu-brand-subtitle hidden text-[11px] font-medium 2xl:block whitespace-nowrap">
-                Ôn tập &amp; Kiểm tra Tiếng Anh
-              </span>
+              {!isDenseAdminNav && (
+                <span className="fbu-brand-subtitle hidden text-[11px] font-medium 2xl:block whitespace-nowrap">
+                  Ôn tập &amp; Kiểm tra Tiếng Anh
+                </span>
+              )}
             </div>
           </Link>
 
@@ -588,7 +598,7 @@ export function NavbarClient({
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.95, y: -6 }}
                   transition={{ duration: 0.18, ease: UX_SPRING }}
-                  className="fbu-popover origin-top-right absolute right-[-3.25rem] sm:right-0 top-full mt-2 z-50 w-[min(20rem,calc(100vw-1.5rem))] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl space-y-3"
+                  className="fbu-popover origin-top-right absolute right-[-3.25rem] sm:right-0 top-full mt-2 z-[70] w-[min(20rem,calc(100vw-1.5rem))] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl space-y-3"
                 >
                   {colorThemeEnabled && (
                     <div>
@@ -852,7 +862,7 @@ export function NavbarClient({
                     {getInitials(user.fullName)}
                   </span>
                 )}
-                <div className="hidden min-w-0 max-w-[116px] text-left leading-tight sm:block md:max-w-[150px] lg:max-w-[110px] xl:max-w-[150px] 2xl:max-w-[200px]">
+                <div className="hidden min-w-0 max-w-[116px] text-left leading-tight sm:block md:max-w-[150px] lg:max-w-[110px] xl:max-w-[140px] 2xl:max-w-[165px]">
                   <div className="flex items-center gap-1 min-w-0">
                     <span
                       className={`truncate text-xs font-semibold ${
@@ -866,7 +876,9 @@ export function NavbarClient({
                     {user.isPremium && <PremiumBadge size="xs" />}
                   </div>
                   <div className="hidden truncate text-[11px] text-slate-500 xl:block">
-                    <span className="hidden 2xl:inline">{user.username} · </span>
+                    {!isDenseAdminNav && (
+                      <span className="hidden 2xl:inline">{user.username} · </span>
+                    )}
                     <span className="font-medium text-blue-700">
                       {ROLE_LABELS[user.role]}
                     </span>
@@ -888,7 +900,7 @@ export function NavbarClient({
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.92, y: -6 }}
                     transition={{ duration: 0.18, ease: UX_SPRING }}
-                    className="origin-top-right absolute right-0 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg z-50"
+                    className="fbu-popover origin-top-right absolute right-0 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl z-[70]"
                   >
                     <div className="border-b border-slate-100 px-3 py-2 2xl:hidden">
                       <div className="flex items-center gap-1.5">

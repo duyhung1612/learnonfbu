@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { getActiveSaleBatch } from "@/lib/batch-access";
 import { Navbar } from "@/components/Navbar";
 import { AdminClassesClient } from "@/components/AdminClassesClient";
@@ -8,6 +9,13 @@ import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNot
 import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Quản lý Lớp học",
+  description: "Quản lý lớp học phần, đợt ôn thi và sĩ số học sinh.",
+  canonicalPath: "/admin/classes",
+  noIndex: true,
+});
 
 export default async function AdminClassesPage() {
   const user = await requireRole(["ADMIN"]);
@@ -28,7 +36,17 @@ export default async function AdminClassesPage() {
           select: {
             enrollments: { where: { student: { isTestAccount: false } } },
             examAssignments: { where: { exam: { deletedAt: null } } },
+            materials: { where: { isVisible: true } },
           },
+        },
+        examAssignments: {
+          where: {
+            exam: {
+              deletedAt: null,
+              status: { in: ["PUBLISHED", "CLOSED"] },
+            },
+          },
+          select: { id: true },
         },
       },
     }),
@@ -60,19 +78,27 @@ export default async function AdminClassesPage() {
     getTestAccountStatsSummary(),
   ]);
 
-  const formattedClasses = classes.map((c) => ({
-    id: c.id,
-    code: c.code,
-    name: c.name,
-    maxCapacity: c.maxCapacity,
-    isOpen: c.isOpen,
-    materialPurchaseEnabled: c.materialPurchaseEnabled,
-    materialPrice: c.materialPrice,
-    materialPaymentNote: c.materialPaymentNote,
-    teacher: c.teacher,
-    students: c.enrollments.map((e) => e.student),
-    _count: c._count,
-  }));
+  const formattedClasses = classes.map((c) => {
+    const isPublicOnHome =
+      c._count.materials > 0 || c.examAssignments.length > 0;
+    return {
+      id: c.id,
+      code: c.code,
+      name: c.name,
+      maxCapacity: c.maxCapacity,
+      isOpen: c.isOpen,
+      isPublicOnHome,
+      materialPurchaseEnabled: c.materialPurchaseEnabled,
+      materialPrice: c.materialPrice,
+      materialPaymentNote: c.materialPaymentNote,
+      teacher: c.teacher,
+      students: c.enrollments.map((e) => e.student),
+      _count: {
+        enrollments: c._count.enrollments,
+        examAssignments: c._count.examAssignments,
+      },
+    };
+  });
 
   const now = new Date();
   const formattedBatches = batchesRaw.map((b) => ({

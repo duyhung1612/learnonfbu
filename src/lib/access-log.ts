@@ -20,11 +20,13 @@ interface AccessLogInput {
 
 function buildDetailWithXff(
   detail: string | null | undefined,
+  ipAddress: string | null | undefined,
   xffChain: string | null | undefined
 ): string | null {
   const cleanDetail = detail?.trim() || null;
   const cleanXff = xffChain?.trim() || null;
-  if (!cleanXff) return cleanDetail;
+  const cleanIp = ipAddress?.trim() || null;
+  if (!cleanXff || (cleanIp && cleanXff === cleanIp)) return cleanDetail;
   const xffTag = `[XFF: ${cleanXff}]`;
   return cleanDetail ? `${cleanDetail} ${xffTag}` : xffTag;
 }
@@ -52,7 +54,11 @@ export async function recordAccessLog(params: AccessLogInput) {
         username: params.username,
         action: params.action,
         examId: params.examId ?? null,
-        detail: buildDetailWithXff(params.detail, params.xffChain),
+        detail: buildDetailWithXff(
+          params.detail,
+          params.ipAddress,
+          params.xffChain
+        ),
         ipAddress: params.ipAddress ?? null,
       },
     });

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { prisma } from "@/lib/db/prisma";
 import { requireUser } from "@/lib/auth/session";
 import {
@@ -11,6 +12,10 @@ import { Navbar } from "@/components/Navbar";
 import { LeaderboardClient } from "@/components/LeaderboardClient";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Bảng Phong Thần | Learn on FBU",
+};
 
 export default async function LeaderboardPage({
   searchParams,
@@ -89,6 +94,8 @@ export default async function LeaderboardPage({
             top2BonusPoints: payload.settings.top2BonusPoints,
             top3BonusPoints: payload.settings.top3BonusPoints,
           }}
+          isOfficiallyFinalized={payload.isOfficiallyFinalized}
+          canFinalizeMonth={payload.canFinalizeMonth}
           canConfigure={user.role === "ADMIN" || user.role === "TEACHER"}
           currentUserId={user.id}
           page={payload.page}

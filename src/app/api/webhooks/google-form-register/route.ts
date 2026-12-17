@@ -15,6 +15,7 @@ import { sendAdminCreatedAccountEmail } from "@/lib/email";
 import {
   buildGoogleFormIdempotencyKey,
   extractWebhookSecretFromHeaders,
+  formatGoogleFormErrorVi,
   GOOGLE_FORM_ALLOWED_CLASS_CODES,
   parseGoogleFormRegisterPayload,
   safeCompareWebhookSecret,
@@ -805,9 +806,12 @@ export async function POST(request: Request) {
       classLabels: assignedClassLabels,
     });
 
+    const friendlyEmailError = emailRes.delivered
+      ? null
+      : formatGoogleFormErrorVi(emailRes.error, emailRes.status);
     const sheetStatus = emailRes.delivered
       ? "Đã tạo"
-      : `Đã tạo (chưa gửi được Gmail: ${emailRes.error || emailRes.status})`;
+      : `Đã tạo (chưa gửi được Gmail: ${friendlyEmailError || emailRes.status})`;
 
     await recordSubmissionLog({
       idempotencyKey: data.idempotencyKey,
@@ -822,7 +826,7 @@ export async function POST(request: Request) {
       sheetStatus,
       reason: emailRes.delivered
         ? "Tạo tài khoản và gửi mật khẩu tạm qua Gmail thành công"
-        : emailRes.error || emailRes.status,
+        : friendlyEmailError || emailRes.error || emailRes.status,
       emailSent: emailRes.delivered,
       createdUserId,
       ipAddress: ip,

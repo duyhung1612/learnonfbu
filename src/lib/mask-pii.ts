@@ -1,19 +1,75 @@
 import { parseBuyerContact } from "./class-materials";
 
-function maskSingleEmail(email: string): string {
-  const atIdx = email.indexOf("@");
-  if (atIdx <= 0) return email;
-  const local = email.slice(0, atIdx);
-  const domain = email.slice(atIdx);
+export function maskEmail(email: string | null | undefined): string {
+  const val = (email || "").trim();
+  if (!val) return "";
+  const atIdx = val.indexOf("@");
+  if (atIdx <= 0) return maskUsername(val);
+  const local = val.slice(0, atIdx);
+  const domain = val.slice(atIdx);
   const prefix = local.slice(0, Math.min(2, local.length));
   return `${prefix}***${domain}`;
 }
 
-function maskSinglePhone(phoneDigits: string): string {
-  if (phoneDigits.length >= 7) {
-    return `${phoneDigits.slice(0, 3)}***${phoneDigits.slice(-3)}`;
+export function maskPhone(phone: string | null | undefined): string {
+  const raw = (phone || "").trim();
+  if (!raw) return "";
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length >= 7) {
+    return `${digits.slice(0, 3)}***${digits.slice(-3)}`;
   }
-  return `${phoneDigits.slice(0, 1)}***`;
+  if (digits.length > 1) {
+    return `${digits.slice(0, 1)}***`;
+  }
+  return "***";
+}
+
+export function maskIp(ip: string | null | undefined): string {
+  const val = (ip || "").trim();
+  if (!val) return "";
+  if (val.includes(",")) {
+    return val
+      .split(",")
+      .map((part) => maskIp(part))
+      .filter(Boolean)
+      .join(", ");
+  }
+  if (val.includes(".")) {
+    const parts = val.split(".");
+    if (parts.length === 4) {
+      return `${parts[0]}.${parts[1]}.***.***`;
+    }
+  }
+  if (val.includes(":")) {
+    const parts = val.split(":").filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0]}:${parts[1]}:***`;
+    }
+  }
+  if (val.length <= 4) return "***";
+  return `${val.slice(0, 2)}***${val.slice(-2)}`;
+}
+
+export function maskStudentCode(code: string | null | undefined): string {
+  const val = (code || "").trim();
+  if (!val) return "";
+  // Không che tài khoản hệ thống / Admin
+  if (/^(ADMIN|GV|TEACHER|GOOGLE_FORM|VERCEL_CRON)/i.test(val)) {
+    return val;
+  }
+  return maskUsername(val);
+}
+
+/**
+ * Che bớt Email, SĐT và địa chỉ IP nằm bên trong chuỗi chi tiết nhật ký.
+ */
+export function maskPiiInText(raw: string | null | undefined): string {
+  if (!raw) return "";
+  return raw
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, (m) => maskEmail(m))
+    .replace(/(?<!\d)(?:\+?84|0)\d{8,10}(?!\d)/g, (m) => maskPhone(m))
+    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, (m) => maskIp(m))
+    .replace(/\b\d{8,12}\b/g, (m) => maskStudentCode(m));
 }
 
 /**
@@ -25,13 +81,13 @@ export function maskContact(raw: string | null | undefined): string {
 
   const parsed = parseBuyerContact(val);
   if (parsed.phone && parsed.email) {
-    return `${maskSinglePhone(parsed.phone)} · ${maskSingleEmail(parsed.email)}`;
+    return `${maskPhone(parsed.phone)} · ${maskEmail(parsed.email)}`;
   }
   if (parsed.email) {
-    return maskSingleEmail(parsed.email);
+    return maskEmail(parsed.email);
   }
   if (parsed.phone) {
-    return maskSinglePhone(parsed.phone);
+    return maskPhone(parsed.phone);
   }
 
   if (val.length <= 4) {

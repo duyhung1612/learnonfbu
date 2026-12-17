@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 import { AdminUsersClient } from "@/components/AdminUsersClient";
 import { DefaultPasswordBanner } from "@/components/DefaultPasswordBanner";
@@ -15,6 +16,13 @@ import {
 } from "@/lib/admin-users-query";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Quản lý Tài khoản",
+  description: "Quản lý tài khoản sinh viên, giảng viên và duyệt tài khoản mới.",
+  canonicalPath: "/admin/users",
+  noIndex: true,
+});
 
 const USERS_PAGE_SIZE = 25;
 
@@ -50,7 +58,7 @@ export default async function AdminUsersPage({
     pageSize: USERS_PAGE_SIZE,
   });
 
-  const [listResult, classes, recentResetLogs] = await Promise.all([
+  const [listResult, classes, recentResetLogs, roleBreakdown] = await Promise.all([
     queryAdminUsersList({
       ...filters,
       includePending: true,
@@ -88,7 +96,26 @@ export default async function AdminUsersPage({
         createdAt: true,
       },
     }),
+    Promise.all([
+      prisma.user.count({
+        where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
+      }),
+      prisma.user.count({ where: { role: "STUDENT", status: "PENDING" } }),
+      prisma.user.count({ where: { role: "STUDENT", status: "LOCKED" } }),
+      prisma.user.count({ where: { role: "STUDENT", isTestAccount: true } }),
+      prisma.user.count({ where: { role: "TEACHER" } }),
+      prisma.user.count({ where: { role: "ADMIN" } }),
+    ]),
   ]);
+
+  const [
+    activeStudentsCount,
+    pendingStudentsCount,
+    lockedStudentsCount,
+    testStudentsCount,
+    teachersTotalCount,
+    adminsTotalCount,
+  ] = roleBreakdown;
 
   const resetUserIds = Array.from(
     new Set(
@@ -170,9 +197,12 @@ export default async function AdminUsersPage({
             Quản lý tài khoản người dùng
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Tạo tài khoản lẻ hoặc import hàng loạt bằng Excel/CSV; lọc nhanh
-            theo vai trò, lớp, gói Premium, trạng thái Online/Offline và tìm
-            kiếm trực tiếp không nhảy trang.
+            Tổng <strong className="text-slate-900">{listResult.overallCount} tài khoản</strong>:{" "}
+            {activeStudentsCount} SV hoạt động
+            {pendingStudentsCount > 0 ? ` · ${pendingStudentsCount} SV chờ duyệt` : ""}
+            {lockedStudentsCount > 0 ? ` · ${lockedStudentsCount} SV khóa` : ""}
+            {testStudentsCount > 0 ? ` · ${testStudentsCount} TK test` : ""}
+            {` · ${teachersTotalCount} GV · ${adminsTotalCount} QTV`}
           </p>
         </div>
 

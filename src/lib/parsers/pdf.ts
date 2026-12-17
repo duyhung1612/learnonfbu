@@ -1,5 +1,9 @@
 import { extractText } from "unpdf";
 import { parseQuestionTextLines } from "./common";
+import {
+  isHeaderFooterNoiseLine,
+  stripDocumentHeaderFooterNoise,
+} from "../question-text-sanitizer";
 import { ParseResult } from "./types";
 
 const STANDALONE_PAGE_NUM_RE =
@@ -56,8 +60,13 @@ export async function parsePdfBuffer(buffer: Buffer): Promise<ParseResult> {
 
     const rawLines = pages
       .flatMap((pageText) => pageText.split(/\r?\n/))
-      .map((l) => l.trim())
-      .filter((l) => l.length > 0 && !STANDALONE_PAGE_NUM_RE.test(l));
+      .map((l) => stripDocumentHeaderFooterNoise(l))
+      .filter(
+        (l) =>
+          l.length > 0 &&
+          !STANDALONE_PAGE_NUM_RE.test(l) &&
+          !isHeaderFooterNoiseLine(l)
+      );
 
     const parsed = parseQuestionTextLines(rawLines);
     return {

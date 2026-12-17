@@ -55,14 +55,17 @@ const STATUS_META: Record<
   REJECTED: { label: "Không phải lỗi", cls: "bg-slate-200 text-slate-700" },
 };
 
-export function FeedbackManageClient(props: {
+export interface FeedbackManageClientProps {
   initialReports: FeedbackItemRow[];
   canModerate: boolean;
   highlightReportId?: string | null;
-}) {
+  initialStatusFilter?: string;
+}
+
+export function FeedbackManageClient(props: FeedbackManageClientProps) {
   const { showToast } = useToast();
   const [reports, setReports] = useState(props.initialReports);
-  const [statusFilter, setStatusFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState(props.initialStatusFilter || "");
   const [catFilter, setCatFilter] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
   const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>(() =>
@@ -89,6 +92,12 @@ export function FeedbackManageClient(props: {
       }
     >
   >({});
+
+  useEffect(() => {
+    if (props.initialStatusFilter !== undefined) {
+      setStatusFilter(props.initialStatusFilter);
+    }
+  }, [props.initialStatusFilter]);
 
   useEffect(() => {
     if (props.highlightReportId) {
@@ -188,7 +197,7 @@ export function FeedbackManageClient(props: {
       drafts[r.id] || {
         status: r.status,
         reply: r.teacherReply || "",
-        awardBugBonus: !r.bonusAwarded && r.category === "QUESTION_BUG",
+        awardBugBonus: false,
       }
     );
   }
@@ -317,8 +326,14 @@ export function FeedbackManageClient(props: {
                         : "Góp ý"}
                     </span>
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${meta.cls}`}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold ${meta.cls}`}
                     >
+                      {r.status === "NEW" && (
+                        <span
+                          aria-hidden="true"
+                          className="h-2 w-2 rounded-full bg-red-600 animate-pulse"
+                        />
+                      )}
                       {meta.label}
                     </span>
                     {r.bonusAwarded && (
@@ -397,15 +412,23 @@ export function FeedbackManageClient(props: {
                         </label>
                         <select
                           value={draft.status}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            const nextStatus = e.target
+                              .value as FeedbackItemRow["status"];
+                            const allowsBonus =
+                              nextStatus === "RESOLVED" ||
+                              nextStatus === "EXPLAINED";
                             setDrafts((prev) => ({
                               ...prev,
                               [r.id]: {
                                 ...draft,
-                                status: e.target.value as FeedbackItemRow["status"],
+                                status: nextStatus,
+                                awardBugBonus: allowsBonus
+                                  ? draft.awardBugBonus
+                                  : false,
                               },
-                            }))
-                          }
+                            }));
+                          }}
                           className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
                         >
                           <option value="NEW">Mới</option>
@@ -418,29 +441,46 @@ export function FeedbackManageClient(props: {
 
                       {r.category === "QUESTION_BUG" &&
                         r.user.role === "STUDENT" &&
-                        !r.bonusAwarded && (
-                          <div className="flex items-end pb-1">
-                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-800">
-                              <input
-                                type="checkbox"
-                                checked={draft.awardBugBonus}
-                                onChange={(e) =>
-                                  setDrafts((prev) => ({
-                                    ...prev,
-                                    [r.id]: {
-                                      ...draft,
-                                      awardBugBonus: e.target.checked,
-                                    },
-                                  }))
-                                }
-                                className="h-4 w-4 accent-emerald-600"
-                              />
-                              <span>
-                                Xác nhận lỗi &amp; Thưởng +10 Điểm Chăm (tối đa 5/tháng)
-                              </span>
-                            </label>
-                          </div>
-                        )}
+                        !r.bonusAwarded && (() => {
+                          const canAwardForStatus =
+                            draft.status === "RESOLVED" ||
+                            draft.status === "EXPLAINED";
+                          return (
+                            <div className="flex flex-col justify-end pb-1">
+                              <label
+                                className={`inline-flex items-center gap-2 text-xs font-semibold ${
+                                  canAwardForStatus
+                                    ? "cursor-pointer text-emerald-800"
+                                    : "cursor-not-allowed text-slate-400"
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  disabled={!canAwardForStatus}
+                                  checked={canAwardForStatus && draft.awardBugBonus}
+                                  onChange={(e) =>
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      [r.id]: {
+                                        ...draft,
+                                        awardBugBonus: e.target.checked,
+                                      },
+                                    }))
+                                  }
+                                  className="h-4 w-4 accent-emerald-600 disabled:opacity-50"
+                                />
+                                <span>
+                                  Xác nhận lỗi &amp; Thưởng +10 Điểm Chăm (tối đa 5/tháng)
+                                </span>
+                              </label>
+                              {!canAwardForStatus && (
+                                <span className="mt-0.5 pl-6 text-[11px] text-slate-500">
+                                  Chỉ thưởng khi chọn &ldquo;Đã sửa&rdquo; hoặc &ldquo;Đã giải thích&rdquo;
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
                     </div>
 
                     <textarea

@@ -158,16 +158,16 @@ export function AdminExamsClient(props: {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] lg:min-w-0 lg:table-fixed text-center text-sm">
+        <table className="w-full min-w-[960px] text-center text-sm">
           <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
             <tr>
-              <th className="w-[20%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Tên bài</th>
-              <th className="w-[14%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Giáo viên tạo</th>
-              <th className="w-[13%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">GV được chia sẻ</th>
-              <th className="w-[14%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Lớp áp dụng</th>
-              <th className="w-[11%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Câu / Lượt</th>
-              <th className="w-[10%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Trạng thái</th>
-              <th className="w-[18%] py-2.5 px-1.5 xl:px-2 text-center whitespace-nowrap">Thao tác</th>
+              <th className="py-2.5 px-2.5 text-left whitespace-nowrap">Tên bài</th>
+              <th className="py-2.5 px-2 text-center whitespace-nowrap">Giáo viên tạo</th>
+              <th className="py-2.5 px-2 text-center whitespace-nowrap">GV được chia sẻ</th>
+              <th className="py-2.5 px-2 text-center whitespace-nowrap">Lớp áp dụng</th>
+              <th className="py-2.5 px-2 text-center whitespace-nowrap">Câu / Lượt</th>
+              <th className="py-2.5 px-2 text-center whitespace-nowrap">Trạng thái</th>
+              <th className="py-2.5 px-2.5 text-center whitespace-nowrap">Thao tác</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -181,32 +181,32 @@ export function AdminExamsClient(props: {
               exams.map((e) => (
                 <tr key={e.id} className="hover:bg-slate-50/70">
                   <td
-                    className="py-3 px-1.5 xl:px-2 text-center font-semibold text-slate-900 overflow-hidden"
+                    className="py-3 px-2.5 text-left font-semibold text-slate-900 min-w-[230px] max-w-[340px]"
                     title={`${e.title} (${e.subject} · Mã: ${e.shareCode})`}
                   >
-                    <div className="truncate">{e.title}</div>
-                    <div className="truncate text-[11px] font-normal text-slate-500">
+                    <div className="whitespace-normal break-words leading-snug">{e.title}</div>
+                    <div className="mt-0.5 text-[11px] font-normal text-slate-500 whitespace-nowrap">
                       {e.subject} · Mã: {e.shareCode}
                     </div>
                   </td>
                   <td
-                    className="py-3 px-1.5 xl:px-2 text-center text-xs text-slate-700 overflow-hidden"
+                    className="py-3 px-2 text-center text-xs text-slate-700 whitespace-nowrap"
                     title={`${e.creator.fullName} (${e.creator.username})`}
                   >
-                    <div className="truncate font-medium text-slate-800">
+                    <div className="font-medium text-slate-800">
                       {e.creator.fullName}
                     </div>
-                    <div className="truncate text-[11px] font-mono text-slate-500">
+                    <div className="text-[11px] font-mono text-slate-500">
                       {e.creator.username}
                     </div>
                   </td>
-                  <td className="py-3 px-1.5 xl:px-2 text-center text-xs text-slate-600 overflow-hidden">
+                  <td className="py-3 px-2 text-center text-xs text-slate-600">
                     {e.collaborators.length > 0 ? (
                       <div className="flex flex-wrap justify-center gap-1">
                         {e.collaborators.map((c) => (
                           <span
                             key={c.id}
-                            className="max-w-full truncate rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                            className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
                             title={`${c.teacher.username} (${c.canEdit ? "Sửa" : "Xem"})`}
                           >
                             {c.teacher.username} ({c.canEdit ? "Sửa" : "Xem"})
@@ -264,8 +264,8 @@ export function AdminExamsClient(props: {
                       </span>
                     )}
                   </td>
-                  <td className="py-3 px-1.5 xl:px-2 text-center">
-                    <div className="flex flex-wrap xl:flex-nowrap items-center justify-center gap-1">
+                  <td className="py-3 px-2.5 text-center whitespace-nowrap">
+                    <div className="inline-flex flex-nowrap items-center justify-center gap-1.5">
                       {e.status === "DRAFT" && (
                         <button
                           type="button"

@@ -69,6 +69,7 @@ export interface PetRigPose {
   leftLeg: PetPartTransform;
   rightLeg: PetPartTransform;
   eyes: { tx: number; ty: number; blinkScaleY: number };
+  faceShiftX: number;
 }
 
 const TURN_DURATION_SEC = 0.28;
@@ -114,17 +115,18 @@ export function getAllowedWalkBounds(
   }
 
   if (kind === "fly" || kind === "swim") {
-    const bandTop = Math.max(TOP_SAFE_Y + 12, Math.round(bounds.vh * 0.22));
+    // Giữ thú cưng bay/bơi gọn ở dải thấp phía dưới màn hình, không che nội dung, tiêu đề hay nút Chia sẻ
+    const flyBandHeight = bounds.isMobile ? 22 : 34;
     return {
       minX,
       maxX,
-      minY: Math.min(bandTop, floorY),
+      minY: Math.max(TOP_SAFE_Y + 12, floorY - flyBandHeight),
       maxY: floorY,
     };
   }
 
-  // Loài đi bộ / nhảy / bò di chuyển tự nhiên ở dải nền phía dưới màn hình
-  const walkBandHeight = bounds.isMobile ? 42 : 68;
+  // Loài đi bộ / nhảy / bò di chuyển sát dải nền phía dưới màn hình
+  const walkBandHeight = bounds.isMobile ? 16 : 24;
   return {
     minX,
     maxX,
@@ -198,23 +200,22 @@ export function scanPageAvoidRects(vw: number, vh: number): AvoidRect[] {
   };
 
   const interactiveEls = document.querySelectorAll(
-    'button, a[href], input, select, textarea, [role="button"], [data-pet-avoid="true"]'
+    'button, a[href], input, select, textarea, [role="button"], [role="menu"], [role="menuitem"], [role="dialog"], .fbu-popover, [data-pet-avoid="true"]'
   );
-  for (let i = 0; i < interactiveEls.length && rects.length < 180; i++) {
-    pushIfVisible(interactiveEls[i], "button", 3.4, 6);
+  for (let i = 0; i < interactiveEls.length && rects.length < 400; i++) {
+    pushIfVisible(interactiveEls[i], "button", 4.2, 8);
   }
 
-  // Quét các khối chữ chính ở nửa dưới hoặc trong vùng nhìn thấy để tránh đi xuyên qua chữ
+  // Quét các khối chữ, badge, tiêu đề bảng và đáp án để tránh đi xuyên qua nội dung
   const textEls = document.querySelectorAll(
-    "h1, h2, h3, h4, p, li, td, th, label, pre, code"
+    "h1, h2, h3, h4, p, li, td, th, label, pre, code, table thead, .rounded-full"
   );
-  for (let i = 0; i < textEls.length && rects.length < 320; i++) {
+  for (let i = 0; i < textEls.length && rects.length < 550; i++) {
     const el = textEls[i];
     if (!el.textContent || !el.textContent.trim()) continue;
     const r = el.getBoundingClientRect();
-    // Chỉ quan tâm khối chữ nằm trong vùng chiều cao pet có thể chạm tới (phần dưới & giữa màn hình)
     if (r.bottom < TOP_SAFE_Y || r.top > vh) continue;
-    pushIfVisible(el, "text", 2.1, 3);
+    pushIfVisible(el, "text", 2.8, 5);
   }
 
   return rects;
@@ -259,16 +260,18 @@ export function scorePathPenalty(
   avoidRects: AvoidRect[]
 ): number {
   if (avoidRects.length === 0) return 0;
-  const samples = 5;
+  const samples = 10;
   let total = 0;
+  let maxPoint = 0;
   for (let i = 1; i <= samples; i++) {
     const t = i / samples;
     const sx = fromX + (toX - fromX) * t;
     const sy = fromY + (toY - fromY) * t;
     const p = scorePositionPenalty(sx, sy, size, avoidRects);
-    total += p * (i === samples ? 1.5 : 1);
+    if (p > maxPoint) maxPoint = p;
+    total += p * (i === samples ? 1.8 : 1);
   }
-  return total / samples;
+  return Math.max(maxPoint * 0.65, total / samples);
 }
 
 export function findNearestClearPosition(
@@ -371,21 +374,28 @@ export function pickSafeWaypoint(params: {
     const dir = dirsToTry[dIdx];
     const dirPenalty = dIdx === 0 ? 0 : 0.35;
 
-    for (let attempt = 0; attempt < 7; attempt++) {
+    for (let attempt = 0; attempt < 9; attempt++) {
       const dist = randRange(minStep, maxStep);
       const rawTx = clamp(x + dir * dist, allowed.minX, allowed.maxX);
       if (Math.abs(rawTx - x) < 22) continue;
 
       const yJitter =
         profile.kind === "fly" || profile.kind === "swim"
-          ? randRange(-72, 72)
-          : randRange(-18, 18);
+          ? randRange(-20, 20)
+          : randRange(-10, 10);
       const rawTy = clamp(
-        // Ưu tiên nhẹ ở gần nền đáy màn hình để ít che nội dung trang
-        attempt === 0 ? allowed.maxY : y + yJitter,
+        attempt <= 1 ? allowed.maxY : y + yJitter,
         allowed.minY,
         allowed.maxY
       );
+
+      const endPenalty = scorePositionPenalty(
+        rawTx,
+        rawTy,
+        bounds.size,
+        avoidRects
+      );
+      if (endPenalty > 0.08) continue;
 
       const pathScore = scorePathPenalty(
         x,
@@ -395,8 +405,10 @@ export function pickSafeWaypoint(params: {
         bounds.size,
         avoidRects
       );
-      const edgeBonus = rawTy >= allowed.maxY - 10 ? -0.05 : 0;
-      const totalScore = pathScore + dirPenalty + edgeBonus;
+      if (pathScore > 0.14) continue;
+
+      const edgeBonus = rawTy >= allowed.maxY - 8 ? -0.05 : 0;
+      const totalScore = pathScore + endPenalty + dirPenalty + edgeBonus;
 
       if (!bestCandidate || totalScore < bestCandidate.score) {
         bestCandidate = {
@@ -417,16 +429,18 @@ export function pickSafeWaypoint(params: {
     };
   }
 
-  const fallbackDir: 1 | -1 = spaceRight >= spaceLeft ? 1 : -1;
-  const fallbackX = clamp(
-    x + fallbackDir * Math.min(120, Math.max(spaceLeft, spaceRight)),
+  // Không tìm được điểm đi qua thông thoáng -> lui về góc an toàn dưới-trái
+  const safeCorner = findNearestClearPosition(
     allowed.minX,
-    allowed.maxX
+    allowed.maxY,
+    bounds,
+    profile.kind,
+    avoidRects
   );
   return {
-    targetX: Math.round(fallbackX),
-    targetY: Math.round(clamp(y, allowed.minY, allowed.maxY)),
-    desiredFacing: fallbackX >= x ? 1 : -1,
+    targetX: safeCorner.x,
+    targetY: safeCorner.y,
+    desiredFacing: safeCorner.x >= x ? 1 : -1,
   };
 }
 
@@ -653,8 +667,29 @@ export function stepPetMotion(params: {
     bounds.size,
     avoidRects
   );
+  if (currentPenalty > 0.14) {
+    // Đang đè lên nội dung/nút/dropdown -> lùi ngay sang góc trống an toàn
+    const clearPos = findNearestClearPosition(
+      allowed.minX,
+      allowed.maxY,
+      bounds,
+      profile.kind,
+      avoidRects
+    );
+    state.x = clearPos.x;
+    state.y = clearPos.y;
+    state.targetX = clearPos.x;
+    state.targetY = clearPos.y;
+    state.vx = 0;
+    state.vy = 0;
+    state.speed = 0;
+    state.speedRatio = 0;
+    state.phase = "pausing";
+    state.phaseTimer = 1.6;
+    return { positionChanged: true };
+  }
   const blockedAhead =
-    lookAheadPenalty > 0.28 && lookAheadPenalty > currentPenalty + 0.08;
+    lookAheadPenalty > 0.12 && lookAheadPenalty > currentPenalty + 0.04;
 
   if (nearTarget || blockedAhead) {
     state.phase = "decelerating";
@@ -780,6 +815,7 @@ export function computePetRigPose(params: {
       leftLeg: { tx: 0, ty: 0, rot: 0 },
       rightLeg: { tx: 0, ty: 0, rot: 0 },
       eyes: { tx: 0, ty: 0, blinkScaleY: 1 },
+      faceShiftX: 0,
     };
   }
 
@@ -796,9 +832,14 @@ export function computePetRigPose(params: {
     emotionMode === "sleep" ? 0.14 : state.isBlinking ? 0.12 : 1;
 
   const baseScaleX = emotionMode === "sulk" ? -1 : state.visualScaleX;
+  const forwardLookBias = sr > 0.08 ? 2.6 + sr * 1.1 : 1.4;
   const eyeShiftX =
     emotionMode === "normal"
-      ? state.lookAroundOffset * 1.6 + (sr > 0.15 ? 0.8 : 0)
+      ? state.lookAroundOffset * 1.6 + forwardLookBias
+      : 0;
+  const faceShiftX =
+    emotionMode === "normal"
+      ? state.lookAroundOffset * 0.8 + (sr > 0.08 ? 2.4 + sr * 1.0 : 1.2)
       : 0;
 
   // Khi đang kéo thả: chân dừng hoàn toàn, thân hơi lắc nhẹ theo trọng lực
@@ -818,6 +859,7 @@ export function computePetRigPose(params: {
       leftLeg: { tx: 0, ty: 0, rot: 0 },
       rightLeg: { tx: 0, ty: 0, rot: 0 },
       eyes: { tx: 0, ty: 0.5, blinkScaleY },
+      faceShiftX: 0,
     };
   }
 
@@ -842,6 +884,7 @@ export function computePetRigPose(params: {
       leftLeg: { tx: 0, ty: 0, rot: 0 },
       rightLeg: { tx: 0, ty: 0, rot: 0 },
       eyes: { tx: 0, ty: 0.6, blinkScaleY: 0.14 },
+      faceShiftX: 0,
     };
   }
 
@@ -860,6 +903,7 @@ export function computePetRigPose(params: {
       leftLeg: { tx: 0, ty: 0, rot: 0 },
       rightLeg: { tx: 0, ty: 0, rot: 0 },
       eyes: { tx: -0.8, ty: 0.3, blinkScaleY },
+      faceShiftX: -0.8,
     };
   }
 
@@ -893,6 +937,7 @@ export function computePetRigPose(params: {
       leftLeg: { tx: 0, ty: -bounce * 2.2, rot: -12 * Math.sin(state.idleTime * 8.2) },
       rightLeg: { tx: 0, ty: -bounce * 2.2, rot: 12 * Math.sin(state.idleTime * 8.2) },
       eyes: { tx: 0, ty: -0.4, blinkScaleY },
+      faceShiftX: 0,
     };
   }
 
@@ -921,9 +966,9 @@ export function computePetRigPose(params: {
         sy: 1 - settleAmt * 0.8,
       },
       head: {
-        tx: state.lookAroundOffset * 0.5,
+        tx: state.lookAroundOffset * 0.5 + (sr > 0.08 ? 1.8 : 0.9),
         ty: hoverY * 0.22 - Math.sin(p - 1.1) * 0.8,
-        rot: state.lookAroundOffset * 7 - leanDeg * 0.25,
+        rot: state.lookAroundOffset * 7 - leanDeg * 0.25 + sr * 4.5,
       },
       leftEar: {
         tx: 0,
@@ -945,6 +990,7 @@ export function computePetRigPose(params: {
       leftLeg: { tx: 0, ty: 0.8, rot: -6 - sr * 12 },
       rightLeg: { tx: 0, ty: 0.8, rot: -4 - sr * 10 },
       eyes: { tx: eyeShiftX, ty: 0, blinkScaleY },
+      faceShiftX,
     };
   }
 
@@ -964,9 +1010,9 @@ export function computePetRigPose(params: {
         sy: 1 - settleAmt * 0.7,
       },
       head: {
-        tx: state.lookAroundOffset * 0.4,
+        tx: state.lookAroundOffset * 0.4 + (sr > 0.08 ? 1.8 : 0.9),
         ty: Math.sin(p - 0.9) * 0.6,
-        rot: state.lookAroundOffset * 6 - bodyWave * 1.5,
+        rot: state.lookAroundOffset * 6 - bodyWave * 1.5 + sr * 4,
       },
       leftEar: { tx: 0, ty: 0, rot: Math.sin(p - 0.8) * 14 },
       rightEar: { tx: 0, ty: 0, rot: -Math.sin(p - 0.8) * 14 },
@@ -976,6 +1022,7 @@ export function computePetRigPose(params: {
       leftLeg: { tx: 0, ty: 0, rot: Math.sin(p) * 14 },
       rightLeg: { tx: 0, ty: 0, rot: -Math.sin(p) * 14 },
       eyes: { tx: eyeShiftX, ty: 0, blinkScaleY },
+      faceShiftX,
     };
   }
 
@@ -1001,9 +1048,9 @@ export function computePetRigPose(params: {
         sy: 1 - preSquash - settleAmt * 0.8 + hopSin * 0.06,
       },
       head: {
-        tx: state.lookAroundOffset * 0.45,
+        tx: state.lookAroundOffset * 0.45 + (sr > 0.08 ? 1.8 : 0.9),
         ty: -Math.max(0, Math.sin(p - 0.5)) * 1.4 * sr + breath * 0.25 * (1 - sr),
-        rot: state.lookAroundOffset * 7 - Math.cos(p - 0.4) * 3 * sr,
+        rot: state.lookAroundOffset * 7 - Math.cos(p - 0.4) * 3 * sr + sr * 4.5,
       },
       leftEar: {
         tx: 0,
@@ -1029,6 +1076,7 @@ export function computePetRigPose(params: {
         rot: -legSwing * 14,
       },
       eyes: { tx: eyeShiftX, ty: 0, blinkScaleY },
+      faceShiftX,
     };
   }
 
@@ -1071,9 +1119,9 @@ export function computePetRigPose(params: {
       sy: 1 - settleAmt * 0.85 + breath * 0.012 * (1 - sr),
     },
     head: {
-      tx: state.lookAroundOffset * 0.5,
+      tx: state.lookAroundOffset * 0.5 + (sr > 0.08 ? 1.8 : 0.9),
       ty: headLagTy,
-      rot: state.lookAroundOffset * 7.5 + Math.cos(p - 0.55) * 2.2 * sr,
+      rot: state.lookAroundOffset * 7.5 + Math.cos(p - 0.55) * 2.2 * sr + sr * 4.5,
     },
     leftEar: {
       tx: 0,
@@ -1103,5 +1151,6 @@ export function computePetRigPose(params: {
       rot: -rightWave * 14 * sr,
     },
     eyes: { tx: eyeShiftX, ty: 0, blinkScaleY },
+    faceShiftX,
   };
 }

@@ -1,48 +1,123 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { guardApi } from "@/lib/auth/api-guard";
 import { prisma } from "@/lib/db/prisma";
 import { getGoogleFormProtectionState } from "@/lib/app-settings";
+
+const UNSENT_EMAIL_WHERE: Prisma.GoogleFormSubmissionLogWhereInput = {
+  outcome: "CREATED",
+  emailSent: false,
+  NOT: { sheetStatus: { startsWith: "Đã đăng nhập" } },
+};
+
+function buildSearchWhere(
+  rawQ: string
+): Prisma.GoogleFormSubmissionLogWhereInput | null {
+  const q = rawQ.trim();
+  if (!q) return null;
+
+  // Hỗ trợ tìm theo khoảng dòng Sheet: "560-654" hoặc "560..654"
+  const rangeMatch = q.match(/^#?(\d+)\s*(?:-|–|\.\.)\s*#?(\d+)$/);
+  if (rangeMatch) {
+    const start = Number(rangeMatch[1]);
+    const end = Number(rangeMatch[2]);
+    if (Number.isInteger(start) && Number.isInteger(end)) {
+      const minRow = Math.min(start, end);
+      const maxRow = Math.max(start, end);
+      return { sheetRow: { gte: minRow, lte: maxRow } };
+    }
+  }
+
+  // Hỗ trợ tìm theo 1 số dòng Sheet: "602" hoặc "#602"
+  const singleRowMatch = q.match(/^#?(\d{1,6})$/);
+  if (singleRowMatch) {
+    const rowNum = Number(singleRowMatch[1]);
+    return {
+      OR: [
+        { sheetRow: rowNum },
+        { username: { contains: singleRowMatch[1], mode: "insensitive" } },
+        { email: { contains: singleRowMatch[1], mode: "insensitive" } },
+      ],
+    };
+  }
+
+  return {
+    OR: [
+      { username: { contains: q, mode: "insensitive" } },
+      { fullName: { contains: q, mode: "insensitive" } },
+      { email: { contains: q, mode: "insensitive" } },
+      { reason: { contains: q, mode: "insensitive" } },
+      { sheetStatus: { contains: q, mode: "insensitive" } },
+    ],
+  };
+}
 
 export async function GET(request: NextRequest) {
   const guard = await guardApi(["ADMIN"]);
   if (!guard.ok) return guard.response;
 
-  const filter = (request.nextUrl.searchParams.get("filter") || "all").toLowerCase();
+  const sp = request.nextUrl.searchParams;
+  const filter = (sp.get("filter") || "all").toLowerCase();
+  const q = (sp.get("q") || "").trim().slice(0, 120);
+  const rawPage = Number(sp.get("page") || "1");
+  const rawPageSize = Number(sp.get("pageSize") || "25");
+  const pageSize = Math.min(
+    100,
+    Math.max(10, Number.isFinite(rawPageSize) ? Math.floor(rawPageSize) : 25)
+  );
+  const requestedPage =
+    Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+
   const since24h = new Date(Date.now() - 24 * 60 * 60_000);
 
-  const where =
-    filter === "errors"
-      ? { outcome: { in: ["REJECTED", "RATE_LIMITED", "PAUSED"] } }
+  const filterWhere: Prisma.GoogleFormSubmissionLogWhereInput | undefined =
+    filter === "email_failed"
+      ? UNSENT_EMAIL_WHERE
+      : filter === "errors"
+      ? {
+          OR: [
+            { outcome: { in: ["REJECTED", "RATE_LIMITED", "PAUSED"] } },
+            UNSENT_EMAIL_WHERE,
+          ],
+        }
       : filter === "review"
       ? { outcome: { in: ["NEEDS_ADMIN_REVIEW", "PENDING_ADMIN"] } }
       : filter === "created"
       ? { outcome: "CREATED" }
       : undefined;
 
-  const [protection, logs, created24h, error24h, review24h] = await Promise.all([
+  const searchWhere = buildSearchWhere(q);
+  const where: Prisma.GoogleFormSubmissionLogWhereInput | undefined =
+    filterWhere && searchWhere
+      ? { AND: [filterWhere, searchWhere] }
+      : filterWhere || searchWhere || undefined;
+
+  const [
+    protection,
+    totalCount,
+    created24h,
+    emailFailed24h,
+    rejected24h,
+    review24h,
+    totalLogsAll,
+    totalEmailFailed,
+    totalReview,
+    totalRejected,
+  ] = await Promise.all([
     getGoogleFormProtectionState(),
-    prisma.googleFormSubmissionLog.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      take: 50,
-      select: {
-        id: true,
-        sheetRow: true,
-        username: true,
-        fullName: true,
-        email: true,
-        major: true,
-        classesRaw: true,
-        outcome: true,
-        sheetStatus: true,
-        reason: true,
+    prisma.googleFormSubmissionLog.count({ where }),
+    prisma.googleFormSubmissionLog.count({
+      where: {
+        outcome: "CREATED",
         emailSent: true,
-        ipAddress: true,
-        createdAt: true,
+        createdAt: { gte: since24h },
       },
     }),
     prisma.googleFormSubmissionLog.count({
-      where: { outcome: "CREATED", createdAt: { gte: since24h } },
+      where: {
+        ...UNSENT_EMAIL_WHERE,
+        createdAt: { gte: since24h },
+      },
     }),
     prisma.googleFormSubmissionLog.count({
       where: {
@@ -56,15 +131,62 @@ export async function GET(request: NextRequest) {
         createdAt: { gte: since24h },
       },
     }),
+    prisma.googleFormSubmissionLog.count(),
+    prisma.googleFormSubmissionLog.count({ where: UNSENT_EMAIL_WHERE }),
+    prisma.googleFormSubmissionLog.count({
+      where: { outcome: { in: ["NEEDS_ADMIN_REVIEW", "PENDING_ADMIN"] } },
+    }),
+    prisma.googleFormSubmissionLog.count({
+      where: { outcome: { in: ["REJECTED", "RATE_LIMITED", "PAUSED"] } },
+    }),
   ]);
+
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const safePage = Math.min(requestedPage, totalPages);
+
+  const logs = await prisma.googleFormSubmissionLog.findMany({
+    where,
+    orderBy: [{ sheetRow: "desc" }, { createdAt: "desc" }],
+    skip: (safePage - 1) * pageSize,
+    take: pageSize,
+    select: {
+      id: true,
+      sheetRow: true,
+      username: true,
+      fullName: true,
+      email: true,
+      major: true,
+      classesRaw: true,
+      outcome: true,
+      sheetStatus: true,
+      reason: true,
+      emailSent: true,
+      ipAddress: true,
+      createdAt: true,
+    },
+  });
 
   return NextResponse.json(
     {
       protection,
       stats24h: {
         created: created24h,
-        errors: error24h,
+        emailFailed: emailFailed24h,
+        errors: rejected24h + emailFailed24h,
+        rejected: rejected24h,
         review: review24h,
+      },
+      statsTotal: {
+        total: totalLogsAll,
+        emailFailed: totalEmailFailed,
+        review: totalReview,
+        rejected: totalRejected,
+      },
+      pagination: {
+        page: safePage,
+        pageSize,
+        totalCount,
+        totalPages,
       },
       logs: logs.map((l) => ({
         ...l,

@@ -202,20 +202,22 @@ function ExamBarTooltip(props: {
 function buildXAxisTicks(series: DailySubmissionPoint[]): string[] {
   if (series.length <= 10) return series.map((pt) => pt.label);
   const step =
-    series.length <= 18
-      ? 2
+    series.length <= 16
+      ? 3
       : series.length <= 35
-      ? 4
+      ? 5
       : series.length <= 65
-      ? 7
-      : 10;
+      ? 8
+      : 12;
   const ticks: string[] = [];
   for (let i = 0; i < series.length; i += step) {
     ticks.push(series[i].label);
   }
-  const lastLabel = series[series.length - 1]?.label;
+  const lastIdx = series.length - 1;
+  const lastLabel = series[lastIdx]?.label;
   if (lastLabel && ticks[ticks.length - 1] !== lastLabel) {
-    if (ticks.length >= 2 && (series.length - 1) % step < Math.ceil(step / 2)) {
+    const prevTickIdx = (ticks.length - 1) * step;
+    if (lastIdx - prevTickIdx < Math.max(2, Math.floor(step * 0.7))) {
       ticks[ticks.length - 1] = lastLabel;
     } else {
       ticks.push(lastLabel);
@@ -538,7 +540,7 @@ export function DashboardAnalyticsCharts(props: {
                 <AreaChart
                   key={`sub-chart-${chartVersion}`}
                   data={visibleSeries}
-                  margin={{ top: 10, right: 18, left: -16, bottom: 0 }}
+                  margin={{ top: 10, right: 18, left: 4, bottom: 4 }}
                 >
                   <defs>
                     <linearGradient
@@ -561,14 +563,18 @@ export function DashboardAnalyticsCharts(props: {
                     dataKey="label"
                     ticks={buildXAxisTicks(visibleSeries)}
                     interval={0}
-                    padding={{ left: 8, right: 14 }}
+                    padding={{ left: 10, right: 14 }}
                     tick={{ fontSize: 11, fill: chartColors.tick }}
                     tickLine={false}
                     axisLine={{ stroke: chartColors.axis }}
                   />
                   <YAxis
                     allowDecimals={false}
-                    width={isNarrow ? 28 : 36}
+                    domain={[
+                      0,
+                      (dataMax: number) => Math.max(4, Math.ceil(dataMax * 1.15)),
+                    ]}
+                    width={isNarrow ? 36 : 44}
                     tick={{ fontSize: 11, fill: chartColors.tick }}
                     tickLine={false}
                     axisLine={false}
@@ -576,6 +582,7 @@ export function DashboardAnalyticsCharts(props: {
                   <Tooltip content={<SubmissionChartTooltip />} />
                   <Area
                     type="monotone"
+                    baseValue={0}
                     dataKey="count"
                     stroke={chartColors.line}
                     strokeWidth={2.5}
@@ -733,6 +740,7 @@ export function DashboardAnalyticsCharts(props: {
                   <XAxis
                     type="number"
                     allowDecimals={false}
+                    domain={[0, "auto"]}
                     tick={{ fontSize: 11, fill: chartColors.tick }}
                     tickLine={false}
                     axisLine={{ stroke: chartColors.axis }}

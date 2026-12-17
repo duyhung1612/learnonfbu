@@ -405,16 +405,16 @@ export function AdminBatchesPanel({
                     ? setEditingBatchId(null)
                     : openEditBatch(b)
                 }
-                className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-3 py-1.5 font-semibold text-blue-800 hover:bg-blue-100"
+                className="inline-flex whitespace-nowrap shrink-0 items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-3 py-1.5 font-semibold text-blue-800 hover:bg-blue-100"
               >
-                <Pencil className="h-3.5 w-3.5" />
+                <Pencil className="h-3.5 w-3.5 shrink-0" />
                 <span>{editingBatchId === b.id ? "Đóng sửa hạn" : "Sửa hạn đợt"}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => void handleToggleCloseBatch(b)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
+                className="inline-flex whitespace-nowrap shrink-0 items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
               >
                 {b.isExpired || !b.isActive ? "Mở gia hạn +20 ngày" : "Đóng & hết hạn ngay"}
               </button>
@@ -422,9 +422,9 @@ export function AdminBatchesPanel({
               <button
                 type="button"
                 onClick={() => void handleExportBatchExcel(b)}
-                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 font-bold text-emerald-800 hover:bg-emerald-100"
+                className="inline-flex whitespace-nowrap shrink-0 items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 font-bold text-emerald-800 hover:bg-emerald-100"
               >
-                <Download className="h-3.5 w-3.5" />
+                <Download className="h-3.5 w-3.5 shrink-0" />
                 <span>Xuất Excel SV đợt</span>
               </button>
 
@@ -435,9 +435,9 @@ export function AdminBatchesPanel({
                   setConfirmExportChecked(Boolean(exportedMap[b.id]));
                   setConfirmPhrase("");
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 font-bold text-rose-700 hover:bg-rose-100"
+                className="inline-flex whitespace-nowrap shrink-0 items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 font-bold text-rose-700 hover:bg-rose-100"
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 className="h-3.5 w-3.5 shrink-0" />
                 <span>Xóa tài khoản hết hạn đợt này</span>
               </button>
             </div>

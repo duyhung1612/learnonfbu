@@ -1,10 +1,18 @@
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { loadAdminPresenceSnapshot } from "@/lib/presence";
 import { Navbar } from "@/components/Navbar";
 import { PageFadeIn } from "@/components/MotionPrimitives";
 import { AdminOnlineClient } from "@/components/AdminOnlineClient";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Theo dõi Trực tuyến",
+  description: "Theo dõi trạng thái Online/Offline theo thời gian thực.",
+  canonicalPath: "/admin/online",
+  noIndex: true,
+});
 
 export default async function AdminOnlinePage() {
   const user = await requireRole(["ADMIN"]);

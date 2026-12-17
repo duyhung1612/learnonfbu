@@ -1,10 +1,18 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 import { AdminLogsClient } from "@/components/AdminLogsClient";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Nhật ký Hệ thống",
+  description: "Theo dõi nhật ký truy cập, làm bài và thao tác quản trị.",
+  canonicalPath: "/admin/logs",
+  noIndex: true,
+});
 
 const PAGE_SIZE = 25;
 
@@ -75,7 +83,7 @@ export default async function AdminLogsPage({
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-8 sm:px-6">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-slate-900">
             Nhật ký truy cập hệ thống

@@ -415,11 +415,8 @@ export function StudentProfileClient(props: ProfileProps) {
     (item.priceCoins === 0 && !item.milestone && !item.premiumOnly) ||
     unlockedKeySet.has(item.key);
 
-  const isItemMyCollection = (item: AvatarShopItem) => {
-    const equippedNow = activeEquippedCharacter[item.slot] === item.key;
-    if (equippedNow) return true;
-    return !item.isDefault && isItemUnlocked(item);
-  };
+  const isItemMyCollection = (item: AvatarShopItem) =>
+    isItemUnlocked(item) || activeEquippedCharacter[item.slot] === item.key;
 
   const myItemsCount = fullCatalog.filter(isItemMyCollection).length;
   const premiumItemsCount = fullCatalog.filter((i) => i.premiumOnly).length;
@@ -827,7 +824,7 @@ export function StudentProfileClient(props: ProfileProps) {
                 {shop.gender === "FEMALE"
                   ? "Nhân vật Nữ"
                   : shop.gender === "UNSPECIFIED"
-                  ? "Mẫu Nam (chưa chọn)"
+                  ? "Đang xem trước mẫu Nam · Chưa chọn giới tính"
                   : "Nhân vật Nam"}
               </div>
               {hasPreview && (
@@ -857,7 +854,7 @@ export function StudentProfileClient(props: ProfileProps) {
                     void handleShopAction({ action: "SET_GENDER", gender: "MALE" })
                   }
                   className={`rounded-xl px-3 py-2 text-xs font-bold transition ${
-                    shop.gender === "MALE" || shop.gender === "UNSPECIFIED"
+                    shop.gender === "MALE"
                       ? "bg-blue-700 text-white shadow-2xs"
                       : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
                   }`}
@@ -1496,25 +1493,27 @@ export function StudentProfileClient(props: ProfileProps) {
           <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
             <div>
               <div className="text-xs font-bold text-slate-800">
-                Tắt hiệu ứng chuyển động (Animation)
+                Hiệu ứng chuyển động (Tuyết rơi, Pet &amp; Hoạt ảnh)
               </div>
               <div className="text-[11px] text-slate-500">
-                Giảm giật lag trên máy yếu — giữ nguyên toàn bộ nội dung &amp; bố cục.
+                {reduceMotion
+                  ? "Đã tắt tuyết rơi, dừng thú cưng di chuyển và giảm hoạt ảnh toàn web."
+                  : "Hiệu ứng tuyết rơi, thú cưng di chuyển và hoạt ảnh đang bật. Bấm để tắt."}
               </div>
             </div>
             <button
               type="button"
               role="switch"
-              aria-checked={reduceMotion}
+              aria-checked={!reduceMotion}
               disabled={togglingMotion}
               onClick={() => void handleToggleReduceMotion()}
               className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
-                reduceMotion
-                  ? "bg-blue-700 text-white"
+                !reduceMotion
+                  ? "bg-emerald-600 text-white hover:bg-emerald-700"
                   : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
               }`}
             >
-              {reduceMotion ? "Đang TẮT hiệu ứng" : "Đang BẬT"}
+              {reduceMotion ? "Đã TẮT hiệu ứng" : "Đang BẬT hiệu ứng"}
             </button>
           </div>
 

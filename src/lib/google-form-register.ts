@@ -3,6 +3,12 @@ import { FBU_MAJOR_OPTIONS } from "@/lib/admin-user-shared";
 import { normalizeImportKey } from "@/lib/admin-user-import";
 import { normalizeVietnameseFullName } from "@/lib/auth/password";
 import { isValidEmailFormat, normalizeOptionalEmail } from "@/lib/email";
+import {
+  COMMON_EMAIL_DOMAIN_TYPOS,
+  detectEmailDomainTypo,
+  formatGoogleFormErrorVi,
+} from "./google-form-helpers";
+export { COMMON_EMAIL_DOMAIN_TYPOS, detectEmailDomainTypo, formatGoogleFormErrorVi };
 
 export const GOOGLE_FORM_MSSV_RE = /^\d{8,12}$/;
 
@@ -232,10 +238,13 @@ export function validateAllowedGoogleFormEmail(raw: string): {
   const atIdx = normalized.lastIndexOf("@");
   const domain = atIdx >= 0 ? normalized.slice(atIdx + 1).toLowerCase() : "";
   if (!GOOGLE_FORM_ALLOWED_EMAIL_DOMAINS.has(domain)) {
+    const suggested = COMMON_EMAIL_DOMAIN_TYPOS[domain];
     return {
       ok: false,
       value: "",
-      error: `Chỉ chấp nhận Gmail hợp lệ (@gmail.com hoặc @st.fbu.edu.vn), không hỗ trợ tên miền "${domain}".`,
+      error: suggested
+        ? `Gmail "${normalized}" có vẻ sai chính tả tên miền "@${domain}" (ý bạn là "@${suggested}"?).`
+        : `Chỉ chấp nhận Gmail hợp lệ (@gmail.com hoặc @st.fbu.edu.vn), không hỗ trợ tên miền "${domain}".`,
     };
   }
   return { ok: true, value: normalized };

@@ -34,6 +34,10 @@ export interface AdminPresenceUserItem {
 
 export interface AdminPresenceSummary {
   totalCount: number;
+  activeCount?: number;
+  pendingCount?: number;
+  lockedCount?: number;
+  testCount?: number;
   onlineCount: number;
   offlineCount: number;
   studentOnlineCount: number;
@@ -280,6 +284,12 @@ export async function loadAdminPresenceSnapshot(options?: {
   return {
     summary: {
       totalCount: allUsers.length,
+      activeCount: allUsers.filter(
+        (u) => u.status === "ACTIVE" && !u.isTestAccount
+      ).length,
+      pendingCount: allUsers.filter((u) => u.status === "PENDING").length,
+      lockedCount: allUsers.filter((u) => u.status === "LOCKED").length,
+      testCount: allUsers.filter((u) => u.isTestAccount).length,
       onlineCount,
       offlineCount,
       studentOnlineCount,

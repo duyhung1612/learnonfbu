@@ -10,6 +10,10 @@ import {
   QuestionKind,
   validateParsedQuestion,
 } from "./types";
+import {
+  isHeaderFooterNoiseLine,
+  stripDocumentHeaderFooterNoise,
+} from "../question-text-sanitizer";
 
 const DANGEROUS_HTML_RE =
   /<\s*(?:script|iframe|object|embed|svg)\b[^>]*>[\s\S]*?<\s*\/\s*(?:script|iframe|object|embed|svg)\s*>|<\s*(?:script|iframe|object|embed)\b[^>]*\/?>/gi;
@@ -34,7 +38,9 @@ const TRAILING_SECTION_BANNER_RE =
 export function sanitizeQuestionExplanation(raw: string | null | undefined): string {
   if (!raw) return "";
   const cleaned = stripUnsafeMarkup(raw);
-  return cleaned.replace(TRAILING_SECTION_BANNER_RE, "").trim();
+  return stripDocumentHeaderFooterNoise(
+    cleaned.replace(TRAILING_SECTION_BANNER_RE, "").trim()
+  );
 }
 
 const KEEP_TRAILING_UPPER_LETTER_WORDS = new Set([
@@ -1053,8 +1059,8 @@ export function parseQuestionTextLines(
   lastEssaySubtype?: EssaySubtypeKind;
 } {
   const lines = rawLines
-    .map((l) => l.replace(/\u00a0/g, " ").trim())
-    .filter((l) => l.length > 0);
+    .map((l) => stripDocumentHeaderFooterNoise(l.replace(/\u00a0/g, " ")))
+    .filter((l) => l.length > 0 && !isHeaderFooterNoiseLine(l));
 
   if (lines.length === 0) {
     return {

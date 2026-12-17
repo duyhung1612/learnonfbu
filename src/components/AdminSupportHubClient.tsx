@@ -20,6 +20,9 @@ import {
   MATERIAL_ORDER_STATUS_META,
 } from "@/lib/class-materials";
 import { resolveZaloChatHref } from "@/lib/cskh";
+import { maskContact, maskStudentCode } from "@/lib/mask-pii";
+import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
+import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { BillPreviewModal, type BillPreviewTarget } from "./BillPreviewModal";
 import { BuyerContactBadges } from "./BuyerContactBadges";
 import {
@@ -110,15 +113,20 @@ export function AdminSupportHubClient({
   initialReports,
   classes,
   zaloPhone,
+  initialTab,
+  initialFeedbackStatus = "",
 }: {
   initialOrders: AdminMaterialOrderRow[];
   initialTickets: AdminSupportTicketRow[];
   initialReports: FeedbackItemRow[];
   classes: Array<{ id: string; code: string; name: string }>;
   zaloPhone: string;
+  initialTab?: "orders" | "tickets" | "feedback";
+  initialFeedbackStatus?: string;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
+  const { masked } = useAdminPiiMask();
 
   const pendingOrdersCount = initialOrders.filter(
     (o) => o.status === "PENDING"
@@ -131,11 +139,18 @@ export function AdminSupportHubClient({
   ).length;
 
   const [activeTab, setActiveTab] = useState<"orders" | "tickets" | "feedback">(
-    pendingOrdersCount > 0 || newTicketsCount > 0
-      ? pendingOrdersCount >= newTicketsCount
-        ? "orders"
-        : "tickets"
+    initialTab
+      ? initialTab
+      : pendingOrdersCount > 0
+      ? "orders"
+      : newTicketsCount > 0
+      ? "tickets"
+      : newReportsCount > 0
+      ? "feedback"
       : "orders"
+  );
+  const [feedbackStatusSeed, setFeedbackStatusSeed] = useState(
+    initialFeedbackStatus
   );
 
   // Orders state
@@ -325,62 +340,91 @@ export function AdminSupportHubClient({
 
   return (
     <div className="space-y-5">
-      {/* Thanh chuyển 3 mục tập trung */}
-      <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs">
-        <button
-          type="button"
-          onClick={() => setActiveTab("orders")}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
-            activeTab === "orders"
-              ? "bg-amber-600 text-white shadow-xs"
-              : "text-slate-700 hover:bg-slate-100"
-          }`}
-        >
-          <ShoppingBag className="h-4 w-4" />
-          <span>Đơn mua lớp &amp; Duyệt vào lớp ({orders.length})</span>
-          {pendingOrdersCount > 0 && (
-            <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-              {pendingOrdersCount} chờ
-            </span>
-          )}
-        </button>
+      {/* Thanh chuyển 3 mục tập trung + nút che thông tin cá nhân */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("orders")}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              activeTab === "orders"
+                ? "bg-amber-600 text-white shadow-xs"
+                : "text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <ShoppingBag className="h-4 w-4" />
+            <span>Đơn mua lớp &amp; Duyệt vào lớp ({orders.length})</span>
+            {pendingOrdersCount > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+                <span>{pendingOrdersCount} chờ</span>
+              </span>
+            )}
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab("tickets")}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
-            activeTab === "tickets"
-              ? "bg-blue-700 text-white shadow-xs"
-              : "text-slate-700 hover:bg-slate-100"
-          }`}
-        >
-          <Headset className="h-4 w-4" />
-          <span>Tin nhắn CSKH ({tickets.length})</span>
-          {newTicketsCount > 0 && (
-            <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-              {newTicketsCount} mới
-            </span>
-          )}
-        </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("tickets")}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              activeTab === "tickets"
+                ? "bg-blue-700 text-white shadow-xs"
+                : "text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <Headset className="h-4 w-4" />
+            <span>Tin nhắn CSKH ({tickets.length})</span>
+            {newTicketsCount > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+                <span>{newTicketsCount} mới</span>
+              </span>
+            )}
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab("feedback")}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
-            activeTab === "feedback"
-              ? "bg-slate-900 text-white shadow-xs"
-              : "text-slate-700 hover:bg-slate-100"
-          }`}
-        >
-          <MessageSquare className="h-4 w-4" />
-          <span>Góp ý &amp; Báo lỗi câu hỏi ({initialReports.length})</span>
-          {newReportsCount > 0 && (
-            <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-              {newReportsCount} mới
-            </span>
-          )}
-        </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("feedback")}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              activeTab === "feedback"
+                ? "bg-slate-900 text-white shadow-xs"
+                : "text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <MessageSquare className="h-4 w-4" />
+            <span>Góp ý &amp; Báo lỗi câu hỏi ({initialReports.length})</span>
+            {newReportsCount > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+                <span>{newReportsCount} mới</span>
+              </span>
+            )}
+          </button>
+        </div>
+
+        <AdminPiiMaskToggle />
       </div>
+
+      {newReportsCount > 0 && activeTab !== "feedback" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-950 shadow-2xs">
+          <div className="flex items-center gap-2 font-semibold">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-600 animate-pulse" />
+            <span>
+              Đang có <strong className="text-red-700">{newReportsCount} góp ý / báo lỗi câu hỏi mới</strong> chưa xử lý.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setFeedbackStatusSeed("NEW");
+              setActiveTab("feedback");
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-red-700"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+            <span>Xem ngay →</span>
+          </button>
+        </div>
+      )}
 
       {/* TAB 1: ĐƠN MUA LỚP & DUYỆT TỰ ĐỘNG VÀO LỚP */}
       {activeTab === "orders" && (
@@ -484,6 +528,7 @@ export function AdminSupportHubClient({
                         buyerName={order.buyerName}
                         buyerContact={order.buyerContact}
                         studentCode={order.studentCode}
+                        maskPii={masked}
                       />
 
                       {order.matchedStudent ? (
@@ -491,10 +536,19 @@ export function AdminSupportHubClient({
                           Tài khoản khớp MSSV:{" "}
                           <strong className="text-slate-900">
                             {order.matchedStudent.fullName} (
-                            {order.matchedStudent.username})
+                            {masked
+                              ? maskStudentCode(order.matchedStudent.username)
+                              : order.matchedStudent.username}
+                            )
                           </strong>{" "}
                           · Trạng thái TK:{" "}
-                          <strong>{order.matchedStudent.status}</strong>{" "}
+                          <strong>
+                            {order.matchedStudent.status === "ACTIVE"
+                              ? "Hoạt động"
+                              : order.matchedStudent.status === "PENDING"
+                              ? "Chờ duyệt"
+                              : "Đã khóa"}
+                          </strong>{" "}
                           {order.matchedStudent.alreadyInClass
                             ? "· Đã ở trong lớp"
                             : "· Chưa vào lớp này"}
@@ -502,7 +556,11 @@ export function AdminSupportHubClient({
                       ) : (
                         <div className="text-[11px] text-amber-700">
                           {order.studentCode
-                            ? `Chưa tìm thấy tài khoản sinh viên có MSSV ${order.studentCode} trên web.`
+                            ? `Chưa tìm thấy tài khoản sinh viên có MSSV ${
+                                masked
+                                  ? maskStudentCode(order.studentCode)
+                                  : order.studentCode
+                              } trên web.`
                             : order.status === "CONFIRMED"
                             ? "Đơn đã xác nhận thanh toán nhưng khách chưa có tài khoản. Bấm “Cấp tài khoản cho khách” để hệ thống tự tạo tài khoản từ SĐT/Gmail và gửi mật khẩu tạm."
                             : "Khách chưa có tài khoản (khi bấm duyệt, hệ thống tự tạo tài khoản từ SĐT/Gmail của khách và gửi mật khẩu tạm)."}
@@ -726,11 +784,13 @@ export function AdminSupportHubClient({
                       Người gửi: <strong className="text-slate-900">{t.senderName}</strong>
                       {t.studentCode && (
                         <span className="ml-1 font-mono text-slate-600">
-                          ({t.studentCode})
+                          ({masked ? maskStudentCode(t.studentCode) : t.studentCode})
                         </span>
                       )}{" "}
                       · Liên hệ:{" "}
-                      <strong className="text-slate-900">{t.senderContact}</strong>
+                      <strong className="text-slate-900">
+                        {masked ? maskContact(t.senderContact) : t.senderContact}
+                      </strong>
                     </div>
 
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-800 whitespace-pre-line">
@@ -782,6 +842,7 @@ export function AdminSupportHubClient({
         <FeedbackManageClient
           initialReports={initialReports}
           canModerate={true}
+          initialStatusFilter={feedbackStatusSeed}
         />
       )}
 

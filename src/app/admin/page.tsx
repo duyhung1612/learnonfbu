@@ -2,6 +2,11 @@ import Link from "next/link";
 import { ScrollText } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
+import {
+  formatAccessLogActionLabel,
+  formatAccessLogDetail,
+} from "@/lib/access-log-labels";
 import { Navbar } from "@/components/Navbar";
 import { DefaultPasswordBanner } from "@/components/DefaultPasswordBanner";
 import { PageFadeIn, StaggerRow } from "@/components/MotionPrimitives";
@@ -19,6 +24,13 @@ import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNot
 
 export const dynamic = "force-dynamic";
 
+export const metadata = buildPageMetadata({
+  title: "Tổng quan Quản trị",
+  description: "Bảng điều khiển Quản trị viên Learn on FBU.",
+  canonicalPath: "/admin",
+  noIndex: true,
+});
+
 export default async function AdminDashboardPage() {
   const user = await requireRole(["ADMIN"]);
   const thirtyDaysAgo = getThirtyDaysAgoDate();
@@ -27,9 +39,11 @@ export default async function AdminDashboardPage() {
     pendingCount,
     pendingOrderCount,
     newSupportCount,
+    newFeedbackCount,
     studentCount,
     teacherCount,
     classCount,
+    publicClassCount,
     examCount,
     attemptCount,
     recentLogs,
@@ -37,18 +51,38 @@ export default async function AdminDashboardPage() {
     latestExams,
     testSummary,
   ] = await Promise.all([
-    prisma.user.count({ where: { status: "PENDING" } }),
+    prisma.user.count({ where: { role: "STUDENT", status: "PENDING" } }),
     prisma.classMaterialOrder
       .count({ where: { status: "PENDING" } })
       .catch(() => 0),
     prisma.supportMessage
       .count({ where: { status: "NEW" } })
       .catch(() => 0),
+    prisma.feedbackReport
+      .count({ where: { status: "NEW" } })
+      .catch(() => 0),
     prisma.user.count({
       where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
     }),
-    prisma.user.count({ where: { role: "TEACHER" } }),
+    prisma.user.count({ where: { role: "TEACHER", status: "ACTIVE" } }),
     prisma.class.count(),
+    prisma.class.count({
+      where: {
+        OR: [
+          { materials: { some: { isVisible: true } } },
+          {
+            examAssignments: {
+              some: {
+                exam: {
+                  deletedAt: null,
+                  status: { in: ["PUBLISHED", "CLOSED"] },
+                },
+              },
+            },
+          },
+        ],
+      },
+    }),
     prisma.exam.count({ where: { deletedAt: null } }),
     prisma.attempt.count({
       where: {
@@ -149,24 +183,38 @@ export default async function AdminDashboardPage() {
             </div>
           )}
 
-          {(pendingOrderCount > 0 || newSupportCount > 0) && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-300 bg-blue-50 p-4 text-sm text-blue-950">
-              <div>
-                Hộp thư CSKH đang có{" "}
-                {pendingOrderCount > 0 && (
-                  <strong>{pendingOrderCount} đơn mua lớp chờ duyệt</strong>
-                )}
-                {pendingOrderCount > 0 && newSupportCount > 0 && " · "}
-                {newSupportCount > 0 && (
-                  <strong>{newSupportCount} tin nhắn CSKH mới</strong>
-                )}
-                .
+          {(pendingOrderCount > 0 || newSupportCount > 0 || newFeedbackCount > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50/90 p-4 text-sm text-rose-950">
+              <div className="flex items-center gap-2.5">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-600 animate-pulse" />
+                <div>
+                  Hộp thư Góp ý &amp; CSKH đang có{" "}
+                  {pendingOrderCount > 0 && (
+                    <strong>{pendingOrderCount} đơn mua lớp chờ duyệt</strong>
+                  )}
+                  {pendingOrderCount > 0 && (newSupportCount > 0 || newFeedbackCount > 0) && " · "}
+                  {newSupportCount > 0 && (
+                    <strong>{newSupportCount} tin nhắn CSKH mới</strong>
+                  )}
+                  {newSupportCount > 0 && newFeedbackCount > 0 && " · "}
+                  {newFeedbackCount > 0 && (
+                    <strong className="text-red-700">
+                      {newFeedbackCount} góp ý / báo lỗi mới
+                    </strong>
+                  )}
+                  .
+                </div>
               </div>
               <Link
-                href="/admin/feedback"
-                className="rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
+                href={
+                  newFeedbackCount > 0 && pendingOrderCount === 0 && newSupportCount === 0
+                    ? "/admin/feedback?tab=feedback&status=NEW"
+                    : "/admin/feedback"
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition-all duration-150 hover:bg-red-700 active:scale-[0.97]"
               >
-                Mở Đơn mua lớp &amp; CSKH →
+                <span className="h-2 w-2 rounded-full bg-white animate-pulse" />
+                <span>Xem ngay →</span>
               </Link>
             </div>
           )}
@@ -174,14 +222,18 @@ export default async function AdminDashboardPage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <DashboardStatCard
               index={0}
-              href="/admin/users?role=STUDENT"
+              href="/admin/users?role=STUDENT&status=ACTIVE"
               title="Học sinh"
               value={studentCount}
-              sublabel={
+              sublabel={[
+                "Đang hoạt động",
+                pendingCount > 0 ? `+${pendingCount} chờ duyệt` : "",
                 testSummary.testAccountCount > 0
-                  ? `HS thật (tách ${testSummary.testAccountCount} TK Test)`
-                  : "Đang hoạt động"
-              }
+                  ? `${testSummary.testAccountCount} TK test`
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
               tone="blue"
               icon="users"
             />
@@ -199,7 +251,11 @@ export default async function AdminDashboardPage() {
               href="/admin/classes"
               title="Lớp học phần"
               value={classCount}
-              sublabel="Quản lý lớp & sĩ số"
+              sublabel={
+                publicClassCount < classCount
+                  ? `${publicClassCount} công khai · ${classCount - publicClassCount} chưa công khai`
+                  : "Tất cả đang công khai"
+              }
               tone="amber"
               icon="class"
             />
@@ -278,10 +334,10 @@ export default async function AdminDashboardPage() {
                           {log.username}
                         </td>
                         <td className="py-2.5 pr-4 text-xs font-medium text-blue-700 whitespace-nowrap">
-                          {log.action}
+                          {formatAccessLogActionLabel(log.action)}
                         </td>
                         <td className="py-2.5 text-xs text-slate-600 min-w-[200px]">
-                          {log.detail || "—"}
+                          {formatAccessLogDetail(log.detail, log.ipAddress) || "—"}
                         </td>
                       </StaggerRow>
                     ))
