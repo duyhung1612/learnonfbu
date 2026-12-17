@@ -14,12 +14,15 @@ import {
   Copy,
   Crown,
   Download,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
   GraduationCap,
   KeyRound,
   Loader2,
   Lock,
   Mail,
+  Pencil,
   Phone,
   Plus,
   RotateCcw,
@@ -292,6 +295,21 @@ export function AdminUsersClient(props: {
   const [giftCoinsUser, setGiftCoinsUser] = useState<AdminUserRow | null>(null);
   const [giftCoinsAmount, setGiftCoinsAmount] = useState("500");
   const [giftCoinsNote, setGiftCoinsNote] = useState("");
+  const [editUser, setEditUser] = useState<AdminUserRow | null>(null);
+  const [editFullName, setEditFullName] = useState("");
+  const [editUsername, setEditUsername] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editMajor, setEditMajor] = useState("");
+  const [editRole, setEditRole] = useState<Role>("STUDENT");
+  const [editStatus, setEditStatus] = useState<UserStatus>("ACTIVE");
+  const [editIsPremium, setEditIsPremium] = useState(false);
+  const [editIsTestAccount, setEditIsTestAccount] = useState(false);
+  const [editClassIds, setEditClassIds] = useState<string[]>([]);
+  const [editCustomPassword, setEditCustomPassword] = useState("");
+  const [editShowPassword, setEditShowPassword] = useState(false);
+  const [editError, setEditError] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
@@ -903,6 +921,113 @@ export function AdminUsersClient(props: {
     });
   }
 
+  function openEditUserModal(user: AdminUserRow) {
+    setEditUser(user);
+    setEditFullName(user.fullName || "");
+    setEditUsername(user.username || "");
+    setEditEmail(user.email || "");
+    setEditPhone(user.phone || "");
+    setEditMajor(user.major || "");
+    setEditRole(user.role);
+    setEditStatus(user.status);
+    setEditIsPremium(Boolean(user.isPremium));
+    setEditIsTestAccount(Boolean(user.isTestAccount));
+    setEditClassIds(user.enrollments.map((e) => e.class.id));
+    setEditCustomPassword("");
+    setEditShowPassword(false);
+    setEditError("");
+  }
+
+  function toggleEditClass(classId: string) {
+    setEditClassIds((prev) =>
+      prev.includes(classId)
+        ? prev.filter((id) => id !== classId)
+        : [...prev, classId]
+    );
+  }
+
+  async function handleSaveEditUser(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editUser) return;
+
+    const cleanFullName = editFullName.trim();
+    const cleanUsername = editUsername.trim();
+    const cleanPassword = editCustomPassword.trim();
+
+    if (cleanFullName.length < 2) {
+      setEditError("Họ và tên phải có ít nhất 2 ký tự.");
+      return;
+    }
+    if (cleanUsername.length < 2) {
+      setEditError("MSSV / Tên đăng nhập phải có ít nhất 2 ký tự.");
+      return;
+    }
+    if (cleanPassword && cleanPassword.length < 8) {
+      setEditError(
+        "Mật khẩu mới phải có ít nhất 8 ký tự, gồm chữ hoa, chữ thường và chữ số."
+      );
+      return;
+    }
+
+    setEditError("");
+    setEditSaving(true);
+    try {
+      const res = await fetch(`/api/admin/users/${editUser.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: cleanFullName,
+          username: cleanUsername,
+          email: editEmail.trim() || null,
+          phone: editPhone.trim() || null,
+          major: editMajor.trim() || null,
+          role: editRole,
+          status: editStatus,
+          isPremium: editIsPremium,
+          isTestAccount: editRole === "STUDENT" ? editIsTestAccount : false,
+          ...(editRole === "STUDENT" ? { classIds: editClassIds } : {}),
+          ...(cleanPassword ? { customPassword: cleanPassword } : {}),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data.error || "Không thể cập nhật thông tin tài khoản.";
+        setEditError(msg);
+        showToast(msg, "err");
+        return;
+      }
+
+      const updatedUser: AdminUserRow | undefined = data.user;
+      if (updatedUser) {
+        setUsers((prev) =>
+          prev.map((row) => (row.id === updatedUser.id ? updatedUser : row))
+        );
+        setPendingUsers((prev) =>
+          updatedUser.status === "PENDING"
+            ? prev.map((row) => (row.id === updatedUser.id ? updatedUser : row))
+            : prev.filter((row) => row.id !== updatedUser.id)
+        );
+      }
+
+      const bonusNote =
+        data.premiumBonusGranted && data.premiumBonusCoinsAwarded
+          ? ` (+${Number(data.premiumBonusCoinsAwarded).toLocaleString("vi-VN")} Xu Premium)`
+          : "";
+      const successMsg = `Đã cập nhật tài khoản ${
+        updatedUser?.fullName || cleanFullName
+      } (${updatedUser?.username || cleanUsername})${bonusNote}.`;
+      setBanner({ type: "ok", text: successMsg });
+      showToast(successMsg, "ok");
+      setEditUser(null);
+      await refreshUsers();
+    } catch {
+      setEditError("Lỗi kết nối khi lưu thông tin tài khoản.");
+      showToast("Lỗi kết nối khi lưu thông tin tài khoản.", "err");
+    } finally {
+      setEditSaving(false);
+    }
+  }
+
   async function handleResetPassword(
     user: AdminUserRow,
     requestId?: string | null
@@ -1123,6 +1248,16 @@ export function AdminUsersClient(props: {
             <button
               type="button"
               disabled={busyUserId === u.id}
+              onClick={() => openEditUserModal(u)}
+              title="Sửa thông tin tài khoản trước khi duyệt"
+              className={`inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50/70 ${btnPad} font-semibold text-blue-700 transition hover:bg-blue-100 active:scale-[0.97] disabled:opacity-50`}
+            >
+              <Pencil className={iconCls} />
+              <span>Sửa</span>
+            </button>
+            <button
+              type="button"
+              disabled={busyUserId === u.id}
               onClick={() => handleRejectPendingUser(u)}
               className={`inline-flex items-center gap-1 rounded-lg border border-red-200 ${btnPad} font-medium text-red-700 transition hover:bg-red-50 active:scale-[0.97] disabled:opacity-50`}
             >
@@ -1180,6 +1315,17 @@ export function AdminUsersClient(props: {
                 <span>{u.isTestAccount ? "Ẩn lớp" : "HS thật"}</span>
               </button>
             )}
+
+            <button
+              type="button"
+              disabled={busyUserId === u.id}
+              onClick={() => openEditUserModal(u)}
+              title="Sửa thông tin tài khoản (họ tên, MSSV, Gmail, SĐT, ngành, lớp, vai trò...)"
+              className={`inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50/70 ${btnPad} font-semibold text-blue-700 transition hover:bg-blue-100 active:scale-[0.97] disabled:opacity-50`}
+            >
+              <Pencil className={iconCls} />
+              <span>Sửa</span>
+            </button>
 
             <button
               type="button"
@@ -2469,12 +2615,12 @@ export function AdminUsersClient(props: {
               className="w-full table-fixed border-collapse text-left text-sm"
             >
               <colgroup>
-                <col className="w-[22%]" />
-                <col className="w-[15%]" />
+                <col className="w-[20%]" />
+                <col className="w-[14%]" />
+                <col className="w-[8%]" />
+                <col className="w-[10%]" />
                 <col className="w-[9%]" />
-                <col className="w-[11%]" />
-                <col className="w-[9%]" />
-                <col className="w-[34%]" />
+                <col className="w-[39%]" />
               </colgroup>
               <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-bold uppercase tracking-wide text-slate-600">
                 <tr>
@@ -3126,6 +3272,292 @@ export function AdminUsersClient(props: {
                         Math.floor(Number(giftCoinsAmount)) || 0
                       ).toLocaleString("vi-VN")} Xu`}
                 </span>
+              </button>
+            </div>
+          </form>
+        )}
+      </AnimatedModal>
+
+      <AnimatedModal
+        open={Boolean(editUser)}
+        onClose={() => {
+          if (!editSaving) setEditUser(null);
+        }}
+        maxWidthClass="max-w-2xl"
+      >
+        {editUser && (
+          <form onSubmit={handleSaveEditUser} className="space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                  <Pencil className="h-4 w-4 text-blue-700 shrink-0" />
+                  <span>Sửa thông tin tài khoản</span>
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Đang chỉnh sửa:{" "}
+                  <strong className="text-slate-700">{editUser.fullName}</strong>{" "}
+                  (<span className="font-mono">{editUser.username}</span>)
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={editSaving}
+                onClick={() => setEditUser(null)}
+                aria-label="Đóng khung sửa tài khoản"
+                className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {editError && (
+              <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{editError}</span>
+              </div>
+            )}
+
+            <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Họ và tên *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={100}
+                    value={editFullName}
+                    onChange={(e) => setEditFullName(e.target.value)}
+                    placeholder="Nguyễn Văn An"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    MSSV / Tên đăng nhập *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={30}
+                    value={editUsername}
+                    onChange={(e) => setEditUsername(e.target.value)}
+                    placeholder="2354800001"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 outline-none focus:border-blue-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Gmail / Email
+                  </label>
+                  <input
+                    type="email"
+                    maxLength={120}
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                    placeholder="sinhvien@gmail.com (để trống nếu chưa có)"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Số điện thoại
+                  </label>
+                  <input
+                    type="tel"
+                    maxLength={25}
+                    value={editPhone}
+                    onChange={(e) => setEditPhone(e.target.value)}
+                    placeholder="0912345678 (để trống nếu xóa)"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 outline-none focus:border-blue-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Ngành học
+                  </label>
+                  <input
+                    type="text"
+                    list="fbu-edit-major-list"
+                    maxLength={100}
+                    value={editMajor}
+                    onChange={(e) => setEditMajor(e.target.value)}
+                    placeholder="Chọn hoặc nhập ngành học..."
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600"
+                  />
+                  <datalist id="fbu-edit-major-list">
+                    {FBU_MAJOR_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt} />
+                    ))}
+                  </datalist>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Vai trò
+                  </label>
+                  <select
+                    value={editRole}
+                    disabled={editUser.id === props.currentAdminId}
+                    onChange={(e) => setEditRole(e.target.value as Role)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500"
+                  >
+                    <option value="STUDENT">Sinh viên</option>
+                    <option value="TEACHER">Giảng viên</option>
+                    <option value="ADMIN">Admin</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Trạng thái tài khoản
+                  </label>
+                  <select
+                    value={editStatus}
+                    onChange={(e) => setEditStatus(e.target.value as UserStatus)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600"
+                  >
+                    <option value="ACTIVE">Đang hoạt động</option>
+                    <option value="PENDING">Chờ duyệt</option>
+                    <option
+                      value="LOCKED"
+                      disabled={editUser.id === props.currentAdminId}
+                    >
+                      Đã khóa
+                    </option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Đặt mật khẩu mới (tùy chọn)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={editShowPassword ? "text" : "password"}
+                      maxLength={80}
+                      value={editCustomPassword}
+                      onChange={(e) => setEditCustomPassword(e.target.value)}
+                      placeholder="Để trống để giữ nguyên mật khẩu"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 pr-9 text-sm text-slate-900 outline-none focus:border-blue-600"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setEditShowPassword((v) => !v)}
+                      aria-label={
+                        editShowPassword ? "Ẩn mật khẩu mới" : "Hiện mật khẩu mới"
+                      }
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                    >
+                      {editShowPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={editIsPremium}
+                    onChange={(e) => setEditIsPremium(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-amber-600"
+                  />
+                  <span>Tài khoản Premium</span>
+                </label>
+
+                {editRole === "STUDENT" && (
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800">
+                    <input
+                      type="checkbox"
+                      checked={editIsTestAccount}
+                      onChange={(e) => setEditIsTestAccount(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-purple-600"
+                    />
+                    <span>Tài khoản test (Ẩn khỏi lớp &amp; Bảng Phong Thần)</span>
+                  </label>
+                )}
+              </div>
+
+              {editRole === "STUDENT" && (
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="text-xs font-semibold text-slate-700">
+                      Lớp học phần đang học
+                    </label>
+                    <span className="text-[11px] font-semibold text-blue-700">
+                      Đã chọn {editClassIds.length} lớp
+                    </span>
+                  </div>
+                  {props.classes.length === 0 ? (
+                    <p className="text-xs text-slate-500">Chưa có lớp học phần nào.</p>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                      {props.classes.map((cls) => {
+                        const checked = editClassIds.includes(cls.id);
+                        return (
+                          <button
+                            key={cls.id}
+                            type="button"
+                            onClick={() => toggleEditClass(cls.id)}
+                            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition ${
+                              checked
+                                ? "border-blue-500 bg-blue-50 text-blue-900 font-semibold"
+                                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                            }`}
+                          >
+                            <span className="truncate">
+                              <strong className="font-mono">{cls.code}</strong> —{" "}
+                              {cls.name}
+                            </span>
+                            {checked && (
+                              <Check className="h-3.5 w-3.5 shrink-0 text-blue-700" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+              <button
+                type="button"
+                disabled={editSaving}
+                onClick={() => setEditUser(null)}
+                className="whitespace-nowrap rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={editSaving}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-blue-700 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
+              >
+                {editSaving ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Đang lưu...</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    <span>Lưu thay đổi</span>
+                  </>
+                )}
               </button>
             </div>
           </form>

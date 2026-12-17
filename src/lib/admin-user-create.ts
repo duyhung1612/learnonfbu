@@ -28,6 +28,7 @@ export async function findUserCreationConflicts(
     username?: string | null;
     email?: string | null;
     phone?: string | null;
+    excludeUserId?: string;
   }
 ): Promise<AdminCreateConflictItem[]> {
   const rawUsername = (input.username || "").trim();
@@ -37,38 +38,57 @@ export async function findUserCreationConflicts(
   const cleanPhone = phoneParsed.ok ? phoneParsed.value : null;
   const phoneLast9 =
     cleanPhone && /^0([1-9]\d{8})$/.test(cleanPhone) ? cleanPhone.slice(1) : null;
+  const excludeId = input.excludeUserId?.trim() || undefined;
 
   const [usernameHit, emailHit, phoneCandidateIds] = await Promise.all([
     cleanUsername
       ? db.user.findFirst({
-          where: { username: { equals: cleanUsername, mode: "insensitive" } },
+          where: {
+            username: { equals: cleanUsername, mode: "insensitive" },
+            ...(excludeId ? { id: { not: excludeId } } : {}),
+          },
           select: CONFLICT_USER_SELECT,
         })
       : Promise.resolve(null),
     cleanEmail
       ? db.user.findFirst({
-          where: { email: { equals: cleanEmail, mode: "insensitive" } },
+          where: {
+            email: { equals: cleanEmail, mode: "insensitive" },
+            ...(excludeId ? { id: { not: excludeId } } : {}),
+          },
           select: CONFLICT_USER_SELECT,
         })
       : Promise.resolve(null),
     phoneLast9
-      ? db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-          SELECT "id" FROM "User"
-          WHERE "phone" IS NOT NULL
-            AND RIGHT(regexp_replace("phone", '[^0-9]', '', 'g'), 9) = ${phoneLast9}
-          LIMIT 10
-        `)
+      ? excludeId
+        ? db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT "id" FROM "User"
+            WHERE "phone" IS NOT NULL
+              AND "id" <> ${excludeId}
+              AND RIGHT(regexp_replace("phone", '[^0-9]', '', 'g'), 9) = ${phoneLast9}
+            LIMIT 10
+          `)
+        : db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT "id" FROM "User"
+            WHERE "phone" IS NOT NULL
+              AND RIGHT(regexp_replace("phone", '[^0-9]', '', 'g'), 9) = ${phoneLast9}
+            LIMIT 10
+          `)
       : Promise.resolve([]),
   ]);
 
   let phoneHit: (typeof usernameHit) | null = null;
-  if (phoneLast9 && phoneCandidateIds.length > 0) {
+  const filteredPhoneIds = phoneCandidateIds
+    .map((r) => r.id)
+    .filter((cid) => !excludeId || cid !== excludeId);
+  if (phoneLast9 && filteredPhoneIds.length > 0) {
     const candidates = await db.user.findMany({
-      where: { id: { in: phoneCandidateIds.map((r) => r.id) } },
+      where: { id: { in: filteredPhoneIds } },
       select: CONFLICT_USER_SELECT,
     });
     phoneHit =
       candidates.find((c) => {
+        if (excludeId && c.id === excludeId) return false;
         const d = normalizePhoneDigitsForMatch(c.phone);
         if (!d) return false;
         return d === cleanPhone || (d.length >= 9 && d.slice(-9) === phoneLast9);

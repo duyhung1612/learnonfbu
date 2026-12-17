@@ -7,18 +7,33 @@ import { guardApi } from "@/lib/auth/api-guard";
 import {
   generateRandomTempPassword,
   hashPassword,
+  normalizeUsername,
   normalizeVietnameseFullName,
   STRONG_PASSWORD_MESSAGE,
   STRONG_PASSWORD_REGEX,
 } from "@/lib/auth/password";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 import {
+  isValidEmailFormat,
+  normalizeOptionalEmail,
   resolveUserSavedGmail,
   sendAccountApprovedEmail,
   sendPasswordResetTempEmail,
 } from "@/lib/email";
 import { maskContact } from "@/lib/mask-pii";
 import { PREMIUM_WELCOME_BONUS_COINS } from "@/lib/avatar-shop";
+import {
+  canonicalizeVietnamPhone,
+  findUserCreationConflicts,
+  normalizeAdminMajorInput,
+  validateOptionalVietnamPhone,
+} from "@/lib/admin-user-create";
+import {
+  ADMIN_USERS_ROW_SELECT,
+  serializeAdminUserRow,
+} from "@/lib/admin-users-query";
+
+const USERNAME_CHAR_RE = /^[A-Za-z0-9._-]{2,30}$/;
 
 const patchUserSchema = z.object({
   status: z.nativeEnum(UserStatus).optional(),
@@ -28,7 +43,21 @@ const patchUserSchema = z.object({
     .min(8, STRONG_PASSWORD_MESSAGE)
     .regex(STRONG_PASSWORD_REGEX, STRONG_PASSWORD_MESSAGE)
     .optional(),
-  fullName: z.string().trim().min(2).optional(),
+  fullName: z
+    .string()
+    .trim()
+    .min(2, "Họ tên phải có ít nhất 2 ký tự.")
+    .max(100, "Họ tên tối đa 100 ký tự.")
+    .optional(),
+  username: z
+    .string()
+    .trim()
+    .min(2, "MSSV / Tên đăng nhập phải có ít nhất 2 ký tự.")
+    .max(30, "MSSV / Tên đăng nhập tối đa 30 ký tự.")
+    .optional(),
+  email: z.string().trim().max(120, "Gmail tối đa 120 ký tự.").nullable().optional(),
+  phone: z.string().trim().max(25, "Số điện thoại quá dài.").nullable().optional(),
+  major: z.string().trim().max(100, "Ngành học tối đa 100 ký tự.").nullable().optional(),
   role: z.nativeEnum(Role).optional(),
   isPremium: z.boolean().optional(),
   isTestAccount: z.boolean().optional(),
@@ -100,6 +129,79 @@ export async function PATCH(
     ? normalizeVietnameseFullName(parsed.data.fullName)
     : undefined;
 
+  let normalizedUsername: string | undefined;
+  if (parsed.data.username !== undefined) {
+    const rawUsernameNoSpaces = parsed.data.username.trim().replace(/\s+/g, "");
+    if (!USERNAME_CHAR_RE.test(rawUsernameNoSpaces)) {
+      return NextResponse.json(
+        {
+          error:
+            "MSSV / Tên đăng nhập chỉ gồm 2–30 ký tự chữ không dấu, chữ số, dấu chấm (.), gạch dưới (_) hoặc gạch ngang (-).",
+        },
+        { status: 400 }
+      );
+    }
+    normalizedUsername = normalizeUsername(rawUsernameNoSpaces);
+  }
+
+  let cleanEmail: string | null | undefined = undefined;
+  if (parsed.data.email !== undefined) {
+    const rawEmail = (parsed.data.email || "").trim();
+    if (rawEmail && !isValidEmailFormat(rawEmail)) {
+      return NextResponse.json(
+        { error: "Địa chỉ Gmail / Email không đúng định dạng (ví dụ: sinhvien@gmail.com)." },
+        { status: 400 }
+      );
+    }
+    cleanEmail = rawEmail ? normalizeOptionalEmail(rawEmail) : null;
+  }
+
+  let cleanPhone: string | null | undefined = undefined;
+  if (parsed.data.phone !== undefined) {
+    const phoneRes = validateOptionalVietnamPhone(parsed.data.phone);
+    if (!phoneRes.ok) {
+      return NextResponse.json({ error: phoneRes.error }, { status: 400 });
+    }
+    cleanPhone = phoneRes.value;
+  }
+
+  const cleanMajor =
+    parsed.data.major !== undefined
+      ? normalizeAdminMajorInput(parsed.data.major)
+      : undefined;
+
+  const usernameChanged =
+    normalizedUsername !== undefined &&
+    normalizedUsername.toLowerCase() !== target.username.toLowerCase();
+  const emailChanged =
+    cleanEmail !== undefined &&
+    (cleanEmail || "").toLowerCase() !== (target.email || "").trim().toLowerCase();
+  const phoneChanged =
+    cleanPhone !== undefined &&
+    (cleanPhone || "") !== (canonicalizeVietnamPhone(target.phone) || "");
+  const fullNameChanged =
+    normalizedFullName !== undefined && normalizedFullName !== target.fullName;
+  const majorChanged =
+    cleanMajor !== undefined && (cleanMajor || null) !== (target.major || null);
+
+  if (usernameChanged || emailChanged || phoneChanged) {
+    const conflicts = await findUserCreationConflicts(prisma, {
+      excludeUserId: id,
+      ...(usernameChanged ? { username: normalizedUsername } : {}),
+      ...(emailChanged ? { email: cleanEmail } : {}),
+      ...(phoneChanged ? { phone: cleanPhone } : {}),
+    });
+    if (conflicts.length > 0) {
+      return NextResponse.json(
+        {
+          error: conflicts.map((c) => c.message).join(" "),
+          conflicts,
+        },
+        { status: 409 }
+      );
+    }
+  }
+
   if (parsed.data.resetToDefaultPassword) {
     newPlainPassword = generateRandomTempPassword(10);
     passwordHashUpdate = await hashPassword(newPlainPassword);
@@ -132,10 +234,14 @@ export async function PATCH(
 
   try {
     const { user: updated, premiumBonusGranted } = await prisma.$transaction(async (tx) => {
-      const u = await tx.user.update({
+      await tx.user.update({
         where: { id },
         data: {
-          ...(normalizedFullName ? { fullName: normalizedFullName } : {}),
+          ...(normalizedFullName !== undefined ? { fullName: normalizedFullName } : {}),
+          ...(normalizedUsername !== undefined ? { username: normalizedUsername } : {}),
+          ...(cleanEmail !== undefined ? { email: cleanEmail } : {}),
+          ...(cleanPhone !== undefined ? { phone: cleanPhone } : {}),
+          ...(cleanMajor !== undefined ? { major: cleanMajor } : {}),
           ...(parsed.data.role ? { role: parsed.data.role } : {}),
           ...(parsed.data.status ? { status: parsed.data.status } : {}),
           ...approvedAtUpdate,
@@ -157,22 +263,7 @@ export async function PATCH(
             : {}),
           ...(bumpTokenVersion ? { tokenVersion: { increment: 1 } } : {}),
         },
-        select: {
-          id: true,
-          fullName: true,
-          username: true,
-          email: true,
-          role: true,
-          status: true,
-          isDefaultPassword: true,
-          mustChangePassword: true,
-          isPremium: true,
-          premiumBonusCoins: true,
-          adminBonusCoins: true,
-          isTestAccount: true,
-          createdAt: true,
-          approvedAt: true,
-        },
+        select: { id: true },
       });
 
       // Tặng 1.000 Xu Chăm đúng 1 lần duy nhất khi tài khoản được nâng cấp lên Premium
@@ -278,10 +369,13 @@ export async function PATCH(
         }
       }
 
+      const fullRow = await tx.user.findUniqueOrThrow({
+        where: { id },
+        select: ADMIN_USERS_ROW_SELECT,
+      });
+
       return {
-        user: grantedBonus
-          ? { ...u, premiumBonusCoins: PREMIUM_WELCOME_BONUS_COINS }
-          : u,
+        user: serializeAdminUserRow(fullRow, Date.now()),
         premiumBonusGranted: grantedBonus,
       };
     });
@@ -343,7 +437,12 @@ export async function PATCH(
       !parsed.data.customPassword &&
       parsed.data.isPremium === undefined &&
       parsed.data.isTestAccount === undefined &&
-      !parsed.data.classIds;
+      !parsed.data.classIds &&
+      !fullNameChanged &&
+      !usernameChanged &&
+      !emailChanged &&
+      !phoneChanged &&
+      !majorChanged;
 
     await recordAccessLog({
       userId: guard.user.id,
@@ -355,7 +454,23 @@ export async function PATCH(
           ? "ADMIN_GIFT_COINS"
           : "ADMIN_UPDATE_USER",
       detail: `Cập nhật ${updated.username}: ${
+        fullNameChanged ? `họ tên="${updated.fullName}" ` : ""
+      }${
+        usernameChanged ? `tên ĐN=${target.username}->${updated.username} ` : ""
+      }${
+        emailChanged ? `gmail=${updated.email || "trống"} ` : ""
+      }${
+        phoneChanged ? `sđt=${updated.phone || "trống"} ` : ""
+      }${
+        majorChanged ? `ngành=${updated.major || "trống"} ` : ""
+      }${
+        parsed.data.role && parsed.data.role !== target.role
+          ? `role=${parsed.data.role} `
+          : ""
+      }${
         parsed.data.status ? `status=${parsed.data.status} ` : ""
+      }${
+        parsed.data.classIds ? `lớp(${parsed.data.classIds.length}) ` : ""
       }${
         parsed.data.isPremium !== undefined
           ? `isPremium=${parsed.data.isPremium}${
@@ -393,7 +508,10 @@ export async function PATCH(
     if (
       parsed.data.classIds ||
       parsed.data.status ||
-      parsed.data.isTestAccount !== undefined
+      parsed.data.isTestAccount !== undefined ||
+      (parsed.data.role && parsed.data.role !== target.role) ||
+      fullNameChanged ||
+      usernameChanged
     ) {
       revalidateTag("classes", { expire: 0 });
     }
@@ -402,7 +520,8 @@ export async function PATCH(
       parsed.data.isPremium !== undefined ||
       parsed.data.isTestAccount !== undefined ||
       parsed.data.status ||
-      normalizedFullName
+      fullNameChanged ||
+      usernameChanged
     ) {
       revalidateTag("leaderboard", { expire: 0 });
       revalidateTag("home-public", { expire: 0 });
