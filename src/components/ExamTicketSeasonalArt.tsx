@@ -280,63 +280,62 @@ export function ExamTicketSeasonalBackdrop({
 
         {season === "christmas" && (
           <g>
-            {/* Dây đèn ấm phía trên */}
+            {/* Đồi tuyết êm phủ dọc đáy khung Giáng sinh */}
             <path
-              d="M 0 16 Q 190 42 380 18 T 760 22"
+              d="M 0 198 Q 160 176 340 196 T 760 184 L 760 230 L 0 230 Z"
+              fill="rgba(239, 246, 255, 0.24)"
+            />
+            <path
+              d="M 280 212 Q 490 188 760 202 L 760 230 L 260 230 Z"
+              fill="rgba(255, 255, 255, 0.32)"
+            />
+
+            {/* Dây đèn Giáng sinh treo dọc viền trên */}
+            <path
+              d="M 0 14 Q 190 40 380 16 T 760 20"
               fill="none"
               stroke="rgba(254, 240, 138, 0.55)"
               strokeWidth="2.2"
             />
-            {[60, 145, 245, 340, 445, 535, 650].map((lx, idx) => (
+            {[55, 145, 240, 335, 435, 535, 635, 720].map((lx, idx) => (
               <circle
                 key={lx}
                 cx={lx}
-                cy={idx % 2 === 0 ? 25 : 21}
-                r="5.5"
-                fill={idx % 3 === 0 ? "#facc15" : idx % 3 === 1 ? "#ef4444" : "#38bdf8"}
-                opacity="0.92"
+                cy={idx % 2 === 0 ? 24 : 18}
+                r="5"
+                fill={idx % 3 === 0 ? "#fde047" : idx % 3 === 1 ? "#ef4444" : "#38bdf8"}
+                className={
+                  reducedMotion
+                    ? undefined
+                    : `${
+                        idx % 3 === 0
+                          ? "fbu-tree-bulb-gold"
+                          : idx % 3 === 1
+                          ? "fbu-tree-bulb-red"
+                          : "fbu-tree-bulb-blue"
+                      } fbu-tree-bulb-delay-${(idx % 3) as 0 | 1 | 2}`
+                }
               />
             ))}
 
-            {/* Cây thông Noel lớn rực rỡ phủ phía phải */}
-            <g transform="translate(556 14)">
-              <rect x="82" y="176" width="24" height="36" rx="3" fill="#78350f" />
-              <polygon points="94,20 34,94 154,94" fill="#16a34a" stroke="#dcfce7" strokeWidth="1.5" />
-              <polygon points="94,54 22,134 166,134" fill="#15803d" stroke="#dcfce7" strokeWidth="1.5" />
-              <polygon points="94,92 10,180 178,180" fill="#14532d" stroke="#bbf7d0" strokeWidth="1.6" />
-              {/* Ngôi sao vàng đỉnh cây */}
-              <polygon
-                points="94,4 98,14 109,14 100,20 103,31 94,24 85,31 88,20 79,14 90,14"
-                fill="#facc15"
-              />
-              {/* Dây kim tuyến & quả châu */}
-              <path d="M 54 78 Q 94 98 134 78" fill="none" stroke="#fde047" strokeWidth="3" opacity="0.88" />
-              <path d="M 38 122 Q 94 146 150 122" fill="none" stroke="#fef08a" strokeWidth="3.2" opacity="0.88" />
-              <circle cx="72" cy="72" r="5.5" fill="#ef4444" />
-              <circle cx="114" cy="64" r="5.5" fill="#facc15" />
-              <circle cx="62" cy="116" r="6.5" fill="#38bdf8" />
-              <circle cx="122" cy="118" r="6.5" fill="#ef4444" />
-              <circle cx="48" cy="158" r="7" fill="#facc15" />
-              <circle cx="96" cy="154" r="7" fill="#f43f5e" />
-              <circle cx="138" cy="160" r="7" fill="#38bdf8" />
-            </g>
-
-            {/* Hộp quà Giáng sinh */}
-            <g transform="translate(492 162)">
-              <rect x="0" y="10" width="46" height="40" rx="5" fill="#dc2626" stroke="#fef08a" strokeWidth="2" />
-              <rect x="19" y="10" width="8" height="40" fill="#facc15" />
-              <rect x="0" y="26" width="46" height="8" fill="#facc15" />
-              <circle cx="19" cy="7" r="5" fill="none" stroke="#facc15" strokeWidth="2.4" />
-              <circle cx="27" cy="7" r="5" fill="none" stroke="#facc15" strokeWidth="2.4" />
-            </g>
-
-            {/* Bông tuyết tinh thể lớn phủ khắp nền */}
-            <CrystalSnowflake cx={94} cy={72} r={34} opacity={0.56} />
-            <CrystalSnowflake cx={248} cy={176} r={28} opacity={0.48} />
-            <CrystalSnowflake cx={454} cy={68} r={38} opacity={0.62} />
-            <CrystalSnowflake cx={366} cy={138} r={22} opacity={0.45} />
-            <CrystalSnowflake cx={712} cy={66} r={24} opacity={0.68} />
-            <CrystalSnowflake cx={162} cy={42} r={16} opacity={0.42} />
+            {/* Bông tuyết tinh thể lớn & tuyết nhẹ trong không gian */}
+            <CrystalSnowflake cx={88} cy={78} r={34} opacity={0.48} />
+            <CrystalSnowflake cx={246} cy={172} r={26} opacity={0.42} />
+            <CrystalSnowflake cx={456} cy={72} r={36} opacity={0.56} />
+            <CrystalSnowflake cx={364} cy={138} r={20} opacity={0.38} />
+            <CrystalSnowflake cx={722} cy={62} r={22} opacity={0.56} />
+            <CrystalSnowflake cx={552} cy={46} r={16} opacity={0.45} />
+            <CrystalSnowflake cx={162} cy={44} r={16} opacity={0.38} />
+            {[
+              [42, 132, 2.5],
+              [192, 92, 3],
+              [312, 54, 2.5],
+              [412, 186, 3],
+              [512, 128, 2.8],
+              [696, 128, 2.6],
+            ].map(([sx, sy, sr], idx) => (
+              <circle key={idx} cx={sx} cy={sy} r={sr} fill="#ffffff" opacity="0.6" />
+            ))}
           </g>
         )}
 

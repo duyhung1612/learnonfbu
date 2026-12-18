@@ -33,6 +33,7 @@ import {
   SeasonalTicketChip,
   type ExamTicketSeasonTheme,
 } from "./ExamTicketSeasonalArt";
+import { Christmas3DTreeSvg } from "./Christmas3DTreeSvg";
 
 export type { ExamTicketSeasonTheme };
 
@@ -212,7 +213,7 @@ export function StudentExamCard({
 
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [isFinePointer, setIsFinePointer] = useState<boolean>(false);
-  const [prefersReduced, setPrefersReduced] = useState<boolean>(true);
+  const [prefersReduced, setPrefersReduced] = useState<boolean>(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -356,6 +357,7 @@ export function StudentExamCard({
     seasonalThemeOverride !== undefined
       ? seasonalThemeOverride
       : exam.seasonalTheme ?? null;
+  const isChristmasScene = activeSeason === "christmas";
 
   function handleMouseMove(e: React.MouseEvent<HTMLElement>) {
     if (!isFinePointer || !cardRef.current) return;
@@ -468,126 +470,158 @@ export function StudentExamCard({
       {/* 2. ĐOẠN GIỮA DÀI NHẤT: NỀN TRANG TRÍ CHÍNH THEO MÙA + HỌA TIẾT LỚN PHỦ NỀN + LỚP SÁNG MỜ RÕ ĐỌC */}
       <div
         data-testid="ticket-center-body"
-        className={`fbu-et-season-bg-${activeSeason ?? "default"} relative z-20 flex min-w-0 flex-1 flex-col justify-center overflow-hidden p-2.5 sm:p-3.5`}
+        className={`fbu-et-season-bg-${activeSeason ?? "default"} relative z-20 flex min-w-0 flex-1 flex-col justify-center overflow-hidden p-2.5 sm:p-3.5 ${
+          isChristmasScene ? "md:py-2.5 md:pr-2" : ""
+        }`}
       >
         <ExamTicketSeasonalBackdrop
           season={activeSeason}
           reducedMotion={prefersReduced}
         />
 
-        {/* Lớp sáng mờ rõ đọc đặt chữ nổi trên nền họa tiết */}
         <div
-          data-testid="ticket-frosted-surface"
-          className={`${
-            activeSeason ? "fbu-et-frosted-card" : "fbu-et-frosted-default"
-          } relative z-10 flex flex-col justify-between gap-2.5 rounded-xl px-4 py-3 sm:px-5 sm:py-3.5`}
+          className={
+            isChristmasScene
+              ? "relative z-10 flex w-full flex-col gap-2 md:flex-row md:items-stretch md:gap-2.5"
+              : "relative z-10 w-full"
+          }
         >
-          {/* Hàng trên cùng ít nhãn: 1 trạng thái chính + (sắp hết hạn / mùa) + lớp dạng text */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span
-                data-testid="ticket-primary-status"
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${primaryStatusMeta.badgeCls}`}
-              >
-                {primaryStatusMeta.code === "LOCKED" && (
-                  <Lock className="h-3 w-3 shrink-0" />
-                )}
-                {primaryStatusMeta.code === "PASSED" && (
-                  <CheckCircle2 className="h-3 w-3 shrink-0" />
-                )}
-                <span>{primaryStatusMeta.label}</span>
-              </span>
-
-              {isExpiringSoon && (
+          {/* Lớp sáng mờ rõ đọc đặt chữ nổi trên nền họa tiết */}
+          <div
+            data-testid="ticket-frosted-surface"
+            className={`${
+              isChristmasScene
+                ? "fbu-et-frosted-christmas md:min-w-0 md:flex-1"
+                : activeSeason
+                ? "fbu-et-frosted-card"
+                : "fbu-et-frosted-default"
+            } relative z-10 flex flex-col justify-between gap-2.5 rounded-xl px-4 py-3 sm:px-5 sm:py-3.5`}
+          >
+            {/* Hàng trên cùng ít nhãn: 1 trạng thái chính + (sắp hết hạn / mùa) + lớp dạng text */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <span
-                  data-testid="ticket-expiring-badge"
-                  className="inline-flex items-center gap-1 rounded-full border border-orange-300 bg-orange-100 px-2.5 py-0.5 text-[11px] font-extrabold text-orange-900"
+                  data-testid="ticket-primary-status"
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${primaryStatusMeta.badgeCls}`}
                 >
-                  <AlertTriangle className="h-3 w-3 shrink-0 text-orange-600" />
-                  <span>Sắp hết hạn</span>
+                  {primaryStatusMeta.code === "LOCKED" && (
+                    <Lock className="h-3 w-3 shrink-0" />
+                  )}
+                  {primaryStatusMeta.code === "PASSED" && (
+                    <CheckCircle2 className="h-3 w-3 shrink-0" />
+                  )}
+                  <span>{primaryStatusMeta.label}</span>
                 </span>
-              )}
 
-              {classLineText && (
-                <span className="text-xs font-semibold text-slate-600">
-                  {classLineText}
-                </span>
-              )}
+                {isExpiringSoon && (
+                  <span
+                    data-testid="ticket-expiring-badge"
+                    className="inline-flex items-center gap-1 rounded-full border border-orange-300 bg-orange-100 px-2.5 py-0.5 text-[11px] font-extrabold text-orange-900"
+                  >
+                    <AlertTriangle className="h-3 w-3 shrink-0 text-orange-600" />
+                    <span>Sắp hết hạn</span>
+                  </span>
+                )}
+
+                {classLineText && (
+                  <span className="text-xs font-semibold text-slate-600">
+                    {classLineText}
+                  </span>
+                )}
+              </div>
+
+              <SeasonalTicketChip season={activeSeason} />
             </div>
 
-            <SeasonalTicketChip season={activeSeason} />
-          </div>
+            {/* Tên đề lớn, đậm, rõ */}
+            <h3 className="text-lg font-extrabold leading-snug tracking-tight break-words sm:text-xl">
+              <Link
+                href={`/student/exams/${exam.id}`}
+                className="fbu-et-title transition-colors"
+              >
+                {exam.title}
+              </Link>
+            </h3>
 
-          {/* Tên đề lớn, đậm, rõ */}
-          <h3 className="text-lg font-extrabold leading-snug tracking-tight break-words sm:text-xl">
-            <Link
-              href={`/student/exams/${exam.id}`}
-              className="fbu-et-title transition-colors"
-            >
-              {exam.title}
-            </Link>
-          </h3>
-
-          {/* 4 thông số chính rõ ràng: Số câu · Phút · Lượt hôm nay · Điểm cao nhất */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="fbu-et-stat-chip inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold">
-              <BookOpenCheck className="h-3.5 w-3.5 shrink-0 text-blue-600" />
-              <span>
-                <strong className="font-extrabold tabular-nums">
-                  {exam.questionCount}
-                </strong>{" "}
-                câu
-              </span>
-            </span>
-
-            <span className="fbu-et-stat-chip inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold">
-              <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-              <span>
-                <strong className="font-extrabold tabular-nums">
-                  {exam.durationMinutes}
-                </strong>{" "}
-                phút
-              </span>
-            </span>
-
-            <span className="fbu-et-stat-chip inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold">
-              <RotateCcw className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
-              <span>
-                <strong className="font-extrabold tabular-nums">
-                  {usedToday}/{dailyMax}
-                </strong>{" "}
-                lượt
-              </span>
-            </span>
-
-            <span className="fbu-et-stat-chip inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold">
-              <Award className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-              <span>
-                Điểm{" "}
-                <strong className="font-extrabold tabular-nums">
-                  {exam.bestScore !== null ? `${exam.bestScore}/10` : "--"}
-                </strong>
-              </span>
-            </span>
-          </div>
-
-          {/* Dòng phụ gọn (tên kỹ năng đang có + hạn, không dùng hộp pill) */}
-          {(activeSkillsSummary || deadlineText) && (
-            <div
-              data-testid="ticket-five-skills"
-              className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-medium text-slate-600"
-            >
-              {activeSkillsSummary && <span>{activeSkillsSummary}</span>}
-              {deadlineText && (
-                <span
-                  className={`inline-flex items-center gap-1 ${
-                    isExpiringSoon ? "font-bold text-orange-700" : ""
-                  }`}
-                >
-                  <CalendarClock className="h-3 w-3 shrink-0" />
-                  <span>Hạn: {deadlineText}</span>
+            {/* 4 thông số chính rõ ràng: Số câu · Phút · Lượt hôm nay · Điểm cao nhất */}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="fbu-et-stat-chip inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold">
+                <BookOpenCheck className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                <span>
+                  <strong className="font-extrabold tabular-nums">
+                    {exam.questionCount}
+                  </strong>{" "}
+                  câu
                 </span>
-              )}
+              </span>
+
+              <span className="fbu-et-stat-chip inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold">
+                <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                <span>
+                  <strong className="font-extrabold tabular-nums">
+                    {exam.durationMinutes}
+                  </strong>{" "}
+                  phút
+                </span>
+              </span>
+
+              <span className="fbu-et-stat-chip inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold">
+                <RotateCcw className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                <span>
+                  <strong className="font-extrabold tabular-nums">
+                    {usedToday}/{dailyMax}
+                  </strong>{" "}
+                  lượt
+                </span>
+              </span>
+
+              <span className="fbu-et-stat-chip inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold">
+                <Award className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <span>
+                  Điểm{" "}
+                  <strong className="font-extrabold tabular-nums">
+                    {exam.bestScore !== null ? `${exam.bestScore}/10` : "--"}
+                  </strong>
+                </span>
+              </span>
+            </div>
+
+            {/* Dòng phụ gọn (tên kỹ năng đang có + hạn, không dùng hộp pill) */}
+            {(activeSkillsSummary || deadlineText) && (
+              <div
+                data-testid="ticket-five-skills"
+                className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-medium text-slate-600"
+              >
+                {activeSkillsSummary && <span>{activeSkillsSummary}</span>}
+                {deadlineText && (
+                  <span
+                    className={`inline-flex items-center gap-1 ${
+                      isExpiringSoon ? "font-bold text-orange-700" : ""
+                    }`}
+                  >
+                    <CalendarClock className="h-3 w-3 shrink-0" />
+                    <span>Hạn: {deadlineText}</span>
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Cây thông Noel 3D lớn bên phải đoạn giữa, không che tên đề */}
+          {isChristmasScene && (
+            <div
+              data-testid="ticket-christmas-3d-stage"
+              className="relative z-10 flex items-end justify-between gap-2 px-1.5 pt-0.5 md:w-[188px] md:shrink-0 md:justify-center md:px-0 md:pt-0 lg:w-[206px]"
+            >
+              <div className="pb-2 md:hidden">
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/70 bg-emerald-950/65 px-2.5 py-0.5 text-[10px] font-bold text-emerald-100">
+                  <span aria-hidden="true">🎄</span>
+                  <span>Giáng sinh an lành</span>
+                </span>
+              </div>
+              <div className="h-[152px] w-[144px] shrink-0 md:h-[188px] md:w-[182px] lg:h-[196px] lg:w-[196px]">
+                <Christmas3DTreeSvg reducedMotion={prefersReduced} />
+              </div>
             </div>
           )}
         </div>
