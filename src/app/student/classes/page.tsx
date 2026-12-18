@@ -60,7 +60,7 @@ export default async function StudentClassesPage() {
               </div>
               <Link
                 href="/student"
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                className="inline-flex min-h-[38px] w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-center text-xs font-semibold text-slate-700 hover:bg-slate-100 sm:min-h-0 sm:w-auto"
               >
                 Xem tất cả bài kiểm tra →
               </Link>

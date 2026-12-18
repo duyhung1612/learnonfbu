@@ -108,7 +108,7 @@ export function StudentProgressClient(props: ProgressProps) {
   return (
     <div className="space-y-6">
       {/* Cây Tri Thức & Tiến độ % */}
-      <section className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-teal-50 p-6 shadow-sm">
+      <section className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-teal-50 p-4 sm:p-6 shadow-sm">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
           <div className="flex justify-center">
             <div className="fbu-char-float origin-bottom">
@@ -138,7 +138,7 @@ export function StudentProgressClient(props: ProgressProps) {
                   className="h-full origin-left rounded-full bg-emerald-600 will-change-transform"
                 />
               </div>
-              <div className="flex justify-between text-[11px] font-semibold text-slate-500">
+              <div className="flex justify-between gap-1 text-[10px] font-semibold text-slate-500 sm:text-[11px]">
                 <span>Mầm (0%)</span>
                 <span>Ra lá (25%)</span>
                 <span>Đơm nụ (60%)</span>
@@ -150,13 +150,13 @@ export function StudentProgressClient(props: ProgressProps) {
       </section>
 
       {/* 4 Thẻ thống kê */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-orange-200 bg-white p-4 shadow-xs">
-          <div className="flex items-center gap-2 text-xs font-bold text-orange-700 uppercase">
-            <Flame className="h-4 w-4" />
-            Chuỗi ngày học
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
+        <div className="flex h-full flex-col justify-between rounded-2xl border border-orange-200 bg-white p-3.5 sm:p-4 shadow-xs">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-orange-700 uppercase sm:gap-2 sm:text-xs">
+            <Flame className="h-4 w-4 shrink-0" />
+            <span>Chuỗi ngày học</span>
           </div>
-          <div className="mt-1 text-2xl font-extrabold tabular-nums text-slate-900">
+          <div className="mt-1 text-xl font-extrabold tabular-nums text-slate-900 sm:text-2xl">
             {props.currentStreak.toLocaleString("vi-VN")} ngày
           </div>
           <div className="mt-1.5 flex flex-wrap gap-1">
@@ -175,12 +175,12 @@ export function StudentProgressClient(props: ProgressProps) {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-blue-200 bg-white p-4 shadow-xs">
-          <div className="flex items-center gap-2 text-xs font-bold text-blue-700 uppercase">
-            <BookOpenCheck className="h-4 w-4" />
-            Câu / Thẻ đã học
+        <div className="flex h-full flex-col justify-between rounded-2xl border border-blue-200 bg-white p-3.5 sm:p-4 shadow-xs">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-blue-700 uppercase sm:gap-2 sm:text-xs">
+            <BookOpenCheck className="h-4 w-4 shrink-0" />
+            <span>Câu / Thẻ đã học</span>
           </div>
-          <div className="mt-1 text-2xl font-extrabold tabular-nums text-slate-900">
+          <div className="mt-1 text-xl font-extrabold tabular-nums text-slate-900 sm:text-2xl">
             {props.learnedItemsCount.toLocaleString("vi-VN")}
           </div>
           <div className="text-[11px] text-slate-500">
@@ -190,13 +190,13 @@ export function StudentProgressClient(props: ProgressProps) {
 
         <Link
           href="/student/review"
-          className="rounded-2xl border border-amber-200 bg-amber-50/50 p-4 shadow-xs transition hover:bg-amber-50"
+          className="flex h-full flex-col justify-between rounded-2xl border border-amber-200 bg-amber-50/50 p-3.5 sm:p-4 shadow-xs transition hover:bg-amber-50"
         >
-          <div className="flex items-center gap-2 text-xs font-bold text-amber-800 uppercase">
-            <RotateCcw className="h-4 w-4" />
-            Thẻ cần ôn hôm nay
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-800 uppercase sm:gap-2 sm:text-xs">
+            <RotateCcw className="h-4 w-4 shrink-0" />
+            <span>Thẻ cần ôn hôm nay</span>
           </div>
-          <div className="mt-1 text-2xl font-extrabold tabular-nums text-amber-900">
+          <div className="mt-1 text-xl font-extrabold tabular-nums text-amber-900 sm:text-2xl">
             {props.dueReviewCount.toLocaleString("vi-VN")}
           </div>
           <div className="text-[11px] font-semibold text-amber-800">
@@ -204,12 +204,12 @@ export function StudentProgressClient(props: ProgressProps) {
           </div>
         </Link>
 
-        <div className="rounded-2xl border border-purple-200 bg-white p-4 shadow-xs">
-          <div className="flex items-center gap-2 text-xs font-bold text-purple-700 uppercase">
-            <Layers className="h-4 w-4" />
-            Lượt luyện tập &amp; Điểm Chăm
+        <div className="flex h-full flex-col justify-between rounded-2xl border border-purple-200 bg-white p-3.5 sm:p-4 shadow-xs">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-purple-700 uppercase sm:gap-2 sm:text-xs">
+            <Layers className="h-4 w-4 shrink-0" />
+            <span>Lượt luyện tập &amp; Điểm Chăm</span>
           </div>
-          <div className="mt-1 text-2xl font-extrabold tabular-nums text-slate-900">
+          <div className="mt-1 text-xl font-extrabold tabular-nums text-slate-900 sm:text-2xl">
             {props.completedAttemptsCount.toLocaleString("vi-VN")} lượt
           </div>
           <div className="text-[11px] text-slate-500">

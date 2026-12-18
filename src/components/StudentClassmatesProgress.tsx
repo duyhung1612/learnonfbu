@@ -95,7 +95,7 @@ export function StudentClassmatesProgress({
   return (
     <section
       data-testid="exam-classmates-progress"
-      className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4"
+      className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -110,13 +110,13 @@ export function StudentClassmatesProgress({
         </div>
 
         {groups.length > 1 && (
-          <div className="flex flex-wrap gap-1.5">
+          <div className="grid w-full grid-cols-2 gap-1.5 sm:w-auto sm:flex sm:flex-wrap">
             {groups.map((g) => (
               <button
                 key={g.classId}
                 type="button"
                 onClick={() => setSelectedClassId(g.classId)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                className={`inline-flex items-center justify-center rounded-xl px-2.5 py-1.5 text-center text-xs font-semibold transition sm:px-3 ${
                   g.classId === activeGroup.classId
                     ? "bg-blue-700 text-white"
                     : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
@@ -130,7 +130,7 @@ export function StudentClassmatesProgress({
       </div>
 
       {/* Thống kê tổng quan lớp */}
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
           <div className="text-[11px] font-semibold text-slate-500">
             Sĩ số lớp
@@ -182,7 +182,7 @@ export function StudentClassmatesProgress({
 
       {/* Bộ lọc bạn trong lớp */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <div className="grid w-full grid-cols-3 gap-1.5 text-xs sm:w-auto sm:flex sm:flex-wrap sm:items-center">
           {(
             [
               { key: "ALL", label: `Tất cả (${activeGroup.totalStudents})` },
@@ -194,7 +194,7 @@ export function StudentClassmatesProgress({
               key={f.key}
               type="button"
               onClick={() => setStatusFilter(f.key)}
-              className={`rounded-xl px-3 py-1.5 font-semibold transition ${
+              className={`inline-flex items-center justify-center rounded-xl px-2 py-1.5 text-center font-semibold transition sm:px-3 ${
                 statusFilter === f.key
                   ? "bg-blue-700 text-white"
                   : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
@@ -205,7 +205,7 @@ export function StudentClassmatesProgress({
           ))}
         </div>
 
-        <div className="relative min-w-[210px]">
+        <div className="relative w-full sm:w-auto sm:min-w-[210px]">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
@@ -223,7 +223,79 @@ export function StudentClassmatesProgress({
           Không tìm thấy bạn nào khớp điều kiện lọc.
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200">
+        <>
+        {/* Danh sách thẻ gọn trên điện thoại (< md) */}
+        <div className="space-y-2 md:hidden">
+          {filteredMembers.map((m, idx) => (
+            <article
+              key={`mob-${m.studentId}`}
+              className={`rounded-xl border p-3 text-xs space-y-1.5 ${
+                m.isCurrentUser
+                  ? "border-blue-300 bg-blue-50/60"
+                  : "border-slate-200 bg-white"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5 font-bold text-slate-900">
+                    <span className="font-mono text-slate-500">#{idx + 1}</span>
+                    <span className="break-words">{m.fullName}</span>
+                    {(m.displayOrder || m.studentOrder) && (
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                        Sổ lớp #{m.displayOrder ?? m.studentOrder}
+                      </span>
+                    )}
+                    {m.isCurrentUser && (
+                      <span className="rounded-full bg-blue-700 px-2 py-0.5 text-[10px] font-bold text-white">
+                        Bạn
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 font-mono text-[11px] text-slate-500">
+                    {m.username}
+                  </div>
+                </div>
+                <div className="shrink-0 text-right">
+                  {m.bestScore !== null ? (
+                    <span className="font-extrabold text-blue-700 tabular-nums">
+                      {m.bestScore}/10 điểm
+                    </span>
+                  ) : m.hasPendingEssay ? (
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                      Chờ GV chốt TL
+                    </span>
+                  ) : (
+                    <span className="text-slate-400">—</span>
+                  )}
+                </div>
+              </div>
+              <div>
+                {m.submittedCount > 0 ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-700">
+                    <CheckCircle2 className="h-3 w-3 shrink-0" />
+                    Đã làm ({m.submittedCount} lượt)
+                  </span>
+                ) : m.hasInProgress ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-800">
+                    <Clock className="h-3 w-3 shrink-0" />
+                    Đang làm bài
+                  </span>
+                ) : m.hasExpiredInProgress ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-600">
+                    Hết giờ (chờ chốt)
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-600">
+                    Chưa làm
+                  </span>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+
+        {/* Bảng đầy đủ trên Tablet/Laptop (>= md) */}
+        <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
           <table className="w-full min-w-[540px] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
@@ -307,6 +379,7 @@ export function StudentClassmatesProgress({
             </tbody>
           </table>
         </div>
+        </>
       )}
     </section>
   );

@@ -914,7 +914,7 @@ export function StudentProfileClient(props: ProfileProps) {
       {/* 2. CHỈ SỐ HỌC TẬP & THỨ HẠNG (Lượt hôm nay, Điểm TB, Bài đã làm, Chuỗi học, Bảng Phong Thần, Xu Chăm) */}
       {isStudent ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 sm:p-4">
+          <div className="flex h-full flex-col justify-between rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 sm:p-4">
             <div className="text-[11px] font-bold text-sky-800 uppercase">
               Lượt làm hôm nay
             </div>
@@ -930,7 +930,7 @@ export function StudentProfileClient(props: ProfileProps) {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3.5 sm:p-4">
+          <div className="flex h-full flex-col justify-between rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3.5 sm:p-4">
             <div className="text-[11px] font-bold text-indigo-800 uppercase">
               Điểm trung bình
             </div>
@@ -947,7 +947,7 @@ export function StudentProfileClient(props: ProfileProps) {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-teal-200 bg-teal-50/70 p-3.5 sm:p-4">
+          <div className="flex h-full flex-col justify-between rounded-2xl border border-teal-200 bg-teal-50/70 p-3.5 sm:p-4">
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-teal-800 uppercase">
               <BookOpen className="h-3.5 w-3.5 text-teal-600 shrink-0" />
               <span>Bài đã làm</span>
@@ -964,7 +964,7 @@ export function StudentProfileClient(props: ProfileProps) {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-orange-200 bg-orange-50/70 p-3.5 sm:p-4">
+          <div className="flex h-full flex-col justify-between rounded-2xl border border-orange-200 bg-orange-50/70 p-3.5 sm:p-4">
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-orange-800 uppercase">
               <Flame className="h-3.5 w-3.5 text-orange-600 shrink-0" />
               <span>Chuỗi học</span>
@@ -977,7 +977,7 @@ export function StudentProfileClient(props: ProfileProps) {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 sm:p-4">
+          <div className="flex h-full flex-col justify-between rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 sm:p-4">
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-800 uppercase">
               <Trophy className="h-3.5 w-3.5 text-amber-600 shrink-0" />
               <span>Bảng Phong Thần</span>
@@ -993,7 +993,7 @@ export function StudentProfileClient(props: ProfileProps) {
             </Link>
           </div>
 
-          <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-3.5 sm:p-4">
+          <div className="flex h-full flex-col justify-between rounded-2xl border border-blue-200 bg-blue-50/70 p-3.5 sm:p-4">
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-blue-800 uppercase">
               <Coins className="h-3.5 w-3.5 text-blue-600 shrink-0" />
               <span>Xu Chăm</span>
@@ -1130,13 +1130,17 @@ export function StudentProfileClient(props: ProfileProps) {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
+            <div className="grid grid-cols-2 gap-2 text-xs">
               {equippedSlotSummaries.map((entry) => (
                 <button
                   key={entry.slot}
                   type="button"
                   onClick={() => jumpToShopSlot(entry.slot)}
-                  className="flex flex-col items-start gap-0.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-left transition hover:border-indigo-300 hover:bg-indigo-50/60"
+                  className={`flex h-full flex-col items-start justify-between gap-0.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-left transition hover:border-indigo-300 hover:bg-indigo-50/60 ${
+                    equippedSlotSummaries.length % 2 === 1
+                      ? "last:col-span-2 sm:last:col-span-1"
+                      : ""
+                  }`}
                 >
                   <span className="text-[11px] font-medium text-slate-500">
                     {entry.emoji} {entry.label}
@@ -1427,14 +1431,14 @@ export function StudentProfileClient(props: ProfileProps) {
             {/* Bộ lọc thoáng, tự xuống dòng gọn để không cắt chữ Độ hiếm / Mùa */}
             <div
               data-testid="shop-filter-bar"
-              className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-3"
+              className="grid grid-cols-2 items-center gap-2 border-b border-slate-100 pb-3 sm:flex sm:flex-wrap"
             >
               <AnimatedSelect<SlotFilter>
                 ariaLabel="Lọc theo mục"
                 size="sm"
                 value={activeSlot}
                 onChange={setActiveSlot}
-                className="w-full sm:w-auto sm:min-w-[205px]"
+                className="col-span-2 w-full sm:col-span-1 sm:w-auto sm:min-w-[205px]"
                 options={[
                   {
                     value: "ALL",

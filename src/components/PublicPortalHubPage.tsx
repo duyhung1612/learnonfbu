@@ -141,7 +141,7 @@ export async function PublicPortalHubPage({ kind }: { kind: PortalHubKind }) {
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 space-y-8">
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-6 sm:p-8 shadow-sm">
+        <section className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-8 shadow-sm">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-3xl space-y-2.5">
               <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">
@@ -156,19 +156,19 @@ export async function PublicPortalHubPage({ kind }: { kind: PortalHubKind }) {
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div className="grid w-full grid-cols-1 gap-2 shrink-0 sm:w-auto sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
               <Link
                 href={`/login?next=${encodeURIComponent(copy.loginNext)}`}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-xs transition hover:bg-blue-800"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-center text-xs sm:text-sm font-semibold text-white shadow-xs transition hover:bg-blue-800"
               >
-                <LogIn className="h-4 w-4" />
+                <LogIn className="h-4 w-4 shrink-0" />
                 <span>{copy.loginCta}</span>
               </Link>
               <Link
                 href="/register"
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-center text-xs sm:text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
               >
-                <UserPlus className="h-4 w-4" />
+                <UserPlus className="h-4 w-4 shrink-0" />
                 <span>Đăng ký miễn phí</span>
               </Link>
             </div>
@@ -190,40 +190,40 @@ export async function PublicPortalHubPage({ kind }: { kind: PortalHubKind }) {
             ))}
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 text-xs">
-            <span className="font-medium text-slate-500">Đi nhanh:</span>
+          <div className="mt-5 grid grid-cols-3 gap-1.5 border-t border-slate-100 pt-4 text-xs sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+            <span className="col-span-3 font-medium text-slate-500 sm:col-span-1">Đi nhanh:</span>
             <Link
               href="/"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-center font-semibold text-slate-700 hover:bg-slate-50 sm:px-2.5 sm:py-1"
             >
-              <GraduationCap className="h-3.5 w-3.5 text-blue-700" />
+              <GraduationCap className="h-3.5 w-3.5 shrink-0 text-blue-700" />
               <span>Trang chủ</span>
             </Link>
             {kind !== "kho-de" && (
               <Link
                 href="/kho-de"
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+                className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-center font-semibold text-slate-700 hover:bg-slate-50 sm:px-2.5 sm:py-1"
               >
                 <span>Kho đề</span>
-                <ArrowRight className="h-3 w-3" />
+                <ArrowRight className="h-3 w-3 shrink-0" />
               </Link>
             )}
             {kind !== "thi-thu" && (
               <Link
                 href="/thi-thu"
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+                className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-center font-semibold text-slate-700 hover:bg-slate-50 sm:px-2.5 sm:py-1"
               >
                 <span>Thi thử</span>
-                <ArrowRight className="h-3 w-3" />
+                <ArrowRight className="h-3 w-3 shrink-0" />
               </Link>
             )}
             {kind !== "ket-qua" && (
               <Link
                 href="/ket-qua"
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+                className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-center font-semibold text-slate-700 hover:bg-slate-50 sm:px-2.5 sm:py-1"
               >
                 <span>Kết quả</span>
-                <ArrowRight className="h-3 w-3" />
+                <ArrowRight className="h-3 w-3 shrink-0" />
               </Link>
             )}
           </div>

@@ -334,7 +334,7 @@ export default async function StudentResultPage({
               currentAttemptQuestionsByType={examCountsByType}
             />
           )}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-8">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
@@ -376,16 +376,16 @@ export default async function StudentResultPage({
                 )}
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:flex sm:flex-wrap">
                 <Link
                   href={`/student/exams/${full.exam.id}`}
-                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97]"
+                  className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-center text-xs font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97] sm:px-4 sm:text-sm"
                 >
                   Trang thông tin bài
                 </Link>
                 <Link
                   href="/student"
-                  className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
+                  className="inline-flex items-center justify-center rounded-xl bg-blue-700 px-3 py-2 text-center text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] sm:px-4 sm:text-sm"
                 >
                   Danh sách bài
                 </Link>
@@ -435,7 +435,7 @@ export default async function StudentResultPage({
                   breakdown.sectionBreakdown.some(
                     (s) => s.type !== "MULTIPLE_CHOICE"
                   )) && (
-                  <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                  <div className="mt-4 grid grid-cols-2 gap-2.5 sm:mt-5 sm:gap-3 lg:grid-cols-5">
                     {breakdown.sectionBreakdown.map((sec) => (
                       <div
                         key={sec.type}

@@ -200,28 +200,48 @@ export function StudentClassesClient({
           <div className="space-y-6">
             {/* Chọn lớp nếu sinh viên thuộc nhiều lớp */}
             {classes.length > 1 && (
-              <div className="flex flex-wrap gap-2">
+              <div
+                className={`grid ${
+                  classes.length === 1 ? "grid-cols-1" : "grid-cols-2"
+                } gap-2 md:flex md:flex-wrap`}
+              >
                 {classes.map((cls) => {
                   const active = cls.classId === activeClass.classId;
                   return (
                     <button
                       key={cls.classId}
                       type="button"
+                      title={`${cls.code} — ${cls.name}`}
                       onClick={() => {
                         setSelectedClassId(cls.classId);
                         setTodoFilter("ALL");
                         setSkillFilter(null);
                         setUnitFilter(null);
                       }}
-                      className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                      className={`flex h-full min-h-[58px] w-full min-w-0 flex-col items-start justify-center rounded-xl px-3 py-2 text-left text-xs transition md:inline-flex md:h-auto md:min-h-0 md:w-auto md:flex-row md:items-center md:gap-2 md:px-4 ${
                         active
                           ? "bg-blue-700 text-white shadow-sm"
                           : "border border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50/40"
                       }`}
                     >
-                      <GraduationCap className="h-4 w-4" />
-                      <span>
-                        {cls.code} — {cls.name}
+                      <span className="w-full min-w-0 md:hidden">
+                        <span className="flex w-full items-center gap-1.5 font-mono text-xs font-extrabold">
+                          <GraduationCap className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{cls.code}</span>
+                        </span>
+                        <span
+                          className={`mt-0.5 block w-full truncate text-[11px] font-medium ${
+                            active ? "text-blue-100" : "text-slate-500"
+                          }`}
+                        >
+                          {cls.name}
+                        </span>
+                      </span>
+                      <span className="hidden md:inline-flex md:items-center md:gap-2 font-bold">
+                        <GraduationCap className="h-4 w-4 shrink-0" />
+                        <span>
+                          {cls.code} — {cls.name}
+                        </span>
                       </span>
                     </button>
                   );
@@ -230,7 +250,7 @@ export function StudentClassesClient({
             )}
 
       {/* Phần trên của Lớp: Thông tin lớp + 4 thẻ phân loại trạng thái */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-5">
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-4 sm:space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -323,26 +343,26 @@ export function StudentClassesClient({
         </div>
 
         {/* 4 ô trạng thái: Phải làm ngay / Chưa làm / Sắp làm / Đã làm */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
           <button
             type="button"
             onClick={() =>
               setTodoFilter((prev) => (prev === "DO_NOW" ? "ALL" : "DO_NOW"))
             }
-            className={`rounded-xl border p-3.5 text-left transition ${
+            className={`flex h-full flex-col justify-between rounded-xl border p-3 text-left transition sm:p-3.5 ${
               todoFilter === "DO_NOW"
                 ? "border-rose-500 bg-rose-50 ring-2 ring-rose-200"
                 : "border-rose-200 bg-rose-50/60 hover:border-rose-400"
             }`}
           >
-            <div className="flex items-center justify-between text-xs font-bold text-rose-800">
-              <span>Phải làm ngay</span>
-              <Sparkles className="h-4 w-4 text-rose-600" />
+            <div className="flex items-center justify-between gap-1 text-xs font-bold text-rose-800">
+              <span className="leading-snug">Phải làm ngay</span>
+              <Sparkles className="h-4 w-4 shrink-0 text-rose-600" />
             </div>
-            <div className="mt-1 text-2xl font-extrabold text-rose-700">
+            <div className="mt-1 text-2xl font-extrabold text-rose-700 tabular-nums">
               {countsByTodo.doNow}
             </div>
-            <div className="mt-0.5 text-[11px] text-rose-700/80">
+            <div className="mt-0.5 text-[11px] leading-snug text-rose-700/80">
               Bài đang mở chưa nộp hoặc làm dở
             </div>
           </button>
@@ -354,20 +374,20 @@ export function StudentClassesClient({
                 prev === "UNCOMPLETED" ? "ALL" : "UNCOMPLETED"
               )
             }
-            className={`rounded-xl border p-3.5 text-left transition ${
+            className={`flex h-full flex-col justify-between rounded-xl border p-3 text-left transition sm:p-3.5 ${
               todoFilter === "UNCOMPLETED"
                 ? "border-amber-500 bg-amber-50 ring-2 ring-amber-200"
                 : "border-amber-200 bg-amber-50/60 hover:border-amber-400"
             }`}
           >
-            <div className="flex items-center justify-between text-xs font-bold text-amber-800">
-              <span>Bài chưa làm</span>
-              <BookOpenCheck className="h-4 w-4 text-amber-600" />
+            <div className="flex items-center justify-between gap-1 text-xs font-bold text-amber-800">
+              <span className="leading-snug">Bài chưa làm</span>
+              <BookOpenCheck className="h-4 w-4 shrink-0 text-amber-600" />
             </div>
-            <div className="mt-1 text-2xl font-extrabold text-amber-700">
+            <div className="mt-1 text-2xl font-extrabold text-amber-700 tabular-nums">
               {countsByTodo.uncompleted}
             </div>
-            <div className="mt-0.5 text-[11px] text-amber-800/80">
+            <div className="mt-0.5 text-[11px] leading-snug text-amber-800/80">
               Chưa có lượt nộp bài nào
             </div>
           </button>
@@ -379,20 +399,20 @@ export function StudentClassesClient({
                 prev === "UPCOMING" ? "ALL" : "UPCOMING"
               )
             }
-            className={`rounded-xl border p-3.5 text-left transition ${
+            className={`flex h-full flex-col justify-between rounded-xl border p-3 text-left transition sm:p-3.5 ${
               todoFilter === "UPCOMING"
                 ? "border-indigo-500 bg-indigo-50 ring-2 ring-indigo-200"
                 : "border-indigo-200 bg-indigo-50/60 hover:border-indigo-400"
             }`}
           >
-            <div className="flex items-center justify-between text-xs font-bold text-indigo-800">
-              <span>Bài sắp làm</span>
-              <Clock className="h-4 w-4 text-indigo-600" />
+            <div className="flex items-center justify-between gap-1 text-xs font-bold text-indigo-800">
+              <span className="leading-snug">Bài sắp làm</span>
+              <Clock className="h-4 w-4 shrink-0 text-indigo-600" />
             </div>
-            <div className="mt-1 text-2xl font-extrabold text-indigo-700">
+            <div className="mt-1 text-2xl font-extrabold text-indigo-700 tabular-nums">
               {countsByTodo.upcoming}
             </div>
-            <div className="mt-0.5 text-[11px] text-indigo-800/80">
+            <div className="mt-0.5 text-[11px] leading-snug text-indigo-800/80">
               Chưa đến giờ mở bài kiểm tra
             </div>
           </button>
@@ -402,20 +422,20 @@ export function StudentClassesClient({
             onClick={() =>
               setTodoFilter((prev) => (prev === "DONE" ? "ALL" : "DONE"))
             }
-            className={`rounded-xl border p-3.5 text-left transition ${
+            className={`flex h-full flex-col justify-between rounded-xl border p-3 text-left transition sm:p-3.5 ${
               todoFilter === "DONE"
                 ? "border-emerald-500 bg-emerald-50 ring-2 ring-emerald-200"
                 : "border-emerald-200 bg-emerald-50/60 hover:border-emerald-400"
             }`}
           >
-            <div className="flex items-center justify-between text-xs font-bold text-emerald-800">
-              <span>Bài đã làm</span>
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+            <div className="flex items-center justify-between gap-1 text-xs font-bold text-emerald-800">
+              <span className="leading-snug">Bài đã làm</span>
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
             </div>
-            <div className="mt-1 text-2xl font-extrabold text-emerald-700">
+            <div className="mt-1 text-2xl font-extrabold text-emerald-700 tabular-nums">
               {countsByTodo.done}
             </div>
-            <div className="mt-0.5 text-[11px] text-emerald-800/80">
+            <div className="mt-0.5 text-[11px] leading-snug text-emerald-800/80">
               Đã hoàn thành tối thiểu 1 lượt
             </div>
           </button>
@@ -428,11 +448,11 @@ export function StudentClassesClient({
           data-testid="class-reveal-menubar"
           className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs space-y-3"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
             <div
               role="tablist"
               aria-label="Menu bar chế độ bài trong lớp"
-              className="flex flex-wrap items-center gap-1.5"
+              className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:flex sm:flex-wrap sm:items-center sm:gap-1.5"
             >
               {REVEAL_MENU_TABS.map((tab) => {
                 const isActive = revealTab === tab.key;
@@ -445,10 +465,10 @@ export function StudentClassesClient({
                     aria-selected={isActive}
                     data-testid={`class-tab-${tab.key}`}
                     onClick={() => setRevealTab(tab.key)}
-                    className={`relative rounded-xl px-3.5 py-2 text-left transition ${
+                    className={`relative flex h-full min-h-[54px] w-full flex-col justify-center rounded-xl border px-3 py-2 text-left transition sm:h-auto sm:min-h-0 sm:w-auto sm:border-0 sm:px-3.5 ${
                       isActive
-                        ? "text-white"
-                        : "text-slate-700 hover:bg-slate-100"
+                        ? "border-blue-700 text-white"
+                        : "border-slate-200/80 bg-slate-50/70 text-slate-700 hover:bg-slate-100 sm:bg-transparent"
                     }`}
                   >
                     {isActive && (
@@ -458,13 +478,15 @@ export function StudentClassesClient({
                         className="absolute inset-0 rounded-xl bg-blue-700 shadow-xs"
                       />
                     )}
-                    <span className="relative z-10 flex items-center gap-2 text-xs font-bold">
-                      {tab.key === "EXAM_AFTER_CLOSE" && (
-                        <Lock className="h-3.5 w-3.5" />
-                      )}
-                      <span>{tab.label}</span>
+                    <span className="relative z-10 flex items-center justify-between gap-1.5 text-xs font-bold sm:justify-start sm:gap-2">
+                      <span className="inline-flex min-w-0 items-center gap-1">
+                        {tab.key === "EXAM_AFTER_CLOSE" && (
+                          <Lock className="h-3.5 w-3.5 shrink-0" />
+                        )}
+                        <span className="truncate">{tab.label}</span>
+                      </span>
                       <span
-                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                        className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
                           isActive
                             ? "bg-white/20 text-white"
                             : "bg-slate-200 text-slate-700"
@@ -474,7 +496,7 @@ export function StudentClassesClient({
                       </span>
                     </span>
                     <span
-                      className={`relative z-10 mt-0.5 block text-[10px] ${
+                      className={`relative z-10 mt-0.5 block text-[10px] leading-snug ${
                         isActive ? "text-blue-100" : "text-slate-500"
                       }`}
                     >

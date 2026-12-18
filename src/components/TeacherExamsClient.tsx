@@ -227,27 +227,27 @@ export function TeacherExamsClient(props: {
   return (
     <PageFadeIn className="space-y-4">
       {props.canUseTrash && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
           <Link
             href="/teacher/exams"
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-center text-xs font-bold transition sm:px-4 ${
               !isTrashTab
                 ? "bg-blue-700 text-white shadow-xs"
                 : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
             }`}
           >
-            <FolderArchive className="h-3.5 w-3.5" />
+            <FolderArchive className="h-3.5 w-3.5 shrink-0" />
             <span>Bài đang dùng ({props.activeTotalCount})</span>
           </Link>
           <Link
             href="/teacher/exams?tab=trash"
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-center text-xs font-bold transition sm:px-4 ${
               isTrashTab
                 ? "bg-red-700 text-white shadow-xs"
                 : "border border-slate-200 bg-white text-slate-700 hover:bg-red-50 hover:text-red-700"
             }`}
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            <Trash2 className="h-3.5 w-3.5 shrink-0" />
             <span>Thùng rác ({props.trashCount})</span>
           </Link>
         </div>

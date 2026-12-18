@@ -580,7 +580,7 @@ export default async function StudentExamDetailPage({
             </div>
           </div>
 
-          <div className="p-6 sm:p-8 space-y-6">
+          <div className="p-4 sm:p-8 space-y-5 sm:space-y-6">
             <div
               className={
                 canStart
@@ -641,31 +641,31 @@ export default async function StudentExamDetailPage({
             </div>
 
             {/* Các chỉ số chính */}
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+              <div className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-3.5">
                 <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                  <BookOpenCheck className="h-4 w-4 text-blue-600" />
+                  <BookOpenCheck className="h-4 w-4 shrink-0 text-blue-600" />
                   <span>Số lượng câu hỏi</span>
                 </div>
-                <div className="mt-1 text-lg font-bold text-slate-900">
+                <div className="mt-1 text-base font-bold text-slate-900 sm:text-lg">
                   {questionCount} câu hỏi
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+              <div className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-3.5">
                 <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                  <Clock className="h-4 w-4 text-amber-600" />
+                  <Clock className="h-4 w-4 shrink-0 text-amber-600" />
                   <span>Thời gian làm bài</span>
                 </div>
-                <div className="mt-1 text-lg font-bold text-slate-900">
+                <div className="mt-1 text-base font-bold text-slate-900 sm:text-lg">
                   {exam.durationMinutes} phút
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-                <div className="flex items-center justify-between gap-1 text-xs text-slate-500">
+              <div className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-slate-500">
                   <span className="inline-flex items-center gap-1.5">
-                    <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                    <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
                     <span>Lượt làm bài hôm nay</span>
                   </span>
                   {user.isPremium && (
@@ -674,11 +674,11 @@ export default async function StudentExamDetailPage({
                     </span>
                   )}
                 </div>
-                <div className="mt-1 text-lg font-bold text-slate-900">
+                <div className="mt-1 text-base font-bold text-slate-900 sm:text-lg">
                   {daily.usedToday} / {effectiveMaxAttempts} lượt
                 </div>
                 <div
-                  className={`mt-0.5 text-xs font-semibold ${
+                  className={`mt-0.5 text-[11px] font-semibold sm:text-xs ${
                     remainingAttempts === 0
                       ? "text-rose-700"
                       : remainingAttempts === 1
@@ -690,17 +690,17 @@ export default async function StudentExamDetailPage({
                     ? "Hết lượt hôm nay · Reset 00:00 ngày mai"
                     : `Còn lại hôm nay: ${remainingAttempts} lượt`}
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-500">
+                <div className="mt-0.5 text-[10px] text-slate-500 sm:text-[11px]">
                   Tự reset 00:00 giờ VN mỗi ngày · Không cộng dồn
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+              <div className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-3.5">
                 <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                  <UserCheck className="h-4 w-4 text-indigo-600" />
+                  <UserCheck className="h-4 w-4 shrink-0 text-indigo-600" />
                   <span>Trạng thái của bạn</span>
                 </div>
-                <div className="mt-1 text-base font-bold text-slate-900">
+                <div className="mt-1 text-sm font-bold text-slate-900 sm:text-base">
                   {personalStatusLabel}
                 </div>
               </div>
@@ -765,16 +765,16 @@ export default async function StudentExamDetailPage({
 
             {/* Cấu trúc bài & Tính năng nâng cao */}
             {resolvedSections.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-bold text-slate-600">
+              <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+                <span className="col-span-2 text-xs font-bold text-slate-600 sm:col-span-1">
                   Cấu trúc bài:
                 </span>
                 {resolvedSections.map((sec) => (
                   <span
                     key={sec.id}
-                    className="whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700"
+                    className="inline-flex items-center justify-center truncate rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-center text-xs font-semibold text-slate-700 sm:rounded-full sm:px-3 sm:py-1"
                   >
-                    {sec.title}: <strong>{sec.points}đ</strong>
+                    {sec.title}: <strong className="ml-1">{sec.points}đ</strong>
                   </span>
                 ))}
               </div>
@@ -836,7 +836,7 @@ export default async function StudentExamDetailPage({
         )}
 
         {submittedAttempts.length > 0 && (
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
             <h2 className="text-base font-bold text-slate-900 mb-3 flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
               <span>Các lượt làm trước của bạn</span>
@@ -876,7 +876,7 @@ export default async function StudentExamDetailPage({
                   </div>
                   <Link
                     href={`/student/attempts/${att.id}/result`}
-                    className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    className="inline-flex w-full items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-center text-xs font-semibold text-slate-700 hover:bg-slate-100 sm:w-auto sm:py-1.5"
                   >
                     Xem chi tiết &amp; giải thích
                   </Link>

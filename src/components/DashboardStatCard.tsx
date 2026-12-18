@@ -88,14 +88,14 @@ export function DashboardStatCard(props: {
     >
       <Link
         href={props.href}
-        className={`group block h-full cursor-pointer rounded-2xl border p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-md active:scale-[0.98] ${toneStyle.card}`}
+        className={`group block h-full cursor-pointer rounded-2xl border p-3.5 sm:p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-md active:scale-[0.98] ${toneStyle.card}`}
       >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+        <div className="flex items-start justify-between gap-2 sm:gap-3">
+          <div className="min-w-0">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-600 sm:text-xs">
               {props.title}
             </span>
-            <div className="mt-2 text-3xl font-bold text-slate-900">
+            <div className="mt-1.5 text-2xl font-bold text-slate-900 sm:mt-2 sm:text-3xl">
               {props.value}
             </div>
           </div>
@@ -107,7 +107,7 @@ export function DashboardStatCard(props: {
               delay: props.index * 0.07 + 0.08,
               ease: UX_SPRING,
             }}
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-110 ${toneStyle.iconBox}`}
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-110 sm:h-10 sm:w-10 ${toneStyle.iconBox}`}
           >
             {renderStatIcon(props.icon)}
           </motion.span>

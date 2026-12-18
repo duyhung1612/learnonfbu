@@ -845,7 +845,7 @@ export function ThemedClassCard({
       )}
 
       {/* NỘI DUNG CHÍNH THẺ */}
-      <div className="relative z-20 flex flex-1 flex-col justify-between p-5 xl:p-6">
+      <div className="relative z-20 flex flex-1 flex-col justify-between p-4 sm:p-5 xl:p-6">
         <div>
           {tokens.bannerLabel && (
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -898,7 +898,7 @@ export function ThemedClassCard({
           {/* Tên lớp — tuyệt đối không truncate/cắt chữ */}
           <h3
             data-testid={`class-title-${classCode}`}
-            className="fbu-ct-title mt-3 font-display text-base font-bold leading-snug break-words sm:text-[17px]"
+            className="fbu-ct-title mt-3 min-h-[2.65rem] font-display text-base font-bold leading-snug break-words sm:min-h-[2.9rem] sm:text-[17px]"
           >
             {className}
           </h3>

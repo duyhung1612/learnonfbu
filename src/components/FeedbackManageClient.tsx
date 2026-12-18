@@ -279,13 +279,13 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
 
   return (
     <PageFadeIn className="space-y-5">
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+      <div className="grid grid-cols-2 items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:flex sm:flex-wrap sm:gap-3 sm:p-4">
         <AnimatedSelect
           ariaLabel="Lọc theo loại góp ý"
           size="sm"
           value={catFilter}
           onChange={setCatFilter}
-          className="min-w-[145px]"
+          className="w-full sm:w-auto sm:min-w-[145px]"
           options={[
             { value: "", label: "Tất cả loại" },
             { value: "QUESTION_BUG", label: "Báo lỗi câu hỏi" },
@@ -298,7 +298,7 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
           size="sm"
           value={statusFilter}
           onChange={setStatusFilter}
-          className="min-w-[160px]"
+          className="w-full sm:w-auto sm:min-w-[160px]"
           options={[
             { value: "", label: "Tất cả trạng thái" },
             { value: "NEW", label: "Mới" },
@@ -310,7 +310,7 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
         />
 
         {props.canModerate && !props.hideMaskToggle && (
-          <div className="ml-auto">
+          <div className="col-span-2 flex justify-end sm:col-span-1 sm:ml-auto">
             <AdminPiiMaskToggle defaultMasked={props.defaultMasked} />
           </div>
         )}

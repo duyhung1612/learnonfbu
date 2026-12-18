@@ -94,10 +94,10 @@ export default async function StudentHomePage({
         topContent={
           <>
             <div
-              className={`flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between ${
+              className={`flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between ${
                 user.isPremium
                   ? "fbu-premium-card rounded-2xl border-2 p-4"
-                  : ""
+                  : "rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-4 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none"
               }`}
             >
               <div className="flex items-center gap-3.5 min-w-0">
@@ -126,7 +126,7 @@ export default async function StudentHomePage({
                       <span>{user.fullName}</span>
                     )}
                   </h1>
-                  <p className="mt-1 text-sm text-slate-600">
+                  <p className="mt-1 break-words text-xs leading-relaxed text-slate-600 sm:text-sm">
                     MSSV: <strong className="font-mono">{user.username}</strong> ·{" "}
                     Lớp:{" "}
                     <strong>
@@ -137,25 +137,25 @@ export default async function StudentHomePage({
                   </p>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:justify-end">
-                <Link
-                  href="/student/classes"
-                  className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 whitespace-nowrap hover:bg-blue-100"
-                >
-                  Vào không gian Lớp ({classes.length})
-                </Link>
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center lg:shrink-0 lg:justify-end">
                 <Link
                   href="/student/progress"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-bold text-orange-800 whitespace-nowrap hover:bg-orange-100"
+                  className="col-span-2 inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3 py-1.5 text-center text-xs font-bold text-orange-800 whitespace-nowrap hover:bg-orange-100 sm:order-2 sm:col-span-1 sm:min-h-0 sm:w-auto"
                 >
-                  <Flame className="h-3.5 w-3.5 text-orange-600" />
+                  <Flame className="h-3.5 w-3.5 shrink-0 text-orange-600" />
                   <span>
                     Chuỗi {effectiveStreak} ngày · {todayDiligencePoints}/100đ Chăm
                   </span>
                 </Link>
                 <Link
+                  href="/student/classes"
+                  className="inline-flex min-h-[38px] w-full items-center justify-center rounded-xl border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-center text-xs font-bold text-blue-700 whitespace-nowrap hover:bg-blue-100 sm:order-1 sm:min-h-0 sm:w-auto sm:px-3"
+                >
+                  Vào không gian Lớp ({classes.length})
+                </Link>
+                <Link
                   href="/student/history"
-                  className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 whitespace-nowrap hover:bg-slate-100"
+                  className="inline-flex min-h-[38px] w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-center text-xs font-semibold text-slate-700 whitespace-nowrap hover:bg-slate-100 sm:order-3 sm:min-h-0 sm:w-auto sm:px-3"
                 >
                   Xem lịch sử làm bài
                 </Link>
@@ -188,7 +188,7 @@ export default async function StudentHomePage({
                 </div>
                 <Link
                   href="/student/classes"
-                  className="rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700"
+                  className="inline-flex w-full items-center justify-center rounded-xl bg-rose-600 px-3 py-1.5 text-center text-xs font-bold text-white hover:bg-rose-700 sm:w-auto"
                 >
                   Xem &amp; gia hạn lớp
                 </Link>
@@ -196,58 +196,79 @@ export default async function StudentHomePage({
             )}
 
             {/* Lối tắt tính năng học tập + Lọc theo ngôn ngữ */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs md:flex-row md:flex-wrap md:items-center md:justify-between">
+              <div className="grid w-full grid-cols-3 gap-2 md:flex md:w-auto md:flex-wrap md:items-center">
                 <Link
                   href="/student/progress"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                  className="flex min-h-[54px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-xl border border-emerald-200/80 bg-emerald-50 px-2 py-2 text-center text-[11px] font-bold leading-tight text-emerald-800 transition hover:bg-emerald-100 md:inline-flex md:min-h-0 md:w-auto md:flex-row md:gap-1.5 md:border-0 md:px-3 md:py-1.5 md:text-xs"
                 >
-                  <Sprout className="h-3.5 w-3.5" />
-                  Cây Tri Thức
+                  <Sprout className="h-4 w-4 shrink-0 md:h-3.5 md:w-3.5" />
+                  <span>Cây Tri Thức</span>
                 </Link>
                 <Link
                   href="/student/review"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100"
+                  className="flex min-h-[54px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-xl border border-amber-200/80 bg-amber-50 px-2 py-2 text-center text-[11px] font-bold leading-tight text-amber-800 transition hover:bg-amber-100 md:inline-flex md:min-h-0 md:w-auto md:flex-row md:gap-1.5 md:border-0 md:px-3 md:py-1.5 md:text-xs"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Ôn tập hôm nay ({dueReviewCount})
+                  <RotateCcw className="h-4 w-4 shrink-0 md:h-3.5 md:w-3.5" />
+                  <span className="md:hidden">Ôn tập ({dueReviewCount})</span>
+                  <span className="hidden md:inline">
+                    Ôn tập hôm nay ({dueReviewCount})
+                  </span>
                 </Link>
                 <Link
                   href="/leaderboard"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-800 hover:bg-blue-100"
+                  className="flex min-h-[54px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-xl border border-blue-200/80 bg-blue-50 px-2 py-2 text-center text-[11px] font-bold leading-tight text-blue-800 transition hover:bg-blue-100 md:inline-flex md:min-h-0 md:w-auto md:flex-row md:gap-1.5 md:border-0 md:px-3 md:py-1.5 md:text-xs"
                 >
-                  <Crown className="h-3.5 w-3.5" />
-                  Bảng Phong Thần
+                  <Crown className="h-4 w-4 shrink-0 md:h-3.5 md:w-3.5" />
+                  <span className="md:hidden">Phong Thần</span>
+                  <span className="hidden md:inline">Bảng Phong Thần</span>
                 </Link>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="font-semibold text-slate-500 mr-1">
-                  Ngôn ngữ:
-                </span>
-                <Link
-                  href="/student"
-                  className={`rounded-lg px-2.5 py-1 font-semibold transition ${
-                    !selectedLang
-                      ? "bg-blue-700 text-white"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                  }`}
-                >
-                  Tất cả
-                </Link>
-                {SUPPORTED_LANGUAGES.map((lang) => (
+              <div className="w-full border-t border-slate-100 pt-2.5 md:w-auto md:border-t-0 md:pt-0">
+                <div className="mb-2 flex items-center justify-between gap-2 md:hidden">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                    Ngôn ngữ
+                  </span>
                   <Link
-                    key={lang}
-                    href={`/student?lang=${encodeURIComponent(lang)}`}
-                    className={`rounded-lg px-2.5 py-1 font-semibold transition ${
-                      selectedLang === lang
+                    href="/student"
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                      !selectedLang
                         ? "bg-blue-700 text-white"
                         : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                     }`}
                   >
-                    {lang}
+                    Tất cả
                   </Link>
-                ))}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 text-xs md:flex md:flex-wrap md:items-center">
+                  <span className="mr-1 hidden font-semibold text-slate-500 md:inline">
+                    Ngôn ngữ:
+                  </span>
+                  <Link
+                    href="/student"
+                    className={`hidden rounded-lg px-2.5 py-1 font-semibold transition md:inline-flex ${
+                      !selectedLang
+                        ? "bg-blue-700 text-white"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    Tất cả
+                  </Link>
+                  {SUPPORTED_LANGUAGES.map((lang) => (
+                    <Link
+                      key={lang}
+                      href={`/student?lang=${encodeURIComponent(lang)}`}
+                      className={`flex min-h-[36px] w-full items-center justify-center rounded-xl px-2.5 py-1.5 text-center font-semibold transition md:inline-flex md:min-h-0 md:w-auto md:rounded-lg md:py-1 ${
+                        selectedLang === lang
+                          ? "bg-blue-700 text-white"
+                          : "border border-slate-200/80 bg-slate-50 text-slate-700 hover:bg-slate-200 md:border-0 md:bg-slate-100"
+                      }`}
+                    >
+                      {lang}
+                    </Link>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -281,7 +302,7 @@ export default async function StudentHomePage({
                 </div>
                 <Link
                   href="/account/password"
-                  className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800"
+                  className="inline-flex w-full items-center justify-center rounded-lg bg-amber-700 px-3 py-1.5 text-center text-xs font-semibold text-white hover:bg-amber-800 sm:w-auto"
                 >
                   Đổi mật khẩu ngay
                 </Link>
@@ -289,11 +310,11 @@ export default async function StudentHomePage({
             )}
 
             {/* Quy tắc Chuỗi (Streak) + Mini Test nhanh */}
-            <div className="rounded-2xl border border-orange-200 bg-gradient-to-r from-amber-50 via-orange-50/70 to-white p-4 shadow-xs space-y-3">
+            <div className="overflow-hidden rounded-2xl border border-orange-200 bg-gradient-to-r from-amber-50 via-orange-50/70 to-white p-3.5 shadow-xs space-y-3 sm:p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1">
                   <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase text-orange-800">
-                    <Flame className="h-4 w-4 text-orange-600" />
+                    <Flame className="h-4 w-4 shrink-0 text-orange-600" />
                     <span>
                       Quy tắc tích Chuỗi hằng ngày (hiện tại: {effectiveStreak}{" "}
                       ngày)
@@ -312,7 +333,7 @@ export default async function StudentHomePage({
                 </div>
                 <Link
                   href="/student/review"
-                  className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-700"
+                  className="inline-flex w-full shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-700 sm:w-auto"
                 >
                   <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                   <span>Ôn thẻ giữ chuỗi ngay ({dueReviewCount})</span>
@@ -325,12 +346,13 @@ export default async function StudentHomePage({
                     ⚡ Mini Test &amp; Bài ôn nhanh tích chuỗi (
                     {miniTestItems.length}):
                   </div>
-                  <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                     {miniTestItems.slice(0, 6).map((mt) => (
                       <Link
                         key={`mini-${mt.id}`}
                         href={`/student/exams/${mt.id}`}
-                        className="flex items-center justify-between gap-2.5 rounded-xl border border-amber-200 bg-white p-2.5 text-xs shadow-2xs transition hover:border-amber-400 hover:bg-amber-50/50"
+                        title={mt.title}
+                        className="flex min-h-[70px] w-full min-w-0 max-w-full items-center justify-between gap-2 overflow-hidden rounded-xl border border-amber-200 bg-white p-2.5 text-xs shadow-2xs transition hover:border-amber-400 hover:bg-amber-50/50"
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-2.5">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -339,24 +361,24 @@ export default async function StudentHomePage({
                             alt={`Ảnh bìa: ${mt.title}`}
                             loading="lazy"
                             decoding="async"
-                            className="h-10 w-16 shrink-0 rounded-lg border border-slate-200 bg-slate-100 object-cover"
+                            className="h-11 w-14 shrink-0 rounded-lg border border-slate-200 bg-slate-100 object-cover sm:h-10 sm:w-16"
                           />
-                          <div className="min-w-0">
-                            <div className="truncate font-bold text-slate-900">
+                          <div className="min-w-0 flex-1">
+                            <div className="line-clamp-1 break-all font-bold text-slate-900">
                               {mt.isMiniTest ? "⚡ " : ""}
                               {mt.title}
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="mt-0.5 truncate text-[11px] text-slate-500">
                               {mt.questionCount} câu · {mt.durationMinutes} phút · Còn{" "}
                               <strong className="text-slate-700">
                                 {mt.remainingAttemptsToday ?? mt.maxAttempts}/
                                 {mt.dailyMaxAttempts ?? mt.maxAttempts}
                               </strong>{" "}
-                              lượt hôm nay
+                              lượt
                             </div>
                           </div>
                         </div>
-                        <span className="shrink-0 whitespace-nowrap rounded-lg bg-blue-700 px-2.5 py-1 text-[11px] font-bold text-white">
+                        <span className="inline-flex min-w-[68px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-blue-700 px-2.5 py-1.5 text-[11px] font-bold text-white">
                           {mt.activeAttemptId ? "Làm tiếp" : "Làm ngay"}
                         </span>
                       </Link>

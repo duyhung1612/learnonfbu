@@ -524,7 +524,7 @@ export function StudentExamCard({
                 )}
 
                 {classLineText && (
-                  <span className="text-xs font-semibold text-slate-600">
+                  <span className="line-clamp-1 break-all text-xs font-semibold text-slate-600 sm:line-clamp-none">
                     {classLineText}
                   </span>
                 )}
@@ -534,9 +534,10 @@ export function StudentExamCard({
             </div>
 
             {/* Tên đề lớn, đậm, rõ */}
-            <h3 className="text-lg font-extrabold leading-snug tracking-tight break-words sm:text-xl">
+            <h3 className="min-h-[2.75rem] text-base font-extrabold leading-snug tracking-tight line-clamp-2 break-words sm:min-h-0 sm:line-clamp-none sm:text-xl">
               <Link
                 href={`/student/exams/${exam.id}`}
+                title={exam.title}
                 className="fbu-et-title transition-colors"
               >
                 {exam.title}
@@ -544,8 +545,8 @@ export function StudentExamCard({
             </h3>
 
             {/* 4 thông số chính rõ ràng: Số câu · Phút · Lượt hôm nay · Điểm cao nhất */}
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="fbu-et-stat-chip inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold">
+            <div className="grid grid-cols-2 gap-1.5 text-xs sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+              <span className="fbu-et-stat-chip inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold sm:w-auto sm:justify-start sm:py-1">
                 <BookOpenCheck className="h-3.5 w-3.5 shrink-0 text-blue-600" />
                 <span>
                   <strong className="font-extrabold tabular-nums">
@@ -555,7 +556,7 @@ export function StudentExamCard({
                 </span>
               </span>
 
-              <span className="fbu-et-stat-chip inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold">
+              <span className="fbu-et-stat-chip inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold sm:w-auto sm:justify-start sm:py-1">
                 <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                 <span>
                   <strong className="font-extrabold tabular-nums">
@@ -565,7 +566,7 @@ export function StudentExamCard({
                 </span>
               </span>
 
-              <span className="fbu-et-stat-chip inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold">
+              <span className="fbu-et-stat-chip inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold sm:w-auto sm:justify-start sm:py-1">
                 <RotateCcw className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
                 <span>
                   <strong className="font-extrabold tabular-nums">
@@ -575,7 +576,7 @@ export function StudentExamCard({
                 </span>
               </span>
 
-              <span className="fbu-et-stat-chip inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold">
+              <span className="fbu-et-stat-chip inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold sm:w-auto sm:justify-start sm:py-1">
                 <Award className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                 <span>
                   Điểm{" "}
@@ -592,7 +593,11 @@ export function StudentExamCard({
                 data-testid="ticket-five-skills"
                 className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-medium text-slate-600"
               >
-                {activeSkillsSummary && <span>{activeSkillsSummary}</span>}
+                {activeSkillsSummary && (
+                  <span className="line-clamp-1 sm:line-clamp-none">
+                    {activeSkillsSummary}
+                  </span>
+                )}
                 {deadlineText && (
                   <span
                     className={`inline-flex items-center gap-1 ${
@@ -619,7 +624,7 @@ export function StudentExamCard({
                   <span>Giáng sinh an lành</span>
                 </span>
               </div>
-              <div className="h-[152px] w-[144px] shrink-0 md:h-[188px] md:w-[182px] lg:h-[196px] lg:w-[196px]">
+              <div className="h-[124px] w-[120px] shrink-0 md:h-[188px] md:w-[182px] lg:h-[196px] lg:w-[196px]">
                 <Christmas3DTreeSvg reducedMotion={prefersReduced} />
               </div>
             </div>

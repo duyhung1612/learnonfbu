@@ -435,7 +435,7 @@ export function HomeClient({
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 <Link
                   href={targetHref}
-                  className="ux-sheen-btn group inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-950/20 hover:bg-amber-300 active:scale-[0.97]"
+                  className="ux-sheen-btn group inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-950/20 hover:bg-amber-300 active:scale-[0.97] sm:w-auto"
                 >
                   <BookOpenCheck className="h-4 w-4 shrink-0" />
                   <span>Vào khu vực làm việc của tôi</span>
@@ -468,13 +468,13 @@ export function HomeClient({
           </h2>
         </div>
 
-        <div className="mt-4 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-4">
           {CORE_FEATURES.map((feat) => {
             const IconComp = feat.icon;
             return (
               <article
                 key={feat.title}
-                className={`group flex flex-col rounded-2xl border bg-gradient-to-br p-4 shadow-xs transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md ${feat.cardBg} ${feat.borderCls}`}
+                className={`group flex h-full flex-col rounded-2xl border bg-gradient-to-br p-3.5 shadow-xs transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-4 ${feat.cardBg} ${feat.borderCls}`}
               >
                 <div
                   className={`flex h-9 w-9 items-center justify-center rounded-xl shadow-sm transition-transform duration-200 group-hover:scale-105 ${feat.iconBox}`}

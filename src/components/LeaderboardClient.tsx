@@ -532,15 +532,15 @@ export function LeaderboardClient(props: Props) {
       </div>
 
       {/* Điều khiển lọc kỳ, tiêu chí xếp hạng & lớp */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-xs">
+        <div className="grid w-full grid-cols-3 gap-1.5 sm:w-auto sm:flex sm:flex-wrap sm:items-center sm:gap-2">
           <button
             type="button"
             onClick={() => {
               setPeriod("month");
               void refreshBoard("month", sortBy, classId);
             }}
-            className={`relative isolate rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+            className={`relative isolate flex min-h-[38px] w-full items-center justify-center rounded-xl px-2 py-1.5 text-center text-xs font-bold transition sm:w-auto sm:px-3.5 sm:py-2 ${
               period === "month"
                 ? "text-white"
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -553,7 +553,8 @@ export function LeaderboardClient(props: Props) {
                 className="absolute inset-0 -z-10 rounded-xl bg-blue-700 shadow-xs"
               />
             )}
-            Tháng này ({props.monthKey})
+            <span className="sm:hidden">Tháng này</span>
+            <span className="hidden sm:inline">Tháng này ({props.monthKey})</span>
           </button>
           <button
             type="button"
@@ -561,7 +562,7 @@ export function LeaderboardClient(props: Props) {
               setPeriod("week");
               void refreshBoard("week", sortBy, classId);
             }}
-            className={`relative isolate rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+            className={`relative isolate flex min-h-[38px] w-full items-center justify-center rounded-xl px-2 py-1.5 text-center text-xs font-bold transition sm:w-auto sm:px-3.5 sm:py-2 ${
               period === "week"
                 ? "text-white"
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -574,7 +575,8 @@ export function LeaderboardClient(props: Props) {
                 className="absolute inset-0 -z-10 rounded-xl bg-blue-700 shadow-xs"
               />
             )}
-            Tuần này (7 ngày qua)
+            <span className="sm:hidden">Tuần này</span>
+            <span className="hidden sm:inline">Tuần này (7 ngày qua)</span>
           </button>
           <button
             type="button"
@@ -582,7 +584,7 @@ export function LeaderboardClient(props: Props) {
               setPeriod("all");
               void refreshBoard("all", sortBy, classId);
             }}
-            className={`relative isolate rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+            className={`relative isolate flex min-h-[38px] w-full items-center justify-center rounded-xl px-2 py-1.5 text-center text-xs font-bold transition sm:w-auto sm:px-3.5 sm:py-2 ${
               period === "all"
                 ? "text-white"
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -595,7 +597,8 @@ export function LeaderboardClient(props: Props) {
                 className="absolute inset-0 -z-10 rounded-xl bg-blue-700 shadow-xs"
               />
             )}
-            Tất cả thời gian
+            <span className="sm:hidden">Tất cả</span>
+            <span className="hidden sm:inline">Tất cả thời gian</span>
           </button>
         </div>
 

@@ -286,29 +286,29 @@ export function MediaLibraryClient(props: {
   return (
     <div className="space-y-6">
       {props.isStaff && (
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs">
+        <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs sm:flex sm:flex-wrap sm:items-center">
           <button
             type="button"
             onClick={() => setStaffTab("LINKS")}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-center text-xs font-bold transition sm:px-4 ${
               staffTab === "LINKS"
                 ? "bg-indigo-700 text-white shadow-xs"
                 : "text-slate-700 hover:bg-slate-100"
             }`}
           >
-            <Film className="h-3.5 w-3.5" />
+            <Film className="h-3.5 w-3.5 shrink-0" />
             <span>Kho link giải trí gợi ý ({items.length})</span>
           </button>
           <button
             type="button"
             onClick={() => setStaffTab("AUDIO")}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-center text-xs font-bold transition sm:px-4 ${
               staffTab === "AUDIO"
                 ? "bg-blue-700 text-white shadow-xs"
                 : "text-slate-700 hover:bg-slate-100"
             }`}
           >
-            <Headphones className="h-3.5 w-3.5" />
+            <Headphones className="h-3.5 w-3.5 shrink-0" />
             <span>File nghe đã tải lên ({uploadedAudioFiles.length})</span>
           </button>
         </div>
@@ -414,9 +414,9 @@ export function MediaLibraryClient(props: {
       ) : (
         <>
       {/* Banner hướng dẫn 4 bước + nút thêm/chia sẻ link */}
-      <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-5 space-y-3">
+      <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <div className="text-sm font-bold text-indigo-950">
               Kho link nhạc &amp; phim giải trí gợi ý (YouTube / TikTok — KHÔNG lưu file nghe đề thi)
             </div>
@@ -427,7 +427,7 @@ export function MediaLibraryClient(props: {
           <button
             type="button"
             onClick={() => setShowForm((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-700 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-800"
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-700 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-800 sm:w-auto"
           >
             <Plus className="h-4 w-4" />
             <span>
@@ -617,13 +617,13 @@ export function MediaLibraryClient(props: {
       )}
 
       {/* Bộ lọc */}
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+      <div className="grid grid-cols-2 items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:flex sm:flex-wrap sm:gap-3 sm:p-4">
         <AnimatedSelect
           ariaLabel="Lọc theo trình độ"
           size="sm"
           value={levelFilter}
           onChange={setLevelFilter}
-          className="min-w-[148px]"
+          className="w-full sm:w-auto sm:min-w-[148px]"
           options={[
             { value: "", label: "Tất cả trình độ" },
             { value: "BEGINNER", label: "Sơ cấp" },
@@ -637,7 +637,7 @@ export function MediaLibraryClient(props: {
           size="sm"
           value={kindFilter}
           onChange={setKindFilter}
-          className="min-w-[148px]"
+          className="w-full sm:w-auto sm:min-w-[148px]"
           options={[
             { value: "", label: "Tất cả thể loại" },
             { value: "SONG", label: "Bài hát" },
@@ -651,14 +651,14 @@ export function MediaLibraryClient(props: {
           size="sm"
           value={langFilter}
           onChange={setLangFilter}
-          className="min-w-[160px]"
+          className="w-full sm:w-auto sm:min-w-[160px]"
           options={[
             { value: "", label: "Tất cả ngôn ngữ" },
             ...SUPPORTED_LANGUAGES.map((l) => ({ value: l, label: l })),
           ]}
         />
 
-        <span className="text-xs text-slate-500">
+        <span className="flex min-h-[38px] items-center justify-center rounded-xl border border-slate-200/80 bg-slate-50 px-3 text-xs font-semibold text-slate-600 sm:min-h-0 sm:border-0 sm:bg-transparent sm:px-0 sm:font-normal sm:text-slate-500">
           {filtered.length} tài liệu
         </span>
       </div>
@@ -677,7 +677,7 @@ export function MediaLibraryClient(props: {
           return (
             <div
               key={item.id}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3 flex flex-col justify-between"
+              className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm space-y-3 flex flex-col justify-between"
             >
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -737,7 +737,7 @@ export function MediaLibraryClient(props: {
                   href={item.externalUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-xl bg-blue-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-800"
+                  className="inline-flex w-full whitespace-nowrap items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-800 sm:w-auto"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span>Mở đường dẫn học ngay</span>

@@ -507,6 +507,14 @@ export function StudentPinnedSkillBar({
       unitGroups.length >= 2 &&
       unitGroups.every((u) => u.isInternalToExam)
   );
+  const totalUnitPills = (showAllInternalUnitsBtn ? 1 : 0) + unitGroups.length;
+  const mobileUnitGridCols =
+    totalUnitPills === 1
+      ? "grid-cols-1"
+      : totalUnitPills === 2 || totalUnitPills === 4
+      ? "grid-cols-2"
+      : "grid-cols-3";
+  const isEvenClassCount = Boolean(classes && classes.length % 2 === 0);
 
   const wrapperClassName =
     "static w-full max-w-full min-w-0 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs";
@@ -516,41 +524,67 @@ export function StudentPinnedSkillBar({
       <div className={wrapperClassName} data-testid="student-pinned-skill-bar">
         <div className="w-full min-w-0">
           {classes && classes.length > 1 && onSelectClassId && (
-            <div className="flex w-full min-w-0 items-center gap-1.5 overflow-x-auto overflow-y-hidden border-b border-slate-100 px-3.5 py-2 text-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-4">
-              <span className="shrink-0 font-bold text-slate-500">Học phần:</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setTrayState(null);
-                  onSelectClassId("ALL");
-                }}
-                className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 font-bold transition ${
-                  selectedClassId === "ALL"
-                    ? "bg-slate-900 text-white"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
-              >
-                Tất cả ({classes.length})
-              </button>
-              {classes.map((cls) => (
+            <div className="border-b border-slate-100 px-3 py-2.5 text-xs sm:px-4 md:py-2">
+              <div className="mb-2 flex items-center justify-between gap-2 md:hidden">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Học phần ({classes.length})
+                </span>
+                {isEvenClassCount && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTrayState(null);
+                      onSelectClassId("ALL");
+                    }}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                      selectedClassId === "ALL"
+                        ? "bg-slate-900 text-white"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    Tất cả ({classes.length})
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 md:flex md:flex-wrap md:items-center md:gap-1.5">
+                <span className="hidden shrink-0 font-bold text-slate-500 md:inline">
+                  Học phần:
+                </span>
                 <button
-                  key={cls.classId}
                   type="button"
                   onClick={() => {
                     setTrayState(null);
-                    onSelectClassId(cls.classId);
+                    onSelectClassId("ALL");
                   }}
-                  title={`${cls.code} — ${cls.name}`}
-                  className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 font-bold transition ${
-                    selectedClassId === cls.classId
+                  className={`${
+                    isEvenClassCount ? "hidden md:inline-flex" : "inline-flex"
+                  } min-h-[36px] w-full items-center justify-center whitespace-nowrap rounded-xl px-2.5 py-1.5 text-center font-bold transition md:min-h-0 md:w-auto md:rounded-full md:px-3 md:py-1 ${
+                    selectedClassId === "ALL"
                       ? "bg-slate-900 text-white"
                       : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                   }`}
                 >
-                  {cls.code}
+                  Tất cả ({classes.length})
                 </button>
-              ))}
-              <span aria-hidden="true" className="w-2 shrink-0 sm:hidden" />
+                {classes.map((cls) => (
+                  <button
+                    key={cls.classId}
+                    type="button"
+                    onClick={() => {
+                      setTrayState(null);
+                      onSelectClassId(cls.classId);
+                    }}
+                    title={`${cls.code} — ${cls.name}`}
+                    className={`inline-flex min-h-[36px] w-full min-w-0 items-center justify-center rounded-xl px-2.5 py-1.5 text-center font-bold transition md:min-h-0 md:w-auto md:rounded-full md:px-3 md:py-1 ${
+                      selectedClassId === cls.classId
+                        ? "bg-slate-900 text-white"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    <span className="truncate">{cls.code}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
@@ -560,7 +594,9 @@ export function StudentPinnedSkillBar({
               ref={trackRef}
               role="tablist"
               aria-label="Các phần kỹ năng học phần"
-              className="flex w-full min-w-0 items-center gap-2 overflow-x-auto overflow-y-hidden px-3.5 py-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-4 md:flex-wrap md:gap-2.5 md:overflow-visible md:py-3"
+              className={`grid ${
+                groups.length === 1 ? "grid-cols-1" : "grid-cols-2"
+              } w-full min-w-0 gap-2 px-3 py-2.5 sm:px-4 md:flex md:flex-wrap md:items-center md:gap-2.5 md:py-3`}
             >
               {groups.map((g) => {
                 const isActive =
@@ -577,38 +613,41 @@ export function StudentPinnedSkillBar({
                     data-testid={`skill-pill-${g.key}`}
                     title={`${g.label} (${g.englishHint}) — ${g.questionCount} câu`}
                     onClick={() => handleClickSkillPill(g)}
-                    className={`inline-flex shrink-0 whitespace-nowrap items-center gap-2 rounded-full border-2 min-h-[42px] px-4 py-1.5 text-sm font-bold transition-all duration-150 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 md:min-h-[46px] md:px-5 md:py-2 md:text-[15px] ${
+                    className={`flex min-h-[44px] w-full min-w-0 items-center justify-between gap-1.5 rounded-xl border-2 px-2.5 py-1.5 text-xs font-bold transition-all duration-150 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 md:inline-flex md:min-h-[46px] md:w-auto md:justify-start md:gap-2 md:rounded-full md:px-5 md:py-2 md:text-[15px] ${
                       isActive
                         ? "border-blue-700 bg-blue-700 text-white shadow-md shadow-blue-700/25 ring-2 ring-blue-300/80"
                         : "border-slate-200 bg-white text-slate-800 shadow-2xs hover:border-blue-400 hover:bg-blue-50/60 hover:text-blue-800"
                     }`}
                   >
-                    {renderSkillIcon(
-                      g.key,
-                      `h-4 w-4 shrink-0 md:h-[18px] md:w-[18px] ${
-                        isActive ? "text-white" : g.iconColor
-                      }`
-                    )}
-                    <span>{g.label}</span>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
-                        isActive
-                          ? "bg-white/25 text-white"
-                          : "bg-slate-100 text-slate-700"
-                      }`}
-                    >
-                      {g.questionCount} câu
+                    <span className="flex min-w-0 items-center gap-1.5 md:gap-2">
+                      {renderSkillIcon(
+                        g.key,
+                        `h-4 w-4 shrink-0 md:h-[18px] md:w-[18px] ${
+                          isActive ? "text-white" : g.iconColor
+                        }`
+                      )}
+                      <span className="truncate">{g.label}</span>
                     </span>
-                    {g.hasActiveAttempt && !isActive && (
+                    <span className="flex shrink-0 items-center gap-1">
                       <span
-                        title="Phần này đang có bài làm dở"
-                        className="h-2 w-2 shrink-0 rounded-full bg-amber-500"
-                      />
-                    )}
+                        className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-extrabold tabular-nums md:px-2.5 md:text-xs ${
+                          isActive
+                            ? "bg-white/25 text-white"
+                            : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {g.questionCount} câu
+                      </span>
+                      {g.hasActiveAttempt && !isActive && (
+                        <span
+                          title="Phần này đang có bài làm dở"
+                          className="h-2 w-2 shrink-0 rounded-full bg-amber-500"
+                        />
+                      )}
+                    </span>
                   </button>
                 );
               })}
-              <span aria-hidden="true" className="w-2 shrink-0 md:hidden" />
             </div>
           )}
 
@@ -619,7 +658,11 @@ export function StudentPinnedSkillBar({
               role="tablist"
               aria-label="Các Unit trong phần"
               data-testid="student-pinned-unit-bar"
-              className="flex w-full min-w-0 items-center gap-1.5 overflow-x-auto overflow-y-hidden border-t border-slate-100 bg-slate-50/70 px-3.5 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-4 md:flex-wrap md:gap-2 md:overflow-visible md:py-2.5"
+              className={`grid ${mobileUnitGridCols} w-full min-w-0 gap-1.5 border-t border-slate-100 bg-slate-50/70 px-3 py-2.5 sm:px-4 md:flex md:flex-wrap md:items-center md:gap-2 md:py-2.5 ${
+                totalUnitPills > 9
+                  ? "max-h-[216px] overflow-y-auto md:max-h-none md:overflow-visible"
+                  : ""
+              }`}
             >
               {showAllInternalUnitsBtn && (
                 <button
@@ -631,14 +674,14 @@ export function StudentPinnedSkillBar({
                     setTrayState(null);
                     runnerContext?.onSelectInternalUnit?.(null);
                   }}
-                  className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border min-h-[38px] px-3.5 py-1.5 text-xs font-bold transition-all duration-150 active:scale-[0.97] md:min-h-[40px] md:px-4 md:text-[13px] ${
+                  className={`relative flex min-h-[48px] w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-1.5 text-center text-xs font-bold transition-all duration-150 active:scale-[0.97] md:inline-flex md:min-h-[40px] md:w-auto md:flex-row md:gap-1.5 md:rounded-full md:px-4 md:text-[13px] ${
                     !activeUnitKey || activeUnitKey === "ALL"
                       ? "border-indigo-700 bg-indigo-700 text-white shadow-sm shadow-indigo-700/20 ring-2 ring-indigo-300/70"
                       : "border-slate-200 bg-white text-slate-700 shadow-2xs hover:border-indigo-400 hover:bg-indigo-50/60 hover:text-indigo-800"
                   }`}
                 >
                   <Layers className="h-3.5 w-3.5 shrink-0" />
-                  <span>Tất cả Unit</span>
+                  <span className="leading-tight">Tất cả Unit</span>
                 </button>
               )}
 
@@ -662,15 +705,17 @@ export function StudentPinnedSkillBar({
                     data-testid={`unit-pill-${u.unitKey}`}
                     title={`${u.label} — ${u.questionCount} câu`}
                     onClick={() => handleClickUnitPill(u)}
-                    className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border min-h-[38px] px-3.5 py-1.5 text-xs font-bold transition-all duration-150 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 md:min-h-[40px] md:px-4 md:text-[13px] ${
+                    className={`relative flex min-h-[48px] w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-1.5 text-center text-xs font-bold transition-all duration-150 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 md:inline-flex md:min-h-[40px] md:w-auto md:flex-row md:gap-1.5 md:rounded-full md:px-4 md:text-[13px] ${
                       isActive
                         ? "border-indigo-700 bg-indigo-700 text-white shadow-sm shadow-indigo-700/20 ring-2 ring-indigo-300/70"
                         : "border-slate-200 bg-white text-slate-700 shadow-2xs hover:border-indigo-400 hover:bg-indigo-50/60 hover:text-indigo-800"
                     }`}
                   >
-                    <span>{u.label}</span>
+                    <span className="w-full truncate leading-tight md:w-auto">
+                      {u.label}
+                    </span>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                      className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none tabular-nums md:px-2 md:text-[11px] ${
                         isActive
                           ? "bg-white/25 text-white"
                           : "bg-slate-100 text-slate-600"
@@ -681,20 +726,19 @@ export function StudentPinnedSkillBar({
                     {u.hasActiveAttempt && !isActive && (
                       <span
                         title="Unit này đang có bài làm dở"
-                        className="h-2 w-2 shrink-0 rounded-full bg-amber-500"
+                        className="absolute top-1.5 right-1.5 h-2 w-2 shrink-0 rounded-full bg-amber-500 md:static"
                       />
                     )}
                   </button>
                 );
               })}
-              <span aria-hidden="true" className="w-2 shrink-0 md:hidden" />
             </div>
           )}
 
           {trayState && trayState.exams.length > 1 && (
             <div
               data-testid="skill-multi-exam-tray"
-              className="border-t border-slate-200 bg-slate-50/90 px-4 py-2.5 sm:px-6"
+              className="border-t border-slate-200 bg-slate-50/90 px-3 py-2.5 sm:px-4"
             >
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-700">
@@ -717,7 +761,7 @@ export function StudentPinnedSkillBar({
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
                 {trayState.exams.map((ex) => {
                   const qCnt = trayState.skillKey
                     ? ex.questionCountsByType[trayState.skillKey] ??
@@ -736,20 +780,22 @@ export function StudentPinnedSkillBar({
                           ex.title
                         )
                       }
-                      className={`inline-flex min-h-[40px] max-w-full items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
+                      className={`flex min-h-[40px] w-full min-w-0 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition sm:inline-flex sm:w-auto sm:justify-start sm:rounded-full sm:px-3.5 sm:py-1.5 ${
                         isCurrent
                           ? "border-blue-600 bg-blue-50 text-blue-800"
                           : "border-slate-200 bg-white text-slate-800 hover:border-blue-400 hover:text-blue-700"
                       }`}
                     >
-                      {ex.submittedCount > 0 && !ex.activeAttemptId && (
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                      )}
-                      {ex.activeAttemptId && (
-                        <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
-                      )}
-                      <span className="truncate">{ex.title}</span>
-                      <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
+                      <span className="flex min-w-0 items-center gap-2">
+                        {ex.submittedCount > 0 && !ex.activeAttemptId && (
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                        )}
+                        {ex.activeAttemptId && (
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+                        )}
+                        <span className="min-w-0 truncate">{ex.title}</span>
+                      </span>
+                      <span className="shrink-0 whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
                         {qCnt} câu
                       </span>
                     </button>

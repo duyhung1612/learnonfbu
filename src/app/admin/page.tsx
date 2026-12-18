@@ -126,16 +126,16 @@ export default async function AdminDashboardPage() {
                 Quản lý tài khoản theo MSSV, lớp học, toàn bộ bài kiểm tra và nhật ký truy cập.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2.5">
+            <div className="grid w-full grid-cols-1 gap-2 sm:w-auto sm:flex sm:flex-wrap sm:gap-2.5">
               <Link
                 href="/admin/users"
-                className="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
+                className="inline-flex items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-center text-sm font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
               >
                 + Quản lý & Import tài khoản
               </Link>
               <Link
                 href="/admin/classes"
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97]"
+                className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-center text-sm font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97]"
               >
                 Quản lý lớp
               </Link>
@@ -159,7 +159,7 @@ export default async function AdminDashboardPage() {
             </div>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <DashboardStatCard
               index={0}
               href="/admin/users?role=STUDENT&status=ACTIVE"

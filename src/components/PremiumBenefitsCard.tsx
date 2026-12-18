@@ -55,7 +55,7 @@ export function PremiumBenefitsCard({
         {!isPublicHome && (
           <Link
             href="/profile"
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+            className={`inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-center text-xs font-bold transition sm:w-auto sm:py-1.5 ${
               isPremium
                 ? "bg-amber-500 text-amber-950 hover:bg-amber-400 shadow-2xs"
                 : "border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
@@ -76,7 +76,7 @@ export function PremiumBenefitsCard({
       >
         {/* Cột Sinh viên Thường */}
         <div
-          className={`rounded-xl border p-3 sm:p-3.5 ${
+          className={`flex h-full flex-col justify-between rounded-xl border p-3 sm:p-3.5 ${
             !isPremium
               ? "border-blue-300 bg-white/95 ring-1 ring-blue-100"
               : "border-slate-200 bg-white/95"
@@ -128,7 +128,7 @@ export function PremiumBenefitsCard({
 
         {/* Cột Sinh viên Premium */}
         <div
-          className={`rounded-xl border p-3 sm:p-3.5 ${
+          className={`flex h-full flex-col justify-between rounded-xl border p-3 sm:p-3.5 ${
             isPremium
               ? "border-amber-300 bg-white/95 ring-1 ring-amber-200/80"
               : "border-amber-300/90 bg-white/95"

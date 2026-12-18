@@ -297,7 +297,7 @@ export default async function TeacherDashboardPage() {
             </div>
             <Link
               href="/teacher/upload"
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] sm:w-auto"
             >
               <FileUp className="h-4 w-4" />
               <span>Upload tài liệu tạo bài mới</span>
@@ -310,7 +310,7 @@ export default async function TeacherDashboardPage() {
             recentConfirmedOrders={recentConfirmedOrderItems}
           />
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <DashboardStatCard
               index={0}
               href="/teacher/exams"

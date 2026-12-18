@@ -334,7 +334,7 @@ export function StudentResultReviewClient({
         <div
           role="tablist"
           aria-label="Lọc câu hỏi đã làm"
-          className="flex flex-wrap items-center gap-1.5"
+          className="grid w-full grid-cols-3 gap-1.5 sm:w-auto sm:flex sm:flex-wrap sm:items-center"
         >
           {(
             [
@@ -349,7 +349,7 @@ export function StudentResultReviewClient({
               role="tab"
               aria-selected={filter === tab.key}
               onClick={() => handleSelectFilter(tab.key)}
-              className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-bold ${
+              className={`inline-flex min-h-[34px] items-center justify-center rounded-full border px-2 py-1 text-center text-xs font-bold sm:px-3 ${
                 filter === tab.key
                   ? "border-blue-700 bg-blue-700 text-white"
                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
