@@ -13,11 +13,13 @@ import {
   verifyPassword,
 } from "@/lib/auth/password";
 import { setSessionCookie } from "@/lib/auth/session";
+import { loadPersonalProfileViewData } from "@/lib/student-profile-summary";
+import { validateBuyerEmailField } from "@/lib/class-materials";
 import {
-  buildStudentProgressSummary,
-  getLeaderboardData,
-} from "@/lib/gamification";
-import { buildAvatarShopState } from "@/lib/avatar-shop-server";
+  findUserCreationConflicts,
+  normalizeAdminMajorInput,
+  validateOptionalVietnamPhone,
+} from "@/lib/admin-user-create";
 import {
   burstRateLimitResponse,
   consumeDistributedRateLimit,
@@ -60,12 +62,23 @@ const updateProfileSchema = z.object({
   email: z
     .string()
     .trim()
-    .email("Địa chỉ email không hợp lệ.")
-    .max(120, "Email tối đa 120 ký tự.")
+    .max(120, "Gmail tối đa 120 ký tự.")
     .optional()
-    .or(z.literal(""))
+    .nullable(),
+  phone: z
+    .string()
+    .trim()
+    .max(25, "Số điện thoại tối đa 25 ký tự.")
+    .optional()
+    .nullable(),
+  major: z
+    .string()
+    .trim()
+    .max(100, "Tên ngành học tối đa 100 ký tự.")
+    .optional()
     .nullable(),
   reduceMotion: z.boolean().optional(),
+  emailNotificationsEnabled: z.boolean().optional(),
   gender: z.nativeEnum(Gender).optional(),
   avatarUrl: z.string().max(450000).nullable().optional(),
   currentPassword: z.string().optional(),
@@ -76,70 +89,12 @@ export async function GET() {
   const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
   if (!guard.ok) return guard.response;
 
-  const isStudent = guard.user.role === "STUDENT";
-  const [profileUser, shopState, progress, leaderboard, awards, recentAttempts] =
-    await Promise.all([
-      prisma.user.findUnique({
-        where: { id: guard.user.id },
-        select: {
-          id: true,
-          fullName: true,
-          username: true,
-          email: true,
-          reduceMotion: true,
-          role: true,
-          gender: true,
-          avatarUrl: true,
-          currentStreak: true,
-          longestStreak: true,
-          lastStudyDate: true,
-          isPremium: true,
-          enrollments: {
-            select: { class: { select: { id: true, code: true, name: true } } },
-          },
-        },
-      }),
-      buildAvatarShopState(guard.user.id),
-      isStudent
-        ? buildStudentProgressSummary(guard.user.id)
-        : Promise.resolve({
-            todayDiligencePoints: 0,
-            totalDiligencePoints: 0,
-            completedAttemptsCount: 0,
-          }),
-      isStudent
-        ? getLeaderboardData({ period: "month", currentUserId: guard.user.id })
-        : Promise.resolve({ mine: null }),
-      isStudent
-        ? prisma.monthlyAward.findMany({
-            where: { userId: guard.user.id },
-            orderBy: { monthKey: "desc" },
-          })
-        : Promise.resolve([]),
-      isStudent
-        ? prisma.attempt.findMany({
-            where: {
-              studentId: guard.user.id,
-              deletedAt: null,
-              status: { not: "IN_PROGRESS" },
-            },
-            orderBy: { submittedAt: "desc" },
-            take: 15,
-            include: {
-              exam: { select: { id: true, title: true, language: true } },
-            },
-          })
-        : Promise.resolve([]),
-    ]);
-
-  return NextResponse.json({
-    user: profileUser,
-    shop: shopState,
-    progress,
-    myRank: leaderboard.mine?.rank ?? null,
-    awards,
-    recentAttempts,
+  const data = await loadPersonalProfileViewData({
+    userId: guard.user.id,
+    role: guard.user.role,
   });
+
+  return NextResponse.json(data);
 }
 
 export async function PATCH(request: Request) {
@@ -190,51 +145,83 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: fullNameError }, { status: 400 });
     }
   }
-  const nextUsername = d.username
-    ? guard.user.role === "STUDENT"
-      ? normalizeUsername(d.username)
-      : guard.user.username
-    : dbUser.username;
+  if (d.username !== undefined) {
+    const requestedUsername = normalizeUsername(d.username);
+    if (guard.user.role === "STUDENT" && requestedUsername !== dbUser.username) {
+      return NextResponse.json(
+        {
+          error:
+            "Mã sinh viên (MSSV) được khóa cố định, bạn không thể tự thay đổi.",
+        },
+        { status: 403 }
+      );
+    }
+  }
+  const nextUsername = dbUser.username;
 
-  if (nextUsername.length < 2) {
-    return NextResponse.json(
-      { error: "MSSV sau chuẩn hóa cần ít nhất 2 ký tự." },
-      { status: 400 }
-    );
+  let nextEmail = dbUser.email;
+  if (d.email !== undefined) {
+    const trimmedEmail = (d.email || "").trim();
+    if (!trimmedEmail) {
+      nextEmail = null;
+    } else {
+      const emailErr = validateBuyerEmailField(trimmedEmail);
+      const normalized = normalizeOptionalEmail(trimmedEmail);
+      if (emailErr || !normalized) {
+        return NextResponse.json(
+          { error: emailErr || "Gmail chưa đúng định dạng email." },
+          { status: 400 }
+        );
+      }
+      nextEmail = normalized;
+    }
   }
 
-  if (nextUsername !== guard.user.username) {
-    const conflict = await prisma.user.findUnique({
-      where: { username: nextUsername },
-      select: { id: true },
-    });
-    if (conflict && conflict.id !== guard.user.id) {
+  let nextPhone = dbUser.phone;
+  if (d.phone !== undefined) {
+    const phoneCheck = validateOptionalVietnamPhone(d.phone);
+    if (!phoneCheck.ok) {
       return NextResponse.json(
-        { error: `MSSV "${nextUsername}" đã thuộc về tài khoản khác.` },
+        {
+          error:
+            phoneCheck.error ||
+            "Số điện thoại không đúng định dạng Việt Nam (10 số bắt đầu bằng 0).",
+        },
+        { status: 400 }
+      );
+    }
+    nextPhone = phoneCheck.value;
+  }
+
+  if ((d.email !== undefined && nextEmail) || (d.phone !== undefined && nextPhone)) {
+    const conflicts = await findUserCreationConflicts(prisma, {
+      email: d.email !== undefined && nextEmail !== dbUser.email ? nextEmail : null,
+      phone: d.phone !== undefined && nextPhone !== dbUser.phone ? nextPhone : null,
+      excludeUserId: guard.user.id,
+    });
+    if (conflicts.length > 0) {
+      // Bảo mật: tuyệt đối không tiết lộ thông tin tài khoản khác khi báo trùng
+      const firstField = conflicts[0].field;
+      return NextResponse.json(
+        {
+          error:
+            firstField === "phone"
+              ? "Số điện thoại này đã được liên kết với một tài khoản khác."
+              : "Gmail này đã được liên kết với một tài khoản khác.",
+        },
         { status: 409 }
       );
     }
   }
 
-  const nextEmail =
-    d.email !== undefined ? normalizeOptionalEmail(d.email) : dbUser.email;
-  if (d.email !== undefined && nextEmail && nextEmail !== dbUser.email) {
-    const emailConflict = await prisma.user.findFirst({
-      where: {
-        id: { not: guard.user.id },
-        email: { equals: nextEmail, mode: "insensitive" },
-      },
-      select: { id: true },
-    });
-    if (emailConflict) {
-      return NextResponse.json(
-        { error: `Gmail "${nextEmail}" đã được dùng cho một tài khoản khác.` },
-        { status: 409 }
-      );
-    }
-  }
+  const nextMajor =
+    d.major !== undefined ? normalizeAdminMajorInput(d.major) : dbUser.major;
   const nextReduceMotion =
     d.reduceMotion !== undefined ? d.reduceMotion : dbUser.reduceMotion;
+  const nextEmailNotificationsEnabled =
+    d.emailNotificationsEnabled !== undefined
+      ? d.emailNotificationsEnabled
+      : dbUser.emailNotificationsEnabled;
 
   let nextPasswordHash = dbUser.passwordHash;
   let nextIsDefaultPw = dbUser.isDefaultPassword;
@@ -324,7 +311,10 @@ export async function PATCH(request: Request) {
         fullName: cleanName,
         username: nextUsername,
         email: nextEmail,
+        phone: nextPhone,
+        major: nextMajor,
         reduceMotion: nextReduceMotion,
+        emailNotificationsEnabled: nextEmailNotificationsEnabled,
         ...(d.gender ? { gender: d.gender } : {}),
         avatarUrl: safeAvatar,
         passwordHash: nextPasswordHash,
@@ -337,7 +327,10 @@ export async function PATCH(request: Request) {
         fullName: true,
         username: true,
         email: true,
+        phone: true,
+        major: true,
         reduceMotion: true,
+        emailNotificationsEnabled: true,
         role: true,
         gender: true,
         avatarUrl: true,

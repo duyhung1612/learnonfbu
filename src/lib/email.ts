@@ -374,6 +374,7 @@ export async function sendNewExamPublishedEmails(params: {
       role: "STUDENT",
       status: "ACTIVE",
       isTestAccount: false,
+      emailNotificationsEnabled: true,
       email: { not: null },
       OR: [
         ...(params.studentIds.length > 0
@@ -549,10 +550,14 @@ export async function sendLowAttemptRemainingEmail(params: {
       username: true,
       email: true,
       isTestAccount: true,
+      emailNotificationsEnabled: true,
     },
   });
   if (!student || student.isTestAccount || !student.email) {
     return { delivered: false, status: "NO_ELIGIBLE_STUDENT" };
+  }
+  if (!student.emailNotificationsEnabled) {
+    return { delivered: false, status: "OPTED_OUT" };
   }
 
   const baseUrl = getAppBaseUrl();
@@ -599,6 +604,7 @@ export async function sendBatchExpiringSoonEmails(params?: {
         role: "STUDENT",
         status: "ACTIVE",
         isTestAccount: false,
+        emailNotificationsEnabled: true,
         email: { not: null },
       },
     },

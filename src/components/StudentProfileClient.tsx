@@ -1,23 +1,49 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Gender, Role } from "@prisma/client";
 import { motion } from "framer-motion";
 import {
+  AlertCircle,
   Award,
+  Bell,
+  BookOpen,
+  CalendarDays,
   Camera,
   Check,
+  CheckCircle2,
   Coins,
+  Crown,
+  Eye,
+  EyeOff,
   Flame,
+  GraduationCap,
+  KeyRound,
   Loader2,
   Lock,
+  Mail,
+  PawPrint,
+  Phone,
   Save,
+  ShieldCheck,
+  Shirt,
   Sparkles,
   Trophy,
 } from "lucide-react";
-import { getInitials } from "@/lib/auth/password";
+import {
+  getInitials,
+  isStrongPassword,
+  STRONG_PASSWORD_MESSAGE,
+  validateRealVietnameseFullName,
+} from "@/lib/auth/password";
+import { validateBuyerEmailField } from "@/lib/class-materials";
+import {
+  FBU_MAJOR_OPTIONS,
+  validateOptionalVietnamPhone,
+} from "@/lib/admin-user-shared";
+import type { ProfileClassMembershipItem } from "@/lib/student-profile-summary";
 import { STREAK_MILESTONES } from "@/lib/gamification";
 import { dispatchPetEquippedChange } from "@/lib/pet-events";
 import {
@@ -73,14 +99,22 @@ interface ProfileProps {
     fullName: string;
     username: string;
     email?: string | null;
+    phone?: string | null;
+    major?: string | null;
     reduceMotion?: boolean;
+    emailNotificationsEnabled?: boolean;
     role: Role;
     isPremium?: boolean;
+    premiumSystemEnabled?: boolean;
     gender: Gender;
     avatarUrl: string | null;
     currentStreak: number;
     longestStreak: number;
+    createdAt?: string;
+    approvedAt?: string | null;
     classes: string[];
+    currentClasses?: ProfileClassMembershipItem[];
+    englishClasses?: ProfileClassMembershipItem[];
   };
   initialShop: ShopState;
   managedExamsCount?: number;
@@ -88,6 +122,13 @@ interface ProfileProps {
     todayDiligencePoints: number;
     totalDiligencePoints: number;
     completedAttemptsCount: number;
+    completedExamsCount?: number;
+    assignedExamsCount?: number;
+    todayAttemptsUsed?: number;
+    todayExamsAttemptedCount?: number;
+    dailyLimitPerExam?: number;
+    averageScore?: number | null;
+    scoredAttemptsCount?: number;
   };
   myRank: number | null;
   awards: Array<{
@@ -167,19 +208,55 @@ export function StudentProfileClient(props: ProfileProps) {
   const router = useRouter();
   const { showToast } = useToast();
   const isStudent = props.user.role === "STUDENT";
+  const shopSectionRef = useRef<HTMLElement | null>(null);
+  const editFormRef = useRef<HTMLFormElement | null>(null);
+
+  const initialMajor = props.user.major?.trim() || "";
+  const isKnownMajorPreset = FBU_MAJOR_OPTIONS.some(
+    (opt) => opt !== "Khác" && opt === initialMajor
+  );
 
   const [fullName, setFullName] = useState(props.user.fullName);
-  const [username, setUsername] = useState(props.user.username);
+  const username = props.user.username;
   const [email, setEmail] = useState(props.user.email || "");
+  const [phone, setPhone] = useState(props.user.phone || "");
+  const [majorPreset, setMajorPreset] = useState<string>(
+    initialMajor ? (isKnownMajorPreset ? initialMajor : "Khác") : ""
+  );
+  const [customMajor, setCustomMajor] = useState<string>(
+    initialMajor && !isKnownMajorPreset ? initialMajor : ""
+  );
   const [reduceMotion, setReduceMotion] = useState(
     Boolean(props.user.reduceMotion)
   );
+  const [emailNotificationsEnabled, setEmailNotificationsEnabled] = useState<boolean>(
+    props.user.emailNotificationsEnabled ?? true
+  );
   const [togglingMotion, setTogglingMotion] = useState(false);
+  const [togglingEmailNotify, setTogglingEmailNotify] = useState(false);
   const [gender, setGender] = useState<Gender>(props.user.gender || "MALE");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(props.user.avatarUrl);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [showPasswords, setShowPasswords] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{
+    fullName?: string;
+    email?: string;
+    phone?: string;
+    newPassword?: string;
+    confirmNewPassword?: string;
+  }>({});
+  const [saveFeedback, setSaveFeedback] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const resolvedMajorValue =
+    majorPreset === "Khác"
+      ? customMajor.trim()
+      : majorPreset.trim();
 
   const [shop, setShop] = useState<ShopState>(props.initialShop);
   const [activeSlot, setActiveSlot] = useState<SlotFilter>("hat");
@@ -212,6 +289,8 @@ export function StudentProfileClient(props: ProfileProps) {
         canvas.height = Math.max(1, Math.round(img.height * scale));
         const ctx = canvas.getContext("2d");
         if (ctx) {
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
           setAvatarUrl(canvas.toDataURL("image/jpeg", 0.82));
         }
@@ -273,9 +352,76 @@ export function StudentProfileClient(props: ProfileProps) {
     }
   }
 
+  async function handleToggleEmailNotifications() {
+    if (togglingEmailNotify) return;
+    const nextValue = !emailNotificationsEnabled;
+    setEmailNotificationsEnabled(nextValue);
+    setTogglingEmailNotify(true);
+    setSaveFeedback(null);
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ emailNotificationsEnabled: nextValue }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setEmailNotificationsEnabled(!nextValue);
+        showToast(data.error || "Không thể cập nhật thông báo Gmail.", "err");
+        return;
+      }
+      const msgText = nextValue
+        ? "Đã bật nhận thông báo tự động qua Gmail."
+        : "Đã tắt thông báo tự động qua Gmail (email cấp lại mật khẩu vẫn hoạt động khi bạn yêu cầu).";
+      showToast(msgText, "ok");
+      setSaveFeedback({ type: "ok", text: msgText });
+      router.refresh();
+    } catch {
+      setEmailNotificationsEnabled(!nextValue);
+      showToast("Lỗi kết nối máy chủ.", "err");
+    } finally {
+      setTogglingEmailNotify(false);
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (saving) return;
+    setSaveFeedback(null);
+
+    const nextErrors: typeof fieldErrors = {};
+    const nameErr = validateRealVietnameseFullName(fullName);
+    if (nameErr) nextErrors.fullName = nameErr;
+
+    const trimmedEmail = email.trim();
+    if (trimmedEmail) {
+      const emailErr = validateBuyerEmailField(trimmedEmail);
+      if (emailErr) nextErrors.email = emailErr;
+    }
+
+    const phoneRes = validateOptionalVietnamPhone(phone);
+    if (!phoneRes.ok) {
+      nextErrors.phone = phoneRes.error || "Số điện thoại không đúng định dạng.";
+    }
+
+    const trimmedNewPw = newPassword.trim();
+    if (trimmedNewPw) {
+      if (!isStrongPassword(trimmedNewPw)) {
+        nextErrors.newPassword = STRONG_PASSWORD_MESSAGE;
+      }
+      if (confirmNewPassword.trim() && confirmNewPassword.trim() !== trimmedNewPw) {
+        nextErrors.confirmNewPassword = "Xác nhận mật khẩu mới chưa khớp.";
+      }
+    }
+
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      const firstErr = Object.values(nextErrors)[0] || "Vui lòng kiểm tra lại thông tin.";
+      setSaveFeedback({ type: "err", text: firstErr });
+      showToast(firstErr, "err");
+      return;
+    }
+
     setSaving(true);
     try {
       const res = await fetch("/api/profile", {
@@ -283,27 +429,41 @@ export function StudentProfileClient(props: ProfileProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fullName,
-          username,
-          email: email.trim(),
+          email: trimmedEmail,
+          phone: phoneRes.value,
+          major: resolvedMajorValue || null,
           reduceMotion,
+          emailNotificationsEnabled,
           gender,
           avatarUrl,
-          ...(newPassword.trim()
-            ? { currentPassword, newPassword: newPassword.trim() }
+          ...(trimmedNewPw
+            ? { currentPassword, newPassword: trimmedNewPw }
             : {}),
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        showToast(data.error || "Không thể lưu hồ sơ.", "err");
+        const errMsg = data.error || "Không thể lưu hồ sơ.";
+        setSaveFeedback({ type: "err", text: errMsg });
+        showToast(errMsg, "err");
         return;
+      }
+      if (data.user) {
+        if (typeof data.user.fullName === "string") setFullName(data.user.fullName);
+        setEmail(data.user.email || "");
+        setPhone(data.user.phone || "");
       }
       setCurrentPassword("");
       setNewPassword("");
-      showToast(data.message || "Đã cập nhật hồ sơ!", "ok");
+      setConfirmNewPassword("");
+      const okMsg = data.message || "Đã lưu cập nhật hồ sơ cá nhân thành công!";
+      setSaveFeedback({ type: "ok", text: okMsg });
+      showToast(okMsg, "ok");
       router.refresh();
     } catch {
-      showToast("Lỗi kết nối khi lưu hồ sơ.", "err");
+      const errMsg = "Lỗi kết nối khi lưu hồ sơ.";
+      setSaveFeedback({ type: "err", text: errMsg });
+      showToast(errMsg, "err");
     } finally {
       setSaving(false);
     }
@@ -509,157 +669,349 @@ export function StudentProfileClient(props: ProfileProps) {
       : AVATAR_PROFILE_BG_STYLES[activeEquippedCharacter.profileBg] ||
         AVATAR_PROFILE_BG_STYLES.bg_none;
 
+  const currentClassesList =
+    props.user.currentClasses && props.user.currentClasses.length > 0
+      ? props.user.currentClasses
+      : props.user.classes.map((code) => ({
+          id: code,
+          code,
+          name: code,
+          expiresAt: null,
+          batchName: null,
+        }));
+  const englishClassesList = props.user.englishClasses ?? [];
+  const joinedDateText = props.user.createdAt
+    ? new Date(props.user.createdAt).toLocaleDateString("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
+      })
+    : "Đang cập nhật";
+
+  const activePetItem =
+    activeEquippedCharacter.pet !== "pet_none"
+      ? AVATAR_ITEM_BY_KEY.get(activeEquippedCharacter.pet) ?? null
+      : null;
+
+  const equippedSlotSummaries = SLOT_ORDER.map((slot) => {
+    const key = activeEquippedCharacter[slot];
+    const item = AVATAR_ITEM_BY_KEY.get(key) ?? null;
+    return {
+      slot,
+      label: SLOT_META[slot].shortLabel,
+      emoji: SLOT_META[slot].emoji,
+      item,
+      isCustomized: Boolean(item && !item.isDefault && !item.key.endsWith("_none")),
+    };
+  });
+
+  const unlockedMilestoneEntries = (
+    Object.entries(shop.milestones ?? {}) as Array<[MilestoneKey, MilestoneProgress]>
+  ).map(([key, progressState]) => ({
+    key,
+    meta: AVATAR_MILESTONE_META[key],
+    progress: progressState,
+  }));
+
+  function jumpToShopSlot(slot: AvatarSlot) {
+    setActiveSlot(slot);
+    setOnlyMyItems(false);
+    setOnlyPremiumItems(false);
+    shopSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   return (
     <div className="space-y-6">
-      {/* Thẻ thành viên Premium (khung vàng, tên ánh kim, avatar vòng sáng & đặc quyền) */}
-      {isStudent && isPremium && (
-        <section className="fbu-premium-card rounded-2xl border-2 p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5 min-w-0">
+      {/* 1. THẺ HỒ SƠ ĐỊNH DANH TOÀN DIỆN (Ảnh, khung Premium, tên, MSSV, Gmail, SĐT, ngành, lớp TA, lớp hiện tại, ngày tham gia, gói) */}
+      {isStudent && (
+        <section
+          data-testid="student-identity-card"
+          className={`rounded-2xl p-4 sm:p-6 shadow-sm space-y-5 ${
+            isPremium
+              ? "fbu-premium-card border-2"
+              : "border border-slate-200 bg-white"
+          }`}
+        >
+          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+            <div className="flex items-start gap-3.5 sm:items-center sm:gap-4 min-w-0">
               {avatarUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={avatarUrl}
                   alt={fullName || props.user.fullName}
-                  className="fbu-premium-avatar-ring h-14 w-14 shrink-0 rounded-full object-cover sm:h-16 sm:w-16"
+                  data-testid="profile-overview-avatar-img"
+                  className={`h-16 w-16 shrink-0 rounded-full object-cover sm:h-20 sm:w-20 ${
+                    isPremium ? "fbu-premium-avatar-ring" : "ring-2 ring-blue-200"
+                  }`}
                 />
               ) : (
-                <AvatarCharacter
-                  gender={effectiveShopGender}
-                  equipped={activeEquippedCharacter}
-                  size="sm"
-                  isPremium
-                />
+                <div
+                  data-testid="profile-overview-avatar-fallback"
+                  className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-full text-xl font-extrabold text-white sm:h-20 sm:w-20 ${
+                    isPremium
+                      ? "fbu-premium-avatar-ring bg-gradient-to-br from-amber-600 to-amber-800"
+                      : "bg-blue-700 ring-2 ring-blue-200"
+                  }`}
+                >
+                  {getInitials(fullName || props.user.fullName)}
+                </div>
               )}
-              <div className="min-w-0 space-y-1">
+
+              <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <StyledUserName
                     name={fullName || props.user.fullName}
                     effectKey={activeEquippedCharacter.nameEffect}
-                    isPremium
-                    showPremiumBadge
+                    isPremium={isPremium}
+                    showPremiumBadge={isPremium}
                     badgeSize="sm"
-                    className="text-base font-extrabold sm:text-lg"
+                    className="text-lg font-extrabold break-words sm:text-xl"
                   />
+                  {!isPremium && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                      Gói Thường · {props.progress.dailyLimitPerExam ?? 5} lượt/ngày/bài
+                    </span>
+                  )}
                 </div>
-                <p className="text-xs text-slate-600">
-                  MSSV: <strong className="font-mono">{props.user.username}</strong>
-                  {" · "}
-                  Lớp:{" "}
-                  <strong>
-                    {props.user.classes.join(", ") || "Chưa xếp lớp"}
-                  </strong>
-                </p>
+
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-600">
+                  <span className="inline-flex items-center gap-1 font-mono font-bold text-slate-800">
+                    <ShieldCheck className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                    <span>MSSV: {username}</span>
+                    <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-sans font-semibold text-slate-500">
+                      <Lock className="h-2.5 w-2.5" />
+                      Khóa
+                    </span>
+                  </span>
+
+                  <span className="inline-flex items-center gap-1">
+                    <CalendarDays className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    <span>Tham gia: </span>
+                    <strong className="text-slate-800">{joinedDateText}</strong>
+                  </span>
+                </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-              <span className="rounded-full border border-amber-300 bg-amber-100/90 px-3 py-1 text-amber-950">
-                ⚡ 20 lượt làm bài/ngày/bài
-              </span>
-              <span className="rounded-full border border-amber-300 bg-amber-100/90 px-3 py-1 text-amber-950">
-                🪙 Quà Premium: +
-                {(shop.premiumBonusCoins || 1000).toLocaleString("vi-VN")} Xu
-                Chăm
-              </span>
-              <span className="rounded-full border border-amber-300 bg-white/90 px-3 py-1 text-amber-900">
-                ✨ {getSeasonalPremiumFrameMeta().seasonLabel} &amp; Vòng sáng
-              </span>
-              <span className="rounded-full border border-amber-300 bg-white/90 px-3 py-1 text-amber-900">
-                ❄️ Nền hồ sơ tuyết sao Premium
-              </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {isPremium ? (
+                <>
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100/90 px-3 py-1 text-xs font-bold text-amber-950">
+                    <Crown className="h-3.5 w-3.5 text-amber-700" />
+                    <span>Gói ★ Premium · {props.progress.dailyLimitPerExam ?? 20} lượt/ngày/bài</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white/90 px-3 py-1 text-[11px] font-bold text-amber-900">
+                    ✨ Khung Premium ({getSeasonalPremiumFrameMeta().seasonLabel})
+                  </span>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() =>
+                    editFormRef.current?.scrollIntoView({
+                      behavior: "smooth",
+                      block: "start",
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-bold text-blue-800 hover:bg-blue-100"
+                >
+                  <span>Chỉnh sửa hồ sơ &amp; mật khẩu</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Lưới thông tin liên hệ, ngành và lớp học — không cắt chữ trên điện thoại */}
+          <div className="grid gap-3 border-t border-slate-200/80 pt-4 sm:grid-cols-2 lg:grid-cols-3 text-xs">
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 space-y-1">
+              <div className="flex items-center gap-1.5 font-bold text-slate-500 uppercase text-[11px]">
+                <Mail className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                <span>Gmail &amp; Thông báo</span>
+              </div>
+              <div
+                data-testid="overview-email-value"
+                className="font-semibold text-slate-900 break-all"
+              >
+                {email.trim() || "Chưa cập nhật Gmail"}
+              </div>
+              <div className="text-[11px]">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-bold ${
+                    emailNotificationsEnabled
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-slate-200 text-slate-700"
+                  }`}
+                >
+                  <Bell className="h-3 w-3" />
+                  {emailNotificationsEnabled
+                    ? "Thông báo Gmail: Đang BẬT"
+                    : "Thông báo Gmail: Đang TẮT"}
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 space-y-1">
+              <div className="flex items-center gap-1.5 font-bold text-slate-500 uppercase text-[11px]">
+                <Phone className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                <span>Số điện thoại &amp; Ngành học</span>
+              </div>
+              <div
+                data-testid="overview-phone-value"
+                className="font-semibold text-slate-900 break-words"
+              >
+                SĐT: {phone.trim() || "Chưa cập nhật SĐT"}
+              </div>
+              <div
+                data-testid="overview-major-value"
+                className="text-slate-700 break-words"
+              >
+                Ngành: <strong>{resolvedMajorValue || "Chưa cập nhật ngành"}</strong>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 space-y-1.5 sm:col-span-2 lg:col-span-1">
+              <div className="flex items-center gap-1.5 font-bold text-slate-500 uppercase text-[11px]">
+                <GraduationCap className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+                <span>Lớp tiếng Anh &amp; Lớp hiện tại</span>
+              </div>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-semibold text-slate-700">Lớp tiếng Anh:</span>
+                  {englishClassesList.length > 0 ? (
+                    englishClassesList.map((c) => (
+                      <span
+                        key={`en-${c.id}`}
+                        className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-0.5 font-semibold text-blue-800 break-words"
+                      >
+                        {c.code} — {c.name}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-slate-500">Chưa có lớp tiếng Anh</span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-semibold text-slate-700">Lớp hiện tại:</span>
+                  {currentClassesList.length > 0 ? (
+                    currentClassesList.map((c) => (
+                      <span
+                        key={`cur-${c.id}`}
+                        className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800 break-words"
+                      >
+                        {c.code}
+                        {c.name && c.name !== c.code ? ` · ${c.name}` : ""}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-slate-500">Chưa xếp lớp hiện tại</span>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         </section>
       )}
 
-      {/* Thẻ tổng quan */}
+      {/* 2. CHỈ SỐ HỌC TẬP & THỨ HẠNG (Lượt hôm nay, Điểm TB, Bài đã làm, Chuỗi học, Bảng Phong Thần, Xu Chăm) */}
       {isStudent ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl border border-orange-200 bg-orange-50/70 p-4">
-            <div className="flex items-center gap-2 text-xs font-bold text-orange-800 uppercase">
-              <Flame className="h-4 w-4 text-orange-600" />
-              Chuỗi ngày học
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 sm:p-4">
+            <div className="text-[11px] font-bold text-sky-800 uppercase">
+              Lượt làm hôm nay
             </div>
-            <div className="mt-1 text-2xl font-extrabold tabular-nums text-orange-950">
+            <div
+              data-testid="stat-today-attempts"
+              className="mt-1 text-xl font-extrabold tabular-nums text-sky-950 sm:text-2xl"
+            >
+              {props.progress.todayAttemptsUsed ?? 0} lượt
+            </div>
+            <div className="mt-0.5 text-[11px] leading-snug text-sky-800 break-words">
+              Hạn mức {props.progress.dailyLimitPerExam ?? (isPremium ? 20 : 5)} lượt/ngày/bài ·{" "}
+              {props.progress.todayExamsAttemptedCount ?? 0} đề hôm nay
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3.5 sm:p-4">
+            <div className="text-[11px] font-bold text-indigo-800 uppercase">
+              Điểm trung bình
+            </div>
+            <div
+              data-testid="stat-average-score"
+              className="mt-1 text-xl font-extrabold tabular-nums text-indigo-950 sm:text-2xl"
+            >
+              {typeof props.progress.averageScore === "number"
+                ? `${props.progress.averageScore}/10`
+                : "Chưa có"}
+            </div>
+            <div className="mt-0.5 text-[11px] leading-snug text-indigo-800 break-words">
+              Trên {props.progress.scoredAttemptsCount ?? 0} lượt đã chốt điểm
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-teal-200 bg-teal-50/70 p-3.5 sm:p-4">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-teal-800 uppercase">
+              <BookOpen className="h-3.5 w-3.5 text-teal-600 shrink-0" />
+              <span>Bài đã làm</span>
+            </div>
+            <div
+              data-testid="stat-completed-exams"
+              className="mt-1 text-xl font-extrabold tabular-nums text-teal-950 sm:text-2xl"
+            >
+              {props.progress.completedExamsCount ?? props.progress.completedAttemptsCount} bài
+            </div>
+            <div className="mt-0.5 text-[11px] leading-snug text-teal-800 break-words">
+              {props.progress.completedAttemptsCount} lượt nộp · Giao{" "}
+              {props.progress.assignedExamsCount ?? 0} đề
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-orange-200 bg-orange-50/70 p-3.5 sm:p-4">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-orange-800 uppercase">
+              <Flame className="h-3.5 w-3.5 text-orange-600 shrink-0" />
+              <span>Chuỗi học</span>
+            </div>
+            <div className="mt-1 text-xl font-extrabold tabular-nums text-orange-950 sm:text-2xl">
               {props.user.currentStreak.toLocaleString("vi-VN")} ngày
             </div>
-            <div className="text-[11px] text-orange-800">
+            <div className="mt-0.5 text-[11px] leading-snug text-orange-800 break-words">
               Kỷ lục: {props.user.longestStreak} ngày liên tiếp
             </div>
           </div>
 
-          <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4">
-            <div className="text-xs font-bold text-blue-800 uppercase">
-              Xu Chăm khả dụng
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 sm:p-4">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-800 uppercase">
+              <Trophy className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+              <span>Bảng Phong Thần</span>
             </div>
-            <div className="mt-1 text-2xl font-extrabold tabular-nums text-blue-950">
-              {shop.availableCoins.toLocaleString("vi-VN")} Xu
-            </div>
-            <div className="text-[11px] text-blue-800">
-              Học tập:{" "}
-              {(
-                shop.studyEarnedCoins ?? props.progress.totalDiligencePoints
-              ).toLocaleString("vi-VN")}
-              đ
-              {(shop.premiumBonusCoins ?? 0) > 0 && (
-                <>
-                  {" "}
-                  · Quà Premium:{" "}
-                  <strong>
-                    +{shop.premiumBonusCoins!.toLocaleString("vi-VN")} Xu
-                  </strong>
-                </>
-              )}
-              {(shop.adminBonusCoins ?? 0) > 0 && (
-                <>
-                  {" "}
-                  · Admin tặng:{" "}
-                  <strong>
-                    +{shop.adminBonusCoins!.toLocaleString("vi-VN")} Xu
-                  </strong>
-                </>
-              )}{" "}
-              · Hôm nay: {props.progress.todayDiligencePoints}/100đ
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
-            <div className="flex items-center gap-2 text-xs font-bold text-amber-800 uppercase">
-              <Trophy className="h-4 w-4 text-amber-600" />
-              Bảng Phong Thần
-            </div>
-            <div className="mt-1 text-2xl font-extrabold text-amber-950">
+            <div className="mt-1 text-xl font-extrabold text-amber-950 sm:text-2xl">
               {props.myRank ? `Hạng #${props.myRank}` : "Chưa xếp hạng"}
             </div>
             <Link
               href="/leaderboard"
-              className="text-[11px] font-semibold text-amber-800 hover:underline"
+              className="mt-0.5 inline-block text-[11px] font-semibold text-amber-800 hover:underline"
             >
               Xem Bảng Phong Thần →
             </Link>
           </div>
 
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
-            <div className="text-xs font-bold text-emerald-800 uppercase">
-              Huy hiệu chuỗi học
+          <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-3.5 sm:p-4">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-blue-800 uppercase">
+              <Coins className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+              <span>Xu Chăm</span>
             </div>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {STREAK_MILESTONES.map((m) => {
-                const unlocked = props.user.longestStreak >= m;
-                return (
-                  <span
-                    key={m}
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                      unlocked
-                        ? "bg-emerald-600 text-white"
-                        : "bg-white text-slate-400 border border-slate-200"
-                    }`}
-                  >
-                    🔥 {m} ngày
-                  </span>
-                );
-              })}
+            <div className="mt-1 text-xl font-extrabold tabular-nums text-blue-950 sm:text-2xl">
+              {shop.availableCoins.toLocaleString("vi-VN")} Xu
+            </div>
+            <div className="mt-0.5 text-[11px] leading-snug text-blue-800 break-words">
+              Học tập:{" "}
+              {(
+                shop.studyEarnedCoins ?? props.progress.totalDiligencePoints
+              ).toLocaleString("vi-VN")}
+              đ
+              {(shop.premiumBonusCoins ?? 0) > 0 &&
+                ` · Premium +${shop.premiumBonusCoins!.toLocaleString("vi-VN")}`}
+              {(shop.adminBonusCoins ?? 0) > 0 &&
+                ` · Tặng +${shop.adminBonusCoins!.toLocaleString("vi-VN")}`}{" "}
+              · Hôm nay: {props.progress.todayDiligencePoints}/100đ
             </div>
           </div>
         </div>
@@ -704,8 +1056,196 @@ export function StudentProfileClient(props: ProfileProps) {
         </div>
       )}
 
+      {/* 3. THÚ CƯNG, ĐỒ ĐANG MẶC & HUY HIỆU */}
+      {isStudent && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          {/* Thú cưng đang đồng hành */}
+          <section
+            data-testid="profile-pet-card"
+            className="flex flex-col justify-between rounded-2xl border border-pink-200 bg-white p-4 sm:p-5 shadow-2xs space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <PawPrint className="h-4 w-4 text-pink-600 shrink-0" />
+                <h2 className="text-sm font-bold text-slate-900">Thú cưng đồng hành</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => jumpToShopSlot("pet")}
+                className="text-xs font-bold text-pink-700 hover:underline shrink-0"
+              >
+                Đổi thú cưng →
+              </button>
+            </div>
+
+            {activePetItem ? (
+              <div className="flex items-center gap-3 rounded-xl border border-pink-100 bg-pink-50/60 p-3">
+                <AvatarItemPreview
+                  item={activePetItem}
+                  gender={effectiveShopGender}
+                  sampleName={fullName || props.user.fullName}
+                />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-sm font-extrabold text-slate-900 break-words">
+                      {activePetItem.name}
+                    </span>
+                    <span
+                      className={`rounded-full border px-2 py-0.2 text-[10px] font-bold ${
+                        AVATAR_RARITY_META[activePetItem.rarity].badgeClass
+                      }`}
+                    >
+                      {AVATAR_RARITY_META[activePetItem.rarity].label}
+                    </span>
+                  </div>
+                  <p className="text-xs leading-relaxed text-slate-600 break-words">
+                    {activePetItem.description}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600">
+                Bạn chưa chọn thú cưng đồng hành. Vào Cửa hàng Xu Chăm mục{" "}
+                <strong>Thú cưng</strong> để nhận pet miễn phí hoặc đổi bằng Xu Chăm!
+              </div>
+            )}
+          </section>
+
+          {/* Đồ đang mặc */}
+          <section
+            data-testid="profile-equipped-items-card"
+            className="flex flex-col justify-between rounded-2xl border border-indigo-200 bg-white p-4 sm:p-5 shadow-2xs space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Shirt className="h-4 w-4 text-indigo-600 shrink-0" />
+                <h2 className="text-sm font-bold text-slate-900">Đồ đang mặc</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => jumpToShopSlot("outfit")}
+                className="text-xs font-bold text-indigo-700 hover:underline shrink-0"
+              >
+                Tùy chỉnh →
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
+              {equippedSlotSummaries.map((entry) => (
+                <button
+                  key={entry.slot}
+                  type="button"
+                  onClick={() => jumpToShopSlot(entry.slot)}
+                  className="flex flex-col items-start gap-0.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-left transition hover:border-indigo-300 hover:bg-indigo-50/60"
+                >
+                  <span className="text-[11px] font-medium text-slate-500">
+                    {entry.emoji} {entry.label}
+                  </span>
+                  <span
+                    className={`w-full font-semibold break-words leading-snug ${
+                      entry.isCustomized ? "text-indigo-800" : "text-slate-800"
+                    }`}
+                  >
+                    {entry.item?.name || "Mặc định"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {/* Huy hiệu & Bằng khen */}
+          <section
+            data-testid="profile-badges-card"
+            className="flex flex-col justify-between rounded-2xl border border-emerald-200 bg-white p-4 sm:p-5 shadow-2xs space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Award className="h-4 w-4 text-emerald-600 shrink-0" />
+                <h2 className="text-sm font-bold text-slate-900">Huy hiệu &amp; Thành tích</h2>
+              </div>
+              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                {STREAK_MILESTONES.filter((m) => props.user.longestStreak >= m).length}/
+                {STREAK_MILESTONES.length} mốc chuỗi
+              </span>
+            </div>
+
+            <div className="space-y-2.5 text-xs">
+              <div>
+                <div className="mb-1 text-[11px] font-semibold text-slate-500">
+                  Huy hiệu chuỗi ngày học
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {STREAK_MILESTONES.map((m) => {
+                    const unlocked = props.user.longestStreak >= m;
+                    return (
+                      <span
+                        key={m}
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          unlocked
+                            ? "bg-emerald-600 text-white"
+                            : "border border-slate-200 bg-slate-50 text-slate-400"
+                        }`}
+                      >
+                        🔥 {m} ngày
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {unlockedMilestoneEntries.length > 0 && (
+                <div>
+                  <div className="mb-1 text-[11px] font-semibold text-slate-500">
+                    Huy hiệu cột mốc học tập
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {unlockedMilestoneEntries.map((m) => (
+                      <span
+                        key={m.key}
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                          m.progress.achieved
+                            ? "border-amber-300 bg-amber-50 text-amber-900"
+                            : "border-slate-200 bg-slate-50 text-slate-500"
+                        }`}
+                      >
+                        {m.progress.achieved ? "🏅" : "○"} {m.meta.label} ({m.progress.current}/
+                        {m.meta.target})
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <div className="mb-1 text-[11px] font-semibold text-slate-500">
+                  Huy hiệu Bảng Phong Thần tháng
+                </div>
+                {props.awards.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {props.awards.slice(0, 3).map((aw) => (
+                      <span
+                        key={aw.id}
+                        className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-900"
+                      >
+                        🏆 Top {aw.rank} · {aw.monthKey}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="text-slate-500">
+                    Chưa có huy hiệu Bảng Phong Thần tháng — hãy giữ chuỗi học và điểm cao nhé!
+                  </span>
+                )}
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+
       {/* Nhân vật hoạt họa & Cửa hàng Xu Chăm (KHÔNG TIỀN THẬT) */}
       <section
+        ref={shopSectionRef}
+        id="avatar-shop-section"
         className={`rounded-2xl border p-4 sm:p-6 shadow-sm space-y-5 transition-colors ${
           equippedProfileBg.cardClass !== "border-slate-200 bg-white"
             ? `${equippedProfileBg.cardClass}`
@@ -1380,12 +1920,39 @@ export function StudentProfileClient(props: ProfileProps) {
 
       {/* Form chỉnh sửa thông tin cá nhân */}
       <form
+        ref={editFormRef}
         onSubmit={handleSubmit}
-        className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-5"
+        data-testid="profile-edit-form"
+        className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-5"
       >
-        <h2 className="text-lg font-bold text-slate-900">
-          Chỉnh sửa thông tin cá nhân
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">
+              Chỉnh sửa thông tin cá nhân &amp; Cài đặt
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Cập nhật họ tên, ảnh đại diện, Gmail, số điện thoại, ngành học, mật khẩu, hiệu ứng và thông báo Gmail.
+            </p>
+          </div>
+        </div>
+
+        {saveFeedback && (
+          <div
+            data-testid="profile-save-feedback"
+            className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
+              saveFeedback.type === "ok"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                : "border-rose-200 bg-rose-50 text-rose-900"
+            }`}
+          >
+            {saveFeedback.type === "ok" ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+            ) : (
+              <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+            )}
+            <span>{saveFeedback.text}</span>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-4">
           {avatarUrl ? (
@@ -1409,30 +1976,32 @@ export function StudentProfileClient(props: ProfileProps) {
             </div>
           )}
 
-          <div className="space-y-1.5">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">
-              <Camera className="h-4 w-4" />
-              <span>Chọn ảnh đại diện</span>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => void handleAvatarUpload(e.target.files?.[0] || null)}
-                className="sr-only"
-              />
-            </label>
-            {avatarUrl && (
-              <button
-                type="button"
-                onClick={() => setAvatarUrl(null)}
-                className="ml-2 text-xs font-semibold text-red-600 hover:underline"
-              >
-                Xóa ảnh
-              </button>
-            )}
-            <p className="text-[11px] text-slate-500">
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                <Camera className="h-4 w-4 shrink-0" />
+                <span>Chọn ảnh đại diện</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => void handleAvatarUpload(e.target.files?.[0] || null)}
+                  className="sr-only"
+                />
+              </label>
+              {avatarUrl && (
+                <button
+                  type="button"
+                  onClick={() => setAvatarUrl(null)}
+                  className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
+                >
+                  Xóa ảnh
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-500 break-words">
               {isStudent
                 ? `Lớp hiện tại: ${
-                    props.user.classes.join(", ") || "Chưa xếp lớp"
+                    currentClassesList.map((c) => c.code).join(", ") || "Chưa xếp lớp"
                   }`
                 : `Tài khoản ${
                     props.user.role === "ADMIN" ? "Quản trị viên" : "Giảng viên"
@@ -1448,60 +2017,157 @@ export function StudentProfileClient(props: ProfileProps) {
             </label>
             <input
               type="text"
+              data-testid="profile-input-fullname"
               required
               minLength={2}
               value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
+              onChange={(e) => {
+                setFullName(e.target.value);
+                if (fieldErrors.fullName) {
+                  setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
+                }
+              }}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
             />
+            {fieldErrors.fullName && (
+              <p className="mt-1 text-[11px] font-medium text-rose-600">
+                {fieldErrors.fullName}
+              </p>
+            )}
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              {isStudent ? "Mã sinh viên (MSSV) *" : "Mã tài khoản"}
+            <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+              <span>{isStudent ? "Mã sinh viên (MSSV)" : "Mã tài khoản"}</span>
+              <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                <Lock className="h-2.5 w-2.5" />
+                Khóa cố định
+              </span>
             </label>
             <input
               type="text"
-              required
-              minLength={2}
-              disabled={!isStudent}
+              data-testid="profile-input-username"
+              readOnly
+              disabled
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono uppercase outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500"
+              className="w-full cursor-not-allowed rounded-xl border border-slate-300 bg-slate-100 px-3.5 py-2.5 text-sm font-mono uppercase text-slate-600 outline-none"
             />
+            <p className="mt-1 text-[11px] text-slate-500">
+              Mã sinh viên được khóa để bảo toàn lịch sử bài thi và bảng điểm.
+            </p>
           </div>
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Email nhận thông báo Gmail (duyệt TK, bài mới, nhắc hết hạn)
+              Gmail cá nhân
             </label>
             <input
               type="email"
+              data-testid="profile-input-email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (fieldErrors.email) {
+                  setFieldErrors((prev) => ({ ...prev, email: undefined }));
+                }
+              }}
               placeholder="sinhvien@gmail.com"
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
             />
+            {fieldErrors.email && (
+              <p className="mt-1 text-[11px] font-medium text-rose-600">
+                {fieldErrors.email}
+              </p>
+            )}
           </div>
 
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Số điện thoại (10 số Việt Nam)
+            </label>
+            <input
+              type="tel"
+              inputMode="tel"
+              data-testid="profile-input-phone"
+              value={phone}
+              onChange={(e) => {
+                setPhone(e.target.value);
+                if (fieldErrors.phone) {
+                  setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                }
+              }}
+              placeholder="VD: 0912345678"
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+            />
+            {fieldErrors.phone && (
+              <p className="mt-1 text-[11px] font-medium text-rose-600">
+                {fieldErrors.phone}
+              </p>
+            )}
+          </div>
+
+          <div className="sm:col-span-2 grid gap-3 sm:grid-cols-2">
             <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Ngành học
+              </label>
+              <AnimatedSelect<string>
+                ariaLabel="Chọn ngành học"
+                value={majorPreset}
+                onChange={(val) => {
+                  setMajorPreset(val);
+                  if (val !== "Khác") {
+                    setCustomMajor("");
+                  }
+                }}
+                options={[
+                  { value: "", label: "-- Chọn ngành học --" },
+                  ...FBU_MAJOR_OPTIONS.map((m) => ({
+                    value: m,
+                    label: m,
+                  })),
+                ]}
+              />
+            </div>
+
+            {majorPreset === "Khác" && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Nhập tên ngành học của bạn
+                </label>
+                <input
+                  type="text"
+                  data-testid="profile-input-major"
+                  maxLength={100}
+                  value={customMajor}
+                  onChange={(e) => setCustomMajor(e.target.value)}
+                  placeholder="VD: Thương mại điện tử"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Cài đặt Hiệu ứng */}
+          <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 sm:flex-row sm:items-center">
+            <div className="min-w-0">
               <div className="text-xs font-bold text-slate-800">
                 Hiệu ứng chuyển động (Tuyết rơi, Pet &amp; Hoạt ảnh)
               </div>
-              <div className="text-[11px] text-slate-500">
+              <div className="text-[11px] text-slate-500 break-words">
                 {reduceMotion
                   ? "Đã tắt tuyết rơi, dừng thú cưng di chuyển và giảm hoạt ảnh toàn web."
-                  : "Hiệu ứng tuyết rơi, thú cưng di chuyển và hoạt ảnh đang bật. Bấm để tắt."}
+                  : "Hiệu ứng tuyết rơi, thú cưng di chuyển và hoạt ảnh đang bật."}
               </div>
             </div>
             <button
               type="button"
               role="switch"
+              data-testid="profile-toggle-motion"
               aria-checked={!reduceMotion}
               disabled={togglingMotion}
               onClick={() => void handleToggleReduceMotion()}
-              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
+              className={`self-start shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition-colors sm:self-center ${
                 !reduceMotion
                   ? "bg-emerald-600 text-white hover:bg-emerald-700"
                   : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
@@ -1511,30 +2177,134 @@ export function StudentProfileClient(props: ProfileProps) {
             </button>
           </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Mật khẩu hiện tại (chỉ nhập nếu muốn đổi mật khẩu)
-            </label>
-            <input
-              type="password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="Để trống nếu không đổi mật khẩu"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-            />
+          {/* Cài đặt Thông báo Gmail */}
+          <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 sm:flex-row sm:items-center">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                <Bell className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                <span>Thông báo tự động qua Gmail</span>
+              </div>
+              <div className="text-[11px] text-slate-500 break-words">
+                {emailNotificationsEnabled
+                  ? "Đang bật nhận mail đề mới, nhắc còn 1 lượt, nhắc sắp hết hạn đợt."
+                  : "Đã tắt thông báo học tập qua Gmail (mail khôi phục mật khẩu vẫn gửi khi yêu cầu)."}
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              data-testid="profile-toggle-email-notify"
+              aria-checked={emailNotificationsEnabled}
+              disabled={togglingEmailNotify}
+              onClick={() => void handleToggleEmailNotifications()}
+              className={`self-start shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition-colors sm:self-center ${
+                emailNotificationsEnabled
+                  ? "bg-blue-700 text-white hover:bg-blue-800"
+                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              {emailNotificationsEnabled ? "Đang BẬT Gmail" : "Đã TẮT Gmail"}
+            </button>
           </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Mật khẩu mới (tối thiểu 6 ký tự)
-            </label>
-            <input
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Nhập mật khẩu mới..."
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-            />
+          {/* Đổi mật khẩu (tùy chọn — không bao giờ hiện mật khẩu cũ) */}
+          <div className="sm:col-span-2 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                <KeyRound className="h-4 w-4 text-slate-600 shrink-0" />
+                <span>Đổi mật khẩu (tùy chọn · tối thiểu 8 ký tự gồm chữ cái và số)</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPasswords((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+              >
+                {showPasswords ? (
+                  <>
+                    <EyeOff className="h-3.5 w-3.5" />
+                    <span>Ẩn mật khẩu đang gõ</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye className="h-3.5 w-3.5" />
+                    <span>Hiện mật khẩu đang gõ</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Mật khẩu hiện tại
+                </label>
+                <input
+                  type={showPasswords ? "text" : "password"}
+                  autoComplete="current-password"
+                  data-testid="profile-input-current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Bỏ trống nếu không đổi"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Mật khẩu mới
+                </label>
+                <input
+                  type={showPasswords ? "text" : "password"}
+                  autoComplete="new-password"
+                  data-testid="profile-input-new-password"
+                  value={newPassword}
+                  onChange={(e) => {
+                    setNewPassword(e.target.value);
+                    if (fieldErrors.newPassword) {
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        newPassword: undefined,
+                      }));
+                    }
+                  }}
+                  placeholder="Tối thiểu 8 ký tự (chữ + số)"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                />
+                {fieldErrors.newPassword && (
+                  <p className="mt-1 text-[11px] font-medium text-rose-600">
+                    {fieldErrors.newPassword}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Nhập lại mật khẩu mới
+                </label>
+                <input
+                  type={showPasswords ? "text" : "password"}
+                  autoComplete="new-password"
+                  data-testid="profile-input-confirm-password"
+                  value={confirmNewPassword}
+                  onChange={(e) => {
+                    setConfirmNewPassword(e.target.value);
+                    if (fieldErrors.confirmNewPassword) {
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        confirmNewPassword: undefined,
+                      }));
+                    }
+                  }}
+                  placeholder="Nhập lại mật khẩu mới"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                />
+                {fieldErrors.confirmNewPassword && (
+                  <p className="mt-1 text-[11px] font-medium text-rose-600">
+                    {fieldErrors.confirmNewPassword}
+                  </p>
+                )}
+              </div>
+            </div>
           </div>
         </div>
 
@@ -1542,7 +2312,8 @@ export function StudentProfileClient(props: ProfileProps) {
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+            data-testid="profile-save-btn"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50 sm:w-auto min-h-[44px]"
           >
             {saving ? (
               <Loader2 className="h-4 w-4 animate-spin" />

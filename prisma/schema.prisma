@@ -183,8 +183,9 @@ model User {
   phone             String?
   major             String?
   // Tài khoản cấp tự động từ đơn mua khách: bắt bổ sung SĐT/Gmail còn thiếu ở lần đăng nhập đầu
-  mustCompleteProfile Boolean  @default(false)
-  reduceMotion      Boolean    @default(false)
+  mustCompleteProfile       Boolean    @default(false)
+  reduceMotion              Boolean    @default(false)
+  emailNotificationsEnabled Boolean    @default(true)
   lastActiveAt      DateTime?
   lastActivePath    String?
   lastOfflineAt     DateTime?
