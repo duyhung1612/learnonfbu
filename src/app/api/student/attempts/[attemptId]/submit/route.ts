@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { finalizeAttempt } from "@/lib/attempt-service";
+import { getHardAttemptExpiry } from "@/lib/grading";
 import { canStudentAccessExam } from "@/lib/exam-access";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import {
@@ -89,8 +90,9 @@ export async function POST(
   }
 
   const now = new Date();
+  const hardExpiry = getHardAttemptExpiry(attempt.startedAt, attempt.expiresAt);
   const expiredByServerClock =
-    now.getTime() > attempt.expiresAt.getTime() ||
+    now.getTime() > hardExpiry.getTime() ||
     (attempt.exam.closeAt !== null && now.getTime() > attempt.exam.closeAt.getTime());
   const targetStatus = isAuto || expiredByServerClock ? "AUTO_SUBMITTED" : "SUBMITTED";
 
@@ -155,7 +157,7 @@ export async function POST(
   const maxElapsedSeconds = Math.max(
     1,
     Math.round(
-      (Math.min(now.getTime(), attempt.expiresAt.getTime()) -
+      (Math.min(now.getTime(), hardExpiry.getTime()) -
         attempt.startedAt.getTime()) /
         1000
     )

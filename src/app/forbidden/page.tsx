@@ -2,7 +2,6 @@ import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
 import { getCurrentUser, getHomePathForRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
-import { Navbar } from "@/components/Navbar";
 
 export const dynamic = "force-dynamic";
 
@@ -17,8 +16,7 @@ export default async function ForbiddenPage() {
   const user = await getCurrentUser();
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
 
       <main className="flex-1 flex items-center justify-center px-4 py-12">
         <div className="max-w-md w-full rounded-2xl border border-red-200 bg-white p-8 text-center shadow-sm">

@@ -4,7 +4,7 @@ import Image from "next/image";
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
@@ -44,7 +44,6 @@ function AuthRequiredNotice() {
 }
 
 export function LoginFormClient() {
-  const router = useRouter();
   const { isFlippingOut, exitRotateY, flipNavigate } = useCardFlipNav();
 
   const [username, setUsername] = useState("");
@@ -114,9 +113,9 @@ export function LoginFormClient() {
       const dest = data.redirectTo || "/";
       redirectTimerRef.current = window.setTimeout(() => {
         setLeaving(true);
-        router.refresh();
-        router.push(dest);
-      }, 200);
+        // Full navigation ensures RootLayout re-reads session cookie and mounts the exact role header immediately.
+        window.location.assign(dest);
+      }, 150);
     } catch {
       setError("Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.");
       setTurnstileReset((k) => k + 1);

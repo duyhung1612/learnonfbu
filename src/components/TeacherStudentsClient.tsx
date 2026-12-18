@@ -13,17 +13,24 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import { maskDisplayName, maskStudentCode } from "@/lib/mask-pii";
+import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
+import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { ClassCheckboxGroup } from "./ClassCheckboxGroup";
 import { InlineStudentOrderCell } from "./InlineStudentOrderCell";
 import { AnimatedModal, PageFadeIn, StaggerRow } from "./MotionPrimitives";
 import { AnimatedSelect } from "./AnimatedSelect";
+import { PaginationBar } from "./PaginationBar";
 import { useToast } from "./ToastProvider";
 import { withDisplayOrders } from "@/lib/student-order";
+
+const CLASS_PAGE_SIZE = 25;
 
 export interface TeacherStudentStats {
   attemptCount: number;
   avgScore: number | null;
   bestScore: number | null;
+  pendingEssayCount?: number;
   lastSubmittedAt: string | null;
 }
 
@@ -84,8 +91,14 @@ export function TeacherStudentsClient(props: {
   initialSelectedClassIds: string[];
   currentUserId: string;
   isAdmin: boolean;
+  studentSummary?: {
+    activeCount: number;
+    pendingCount: number;
+    lockedCount: number;
+  };
 }) {
   const { showToast } = useToast();
+  const { masked } = useAdminPiiMask({ defaultMasked: true });
   const [classes, setClasses] = useState<TeacherClassStudents[]>(
     props.initialClasses
   );
@@ -100,6 +113,15 @@ export function TeacherStudentsClient(props: {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [scoreFilter, setScoreFilter] = useState<ScoreBandFilter>("ALL");
   const [sortMode, setSortMode] = useState<SortMode>("ORDER");
+  const [pageByClassId, setPageByClassId] = useState<Record<string, number>>(
+    {}
+  );
+  const [unenrolledPage, setUnenrolledPage] = useState(1);
+
+  function resetAllPages() {
+    setPageByClassId({});
+    setUnenrolledPage(1);
+  }
 
   const [selectedPendingIds, setSelectedPendingIds] = useState<string[]>([]);
   const [busyAction, setBusyAction] = useState<{
@@ -388,8 +410,57 @@ export function TeacherStudentsClient(props: {
 
   const queryNorm = searchQuery.trim().toLowerCase();
 
+  const distinctActiveInScope = useMemo(() => {
+    const ids = new Set<string>();
+    for (const cls of classes) {
+      for (const st of cls.students) {
+        if (st.status === "ACTIVE") ids.add(st.id);
+      }
+    }
+    for (const st of unenrolledStudents) {
+      if (st.status === "ACTIVE") ids.add(st.id);
+    }
+    return ids.size;
+  }, [classes, unenrolledStudents]);
+
   return (
     <PageFadeIn className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+          {props.studentSummary ? (
+            <>
+              <span>
+                Tổng học viên đang hoạt động (toàn hệ thống):{" "}
+                <strong className="text-slate-900">
+                  {props.studentSummary.activeCount.toLocaleString("vi-VN")}
+                </strong>
+              </span>
+              {props.studentSummary.pendingCount > 0 && (
+                <span className="text-amber-700 font-medium">
+                  · {props.studentSummary.pendingCount} chờ duyệt
+                </span>
+              )}
+              {props.studentSummary.lockedCount > 0 && (
+                <span className="text-red-700 font-medium">
+                  · {props.studentSummary.lockedCount} đã khóa
+                </span>
+              )}
+            </>
+          ) : (
+            <span>
+              Học viên đang hoạt động trong phạm vi:{" "}
+              <strong className="text-slate-900">
+                {distinctActiveInScope.toLocaleString("vi-VN")}
+              </strong>
+            </span>
+          )}
+          <span className="text-slate-400">
+            · Điểm TB tính trung bình trên tất cả lượt đã chấm chốt
+          </span>
+        </div>
+        <AdminPiiMaskToggle defaultMasked />
+      </div>
+
       {classes.length > 0 && (
         <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <ClassCheckboxGroup
@@ -398,12 +469,15 @@ export function TeacherStudentsClient(props: {
               id: cls.id,
               code: cls.code,
               name: cls.name,
-              studentCount: cls.students.length,
+              studentCount: cls.students.filter((s) => s.status === "ACTIVE").length,
               maxCapacity: cls.maxCapacity,
               isOpen: cls.isOpen,
             }))}
             selectedClassIds={selectedClassIds}
-            onChange={setSelectedClassIds}
+            onChange={(nextIds) => {
+              setSelectedClassIds(nextIds);
+              resetAllPages();
+            }}
           />
 
           <div className="grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -412,7 +486,10 @@ export function TeacherStudentsClient(props: {
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  resetAllPages();
+                }}
                 placeholder="Tìm MSSV hoặc họ tên..."
                 className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
               />
@@ -422,7 +499,10 @@ export function TeacherStudentsClient(props: {
               ariaLabel="Lọc theo trạng thái sinh viên"
               size="sm"
               value={statusFilter}
-              onChange={setStatusFilter}
+              onChange={(v) => {
+                setStatusFilter(v);
+                resetAllPages();
+              }}
               className="min-w-[155px]"
               options={[
                 { value: "ALL", label: "Tất cả trạng thái" },
@@ -436,7 +516,10 @@ export function TeacherStudentsClient(props: {
               ariaLabel="Lọc theo mức điểm"
               size="sm"
               value={scoreFilter}
-              onChange={setScoreFilter}
+              onChange={(v) => {
+                setScoreFilter(v);
+                resetAllPages();
+              }}
               className="min-w-[175px]"
               options={[
                 { value: "ALL", label: "Tất cả mức điểm" },
@@ -451,7 +534,10 @@ export function TeacherStudentsClient(props: {
               ariaLabel="Sắp xếp danh sách sinh viên"
               size="sm"
               value={sortMode}
-              onChange={setSortMode}
+              onChange={(v) => {
+                setSortMode(v);
+                resetAllPages();
+              }}
               className="min-w-[215px]"
               options={[
                 { value: "ORDER", label: "Sắp xếp: STT danh sách" },
@@ -609,6 +695,22 @@ export function TeacherStudentsClient(props: {
             classPendingIds.length > 0 &&
             classPendingIds.every((id) => selectedPendingIds.includes(id));
 
+          const activeInClass = cls.students.filter(
+            (s) => s.status === "ACTIVE"
+          ).length;
+          const totalPagesForClass = Math.max(
+            1,
+            Math.ceil(sortedRows.length / CLASS_PAGE_SIZE)
+          );
+          const currentPageForClass = Math.min(
+            Math.max(1, pageByClassId[cls.id] ?? 1),
+            totalPagesForClass
+          );
+          const pagedRows = sortedRows.slice(
+            (currentPageForClass - 1) * CLASS_PAGE_SIZE,
+            currentPageForClass * CLASS_PAGE_SIZE
+          );
+
           return (
             <section
               key={cls.id}
@@ -622,14 +724,26 @@ export function TeacherStudentsClient(props: {
                   <div className="text-xs text-slate-500">
                     Phụ trách:{" "}
                     {cls.teacher
-                      ? `${cls.teacher.fullName} (${cls.teacher.username})`
+                      ? `${
+                          masked
+                            ? maskDisplayName(cls.teacher.fullName)
+                            : cls.teacher.fullName
+                        } (${
+                          masked
+                            ? maskStudentCode(cls.teacher.username)
+                            : cls.teacher.username
+                        })`
                       : "Chưa gán"}
                   </div>
                 </div>
                 <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800 whitespace-nowrap">
                   {sortedRows.length !== cls.students.length
-                    ? `Hiển thị ${sortedRows.length} / ${cls.students.length} (tối đa ${cls.maxCapacity})`
-                    : `${cls.students.length} / ${cls.maxCapacity} học sinh`}
+                    ? `Hiển thị ${sortedRows.length} / ${cls.students.length} (${activeInClass} hoạt động · tối đa ${cls.maxCapacity})`
+                    : `${activeInClass} hoạt động${
+                        cls.students.length > activeInClass
+                          ? ` / ${cls.students.length} tổng`
+                          : ""
+                      } (tối đa ${cls.maxCapacity})`}
                 </span>
               </div>
 
@@ -689,10 +803,16 @@ export function TeacherStudentsClient(props: {
                         </td>
                       </tr>
                     ) : (
-                      sortedRows.map((st, idx) => {
+                      pagedRows.map((st, idx) => {
                         const statusInfo = STATUS_META[st.status];
                         const isBusy = busyAction?.studentId === st.id;
                         const checked = selectedPendingIds.includes(st.id);
+                        const displayName = masked
+                          ? maskDisplayName(st.fullName)
+                          : st.fullName;
+                        const displayCode = masked
+                          ? maskStudentCode(st.username)
+                          : st.username;
 
                         return (
                           <StaggerRow
@@ -756,10 +876,10 @@ export function TeacherStudentsClient(props: {
                               />
                             </td>
                             <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
-                              {st.username}
+                              {displayCode}
                             </td>
                             <td className="py-2.5 pr-3 text-sm text-slate-800 whitespace-nowrap">
-                              {st.fullName}
+                              {displayName}
                             </td>
                             <td className="py-2.5 pr-3 text-xs text-slate-600 whitespace-nowrap">
                               {cls.code}
@@ -780,6 +900,10 @@ export function TeacherStudentsClient(props: {
                                 >
                                   {st.stats.avgScore.toFixed(2)}
                                 </span>
+                              ) : (st.stats.pendingEssayCount ?? 0) > 0 ? (
+                                <span className="inline-block rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+                                  Chưa chốt TL
+                                </span>
                               ) : (
                                 <span className="font-normal text-slate-400">
                                   —
@@ -789,6 +913,8 @@ export function TeacherStudentsClient(props: {
                             <td className="py-2.5 pr-3 text-xs font-semibold text-slate-700 whitespace-nowrap">
                               {st.stats.bestScore !== null
                                 ? st.stats.bestScore.toFixed(2)
+                                : (st.stats.pendingEssayCount ?? 0) > 0
+                                ? "Chưa chốt TL"
                                 : "—"}
                             </td>
                             <td className="py-2.5 pr-3 text-xs text-slate-500 whitespace-nowrap">
@@ -838,7 +964,7 @@ export function TeacherStudentsClient(props: {
                                         onClick={() =>
                                           setRejectModal({
                                             studentIds: [st.id],
-                                            title: `Từ chối đăng ký của ${st.fullName} (${st.username})`,
+                                            title: `Từ chối đăng ký của ${displayName} (${displayCode})`,
                                             reason: "",
                                           })
                                         }
@@ -915,6 +1041,20 @@ export function TeacherStudentsClient(props: {
                   </tbody>
                 </table>
               </div>
+
+              <PaginationBar
+                page={currentPageForClass}
+                totalPages={totalPagesForClass}
+                totalItems={sortedRows.length}
+                pageSize={CLASS_PAGE_SIZE}
+                itemLabel="học sinh"
+                onPageChange={(nextPage) =>
+                  setPageByClassId((prev) => ({
+                    ...prev,
+                    [cls.id]: nextPage,
+                  }))
+                }
+              />
             </section>
           );
         })
@@ -940,6 +1080,19 @@ export function TeacherStudentsClient(props: {
             return true;
           });
           if (queryNorm && filteredUnenrolled.length === 0) return null;
+
+          const totalUnenrolledPages = Math.max(
+            1,
+            Math.ceil(filteredUnenrolled.length / CLASS_PAGE_SIZE)
+          );
+          const safeUnenrolledPage = Math.min(
+            Math.max(1, unenrolledPage),
+            totalUnenrolledPages
+          );
+          const pagedUnenrolled = filteredUnenrolled.slice(
+            (safeUnenrolledPage - 1) * CLASS_PAGE_SIZE,
+            safeUnenrolledPage * CLASS_PAGE_SIZE
+          );
 
           return (
             <section className="rounded-2xl border border-amber-200 bg-white p-5 sm:p-6 shadow-sm">
@@ -971,31 +1124,45 @@ export function TeacherStudentsClient(props: {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredUnenrolled.length === 0 ? (
+                    {pagedUnenrolled.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="py-4 text-center text-xs text-slate-500">
                           Không có sinh viên chưa xếp lớp khớp bộ lọc.
                         </td>
                       </tr>
                     ) : (
-                      filteredUnenrolled.map((st, idx) => {
+                      pagedUnenrolled.map((st, idx) => {
                         const statusInfo = STATUS_META[st.status];
+                        const rowNumber =
+                          (safeUnenrolledPage - 1) * CLASS_PAGE_SIZE + idx + 1;
                         return (
                           <tr key={st.id} className="hover:bg-amber-50/40">
                             <td className="py-2.5 pr-3 text-xs text-slate-500 whitespace-nowrap">
-                              {idx + 1}
+                              {rowNumber}
                             </td>
                             <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
-                              {st.username}
+                              {masked
+                                ? maskStudentCode(st.username)
+                                : st.username}
                             </td>
                             <td className="py-2.5 pr-3 text-sm text-slate-800 whitespace-nowrap">
-                              {st.fullName}
+                              {masked
+                                ? maskDisplayName(st.fullName)
+                                : st.fullName}
                             </td>
                             <td className="py-2.5 pr-3 text-xs font-semibold text-slate-700 whitespace-nowrap">
                               {st.stats.attemptCount}
                             </td>
                             <td className="py-2.5 pr-3 text-xs font-semibold text-slate-700 whitespace-nowrap">
-                              {st.stats.avgScore !== null ? st.stats.avgScore.toFixed(2) : "—"}
+                              {st.stats.avgScore !== null ? (
+                                st.stats.avgScore.toFixed(2)
+                              ) : (st.stats.pendingEssayCount ?? 0) > 0 ? (
+                                <span className="inline-block rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+                                  Chưa chốt TL
+                                </span>
+                              ) : (
+                                "—"
+                              )}
                             </td>
                             <td className="py-2.5 pr-3 text-xs whitespace-nowrap">
                               <span
@@ -1033,6 +1200,15 @@ export function TeacherStudentsClient(props: {
                   </tbody>
                 </table>
               </div>
+
+              <PaginationBar
+                page={safeUnenrolledPage}
+                totalPages={totalUnenrolledPages}
+                totalItems={filteredUnenrolled.length}
+                pageSize={CLASS_PAGE_SIZE}
+                itemLabel="sinh viên"
+                onPageChange={(nextPage) => setUnenrolledPage(nextPage)}
+              />
             </section>
           );
         })()}
@@ -1111,7 +1287,14 @@ export function TeacherStudentsClient(props: {
             <p className="mt-1.5 text-xs text-slate-600">
               Sinh viên:{" "}
               <strong>
-                {transferModal.student.fullName} ({transferModal.student.username})
+                {masked
+                  ? maskDisplayName(transferModal.student.fullName)
+                  : transferModal.student.fullName}{" "}
+                (
+                {masked
+                  ? maskStudentCode(transferModal.student.username)
+                  : transferModal.student.username}
+                )
               </strong>{" "}
               · Lớp hiện tại: <strong>{transferModal.fromClassCode}</strong>
             </p>

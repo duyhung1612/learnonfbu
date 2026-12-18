@@ -111,6 +111,7 @@ export async function PATCH(
 
   if (target.status !== nextStatus) {
     revalidateTag("classes", { expire: 0 });
+    revalidateTag("home-public", { expire: 0 });
   }
 
   if (isPendingApprove && target.email) {
@@ -229,6 +230,7 @@ export async function DELETE(
 
   await prisma.user.delete({ where: { id } });
   revalidateTag("classes", { expire: 0 });
+  revalidateTag("home-public", { expire: 0 });
 
   recordAccessLogAsync({
     userId: guard.user.id,

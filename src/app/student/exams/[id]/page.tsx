@@ -38,7 +38,6 @@ import {
   buildDefaultSectionsForTypes,
   rebalanceSectionsTo10,
 } from "@/lib/exam-sections";
-import { Navbar } from "@/components/Navbar";
 import { StudentExamStartButton } from "@/components/StudentExamStartButton";
 import { StudentPinnedSkillBar } from "@/components/StudentPinnedSkillBar";
 import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
@@ -503,8 +502,7 @@ export default async function StudentExamDetailPage({
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 sm:px-6 sm:py-6 space-y-5">
         {courseNavExams.length > 0 && (

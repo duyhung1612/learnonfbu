@@ -1,6 +1,5 @@
 import { requireUser } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
-import { Navbar } from "@/components/Navbar";
 import { ChangePasswordForm } from "@/components/ChangePasswordForm";
 
 export const dynamic = "force-dynamic";
@@ -16,8 +15,7 @@ export default async function ChangePasswordPage() {
   const user = await requireUser({ allowForcePasswordChange: true });
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
       <main className="mx-auto w-full max-w-lg flex-1 px-4 py-10">
         <ChangePasswordForm
           username={user.username}

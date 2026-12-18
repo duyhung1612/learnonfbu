@@ -2,7 +2,6 @@ import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { buildTeacherClassSummary } from "@/lib/class-summary";
-import { Navbar } from "@/components/Navbar";
 import { TeacherClassSummaryClient } from "@/components/TeacherClassSummaryClient";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
@@ -40,8 +39,7 @@ export default async function TeacherClassSummaryPage({
   ]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
       <main className="mx-auto w-full max-w-[1560px] flex-1 px-4 py-8 sm:px-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>

@@ -8,9 +8,9 @@ import { canTeacherManageExam } from "@/lib/exam-access";
 import {
   computeAttemptBreakdown,
   computeEffectiveAttemptDurationSeconds,
+  computeQuestionAverageTimings,
   resolveAttemptQuestionTimings,
 } from "@/lib/grading";
-import { Navbar } from "@/components/Navbar";
 import { TeacherExamResultsClient } from "@/components/TeacherExamResultsClient";
 
 export const dynamic = "force-dynamic";
@@ -344,36 +344,27 @@ export default async function TeacherExamResultsPage({
     };
   });
 
+  const timingSummary = computeQuestionAverageTimings({
+    questionIds,
+    attempts: submittedAttempts.map((att) => {
+      const resolved = resolvedTimingsByAttemptId.get(att.id);
+      return {
+        durationSeconds: effectiveDurationByAttemptId.get(att.id) ?? null,
+        questionTimings: resolved?.timings ?? {},
+        timingsEstimated: resolved?.estimated ?? false,
+      };
+    }),
+  });
+
   const questionStats = exam.questions.map((q) => {
     let correct = 0;
-    let realTimeSum = 0;
-    let realTimeCount = 0;
-    let estTimeSum = 0;
-    let estTimeCount = 0;
     for (const att of submittedAttempts) {
       const matched = att.answers.find((a) => a.questionId === q.id);
       if (matched?.isCorrect) {
         correct++;
       }
-      const resolved = resolvedTimingsByAttemptId.get(att.id);
-      const sec = resolved?.timings[q.id];
-      if (typeof sec === "number" && sec > 0) {
-        if (resolved?.estimated) {
-          estTimeSum += sec;
-          estTimeCount++;
-        } else {
-          realTimeSum += sec;
-          realTimeCount++;
-        }
-      }
     }
-    const useEstimated = realTimeCount === 0 && estTimeCount > 0;
-    const avgTimeSeconds =
-      realTimeCount > 0
-        ? Math.round(realTimeSum / realTimeCount)
-        : useEstimated
-        ? Math.round(estTimeSum / estTimeCount)
-        : null;
+    const avgTimeSeconds = timingSummary.avgByQuestionId[q.id] ?? null;
     return {
       id: q.id,
       orderIndex: q.orderIndex,
@@ -385,13 +376,12 @@ export default async function TeacherExamResultsPage({
           ? Math.round((correct / submittedAttempts.length) * 100)
           : 0,
       avgTimeSeconds,
-      avgTimeEstimated: useEstimated,
+      avgTimeEstimated: timingSummary.estimated,
     };
   });
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <div>

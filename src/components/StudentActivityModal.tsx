@@ -22,6 +22,11 @@ import type {
   StudentActivityQuestionItem,
   StudentActivityTrashedAttemptItem,
 } from "@/app/api/teacher/students/[id]/activity/route";
+import {
+  maskDisplayName,
+  maskPiiInText,
+  maskStudentCode,
+} from "@/lib/mask-pii";
 import { AnimatedModal } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 import {
@@ -106,10 +111,12 @@ export function StudentActivityModal({
   student,
   onClose,
   onAttemptsChanged,
+  maskPii = false,
 }: {
   student: ClassSummaryStudentRow | null;
   onClose: () => void;
   onAttemptsChanged?: () => void;
+  maskPii?: boolean;
 }) {
   const { showToast } = useToast();
   const [result, setResult] = useState<{
@@ -307,10 +314,10 @@ export function StudentActivityModal({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-lg font-extrabold text-slate-900">
-                  {student.fullName}
+                  {maskPii ? maskDisplayName(student.fullName) : student.fullName}
                 </h3>
                 <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
-                  {student.username}
+                  {maskPii ? maskStudentCode(student.username) : student.username}
                 </span>
                 {student.classes.map((code) => (
                   <span
@@ -472,7 +479,13 @@ export function StudentActivityModal({
                         <span>
                           Xóa lúc:{" "}
                           <strong>{formatVnDateTime(att.deletedAt)}</strong>
-                          {att.deletedByName ? ` (${att.deletedByName})` : ""}
+                          {att.deletedByName
+                            ? ` (${
+                                maskPii
+                                  ? maskPiiInText(att.deletedByName)
+                                  : att.deletedByName
+                              })`
+                            : ""}
                         </span>
                       </div>
                     </div>
@@ -860,12 +873,14 @@ export function StudentActivityModal({
       <AttemptMoveToTrashModal
         target={trashTarget}
         busy={Boolean(trashTarget && busyAttemptId === trashTarget.id)}
+        maskPii={maskPii}
         onClose={() => setTrashTarget(null)}
         onConfirm={handleConfirmMoveToTrash}
       />
       <AttemptPermanentDeleteModal
         target={permanentTarget}
         busy={Boolean(permanentTarget && busyAttemptId === permanentTarget.id)}
+        maskPii={maskPii}
         onClose={() => setPermanentTarget(null)}
         onConfirm={handleConfirmPermanentDelete}
       />

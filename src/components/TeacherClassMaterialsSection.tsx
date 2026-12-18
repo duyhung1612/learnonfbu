@@ -27,7 +27,6 @@ import {
 import {
   maskDisplayName,
   maskPiiInText,
-  maskStudentCode,
 } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
@@ -100,7 +99,7 @@ export function TeacherClassMaterialsSection({
 }) {
   const router = useRouter();
   const { showToast } = useToast();
-  const { masked } = useAdminPiiMask();
+  const { masked } = useAdminPiiMask({ defaultMasked: true });
   const [previewBill, setPreviewBill] = useState<BillPreviewTarget | null>(null);
 
   useEffect(() => {
@@ -600,7 +599,7 @@ export function TeacherClassMaterialsSection({
               Yêu cầu mua tài liệu lớp {cls.code} ({cls.materialOrders.length})
             </span>
           </h4>
-          <AdminPiiMaskToggle />
+          <AdminPiiMaskToggle defaultMasked />
         </div>
 
         {cls.materialOrders.length === 0 ? (
@@ -656,7 +655,9 @@ export function TeacherClassMaterialsSection({
                           onClick={() =>
                             setPreviewBill({
                               orderCode: order.orderCode,
-                              buyerName: order.buyerName,
+                              buyerName: masked
+                                ? maskDisplayName(order.buyerName)
+                                : order.buyerName,
                               billUrl: order.billUrl!,
                             })
                           }

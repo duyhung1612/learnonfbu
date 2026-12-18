@@ -439,6 +439,43 @@ export function reconcileQuestionTimings(
  * Nếu bài vẫn đang làm dở (`IN_PROGRESS`, `durationSeconds` đang là `null`),
  * tính số giây đã trôi qua từ `startedAt` đến hiện tại (giới hạn bởi `expiresAt`).
  */
+/**
+ * Giới hạn cứng tối đa một phiên làm bài IN_PROGRESS được phép mở (120 phút).
+ * Quá 120 phút kể từ lúc bắt đầu sẽ tự động hết hạn và chốt bài.
+ */
+export const MAX_ACTIVE_ATTEMPT_MINUTES = 120;
+export const MAX_ACTIVE_ATTEMPT_MS = MAX_ACTIVE_ATTEMPT_MINUTES * 60 * 1000;
+
+export function getHardAttemptExpiry(
+  startedAt: Date | string,
+  expiresAt?: Date | string | null
+): Date {
+  const startMs = new Date(startedAt).getTime();
+  const expMs = expiresAt ? new Date(expiresAt).getTime() : NaN;
+  if (!Number.isFinite(startMs)) {
+    return Number.isFinite(expMs) ? new Date(expMs) : new Date();
+  }
+  const hardCapMs = startMs + MAX_ACTIVE_ATTEMPT_MS;
+  if (Number.isFinite(expMs) && expMs < hardCapMs) {
+    return new Date(expMs);
+  }
+  return new Date(hardCapMs);
+}
+
+export function isAttemptHardExpired(
+  attempt: {
+    status: string;
+    startedAt: Date | string;
+    expiresAt?: Date | string | null;
+  },
+  now: Date = new Date(),
+  graceMs = 0
+): boolean {
+  if (attempt.status !== "IN_PROGRESS") return false;
+  const hardExpiry = getHardAttemptExpiry(attempt.startedAt, attempt.expiresAt);
+  return now.getTime() >= hardExpiry.getTime() + graceMs;
+}
+
 export function computeEffectiveAttemptDurationSeconds(params: {
   status: string;
   durationSeconds: number | null | undefined;
@@ -464,8 +501,11 @@ export function computeEffectiveAttemptDurationSeconds(params: {
 
   if (params.status === "IN_PROGRESS") {
     const nowMs = (params.now ?? new Date()).getTime();
-    const expMs = params.expiresAt ? new Date(params.expiresAt).getTime() : NaN;
-    const endMs = Number.isFinite(expMs) ? Math.min(nowMs, expMs) : nowMs;
+    const hardExpMs = getHardAttemptExpiry(
+      params.startedAt,
+      params.expiresAt
+    ).getTime();
+    const endMs = Math.min(nowMs, hardExpMs);
     return Math.max(0, Math.round((endMs - startMs) / 1000));
   }
 
@@ -539,4 +579,70 @@ export function resolveAttemptQuestionTimings(
   }
 
   return { timings: {}, estimated: false };
+}
+
+export interface QuestionAverageTimingResult {
+  avgByQuestionId: Record<string, number | null>;
+  estimated: boolean;
+  realTimedAttemptCount: number;
+  poolAttemptCount: number;
+  avgTotalDurationSeconds: number | null;
+}
+
+/**
+ * Nguồn tính thống nhất duy nhất cho thời gian trung bình mỗi câu.
+ * Dùng chung giữa Bảng quản lý thời gian theo câu, Tỉ lệ làm đúng theo câu,
+ * API kết quả và xuất Excel để tránh lệch số liệu.
+ */
+export function computeQuestionAverageTimings(params: {
+  questionIds: string[];
+  attempts: Array<{
+    durationSeconds?: number | null;
+    questionTimings: Record<string, number>;
+    timingsEstimated: boolean;
+  }>;
+}): QuestionAverageTimingResult {
+  const { questionIds, attempts } = params;
+  const realTimedAttempts = attempts.filter(
+    (a) =>
+      !a.timingsEstimated &&
+      Object.values(a.questionTimings || {}).some(
+        (v) => typeof v === "number" && Number.isFinite(v) && v > 0
+      )
+  );
+  const pool = realTimedAttempts.length > 0 ? realTimedAttempts : attempts;
+  const estimated =
+    realTimedAttempts.length === 0 && attempts.some((a) => a.timingsEstimated);
+
+  const avgByQuestionId: Record<string, number | null> = {};
+  for (const qId of questionIds) {
+    let sum = 0;
+    let count = 0;
+    for (const att of pool) {
+      const val = att.questionTimings?.[qId];
+      if (typeof val === "number" && Number.isFinite(val) && val > 0) {
+        sum += val;
+        count++;
+      }
+    }
+    avgByQuestionId[qId] = count > 0 ? Math.round(sum / count) : null;
+  }
+
+  const validTotals = pool
+    .map((a) => a.durationSeconds)
+    .filter((d): d is number => typeof d === "number" && Number.isFinite(d) && d >= 0);
+  const avgTotalDurationSeconds =
+    validTotals.length > 0
+      ? Math.round(
+          validTotals.reduce((acc, d) => acc + d, 0) / validTotals.length
+        )
+      : null;
+
+  return {
+    avgByQuestionId,
+    estimated,
+    realTimedAttemptCount: realTimedAttempts.length,
+    poolAttemptCount: pool.length,
+    avgTotalDurationSeconds,
+  };
 }

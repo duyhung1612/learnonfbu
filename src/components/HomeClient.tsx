@@ -2,19 +2,17 @@
 
 import Link from "next/link";
 import type { Gender } from "@prisma/client";
-import { motion } from "framer-motion";
 import {
   ArrowRight,
   BookOpenCheck,
   CheckCircle2,
   Crown,
-  Headphones,
+  Layers,
   Trophy,
   UploadCloud,
 } from "lucide-react";
 import type { PublicClassShowcaseItem } from "@/lib/class-materials";
 import type { HomeActiveBatchSummary } from "@/lib/home-public-data";
-import { CountUpNumber, UX_EASE, UX_STD } from "./MotionPrimitives";
 import { AvatarCharacter, StyledUserName } from "./AvatarCharacter";
 import { PremiumBenefitsCard } from "./PremiumBenefitsCard";
 import {
@@ -57,9 +55,9 @@ const CORE_FEATURES = [
     iconBox: "bg-gradient-to-br from-emerald-600 to-teal-500 text-white shadow-emerald-200/80",
   },
   {
-    title: "Nghe chuẩn 2 lượt",
-    desc: "Khóa tua và tải như phòng thi thật; nối cặp xáo trộn tự động.",
-    icon: Headphones,
+    title: "Đủ 5 dạng bài tiếng Anh",
+    desc: "Trắc nghiệm, tự luận, nghe, nối cặp xáo trộn và đọc hiểu trong cùng một đề.",
+    icon: Layers,
     cardBg: "from-amber-50 via-white to-orange-50/70",
     borderCls: "border-amber-200 hover:border-amber-400",
     iconBox: "bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-amber-200/80",
@@ -127,17 +125,17 @@ function HeroTopThreePodium({
           href="/leaderboard"
           className="fbu-char-float mb-3 flex items-center justify-between gap-2.5 rounded-2xl border border-white/30 bg-white/95 px-4 py-2 text-slate-900 shadow-lg transition hover:bg-white"
         >
-          <span className="flex items-center gap-2.5">
+          <span className="flex min-w-0 items-center gap-2">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm">
               <Crown className="h-4 w-4" />
             </span>
-            <span className="text-sm font-extrabold text-slate-900">
+            <span className="font-display text-sm font-bold text-slate-900 truncate">
               Bảng Phong Thần FBU
             </span>
           </span>
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700">
+          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] font-bold text-blue-700">
             <span>Xem chi tiết</span>
-            <ArrowRight className="h-3.5 w-3.5" />
+            <ArrowRight className="h-3.5 w-3.5 shrink-0" />
           </span>
         </Link>
 
@@ -159,15 +157,8 @@ function HeroTopThreePodium({
                 : "bg-orange-600 text-white";
 
               return (
-                <motion.div
+                <div
                   key={slot.rank}
-                  initial={{ opacity: 0, y: 14 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    duration: 0.28,
-                    delay: isFirst ? 0.16 : isSecond ? 0.08 : 0.02,
-                    ease: UX_STD,
-                  }}
                   className="flex min-w-0 flex-col items-center text-center"
                 >
                   <div className="mb-1 flex items-center justify-center">
@@ -207,7 +198,7 @@ function HeroTopThreePodium({
                       {`Hạng ${slot.rank}`}
                     </span>
                   </div>
-                </motion.div>
+                </div>
               );
             })}
           </div>
@@ -251,34 +242,30 @@ export function HomeClient({
         />
 
         <div className="relative mx-auto grid max-w-6xl items-center gap-8 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[1.08fr_0.92fr] lg:gap-8">
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.26, ease: UX_STD }}
-          >
+          <div>
             <div>
-              <h1 className="text-4xl font-black tracking-tight text-white sm:text-5xl lg:text-6xl leading-[1.08]">
+              <h1 className="font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl lg:text-5xl leading-[1.1]">
                 Learn on{" "}
                 <span className="fbu-text-shimmer bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300 bg-clip-text text-transparent">
                   FBU
                 </span>
               </h1>
-              <div className="mt-2.5 h-1.5 w-28 rounded-full bg-gradient-to-r from-amber-400 to-emerald-400" />
+              <div className="mt-2 h-1 w-24 rounded-full bg-gradient-to-r from-amber-400 to-emerald-400" />
             </div>
 
-            <div className="mt-4">
-              <p className="max-w-xl text-sm leading-relaxed text-blue-50 sm:text-base">
-                <strong className="font-extrabold text-white">
+            <div className="mt-3.5">
+              <p className="max-w-xl text-sm leading-relaxed text-blue-50 sm:text-[15px]">
+                <strong className="font-semibold text-white">
                   Learn on FBU
-                </strong>{" "}
-                —{" "}
-                <strong className="font-extrabold text-amber-200">
+                </strong>
+                ,{" "}
+                <strong className="font-semibold text-amber-200">
                   ôn tiếng Anh FBU miễn phí
                 </strong>
-                . Luyện trắc nghiệm, bài đọc, nghe chuẩn 2 lượt, chấm điểm tức thì, xếp hạng{" "}
+                . Luyện tập các bài tập tiếng Anh với đầy đủ dạng bài như trắc nghiệm, tự luận, nghe, nối, đọc, chấm điểm tức thì, xếp hạng{" "}
                 <Link
                   href="/leaderboard"
-                  className="font-bold text-white underline decoration-amber-300 underline-offset-2 hover:text-amber-200"
+                  className="font-semibold text-white underline decoration-amber-300 underline-offset-2 hover:text-amber-200"
                 >
                   Bảng Phong Thần
                 </Link>
@@ -287,7 +274,7 @@ export function HomeClient({
             </div>
 
             {liveStats && (
-              <div className="mt-5 max-w-xl">
+              <div className="mt-4 max-w-xl">
                 <div
                   data-testid="home-live-stats"
                   className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
@@ -305,8 +292,8 @@ export function HomeClient({
                       key={stat.label}
                       className="rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-center backdrop-blur-xs transition-[transform,background-color] duration-200 hover:-translate-y-0.5 hover:bg-white/15"
                     >
-                      <div className="text-lg font-black tabular-nums text-white sm:text-xl">
-                        <CountUpNumber value={stat.value} durationMs={550} />
+                      <div className="font-display text-lg font-extrabold tabular-nums text-white sm:text-xl">
+                        {stat.value.toLocaleString("vi-VN")}
                       </div>
                       <div className="text-[11px] font-medium text-blue-100">
                         {stat.label}
@@ -329,7 +316,7 @@ export function HomeClient({
                 </Link>
               </div>
             )}
-          </motion.div>
+          </div>
 
           <div>
             <HeroTopThreePodium items={topThreeHero} />
@@ -346,43 +333,34 @@ export function HomeClient({
       />
 
       {/* 3. 4 THẺ TÍNH NĂNG CHÍNH — MỖI THẺ MỘT MÀU & ICON RIÊNG */}
-      <section className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+      <section className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <div>
-          <h2 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+          <h2 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
             Điểm nổi bật trên Learn on FBU
           </h2>
         </div>
 
-        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {CORE_FEATURES.map((feat, idx) => {
+        <div className="mt-4 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+          {CORE_FEATURES.map((feat) => {
             const IconComp = feat.icon;
             return (
-              <motion.article
+              <article
                 key={feat.title}
-                initial={{ opacity: 0, y: 12 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                whileHover={{ y: -5 }}
-                viewport={{ once: true, amount: 0.08 }}
-                transition={{
-                  duration: 0.22,
-                  delay: idx * 0.04,
-                  ease: UX_EASE,
-                }}
-                className={`group flex flex-col rounded-2xl border bg-gradient-to-br p-5 shadow-sm transition-[border-color,box-shadow] duration-200 hover:shadow-lg ${feat.cardBg} ${feat.borderCls}`}
+                className={`group flex flex-col rounded-2xl border bg-gradient-to-br p-4 shadow-xs transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md ${feat.cardBg} ${feat.borderCls}`}
               >
                 <div
-                  className={`flex h-11 w-11 items-center justify-center rounded-xl shadow-md transition-transform duration-200 group-hover:scale-110 group-hover:-rotate-3 ${feat.iconBox}`}
+                  className={`flex h-9 w-9 items-center justify-center rounded-xl shadow-sm transition-transform duration-200 group-hover:scale-105 ${feat.iconBox}`}
                 >
-                  <IconComp className="h-5 w-5" />
+                  <IconComp className="h-4 w-4" />
                 </div>
 
-                <h3 className="mt-4 text-base sm:text-lg font-extrabold leading-snug text-slate-900">
+                <h3 className="mt-3 font-display text-sm font-bold leading-snug text-slate-900 sm:text-[15px]">
                   {feat.title}
                 </h3>
-                <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-slate-500">
+                <p className="mt-1 text-xs leading-relaxed text-slate-500">
                   {feat.desc}
                 </p>
-              </motion.article>
+              </article>
             );
           })}
         </div>
@@ -390,50 +368,41 @@ export function HomeClient({
 
       {/* 3B. QUYỀN LỢI TÀI KHOẢN PREMIUM VS SINH VIÊN THƯỜNG (chỉ hiển thị khi admin bật chế độ Premium) */}
       {premiumEnabled && (
-        <section className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6 sm:pb-10">
+        <section className="mx-auto w-full max-w-6xl px-4 pb-6 sm:px-6 sm:pb-8">
           <PremiumBenefitsCard variant="public-home" />
         </section>
       )}
 
       {/* 3. QUY TRÌNH 3 BƯỚC RÕ RÀNG */}
-      <section className="border-y border-slate-200/80 bg-gradient-to-r from-slate-100/80 via-blue-50/40 to-emerald-50/40 py-8 sm:py-10">
+      <section className="border-y border-slate-200/80 bg-gradient-to-r from-slate-100/80 via-blue-50/40 to-emerald-50/40 py-6 sm:py-8">
         <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
           <div>
-            <h2 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+            <h2 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
               Quy trình 3 bước
             </h2>
           </div>
 
-          <div className="mt-5 grid gap-4 md:grid-cols-3">
-            {WORKFLOW_STEPS.map((st, idx) => (
-              <motion.div
+          <div className="mt-4 grid gap-3.5 md:grid-cols-3">
+            {WORKFLOW_STEPS.map((st) => (
+              <div
                 key={st.num}
-                initial={{ opacity: 0, y: 12 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                whileHover={{ y: -4 }}
-                viewport={{ once: true, amount: 0.08 }}
-                transition={{
-                  duration: 0.22,
-                  delay: idx * 0.05,
-                  ease: UX_EASE,
-                }}
-                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition-[border-color,box-shadow] duration-200 hover:shadow-md"
+                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md"
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2">
                   <span
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-black ${st.accent}`}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 text-[11px] font-bold ${st.accent}`}
                   >
-                    <span className={`h-2 w-2 rounded-full ${st.dot}`} />
+                    <span className={`h-1.5 w-1.5 rounded-full ${st.dot}`} />
                     Bước {st.num}
                   </span>
                 </div>
-                <h3 className="mt-3 text-base sm:text-lg font-extrabold text-slate-900">
+                <h3 className="mt-2.5 font-display text-sm font-bold text-slate-900 sm:text-[15px]">
                   {st.title}
                 </h3>
-                <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-slate-500">
+                <p className="mt-1 text-xs leading-relaxed text-slate-500">
                   {st.desc}
                 </p>
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>

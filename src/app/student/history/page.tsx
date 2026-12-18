@@ -5,8 +5,8 @@ import { finalizeAttempt } from "@/lib/attempt-service";
 import {
   computeEffectiveAttemptDurationSeconds,
   formatDuration,
+  isAttemptHardExpired,
 } from "@/lib/grading";
-import { Navbar } from "@/components/Navbar";
 import { StudentHistoryTable } from "@/components/StudentHistoryTable";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +32,7 @@ export default async function StudentHistoryPage() {
   const now = new Date();
   const attempts = await Promise.all(
     rawAttempts.map(async (att) => {
-      if (att.status === "IN_PROGRESS" && now >= att.expiresAt) {
+      if (isAttemptHardExpired(att, now)) {
         const fin = await finalizeAttempt(att.id, "AUTO_SUBMITTED");
         return fin ? { ...att, ...fin } : att;
       }
@@ -73,8 +73,7 @@ export default async function StudentHistoryPage() {
   });
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
         <div className="mb-6">

@@ -2,7 +2,6 @@ import { ExamStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
-import { Navbar } from "@/components/Navbar";
 import { AdminExamsClient } from "@/components/AdminExamsClient";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
@@ -23,7 +22,7 @@ export default async function AdminExamsPage({
 }: {
   searchParams: Promise<{ page?: string; q?: string; status?: string }>;
 }) {
-  const [user, resolvedParams] = await Promise.all([
+  const [, resolvedParams] = await Promise.all([
     requireRole(["ADMIN"]),
     searchParams,
   ]);
@@ -108,8 +107,7 @@ export default async function AdminExamsPage({
   }));
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
       <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-8 sm:px-6">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-slate-900">

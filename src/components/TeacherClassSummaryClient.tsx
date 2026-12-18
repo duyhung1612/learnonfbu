@@ -28,7 +28,7 @@ interface Props {
 
 export function TeacherClassSummaryClient(props: Props) {
   const router = useRouter();
-  const { masked } = useAdminPiiMask();
+  const { masked } = useAdminPiiMask({ defaultMasked: true });
   const [isFiltering, startTransition] = useTransition();
   const [pendingFilter, setPendingFilter] = useState<{
     classId: string;
@@ -135,7 +135,7 @@ export function TeacherClassSummaryClient(props: Props) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <AdminPiiMaskToggle />
+          <AdminPiiMaskToggle defaultMasked />
           <a
             href={exportHref}
             aria-disabled={isFiltering}
@@ -395,6 +395,7 @@ export function TeacherClassSummaryClient(props: Props) {
 
       <StudentActivityModal
         student={selectedStudent}
+        maskPii={masked}
         onClose={() => setSelectedStudentId(null)}
         onAttemptsChanged={() => router.refresh()}
       />

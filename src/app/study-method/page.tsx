@@ -1,7 +1,6 @@
 import { getCurrentUser } from "@/lib/auth/session";
 import { getAppSettings } from "@/lib/app-settings";
 import { buildPageMetadata } from "@/lib/seo";
-import { Navbar } from "@/components/Navbar";
 import { StudyMethodClient } from "@/components/StudyMethodClient";
 
 export const dynamic = "force-dynamic";
@@ -26,8 +25,7 @@ export default async function StudyMethodPage() {
   ]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">

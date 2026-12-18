@@ -5,10 +5,12 @@ import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 
 export function AdminPiiMaskToggle({
   className = "",
+  defaultMasked = false,
 }: {
   className?: string;
+  defaultMasked?: boolean;
 }) {
-  const { masked, toggleMasked } = useAdminPiiMask();
+  const { masked, toggleMasked } = useAdminPiiMask({ defaultMasked });
 
   return (
     <button

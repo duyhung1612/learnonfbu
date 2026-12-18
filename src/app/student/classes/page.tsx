@@ -4,7 +4,6 @@ import { buildPageMetadata } from "@/lib/seo";
 import { getAppSettings } from "@/lib/app-settings";
 import { getCachedHomePublicData } from "@/lib/home-public-data";
 import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
-import { Navbar } from "@/components/Navbar";
 import { StudentClassesClient } from "@/components/StudentClassesClient";
 import { HomeClassesSection } from "@/components/HomeClassesSection";
 import { PremiumBadge } from "@/components/PremiumBadge";
@@ -39,8 +38,7 @@ export default async function StudentClassesPage() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
 
       <StudentClassesClient
         classes={classes}

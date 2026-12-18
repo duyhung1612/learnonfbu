@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { finalizeAttempt } from "@/lib/attempt-service";
-import { canRevealFullResult } from "@/lib/grading";
+import { canRevealFullResult, isAttemptHardExpired } from "@/lib/grading";
 
 export async function GET(
   _request: Request,
@@ -18,6 +18,7 @@ export async function GET(
       id: true,
       studentId: true,
       status: true,
+      startedAt: true,
       expiresAt: true,
       deletedAt: true,
     },
@@ -41,7 +42,7 @@ export async function GET(
   }
 
   if (existing.status === "IN_PROGRESS") {
-    if (new Date() >= existing.expiresAt) {
+    if (isAttemptHardExpired(existing)) {
       await finalizeAttempt(existing.id, "AUTO_SUBMITTED");
     } else {
       return NextResponse.json(

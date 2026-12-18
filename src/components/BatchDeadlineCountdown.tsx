@@ -58,16 +58,18 @@ export function BatchDeadlineCountdown({
     <span className={`inline-flex flex-wrap items-center gap-1.5 ${className}`}>
       <span>
         {prefix ? `${prefix}` : ""}
-        <strong className="tabular-nums">{formattedVn}</strong>{" "}
+        <strong className="font-semibold tabular-nums text-slate-700">
+          {formattedVn}
+        </strong>{" "}
         {!compact && (
-          <span className={readableVi ? "opacity-85" : "text-[11px] opacity-75"}>
+          <span className="text-[11px] font-normal text-slate-500">
             {readableVi ? "(giờ Việt Nam)" : "(Giờ VN)"}
           </span>
         )}
       </span>
       {countdown && (
         <span
-          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
+          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
             countdown.expired
               ? "bg-rose-100 text-rose-700 border border-rose-200"
               : "bg-emerald-100 text-emerald-800 border border-emerald-200"

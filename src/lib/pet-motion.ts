@@ -73,8 +73,8 @@ export interface PetRigPose {
 }
 
 const TURN_DURATION_SEC = 0.28;
-const VIEWPORT_PAD_DESKTOP = 24;
-const VIEWPORT_PAD_MOBILE = 16;
+const VIEWPORT_PAD_DESKTOP = 12;
+const VIEWPORT_PAD_MOBILE = 10;
 const TOP_SAFE_Y = 76;
 
 function clamp(val: number, min: number, max: number): number {
@@ -96,7 +96,7 @@ export function getAllowedWalkBounds(
   kind: PetLocomotionProfile["kind"]
 ): { minX: number; maxX: number; minY: number; maxY: number } {
   const padX = bounds.isMobile ? VIEWPORT_PAD_MOBILE : VIEWPORT_PAD_DESKTOP;
-  const bottomPad = bounds.isMobile ? 22 : 20;
+  const bottomPad = bounds.isMobile ? 12 : 14;
   const minX = padX;
   const maxX = Math.max(minX + 36, bounds.vw - bounds.size - padX);
   const floorY = Math.max(TOP_SAFE_Y, bounds.vh - bounds.size - bottomPad);
@@ -186,8 +186,10 @@ export function scanPageAvoidRects(vw: number, vh: number): AvoidRect[] {
     const r = el.getBoundingClientRect();
     if (r.width <= 1 || r.height <= 1) return;
     if (r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) return;
-    // Bỏ qua container quá to bao trùm cả màn hình (như main/section wrapper)
-    if (r.width > vw * 0.88 && r.height > vh * 0.45) return;
+    // Bỏ qua container quá to bao trùm cả màn hình (nhưng luôn giữ table/tbody/tr để pet không đè lên bảng)
+    const tag = el.tagName;
+    const isTablePart = tag === "TABLE" || tag === "THEAD" || tag === "TBODY" || tag === "TR";
+    if (!isTablePart && r.width > vw * 0.9 && r.height > vh * 0.55) return;
 
     rects.push({
       x: r.left - pad,
@@ -202,20 +204,20 @@ export function scanPageAvoidRects(vw: number, vh: number): AvoidRect[] {
   const interactiveEls = document.querySelectorAll(
     'button, a[href], input, select, textarea, [role="button"], [role="menu"], [role="menuitem"], [role="dialog"], .fbu-popover, [data-pet-avoid="true"]'
   );
-  for (let i = 0; i < interactiveEls.length && rects.length < 400; i++) {
-    pushIfVisible(interactiveEls[i], "button", 4.2, 8);
+  for (let i = 0; i < interactiveEls.length && rects.length < 420; i++) {
+    pushIfVisible(interactiveEls[i], "button", 4.6, 8);
   }
 
-  // Quét các khối chữ, badge, tiêu đề bảng và đáp án để tránh đi xuyên qua nội dung
+  // Quét các bảng, khối chữ, badge, tiêu đề bảng và đáp án để tránh đi xuyên hoặc đè lên nội dung
   const textEls = document.querySelectorAll(
-    "h1, h2, h3, h4, p, li, td, th, label, pre, code, table thead, .rounded-full"
+    "table, thead, tr, td, th, h1, h2, h3, h4, p, li, label, pre, code, footer, .rounded-full"
   );
-  for (let i = 0; i < textEls.length && rects.length < 550; i++) {
+  for (let i = 0; i < textEls.length && rects.length < 620; i++) {
     const el = textEls[i];
-    if (!el.textContent || !el.textContent.trim()) continue;
+    if (el.tagName !== "TABLE" && (!el.textContent || !el.textContent.trim())) continue;
     const r = el.getBoundingClientRect();
     if (r.bottom < TOP_SAFE_Y || r.top > vh) continue;
-    pushIfVisible(el, "text", 2.8, 5);
+    pushIfVisible(el, "text", el.tagName === "TABLE" ? 4.4 : 3.2, 6);
   }
 
   return rects;

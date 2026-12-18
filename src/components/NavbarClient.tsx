@@ -166,8 +166,13 @@ export function NavbarClient({
   teacherOrderCount?: number;
   unreadFeedbackReplyCount?: number;
 }) {
-  const pathname = usePathname();
+  const pathname = usePathname() || "";
   const router = useRouter();
+  const hideNavbar =
+    pathname === "/login" ||
+    pathname === "/register" ||
+    pathname === "/forgot-password" ||
+    /^\/student\/attempts\/[^/]+$/.test(pathname);
   const { theme, colorThemeEnabled, setTheme } = useColorTheme();
   const [openForPath, setOpenForPath] = useState<string | null>(null);
   const [toolsOpenForPath, setToolsOpenForPath] = useState<string | null>(null);
@@ -277,7 +282,6 @@ export function NavbarClient({
               },
               { href: "/teacher/upload", label: "Upload đề", icon: "upload" },
               { href: "/teacher/exams", label: "Bài của tôi", icon: "exams" },
-              { href: "/leaderboard", label: "Phong Thần", icon: "leaderboard" },
             ]
           : [
               { href: "/student", label: "Bài kiểm tra", icon: "studentExams" },
@@ -339,6 +343,7 @@ export function NavbarClient({
   }, []);
 
   useLayoutEffect(() => {
+    if (hideNavbar) return;
     const area = navAreaRef.current;
     if (!area) return;
 
@@ -347,7 +352,7 @@ export function NavbarClient({
       if (!cancelled) recomputeVisibleCount();
     };
 
-    const rafId = window.requestAnimationFrame(run);
+    run();
     const observer =
       typeof ResizeObserver !== "undefined" ? new ResizeObserver(run) : null;
     observer?.observe(area);
@@ -358,11 +363,10 @@ export function NavbarClient({
 
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(rafId);
       observer?.disconnect();
       window.removeEventListener("resize", run);
     };
-  }, [recomputeVisibleCount, navLinks, activeHref]);
+  }, [hideNavbar, recomputeVisibleCount, navLinks, activeHref]);
 
   const isDenseAdminNav = user?.role === "ADMIN" || navLinks.length >= 8;
   const getNavItemClasses = (isActive: boolean, isPending: boolean) =>
@@ -437,11 +441,15 @@ export function NavbarClient({
     }
   }
 
+  if (hideNavbar) {
+    return null;
+  }
+
   return (
     <>
     <header
       ref={headerRef}
-      className="sticky top-0 z-40 border-b border-slate-200/90 bg-white/95 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+      className="sticky top-0 z-40 min-h-[60px] sm:min-h-[64px] border-b border-slate-200/90 bg-white/95 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
     >
       <div className="mx-auto flex max-w-[1840px] items-center justify-between gap-2 px-3 py-2 sm:px-6 sm:py-2.5 lg:gap-3 xl:gap-4">
         <div className="flex flex-1 items-center gap-2 lg:gap-3 xl:gap-4 min-w-0">
@@ -454,7 +462,7 @@ export function NavbarClient({
               priority
               className="fbu-brand-logo-ring h-10 w-10 sm:h-11 sm:w-11 rounded-full object-cover shrink-0 transition-transform duration-200 hover:scale-105"
             />
-            <span className="fbu-brand-title block text-lg sm:text-xl xl:text-[22px] font-black tracking-tight whitespace-nowrap">
+            <span className="fbu-brand-title font-display block text-lg sm:text-xl font-extrabold tracking-tight whitespace-nowrap">
               Learn on FBU
             </span>
           </Link>
@@ -467,7 +475,7 @@ export function NavbarClient({
               {/* Lớp đo ẩn: luôn đo toàn bộ mục để đẩy mục tràn vào nút mở rộng bên phải */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none invisible absolute inset-0 overflow-hidden"
+                className="pointer-events-none invisible absolute left-0 top-0 -z-10 h-0 overflow-hidden opacity-0 select-none"
               >
                 <div
                   ref={measureRowRef}
@@ -858,7 +866,7 @@ export function NavbarClient({
                     {getInitials(user.fullName)}
                   </span>
                 )}
-                <div className="hidden min-w-0 max-w-[116px] text-left leading-tight sm:block md:max-w-[150px] lg:max-w-[110px] xl:max-w-[140px] 2xl:max-w-[165px]">
+                <div className="hidden min-w-0 max-w-[155px] text-left leading-tight sm:block md:max-w-[175px] lg:max-w-[165px] xl:max-w-[195px] 2xl:max-w-[230px]">
                   <div className="flex items-center gap-1 min-w-0">
                     <span
                       className={`truncate text-xs font-semibold ${
@@ -871,11 +879,16 @@ export function NavbarClient({
                     </span>
                     {user.isPremium && <PremiumBadge size="xs" />}
                   </div>
-                  <div className="hidden truncate text-[11px] text-slate-500 xl:block">
+                  <div className="hidden items-center gap-1 text-[11px] text-slate-500 sm:flex">
                     {!isDenseAdminNav && (
-                      <span className="hidden 2xl:inline">{user.username} · </span>
+                      <>
+                        <span className="hidden truncate 2xl:inline">
+                          {user.username}
+                        </span>
+                        <span className="hidden shrink-0 2xl:inline">·</span>
+                      </>
                     )}
-                    <span className="font-medium text-blue-700">
+                    <span className="shrink-0 whitespace-nowrap font-medium text-blue-700">
                       {ROLE_LABELS[user.role]}
                     </span>
                   </div>
@@ -896,7 +909,7 @@ export function NavbarClient({
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.92, y: -6 }}
                     transition={{ duration: 0.18, ease: UX_SPRING }}
-                    className="fbu-popover origin-top-right absolute right-0 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl z-[70]"
+                    className="fbu-popover origin-top-right absolute right-0 mt-2 w-max min-w-[16.5rem] max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl z-[70]"
                   >
                     <div className="border-b border-slate-100 px-3 py-2 2xl:hidden">
                       <div className="flex items-center gap-1.5">
@@ -911,8 +924,12 @@ export function NavbarClient({
                         </span>
                         {user.isPremium && <PremiumBadge size="xs" />}
                       </div>
-                      <div className="truncate text-[11px] text-slate-500">
-                        {user.username} · {ROLE_LABELS[user.role]}
+                      <div className="flex items-center gap-1 text-[11px] text-slate-500">
+                        <span className="truncate">{user.username}</span>
+                        <span className="shrink-0">·</span>
+                        <span className="shrink-0 whitespace-nowrap font-medium text-blue-700">
+                          {ROLE_LABELS[user.role]}
+                        </span>
                       </div>
                     </div>
 
@@ -922,28 +939,28 @@ export function NavbarClient({
                           href="/student/profile"
                           role="menuitem"
                           onClick={() => setOpenForPath(null)}
-                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                          className="flex w-full items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
                         >
-                          <UserCircle2 className="h-4 w-4" />
+                          <UserCircle2 className="h-4 w-4 shrink-0" />
                           <span>Trang cá nhân</span>
                         </Link>
                         <Link
                           href="/student/history"
                           role="menuitem"
                           onClick={() => setOpenForPath(null)}
-                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                          className="flex w-full items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
                         >
-                          <History className="h-4 w-4" />
+                          <History className="h-4 w-4 shrink-0" />
                           <span>Lịch sử làm bài</span>
                         </Link>
                         <Link
                           href="/feedback"
                           role="menuitem"
                           onClick={() => setOpenForPath(null)}
-                          className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                          className="flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
                         >
                           <span className="flex items-center gap-2">
-                            <MessageSquare className="h-4 w-4" />
+                            <MessageSquare className="h-4 w-4 shrink-0" />
                             <span>Góp ý của tôi</span>
                           </span>
                           {liveUnreadFeedbackCount > 0 && (
@@ -963,9 +980,9 @@ export function NavbarClient({
                         href="/profile"
                         role="menuitem"
                         onClick={() => setOpenForPath(null)}
-                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                        className="flex w-full items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
                       >
-                        <UserCircle2 className="h-4 w-4" />
+                        <UserCircle2 className="h-4 w-4 shrink-0" />
                         <span>Trang cá nhân &amp; Nhân vật</span>
                       </Link>
                     )}
@@ -976,59 +993,61 @@ export function NavbarClient({
                           href="/teacher/students"
                           role="menuitem"
                           onClick={() => setOpenForPath(null)}
-                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                          className="flex w-full items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
                         >
-                          <Users className="h-4 w-4" />
+                          <Users className="h-4 w-4 shrink-0" />
                           <span>Học sinh</span>
                         </Link>
                         <Link
                           href="/teacher/feedback"
                           role="menuitem"
                           onClick={() => setOpenForPath(null)}
-                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                          className="flex w-full items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
                         >
-                          <MessageSquare className="h-4 w-4" />
+                          <MessageSquare className="h-4 w-4 shrink-0" />
                           <span>Duyệt góp ý &amp; báo lỗi</span>
                         </Link>
                         <Link
                           href="/media"
                           role="menuitem"
                           onClick={() => setOpenForPath(null)}
-                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                          className="flex w-full items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
                         >
-                          <Film className="h-4 w-4" />
+                          <Film className="h-4 w-4 shrink-0" />
                           <span>Link nhạc &amp; phim / File nghe</span>
                         </Link>
                         <Link
                           href="/study-method"
                           role="menuitem"
                           onClick={() => setOpenForPath(null)}
-                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                          className="flex w-full items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
                         >
-                          <BookOpen className="h-4 w-4" />
+                          <BookOpen className="h-4 w-4 shrink-0" />
                           <span>Cách học &amp; Lời cô</span>
                         </Link>
                         <Link
                           href="/teacher/settings"
                           role="menuitem"
                           onClick={() => setOpenForPath(null)}
-                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                          className="flex w-full items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
                         >
-                          <Settings className="h-4 w-4" />
+                          <Settings className="h-4 w-4 shrink-0" />
                           <span>Cài đặt &amp; Premium</span>
                         </Link>
                       </>
                     )}
 
-                    <Link
-                      href="/feedback"
-                      role="menuitem"
-                      onClick={() => setOpenForPath(null)}
-                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
-                    >
-                      <MessageSquare className="h-4 w-4" />
-                      <span>Góp ý của tôi</span>
-                    </Link>
+                    {user.role !== "STUDENT" && (
+                      <Link
+                        href="/feedback"
+                        role="menuitem"
+                        onClick={() => setOpenForPath(null)}
+                        className="flex w-full items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                      >
+                        <MessageSquare className="h-4 w-4 shrink-0" />
+                        <span>Góp ý của tôi</span>
+                      </Link>
+                    )}
 
                     <motion.div
                       initial={{ opacity: 0, x: -4 }}
@@ -1039,9 +1058,9 @@ export function NavbarClient({
                         href="/account/password"
                         role="menuitem"
                         onClick={() => setOpenForPath(null)}
-                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors duration-150 hover:bg-blue-50 hover:text-blue-700"
+                        className="flex w-full items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium text-slate-700 transition-colors duration-150 hover:bg-blue-50 hover:text-blue-700"
                       >
-                        <KeyRound className="h-4 w-4" />
+                        <KeyRound className="h-4 w-4 shrink-0" />
                         <span>Đổi mật khẩu</span>
                       </Link>
                     </motion.div>
@@ -1056,12 +1075,12 @@ export function NavbarClient({
                         role="menuitem"
                         disabled={loggingOut}
                         onClick={handleLogout}
-                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-red-600 transition-colors duration-150 hover:bg-red-50 disabled:opacity-50"
+                        className="flex w-full items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-left text-[13px] font-medium text-red-600 transition-colors duration-150 hover:bg-red-50 disabled:opacity-50"
                       >
                         {loggingOut ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
                         ) : (
-                          <LogOut className="h-4 w-4" />
+                          <LogOut className="h-4 w-4 shrink-0" />
                         )}
                         <span>{loggingOut ? "Đang xử lý..." : "Đăng xuất"}</span>
                       </button>

@@ -12,7 +12,10 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { formatDuration } from "@/lib/grading";
+import {
+  computeQuestionAverageTimings,
+  formatDuration,
+} from "@/lib/grading";
 import { maskDisplayName, maskPiiInText, maskStudentCode } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
@@ -142,7 +145,7 @@ export function TeacherExamResultsClient(props: {
 }) {
   const router = useRouter();
   const { showToast } = useToast();
-  const { masked } = useAdminPiiMask();
+  const { masked } = useAdminPiiMask({ defaultMasked: true });
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [classFilter, setClassFilter] = useState("");
@@ -202,6 +205,24 @@ export function TeacherExamResultsClient(props: {
     if (statusFilter === "Chưa làm") return false;
     return true;
   });
+
+  const filteredSubmittedAttempts = filteredAttempts.filter(
+    (a) => a.status !== "IN_PROGRESS"
+  );
+  const orderedQuestions = [...props.questionStats].sort(
+    (a, b) => a.orderIndex - b.orderIndex
+  );
+  const unifiedTimingSummary = computeQuestionAverageTimings({
+    questionIds: orderedQuestions.map((q) => q.id),
+    attempts: filteredSubmittedAttempts.map((a) => ({
+      durationSeconds: a.durationSeconds,
+      questionTimings: a.questionTimings || {},
+      timingsEstimated: Boolean(a.timingsEstimated),
+    })),
+  });
+  const hasEstimatedTimingRows = filteredSubmittedAttempts.some(
+    (a) => a.timingsEstimated
+  );
 
   const filteredTrashedAttempts = trashedAttemptsList.filter((a) => {
     const q = search.trim().toLowerCase();
@@ -378,7 +399,7 @@ export function TeacherExamResultsClient(props: {
                 ? " · "
                 : ""}
               {(props.summary.pendingEssayCount ?? 0) > 0
-                ? `${props.summary.pendingEssayCount} bài chờ chốt TL`
+                ? `${props.summary.pendingEssayCount} bài chưa chốt tự luận`
                 : ""}
             </div>
           )}
@@ -404,7 +425,7 @@ export function TeacherExamResultsClient(props: {
             {props.summary.averageScore !== null ? (
               `${formatViScore(props.summary.averageScore)}/10`
             ) : (props.summary.pendingEssayCount ?? 0) > 0 ? (
-              <span className="text-lg font-bold text-amber-700">Chờ chốt TL</span>
+              <span className="text-base font-bold text-amber-700">Chưa chốt tự luận</span>
             ) : (
               "—"
             )}
@@ -413,7 +434,7 @@ export function TeacherExamResultsClient(props: {
             props.summary.provisionalAverageScore !== null &&
             props.summary.provisionalAverageScore !== undefined && (
               <div className="mt-1 text-[11px] text-slate-500">
-                Tạm tính TN/Match: ~{formatViScore(props.summary.provisionalAverageScore)}/10
+                Tạm tính phần tự động: ~{formatViScore(props.summary.provisionalAverageScore)}/10
               </div>
             )}
         </div>
@@ -425,7 +446,7 @@ export function TeacherExamResultsClient(props: {
             {props.summary.highestScore !== null ? (
               `${formatViScore(props.summary.highestScore)}/10`
             ) : (props.summary.pendingEssayCount ?? 0) > 0 ? (
-              <span className="text-lg font-bold text-amber-700">Chờ chốt TL</span>
+              <span className="text-base font-bold text-amber-700">Chưa chốt tự luận</span>
             ) : (
               "—"
             )}
@@ -434,7 +455,7 @@ export function TeacherExamResultsClient(props: {
             props.summary.provisionalHighestScore !== null &&
             props.summary.provisionalHighestScore !== undefined && (
               <div className="mt-1 text-[11px] text-slate-500">
-                Tạm tính TN/Match: ~{formatViScore(props.summary.provisionalHighestScore)}/10
+                Tạm tính phần tự động: ~{formatViScore(props.summary.provisionalHighestScore)}/10
               </div>
             )}
         </div>
@@ -446,7 +467,7 @@ export function TeacherExamResultsClient(props: {
             {props.summary.lowestScore !== null ? (
               `${formatViScore(props.summary.lowestScore)}/10`
             ) : (props.summary.pendingEssayCount ?? 0) > 0 ? (
-              <span className="text-lg font-bold text-amber-700">Chờ chốt TL</span>
+              <span className="text-base font-bold text-amber-700">Chưa chốt tự luận</span>
             ) : (
               "—"
             )}
@@ -455,7 +476,7 @@ export function TeacherExamResultsClient(props: {
             props.summary.provisionalLowestScore !== null &&
             props.summary.provisionalLowestScore !== undefined && (
               <div className="mt-1 text-[11px] text-slate-500">
-                Tạm tính TN/Match: ~{formatViScore(props.summary.provisionalLowestScore)}/10
+                Tạm tính phần tự động: ~{formatViScore(props.summary.provisionalLowestScore)}/10
               </div>
             )}
         </div>
@@ -544,7 +565,7 @@ export function TeacherExamResultsClient(props: {
               <span>{exporting ? "Đang xuất Excel..." : "Xuất Excel (.xlsx)"}</span>
             </button>
 
-            <AdminPiiMaskToggle />
+            <AdminPiiMaskToggle defaultMasked />
           </div>
         </div>
 
@@ -599,13 +620,13 @@ export function TeacherExamResultsClient(props: {
                       `${formatViScore(s.bestScore)}/10`
                     ) : (s.pendingEssayCount ?? 0) > 0 ? (
                       <div className="space-y-0.5">
-                        <span className="inline-block whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                          Chờ chốt TL
+                        <span className="inline-block whitespace-nowrap rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                          Chưa chốt tự luận
                         </span>
                         {s.provisionalBestScore !== null &&
                           s.provisionalBestScore !== undefined && (
                             <div className="text-[11px] font-normal text-slate-500">
-                              ~{formatViScore(s.provisionalBestScore)}/10
+                              Tạm tính: ~{formatViScore(s.provisionalBestScore)}/10
                             </div>
                           )}
                       </div>
@@ -813,9 +834,9 @@ export function TeacherExamResultsClient(props: {
                               sec.type === "ESSAY" && isAwaitingEssay ? (
                                 <span
                                   className="font-sans text-[11px] font-semibold text-amber-700"
-                                  title={`Tạm tính tự luận: ~${formatViScore(provisionalItem.earnedPoints)}`}
+                                  title={`Tự luận chưa chốt (tạm tính: ~${formatViScore(provisionalItem.earnedPoints)})`}
                                 >
-                                  Chờ TL
+                                  Chưa chốt
                                 </span>
                               ) : (
                                 formatViScore(provisionalItem.earnedPoints)
@@ -832,13 +853,13 @@ export function TeacherExamResultsClient(props: {
                       ) : a.essayGradingStatus &&
                         a.essayGradingStatus !== "TEACHER_FINALIZED" ? (
                         <div className="space-y-0.5">
-                          <span className="inline-block whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                            Chờ chốt TL
+                          <span className="inline-block whitespace-nowrap rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                            Chưa chốt tự luận
                           </span>
                           {a.provisionalScore !== null &&
                             a.provisionalScore !== undefined && (
                               <div className="text-[11px] font-normal text-slate-500">
-                                ~{formatViScore(a.provisionalScore)}/10
+                                Tạm tính: ~{formatViScore(a.provisionalScore)}/10
                               </div>
                             )}
                         </div>
@@ -853,12 +874,12 @@ export function TeacherExamResultsClient(props: {
                             Đã chốt
                           </span>
                         ) : a.essayGradingStatus === "AUTO_GRADED" ? (
-                          <span className="rounded-full bg-blue-100 px-2 py-0.5 font-semibold text-blue-800">
-                            Web đã chấm
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">
+                            Chưa chốt (Web đã chấm)
                           </span>
                         ) : a.essayGradingStatus ? (
-                          <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">
-                            Chờ GV chốt
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">
+                            Chưa chốt (chờ GV)
                           </span>
                         ) : (
                           "—"
@@ -941,7 +962,7 @@ export function TeacherExamResultsClient(props: {
                     <td className="py-3 pr-4 font-bold text-blue-700 whitespace-nowrap">
                       {a.essayGradingStatus &&
                       a.essayGradingStatus !== "TEACHER_FINALIZED"
-                        ? "Chờ chốt TL"
+                        ? "Chưa chốt tự luận"
                         : a.score !== null
                         ? `${formatViScore(a.score)}/10`
                         : "—"}
@@ -1014,53 +1035,14 @@ export function TeacherExamResultsClient(props: {
 
       {/* Bảng quản lý thời gian làm bài theo từng câu */}
       {(() => {
-        const submittedAttempts = filteredAttempts.filter(
-          (a) => a.status !== "IN_PROGRESS"
-        );
-        const orderedQuestions = [...props.questionStats].sort(
-          (a, b) => a.orderIndex - b.orderIndex
-        );
+        const submittedAttempts = filteredSubmittedAttempts;
         if (orderedQuestions.length === 0) return null;
 
-        const hasEstimatedRows = submittedAttempts.some(
-          (a) => a.timingsEstimated
-        );
-        const realTimedAttempts = submittedAttempts.filter(
-          (a) =>
-            !a.timingsEstimated &&
-            Object.values(a.questionTimings || {}).some((v) => v > 0)
-        );
-        const avgPool =
-          realTimedAttempts.length > 0 ? realTimedAttempts : submittedAttempts;
-        const avgIsEstimated =
-          realTimedAttempts.length === 0 && hasEstimatedRows;
-
-        const avgTotalSecList = avgPool
-          .map((a) => a.durationSeconds)
-          .filter((d): d is number => typeof d === "number" && d >= 0);
-        const avgTotalSec =
-          avgTotalSecList.length > 0
-            ? Math.round(
-                avgTotalSecList.reduce((acc, d) => acc + d, 0) /
-                  avgTotalSecList.length
-              )
-            : null;
-        const avgByQuestionId = new Map<string, number | null>();
-        for (const q of orderedQuestions) {
-          let sum = 0;
-          let count = 0;
-          for (const a of avgPool) {
-            const val = a.questionTimings?.[q.id];
-            if (typeof val === "number" && val > 0) {
-              sum += val;
-              count++;
-            }
-          }
-          avgByQuestionId.set(
-            q.id,
-            count > 0 ? Math.round(sum / count) : q.avgTimeSeconds ?? null
-          );
-        }
+        const hasEstimatedRows = hasEstimatedTimingRows;
+        const realTimedCount = unifiedTimingSummary.realTimedAttemptCount;
+        const avgIsEstimated = unifiedTimingSummary.estimated;
+        const avgTotalSec = unifiedTimingSummary.avgTotalDurationSeconds;
+        const avgByQuestionId = unifiedTimingSummary.avgByQuestionId;
 
         return (
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -1116,13 +1098,13 @@ export function TeacherExamResultsClient(props: {
                         <div className="text-[10px] font-medium text-blue-700">
                           {avgIsEstimated
                             ? `~Ước tính từ ${submittedAttempts.length} lượt cũ chưa có dữ liệu từng câu`
-                            : realTimedAttempts.length < submittedAttempts.length
-                            ? `Đo thật trên ${realTimedAttempts.length} lượt (${submittedAttempts.length - realTimedAttempts.length} lượt cũ ~ước tính không gộp)`
-                            : `Đo thật trên ${realTimedAttempts.length} lượt nộp`}
+                            : realTimedCount < submittedAttempts.length
+                            ? `Đo thật trên ${realTimedCount} lượt (${submittedAttempts.length - realTimedCount} lượt cũ ~ước tính không gộp)`
+                            : `Đo thật trên ${realTimedCount} lượt nộp`}
                         </div>
                       </td>
                       {orderedQuestions.map((q) => {
-                        const avgSec = avgByQuestionId.get(q.id);
+                        const avgSec = avgByQuestionId[q.id] ?? null;
                         return (
                           <td
                             key={`avg-${q.id}`}
@@ -1130,8 +1112,8 @@ export function TeacherExamResultsClient(props: {
                             title={
                               typeof avgSec === "number"
                                 ? avgIsEstimated
-                                  ? `Ước tính Câu ${q.orderIndex}: ~${avgSec} giây (chia đều từ lượt cũ)`
-                                  : `Trung bình đo thật Câu ${q.orderIndex}: ${avgSec} giây`
+                                  ? `Ước tính Câu ${q.orderIndex}: ~${formatDuration(avgSec)} (${avgSec} giây, chia đều từ lượt cũ)`
+                                  : `Trung bình đo thật Câu ${q.orderIndex}: ${formatDuration(avgSec)} (${avgSec} giây)`
                                 : undefined
                             }
                           >
@@ -1224,20 +1206,28 @@ export function TeacherExamResultsClient(props: {
                   Câu {qs.orderIndex}: {qs.content}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {typeof qs.avgTimeSeconds === "number" && qs.avgTimeSeconds > 0 && (
-                    <span
-                      className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700"
-                      title={
-                        qs.avgTimeEstimated
-                          ? "Ước tính từ lượt làm cũ chưa lưu đồng hồ từng câu"
-                          : "Thời gian trung bình đo thật từng câu"
-                      }
-                    >
-                      TB {qs.avgTimeEstimated ? "~" : ""}
-                      {qs.avgTimeSeconds}s/câu
-                      {qs.avgTimeEstimated ? " (ước tính)" : ""}
-                    </span>
-                  )}
+                  {(() => {
+                    const unifiedAvg =
+                      unifiedTimingSummary.avgByQuestionId[qs.id] ?? null;
+                    const avgEstimated = unifiedTimingSummary.estimated;
+                    if (typeof unifiedAvg !== "number" || unifiedAvg <= 0) {
+                      return null;
+                    }
+                    return (
+                      <span
+                        className="rounded-full bg-slate-200/80 px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-slate-700"
+                        title={
+                          avgEstimated
+                            ? `Ước tính từ lượt làm cũ chưa lưu đồng hồ từng câu (~${unifiedAvg} giây)`
+                            : `Thời gian trung bình đo thật từng câu (${unifiedAvg} giây)`
+                        }
+                      >
+                        TB {avgEstimated ? "~" : ""}
+                        {formatDuration(unifiedAvg)}/câu
+                        {avgEstimated ? " (ước tính)" : ""}
+                      </span>
+                    );
+                  })()}
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                       qs.correctRate >= 70
@@ -1271,12 +1261,14 @@ export function TeacherExamResultsClient(props: {
       <AttemptMoveToTrashModal
         target={trashTarget}
         busy={Boolean(trashTarget && busyAttemptId === trashTarget.id)}
+        maskPii={masked}
         onClose={() => setTrashTarget(null)}
         onConfirm={handleConfirmMoveToTrash}
       />
       <AttemptPermanentDeleteModal
         target={permanentTarget}
         busy={Boolean(permanentTarget && busyAttemptId === permanentTarget.id)}
+        maskPii={masked}
         onClose={() => setPermanentTarget(null)}
         onConfirm={handleConfirmPermanentDelete}
       />

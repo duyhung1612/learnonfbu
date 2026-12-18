@@ -5,7 +5,6 @@ import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { getExamPurgeDate } from "@/lib/exam-trash";
-import { Navbar } from "@/components/Navbar";
 import { TeacherExamsClient } from "@/components/TeacherExamsClient";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
@@ -167,8 +166,7 @@ export default async function TeacherExamsPage({
   });
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
 
       <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-8 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">

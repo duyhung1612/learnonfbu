@@ -1,9 +1,19 @@
 "use client";
 
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { useMobileResultLite } from "@/lib/use-mobile-result-lite";
+
+const emptySubscribe = () => () => {};
+function useIsClient() {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+}
 
 /** Lucian UX/UI Prompt motion easing presets */
 export const UX_EASE = [0.2, 0.8, 0.2, 1] as const;
@@ -84,32 +94,10 @@ export function CountUpNumber({
   suffix?: string;
 }) {
   const safeDuration = Math.min(Math.max(durationMs, 150), 700);
-  const [display, setDisplay] = useState<number>(0);
+  const [display, setDisplay] = useState<number>(value);
 
   useEffect(() => {
-    let rafId = 0;
-    const start = performance.now();
-    let lastFormatted = "";
-
-    const step = (now: number) => {
-      const progress = Math.min(1, (now - start) / safeDuration);
-      const eased = 1 - Math.pow(1 - progress, 4);
-      const nextVal = progress >= 1 ? value : value * eased;
-      const nextFormatted =
-        decimals > 0
-          ? nextVal.toFixed(decimals)
-          : String(Math.round(nextVal));
-      if (nextFormatted !== lastFormatted || progress >= 1) {
-        lastFormatted = nextFormatted;
-        setDisplay(nextVal);
-      }
-      if (progress < 1) {
-        rafId = requestAnimationFrame(step);
-      }
-    };
-
-    rafId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafId);
+    setDisplay(value);
   }, [value, safeDuration, decimals]);
 
   const formatted =
@@ -234,7 +222,7 @@ export function AnimatedModal({
   onClose,
   children,
   maxWidthClass = "max-w-lg",
-  zIndexClass = "z-50",
+  zIndexClass = "z-[90]",
   panelClassName = "p-6",
 }: {
   open: boolean;
@@ -244,6 +232,8 @@ export function AnimatedModal({
   zIndexClass?: string;
   panelClassName?: string;
 }) {
+  const isClient = useIsClient();
+
   useEffect(() => {
     if (!open || !onClose) return;
     const handleEsc = (e: KeyboardEvent) => {
@@ -253,7 +243,32 @@ export function AnimatedModal({
     return () => document.removeEventListener("keydown", handleEsc);
   }, [open, onClose]);
 
-  return (
+  useEffect(() => {
+    if (!open || typeof document === "undefined") return;
+    const body = document.body;
+    const currentCount = Number(body.dataset.fbuModalCount || "0");
+    if (currentCount === 0) {
+      body.dataset.fbuPrevOverflow = body.style.overflow || "";
+      body.style.overflow = "hidden";
+    }
+    body.dataset.fbuModalCount = String(currentCount + 1);
+    return () => {
+      const nextCount = Math.max(0, Number(body.dataset.fbuModalCount || "1") - 1);
+      if (nextCount === 0) {
+        body.style.overflow = body.dataset.fbuPrevOverflow || "";
+        delete body.dataset.fbuModalCount;
+        delete body.dataset.fbuPrevOverflow;
+      } else {
+        body.dataset.fbuModalCount = String(nextCount);
+      }
+    };
+  }, [open]);
+
+  if (!isClient) {
+    return null;
+  }
+
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
@@ -266,19 +281,20 @@ export function AnimatedModal({
           onClick={(e) => {
             if (e.target === e.currentTarget && onClose) onClose();
           }}
-          className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]`}
+          className={`fixed inset-0 ${zIndexClass} flex items-center justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-[2px]`}
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.96, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 4 }}
             transition={{ duration: 0.18, ease: UX_STD }}
-            className={`will-change-[transform,opacity] w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl ${panelClassName}`}
+            className={`my-auto will-change-[transform,opacity] w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl ${panelClassName}`}
           >
             {children}
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }

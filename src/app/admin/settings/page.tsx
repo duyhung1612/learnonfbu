@@ -1,7 +1,6 @@
 import { requireRole } from "@/lib/auth/session";
 import { getAppSettings } from "@/lib/app-settings";
 import { buildPageMetadata } from "@/lib/seo";
-import { Navbar } from "@/components/Navbar";
 import { AppSettingsClient } from "@/components/AppSettingsClient";
 
 export const dynamic = "force-dynamic";
@@ -14,12 +13,11 @@ export const metadata = buildPageMetadata({
 });
 
 export default async function AdminSettingsPage() {
-  const user = await requireRole(["ADMIN"]);
+  await requireRole(["ADMIN"]);
   const settings = await getAppSettings();
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">

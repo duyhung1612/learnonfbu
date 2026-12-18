@@ -1,5 +1,5 @@
 import { PageLoadingSkeleton } from "@/components/PageLoadingSkeleton";
 
 export default function TeacherExamEditLoading() {
-  return <PageLoadingSkeleton />;
+  return <PageLoadingSkeleton mode="teacher" />;
 }

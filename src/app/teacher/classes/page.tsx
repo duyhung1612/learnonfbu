@@ -9,7 +9,6 @@ import {
   PLACEHOLDER_BUYER_NAME,
 } from "@/lib/batch-access";
 import { extractEmailFromContact } from "@/lib/email";
-import { Navbar } from "@/components/Navbar";
 import { TeacherClassesClient } from "@/components/TeacherClassesClient";
 import { TeacherClassesHeader } from "@/components/TeacherClassesHeader";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
@@ -302,6 +301,9 @@ export default async function TeacherClassesPage({
       materialPaymentNote: cls.materialPaymentNote,
       teacher: cls.teacher,
       examCount: cls.examAssignments.length,
+      activeStudentCount: cls.enrollments.filter(
+        (e) => e.student.status === "ACTIVE"
+      ).length,
       exams,
       students,
       materials: cls.materials.map((m) => ({
@@ -409,8 +411,7 @@ export default async function TeacherClassesPage({
       : null;
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <TeacherClassesHeader />

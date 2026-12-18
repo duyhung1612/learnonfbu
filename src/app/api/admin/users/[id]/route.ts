@@ -633,6 +633,7 @@ export async function DELETE(
 
   await prisma.user.delete({ where: { id } });
   revalidateTag("classes", { expire: 0 });
+  revalidateTag("home-public", { expire: 0 });
 
   await recordAccessLog({
     userId: guard.user.id,

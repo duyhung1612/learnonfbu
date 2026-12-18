@@ -6,7 +6,6 @@ import {
   getLeaderboardData,
 } from "@/lib/gamification";
 import { buildAvatarShopState } from "@/lib/avatar-shop-server";
-import { Navbar } from "@/components/Navbar";
 import { StudentProfileClient } from "@/components/StudentProfileClient";
 import { PremiumBadge } from "@/components/PremiumBadge";
 
@@ -74,13 +73,12 @@ export async function UnifiedProfileView() {
 
   return (
     <div
-      className={`min-h-screen flex flex-col ${
+      className={`flex-1 flex flex-col ${
         dbUser.isPremium
           ? "fbu-premium-page-bg fbu-premium-starry-snow"
           : "bg-slate-50"
       }`}
     >
-      <Navbar user={user} />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 space-y-6">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">

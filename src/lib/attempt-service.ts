@@ -11,7 +11,9 @@ import { prisma } from "@/lib/db/prisma";
 import {
   computeAttemptBreakdown,
   computeMatchingRatio,
+  getHardAttemptExpiry,
   isEssayAutoMatch,
+  MAX_ACTIVE_ATTEMPT_MS,
   reconcileQuestionTimings,
 } from "@/lib/grading";
 import { MatchingPairItem, QuestionKind } from "@/lib/parsers/types";
@@ -69,8 +71,8 @@ export async function finalizeAttempt(
       }
 
     const now = new Date();
-    const clampedSubmitTime =
-      now > attempt.expiresAt ? attempt.expiresAt : now;
+    const hardExpiry = getHardAttemptExpiry(attempt.startedAt, attempt.expiresAt);
+    const clampedSubmitTime = now > hardExpiry ? hardExpiry : now;
     const durationSeconds = Math.max(
       1,
       Math.round(
@@ -357,6 +359,7 @@ export async function finalizeAttempt(
   if (txOutcome.postCommit) {
     try {
       revalidateTag("classes", { expire: 0 });
+      revalidateTag("home-public", { expire: 0 });
     } catch {
       // Ignore outside Next request cache context
     }
@@ -659,7 +662,10 @@ export async function buildActiveAttemptRunnerData(
     id: attempt.id,
     attemptNumber: attempt.attemptNumber,
     startedAt: attempt.startedAt.toISOString(),
-    expiresAt: attempt.expiresAt.toISOString(),
+    expiresAt: getHardAttemptExpiry(
+      attempt.startedAt,
+      attempt.expiresAt
+    ).toISOString(),
     serverNow: new Date().toISOString(),
     tabSwitchCount: attempt.tabSwitchCount,
     audioPlayMap,
@@ -694,22 +700,27 @@ export async function finalizeExpiredAttemptsForExam(
   limit = 200
 ): Promise<number> {
   const now = new Date();
+  const hardCutoff = new Date(now.getTime() - MAX_ACTIVE_ATTEMPT_MS);
   const overdue = await prisma.attempt.findMany({
     where: {
       deletedAt: null,
       status: AttemptStatus.IN_PROGRESS,
-      expiresAt: { lte: now },
       ...(examId ? { examId } : {}),
+      OR: [{ expiresAt: { lte: now } }, { startedAt: { lte: hardCutoff } }],
     },
     select: { id: true },
     take: limit,
-    orderBy: { expiresAt: "asc" },
+    orderBy: { startedAt: "asc" },
   });
 
   let finalizedCount = 0;
   for (const row of overdue) {
-    const fin = await finalizeAttempt(row.id, AttemptStatus.AUTO_SUBMITTED);
-    if (fin) finalizedCount++;
+    try {
+      const fin = await finalizeAttempt(row.id, AttemptStatus.AUTO_SUBMITTED);
+      if (fin) finalizedCount++;
+    } catch {
+      // Bỏ qua lỗi đơn lẻ để tiếp tục chốt các phiên hết hạn khác
+    }
   }
   return finalizedCount;
 }

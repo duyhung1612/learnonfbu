@@ -1,7 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
-import { Navbar } from "@/components/Navbar";
 import { AdminUsersClient } from "@/components/AdminUsersClient";
 import { DefaultPasswordBanner } from "@/components/DefaultPasswordBanner";
 import {
@@ -192,8 +191,7 @@ export default async function AdminUsersPage({
   });
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 overflow-x-hidden">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50 overflow-x-hidden">
       <main className="mx-auto w-full min-w-0 max-w-[1640px] flex-1 px-3 py-8 sm:px-4 lg:px-5">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-slate-900">

@@ -5,7 +5,12 @@ import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { isEnrollmentExpired } from "@/lib/batch-access";
-import { computeMatchingRatio, isEssayAutoMatch } from "@/lib/grading";
+import {
+  computeMatchingRatio,
+  getHardAttemptExpiry,
+  isAttemptHardExpired,
+  isEssayAutoMatch,
+} from "@/lib/grading";
 import { MatchingPairItem } from "@/lib/parsers/types";
 import {
   burstRateLimitResponse,
@@ -43,18 +48,23 @@ async function upsertAnswerIfInProgress(params: {
       where: { id: params.attemptId },
       select: {
         status: true,
+        startedAt: true,
         expiresAt: true,
         deletedAt: true,
         exam: { select: { closeAt: true, deletedAt: true } },
       },
     });
     const nowCheck = new Date();
+    const hardExpiry = fresh
+      ? getHardAttemptExpiry(fresh.startedAt, fresh.expiresAt)
+      : null;
     const expired =
       !fresh ||
       Boolean(fresh.deletedAt) ||
       fresh.status !== "IN_PROGRESS" ||
       Boolean(fresh.exam.deletedAt) ||
-      nowCheck >= new Date(fresh.expiresAt.getTime() + 5000) ||
+      (hardExpiry !== null &&
+        nowCheck >= new Date(hardExpiry.getTime() + 5000)) ||
       Boolean(
         fresh.exam.closeAt &&
           nowCheck >= new Date(fresh.exam.closeAt.getTime() + 5000)
@@ -211,7 +221,7 @@ export async function PATCH(
 
   const isPastClose =
     attempt.exam.closeAt && now >= new Date(attempt.exam.closeAt.getTime() + 5000);
-  if (now >= new Date(attempt.expiresAt.getTime() + 5000) || isPastClose) {
+  if (isAttemptHardExpired(attempt, now, 5000) || isPastClose) {
     await finalizeAttempt(attempt.id, "AUTO_SUBMITTED");
     return NextResponse.json(
       { error: "Đã hết giờ làm bài, hệ thống tự động nộp bài.", expired: true },

@@ -7,7 +7,6 @@ import {
   type PresenceRoleFilter,
   type PresenceStatusFilter,
 } from "@/lib/presence";
-import { Navbar } from "@/components/Navbar";
 import { PageFadeIn } from "@/components/MotionPrimitives";
 import { AdminOnlineClient } from "@/components/AdminOnlineClient";
 
@@ -20,7 +19,7 @@ export const metadata = buildPageMetadata({
   noIndex: true,
 });
 
-const INITIAL_LOAD_TIMEOUT_MS = 10_000;
+const INITIAL_LOAD_TIMEOUT_MS = 5_000;
 
 export default async function AdminOnlinePage({
   searchParams,
@@ -112,8 +111,7 @@ export default async function AdminOnlinePage({
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
         <PageFadeIn>
           <AdminOnlineClient

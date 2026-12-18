@@ -7,7 +7,6 @@ import {
   DEFAULT_SITE_KEYWORDS,
   DEFAULT_SITE_TITLE,
 } from "@/lib/seo";
-import { Navbar } from "@/components/Navbar";
 import { HomeClient } from "@/components/HomeClient";
 
 export const dynamic = "force-dynamic";
@@ -38,8 +37,7 @@ export default async function HomePage() {
     : null;
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
 
       <HomeClient
         targetHref={targetHref}

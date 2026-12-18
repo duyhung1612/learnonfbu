@@ -1,7 +1,5 @@
 import { Download, FileSpreadsheet, FileText, Presentation } from "lucide-react";
-import { getCurrentUser } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
-import { Navbar } from "@/components/Navbar";
 
 export const dynamic = "force-dynamic";
 
@@ -18,11 +16,8 @@ export const metadata = buildPageMetadata({
 });
 
 export default async function GuidePage() {
-  const user = await getCurrentUser();
-
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 sm:px-6">
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">

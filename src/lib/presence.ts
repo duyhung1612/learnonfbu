@@ -160,21 +160,21 @@ export async function loadAdminPresenceSnapshot(options?: {
   const nowMs = Date.now();
 
   const roleWhere =
-    roleFilter === "ALL" ? { isTestAccount: false } : { role: roleFilter, isTestAccount: false };
-  const queryWhere =
-    classIdFilter && !normalizedQuery
-      ? {
-          ...roleWhere,
-          status: "ACTIVE" as const,
-          enrollments: { some: { classId: classIdFilter } },
-        }
-      : classIdFilter
-      ? {
-          ...roleWhere,
-          status: "ACTIVE" as const,
-          enrollments: { some: { classId: classIdFilter } },
-        }
-      : roleWhere;
+    roleFilter === "ALL"
+      ? { isTestAccount: false }
+      : { role: roleFilter, isTestAccount: false };
+  const scopedBaseWhere = classIdFilter
+    ? {
+        ...roleWhere,
+        enrollments: { some: { classId: classIdFilter } },
+      }
+    : roleWhere;
+  // Thống nhất toàn hệ thống: danh sách chính và tổng học viên chỉ tính tài khoản ACTIVE thật
+  // (tài khoản chờ duyệt, bị khóa và TK test được đếm riêng trong phần chú thích).
+  const queryWhere = {
+    ...scopedBaseWhere,
+    status: "ACTIVE" as const,
+  };
 
   const needsEnrollmentsUpfront = Boolean(normalizedQuery);
 
@@ -191,44 +191,51 @@ export async function loadAdminPresenceSnapshot(options?: {
     lastOfflineAt: true,
   } as const;
 
-  const [allUsers, classes, testCount] = await Promise.all([
-    needsEnrollmentsUpfront
-      ? prisma.user.findMany({
-          where: queryWhere,
-          select: {
-            ...basePresenceSelect,
-            enrollments: {
-              select: {
-                class: {
-                  select: {
-                    id: true,
-                    code: true,
-                    name: true,
+  const [allUsers, classes, testCount, pendingCount, lockedCount] =
+    await Promise.all([
+      needsEnrollmentsUpfront
+        ? prisma.user.findMany({
+            where: queryWhere,
+            select: {
+              ...basePresenceSelect,
+              enrollments: {
+                select: {
+                  class: {
+                    select: {
+                      id: true,
+                      code: true,
+                      name: true,
+                    },
                   },
                 },
               },
             },
-          },
-        })
-      : prisma.user.findMany({
-          where: queryWhere,
-          select: basePresenceSelect,
-        }),
-    prisma.class.findMany({
-      orderBy: { code: "asc" },
-      select: {
-        id: true,
-        code: true,
-        name: true,
-      },
-    }),
-    prisma.user.count({
-      where:
-        roleFilter === "ALL"
-          ? { isTestAccount: true }
-          : { role: roleFilter, isTestAccount: true },
-    }),
-  ]);
+          })
+        : prisma.user.findMany({
+            where: queryWhere,
+            select: basePresenceSelect,
+          }),
+      prisma.class.findMany({
+        orderBy: { code: "asc" },
+        select: {
+          id: true,
+          code: true,
+          name: true,
+        },
+      }),
+      prisma.user.count({
+        where:
+          roleFilter === "ALL"
+            ? { isTestAccount: true }
+            : { role: roleFilter, isTestAccount: true },
+      }),
+      prisma.user.count({
+        where: { ...scopedBaseWhere, status: "PENDING" },
+      }),
+      prisma.user.count({
+        where: { ...scopedBaseWhere, status: "LOCKED" },
+      }),
+    ]);
 
   let studentOnlineCount = 0;
   if (roleFilter === "STUDENT" || roleFilter === "ALL") {
@@ -244,6 +251,7 @@ export async function loadAdminPresenceSnapshot(options?: {
     const studentPresenceRows = await prisma.user.findMany({
       where: {
         role: "STUDENT",
+        status: "ACTIVE",
         isTestAccount: false,
         lastActiveAt: {
           gte: new Date(nowMs - ONLINE_WINDOW_MS),
@@ -367,9 +375,9 @@ export async function loadAdminPresenceSnapshot(options?: {
   return {
     summary: {
       totalCount: allUsers.length,
-      activeCount: allUsers.filter((u) => u.status === "ACTIVE").length,
-      pendingCount: allUsers.filter((u) => u.status === "PENDING").length,
-      lockedCount: allUsers.filter((u) => u.status === "LOCKED").length,
+      activeCount: allUsers.length,
+      pendingCount,
+      lockedCount,
       testCount,
       everActiveCount,
       neverActiveCount,

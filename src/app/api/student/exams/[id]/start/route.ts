@@ -10,7 +10,12 @@ import {
   resolveStudentEffectiveMaxAttempts,
 } from "@/lib/daily-attempts";
 import { finalizeAttempt } from "@/lib/attempt-service";
-import { shuffleArray } from "@/lib/grading";
+import {
+  isAttemptHardExpired,
+  MAX_ACTIVE_ATTEMPT_MINUTES,
+  MAX_ACTIVE_ATTEMPT_MS,
+  shuffleArray,
+} from "@/lib/grading";
 import { SECTION_ORDER } from "@/lib/exam-sections";
 import { MatchingPairItem } from "@/lib/parsers/types";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
@@ -75,7 +80,7 @@ export async function POST(
 
   for (const att of existingAttempts) {
     if (att.status === "IN_PROGRESS") {
-      if (now >= att.expiresAt) {
+      if (isAttemptHardExpired(att, now)) {
         await finalizeAttempt(att.id, "AUTO_SUBMITTED");
       } else {
         return NextResponse.json({
@@ -191,7 +196,11 @@ export async function POST(
     }
   }
 
-  const durationMs = exam.durationMinutes * 60 * 1000;
+  const effectiveDurationMinutes = Math.min(
+    Math.max(1, exam.durationMinutes),
+    MAX_ACTIVE_ATTEMPT_MINUTES
+  );
+  const durationMs = effectiveDurationMinutes * 60 * 1000;
   let expiresAt = new Date(now.getTime() + durationMs);
   if (exam.closeAt && exam.closeAt < expiresAt) {
     expiresAt = exam.closeAt;
@@ -209,6 +218,7 @@ export async function POST(
           deletedAt: null,
           status: "IN_PROGRESS",
           expiresAt: { gt: now },
+          startedAt: { gt: new Date(now.getTime() - MAX_ACTIVE_ATTEMPT_MS) },
         },
         select: { id: true, attemptNumber: true },
       });

@@ -70,14 +70,20 @@ export function StudentHistoryTable({
                       {a.durationFormatted}
                     </td>
                     <td className="py-3 pr-4 text-xs whitespace-nowrap">
-                      {a.correctCount !== null
-                        ? `${a.correctCount}/${a.totalQuestions}`
-                        : "—"}
+                      {a.waitingEssayReview ? (
+                        <span className="font-medium text-amber-700">
+                          Chưa chốt TL
+                        </span>
+                      ) : a.correctCount !== null ? (
+                        `${a.correctCount}/${a.totalQuestions}`
+                      ) : (
+                        "—"
+                      )}
                     </td>
                     <td className="py-3 pr-4 font-bold whitespace-nowrap">
                       {a.waitingEssayReview ? (
-                        <span className="inline-block whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                          Chờ GV chốt Tự luận
+                        <span className="inline-block whitespace-nowrap rounded-full border border-amber-200 bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                          Chưa chốt tự luận
                         </span>
                       ) : a.score !== null ? (
                         <span

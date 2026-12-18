@@ -3,6 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Loader2, RotateCcw, Trash2 } from "lucide-react";
+import {
+  maskDisplayName,
+  maskPiiInText,
+  maskStudentCode,
+} from "@/lib/mask-pii";
+import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AnimatedModal } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 
@@ -48,13 +54,25 @@ export function formatAttemptSubmittedTime(
   });
 }
 
-function AttemptSummaryBox({ target }: { target: AttemptTrashInfo }) {
+function AttemptSummaryBox({
+  target,
+  maskPii = false,
+}: {
+  target: AttemptTrashInfo;
+  maskPii?: boolean;
+}) {
+  const displayName = maskPii
+    ? maskDisplayName(target.studentName)
+    : target.studentName;
+  const displayUsername = maskPii
+    ? maskStudentCode(target.studentUsername)
+    : target.studentUsername;
   return (
     <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-1.5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-slate-500 font-medium">Sinh viên:</span>
         <span className="font-bold text-slate-900 text-right">
-          {target.studentName} ({target.studentUsername})
+          {displayName} ({displayUsername})
         </span>
       </div>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -82,11 +100,13 @@ function AttemptSummaryBox({ target }: { target: AttemptTrashInfo }) {
 export function AttemptMoveToTrashModal({
   target,
   busy,
+  maskPii = false,
   onClose,
   onConfirm,
 }: {
   target: AttemptTrashInfo | null;
   busy: boolean;
+  maskPii?: boolean;
   onClose: () => void;
   onConfirm: () => void;
 }) {
@@ -114,7 +134,7 @@ export function AttemptMoveToTrashModal({
             </div>
           </div>
 
-          <AttemptSummaryBox target={target} />
+          <AttemptSummaryBox target={target} maskPii={maskPii} />
 
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950">
             Lượt làm bài này sẽ được chuyển vào <strong>Thùng rác</strong>, ẩn
@@ -156,11 +176,13 @@ export function AttemptMoveToTrashModal({
 export function AttemptPermanentDeleteModal({
   target,
   busy,
+  maskPii = false,
   onClose,
   onConfirm,
 }: {
   target: AttemptTrashInfo | null;
   busy: boolean;
+  maskPii?: boolean;
   onClose: () => void;
   onConfirm: () => void;
 }) {
@@ -188,7 +210,7 @@ export function AttemptPermanentDeleteModal({
             </div>
           </div>
 
-          <AttemptSummaryBox target={target} />
+          <AttemptSummaryBox target={target} maskPii={maskPii} />
 
           <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs leading-relaxed text-red-900">
             Dữ liệu bài làm và chi tiết câu trả lời của <strong>duy nhất lượt này</strong>{" "}
@@ -238,6 +260,7 @@ export function AttemptDetailTrashActions({
 }) {
   const router = useRouter();
   const { showToast } = useToast();
+  const { masked } = useAdminPiiMask({ defaultMasked: true });
   const [confirmTrash, setConfirmTrash] = useState(false);
   const [confirmPermanent, setConfirmPermanent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -331,6 +354,7 @@ export function AttemptDetailTrashActions({
         <AttemptMoveToTrashModal
           target={confirmTrash ? attempt : null}
           busy={busy}
+          maskPii={masked}
           onClose={() => setConfirmTrash(false)}
           onConfirm={handleMoveToTrash}
         />
@@ -358,7 +382,12 @@ export function AttemptDetailTrashActions({
             {attempt.deletedByName ? (
               <>
                 {" "}
-                bởi <strong>{attempt.deletedByName}</strong>
+                bởi{" "}
+                <strong>
+                  {masked
+                    ? maskPiiInText(attempt.deletedByName)
+                    : attempt.deletedByName}
+                </strong>
               </>
             ) : null}
             . Sinh viên không thấy lượt này và không bị tính vào số lượt đã dùng.
@@ -396,6 +425,7 @@ export function AttemptDetailTrashActions({
       <AttemptPermanentDeleteModal
         target={confirmPermanent ? attempt : null}
         busy={busy}
+        maskPii={masked}
         onClose={() => setConfirmPermanent(false)}
         onConfirm={handlePermanentDelete}
       />

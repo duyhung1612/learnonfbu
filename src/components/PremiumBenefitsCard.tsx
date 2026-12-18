@@ -32,8 +32,8 @@ export function PremiumBenefitsCard({
             <h2
               className={
                 isPublicHome
-                  ? "text-xl font-black tracking-tight text-slate-900 sm:text-2xl"
-                  : "text-sm font-extrabold text-slate-900 sm:text-base"
+                  ? "font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl"
+                  : "font-display text-sm font-bold text-slate-900 sm:text-base"
               }
             >
               {isPremium
@@ -84,19 +84,19 @@ export function PremiumBenefitsCard({
         >
           <div className="flex items-center justify-between gap-2">
             <span
-              className={`inline-flex items-center gap-1.5 font-extrabold text-slate-800 ${
-                isPublicHome ? "text-sm sm:text-base" : "text-xs"
+              className={`inline-flex items-center gap-1.5 font-display font-bold text-slate-800 ${
+                isPublicHome ? "text-sm" : "text-xs"
               }`}
             >
               <CheckCircle2 className="h-4 w-4 text-blue-600 shrink-0" />
               Sinh viên Thường
             </span>
-            <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-extrabold text-blue-800 whitespace-nowrap">
+            <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800 whitespace-nowrap">
               {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
             </span>
           </div>
           {isPublicHome ? (
-            <ul className="mt-2 space-y-1 text-xs sm:text-sm text-slate-500">
+            <ul className="mt-1.5 space-y-1 text-xs text-slate-500">
               <li>
                 • <strong className="text-slate-900">{STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài</strong> (reset 00:00 giờ VN).
               </li>
@@ -136,20 +136,20 @@ export function PremiumBenefitsCard({
         >
           <div className="flex items-center justify-between gap-2">
             <span
-              className={`inline-flex items-center gap-1.5 font-extrabold text-amber-900 ${
-                isPublicHome ? "text-sm sm:text-base" : "text-xs"
+              className={`inline-flex items-center gap-1.5 font-display font-bold text-amber-900 ${
+                isPublicHome ? "text-sm" : "text-xs"
               }`}
             >
               <Crown className="h-4 w-4 text-amber-600 shrink-0" />
               Tài khoản Premium
             </span>
-            <span className="fbu-premium-badge inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-extrabold whitespace-nowrap">
+            <span className="fbu-premium-badge inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold whitespace-nowrap">
               <Zap className="h-3 w-3 shrink-0" />
               {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
             </span>
           </div>
           {isPublicHome ? (
-            <ul className="mt-2 space-y-1 text-xs sm:text-sm text-slate-500">
+            <ul className="mt-1.5 space-y-1 text-xs text-slate-500">
               <li>
                 • <strong className="text-amber-900">{PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài</strong> (gấp 4 lần thường).
               </li>

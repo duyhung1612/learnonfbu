@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { getAppSettings } from "@/lib/app-settings";
 import { prisma } from "@/lib/db/prisma";
 import { finalizeAttempt } from "@/lib/attempt-service";
+import { isAttemptHardExpired } from "@/lib/grading";
 import { resolveExamCoverUrl } from "@/lib/exam-cover";
 import {
   getStudentExtraAttemptsMap,
@@ -392,7 +393,7 @@ export async function loadStudentClassesAndExams(params: {
     rawExams.map(async (exam): Promise<NormalizedStudentExamItem> => {
       const attempts = await Promise.all(
         exam.attempts.map(async (att) => {
-          if (att.status === "IN_PROGRESS" && now >= att.expiresAt) {
+          if (isAttemptHardExpired(att, now)) {
             const fin = await finalizeAttempt(att.id, "AUTO_SUBMITTED");
             return fin ?? att;
           }

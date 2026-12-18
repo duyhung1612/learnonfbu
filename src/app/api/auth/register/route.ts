@@ -282,6 +282,7 @@ export async function POST(request: Request) {
     if (cls) {
       revalidateTag("classes", { expire: 0 });
     }
+    revalidateTag("home-public", { expire: 0 });
 
     recordAccessLogAsync({
       userId: created.id,

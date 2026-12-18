@@ -6,6 +6,7 @@ import {
   buildActiveAttemptRunnerData,
   finalizeAttempt,
 } from "@/lib/attempt-service";
+import { isAttemptHardExpired } from "@/lib/grading";
 import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
 import {
   parseQuestionKindParam,
@@ -46,6 +47,7 @@ export default async function StudentAttemptPage({
       id: true,
       studentId: true,
       status: true,
+      startedAt: true,
       expiresAt: true,
       deletedAt: true,
       exam: { select: { deletedAt: true } },
@@ -57,7 +59,7 @@ export default async function StudentAttemptPage({
   if (base.status === "IN_PROGRESS" && base.exam.deletedAt) redirect("/student");
 
   const now = new Date();
-  if (base.status === "IN_PROGRESS" && now >= base.expiresAt) {
+  if (isAttemptHardExpired(base, now)) {
     await finalizeAttempt(base.id, "AUTO_SUBMITTED");
     redirect(`/student/attempts/${base.id}/result`);
   }

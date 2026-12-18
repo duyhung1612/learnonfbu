@@ -3,9 +3,10 @@ import { ArrowLeft, Search } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
-import { Navbar } from "@/components/Navbar";
 import { PageFadeIn } from "@/components/MotionPrimitives";
 import { AnimatedSelect } from "@/components/AnimatedSelect";
+import { finalizeExpiredAttemptsForExam } from "@/lib/attempt-service";
+import { getHardAttemptExpiry } from "@/lib/grading";
 import {
   getTodayVietnamDateKey,
   shiftVietnamDateKey,
@@ -32,11 +33,12 @@ function formatDuration(
   status?: string,
   expiresAt?: Date | null
 ): string {
+  const hardExpiry = getHardAttemptExpiry(startedAt, expiresAt);
   const endDate =
     submittedAt ??
     (status === "IN_PROGRESS"
-      ? expiresAt && expiresAt.getTime() < Date.now()
-        ? expiresAt
+      ? hardExpiry.getTime() < Date.now()
+        ? hardExpiry
         : new Date()
       : null);
   if (!endDate) return "—";
@@ -102,6 +104,9 @@ export default async function TeacherSubmissionsPage({
   }
 
   const allowedExamIds = exams.map((e) => e.id);
+  const targetExamIdForSweep =
+    examId && allowedExamIds.includes(examId) ? examId : undefined;
+  await finalizeExpiredAttemptsForExam(targetExamIdForSweep, 100);
   const todayKey = getTodayVietnamDateKey();
   const validDays = daysParam === "7" || daysParam === "14" || daysParam === "30" ? Number(daysParam) : null;
   const gteDate = validDays
@@ -230,8 +235,7 @@ export default async function TeacherSubmissionsPage({
   const trashedRows = trashedAttemptsRaw.map(mapRow);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
         <PageFadeIn className="space-y-6">

@@ -119,6 +119,7 @@ export interface CourseClassItem {
   materialPaymentNote?: string | null;
   teacher: { id: string; fullName: string; username: string } | null;
   examCount: number;
+  activeStudentCount?: number;
   exams: ClassAssignedExam[];
   students: ClassStudentSummary[];
   materials?: TeacherClassMaterialItem[];
@@ -363,7 +364,7 @@ export function TeacherClassesClient(props: {
 }) {
   const router = useRouter();
   const { showToast } = useToast();
-  const { masked } = useAdminPiiMask();
+  const { masked } = useAdminPiiMask({ defaultMasked: true });
 
   const [classes, setClasses] = useState<CourseClassItem[]>(props.initialClasses);
   const [allStudentsList, setAllStudentsList] = useState<AvailableStudentOption[]>(
@@ -1464,7 +1465,9 @@ export function TeacherClassesClient(props: {
                           onClick={() =>
                             setPreviewBill({
                               orderCode: order.orderCode,
-                              buyerName: order.buyerName,
+                              buyerName: masked
+                                ? maskDisplayName(order.buyerName)
+                                : order.buyerName,
                               billUrl: order.billUrl!,
                             })
                           }
@@ -1672,7 +1675,7 @@ export function TeacherClassesClient(props: {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <AdminPiiMaskToggle />
+            <AdminPiiMaskToggle defaultMasked />
             <Link
               href="/teacher/students"
               className="group inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline"
@@ -1709,11 +1712,12 @@ export function TeacherClassesClient(props: {
               <tbody className="divide-y divide-slate-100">
                 <AnimatePresence initial={false}>
                   {classes.map((cls, idx) => {
-                    const activeCount = cls.students.filter(
-                      (s) => s.status === "ACTIVE"
-                    ).length;
-                    const isFull = activeCount >= cls.maxCapacity;
                     const editable = canManage(cls);
+                    const activeCount = editable
+                      ? cls.students.filter((s) => s.status === "ACTIVE").length
+                      : cls.activeStudentCount ??
+                        cls.students.filter((s) => s.status === "ACTIVE").length;
+                    const isFull = activeCount >= cls.maxCapacity;
                     const pendingCount = cls.students.filter(
                       (s) => s.status === "PENDING"
                     ).length;

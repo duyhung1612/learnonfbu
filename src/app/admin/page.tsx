@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ScrollText } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
@@ -7,9 +6,8 @@ import {
   formatAccessLogActionLabel,
   formatAccessLogDetail,
 } from "@/lib/access-log-labels";
-import { Navbar } from "@/components/Navbar";
 import { DefaultPasswordBanner } from "@/components/DefaultPasswordBanner";
-import { PageFadeIn, StaggerRow } from "@/components/MotionPrimitives";
+import { PageFadeIn } from "@/components/MotionPrimitives";
 import {
   DashboardAnalyticsCharts,
   DashboardStatCard,
@@ -21,6 +19,7 @@ import {
 } from "@/lib/dashboard-analytics";
 import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
+import { AdminRecentLogsSection } from "@/components/AdminRecentLogsSection";
 
 export const dynamic = "force-dynamic";
 
@@ -129,8 +128,7 @@ export default async function AdminDashboardPage() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
         <PageFadeIn className="space-y-6">
@@ -285,67 +283,15 @@ export default async function AdminDashboardPage() {
             viewAllHref="/admin/exams"
           />
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <ScrollText className="h-5 w-5 text-blue-700" />
-                <h2 className="text-base font-bold text-slate-900">
-                  Hoạt động gần đây
-                </h2>
-              </div>
-              <Link
-                href="/admin/logs"
-                className="shrink-0 whitespace-nowrap text-xs font-semibold text-blue-700 hover:underline"
-              >
-                Xem toàn bộ nhật ký →
-              </Link>
-            </div>
-
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="py-2.5 pr-4 whitespace-nowrap">Thời gian</th>
-                    <th className="py-2.5 pr-4 whitespace-nowrap">Tài khoản</th>
-                    <th className="py-2.5 pr-4 whitespace-nowrap">Hành động</th>
-                    <th className="py-2.5 whitespace-nowrap">Chi tiết</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {recentLogs.length === 0 ? (
-                    <tr>
-                      <td colSpan={4} className="py-6 text-center text-slate-500">
-                        Chưa có nhật ký truy cập nào.
-                      </td>
-                    </tr>
-                  ) : (
-                    recentLogs.map((log, idx) => (
-                      <StaggerRow
-                        key={log.id}
-                        index={idx}
-                        className="transition-colors hover:bg-slate-50/80"
-                      >
-                        <td className="py-2.5 pr-4 whitespace-nowrap text-xs text-slate-500">
-                          {new Date(log.createdAt).toLocaleString("vi-VN", {
-                            timeZone: "Asia/Ho_Chi_Minh",
-                          })}
-                        </td>
-                        <td className="py-2.5 pr-4 font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">
-                          {log.username}
-                        </td>
-                        <td className="py-2.5 pr-4 text-xs font-medium text-blue-700 whitespace-nowrap">
-                          {formatAccessLogActionLabel(log.action)}
-                        </td>
-                        <td className="py-2.5 text-xs text-slate-600 min-w-[200px]">
-                          {formatAccessLogDetail(log.detail, log.ipAddress) || "—"}
-                        </td>
-                      </StaggerRow>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <AdminRecentLogsSection
+            logs={recentLogs.map((log) => ({
+              id: log.id,
+              createdAt: log.createdAt.toISOString(),
+              username: log.username,
+              actionLabel: formatAccessLogActionLabel(log.action),
+              detailText: formatAccessLogDetail(log.detail, log.ipAddress) || "",
+            }))}
+          />
         </PageFadeIn>
       </main>
     </div>

@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
 import type { MaterialKind } from "@prisma/client";
 import {
   AlertCircle,
@@ -51,7 +50,7 @@ import {
   PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
   STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
 } from "@/lib/daily-attempts";
-import { AnimatedModal, UX_EASE } from "./MotionPrimitives";
+import { AnimatedModal } from "./MotionPrimitives";
 import { BatchDeadlineCountdown } from "./BatchDeadlineCountdown";
 import {
   CheckoutOrderPayload,
@@ -546,7 +545,7 @@ export function HomeClassesSection({
     <section
       id="classes-showcase"
       data-testid="home-classes-section"
-      className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10 space-y-8"
+      className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8 space-y-6"
     >
       {/* Thanh tiếp tục đơn hàng chưa hoàn tất (hiện cho cả khách và người dùng đã đăng nhập) */}
       {visibleSavedOrder && (
@@ -603,29 +602,29 @@ export function HomeClassesSection({
       {saleModules.length > 0 && (
         <div
           data-testid="home-modules-catalog"
-          className="rounded-3xl border border-blue-200/80 bg-gradient-to-br from-blue-50/70 via-white to-amber-50/60 p-5 sm:p-6 shadow-xs space-y-5"
+          className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-blue-50/60 via-white to-amber-50/40 p-4 sm:p-5 shadow-xs space-y-4"
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 space-y-2.5">
-              <h2 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+            <div className="min-w-0 space-y-1.5">
+              <h2 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
                 Các lớp học phần đang mở đợt này
               </h2>
-              <div className="flex flex-wrap items-center gap-2 text-sm sm:text-[15px] font-bold">
-                <span className="inline-flex items-center rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1 text-emerald-800">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] sm:text-xs font-semibold">
+                <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-emerald-800">
                   Miễn phí
                 </span>
-                <span className="inline-flex items-center rounded-xl border border-blue-200 bg-blue-50 px-3 py-1 text-blue-800">
+                <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-blue-800">
                   Thường: {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
                 </span>
-                <span className="inline-flex items-center rounded-xl border border-amber-200 bg-amber-50 px-3 py-1 text-amber-900">
+                <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-amber-900">
                   Premium: {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
                 </span>
-                <span className="inline-flex items-center rounded-xl border border-rose-200 bg-rose-50 px-3 py-1 text-rose-800">
+                <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-rose-800">
                   Riêng NCKH: 20.000đ
                 </span>
               </div>
               {activeBatch?.endsAt && (
-                <div className="text-sm sm:text-[15px] font-bold text-slate-800">
+                <div className="text-xs font-medium text-slate-600">
                   <BatchDeadlineCountdown
                     endsAt={activeBatch.endsAt}
                     prefix="Hết hạn: "
@@ -641,7 +640,7 @@ export function HomeClassesSection({
                 setShowRecoverBox((v) => !v);
                 setRecoverErr("");
               }}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-3.5 py-2 text-xs font-bold text-blue-700 shadow-2xs hover:bg-blue-50"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 shadow-2xs hover:bg-blue-50"
             >
               <Search className="h-3.5 w-3.5" />
               <span>Tra cứu mã đơn FBU</span>
@@ -694,7 +693,7 @@ export function HomeClassesSection({
             </form>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
             {saleModules.map((mod) => {
               const price = resolveClassMaterialPrice(
                 mod.materialPrice,
@@ -704,12 +703,12 @@ export function HomeClassesSection({
               return (
                 <div
                   key={`module-card-${mod.id}`}
-                  className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs hover:border-blue-400 hover:shadow-md transition-all"
+                  className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs hover:border-blue-400 hover:shadow-md transition-all"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className={`inline-flex items-center rounded-lg px-2.5 py-1 text-sm font-extrabold ${
+                        className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold ${
                           isFree
                             ? "bg-emerald-50 text-emerald-700"
                             : "bg-amber-50 text-amber-800"
@@ -717,29 +716,29 @@ export function HomeClassesSection({
                       >
                         {formatMaterialPriceVnd(price)}
                       </span>
-                      <span className="font-mono text-xs text-slate-400">
+                      <span className="font-mono text-[11px] text-slate-400">
                         {mod.code}
                       </span>
                     </div>
 
-                    <h3 className="mt-3 text-lg sm:text-[19px] font-extrabold leading-snug text-slate-900 break-words">
+                    <h3 className="mt-2 font-display text-sm sm:text-[15px] font-bold leading-snug text-slate-900 break-words">
                       {mod.name}
                     </h3>
 
-                    <div className="mt-2.5">
-                      <span className="inline-flex items-center gap-1.5 rounded-xl bg-blue-50 px-3 py-1.5 text-sm sm:text-[15px] font-extrabold text-blue-800">
-                        <BookOpenCheck className="h-4 w-4 shrink-0" />
+                    <div className="mt-2">
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-800">
+                        <BookOpenCheck className="h-3.5 w-3.5 shrink-0" />
                         <span>{mod.examPreviews.length} bài ôn tập</span>
                       </span>
                     </div>
                   </div>
 
-                  <div className="mt-5 flex items-center gap-2.5 pt-3 border-t border-slate-100">
+                  <div className="mt-3.5 flex items-center gap-2 pt-2.5 border-t border-slate-100">
                     <button
                       type="button"
                       onClick={() => openDirectBuy(mod)}
                       data-testid={`module-buy-btn-${mod.code}`}
-                      className={`flex-1 min-h-[44px] rounded-xl px-4 py-2.5 text-sm font-extrabold text-white shadow-xs transition active:scale-[0.98] ${
+                      className={`flex-1 min-h-[36px] rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition active:scale-[0.98] ${
                         isFree
                           ? "bg-emerald-600 hover:bg-emerald-700"
                           : "bg-blue-700 hover:bg-blue-800"
@@ -750,7 +749,7 @@ export function HomeClassesSection({
                     <button
                       type="button"
                       onClick={() => openClassInspect(mod)}
-                      className="shrink-0 min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm font-bold text-slate-800 transition hover:bg-slate-100 active:scale-[0.98]"
+                      className="shrink-0 min-h-[36px] rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-100 active:scale-[0.98]"
                     >
                       Xem đề
                     </button>
@@ -763,28 +762,28 @@ export function HomeClassesSection({
       )}
 
       <div>
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-2.5">
           <div>
-            <h2 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+            <h2 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
               {sectionTitle}
             </h2>
-            <p className="mt-1 max-w-2xl text-xs sm:text-sm text-slate-500">
+            <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-500">
               {sectionSubtitle}
             </p>
           </div>
 
-          <span className="text-xs font-semibold text-slate-500">
+          <span className="text-xs font-medium text-slate-500">
             {readyClasses.length} lớp công khai
           </span>
         </div>
 
       {readyClasses.length === 0 ? (
-        <div className="mt-5 rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
+        <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
           Hiện chưa có lớp học phần nào mở bán tài liệu và bài ôn tập.
         </div>
       ) : (
-        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {readyClasses.map((cls, idx) => {
+        <div className="mt-4 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+          {readyClasses.map((cls) => {
             const totalItems = cls.materials.length + cls.examPreviews.length;
             const previewTitles = [
               ...cls.materials.map((m) => ({
@@ -804,36 +803,27 @@ export function HomeClassesSection({
             const isFreeCard = isFreeMaterialPrice(resolvedCardPrice);
 
             return (
-              <motion.button
+              <button
                 key={cls.id}
                 type="button"
                 data-testid={`home-class-card-${cls.code}`}
                 onClick={() => openClassInspect(cls)}
-                initial={{ opacity: 0, y: 12 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                whileHover={{ y: -4 }}
-                viewport={{ once: true, amount: 0.08 }}
-                transition={{
-                  duration: 0.22,
-                  delay: Math.min(idx * 0.04, 0.16),
-                  ease: UX_EASE,
-                }}
-                className="group relative flex w-full flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition-[border-color,box-shadow] duration-200 hover:border-blue-400 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="group relative flex w-full flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-2xs transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 <div
-                  className={`h-1.5 w-full ${
+                  className={`h-1 w-full ${
                     cls.isOpen
                       ? "bg-gradient-to-r from-blue-600 via-indigo-600 to-emerald-500"
                       : "bg-slate-300"
                   }`}
                 />
 
-                <div className="flex flex-1 flex-col justify-between p-5 sm:p-6">
+                <div className="flex flex-1 flex-col justify-between p-4">
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       {cls.materialPurchaseEnabled && totalItems > 0 ? (
                         <span
-                          className={`inline-flex items-center rounded-lg px-2.5 py-0.5 text-xs font-extrabold ${
+                          className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold ${
                             isFreeCard
                               ? "bg-emerald-50 text-emerald-700"
                               : "bg-amber-50 text-amber-800"
@@ -842,38 +832,38 @@ export function HomeClassesSection({
                           {formatMaterialPriceVnd(resolvedCardPrice)}
                         </span>
                       ) : (
-                        <span className="text-xs font-semibold text-slate-400">
+                        <span className="text-[11px] font-semibold text-slate-400">
                           {cls.materialPurchaseEnabled ? "Đang cập nhật" : "Chỉ xem"}
                         </span>
                       )}
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5">
                         {!cls.isOpen && (
-                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500">
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
                             Đã đóng
                           </span>
                         )}
-                        <span className="font-mono text-xs text-slate-400">
+                        <span className="font-mono text-[11px] text-slate-400">
                           {cls.code}
                         </span>
                       </div>
                     </div>
 
-                    <h3 className="mt-2.5 text-lg sm:text-[19px] font-extrabold leading-snug text-slate-900 break-words transition-colors group-hover:text-blue-700">
+                    <h3 className="mt-2 font-display text-sm sm:text-[15px] font-bold leading-snug text-slate-900 break-words transition-colors group-hover:text-blue-700">
                       {cls.name}
                     </h3>
 
-                    <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
-                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1 text-sm font-extrabold text-blue-800">
-                        <BookOpenCheck className="h-4 w-4 shrink-0" />
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-800">
+                        <BookOpenCheck className="h-3.5 w-3.5 shrink-0" />
                         <span>{cls.examPreviews.length} bài ôn tập</span>
                       </span>
-                      <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-700">
-                        <FileText className="h-3.5 w-3.5 text-slate-400" />
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600">
+                        <FileText className="h-3 w-3 text-slate-400" />
                         <span>{cls.materials.length} tài liệu</span>
                       </span>
-                      <span className="inline-flex items-center gap-1 text-xs text-slate-400">
-                        <Users className="h-3.5 w-3.5" />
+                      <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                        <Users className="h-3 w-3" />
                         <span>
                           {cls.studentCount}/{cls.maxCapacity}
                         </span>
@@ -881,17 +871,17 @@ export function HomeClassesSection({
                     </div>
 
                     {visiblePreviews.length > 0 && (
-                      <ul className="mt-3.5 space-y-1 border-t border-slate-100 pt-3">
+                      <ul className="mt-2.5 space-y-0.5 border-t border-slate-100 pt-2">
                         {visiblePreviews.map((item) => (
                           <li
                             key={item.id}
-                            className="truncate text-xs text-slate-500"
+                            className="truncate text-[11px] text-slate-500"
                           >
                             • {item.title}
                           </li>
                         ))}
                         {totalItems > visiblePreviews.length && (
-                          <li className="text-xs font-medium text-blue-700">
+                          <li className="text-[11px] font-medium text-blue-700">
                             +{totalItems - visiblePreviews.length} mục khác
                           </li>
                         )}
@@ -899,14 +889,14 @@ export function HomeClassesSection({
                     )}
                   </div>
 
-                  <div className="mt-4 flex items-center justify-end border-t border-slate-100 pt-3 text-sm">
-                    <span className="inline-flex items-center gap-1 font-extrabold text-blue-700">
+                  <div className="mt-3 flex items-center justify-end border-t border-slate-100 pt-2.5 text-xs">
+                    <span className="inline-flex items-center gap-1 font-bold text-blue-700">
                       <span>Xem tài liệu &amp; đề</span>
-                      <ChevronRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" />
+                      <ChevronRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
                     </span>
                   </div>
                 </div>
-              </motion.button>
+              </button>
             );
           })}
         </div>

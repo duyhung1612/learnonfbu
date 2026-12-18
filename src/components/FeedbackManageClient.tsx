@@ -69,11 +69,14 @@ export interface FeedbackManageClientProps {
   highlightReportId?: string | null;
   initialStatusFilter?: string;
   hideMaskToggle?: boolean;
+  defaultMasked?: boolean;
 }
 
 export function FeedbackManageClient(props: FeedbackManageClientProps) {
   const { showToast } = useToast();
-  const { masked: piiMasked } = useAdminPiiMask();
+  const { masked: piiMasked } = useAdminPiiMask({
+    defaultMasked: props.defaultMasked,
+  });
   const masked = props.canModerate ? piiMasked : false;
   const [reports, setReports] = useState(props.initialReports);
   const [statusFilter, setStatusFilter] = useState(props.initialStatusFilter || "");
@@ -291,7 +294,7 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
 
         {props.canModerate && !props.hideMaskToggle && (
           <div className="ml-auto">
-            <AdminPiiMaskToggle />
+            <AdminPiiMaskToggle defaultMasked={props.defaultMasked} />
           </div>
         )}
       </div>
@@ -445,7 +448,9 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
                         : "Giáo viên"}
                       :
                     </div>
-                    <p className="mt-1 whitespace-pre-line">{r.teacherReply}</p>
+                    <p className="mt-1 whitespace-pre-line">
+                      {masked ? maskPiiInText(r.teacherReply) : r.teacherReply}
+                    </p>
                   </div>
                 )}
 

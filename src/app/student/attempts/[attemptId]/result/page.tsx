@@ -15,7 +15,6 @@ import {
 } from "@/lib/grading";
 import { MatchingPairItem } from "@/lib/parsers/types";
 import { SECTION_LABELS } from "@/lib/exam-sections";
-import { Navbar } from "@/components/Navbar";
 import { StudentPinnedSkillBar } from "@/components/StudentPinnedSkillBar";
 import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
 import {
@@ -319,10 +318,9 @@ export default async function StudentResultPage({
   return (
     <div
       data-result-lite={initialIsMobile ? "true" : undefined}
-      className="min-h-screen flex flex-col bg-slate-50"
+      className="flex-1 flex flex-col bg-slate-50"
     >
       <MobileResultDocumentFlag initialIsMobile={initialIsMobile} />
-      <Navbar user={user} />
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 sm:px-6 sm:py-6">
         <div className="space-y-5">

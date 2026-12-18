@@ -2171,11 +2171,23 @@ export function AdminUsersClient(props: {
                     <ul className="space-y-1 pl-5 list-disc">
                       {activeConflicts.map((c) => (
                         <li key={`${c.field}-${c.conflictUser.id}`}>
-                          <span className="font-semibold">{c.message}</span>
+                          <span className="font-semibold">
+                            {masked ? maskPiiInText(c.message) : c.message}
+                          </span>
                           <span className="ml-1 text-[11px] text-red-700">
                             ({CONFLICT_ROLE_LABELS[c.conflictUser.role]} ·{" "}
-                            {c.conflictUser.email || "Chưa có Gmail"} ·{" "}
-                            {c.conflictUser.phone || "Chưa có SĐT"})
+                            {c.conflictUser.email
+                              ? masked
+                                ? maskEmail(c.conflictUser.email)
+                                : c.conflictUser.email
+                              : "Chưa có Gmail"}{" "}
+                            ·{" "}
+                            {c.conflictUser.phone
+                              ? masked
+                                ? maskPhone(c.conflictUser.phone)
+                                : c.conflictUser.phone
+                              : "Chưa có SĐT"}
+                            )
                           </span>
                         </li>
                       ))}
@@ -2253,7 +2265,11 @@ export function AdminUsersClient(props: {
               <div className="grid gap-2 sm:grid-cols-2 rounded-xl border border-emerald-200 bg-white p-3">
                 <div>
                   <span className="text-slate-500">Họ tên:</span>{" "}
-                  <strong>{createdSingleInfo.fullName}</strong>
+                  <strong>
+                    {masked
+                      ? maskDisplayName(createdSingleInfo.fullName)
+                      : createdSingleInfo.fullName}
+                  </strong>
                 </div>
                 <div>
                   <span className="text-slate-500">Vai trò:</span>{" "}
@@ -2262,7 +2278,9 @@ export function AdminUsersClient(props: {
                 <div>
                   <span className="text-slate-500">Tên đăng nhập:</span>{" "}
                   <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-bold text-blue-800">
-                    {createdSingleInfo.username}
+                    {masked
+                      ? maskStudentCode(createdSingleInfo.username)
+                      : createdSingleInfo.username}
                   </code>
                 </div>
                 <div>
@@ -2274,13 +2292,21 @@ export function AdminUsersClient(props: {
                 {createdSingleInfo.phone && (
                   <div>
                     <span className="text-slate-500">Số điện thoại:</span>{" "}
-                    <strong>{createdSingleInfo.phone}</strong>
+                    <strong>
+                      {masked
+                        ? maskPhone(createdSingleInfo.phone)
+                        : createdSingleInfo.phone}
+                    </strong>
                   </div>
                 )}
                 {createdSingleInfo.email && (
                   <div>
                     <span className="text-slate-500">Gmail:</span>{" "}
-                    <strong className="break-all">{createdSingleInfo.email}</strong>
+                    <strong className="break-all">
+                      {masked
+                        ? maskEmail(createdSingleInfo.email)
+                        : createdSingleInfo.email}
+                    </strong>
                   </div>
                 )}
                 {createdSingleInfo.major && (
@@ -2315,7 +2341,10 @@ export function AdminUsersClient(props: {
                   createdSingleInfo.emailSent ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 font-bold text-emerald-800">
                       <CheckCircle2 className="h-3.5 w-3.5" />
-                      Đã gửi Gmail tới {createdSingleInfo.emailTarget}
+                      Đã gửi Gmail tới{" "}
+                      {masked
+                        ? maskEmail(createdSingleInfo.emailTarget)
+                        : createdSingleInfo.emailTarget}
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 font-bold text-amber-900">
@@ -2460,13 +2489,17 @@ export function AdminUsersClient(props: {
                       {importResult.createdAccounts.map((acc) => (
                         <tr key={acc.username}>
                           <td className="px-2.5 py-1.5 font-mono font-semibold whitespace-nowrap">
-                            {acc.username}
+                            {masked ? maskStudentCode(acc.username) : acc.username}
                           </td>
                           <td className="px-2.5 py-1.5 whitespace-nowrap">
-                            {acc.fullName}
+                            {masked ? maskDisplayName(acc.fullName) : acc.fullName}
                           </td>
                           <td className="px-2.5 py-1.5 whitespace-nowrap">
-                            {acc.email || "—"}
+                            {acc.email
+                              ? masked
+                                ? maskEmail(acc.email)
+                                : acc.email
+                              : "—"}
                           </td>
                           <td className="px-2.5 py-1.5 whitespace-nowrap">
                             {acc.major || "—"}
@@ -2503,7 +2536,7 @@ export function AdminUsersClient(props: {
                   <ul className="mt-1 list-disc pl-4 space-y-0.5">
                     {importResult.errors.map((err, i) => (
                       <li key={i}>
-                        Dòng {err.row}: {err.reason}
+                        Dòng {err.row}: {masked ? maskPiiInText(err.reason) : err.reason}
                       </li>
                     ))}
                   </ul>
@@ -3212,7 +3245,14 @@ export function AdminUsersClient(props: {
             <p className="mt-2 text-xs leading-relaxed text-slate-600">
               Hệ thống sẽ sinh ngẫu nhiên một mật khẩu tạm mới (hiển thị một lần cho Quản trị viên ngay sau khi xác nhận, đồng thời tự động gửi qua Gmail nếu tài khoản đã lưu Gmail trong hồ sơ) cho tài khoản{" "}
               <strong>
-                {resetConfirmUser.fullName} ({resetConfirmUser.username})
+                {masked
+                  ? maskDisplayName(resetConfirmUser.fullName)
+                  : resetConfirmUser.fullName}{" "}
+                (
+                {masked
+                  ? maskStudentCode(resetConfirmUser.username)
+                  : resetConfirmUser.username}
+                )
               </strong>
               . Người dùng sẽ bị đăng xuất khỏi mọi phiên hiện tại và{" "}
               <strong className="text-red-700">
@@ -3270,7 +3310,14 @@ export function AdminUsersClient(props: {
             <p className="mt-2 text-xs leading-relaxed text-slate-700">
               Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản{" "}
               <strong>
-                {deleteConfirmUser.fullName} ({deleteConfirmUser.username})
+                {masked
+                  ? maskDisplayName(deleteConfirmUser.fullName)
+                  : deleteConfirmUser.fullName}{" "}
+                (
+                {masked
+                  ? maskStudentCode(deleteConfirmUser.username)
+                  : deleteConfirmUser.username}
+                )
               </strong>{" "}
               không? Thao tác này sẽ xóa toàn bộ danh sách lớp,{" "}
               <strong>{deleteConfirmUser._count.attempts} lượt làm bài</strong>,
@@ -3393,9 +3440,15 @@ export function AdminUsersClient(props: {
 
             <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs space-y-1">
               <div className="font-bold text-slate-900">
-                {giftCoinsUser.fullName}{" "}
+                {masked
+                  ? maskDisplayName(giftCoinsUser.fullName)
+                  : giftCoinsUser.fullName}{" "}
                 <span className="font-mono text-slate-600">
-                  ({giftCoinsUser.username})
+                  (
+                  {masked
+                    ? maskStudentCode(giftCoinsUser.username)
+                    : giftCoinsUser.username}
+                  )
                 </span>
               </div>
               <div className="text-amber-900">
@@ -3513,8 +3566,18 @@ export function AdminUsersClient(props: {
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
                   Đang chỉnh sửa:{" "}
-                  <strong className="text-slate-700">{editUser.fullName}</strong>{" "}
-                  (<span className="font-mono">{editUser.username}</span>)
+                  <strong className="text-slate-700">
+                    {masked
+                      ? maskDisplayName(editUser.fullName)
+                      : editUser.fullName}
+                  </strong>{" "}
+                  (
+                  <span className="font-mono">
+                    {masked
+                      ? maskStudentCode(editUser.username)
+                      : editUser.username}
+                  </span>
+                  )
                 </p>
               </div>
               <button

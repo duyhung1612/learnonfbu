@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
-import { Navbar } from "@/components/Navbar";
+import { finalizeExpiredAttemptsForExam } from "@/lib/attempt-service";
 import {
   TeacherStudentStats,
   TeacherStudentsClient,
@@ -26,7 +26,17 @@ export default async function TeacherStudentsPage({
   const isAdmin = user.role === "ADMIN";
   const resolvedSearchParams = await searchParams;
 
-  const [classes, unenrolledRaw, submittedAttempts, testAccountsRaw] = await Promise.all([
+  await finalizeExpiredAttemptsForExam(undefined, 100);
+
+  const [
+    classes,
+    unenrolledRaw,
+    submittedAttempts,
+    testAccountsRaw,
+    totalActiveStudents,
+    totalPendingStudents,
+    totalLockedStudents,
+  ] = await Promise.all([
     prisma.class.findMany({
       where: isAdmin ? undefined : { teacherId: user.id },
       orderBy: { code: "asc" },
@@ -99,13 +109,24 @@ export default async function TeacherStudentsPage({
         _count: { select: { attempts: { where: { deletedAt: null } } } },
       },
     }),
+    prisma.user.count({
+      where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
+    }),
+    prisma.user.count({
+      where: { role: "STUDENT", status: "PENDING", isTestAccount: false },
+    }),
+    prisma.user.count({
+      where: { role: "STUDENT", status: "LOCKED", isTestAccount: false },
+    }),
   ]);
 
   const rawAgg = new Map<
     string,
     {
       attemptCount: number;
-      bestByExam: Map<string, number>;
+      scoreSum: number;
+      scoredAttemptCount: number;
+      pendingEssayCount: number;
       bestScore: number | null;
       lastSubmittedAt: Date | null;
     }
@@ -114,18 +135,20 @@ export default async function TeacherStudentsPage({
   for (const a of submittedAttempts) {
     const cur = rawAgg.get(a.studentId) || {
       attemptCount: 0,
-      bestByExam: new Map<string, number>(),
+      scoreSum: 0,
+      scoredAttemptCount: 0,
+      pendingEssayCount: 0,
       bestScore: null,
       lastSubmittedAt: null,
     };
     cur.attemptCount += 1;
     const isFinalized =
       !a.essayGradingStatus || a.essayGradingStatus === "TEACHER_FINALIZED";
-    if (isFinalized && a.score !== null) {
-      const prevExamBest = cur.bestByExam.get(a.examId);
-      if (prevExamBest === undefined || a.score > prevExamBest) {
-        cur.bestByExam.set(a.examId, a.score);
-      }
+    if (!isFinalized) {
+      cur.pendingEssayCount += 1;
+    } else if (a.score !== null) {
+      cur.scoreSum += a.score;
+      cur.scoredAttemptCount += 1;
       cur.bestScore =
         cur.bestScore === null ? a.score : Math.max(cur.bestScore, a.score);
     }
@@ -140,19 +163,15 @@ export default async function TeacherStudentsPage({
 
   const statsMap = new Map<string, TeacherStudentStats>();
   for (const [studentId, agg] of rawAgg.entries()) {
-    const examScores = Array.from(agg.bestByExam.values());
     statsMap.set(studentId, {
       attemptCount: agg.attemptCount,
       avgScore:
-        examScores.length > 0
-          ? Number(
-              (
-                examScores.reduce((sum, s) => sum + s, 0) / examScores.length
-              ).toFixed(2)
-            )
+        agg.scoredAttemptCount > 0
+          ? Number((agg.scoreSum / agg.scoredAttemptCount).toFixed(2))
           : null,
       bestScore:
         agg.bestScore !== null ? Number(agg.bestScore.toFixed(2)) : null,
+      pendingEssayCount: agg.pendingEssayCount,
       lastSubmittedAt: agg.lastSubmittedAt
         ? agg.lastSubmittedAt.toISOString()
         : null,
@@ -163,6 +182,7 @@ export default async function TeacherStudentsPage({
     attemptCount: 0,
     avgScore: null,
     bestScore: null,
+    pendingEssayCount: 0,
     lastSubmittedAt: null,
   };
 
@@ -194,8 +214,7 @@ export default async function TeacherStudentsPage({
       : formattedClasses.map((cls) => cls.id);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
       <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-8 sm:px-6 space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
@@ -226,6 +245,11 @@ export default async function TeacherStudentsPage({
           initialSelectedClassIds={initialSelectedClassIds}
           currentUserId={user.id}
           isAdmin={user.role === "ADMIN"}
+          studentSummary={{
+            activeCount: totalActiveStudents,
+            pendingCount: totalPendingStudents,
+            lockedCount: totalLockedStudents,
+          }}
         />
       </main>
     </div>

@@ -100,6 +100,7 @@ export async function POST(request: Request) {
   });
 
   revalidateTag("classes", { expire: 0 });
+  revalidateTag("home-public", { expire: 0 });
 
   if (action === "APPROVE") {
     for (const cand of candidates) {

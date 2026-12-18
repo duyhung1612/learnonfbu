@@ -10,7 +10,6 @@ import {
   getEffectiveStreak,
 } from "@/lib/gamification";
 import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
-import { Navbar } from "@/components/Navbar";
 import { StudentHomeClient } from "@/components/StudentHomeClient";
 import { AvatarCharacter, StyledUserName } from "@/components/AvatarCharacter";
 import { PremiumBenefitsCard } from "@/components/PremiumBenefitsCard";
@@ -87,8 +86,7 @@ export default async function StudentHomePage({
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
 
       <StudentHomeClient
         classes={classes}

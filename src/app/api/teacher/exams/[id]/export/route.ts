@@ -6,6 +6,7 @@ import { finalizeExpiredAttemptsForExam } from "@/lib/attempt-service";
 import { canTeacherManageExam } from "@/lib/exam-access";
 import {
   computeEffectiveAttemptDurationSeconds,
+  computeQuestionAverageTimings,
   formatDuration,
   resolveAttemptQuestionTimings,
 } from "@/lib/grading";
@@ -417,6 +418,18 @@ export async function GET(
   ]);
   header3.font = { bold: true };
 
+  const timingSummary = computeQuestionAverageTimings({
+    questionIds,
+    attempts: submittedAttempts.map((att) => {
+      const resolved = resolvedTimingsByAttemptId.get(att.id);
+      return {
+        durationSeconds: effectiveDurationByAttemptId.get(att.id) ?? null,
+        questionTimings: resolved?.timings ?? {},
+        timingsEstimated: resolved?.estimated ?? false,
+      };
+    }),
+  });
+
   exam.questions.forEach((ques) => {
     const correct = submittedAttempts.filter((att) =>
       att.answers.some((ans) => ans.questionId === ques.id && ans.isCorrect)
@@ -425,30 +438,8 @@ export async function GET(
       submittedAttempts.length > 0
         ? Math.round((correct / submittedAttempts.length) * 100)
         : 0;
-    let realTimeSum = 0;
-    let realTimeCount = 0;
-    let estTimeSum = 0;
-    let estTimeCount = 0;
-    for (const att of submittedAttempts) {
-      const resolved = resolvedTimingsByAttemptId.get(att.id);
-      const sec = resolved?.timings[ques.id];
-      if (typeof sec === "number" && sec > 0) {
-        if (resolved?.estimated) {
-          estTimeSum += sec;
-          estTimeCount++;
-        } else {
-          realTimeSum += sec;
-          realTimeCount++;
-        }
-      }
-    }
-    const useEst = realTimeCount === 0 && estTimeCount > 0;
-    const avgSec =
-      realTimeCount > 0
-        ? Math.round(realTimeSum / realTimeCount)
-        : useEst
-        ? Math.round(estTimeSum / estTimeCount)
-        : null;
+    const avgSec = timingSummary.avgByQuestionId[ques.id] ?? null;
+    const useEst = timingSummary.estimated;
     sheet3.addRow(
       sanitizeExcelRow([
         ques.orderIndex,

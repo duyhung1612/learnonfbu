@@ -201,10 +201,13 @@ export function AdminOnlineClient({
   useEffect(() => {
     if (isFirstMountRef.current) {
       isFirstMountRef.current = false;
+      if (initialError) {
+        void fetchSnapshot();
+      }
       return;
     }
     void fetchSnapshot();
-  }, [fetchSnapshot]);
+  }, [fetchSnapshot, initialError]);
 
   useEffect(() => {
     if (!autoRefresh) return;
@@ -503,8 +506,19 @@ export function AdminOnlineClient({
       </div>
 
       {errorMsg && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {errorMsg}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            disabled={isRefreshing}
+            onClick={() => void fetchSnapshot()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`}
+            />
+            <span>Thử tải lại</span>
+          </button>
         </div>
       )}
 

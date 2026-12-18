@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { finalizeAttempt } from "@/lib/attempt-service";
+import { isAttemptHardExpired } from "@/lib/grading";
 import { computeAttemptAntiCheatFlags } from "@/lib/gamification";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import {
@@ -102,7 +103,7 @@ export async function POST(
   const now = new Date();
   const isPastClose =
     attempt.exam.closeAt && now >= new Date(attempt.exam.closeAt.getTime() + 5000);
-  if (now >= new Date(attempt.expiresAt.getTime() + 5000) || isPastClose) {
+  if (isAttemptHardExpired(attempt, now, 5000) || isPastClose) {
     await finalizeAttempt(attempt.id, "AUTO_SUBMITTED");
     return NextResponse.json({
       tabSwitchCount: attempt.tabSwitchCount,

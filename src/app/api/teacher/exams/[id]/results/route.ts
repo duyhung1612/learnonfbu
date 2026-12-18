@@ -6,6 +6,7 @@ import { canTeacherManageExam } from "@/lib/exam-access";
 import {
   computeAttemptBreakdown,
   computeEffectiveAttemptDurationSeconds,
+  computeQuestionAverageTimings,
   resolveAttemptQuestionTimings,
 } from "@/lib/grading";
 
@@ -245,39 +246,30 @@ export async function GET(
     );
   }
 
-  // Thống kê tỉ lệ đúng và thời gian trung bình theo từng câu
+  // Thống kê tỉ lệ đúng và thời gian trung bình theo từng câu (dùng hàm chuẩn thống nhất)
+  const timingSummary = computeQuestionAverageTimings({
+    questionIds,
+    attempts: submittedAttempts.map((att) => {
+      const resolved = resolvedTimingsByAttemptId.get(att.id);
+      return {
+        durationSeconds: effectiveDurationByAttemptId.get(att.id) ?? null,
+        questionTimings: resolved?.timings ?? {},
+        timingsEstimated: resolved?.estimated ?? false,
+      };
+    }),
+  });
+
   const questionStats = exam.questions.map((q) => {
     let answered = 0;
     let correct = 0;
-    let realTimeSum = 0;
-    let realTimeCount = 0;
-    let estTimeSum = 0;
-    let estTimeCount = 0;
     for (const att of submittedAttempts) {
       const ans = att.answers.find((a) => a.questionId === q.id);
       if (ans) {
         answered++;
         if (ans.isCorrect) correct++;
       }
-      const resolved = resolvedTimingsByAttemptId.get(att.id);
-      const sec = resolved?.timings[q.id];
-      if (typeof sec === "number" && sec > 0) {
-        if (resolved?.estimated) {
-          estTimeSum += sec;
-          estTimeCount++;
-        } else {
-          realTimeSum += sec;
-          realTimeCount++;
-        }
-      }
     }
-    const isEstimatedTime = realTimeCount === 0 && estTimeCount > 0;
-    const avgTimeSeconds =
-      realTimeCount > 0
-        ? Math.round(realTimeSum / realTimeCount)
-        : isEstimatedTime
-        ? Math.round(estTimeSum / estTimeCount)
-        : null;
+    const avgTimeSeconds = timingSummary.avgByQuestionId[q.id] ?? null;
     return {
       id: q.id,
       orderIndex: q.orderIndex,
@@ -290,7 +282,7 @@ export async function GET(
           ? Math.round((correct / submittedAttempts.length) * 100)
           : 0,
       avgTimeSeconds,
-      isEstimatedTime,
+      isEstimatedTime: timingSummary.estimated,
     };
   });
 

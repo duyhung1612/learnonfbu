@@ -24,7 +24,6 @@ import {
 import {
   computePetRigPose,
   createInitialPetMotionState,
-  findNearestClearPosition,
   getAllowedWalkBounds,
   pickSafeWaypoint,
   scanPageAvoidRects,
@@ -48,9 +47,9 @@ import {
 import { PetSprite } from "./PetSprite";
 
 const STORAGE_PREFIX = "fbu_floating_pet_v1:";
-const DESKTOP_SIZE = 72;
-const MOBILE_SIZE = 58;
-const VIEWPORT_MARGIN = 18;
+const DESKTOP_SIZE = 56;
+const MOBILE_SIZE = 48;
+const VIEWPORT_MARGIN = 10;
 const DRAG_THRESHOLD_PX = 6;
 const SLEEP_AFTER_MS = 45_000;
 const SULK_IDLE_MS = 120_000;
@@ -174,8 +173,8 @@ function getViewportMetrics() {
 }
 
 function getDefaultPosition(size: number, vw: number, vh: number, isMobile: boolean) {
-  const leftInset = isMobile ? 16 : 22;
-  const bottomInset = isMobile ? 22 : 20;
+  const leftInset = isMobile ? 10 : 12;
+  const bottomInset = isMobile ? 12 : 14;
   return clampPosition(leftInset, vh - size - bottomInset, size, vw, vh);
 }
 
@@ -562,7 +561,7 @@ export function GlobalFloatingPet({
     const nextHidden = Boolean(restored?.hidden);
     const nextHasCustom = Boolean(restored?.hasCustomPos);
     const nextAutoRoam =
-      typeof restored?.autoRoam === "boolean" ? restored.autoRoam : true;
+      typeof restored?.autoRoam === "boolean" ? restored.autoRoam : false;
     const nextHideSeekEnabled =
       typeof restored?.hideAndSeekEnabled === "boolean"
         ? restored.hideAndSeekEnabled
@@ -623,15 +622,7 @@ export function GlobalFloatingPet({
     const freshAvoid = scanPageAvoidRects(metrics.vw, metrics.vh);
     avoidRectsRef.current = freshAvoid;
     lastAvoidScanRef.current = Date.now();
-    const safeStart = nextHasCustom
-      ? initialPos
-      : findNearestClearPosition(
-          initialPos.x,
-          initialPos.y,
-          boundsInit,
-          profileInit.kind,
-          freshAvoid
-        );
+    const safeStart = initialPos;
     posRef.current = safeStart;
     setPos(safeStart);
     motionStateRef.current = createInitialPetMotionState(
@@ -833,11 +824,17 @@ export function GlobalFloatingPet({
 
       const ms = motionStateRef.current;
       const draggingNow = dragRef.current.active;
+      const isDenseNow =
+        pathname.startsWith("/admin") ||
+        pathname.startsWith("/teacher") ||
+        pathname === "/leaderboard";
       const canAutoRoam =
         autoRoam &&
+        !isDenseNow &&
         !reduceMotion &&
         !draggingNow &&
         !settingsOpen &&
+        !controlsOpen &&
         !isAsleep &&
         !isSulking &&
         !isJoyDance &&
@@ -942,6 +939,8 @@ export function GlobalFloatingPet({
     hidden,
     hidingSpot,
     settingsOpen,
+    controlsOpen,
+    pathname,
     autoRoam,
     reduceMotion,
     isAsleep,
@@ -1572,18 +1571,29 @@ export function GlobalFloatingPet({
     });
   };
 
-  const bubblePlacement = useMemo(() => {
-    const showBelow = pos.y < 105;
-    const alignRight = pos.x > viewport.vw * 0.64;
-    const alignLeft = pos.x < viewport.vw * 0.34;
-    const verticalCls = showBelow ? "top-full mt-2" : "bottom-full mb-2";
-    const horizontalCls = alignLeft
-      ? "left-0"
-      : alignRight
-      ? "right-0"
-      : "left-1/2 -translate-x-1/2";
-    return `${verticalCls} ${horizontalCls}`;
-  }, [pos.x, pos.y, viewport.vw]);
+  useEffect(() => {
+    if (!mounted) return;
+    const isDenseNow =
+      pathname.startsWith("/admin") ||
+      pathname.startsWith("/teacher") ||
+      pathname === "/leaderboard";
+    if (!isDenseNow || hasCustomPos) return;
+    const m = getViewportMetrics();
+    const def = getDefaultPosition(m.size, m.vw, m.vh, m.isMobile);
+    posRef.current = def;
+    setPos(def);
+    motionStateRef.current.x = def.x;
+    motionStateRef.current.y = def.y;
+    motionStateRef.current.targetX = def.x;
+    motionStateRef.current.targetY = def.y;
+    motionStateRef.current.vx = 0;
+    motionStateRef.current.vy = 0;
+    motionStateRef.current.speed = 0;
+    motionStateRef.current.speedRatio = 0;
+    if (containerRef.current) {
+      containerRef.current.style.transform = `translate3d(${def.x.toFixed(2)}px, ${def.y.toFixed(2)}px, 0)`;
+    }
+  }, [mounted, pathname, hasCustomPos]);
 
   const settingsPlacement = useMemo(() => {
     const showBelow = pos.y < 230;
@@ -1744,13 +1754,16 @@ export function GlobalFloatingPet({
 
   const isDenseWorkbench =
     pathname.startsWith("/admin") ||
-    pathname.startsWith("/teacher");
+    pathname.startsWith("/teacher") ||
+    pathname === "/leaderboard";
 
   const activeRoaming =
     isRoaming &&
     !isDenseWorkbench &&
     effectiveEmotion === "normal" &&
     !isDragging &&
+    !settingsOpen &&
+    !controlsOpen &&
     !reduceMotion;
 
   const effectiveMood: PetAnimationState =
@@ -1796,7 +1809,16 @@ export function GlobalFloatingPet({
       data-pet-premium={showPremiumDecor ? "true" : "false"}
       data-pet-sleeping={isAsleep ? "true" : "false"}
       data-pet-hiding="false"
-      className="group no-print fixed top-0 left-0 z-[30] h-14 w-14 sm:h-[72px] sm:w-[72px] overflow-visible will-change-transform rounded-2xl"
+      onMouseEnter={() => {
+        setControlsOpen(true);
+        clearTimer(controlsTimerRef);
+      }}
+      onMouseLeave={() => {
+        if (!settingsOpen) {
+          setControlsOpen(false);
+        }
+      }}
+      className="group no-print fixed top-0 left-0 z-[30] h-12 w-12 sm:h-14 sm:w-14 overflow-visible will-change-transform rounded-2xl"
     >
       {/* Vùng chạm/kéo thú cưng riêng biệt — tách khỏi các nút điều khiển anh em để không lồng interactive element */}
       <div
@@ -1978,13 +2000,21 @@ export function GlobalFloatingPet({
         </div>
       </div>
 
-      {/* Bong bóng câu động viên tự căn trong màn hình */}
+      {/* Bong bóng câu động viên tự căn trong màn hình (không bao giờ che nút cài đặt) */}
       {speech && !isDragging && !settingsOpen && (
         <div
           data-testid="floating-pet-bubble"
           role="status"
           aria-live="polite"
-          className={`pointer-events-none absolute z-30 w-max max-w-[min(220px,calc(100vw-24px))] rounded-2xl border px-3 py-1.5 text-[11px] font-bold leading-snug shadow-lg ${bubblePlacement} ${
+          className={`pointer-events-none absolute z-20 w-max max-w-[min(220px,calc(100vw-24px))] rounded-2xl border px-3 py-1.5 text-[11px] font-bold leading-snug shadow-lg ${
+            pos.y < 105 ? "top-full mt-3" : "bottom-full mb-3"
+          } ${
+            pos.x < viewport.vw * 0.34
+              ? "left-0"
+              : pos.x > viewport.vw * 0.64
+              ? "right-0"
+              : "left-1/2 -translate-x-1/2"
+          } ${
             effectiveEmotion === "sulk"
               ? "border-slate-300 bg-slate-100 text-slate-800"
               : effectiveMood === "sad"
@@ -2000,17 +2030,13 @@ export function GlobalFloatingPet({
         </div>
       )}
 
-      {/* Nút điều khiển nhỏ (Về góc, Cài đặt trốn tìm, Ẩn) chỉ hiện khi hover hoặc vừa chạm */}
+      {/* Thanh điều khiển gắn sát cạnh pet — nút Cài đặt thú cưng luôn hiển thị, không bị che và bấm được ngay */}
       {!isDragging && (
         <div
           data-pet-control="true"
-          className={`absolute z-30 flex flex-col gap-1 transition-opacity duration-150 ${
-            controlsOnLeft ? "-left-8" : "-right-8"
-          } ${controlsTopAligned ? "top-0" : "bottom-0"} ${
-            controlsOpen || settingsOpen
-              ? "opacity-100 pointer-events-auto"
-              : "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto"
-          }`}
+          className={`absolute z-40 flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 p-0.5 shadow-md backdrop-blur-xs pointer-events-auto ${
+            controlsOnLeft ? "right-full mr-1" : "left-full ml-1"
+          } ${controlsTopAligned ? "top-0" : "bottom-0"}`}
         >
           <button
             type="button"
@@ -2024,34 +2050,42 @@ export function GlobalFloatingPet({
             }}
             title="Cài đặt thú cưng & Trò trốn tìm"
             aria-label="Cài đặt thú cưng"
-            className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-sm hover:bg-indigo-50 hover:text-indigo-700"
+            className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition ${
+              settingsOpen
+                ? "bg-indigo-600 text-white shadow-xs"
+                : "text-slate-700 hover:bg-indigo-50 hover:text-indigo-700"
+            }`}
           >
-            <Settings className="h-3 w-3" />
+            <Settings className="h-3.5 w-3.5" />
           </button>
-          <button
-            type="button"
-            data-pet-control="true"
-            data-testid="floating-pet-reset-btn"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={handleResetCorner}
-            title="Đưa thú cưng về góc mặc định"
-            aria-label="Đưa thú cưng về góc mặc định"
-            className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-sm hover:bg-slate-100"
-          >
-            <RotateCcw className="h-3 w-3" />
-          </button>
-          <button
-            type="button"
-            data-pet-control="true"
-            data-testid="floating-pet-hide-btn"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={handleHidePet}
-            title="Ẩn thú cưng"
-            aria-label="Ẩn thú cưng"
-            className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-sm hover:bg-rose-50 hover:text-rose-700"
-          >
-            <EyeOff className="h-3 w-3" />
-          </button>
+          {(controlsOpen || settingsOpen) && (
+            <>
+              <button
+                type="button"
+                data-pet-control="true"
+                data-testid="floating-pet-reset-btn"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={handleResetCorner}
+                title="Đưa thú cưng về góc mặc định"
+                aria-label="Đưa thú cưng về góc mặc định"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-slate-700 hover:bg-slate-100"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                data-pet-control="true"
+                data-testid="floating-pet-hide-btn"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={handleHidePet}
+                title="Ẩn thú cưng"
+                aria-label="Ẩn thú cưng"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-slate-700 hover:bg-rose-50 hover:text-rose-700"
+              >
+                <EyeOff className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
         </div>
       )}
 
@@ -2062,7 +2096,7 @@ export function GlobalFloatingPet({
           data-testid="floating-pet-settings-panel"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
-          className={`absolute z-40 w-60 max-w-[calc(100vw-24px)] rounded-2xl border border-slate-200 bg-white p-3 text-left text-xs text-slate-800 shadow-2xl ${settingsPlacement}`}
+          className={`absolute z-50 w-60 max-w-[calc(100vw-24px)] rounded-2xl border border-slate-200 bg-white p-3 text-left text-xs text-slate-800 shadow-2xl ${settingsPlacement}`}
         >
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
             <div className="min-w-0">

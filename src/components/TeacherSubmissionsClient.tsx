@@ -11,6 +11,13 @@ import {
   RotateCcw,
   Trash2,
 } from "lucide-react";
+import {
+  maskDisplayName,
+  maskPiiInText,
+  maskStudentCode,
+} from "@/lib/mask-pii";
+import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
+import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { StaggerRow } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 import {
@@ -53,6 +60,7 @@ export function TeacherSubmissionsClient(props: {
 }) {
   const router = useRouter();
   const { showToast } = useToast();
+  const { masked } = useAdminPiiMask({ defaultMasked: true });
   const [tab, setTab] = useState<"active" | "trash">("active");
   const [trashTarget, setTrashTarget] = useState<AttemptTrashInfo | null>(null);
   const [permanentTarget, setPermanentTarget] =
@@ -177,30 +185,33 @@ export function TeacherSubmissionsClient(props: {
           )}
         </div>
 
-        <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-semibold">
-          <button
-            type="button"
-            onClick={() => setTab("active")}
-            className={`rounded-lg px-3 py-1.5 transition ${
-              tab === "active"
-                ? "bg-white text-slate-900 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            Lượt đã nộp ({props.attempts.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("trash")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
-              tab === "trash"
-                ? "bg-white text-red-700 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            <span>Thùng rác ({props.trashedAttempts.length})</span>
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <AdminPiiMaskToggle defaultMasked />
+          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setTab("active")}
+              className={`rounded-lg px-3 py-1.5 transition ${
+                tab === "active"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              Lượt đã nộp ({props.attempts.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("trash")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                tab === "trash"
+                  ? "bg-white text-red-700 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Thùng rác ({props.trashedAttempts.length})</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -237,10 +248,14 @@ export function TeacherSubmissionsClient(props: {
                       {idx + 1}
                     </td>
                     <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
-                      {a.student.username}
+                      {masked
+                        ? maskStudentCode(a.student.username)
+                        : a.student.username}
                     </td>
                     <td className="py-2.5 pr-3 font-medium text-slate-800 whitespace-nowrap">
-                      {a.student.fullName}
+                      {masked
+                        ? maskDisplayName(a.student.fullName)
+                        : a.student.fullName}
                     </td>
                     <td className="py-2.5 pr-3 min-w-[200px]">
                       <Link
@@ -259,8 +274,8 @@ export function TeacherSubmissionsClient(props: {
                     <td className="py-2.5 pr-3 font-bold text-blue-700 whitespace-nowrap">
                       {a.essayGradingStatus &&
                       a.essayGradingStatus !== "TEACHER_FINALIZED" ? (
-                        <span className="inline-block whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                          Chờ chốt TL
+                        <span className="inline-block whitespace-nowrap rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                          Chưa chốt tự luận
                         </span>
                       ) : a.score !== null ? (
                         a.score.toFixed(2)
@@ -269,7 +284,18 @@ export function TeacherSubmissionsClient(props: {
                       )}
                     </td>
                     <td className="py-2.5 pr-3 text-xs text-slate-700 whitespace-nowrap">
-                      {a.correctCount}/{a.totalQuestions}
+                      {a.essayGradingStatus &&
+                      a.essayGradingStatus !== "TEACHER_FINALIZED" ? (
+                        <span className="font-medium text-amber-700">
+                          {a.correctCount !== null
+                            ? `${a.correctCount}/${a.totalQuestions} (chưa chốt TL)`
+                            : "Chưa chốt TL"}
+                        </span>
+                      ) : a.correctCount !== null ? (
+                        `${a.correctCount}/${a.totalQuestions}`
+                      ) : (
+                        "—"
+                      )}
                     </td>
                     <td className="py-2.5 pr-3 text-xs text-slate-600 whitespace-nowrap">
                       <span className="inline-flex items-center gap-1">
@@ -343,10 +369,14 @@ export function TeacherSubmissionsClient(props: {
                   className="bg-amber-50/30 hover:bg-amber-50/70"
                 >
                   <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
-                    {a.student.username}
+                    {masked
+                      ? maskStudentCode(a.student.username)
+                      : a.student.username}
                   </td>
                   <td className="py-2.5 pr-3 font-medium text-slate-800 whitespace-nowrap">
-                    {a.student.fullName}
+                    {masked
+                      ? maskDisplayName(a.student.fullName)
+                      : a.student.fullName}
                   </td>
                   <td className="py-2.5 pr-3 min-w-[200px]">
                     <Link
@@ -362,8 +392,8 @@ export function TeacherSubmissionsClient(props: {
                   <td className="py-2.5 pr-3 font-bold text-blue-700 whitespace-nowrap">
                     {a.essayGradingStatus &&
                     a.essayGradingStatus !== "TEACHER_FINALIZED" ? (
-                      <span className="inline-block whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                        Chờ chốt TL
+                      <span className="inline-block whitespace-nowrap rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                        Chưa chốt tự luận
                       </span>
                     ) : a.score !== null ? (
                       `${a.score.toFixed(2)}/10`
@@ -388,7 +418,10 @@ export function TeacherSubmissionsClient(props: {
                     </div>
                     {a.deletedByName && (
                       <div className="text-[11px] text-slate-500">
-                        Bởi: {a.deletedByName}
+                        Bởi:{" "}
+                        {masked
+                          ? maskPiiInText(a.deletedByName)
+                          : a.deletedByName}
                       </div>
                     )}
                   </td>
@@ -438,12 +471,14 @@ export function TeacherSubmissionsClient(props: {
       <AttemptMoveToTrashModal
         target={trashTarget}
         busy={Boolean(trashTarget && busyAttemptId === trashTarget.id)}
+        maskPii={masked}
         onClose={() => setTrashTarget(null)}
         onConfirm={handleConfirmMoveToTrash}
       />
       <AttemptPermanentDeleteModal
         target={permanentTarget}
         busy={Boolean(permanentTarget && busyAttemptId === permanentTarget.id)}
+        maskPii={masked}
         onClose={() => setPermanentTarget(null)}
         onConfirm={handleConfirmPermanentDelete}
       />

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
-import { Be_Vietnam_Pro, JetBrains_Mono } from "next/font/google";
+import { Be_Vietnam_Pro, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import {
   buildSiteJsonLd,
@@ -25,6 +25,7 @@ import {
   GiftNotificationCenter,
   type ActiveGiftNotification,
 } from "@/components/GiftNotificationCenter";
+import { Navbar } from "@/components/Navbar";
 import { PresenceHeartbeat } from "@/components/PresenceHeartbeat";
 import {
   AVATAR_ITEM_BY_KEY,
@@ -43,12 +44,21 @@ import {
 const beVietnam = Be_Vietnam_Pro({
   variable: "--font-be-vietnam",
   subsets: ["latin", "vietnamese"],
-  weight: ["400", "500", "600", "700", "800", "900"],
+  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
+});
+
+const plusJakarta = Plus_Jakarta_Sans({
+  variable: "--font-plus-jakarta",
+  subsets: ["latin", "vietnamese"],
+  weight: ["500", "600", "700", "800"],
+  display: "swap",
 });
 
 const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
   subsets: ["latin", "vietnamese"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -194,7 +204,7 @@ export default async function RootLayout({
       lang="vi"
       data-color-theme={initialTheme}
       data-reduce-motion={reduceMotion ? "true" : undefined}
-      className={`${beVietnam.variable} ${jetbrainsMono.variable} h-full antialiased${
+      className={`${beVietnam.variable} ${plusJakarta.variable} ${jetbrainsMono.variable} h-full antialiased${
         initialTheme === "DARK" ? " dark" : ""
       }`}
     >
@@ -218,6 +228,7 @@ export default async function RootLayout({
               <ChristmasThemeLayer
                 initialEnabled={Boolean(settings.christmasThemeEnabled)}
               />
+              <Navbar user={user} />
               {children}
               <SupportFloatingWidget
                 config={{

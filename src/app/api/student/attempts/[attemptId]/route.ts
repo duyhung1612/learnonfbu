@@ -5,6 +5,7 @@ import {
   buildActiveAttemptRunnerData,
   finalizeAttempt,
 } from "@/lib/attempt-service";
+import { isAttemptHardExpired } from "@/lib/grading";
 
 export async function GET(
   _request: Request,
@@ -20,6 +21,7 @@ export async function GET(
       id: true,
       studentId: true,
       status: true,
+      startedAt: true,
       expiresAt: true,
       deletedAt: true,
       exam: { select: { deletedAt: true } },
@@ -48,7 +50,7 @@ export async function GET(
   }
 
   const now = new Date();
-  if (attempt.status === "IN_PROGRESS" && now >= attempt.expiresAt) {
+  if (isAttemptHardExpired(attempt, now)) {
     const finalized = await finalizeAttempt(attempt.id, "AUTO_SUBMITTED");
     return NextResponse.json({
       finished: true,

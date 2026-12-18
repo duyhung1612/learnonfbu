@@ -11,7 +11,6 @@ import {
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
-import { Navbar } from "@/components/Navbar";
 import { PageFadeIn } from "@/components/MotionPrimitives";
 import {
   DashboardAnalyticsCharts,
@@ -24,10 +23,13 @@ import {
   getTodayVietnamDateKey,
 } from "@/lib/dashboard-analytics";
 import { buildBuyerNameEmailLookup } from "@/lib/batch-access";
-import { parseBuyerContact } from "@/lib/class-materials";
 import { extractEmailFromContact } from "@/lib/email";
 import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
+import {
+  TeacherDashboardOrdersBanner,
+  type TeacherDashboardOrderItem,
+} from "@/components/TeacherDashboardOrdersBanner";
 
 export const dynamic = "force-dynamic";
 
@@ -189,6 +191,43 @@ export default async function TeacherDashboardPage() {
     return (email ? buyerNameLookup.get(email) : null) || ord.buyerName;
   };
 
+  const pendingOrderItems: TeacherDashboardOrderItem[] = pendingOrders.map(
+    (ord) => ({
+      id: ord.id,
+      orderCode: ord.orderCode,
+      targetClassId:
+        isAdmin || ord.class.teacherId === user.id
+          ? ord.classId
+          : ord.extraClassId || ord.classId,
+      classCode: ord.class.code,
+      extraClassCode: ord.extraClass?.code ?? null,
+      buyerDisplayName: resolveOrderBuyerDisplay(ord),
+      buyerContact: ord.buyerContact,
+      studentCode: ord.studentCode,
+      amountVnd: ord.amountVnd,
+      paymentConfirmed: ord.paymentConfirmed,
+      hasBill: Boolean(ord.billFileKey),
+    })
+  );
+
+  const recentConfirmedOrderItems: TeacherDashboardOrderItem[] =
+    recentConfirmedOrders.map((ord) => ({
+      id: ord.id,
+      orderCode: ord.orderCode,
+      targetClassId:
+        isAdmin || ord.class.teacherId === user.id
+          ? ord.classId
+          : ord.extraClassId || ord.classId,
+      classCode: ord.class.code,
+      extraClassCode: ord.extraClass?.code ?? null,
+      buyerDisplayName: resolveOrderBuyerDisplay(ord),
+      buyerContact: ord.buyerContact,
+      studentCode: ord.studentCode,
+      amountVnd: ord.amountVnd,
+      paymentConfirmed: true,
+      hasBill: Boolean(ord.billFileKey),
+    }));
+
   const now = new Date();
   const closingSoon = exams.filter(
     (e) =>
@@ -210,8 +249,7 @@ export default async function TeacherDashboardPage() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
         <PageFadeIn className="space-y-8">
@@ -233,134 +271,11 @@ export default async function TeacherDashboardPage() {
             </Link>
           </div>
 
-          {pendingOrdersCount > 0 && (
-            <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  Có{" "}
-                  <strong>{pendingOrdersCount} đơn đăng ký mua học phần mới</strong>{" "}
-                  đang chờ bạn kiểm tra / duyệt tay 1 chạm — bấm thẳng vào từng học sinh để mở đúng lớp &amp; đơn đó:
-                </div>
-                <Link
-                  href="/teacher/classes"
-                  className="rounded-xl bg-amber-700 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-800"
-                >
-                  Mở Lớp học &amp; Duyệt đơn →
-                </Link>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {pendingOrders.map((ord) => {
-                  const targetClsId =
-                    isAdmin || ord.class.teacherId === user.id
-                      ? ord.classId
-                      : ord.extraClassId || ord.classId;
-                  return (
-                    <Link
-                      key={ord.id}
-                      href={`/teacher/classes?classId=${encodeURIComponent(
-                        targetClsId
-                      )}&tab=materials&orderCode=${encodeURIComponent(ord.orderCode)}`}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-white px-3.5 py-2.5 text-xs transition hover:border-amber-500 hover:bg-amber-50/40"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono font-extrabold text-blue-700">
-                            {ord.orderCode}
-                          </span>
-                          <span className="rounded bg-blue-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-800">
-                            {ord.class.code}
-                            {ord.extraClass ? `+${ord.extraClass.code}` : ""}
-                          </span>
-                          {ord.amountVnd && (
-                            <span className="font-bold text-amber-700">
-                              {ord.amountVnd.toLocaleString("vi-VN")}đ
-                            </span>
-                          )}
-                          {ord.billFileKey && (
-                            <span className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 border border-indigo-200">
-                              Có ảnh bill
-                            </span>
-                          )}
-                          {ord.paymentConfirmed && (
-                            <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
-                              Đã báo CK
-                            </span>
-                          )}
-                        </div>
-                        <div className="truncate font-semibold text-slate-900">
-                          {(() => {
-                            const parsedContact = parseBuyerContact(ord.buyerContact);
-                            const displayName = `${resolveOrderBuyerDisplay(ord)}${
-                              ord.studentCode ? ` (${ord.studentCode})` : ""
-                            }`;
-                            if (parsedContact.phone || parsedContact.email) {
-                              return `${displayName} · SĐT: ${
-                                parsedContact.phone || "—"
-                              } · Gmail: ${parsedContact.email || "—"}`;
-                            }
-                            return `${displayName} · ${ord.buyerContact}`;
-                          })()}
-                        </div>
-                      </div>
-                      <span className="shrink-0 font-bold text-amber-800">
-                        Xem &amp; Duyệt →
-                      </span>
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {recentConfirmedOrders.length > 0 && (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-emerald-950 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <strong className="text-sm">
-                  Học sinh vừa thanh toán &amp; xác nhận gần đây ({recentConfirmedOrders.length})
-                </strong>
-                <Link
-                  href="/teacher/classes"
-                  className="font-bold text-emerald-800 hover:underline"
-                >
-                  Xem trong Quản lý lớp học phần →
-                </Link>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {recentConfirmedOrders.map((ord) => {
-                  const targetClsId =
-                    isAdmin || ord.class.teacherId === user.id
-                      ? ord.classId
-                      : ord.extraClassId || ord.classId;
-                  return (
-                    <Link
-                      key={ord.id}
-                      href={`/teacher/classes?classId=${encodeURIComponent(
-                        targetClsId
-                      )}&tab=materials&orderCode=${encodeURIComponent(ord.orderCode)}`}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3 py-1.5 font-medium text-slate-800 hover:border-emerald-500"
-                    >
-                      <span className="font-mono font-bold text-blue-700">
-                        {ord.orderCode}
-                      </span>
-                      <span>·</span>
-                      <strong>{resolveOrderBuyerDisplay(ord)}</strong>
-                      {ord.studentCode ? <span>({ord.studentCode})</span> : null}
-                      <span>·</span>
-                      <span className="font-bold text-emerald-700">
-                        {ord.class.code}
-                        {ord.extraClass ? `+${ord.extraClass.code}` : ""}
-                      </span>
-                      {ord.billFileKey && (
-                        <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
-                          Bill
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          <TeacherDashboardOrdersBanner
+            pendingOrdersCount={pendingOrdersCount}
+            pendingOrders={pendingOrderItems}
+            recentConfirmedOrders={recentConfirmedOrderItems}
+          />
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <DashboardStatCard

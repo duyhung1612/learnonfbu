@@ -1180,20 +1180,24 @@ export function TeacherUploadWizard({
   return (
     <div className="space-y-6">
       {/* Thanh điều hướng 5 bước */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 text-xs font-semibold">
+      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-sm">
+        <div className="flex flex-wrap items-stretch gap-2 text-xs font-semibold">
           {stepConfigs.map((s) => {
             const active = step === s.num;
             const locked = !s.accessible;
 
             return (
-              <motion.div key={s.num} animate={s.ctrl}>
+              <motion.div
+                key={s.num}
+                animate={s.ctrl}
+                className="flex-1 min-w-fit"
+              >
                 <button
                   type="button"
                   onClick={() => handleStepClick(s.num)}
                   aria-current={active ? "step" : undefined}
                   aria-disabled={locked}
-                  className={`flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-center transition-all duration-200 ${
+                  className={`flex h-full w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-center leading-snug whitespace-nowrap transition-all duration-200 ${
                     active
                       ? "border-blue-700 bg-blue-700 text-white shadow-sm ring-2 ring-blue-200 cursor-default"
                       : locked
@@ -1208,8 +1212,7 @@ export function TeacherUploadWizard({
                   ) : (
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                   )}
-                  <span className="truncate sm:hidden">{s.shortLabel}</span>
-                  <span className="hidden truncate sm:inline">{s.label}</span>
+                  <span>{s.label}</span>
                 </button>
               </motion.div>
             );

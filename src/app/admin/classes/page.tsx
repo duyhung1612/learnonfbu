@@ -2,7 +2,6 @@ import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { getActiveSaleBatch } from "@/lib/batch-access";
-import { Navbar } from "@/components/Navbar";
 import { AdminClassesClient } from "@/components/AdminClassesClient";
 import { AdminBatchesPanel } from "@/components/AdminBatchesPanel";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
@@ -18,7 +17,7 @@ export const metadata = buildPageMetadata({
 });
 
 export default async function AdminClassesPage() {
-  const user = await requireRole(["ADMIN"]);
+  await requireRole(["ADMIN"]);
   const activeBatch = await getActiveSaleBatch();
 
   const [classes, teachers, allStudents, batchesRaw, testSummary] = await Promise.all([
@@ -124,8 +123,7 @@ export default async function AdminClassesPage() {
   }));
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 overflow-x-hidden">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50 overflow-x-hidden">
       <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 py-8 sm:px-6 space-y-8">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Quản lý lớp học &amp; Đợt bán</h1>

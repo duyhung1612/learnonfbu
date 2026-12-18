@@ -11,30 +11,7 @@ export default function AdminErrorBoundary({
   reset: () => void;
 }) {
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-700 text-xs font-bold text-white">
-              FBU
-            </div>
-            <span className="text-base font-bold text-slate-900">
-              Learn on FBU
-            </span>
-          </Link>
-          <nav className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-700">
-            <Link href="/admin" className="rounded-lg px-2.5 py-1.5 hover:bg-slate-100">
-              Bảng Admin
-            </Link>
-            <Link href="/admin/users" className="rounded-lg px-2.5 py-1.5 hover:bg-slate-100">
-              Tài khoản
-            </Link>
-            <Link href="/admin/online" className="rounded-lg px-2.5 py-1.5 hover:bg-slate-100">
-              Trực tuyến
-            </Link>
-          </nav>
-        </div>
-      </header>
+    <div className="flex-1 bg-slate-50 flex flex-col">
       <main className="mx-auto flex w-full max-w-2xl flex-1 items-center justify-center px-4 py-12">
         <div className="w-full rounded-2xl border border-red-200 bg-white p-6 shadow-sm space-y-4 text-center">
           <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-red-600">

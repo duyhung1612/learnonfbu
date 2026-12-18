@@ -10,12 +10,12 @@ import {
   computeEffectiveAttemptDurationSeconds,
   computeMatchingRatio,
   formatDuration,
+  isAttemptHardExpired,
   isEssayAutoMatch,
   resolveAttemptQuestionTimings,
 } from "@/lib/grading";
 import { MatchingPairItem } from "@/lib/parsers/types";
 import { SECTION_LABELS } from "@/lib/exam-sections";
-import { Navbar } from "@/components/Navbar";
 import {
   EssayGradingHistoryEntry,
   EssayGradingRow,
@@ -25,6 +25,7 @@ import {
   AttemptDetailTrashActions,
   type AttemptTrashInfo,
 } from "@/components/AttemptTrashModals";
+import { TeacherAttemptStudentHeading } from "@/components/TeacherAttemptStudentHeading";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +50,7 @@ export default async function TeacherAttemptDetailPage({
       id: true,
       examId: true,
       status: true,
+      startedAt: true,
       expiresAt: true,
       deletedAt: true,
     },
@@ -62,7 +64,7 @@ export default async function TeacherAttemptDetailPage({
   });
   if (!access.allowed) redirect("/forbidden");
 
-  if (!base.deletedAt && base.status === "IN_PROGRESS" && new Date() >= base.expiresAt) {
+  if (!base.deletedAt && isAttemptHardExpired(base)) {
     await finalizeAttempt(base.id, "AUTO_SUBMITTED");
   }
 
@@ -219,21 +221,16 @@ export default async function TeacherAttemptDetailPage({
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar user={user} />
+    <div className="flex-1 flex flex-col bg-slate-50">
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">
-              Chi tiết bài làm: {full.student.fullName} ({full.student.username})
-            </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Bài: <strong>{full.exam.title}</strong> · Lần thứ{" "}
-              {full.attemptNumber} · Lớp:{" "}
-              {full.student.enrollments.map((e) => e.class.code).join(", ") ||
-                "—"}
-            </p>
-          </div>
+          <TeacherAttemptStudentHeading
+            studentFullName={full.student.fullName}
+            studentUsername={full.student.username}
+            examTitle={full.exam.title}
+            attemptNumber={full.attemptNumber}
+            classCodes={full.student.enrollments.map((e) => e.class.code)}
+          />
           <div className="flex flex-wrap items-center gap-2">
             <AttemptDetailTrashActions
               attempt={trashInfo}
@@ -263,11 +260,21 @@ export default async function TeacherAttemptDetailPage({
               Tổng điểm
             </div>
             <div className="mt-1 text-2xl font-bold text-blue-700">
-              {full.score !== null ? (
+              {full.essayGradingStatus &&
+              full.essayGradingStatus !== "TEACHER_FINALIZED" ? (
+                <div className="space-y-0.5">
+                  <span className="inline-block rounded-full border border-amber-200 bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
+                    Chưa chốt tự luận
+                  </span>
+                  <div className="text-xs font-medium text-slate-600">
+                    Tạm tính: {breakdown.totalScore}/10
+                  </div>
+                </div>
+              ) : full.score !== null ? (
                 `${full.score}/10`
               ) : (
                 <span className="text-lg text-amber-700">
-                  Chờ chốt (tạm {breakdown.totalScore}/10)
+                  Chưa chốt (tạm {breakdown.totalScore}/10)
                 </span>
               )}
             </div>
@@ -329,7 +336,7 @@ export default async function TeacherAttemptDetailPage({
               <div className="mt-1 text-[11px] font-semibold text-purple-700">
                 {full.essayGradingStatus === "TEACHER_FINALIZED"
                   ? "Tự luận: Đã chốt"
-                  : "Tự luận: Chờ GV chốt"}
+                  : "Tự luận: Chưa chốt (chờ GV duyệt)"}
               </div>
             )}
           </div>

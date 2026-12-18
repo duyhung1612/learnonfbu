@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageExam } from "@/lib/exam-access";
+import { isAttemptHardExpired } from "@/lib/grading";
 import {
   hasStorageObjectPrefix,
   parseAndValidateStorageKey,
@@ -54,6 +55,7 @@ export async function GET(request: Request) {
         studentId: true,
         examId: true,
         status: true,
+        startedAt: true,
         expiresAt: true,
         deletedAt: true,
         exam: { select: { deletedAt: true } },
@@ -76,7 +78,10 @@ export async function GET(request: Request) {
           { status: 403 }
         );
       }
-      if (attempt.status !== "IN_PROGRESS" || new Date() >= attempt.expiresAt) {
+      if (
+        attempt.status !== "IN_PROGRESS" ||
+        isAttemptHardExpired(attempt)
+      ) {
         return NextResponse.json(
           {
             error:

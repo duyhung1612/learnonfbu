@@ -518,7 +518,9 @@ export function AdminSupportHubClient({
                             onClick={() =>
                               setPreviewBill({
                                 orderCode: order.orderCode,
-                                buyerName: order.buyerName,
+                                buyerName: masked
+                                  ? maskDisplayName(order.buyerName)
+                                  : order.buyerName,
                                 billUrl: order.billUrl!,
                               })
                             }
