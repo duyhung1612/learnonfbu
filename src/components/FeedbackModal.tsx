@@ -9,9 +9,11 @@ import { useToast } from "./ToastProvider";
 export function FeedbackComposerModal({
   open,
   onClose,
+  unreadFeedbackCount = 0,
 }: {
   open: boolean;
   onClose: () => void;
+  unreadFeedbackCount?: number;
 }) {
   const { showToast } = useToast();
   const [title, setTitle] = useState("");
@@ -111,9 +113,16 @@ export function FeedbackComposerModal({
           <Link
             href="/feedback"
             onClick={onClose}
-            className="whitespace-nowrap text-xs font-semibold text-blue-700 hover:underline"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-blue-700 hover:underline"
           >
-            Xem góp ý của tôi →
+            <span>Xem góp ý của bạn →</span>
+            {unreadFeedbackCount > 0 && (
+              <span
+                data-testid="unread-feedback-modal-dot"
+                aria-label={`${unreadFeedbackCount} phản hồi chưa đọc`}
+                className="h-2 w-2 rounded-full bg-red-600"
+              />
+            )}
           </Link>
           <div className="flex shrink-0 gap-2">
             <button

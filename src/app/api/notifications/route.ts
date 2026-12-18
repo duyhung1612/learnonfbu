@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
+import {
+  buildUnreadFeedbackReplyWhere,
+  dedupeActiveNotifications,
+} from "@/lib/feedback-notifications";
 
 export async function GET() {
   const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"], {
@@ -15,7 +19,7 @@ export async function GET() {
         dismissedAt: null,
       },
       orderBy: { createdAt: "desc" },
-      take: 10,
+      take: 20,
       select: {
         id: true,
         type: true,
@@ -28,25 +32,19 @@ export async function GET() {
         createdAt: true,
       },
     }),
-    guard.user.role === "STUDENT"
-      ? prisma.feedbackReport.count({
-          where: {
-            userId: guard.user.id,
-            studentSeenReplyAt: null,
-            teacherReply: { not: null },
-            NOT: { teacherReply: "" },
-            replier: { role: "ADMIN" },
-          },
-        })
-      : Promise.resolve(0),
+    prisma.feedbackReport.count({
+      where: buildUnreadFeedbackReplyWhere(guard.user.id),
+    }),
   ]);
+
+  const notifications = dedupeActiveNotifications(rows).map((row) => ({
+    ...row,
+    createdAt: row.createdAt.toISOString(),
+  }));
 
   return NextResponse.json(
     {
-      notifications: rows.map((row) => ({
-        ...row,
-        createdAt: row.createdAt.toISOString(),
-      })),
+      notifications,
       unreadFeedbackReplyCount,
     },
     { headers: { "Cache-Control": "no-store" } }

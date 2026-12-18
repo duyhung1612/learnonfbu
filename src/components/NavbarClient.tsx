@@ -36,7 +36,6 @@ import {
   MessageSquare,
   MessageSquarePlus,
   Moon,
-  Radio,
   RotateCcw,
   ScrollText,
   Settings,
@@ -87,8 +86,7 @@ type NavIconName =
   | "study"
   | "leaderboard"
   | "feedback"
-  | "settings"
-  | "online";
+  | "settings";
 
 function renderNavIcon(name: NavIconName, className: string) {
   switch (name) {
@@ -126,8 +124,6 @@ function renderNavIcon(name: NavIconName, className: string) {
       return <MessageSquare className={className} />;
     case "settings":
       return <Settings className={className} />;
-    case "online":
-      return <Radio className={className} />;
   }
 }
 
@@ -253,7 +249,6 @@ export function NavbarClient({
           ? [
               { href: "/admin", label: "Tổng quan", icon: "dashboard" },
               { href: "/admin/users", label: "Tài khoản", icon: "users" },
-              { href: "/admin/online", label: "Trực tuyến", icon: "online" },
               { href: "/admin/classes", label: "Lớp học", icon: "classes" },
               { href: "/admin/exams", label: "Bài kiểm tra", icon: "exams" },
               {
@@ -573,22 +568,25 @@ export function NavbarClient({
                   )}
                 </motion.span>
               </AnimatePresence>
-              {user?.role === "STUDENT" && liveUnreadFeedbackCount > 0 && !toolsOpen ? (
+              {user && liveUnreadFeedbackCount > 0 && !toolsOpen ? (
                 <span
                   data-testid="unread-feedback-badge"
-                  aria-label={`${liveUnreadFeedbackCount} phản hồi góp ý mới từ Admin`}
-                  className="absolute -top-1.5 -right-1.5 inline-flex min-w-[1.15rem] h-[1.15rem] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-extrabold leading-none text-white ring-2 ring-white shadow-sm"
-                >
-                  {liveUnreadFeedbackCount > 99 ? "99+" : liveUnreadFeedbackCount}
-                </span>
+                  aria-label={`${liveUnreadFeedbackCount} phản hồi góp ý chưa đọc`}
+                  className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-white shadow-xs"
+                />
               ) : (
-                (hasMobileNavBadge || hasOverflowBadge) &&
-                !toolsOpen && (
+                !toolsOpen &&
+                (hasOverflowBadge ? (
                   <span
                     aria-hidden="true"
                     className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-600 ring-2 ring-white"
                   />
-                )
+                ) : hasMobileNavBadge ? (
+                  <span
+                    aria-hidden="true"
+                    className="lg:hidden absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-600 ring-2 ring-white"
+                  />
+                ) : null)
               )}
             </button>
 
@@ -689,39 +687,37 @@ export function NavbarClient({
                           </Link>
                         )}
                       </div>
-                      {user.role === "STUDENT" && (
-                        <Link
-                          href="/feedback"
-                          role="menuitem"
-                          onClick={() => {
-                            setToolsOpenForPath(null);
-                            if (pathname !== "/feedback") {
-                              setPendingNav({
-                                href: "/feedback",
-                                fromPath: pathname,
-                              });
-                            }
-                          }}
-                          className={`mt-1.5 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
-                            liveUnreadFeedbackCount > 0
-                              ? "border-red-300 bg-red-50 text-red-700 hover:bg-red-100"
-                              : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                          }`}
-                        >
-                          <span className="flex items-center gap-2 truncate">
-                            <MessageSquare className="h-4 w-4 shrink-0" />
-                            <span className="truncate">Phản hồi góp ý của tôi</span>
-                          </span>
-                          {liveUnreadFeedbackCount > 0 && (
-                            <span
-                              data-testid="unread-feedback-menu-badge"
-                              className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white"
-                            >
-                              {liveUnreadFeedbackCount}
-                            </span>
-                          )}
-                        </Link>
-                      )}
+                      <Link
+                        href="/feedback"
+                        role="menuitem"
+                        data-testid="nav-my-feedback-tools-link"
+                        onClick={() => {
+                          setToolsOpenForPath(null);
+                          if (pathname !== "/feedback") {
+                            setPendingNav({
+                              href: "/feedback",
+                              fromPath: pathname,
+                            });
+                          }
+                        }}
+                        className={`mt-1.5 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+                          liveUnreadFeedbackCount > 0
+                            ? "border-red-300 bg-red-50 text-red-700 hover:bg-red-100"
+                            : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 truncate">
+                          <MessageSquare className="h-4 w-4 shrink-0" />
+                          <span className="truncate">Góp ý của bạn</span>
+                        </span>
+                        {liveUnreadFeedbackCount > 0 && (
+                          <span
+                            data-testid="unread-feedback-menu-dot"
+                            aria-label={`${liveUnreadFeedbackCount} phản hồi chưa đọc`}
+                            className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-600"
+                          />
+                        )}
+                      </Link>
                     </div>
                   )}
 
@@ -838,12 +834,19 @@ export function NavbarClient({
                 }}
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
-                className={`flex items-center gap-2 rounded-full border py-1 pl-1 pr-2 xl:gap-2 xl:pl-1.5 xl:pr-2.5 2xl:gap-2.5 2xl:pr-3 shadow-xs transition-all duration-150 active:scale-[0.97] ${
+                className={`relative flex items-center gap-2 rounded-full border py-1 pl-1 pr-2 xl:gap-2 xl:pl-1.5 xl:pr-2.5 2xl:gap-2.5 2xl:pr-3 shadow-xs transition-all duration-150 active:scale-[0.97] ${
                   user.isPremium
                     ? "border-amber-300 bg-gradient-to-r from-amber-50/90 to-white hover:border-amber-400"
                     : "border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50"
                 }`}
               >
+                {liveUnreadFeedbackCount > 0 && !menuOpen && (
+                  <span
+                    data-testid="unread-feedback-avatar-dot"
+                    aria-label={`${liveUnreadFeedbackCount} phản hồi góp ý chưa đọc`}
+                    className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-white shadow-xs"
+                  />
+                )}
                 {user.avatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -956,20 +959,24 @@ export function NavbarClient({
                         <Link
                           href="/feedback"
                           role="menuitem"
+                          data-testid="nav-my-feedback-dropdown-link"
                           onClick={() => setOpenForPath(null)}
-                          className="flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                          className={`flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] transition-colors ${
+                            liveUnreadFeedbackCount > 0
+                              ? "font-semibold text-red-700 hover:bg-red-50"
+                              : "font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                          }`}
                         >
                           <span className="flex items-center gap-2">
                             <MessageSquare className="h-4 w-4 shrink-0" />
-                            <span>Góp ý của tôi</span>
+                            <span>Góp ý của bạn</span>
                           </span>
                           {liveUnreadFeedbackCount > 0 && (
                             <span
-                              data-testid="unread-feedback-menu-badge"
-                              className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white"
-                            >
-                              {liveUnreadFeedbackCount}
-                            </span>
+                              data-testid="unread-feedback-dropdown-dot"
+                              aria-label={`${liveUnreadFeedbackCount} phản hồi chưa đọc`}
+                              className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-600"
+                            />
                           )}
                         </Link>
                       </>
@@ -1041,11 +1048,25 @@ export function NavbarClient({
                       <Link
                         href="/feedback"
                         role="menuitem"
+                        data-testid="nav-my-feedback-dropdown-link"
                         onClick={() => setOpenForPath(null)}
-                        className="flex w-full items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                        className={`flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] transition-colors ${
+                          liveUnreadFeedbackCount > 0
+                            ? "font-semibold text-red-700 hover:bg-red-50"
+                            : "font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                        }`}
                       >
-                        <MessageSquare className="h-4 w-4 shrink-0" />
-                        <span>Góp ý của tôi</span>
+                        <span className="flex items-center gap-2">
+                          <MessageSquare className="h-4 w-4 shrink-0" />
+                          <span>Góp ý của bạn</span>
+                        </span>
+                        {liveUnreadFeedbackCount > 0 && (
+                          <span
+                            data-testid="unread-feedback-dropdown-dot"
+                            aria-label={`${liveUnreadFeedbackCount} phản hồi chưa đọc`}
+                            className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-600"
+                          />
+                        )}
                       </Link>
                     )}
 
@@ -1100,6 +1121,7 @@ export function NavbarClient({
       <FeedbackComposerModal
         open={feedbackOpen}
         onClose={() => setFeedbackOpen(false)}
+        unreadFeedbackCount={liveUnreadFeedbackCount}
       />
     )}
     </>

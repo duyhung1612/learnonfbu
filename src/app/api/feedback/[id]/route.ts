@@ -9,6 +9,12 @@ import {
   BUG_REPORT_BONUS_POINTS,
 } from "@/lib/gamification";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
+import {
+  ADMIN_FEEDBACK_REPLY_TYPE,
+  FEEDBACK_REPLY_NOTIFICATION_TYPES,
+  normalizeFeedbackReplyText,
+  TEACHER_FEEDBACK_REPLY_TYPE,
+} from "@/lib/feedback-notifications";
 
 const updateFeedbackSchema = z.object({
   status: z.nativeEnum(FeedbackStatus),
@@ -86,23 +92,45 @@ export async function PATCH(
   let awardedPoints = 0;
   let bonusNote = "";
 
-  const nextReplyText =
-    d.teacherReply !== undefined
-      ? d.teacherReply.trim()
-      : (existing.teacherReply || "").trim();
-  const prevReplyText = (existing.teacherReply || "").trim();
-  const shouldNotifyStudentOfAdminReply =
-    guard.user.role === "ADMIN" &&
-    existing.user.role === "STUDENT" &&
-    nextReplyText.length > 0 &&
-    nextReplyText !== prevReplyText;
+  const isStaffReplier =
+    guard.user.role === "ADMIN" || guard.user.role === "TEACHER";
+  const hasNormalizedInputReply = d.teacherReply !== undefined;
+  const normalizedInputReply = hasNormalizedInputReply
+    ? normalizeFeedbackReplyText(d.teacherReply)
+    : undefined;
 
   const updated = await prisma.$transaction(async (tx) => {
-    let nextBonusAwarded = existing.bonusAwarded;
+    // Khóa dòng góp ý để tránh tạo thông báo trùng khi bấm lưu 2 lần song song.
+    const lockedRows = await tx.$queryRaw<
+      Array<{
+        id: string;
+        teacherReply: string | null;
+        repliedById: string | null;
+        repliedAt: Date | null;
+        bonusAwarded: boolean;
+      }>
+    >`SELECT id, "teacherReply", "repliedById", "repliedAt", "bonusAwarded" FROM "FeedbackReport" WHERE id = ${existing.id} FOR UPDATE`;
+
+    const current = lockedRows[0];
+    if (!current) {
+      return null;
+    }
+
+    const prevReplyText = normalizeFeedbackReplyText(current.teacherReply);
+    const nextReplyText =
+      normalizedInputReply !== undefined ? normalizedInputReply : prevReplyText;
+    const replyChanged = nextReplyText !== prevReplyText;
+    const shouldNotifyRecipient =
+      isStaffReplier &&
+      existing.userId !== guard.user.id &&
+      nextReplyText.length > 0 &&
+      replyChanged;
+
+    let nextBonusAwarded = current.bonusAwarded;
 
     if (
       d.awardBugBonus &&
-      !existing.bonusAwarded &&
+      !current.bonusAwarded &&
       existing.category === "QUESTION_BUG" &&
       existing.user.role === "STUDENT" &&
       (d.status === "RESOLVED" || d.status === "EXPLAINED")
@@ -128,41 +156,80 @@ export async function PATCH(
       where: { id: existing.id },
       data: {
         status: d.status,
-        teacherReply: d.teacherReply ?? existing.teacherReply,
-        repliedById: guard.user.id,
-        repliedAt: now,
-        ...(shouldNotifyStudentOfAdminReply ? { studentSeenReplyAt: null } : {}),
+        ...(replyChanged
+          ? {
+              teacherReply: nextReplyText || null,
+              repliedById: nextReplyText ? guard.user.id : null,
+              repliedAt: nextReplyText ? now : null,
+            }
+          : {}),
+        ...(shouldNotifyRecipient ? { studentSeenReplyAt: null } : {}),
         bonusAwarded: nextBonusAwarded,
       },
     });
 
-    if (shouldNotifyStudentOfAdminReply) {
-      await tx.userNotification.updateMany({
+    if (shouldNotifyRecipient) {
+      const isAdminReplier = guard.user.role === "ADMIN";
+      const replierName = (guard.user.fullName || "").trim();
+      const notificationPayload = {
+        type: isAdminReplier
+          ? ADMIN_FEEDBACK_REPLY_TYPE
+          : TEACHER_FEEDBACK_REPLY_TYPE,
+        title: isAdminReplier
+          ? "Admin đã phản hồi góp ý của bạn"
+          : "Giáo viên đã phản hồi góp ý của bạn",
+        message: `Góp ý "${existing.title}" đã có phản hồi từ ${
+          isAdminReplier ? "Quản trị viên" : "giáo viên"
+        }${replierName ? ` (${replierName})` : ""}.`,
+        note: nextReplyText,
+        actionUrl: `/feedback?reportId=${existing.id}`,
+        refId: existing.id,
+        createdById: guard.user.id,
+        createdAt: now,
+      };
+
+      const activeNotifications = await tx.userNotification.findMany({
         where: {
           userId: existing.userId,
-          type: "ADMIN_FEEDBACK_REPLY",
+          type: { in: [...FEEDBACK_REPLY_NOTIFICATION_TYPES] },
           refId: existing.id,
           dismissedAt: null,
         },
-        data: { dismissedAt: now },
+        orderBy: { createdAt: "desc" },
+        select: { id: true },
       });
 
-      await tx.userNotification.create({
-        data: {
-          userId: existing.userId,
-          type: "ADMIN_FEEDBACK_REPLY",
-          title: "Admin đã trả lời góp ý của bạn",
-          message: `Góp ý "${existing.title}" đã có phản hồi mới từ Quản trị viên.`,
-          note: nextReplyText.slice(0, 180),
-          actionUrl: `/feedback?reportId=${existing.id}`,
-          refId: existing.id,
-          createdById: guard.user.id,
-        },
-      });
+      if (activeNotifications.length > 0) {
+        const [primary, ...duplicates] = activeNotifications;
+        await tx.userNotification.update({
+          where: { id: primary.id },
+          data: notificationPayload,
+        });
+        if (duplicates.length > 0) {
+          await tx.userNotification.updateMany({
+            where: { id: { in: duplicates.map((item) => item.id) } },
+            data: { dismissedAt: now },
+          });
+        }
+      } else {
+        await tx.userNotification.create({
+          data: {
+            userId: existing.userId,
+            ...notificationPayload,
+          },
+        });
+      }
     }
 
     return updatedReport;
   });
+
+  if (!updated) {
+    return NextResponse.json(
+      { error: "Không tìm thấy góp ý/báo lỗi." },
+      { status: 404 }
+    );
+  }
 
   await recordAccessLog({
     userId: guard.user.id,

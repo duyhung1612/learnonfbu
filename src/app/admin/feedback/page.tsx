@@ -38,7 +38,7 @@ export default async function AdminFeedbackManagePage({
       take: 150,
       include: {
         user: { select: { id: true, fullName: true, username: true, role: true } },
-        replier: { select: { fullName: true, username: true } },
+        replier: { select: { fullName: true, username: true, role: true } },
         exam: { select: { id: true, title: true, shareCode: true } },
       },
     }),
@@ -64,7 +64,7 @@ export default async function AdminFeedbackManagePage({
       take: 150,
       include: {
         class: { select: { id: true, code: true, name: true } },
-        replier: { select: { fullName: true, username: true } },
+        replier: { select: { fullName: true, username: true, role: true } },
       },
     }),
     prisma.class.findMany({

@@ -38,7 +38,6 @@ export default async function AdminDashboardPage() {
     pendingCount,
     pendingOrderCount,
     newSupportCount,
-    newFeedbackCount,
     studentCount,
     teacherCount,
     classCount,
@@ -55,9 +54,6 @@ export default async function AdminDashboardPage() {
       .count({ where: { status: "PENDING" } })
       .catch(() => 0),
     prisma.supportMessage
-      .count({ where: { status: "NEW" } })
-      .catch(() => 0),
-    prisma.feedbackReport
       .count({ where: { status: "NEW" } })
       .catch(() => 0),
     prisma.user.count({
@@ -143,13 +139,6 @@ export default async function AdminDashboardPage() {
             </div>
             <div className="flex flex-wrap gap-2.5">
               <Link
-                href="/admin/online"
-                className="inline-flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700 transition-all duration-150 hover:bg-emerald-100 active:scale-[0.97]"
-              >
-                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-                Trực tuyến (Online/Offline)
-              </Link>
-              <Link
                 href="/admin/users"
                 className="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
               >
@@ -181,7 +170,7 @@ export default async function AdminDashboardPage() {
             </div>
           )}
 
-          {(pendingOrderCount > 0 || newSupportCount > 0 || newFeedbackCount > 0) && (
+          {(pendingOrderCount > 0 || newSupportCount > 0) && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50/90 p-4 text-sm text-rose-950">
               <div className="flex items-center gap-2.5">
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-600 animate-pulse" />
@@ -190,25 +179,15 @@ export default async function AdminDashboardPage() {
                   {pendingOrderCount > 0 && (
                     <strong>{pendingOrderCount} đơn mua lớp chờ duyệt</strong>
                   )}
-                  {pendingOrderCount > 0 && (newSupportCount > 0 || newFeedbackCount > 0) && " · "}
+                  {pendingOrderCount > 0 && newSupportCount > 0 && " · "}
                   {newSupportCount > 0 && (
                     <strong>{newSupportCount} tin nhắn CSKH mới</strong>
-                  )}
-                  {newSupportCount > 0 && newFeedbackCount > 0 && " · "}
-                  {newFeedbackCount > 0 && (
-                    <strong className="text-red-700">
-                      {newFeedbackCount} góp ý / báo lỗi mới
-                    </strong>
                   )}
                   .
                 </div>
               </div>
               <Link
-                href={
-                  newFeedbackCount > 0 && pendingOrderCount === 0 && newSupportCount === 0
-                    ? "/admin/feedback?tab=feedback&status=NEW"
-                    : "/admin/feedback"
-                }
+                href="/admin/feedback"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition-all duration-150 hover:bg-red-700 active:scale-[0.97]"
               >
                 <span className="h-2 w-2 rounded-full bg-white animate-pulse" />

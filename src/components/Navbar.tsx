@@ -1,5 +1,6 @@
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import { buildUnreadFeedbackReplyWhere } from "@/lib/feedback-notifications";
 import {
   buildVisibleReviewCardWhere,
   getEffectiveStreak,
@@ -23,6 +24,13 @@ export async function Navbar({ user }: { user: NavbarUser | null }) {
   let teacherOrderCount = 0;
   let unreadFeedbackReplyCount = 0;
   let effectiveUser = user;
+
+  const unreadFeedbackPromise = user?.id
+    ? prisma.feedbackReport
+        .count({ where: buildUnreadFeedbackReplyWhere(user.id) })
+        .catch(() => 0)
+    : Promise.resolve(0);
+
   if (user?.role === "STUDENT" && user.id) {
     const [count, streakRow, unreadFeedbackCount] = await Promise.all([
       prisma.reviewCard
@@ -39,17 +47,7 @@ export async function Navbar({ user }: { user: NavbarUser | null }) {
           select: { isPremium: true, currentStreak: true, lastStudyDate: true },
         })
         .catch(() => null),
-      prisma.feedbackReport
-        .count({
-          where: {
-            userId: user.id,
-            studentSeenReplyAt: null,
-            teacherReply: { not: null },
-            NOT: { teacherReply: "" },
-            replier: { role: "ADMIN" },
-          },
-        })
-        .catch(() => 0),
+      unreadFeedbackPromise,
     ]);
     dueReviewCount = count;
     unreadFeedbackReplyCount = unreadFeedbackCount;
@@ -64,30 +62,38 @@ export async function Navbar({ user }: { user: NavbarUser | null }) {
       };
     }
   } else if (user?.role === "ADMIN") {
-    const [pendingOrders, newSupport, newFeedback] = await Promise.all([
-      prisma.classMaterialOrder
-        .count({ where: { status: "PENDING" } })
-        .catch(() => 0),
-      prisma.supportMessage
-        .count({ where: { status: "NEW" } })
-        .catch(() => 0),
-      prisma.feedbackReport
-        .count({ where: { status: "NEW" } })
-        .catch(() => 0),
-    ]);
+    const [pendingOrders, newSupport, newFeedback, unreadFeedbackCount] =
+      await Promise.all([
+        prisma.classMaterialOrder
+          .count({ where: { status: "PENDING" } })
+          .catch(() => 0),
+        prisma.supportMessage
+          .count({ where: { status: "NEW" } })
+          .catch(() => 0),
+        prisma.feedbackReport
+          .count({ where: { status: "NEW" } })
+          .catch(() => 0),
+        unreadFeedbackPromise,
+      ]);
     adminInboxCount = pendingOrders + newSupport + newFeedback;
+    unreadFeedbackReplyCount = unreadFeedbackCount;
   } else if (user?.role === "TEACHER" && user.id) {
-    teacherOrderCount = await prisma.classMaterialOrder
-      .count({
-        where: {
-          status: "PENDING",
-          OR: [
-            { class: { teacherId: user.id } },
-            { extraClass: { teacherId: user.id } },
-          ],
-        },
-      })
-      .catch(() => 0);
+    const [orderCount, unreadFeedbackCount] = await Promise.all([
+      prisma.classMaterialOrder
+        .count({
+          where: {
+            status: "PENDING",
+            OR: [
+              { class: { teacherId: user.id } },
+              { extraClass: { teacherId: user.id } },
+            ],
+          },
+        })
+        .catch(() => 0),
+      unreadFeedbackPromise,
+    ]);
+    teacherOrderCount = orderCount;
+    unreadFeedbackReplyCount = unreadFeedbackCount;
   }
 
   return (

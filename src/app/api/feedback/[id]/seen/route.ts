@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
+import { buildUnreadFeedbackReplyWhere } from "@/lib/feedback-notifications";
 
 export async function POST(
   _request: Request,
@@ -26,43 +27,21 @@ export async function POST(
     );
   }
 
-  const now = new Date();
-  await prisma.$transaction([
-    ...(report.studentSeenReplyAt === null
-      ? [
-          prisma.feedbackReport.updateMany({
-            where: {
-              id: report.id,
-              userId: guard.user.id,
-              studentSeenReplyAt: null,
-            },
-            data: { studentSeenReplyAt: now },
-          }),
-        ]
-      : []),
-    prisma.userNotification.updateMany({
+  // Chỉ đánh dấu đã đọc để tắt dấu chấm đỏ; không tự đóng thông báo nổi (chỉ đóng khi người dùng bấm X).
+  if (report.studentSeenReplyAt === null) {
+    await prisma.feedbackReport.updateMany({
       where: {
+        id: report.id,
         userId: guard.user.id,
-        type: "ADMIN_FEEDBACK_REPLY",
-        refId: report.id,
-        dismissedAt: null,
+        studentSeenReplyAt: null,
       },
-      data: { dismissedAt: now },
-    }),
-  ]);
+      data: { studentSeenReplyAt: new Date() },
+    });
+  }
 
-  const unreadFeedbackReplyCount =
-    guard.user.role === "STUDENT"
-      ? await prisma.feedbackReport.count({
-          where: {
-            userId: guard.user.id,
-            studentSeenReplyAt: null,
-            teacherReply: { not: null },
-            NOT: { teacherReply: "" },
-            replier: { role: "ADMIN" },
-          },
-        })
-      : 0;
+  const unreadFeedbackReplyCount = await prisma.feedbackReport.count({
+    where: buildUnreadFeedbackReplyWhere(guard.user.id),
+  });
 
   return NextResponse.json(
     { ok: true, unreadFeedbackReplyCount },

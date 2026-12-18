@@ -11,6 +11,11 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import {
+  dedupeActiveNotifications,
+  isFeedbackReplyNotificationType,
+  TEACHER_FEEDBACK_REPLY_TYPE,
+} from "@/lib/feedback-notifications";
 import { UX_SPRING } from "./MotionPrimitives";
 import { dispatchPetReaction } from "@/lib/pet-events";
 
@@ -38,26 +43,34 @@ export function GiftNotificationCenter({
   const pathname = usePathname() || "";
   const router = useRouter();
   const [items, setItems] = useState<ActiveGiftNotification[]>(() =>
-    userId ? initialNotifications : []
+    userId ? dedupeActiveNotifications(initialNotifications) : []
   );
   const [exitDirections, setExitDirections] = useState<Record<string, number>>(
     {}
   );
+  const itemsRef = useRef<ActiveGiftNotification[]>(items);
   const dismissedIdsRef = useRef<Set<string>>(new Set());
   const celebratedGiftIdsRef = useRef<Set<string>>(new Set());
   const prevUserIdRef = useRef<string | null>(userId);
 
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+
   const celebrateCoinGift = useCallback((rows: ActiveGiftNotification[]) => {
     const newGift = rows.find(
       (n) =>
-        n.type !== "ADMIN_FEEDBACK_REPLY" &&
+        !isFeedbackReplyNotificationType(n.type) &&
         (n.amountCoins ?? 0) > 0 &&
         !dismissedIdsRef.current.has(n.id) &&
         !celebratedGiftIdsRef.current.has(n.id)
     );
     if (!newGift) return;
     for (const n of rows) {
-      if (n.type !== "ADMIN_FEEDBACK_REPLY" && (n.amountCoins ?? 0) > 0) {
+      if (
+        !isFeedbackReplyNotificationType(n.type) &&
+        (n.amountCoins ?? 0) > 0
+      ) {
         celebratedGiftIdsRef.current.add(n.id);
       }
     }
@@ -78,7 +91,7 @@ export function GiftNotificationCenter({
       dismissedIdsRef.current.clear();
       celebratedGiftIdsRef.current.clear();
       setExitDirections({});
-      setItems(userId ? initialNotifications : []);
+      setItems(userId ? dedupeActiveNotifications(initialNotifications) : []);
     } else if (!userId) {
       setItems([]);
     } else if (initialNotifications.length > 0) {
@@ -92,7 +105,7 @@ export function GiftNotificationCenter({
             merged.set(n.id, n);
           }
         }
-        return Array.from(merged.values());
+        return dedupeActiveNotifications(Array.from(merged.values()));
       });
     }
     if (userId && initialNotifications.length > 0) {
@@ -123,14 +136,25 @@ export function GiftNotificationCenter({
         );
       }
       if (!Array.isArray(data.notifications)) return;
-      const incoming = data.notifications.filter(
-        (n) => !dismissedIdsRef.current.has(n.id)
+      const incoming = dedupeActiveNotifications(
+        data.notifications.filter((n) => !dismissedIdsRef.current.has(n.id))
       );
       celebrateCoinGift(incoming);
       setItems((prev) => {
         if (
           prev.length === incoming.length &&
-          prev.every((p, idx) => p.id === incoming[idx]?.id)
+          prev.every((p, idx) => {
+            const next = incoming[idx];
+            return (
+              next &&
+              p.id === next.id &&
+              p.type === next.type &&
+              p.title === next.title &&
+              p.message === next.message &&
+              p.note === next.note &&
+              p.createdAt === next.createdAt
+            );
+          })
         ) {
           return prev;
         }
@@ -157,32 +181,6 @@ export function GiftNotificationCenter({
 
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisible);
-    const onNotifUpdated = (event: Event) => {
-      const detail = (
-        event as CustomEvent<{
-          seenFeedbackIds?: string[];
-        }>
-      )?.detail;
-      if (Array.isArray(detail?.seenFeedbackIds) && detail.seenFeedbackIds.length > 0) {
-        const seenSet = new Set(detail.seenFeedbackIds);
-        setItems((prev) => {
-          const next: ActiveGiftNotification[] = [];
-          for (const item of prev) {
-            if (
-              item.type === "ADMIN_FEEDBACK_REPLY" &&
-              item.refId &&
-              seenSet.has(item.refId)
-            ) {
-              dismissedIdsRef.current.add(item.id);
-              continue;
-            }
-            next.push(item);
-          }
-          return next;
-        });
-      }
-    };
-    window.addEventListener("fbu-notifications-updated", onNotifUpdated);
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         void fetchNotifications();
@@ -192,42 +190,66 @@ export function GiftNotificationCenter({
     return () => {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("fbu-notifications-updated", onNotifUpdated);
       window.clearInterval(timer);
     };
   }, [userId, pathname, fetchNotifications]);
 
   const handleDismiss = useCallback(
     async (id: string, direction: -1 | 1 = 1) => {
+      if (dismissedIdsRef.current.has(id)) return;
+      const removedItem = itemsRef.current.find((item) => item.id === id);
       dismissedIdsRef.current.add(id);
       setExitDirections((prev) => ({ ...prev, [id]: direction }));
       setItems((prev) => prev.filter((item) => item.id !== id));
 
       try {
-        await fetch(`/api/notifications/${encodeURIComponent(id)}/dismiss`, {
-          method: "PATCH",
-          credentials: "same-origin",
-          keepalive: true,
-        });
+        const res = await fetch(
+          `/api/notifications/${encodeURIComponent(id)}/dismiss`,
+          {
+            method: "PATCH",
+            credentials: "same-origin",
+            keepalive: true,
+          }
+        );
+        if (!res.ok) {
+          throw new Error("DISMISS_FAILED");
+        }
       } catch {
-        // Bỏ qua lỗi mạng; lần tải lại tiếp theo sẽ cho phép đóng lại nếu chưa lưu DB
+        // Nếu lưu đóng vào máy chủ thất bại thì hiện lại để người dùng bấm X đóng lại.
+        dismissedIdsRef.current.delete(id);
+        if (removedItem) {
+          setItems((prev) =>
+            prev.some((item) => item.id === id)
+              ? prev
+              : dedupeActiveNotifications([removedItem, ...prev])
+          );
+        }
       }
     },
     []
   );
 
   const handleOpenFeedbackAction = useCallback(
-    async (item: ActiveGiftNotification) => {
-      await handleDismiss(item.id, 1);
+    (item: ActiveGiftNotification) => {
+      // Không tự đóng thông báo khi bấm Xem phản hồi; thông báo chỉ mất khi người dùng bấm nút X.
       const targetUrl =
         item.actionUrl ||
-        (item.refId ? `/feedback?reportId=${encodeURIComponent(item.refId)}` : "/feedback");
+        (item.refId
+          ? `/feedback?reportId=${encodeURIComponent(item.refId)}`
+          : "/feedback");
       router.push(targetUrl);
       if (pathname === "/feedback") {
         router.refresh();
+        if (item.refId) {
+          window.setTimeout(() => {
+            document
+              .getElementById(`feedback-report-${item.refId}`)
+              ?.scrollIntoView({ behavior: "smooth", block: "center" });
+          }, 120);
+        }
       }
     },
-    [handleDismiss, pathname, router]
+    [pathname, router]
   );
 
   if (!userId || items.length === 0) return null;
@@ -236,12 +258,13 @@ export function GiftNotificationCenter({
     <div
       aria-live="assertive"
       data-testid="gift-notification-center"
-      className="no-print pointer-events-none fixed top-[4.25rem] left-1/2 z-[80] flex w-[calc(100vw-1.5rem)] max-w-md -translate-x-1/2 flex-col gap-2.5 sm:top-[4.5rem] sm:left-auto sm:right-4 sm:translate-x-0"
+      className="no-print pointer-events-none fixed top-[4.25rem] left-1/2 z-[80] flex max-h-[calc(100vh-5rem)] w-[calc(100vw-1.5rem)] max-w-md -translate-x-1/2 flex-col gap-2.5 overflow-x-hidden overflow-y-auto p-1 sm:top-[4.5rem] sm:left-auto sm:right-4 sm:translate-x-0"
     >
       <AnimatePresence initial={false}>
         {items.map((item) => {
           const exitDir = exitDirections[item.id] ?? 1;
-          const isFeedbackReply = item.type === "ADMIN_FEEDBACK_REPLY";
+          const isFeedbackReply = isFeedbackReplyNotificationType(item.type);
+          const isTeacherReply = item.type === TEACHER_FEEDBACK_REPLY_TYPE;
 
           return (
             <motion.div
@@ -251,19 +274,24 @@ export function GiftNotificationCenter({
                   ? "feedback-reply-notification"
                   : "admin-gift-notification"
               }
+              data-ref-id={item.refId || undefined}
               layout
               role="alert"
-              drag="x"
-              dragConstraints={{ left: 0, right: 0 }}
-              dragElastic={0.85}
-              onDragEnd={(_, info) => {
-                if (
-                  Math.abs(info.offset.x) > 80 ||
-                  Math.abs(info.velocity.x) > 420
-                ) {
-                  void handleDismiss(item.id, info.offset.x >= 0 ? 1 : -1);
-                }
-              }}
+              drag={isFeedbackReply ? false : "x"}
+              dragConstraints={isFeedbackReply ? undefined : { left: 0, right: 0 }}
+              dragElastic={isFeedbackReply ? undefined : 0.85}
+              onDragEnd={
+                isFeedbackReply
+                  ? undefined
+                  : (_, info) => {
+                      if (
+                        Math.abs(info.offset.x) > 80 ||
+                        Math.abs(info.velocity.x) > 420
+                      ) {
+                        void handleDismiss(item.id, info.offset.x >= 0 ? 1 : -1);
+                      }
+                    }
+              }
               initial={{ opacity: 0, y: -18, scale: 0.95 }}
               animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
               exit={{
@@ -273,11 +301,11 @@ export function GiftNotificationCenter({
                 transition: { duration: 0.22, ease: "easeIn" },
               }}
               transition={{ duration: 0.24, ease: UX_SPRING }}
-              whileDrag={{ scale: 1.02 }}
-              className={`pointer-events-auto cursor-grab select-none touch-pan-y rounded-2xl border-2 p-4 shadow-2xl active:cursor-grabbing ${
+              whileDrag={isFeedbackReply ? undefined : { scale: 1.02 }}
+              className={`pointer-events-auto rounded-2xl border-2 p-4 shadow-2xl ${
                 isFeedbackReply
-                  ? "border-rose-400 bg-gradient-to-br from-rose-50 via-white to-orange-50"
-                  : "border-amber-400 bg-gradient-to-br from-amber-50 via-white to-yellow-50"
+                  ? "cursor-default select-text border-rose-500 bg-gradient-to-br from-rose-50 via-white to-orange-50 ring-2 ring-rose-200/80"
+                  : "cursor-grab select-none touch-pan-y border-amber-400 bg-gradient-to-br from-amber-50 via-white to-yellow-50 active:cursor-grabbing"
               }`}
             >
               <div className="flex items-start gap-3">
@@ -295,7 +323,7 @@ export function GiftNotificationCenter({
                   )}
                 </div>
 
-                <div className="min-w-0 flex-1 space-y-1">
+                <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span
                       className={`inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider ${
@@ -304,16 +332,23 @@ export function GiftNotificationCenter({
                     >
                       <Sparkles className="h-3 w-3 shrink-0" />
                       {isFeedbackReply
-                        ? "Phản hồi góp ý từ Quản trị viên"
+                        ? isTeacherReply
+                          ? "Phản hồi góp ý từ Giáo viên"
+                          : "Phản hồi góp ý từ Quản trị viên"
                         : "Quà từ Quản trị viên"}
                     </span>
                     <button
                       type="button"
+                      data-testid={
+                        isFeedbackReply
+                          ? "feedback-reply-close-btn"
+                          : "admin-gift-close-btn"
+                      }
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={() => void handleDismiss(item.id, 1)}
                       aria-label="Đóng thông báo"
                       title="Đóng thông báo"
-                      className={`-mr-1 -mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border bg-white/90 text-slate-600 transition hover:text-slate-900 ${
+                      className={`-mr-1 -mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border bg-white/95 text-slate-600 transition hover:text-slate-900 ${
                         isFeedbackReply
                           ? "border-rose-200 hover:bg-rose-100"
                           : "border-amber-200 hover:bg-amber-100"
@@ -323,7 +358,7 @@ export function GiftNotificationCenter({
                     </button>
                   </div>
 
-                  <div className="text-sm font-extrabold text-slate-900 leading-snug">
+                  <div className="text-sm font-extrabold leading-snug text-slate-900">
                     {item.title}
                   </div>
 
@@ -338,46 +373,49 @@ export function GiftNotificationCenter({
                       </div>
                     )}
 
-                  <p className="text-xs leading-relaxed text-slate-700">
+                  <p className="text-xs leading-relaxed text-slate-700 break-words">
                     {item.message}
                   </p>
 
                   {item.note && (
                     <div
-                      className={`rounded-xl border bg-white/85 px-2.5 py-1.5 text-xs text-slate-700 ${
+                      data-testid="notification-reply-content"
+                      className={`max-h-40 overflow-y-auto rounded-xl border bg-white/95 px-3 py-2 text-xs leading-relaxed text-slate-800 whitespace-pre-line break-words ${
                         isFeedbackReply
                           ? "border-rose-200"
                           : "border-amber-200"
                       }`}
                     >
                       <span
-                        className={`font-semibold ${
+                        className={`font-bold ${
                           isFeedbackReply ? "text-rose-700" : "text-amber-800"
                         }`}
                       >
-                        {isFeedbackReply ? "Nội dung trả lời: " : "Lời nhắn: "}
+                        {isFeedbackReply ? "Nội dung phản hồi: " : "Lời nhắn: "}
                       </span>
                       <span>{item.note}</span>
                     </div>
                   )}
 
                   {isFeedbackReply && (
-                    <div className="pt-1.5">
+                    <div className="flex items-center gap-2 pt-1">
                       <button
                         type="button"
                         data-testid="feedback-reply-view-now-btn"
                         onPointerDown={(e) => e.stopPropagation()}
-                        onClick={() => void handleOpenFeedbackAction(item)}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-rose-700 active:scale-[0.97]"
+                        onClick={() => handleOpenFeedbackAction(item)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-rose-700 active:scale-[0.97]"
                       >
-                        <span>Xem ngay</span>
+                        <span>Xem phản hồi</span>
                         <ArrowRight className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   )}
 
-                  <div className="pt-1 text-[11px] font-medium text-slate-500">
-                    Vuốt sang trái/phải hoặc bấm ✕ để tắt thông báo
+                  <div className="pt-0.5 text-[11px] font-medium text-slate-500">
+                    {isFeedbackReply
+                      ? "Thông báo chỉ đóng khi bạn bấm nút X."
+                      : "Vuốt sang trái/phải hoặc bấm ✕ để tắt thông báo"}
                   </div>
                 </div>
               </div>

@@ -155,9 +155,6 @@ export function AdminSupportHubClient({
       ? "feedback"
       : "orders"
   );
-  const [feedbackStatusSeed, setFeedbackStatusSeed] = useState(
-    initialFeedbackStatus
-  );
 
   // Orders state
   const [orders, setOrders] = useState<AdminMaterialOrderRow[]>(initialOrders);
@@ -397,40 +394,12 @@ export function AdminSupportHubClient({
             }`}
           >
             <MessageSquare className="h-4 w-4" />
-            <span>Góp ý &amp; Báo lỗi câu hỏi ({initialReports.length})</span>
-            {newReportsCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-                <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
-                <span>{newReportsCount} mới</span>
-              </span>
-            )}
+            <span>Góp ý &amp; Báo lỗi câu hỏi</span>
           </button>
         </div>
 
         <AdminPiiMaskToggle />
       </div>
-
-      {newReportsCount > 0 && activeTab !== "feedback" && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-950 shadow-2xs">
-          <div className="flex items-center gap-2 font-semibold">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-600 animate-pulse" />
-            <span>
-              Đang có <strong className="text-red-700">{newReportsCount} góp ý / báo lỗi câu hỏi mới</strong> chưa xử lý.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setFeedbackStatusSeed("NEW");
-              setActiveTab("feedback");
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-red-700"
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
-            <span>Xem ngay →</span>
-          </button>
-        </div>
-      )}
 
       {/* TAB 1: ĐƠN MUA LỚP & DUYỆT TỰ ĐỘNG VÀO LỚP */}
       {activeTab === "orders" && (
@@ -877,7 +846,7 @@ export function AdminSupportHubClient({
         <FeedbackManageClient
           initialReports={initialReports}
           canModerate={true}
-          initialStatusFilter={feedbackStatusSeed}
+          initialStatusFilter={initialFeedbackStatus}
           hideMaskToggle={true}
         />
       )}

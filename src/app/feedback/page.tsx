@@ -47,10 +47,10 @@ export default async function MyFeedbackPage({
       delete cloned.expectedAnswer;
       safeSnapshot = cloned as FeedbackItemRow["questionSnapshot"];
     }
-    const isUnreadAdminReply = Boolean(
-      user.role === "STUDENT" &&
-        r.teacherReply?.trim() &&
-        r.replier?.role === "ADMIN" &&
+    const isUnreadReply = Boolean(
+      r.teacherReply?.trim() &&
+        r.repliedById !== user.id &&
+        (r.replier?.role === "ADMIN" || r.replier?.role === "TEACHER") &&
         !r.studentSeenReplyAt
     );
     return {
@@ -64,7 +64,7 @@ export default async function MyFeedbackPage({
       teacherReply: r.teacherReply,
       repliedAt: r.repliedAt?.toISOString() ?? null,
       studentSeenReplyAt: r.studentSeenReplyAt?.toISOString() ?? null,
-      isUnreadAdminReply,
+      isUnreadReply,
       bonusAwarded: r.bonusAwarded,
       createdAt: r.createdAt.toISOString(),
       user: r.user,
@@ -78,10 +78,10 @@ export default async function MyFeedbackPage({
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
-            Góp ý &amp; Báo lỗi của tôi
+            Góp ý của bạn
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Theo dõi trạng thái xử lý (Mới → Đang xử lý → Đã sửa / Đã giải thích) và phản hồi từ giảng viên. Báo lỗi câu hỏi được xác nhận nhận ngay +10 Điểm Chăm (tối đa 5 lần/tháng).
+            Theo dõi trạng thái xử lý (Mới → Đang xử lý → Đã sửa / Đã giải thích) và phản hồi từ quản trị viên, giảng viên. Báo lỗi câu hỏi được xác nhận nhận ngay +10 Điểm Chăm (tối đa 5 lần/tháng).
           </p>
         </div>
 

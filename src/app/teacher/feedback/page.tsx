@@ -23,7 +23,7 @@ export default async function TeacherFeedbackManagePage() {
     take: 150,
     include: {
       user: { select: { id: true, fullName: true, username: true, role: true } },
-      replier: { select: { fullName: true, username: true } },
+      replier: { select: { fullName: true, username: true, role: true } },
       exam: { select: { id: true, title: true, shareCode: true } },
     },
   });

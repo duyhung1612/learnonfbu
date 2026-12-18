@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Award, Bug, CheckCircle2, Loader2, MessageSquare } from "lucide-react";
 import {
   maskDisplayName,
@@ -31,7 +32,7 @@ export interface FeedbackItemRow {
   teacherReply: string | null;
   repliedAt: string | null;
   studentSeenReplyAt?: string | null;
-  isUnreadAdminReply?: boolean;
+  isUnreadReply?: boolean;
   bonusAwarded: boolean;
   createdAt: string;
   user: {
@@ -73,6 +74,7 @@ export interface FeedbackManageClientProps {
 }
 
 export function FeedbackManageClient(props: FeedbackManageClientProps) {
+  const router = useRouter();
   const { showToast } = useToast();
   const { masked: piiMasked } = useAdminPiiMask({
     defaultMasked: props.defaultMasked,
@@ -86,12 +88,12 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
     props.initialReports
       .filter(
         (r) =>
-          r.isUnreadAdminReply ||
+          r.isUnreadReply ||
           (Boolean(props.highlightReportId) && r.id === props.highlightReportId)
       )
       .map((r) => r.id)
   );
-  const markedSeenRef = useRef<Set<string>>(new Set());
+  const markedSeenKeysRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     setReports(props.initialReports);
@@ -120,6 +122,75 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
     }
   }, [props.highlightReportId]);
 
+  const markReportsSeen = useCallback(
+    async (targets: Array<{ id: string; repliedAt: string | null }>) => {
+      const pending = targets.filter((item) => {
+        const key = `${item.id}:${item.repliedAt || ""}`;
+        return !markedSeenKeysRef.current.has(key);
+      });
+      if (pending.length === 0) return;
+
+      for (const item of pending) {
+        markedSeenKeysRef.current.add(`${item.id}:${item.repliedAt || ""}`);
+      }
+
+      const succeededIds: string[] = [];
+      let latestUnreadCount: number | null = null;
+
+      for (const item of pending) {
+        const key = `${item.id}:${item.repliedAt || ""}`;
+        try {
+          const res = await fetch(
+            `/api/feedback/${encodeURIComponent(item.id)}/seen`,
+            {
+              method: "POST",
+              credentials: "same-origin",
+            }
+          );
+          if (res.ok) {
+            succeededIds.push(item.id);
+            const payload = await res.json().catch(() => null);
+            if (typeof payload?.unreadFeedbackReplyCount === "number") {
+              latestUnreadCount = payload.unreadFeedbackReplyCount;
+            }
+          } else {
+            markedSeenKeysRef.current.delete(key);
+          }
+        } catch {
+          markedSeenKeysRef.current.delete(key);
+        }
+      }
+
+      if (succeededIds.length === 0) return;
+
+      const seenAtIso = new Date().toISOString();
+      setReports((prev) =>
+        prev.map((item) =>
+          succeededIds.includes(item.id)
+            ? {
+                ...item,
+                isUnreadReply: false,
+                studentSeenReplyAt: item.studentSeenReplyAt || seenAtIso,
+              }
+            : item
+        )
+      );
+
+      setRecentlyViewedIds((prev) =>
+        Array.from(new Set([...prev, ...succeededIds]))
+      );
+
+      if (typeof window !== "undefined" && latestUnreadCount !== null) {
+        window.dispatchEvent(
+          new CustomEvent("fbu-notifications-updated", {
+            detail: { unreadFeedbackReplyCount: latestUnreadCount },
+          })
+        );
+      }
+    },
+    []
+  );
+
   useEffect(() => {
     if (props.canModerate) return;
 
@@ -134,71 +205,20 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
       }
     }
 
-    const idsToMark = reports
-      .filter((r) => {
-        if (markedSeenRef.current.has(r.id)) return false;
-        if (props.highlightReportId) {
-          return r.id === props.highlightReportId && r.isUnreadAdminReply;
-        }
-        return Boolean(r.isUnreadAdminReply);
-      })
-      .map((r) => r.id);
+    const toMark = reports.filter((r) => {
+      if (!r.isUnreadReply) return false;
+      const key = `${r.id}:${r.repliedAt || ""}`;
+      if (markedSeenKeysRef.current.has(key)) return false;
+      if (props.highlightReportId) {
+        return r.id === props.highlightReportId;
+      }
+      return true;
+    });
 
-    if (idsToMark.length === 0) return;
-
-    for (const id of idsToMark) {
-      markedSeenRef.current.add(id);
+    if (toMark.length > 0) {
+      void markReportsSeen(toMark);
     }
-
-    void (async () => {
-      let latestUnreadCount: number | null = null;
-      for (const id of idsToMark) {
-        try {
-          const res = await fetch(`/api/feedback/${encodeURIComponent(id)}/seen`, {
-            method: "POST",
-            credentials: "same-origin",
-          });
-          if (res.ok) {
-            const payload = await res.json().catch(() => null);
-            if (typeof payload?.unreadFeedbackReplyCount === "number") {
-              latestUnreadCount = payload.unreadFeedbackReplyCount;
-            }
-          }
-        } catch {
-          // Bỏ qua lỗi mạng tạm thời
-        }
-      }
-
-      setReports((prev) =>
-        prev.map((item) =>
-          idsToMark.includes(item.id)
-            ? {
-                ...item,
-                isUnreadAdminReply: false,
-                studentSeenReplyAt:
-                  item.studentSeenReplyAt || new Date().toISOString(),
-              }
-            : item
-        )
-      );
-
-      setRecentlyViewedIds((prev) =>
-        Array.from(new Set([...prev, ...idsToMark]))
-      );
-
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(
-          new CustomEvent("fbu-notifications-updated", {
-            detail: {
-              unreadFeedbackReplyCount:
-                latestUnreadCount !== null ? latestUnreadCount : 0,
-              seenFeedbackIds: idsToMark,
-            },
-          })
-        );
-      }
-    })();
-  }, [props.canModerate, props.highlightReportId, reports]);
+  }, [props.canModerate, props.highlightReportId, reports, markReportsSeen]);
 
   const filtered = reports.filter((r) => {
     if (statusFilter && r.status !== statusFilter) return false;
@@ -241,14 +261,15 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
             ? {
                 ...item,
                 status: d.status,
-                teacherReply: d.reply,
-                repliedAt: new Date().toISOString(),
+                teacherReply: data.report.teacherReply,
+                repliedAt: data.report.repliedAt ?? item.repliedAt,
                 bonusAwarded: data.report.bonusAwarded,
               }
             : item
         )
       );
       showToast(data.message || "Đã phản hồi thành công!", "ok");
+      router.refresh();
     } catch {
       showToast("Lỗi kết nối khi lưu phản hồi.", "err");
     } finally {
@@ -308,11 +329,14 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
           {filtered.map((r, idx) => {
             const meta = STATUS_META[r.status];
             const draft = getDraft(r);
+            const isUnreadReply = !props.canModerate && Boolean(r.isUnreadReply);
             const isHighlighted =
               !props.canModerate &&
               (r.id === props.highlightReportId ||
-                Boolean(r.isUnreadAdminReply) ||
+                isUnreadReply ||
                 recentlyViewedIds.includes(r.id));
+            const replierRoleLabel =
+              r.replier?.role === "ADMIN" ? "Admin" : "Giáo viên";
 
             return (
               <StaggerCard
@@ -320,8 +344,10 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
                 index={idx}
                 delayStepMs={35}
                 className={`rounded-2xl border bg-white p-5 shadow-sm space-y-3 ${
-                  isHighlighted
+                  isUnreadReply
                     ? "border-rose-400 ring-2 ring-rose-200"
+                    : isHighlighted
+                    ? "border-blue-300 ring-2 ring-blue-100"
                     : "border-slate-200"
                 }`}
               >
@@ -330,10 +356,24 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
                   className="flex flex-wrap items-center justify-between gap-2 scroll-mt-24"
                 >
                   <div className="flex flex-wrap items-center gap-2">
-                    {isHighlighted && r.teacherReply && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-bold text-white">
-                        Phản hồi mới từ Admin
-                      </span>
+                    {isUnreadReply && r.teacherReply && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void markReportsSeen([
+                            { id: r.id, repliedAt: r.repliedAt },
+                          ])
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-bold text-white transition hover:bg-rose-700"
+                        title="Bấm để đánh dấu đã đọc"
+                      >
+                        <span
+                          data-testid="feedback-item-unread-dot"
+                          aria-hidden="true"
+                          className="h-2 w-2 rounded-full bg-white"
+                        />
+                        <span>Phản hồi chưa đọc từ {replierRoleLabel}</span>
+                      </button>
                     )}
                     <span
                       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
@@ -437,16 +477,40 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
                 )}
 
                 {r.teacherReply && !props.canModerate && (
-                  <div className="rounded-xl border border-blue-200 bg-blue-50 p-3.5 text-xs text-blue-950">
+                  <div
+                    onClick={() => {
+                      if (isUnreadReply) {
+                        void markReportsSeen([
+                          { id: r.id, repliedAt: r.repliedAt },
+                        ]);
+                      }
+                    }}
+                    className={`rounded-xl border border-blue-200 bg-blue-50 p-3.5 text-xs text-blue-950 ${
+                      isUnreadReply ? "cursor-pointer" : ""
+                    }`}
+                  >
                     <div className="flex items-center gap-1.5 font-bold">
                       <CheckCircle2 className="h-4 w-4 text-blue-700" />
-                      Phản hồi từ{" "}
-                      {r.replier?.fullName
-                        ? masked
-                          ? maskDisplayName(r.replier.fullName)
-                          : r.replier.fullName
-                        : "Giáo viên"}
-                      :
+                      <span>
+                        Phản hồi từ{" "}
+                        {r.replier?.role === "ADMIN"
+                          ? "Quản trị viên"
+                          : "Giáo viên"}
+                        {r.replier?.fullName
+                          ? ` (${
+                              masked
+                                ? maskDisplayName(r.replier.fullName)
+                                : r.replier.fullName
+                            })`
+                          : ""}
+                        :
+                      </span>
+                      {isUnreadReply && (
+                        <span
+                          aria-label="Chưa đọc"
+                          className="ml-1 h-2 w-2 rounded-full bg-red-600"
+                        />
+                      )}
                     </div>
                     <p className="mt-1 whitespace-pre-line">
                       {masked ? maskPiiInText(r.teacherReply) : r.teacherReply}

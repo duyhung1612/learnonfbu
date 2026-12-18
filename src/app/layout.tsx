@@ -35,6 +35,7 @@ import { getAppSettings } from "@/lib/app-settings";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCachedSupportClassOptions } from "@/lib/cskh-server";
 import { prisma } from "@/lib/db/prisma";
+import { dedupeActiveNotifications } from "@/lib/feedback-notifications";
 import {
   COLOR_THEME_COOKIE,
   ColorThemeMode,
@@ -136,7 +137,7 @@ export default async function RootLayout({
               dismissedAt: null,
             },
             orderBy: { createdAt: "desc" },
-            take: 10,
+            take: 20,
             select: {
               id: true,
               type: true,
@@ -150,7 +151,7 @@ export default async function RootLayout({
             },
           })
           .then((rows) =>
-            rows.map((row) => ({
+            dedupeActiveNotifications(rows).map((row) => ({
               ...row,
               createdAt: row.createdAt.toISOString(),
             }))
