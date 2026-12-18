@@ -18,7 +18,10 @@ import {
   resolveStudentTodoBucket,
   type StudentTodoBucket,
 } from "@/lib/exam-meta";
-import type { StudentExamCardData } from "@/components/StudentExamCard";
+import type {
+  ExamTicketSeasonTheme,
+  StudentExamCardData,
+} from "@/components/StudentExamCard";
 import type { QuestionKind } from "@/lib/parsers/types";
 import {
   summarizeExamUnits,
@@ -514,10 +517,8 @@ export async function loadStudentClassesAndExams(params: {
         nowMs: now.getTime(),
       });
       const resolvedType = resolvedCardTheme.config.themeType;
-      const seasonalTheme: "tet" | "christmas" | "black_friday" | null =
-        resolvedType === "tet" ||
-        resolvedType === "christmas" ||
-        resolvedType === "black_friday"
+      const seasonalTheme: ExamTicketSeasonTheme =
+        resolvedType !== "normal"
           ? resolvedType
           : resolvedCardTheme.source === "default" &&
             !globalCardTheme &&

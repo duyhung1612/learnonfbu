@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  Award,
   BookOpen,
   BookOpenCheck,
   CalendarClock,
@@ -17,17 +18,9 @@ import {
   PenTool,
   PlayCircle,
   RotateCcw,
-  ShieldAlert,
-  Shuffle,
-  Snowflake,
-  Sparkles,
-  Users,
-  Zap,
 } from "lucide-react";
 import {
-  getAntiCheatModeLabel,
   getExamPublishStatusLabel,
-  getRevealModeMeta,
   type StudentTodoBucket,
 } from "@/lib/exam-meta";
 import type { QuestionKind } from "@/lib/parsers/types";
@@ -35,8 +28,13 @@ import {
   extractUnitFromExamTitle,
   type StudentExamUnitInfo,
 } from "@/lib/student-skill-nav";
+import {
+  ExamTicketSeasonalBackdrop,
+  SeasonalTicketChip,
+  type ExamTicketSeasonTheme,
+} from "./ExamTicketSeasonalArt";
 
-export type ExamTicketSeasonTheme = "tet" | "christmas" | "black_friday" | null;
+export type { ExamTicketSeasonTheme };
 
 export interface StudentExamCardData {
   id: string;
@@ -88,42 +86,15 @@ export interface StudentExamCardData {
 
 type PrimaryTicketSkill = QuestionKind | "BALANCED";
 
-const FIVE_SKILLS_META: ReadonlyArray<{
+const FIVE_SKILLS_SHORT: ReadonlyArray<{
   key: QuestionKind;
   shortLabel: string;
-  pillActiveCls: string;
-  pillMutedCls: string;
 }> = [
-  {
-    key: "MULTIPLE_CHOICE",
-    shortLabel: "Trắc nghiệm",
-    pillActiveCls: "border-blue-300 bg-blue-50 text-blue-800",
-    pillMutedCls: "border-slate-200/80 bg-slate-50/70 text-slate-400",
-  },
-  {
-    key: "ESSAY",
-    shortLabel: "Tự luận",
-    pillActiveCls: "border-violet-300 bg-violet-50 text-violet-800",
-    pillMutedCls: "border-slate-200/80 bg-slate-50/70 text-slate-400",
-  },
-  {
-    key: "LISTENING",
-    shortLabel: "Nghe",
-    pillActiveCls: "border-amber-300 bg-amber-50 text-amber-800",
-    pillMutedCls: "border-slate-200/80 bg-slate-50/70 text-slate-400",
-  },
-  {
-    key: "MATCHING",
-    shortLabel: "Nối",
-    pillActiveCls: "border-cyan-300 bg-cyan-50 text-cyan-800",
-    pillMutedCls: "border-slate-200/80 bg-slate-50/70 text-slate-400",
-  },
-  {
-    key: "READING",
-    shortLabel: "Đọc",
-    pillActiveCls: "border-emerald-300 bg-emerald-50 text-emerald-800",
-    pillMutedCls: "border-slate-200/80 bg-slate-50/70 text-slate-400",
-  },
+  { key: "MULTIPLE_CHOICE", shortLabel: "Trắc nghiệm" },
+  { key: "ESSAY", shortLabel: "Tự luận" },
+  { key: "LISTENING", shortLabel: "Nghe" },
+  { key: "MATCHING", shortLabel: "Nối" },
+  { key: "READING", shortLabel: "Đọc" },
 ];
 
 const SKILL_COLUMN_LABEL: Record<PrimaryTicketSkill, string> = {
@@ -132,7 +103,7 @@ const SKILL_COLUMN_LABEL: Record<PrimaryTicketSkill, string> = {
   LISTENING: "Luyện nghe",
   MATCHING: "Nối cặp",
   READING: "Đọc hiểu",
-  BALANCED: "Đề 5 phần",
+  BALANCED: "Đề tổng hợp",
 };
 
 function renderPrimarySkillIcon(skill: PrimaryTicketSkill, className: string) {
@@ -155,38 +126,47 @@ function renderPrimarySkillIcon(skill: PrimaryTicketSkill, className: string) {
 
 function resolvePrimarySkill(exam: StudentExamCardData): {
   primarySkill: PrimaryTicketSkill;
-  activeSkillsCount: number;
+  activeSkillsSummary: string | null;
 } {
   const counts = exam.questionCountsByType ?? {};
   const sectionSet = new Set(exam.sectionTypes ?? []);
-  const entries = FIVE_SKILLS_META.map((s) => ({
-    key: s.key,
-    count: counts[s.key] ?? (sectionSet.has(s.key) && exam.questionCount > 0 ? 1 : 0),
-  }));
-  const activeEntries = entries.filter((e) => e.count > 0);
-  if (activeEntries.length >= 4) {
-    return { primarySkill: "BALANCED", activeSkillsCount: activeEntries.length };
+  const activeParts = FIVE_SKILLS_SHORT.map((s) => {
+    const count = counts[s.key] ?? 0;
+    const active = count > 0 || (exam.questionCount > 0 && sectionSet.has(s.key));
+    return { ...s, count, active };
+  }).filter((p) => p.active);
+
+  const summary =
+    activeParts.length > 0
+      ? `${activeParts.length === 5 ? "Đủ 5 phần: " : ""}${activeParts
+          .map((p) => (p.count > 0 ? `${p.shortLabel} (${p.count})` : p.shortLabel))
+          .join(" · ")}`
+      : null;
+
+  if (activeParts.length >= 4) {
+    return { primarySkill: "BALANCED", activeSkillsSummary: summary };
   }
-  if (activeEntries.length === 0) {
+  if (activeParts.length === 0) {
     const fallbackText = `${exam.title} ${exam.subject}`.toLowerCase();
     if (/nghe|listening/.test(fallbackText)) {
-      return { primarySkill: "LISTENING", activeSkillsCount: 1 };
+      return { primarySkill: "LISTENING", activeSkillsSummary: null };
     }
     if (/tự luận|writing|essay/.test(fallbackText)) {
-      return { primarySkill: "ESSAY", activeSkillsCount: 1 };
+      return { primarySkill: "ESSAY", activeSkillsSummary: null };
     }
     if (/đọc|reading/.test(fallbackText)) {
-      return { primarySkill: "READING", activeSkillsCount: 1 };
+      return { primarySkill: "READING", activeSkillsSummary: null };
     }
     if (/nối|matching/.test(fallbackText)) {
-      return { primarySkill: "MATCHING", activeSkillsCount: 1 };
+      return { primarySkill: "MATCHING", activeSkillsSummary: null };
     }
-    return { primarySkill: "MULTIPLE_CHOICE", activeSkillsCount: 1 };
+    return { primarySkill: "MULTIPLE_CHOICE", activeSkillsSummary: null };
   }
-  const top = [...activeEntries].sort((a, b) => b.count - a.count)[0];
+
+  const top = [...activeParts].sort((a, b) => b.count - a.count)[0];
   return {
     primarySkill: top.key,
-    activeSkillsCount: activeEntries.length,
+    activeSkillsSummary: summary,
   };
 }
 
@@ -215,67 +195,9 @@ function resolveUnitDisplay(exam: StudentExamCardData): {
     return { badgeTitle: "ÔN TẬP", subCode: `#${exam.shareCode}` };
   }
   if (exam.revealMode === "EXAM_AFTER_CLOSE") {
-    return { badgeTitle: "KIỂM TRA CHẶT", subCode: `#${exam.shareCode}` };
+    return { badgeTitle: "KIỂM TRA", subCode: `#${exam.shareCode}` };
   }
   return { badgeTitle: "PHIẾU THI", subCode: `#${exam.shareCode}` };
-}
-
-function PhoenixWatermarkSvg() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 220 140"
-      fill="none"
-      data-testid="ticket-phoenix-watermark"
-      className="pointer-events-none absolute right-2 bottom-1 h-28 w-44 opacity-[0.07] select-none"
-    >
-      {/* Phượng hoàng FBU cách điệu nhẹ (không filter nặng để cuộn mượt tuyệt đối) */}
-      <path
-        d="M114 26 C122 14, 136 12, 144 20 C134 22, 128 28, 130 36 C148 26, 174 28, 196 42 C176 46, 158 54, 142 66 C164 62, 184 68, 200 84 C174 80, 150 84, 132 96 C124 108, 118 122, 112 134 C106 118, 98 106, 86 96 C66 84, 44 80, 20 84 C36 68, 56 62, 78 66 C62 54, 44 46, 24 42 C46 28, 72 26, 90 36 C94 26, 102 22, 114 26 Z"
-        fill="currentColor"
-      />
-      <path
-        d="M110 38 C115 30, 126 30, 130 38 C124 44, 118 52, 112 72 C106 52, 100 44, 110 38 Z"
-        fill="currentColor"
-        opacity="0.7"
-      />
-    </svg>
-  );
-}
-
-function SeasonalTicketStamp({ season }: { season: ExamTicketSeasonTheme }) {
-  if (!season) return null;
-  if (season === "tet") {
-    return (
-      <span
-        data-testid="ticket-season-badge-tet"
-        className="fbu-et-season-tet inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold shadow-2xs"
-      >
-        <span aria-hidden="true">🧧</span>
-        <span>Mùa Tết</span>
-      </span>
-    );
-  }
-  if (season === "christmas") {
-    return (
-      <span
-        data-testid="ticket-season-badge-christmas"
-        className="fbu-et-season-christmas inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold shadow-2xs"
-      >
-        <Snowflake className="h-3 w-3 shrink-0" />
-        <span>Giáng sinh</span>
-      </span>
-    );
-  }
-  return (
-    <span
-      data-testid="ticket-season-badge-black_friday"
-      className="fbu-et-season-black_friday inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold shadow-2xs"
-    >
-      <Zap className="h-3 w-3 shrink-0 fill-yellow-400 text-yellow-400" />
-      <span>Black Friday</span>
-    </span>
-  );
 }
 
 export function StudentExamCard({
@@ -290,17 +212,19 @@ export function StudentExamCard({
 
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [isFinePointer, setIsFinePointer] = useState<boolean>(false);
+  const [prefersReduced, setPrefersReduced] = useState<boolean>(true);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const pointerQuery = window.matchMedia("(hover: hover) and (pointer: fine)");
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     const sync = () => {
+      const reduced =
+        motionQuery.matches ||
+        document.documentElement.dataset.reduceMotion === "true";
+      setPrefersReduced(reduced);
       setIsFinePointer(
-        pointerQuery.matches &&
-          !motionQuery.matches &&
-          window.innerWidth >= 768 &&
-          document.documentElement.dataset.reduceMotion !== "true"
+        pointerQuery.matches && !reduced && window.innerWidth >= 768
       );
     };
     sync();
@@ -318,12 +242,11 @@ export function StudentExamCard({
     };
   }, []);
 
-  const { primarySkill, activeSkillsCount } = useMemo(
+  const { primarySkill, activeSkillsSummary } = useMemo(
     () => resolvePrimarySkill(exam),
     [exam]
   );
   const unitInfo = useMemo(() => resolveUnitDisplay(exam), [exam]);
-  const revealMeta = getRevealModeMeta(exam.revealMode);
   const publishMeta = getExamPublishStatusLabel({
     status: exam.status,
     openAt: exam.openAt,
@@ -343,7 +266,6 @@ export function StudentExamCard({
   const canAttemptNow =
     !isLocked && (Boolean(exam.activeAttemptId) || remainingToday > 0);
 
-  // Sắp hết hạn: hạn đóng đề hoặc hạn đợt còn <= 72 giờ
   const effectiveDeadlineIso = exam.closeAt || exam.batchExpiresAt || null;
   const deadlineMs = effectiveDeadlineIso ? Date.parse(effectiveDeadlineIso) : NaN;
   const isExpiringSoon =
@@ -352,7 +274,6 @@ export function StudentExamCard({
     deadlineMs > nowMs &&
     deadlineMs - nowMs <= 72 * 3600 * 1000;
 
-  // Đủ 8 trạng thái: chưa làm, làm dở, đã nộp, đạt, cần luyện, hết lượt, khóa, sắp hết hạn
   const primaryStatusMeta = useMemo(() => {
     if (isLocked) {
       const reason = exam.isBatchExpired
@@ -363,7 +284,7 @@ export function StudentExamCard({
       return {
         code: "LOCKED",
         label: reason,
-        badgeCls: "border-slate-300 bg-slate-200 text-slate-800",
+        badgeCls: "border-slate-300 bg-slate-100 text-slate-800",
       };
     }
     if (exam.activeAttemptId) {
@@ -398,8 +319,8 @@ export function StudentExamCard({
       return {
         code: "SUBMITTED",
         label: exam.hasPendingEssayReview
-          ? "Đã nộp · Chờ chốt tự luận"
-          : "Đã nộp",
+          ? "Chờ chốt tự luận"
+          : `Đã nộp ${exam.submittedCount} lần`,
         badgeCls: "border-indigo-300 bg-indigo-100 text-indigo-800",
       };
     }
@@ -419,7 +340,6 @@ export function StudentExamCard({
     publishMeta.isClosed,
   ]);
 
-  // Vòng điểm cao nhất trên cuống xanh tím (chu vi vòng tròn bán kính 26 = 163.36)
   const scoreRingCircumference = 163.36;
   const clampedScore =
     exam.bestScore !== null
@@ -443,8 +363,8 @@ export function StudentExamCard({
     if (!rect.width || !rect.height) return;
     const rxRel = (e.clientX - rect.left) / rect.width;
     const ryRel = (e.clientY - rect.top) / rect.height;
-    const ry = ((rxRel - 0.5) * 3.8).toFixed(2);
-    const rx = (-(ryRel - 0.5) * 3.2).toFixed(2);
+    const ry = ((rxRel - 0.5) * 3.6).toFixed(2);
+    const rx = (-(ryRel - 0.5) * 3).toFixed(2);
     cardRef.current.style.transform = `perspective(1100px) rotateX(${rx}deg) rotateY(${ry}deg) translateY(-4px)`;
     if (spotlightRef.current) {
       const mx = Math.round(rxRel * 100);
@@ -477,7 +397,7 @@ export function StudentExamCard({
     ? `Mở ${new Date(exam.openAt).toLocaleDateString("vi-VN", {
         timeZone: "Asia/Ho_Chi_Minh",
       })}`
-    : "Mở linh hoạt";
+    : null;
 
   const primaryBtnLabel = exam.activeAttemptId
     ? "Tiếp tục"
@@ -485,15 +405,22 @@ export function StudentExamCard({
     ? "Làm lại"
     : "Làm bài";
 
+  const classLineText = exam.classLabels
+    .map((c) => (c.name && c.name !== c.code ? `${c.code} · ${c.name}` : c.code))
+    .join(" · ");
+
   return (
     <article
       ref={cardRef}
       data-testid={`student-exam-card-${exam.id}`}
       data-skill-theme={primarySkill}
       data-ticket-status={primaryStatusMeta.code}
+      data-season-theme={activeSeason ?? "default"}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
-      className={`fbu-et-ticket fbu-et-skill-${primarySkill} group relative flex w-full flex-col overflow-hidden rounded-2xl border-2 md:flex-row`}
+      className={`fbu-et-ticket fbu-et-skill-${primarySkill} ${
+        activeSeason ? `fbu-et-ticket-season-${activeSeason}` : ""
+      } group relative flex w-full flex-col overflow-hidden rounded-2xl border-2 md:flex-row`}
     >
       {/* Vệt sáng lướt & ánh sáng theo chuột */}
       <div
@@ -510,204 +437,166 @@ export function StudentExamCard({
         />
       )}
 
-      {/* 1. CỘT TRÁI: SỐ UNIT, BIỂU TƯỢNG DẠNG BÀI & MÀU RIÊNG */}
+      {/* 1. CỘT TRÁI: SỐ UNIT, BIỂU TƯỢNG DẠNG BÀI (SÁNG GỌN) */}
       <div
         data-testid="ticket-left-column"
-        className="fbu-et-left-col relative z-20 flex shrink-0 flex-row items-center justify-between gap-3 border-b px-4 py-3.5 md:w-[148px] md:flex-col md:justify-center md:border-r md:border-b-0 md:px-3.5 md:py-5"
+        className="fbu-et-left-col relative z-20 flex shrink-0 flex-row items-center justify-between gap-2.5 border-b px-4 py-3 md:w-[132px] md:flex-col md:justify-center md:border-r md:border-b-0 md:px-3 md:py-4"
       >
-        <div className="flex items-center gap-3 md:flex-col md:gap-2">
-          <div className="fbu-et-icon-badge flex h-11 w-11 shrink-0 items-center justify-center rounded-xl shadow-sm">
+        <div className="flex items-center gap-2.5 md:flex-col md:gap-2">
+          <div className="fbu-et-icon-badge flex h-10 w-10 shrink-0 items-center justify-center rounded-xl shadow-xs">
             {renderPrimarySkillIcon(primarySkill, "h-5 w-5")}
           </div>
 
           <div className="min-w-0 md:text-center">
             <span
               data-testid="ticket-unit-badge"
-              className="fbu-et-unit-pill inline-flex items-center rounded-lg border px-2 py-0.5 font-mono text-xs font-extrabold tracking-wide"
+              className="fbu-et-unit-pill inline-flex items-center rounded-lg border px-2 py-0.5 font-mono text-[11px] font-extrabold tracking-wide"
             >
               {unitInfo.badgeTitle}
             </span>
-            <div className="mt-1 text-[11px] font-bold text-slate-700 break-words">
+            <div className="fbu-et-left-col-label mt-1 text-[11px] font-bold text-slate-700 break-words">
               {SKILL_COLUMN_LABEL[primarySkill]}
             </div>
           </div>
         </div>
 
-        <div className="flex flex-col items-end gap-1 md:items-center">
-          <span className="font-mono text-[11px] font-bold text-slate-500">
-            {unitInfo.subCode}
-          </span>
-          <SeasonalTicketStamp season={activeSeason} />
-        </div>
+        <span className="font-mono text-[11px] font-bold text-slate-500">
+          {unitInfo.subCode}
+        </span>
       </div>
 
-      {/* 2. PHẦN GIỮA: TÊN ĐỀ, LỚP, 5 DẠNG BÀI, SỐ CÂU, PHÚT, HẠN, TRẠNG THÁI + PHƯỢNG HOÀNG MỜ */}
+      {/* 2. ĐOẠN GIỮA DÀI NHẤT: NỀN TRANG TRÍ CHÍNH THEO MÙA + HỌA TIẾT LỚN PHỦ NỀN + LỚP SÁNG MỜ RÕ ĐỌC */}
       <div
         data-testid="ticket-center-body"
-        className="relative z-20 flex min-w-0 flex-1 flex-col justify-between gap-3 p-4 sm:p-5 text-indigo-700"
+        className={`fbu-et-season-bg-${activeSeason ?? "default"} relative z-20 flex min-w-0 flex-1 flex-col justify-center overflow-hidden p-2.5 sm:p-3.5`}
       >
-        <PhoenixWatermarkSvg />
+        <ExamTicketSeasonalBackdrop
+          season={activeSeason}
+          reducedMotion={prefersReduced}
+        />
 
-        <div className="relative z-10 space-y-2.5 text-slate-800">
-          {/* Hàng trạng thái & chế độ bài */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span
-              data-testid="ticket-primary-status"
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${primaryStatusMeta.badgeCls}`}
-            >
-              {primaryStatusMeta.code === "LOCKED" && <Lock className="h-3 w-3 shrink-0" />}
-              {primaryStatusMeta.code === "PASSED" && (
-                <CheckCircle2 className="h-3 w-3 shrink-0" />
-              )}
-              <span>{primaryStatusMeta.label}</span>
-            </span>
-
-            {isExpiringSoon && (
+        {/* Lớp sáng mờ rõ đọc đặt chữ nổi trên nền họa tiết */}
+        <div
+          data-testid="ticket-frosted-surface"
+          className={`${
+            activeSeason ? "fbu-et-frosted-card" : "fbu-et-frosted-default"
+          } relative z-10 flex flex-col justify-between gap-2.5 rounded-xl px-4 py-3 sm:px-5 sm:py-3.5`}
+        >
+          {/* Hàng trên cùng ít nhãn: 1 trạng thái chính + (sắp hết hạn / mùa) + lớp dạng text */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span
-                data-testid="ticket-expiring-badge"
-                className="inline-flex items-center gap-1 rounded-full border border-orange-300 bg-orange-100 px-2.5 py-0.5 text-[11px] font-extrabold text-orange-900"
+                data-testid="ticket-primary-status"
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${primaryStatusMeta.badgeCls}`}
               >
-                <AlertTriangle className="h-3 w-3 shrink-0 text-orange-600" />
-                <span>Sắp hết hạn</span>
+                {primaryStatusMeta.code === "LOCKED" && (
+                  <Lock className="h-3 w-3 shrink-0" />
+                )}
+                {primaryStatusMeta.code === "PASSED" && (
+                  <CheckCircle2 className="h-3 w-3 shrink-0" />
+                )}
+                <span>{primaryStatusMeta.label}</span>
               </span>
-            )}
 
-            {exam.submittedCount > 0 &&
-              primaryStatusMeta.code !== "SUBMITTED" && (
-                <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
-                  Đã nộp {exam.submittedCount} lần
+              {isExpiringSoon && (
+                <span
+                  data-testid="ticket-expiring-badge"
+                  className="inline-flex items-center gap-1 rounded-full border border-orange-300 bg-orange-100 px-2.5 py-0.5 text-[11px] font-extrabold text-orange-900"
+                >
+                  <AlertTriangle className="h-3 w-3 shrink-0 text-orange-600" />
+                  <span>Sắp hết hạn</span>
                 </span>
               )}
 
-            <span
-              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${revealMeta.badgeTone}`}
+              {classLineText && (
+                <span className="text-xs font-semibold text-slate-600">
+                  {classLineText}
+                </span>
+              )}
+            </div>
+
+            <SeasonalTicketChip season={activeSeason} />
+          </div>
+
+          {/* Tên đề lớn, đậm, rõ */}
+          <h3 className="text-lg font-extrabold leading-snug tracking-tight break-words sm:text-xl">
+            <Link
+              href={`/student/exams/${exam.id}`}
+              className="fbu-et-title transition-colors"
             >
-              {revealMeta.shortLabel}
-            </span>
+              {exam.title}
+            </Link>
+          </h3>
 
-            {exam.isMiniTest && (
-              <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
-                <Zap className="h-3 w-3 shrink-0" />
-                <span>Mini Test</span>
-              </span>
-            )}
-          </div>
-
-          {/* Tên đề & Lớp */}
-          <div>
-            <h3 className="text-base font-extrabold leading-snug break-words sm:text-[17px]">
-              <Link
-                href={`/student/exams/${exam.id}`}
-                className="fbu-et-title transition-colors"
-              >
-                {exam.title}
-              </Link>
-            </h3>
-
-            {exam.classLabels.length > 0 && (
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span className="font-semibold text-slate-500">Lớp:</span>
-                {exam.classLabels.map((c) => (
-                  <span
-                    key={c.code}
-                    className="rounded-md border border-blue-200 bg-blue-50/80 px-2 py-0.5 font-bold text-blue-800 break-words"
-                    title={`${c.code} — ${c.name}`}
-                  >
-                    {c.code}
-                    {c.name && c.name !== c.code ? ` · ${c.name}` : ""}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* 5 dạng bài: Trắc nghiệm · Tự luận · Nghe · Nối · Đọc & Nhãn 5 phần */}
-          <div
-            data-testid="ticket-five-skills"
-            className="flex flex-wrap items-center gap-1.5 text-[11px]"
-          >
-            <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-extrabold text-indigo-800">
-              <Sparkles className="h-3 w-3 shrink-0" />
+          {/* 4 thông số chính rõ ràng: Số câu · Phút · Lượt hôm nay · Điểm cao nhất */}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="fbu-et-stat-chip inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold">
+              <BookOpenCheck className="h-3.5 w-3.5 shrink-0 text-blue-600" />
               <span>
-                {activeSkillsCount === 5 ? "Đủ 5 phần" : `${activeSkillsCount}/5 phần`}
+                <strong className="font-extrabold tabular-nums">
+                  {exam.questionCount}
+                </strong>{" "}
+                câu
               </span>
             </span>
 
-            {FIVE_SKILLS_META.map((sk) => {
-              const cnt = exam.questionCountsByType?.[sk.key] ?? 0;
-              const inSections = exam.sectionTypes?.includes(sk.key);
-              const active = cnt > 0 || Boolean(inSections);
-              return (
+            <span className="fbu-et-stat-chip inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold">
+              <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+              <span>
+                <strong className="font-extrabold tabular-nums">
+                  {exam.durationMinutes}
+                </strong>{" "}
+                phút
+              </span>
+            </span>
+
+            <span className="fbu-et-stat-chip inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold">
+              <RotateCcw className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+              <span>
+                <strong className="font-extrabold tabular-nums">
+                  {usedToday}/{dailyMax}
+                </strong>{" "}
+                lượt
+              </span>
+            </span>
+
+            <span className="fbu-et-stat-chip inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold">
+              <Award className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+              <span>
+                Điểm{" "}
+                <strong className="font-extrabold tabular-nums">
+                  {exam.bestScore !== null ? `${exam.bestScore}/10` : "--"}
+                </strong>
+              </span>
+            </span>
+          </div>
+
+          {/* Dòng phụ gọn (tên kỹ năng đang có + hạn, không dùng hộp pill) */}
+          {(activeSkillsSummary || deadlineText) && (
+            <div
+              data-testid="ticket-five-skills"
+              className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-medium text-slate-600"
+            >
+              {activeSkillsSummary && <span>{activeSkillsSummary}</span>}
+              {deadlineText && (
                 <span
-                  key={sk.key}
-                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-semibold ${
-                    active ? sk.pillActiveCls : sk.pillMutedCls
+                  className={`inline-flex items-center gap-1 ${
+                    isExpiringSoon ? "font-bold text-orange-700" : ""
                   }`}
                 >
-                  <span>{sk.shortLabel}</span>
-                  {cnt > 0 && <strong className="tabular-nums">{cnt}</strong>}
+                  <CalendarClock className="h-3 w-3 shrink-0" />
+                  <span>Hạn: {deadlineText}</span>
                 </span>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Chân giữa: Số câu, phút, hạn, sĩ số lớp & chế độ đề */}
-        <div className="relative z-10 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-200/80 pt-2.5 text-xs text-slate-700">
-          <span className="inline-flex items-center gap-1 font-semibold">
-            <BookOpenCheck className="h-3.5 w-3.5 shrink-0 text-blue-600" />
-            <span>
-              <strong>{exam.questionCount}</strong> câu
-            </span>
-          </span>
-
-          <span className="inline-flex items-center gap-1 font-semibold">
-            <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-            <span>
-              <strong>{exam.durationMinutes}</strong> phút
-            </span>
-          </span>
-
-          <span
-            className={`inline-flex items-center gap-1 font-medium ${
-              isExpiringSoon ? "font-bold text-orange-700" : "text-slate-600"
-            }`}
-          >
-            <CalendarClock className="h-3.5 w-3.5 shrink-0" />
-            <span>Hạn: {deadlineText}</span>
-          </span>
-
-          {typeof exam.classTotalStudents === "number" &&
-            exam.classTotalStudents > 0 && (
-              <span className="inline-flex items-center gap-1 text-slate-600">
-                <Users className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
-                <span>
-                  Lớp{" "}
-                  <strong>
-                    {exam.classCompletedCount ?? 0}/{exam.classTotalStudents}
-                  </strong>
-                </span>
-              </span>
-            )}
-
-          <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-            <ShieldAlert className="h-3 w-3 shrink-0" />
-            <span>{getAntiCheatModeLabel(exam.antiCheatMode)}</span>
-          </span>
-
-          {(exam.shuffleQuestions || exam.shuffleChoices) && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700">
-              <Shuffle className="h-3 w-3 shrink-0" />
-              <span>Trộn câu/đáp án</span>
-            </span>
+              )}
+            </div>
           )}
         </div>
       </div>
 
-      {/* 3 & 4. ĐƯỜNG XÉ RĂNG CƯA + CUỐNG PHẢI XANH TÍM (trên mobile xuống đáy!) */}
+      {/* 3. CUỐNG PHẢI XANH TÍM: VÒNG ĐIỂM CAO NHẤT + LƯỢT + NÚT LÀM LẠI / XEM LỜI GIẢI NỔI */}
       <div
         data-testid="ticket-right-stub"
-        className="fbu-et-stub fbu-et-tear-seam relative z-20 flex shrink-0 flex-col justify-between gap-3.5 p-4 sm:p-5 md:w-[258px] lg:w-[274px]"
+        className="fbu-et-stub fbu-et-tear-seam relative z-20 flex shrink-0 flex-col justify-between gap-3 p-4 md:w-[238px] lg:w-[252px]"
       >
         {/* Lỗ khuyết xé vé hai đầu đường seam */}
         <span
@@ -737,85 +626,88 @@ export function StudentExamCard({
           className="fbu-et-serration-strip-h pointer-events-none absolute -top-[5px] right-3 left-3 h-2.5 md:hidden"
         />
 
-        {/* Khối Vòng điểm cao nhất + Lượt hôm nay */}
-        <div className="flex items-center justify-between gap-3">
-          {/* Vòng tròn điểm cao nhất */}
-          <div className="flex items-center gap-2.5">
-            <div
-              data-testid="ticket-score-ring"
-              className="relative flex h-[64px] w-[64px] shrink-0 items-center justify-center"
+        {/* Vòng điểm cao nhất + Lượt hôm nay rõ ràng */}
+        <div className="flex items-center gap-3">
+          <div
+            data-testid="ticket-score-ring"
+            className="relative flex h-[60px] w-[60px] shrink-0 items-center justify-center"
+          >
+            <svg
+              width="60"
+              height="60"
+              viewBox="0 0 64 64"
+              className="-rotate-90"
             >
-              <svg
-                width="64"
-                height="64"
-                viewBox="0 0 64 64"
-                className="-rotate-90"
-              >
-                <circle
-                  cx="32"
-                  cy="32"
-                  r="26"
-                  fill="none"
-                  stroke="rgba(255,255,255,0.22)"
-                  strokeWidth="5.5"
-                />
-                <circle
-                  cx="32"
-                  cy="32"
-                  r="26"
-                  fill="none"
-                  stroke={
-                    exam.bestScore === null
-                      ? "rgba(255,255,255,0.35)"
-                      : exam.bestScore >= 5
-                      ? "#4ade80"
-                      : "#fbbf24"
-                  }
-                  strokeWidth="5.5"
-                  strokeLinecap="round"
-                  strokeDasharray={scoreRingCircumference}
-                  strokeDashoffset={scoreRingOffset}
-                />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center leading-none">
-                <span className="text-sm font-black tabular-nums text-white">
-                  {exam.bestScore !== null ? exam.bestScore : "--"}
-                </span>
-                <span className="mt-0.5 text-[9px] font-bold text-indigo-200">
-                  {exam.bestScore !== null ? "/10" : "ĐIỂM"}
-                </span>
-              </div>
+              <circle
+                cx="32"
+                cy="32"
+                r="26"
+                fill="none"
+                stroke="rgba(255,255,255,0.25)"
+                strokeWidth="5.5"
+              />
+              <circle
+                cx="32"
+                cy="32"
+                r="26"
+                fill="none"
+                stroke={
+                  exam.bestScore === null
+                    ? "rgba(255,255,255,0.4)"
+                    : exam.bestScore >= 5
+                    ? "#4ade80"
+                    : "#facc15"
+                }
+                strokeWidth="5.5"
+                strokeLinecap="round"
+                strokeDasharray={scoreRingCircumference}
+                strokeDashoffset={scoreRingOffset}
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center leading-none">
+              <span className="text-sm font-black tabular-nums text-white">
+                {exam.bestScore !== null ? exam.bestScore : "--"}
+              </span>
+              <span className="mt-0.5 text-[9px] font-bold text-indigo-100">
+                {exam.bestScore !== null ? "/10" : "ĐIỂM"}
+              </span>
             </div>
+          </div>
 
-            <div className="min-w-0 space-y-1 text-xs">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-indigo-200">
-                Điểm cao nhất
-              </div>
-              <div
-                data-testid="ticket-attempts-today"
-                className="font-bold text-white break-words"
-              >
-                Hôm nay: {usedToday}/{dailyMax} lượt
-              </div>
-              <div className="text-[11px] text-indigo-100">
-                {isLocked
-                  ? "Phiếu thi đang khóa"
-                  : remainingToday === 0
-                  ? "Hết lượt · Reset 00:00"
-                  : `Còn ${remainingToday} lượt`}
-                {exam.isPremiumAttemptBoost ? " · ★ Premium" : ""}
-              </div>
+          <div className="min-w-0 space-y-0.5 text-xs">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-100">
+              Điểm cao nhất
+            </div>
+            <div
+              data-testid="ticket-attempts-today"
+              className="text-sm font-black text-white tabular-nums break-words"
+            >
+              {usedToday}/{dailyMax} lượt
+            </div>
+            <div className="text-[11px] font-medium text-indigo-100">
+              {isLocked
+                ? "Phiếu đang khóa"
+                : remainingToday === 0
+                ? "Hết lượt hôm nay"
+                : `Còn ${remainingToday} lượt`}
+              {exam.isPremiumAttemptBoost ? " · ★" : ""}
             </div>
           </div>
         </div>
 
-        {/* Các nút thao tác: Làm bài / Tiếp tục / Làm lại / Xem lời giải */}
-        <div className="flex flex-col gap-2">
+        {/* Nút Làm bài / Tiếp tục / Làm lại & Xem lời giải nổi bật */}
+        <div
+          className={`grid gap-2 ${
+            exam.latestSubmittedId
+              ? "grid-cols-2 md:grid-cols-1"
+              : "grid-cols-1"
+          }`}
+        >
           {canAttemptNow ? (
             <Link
               href={`/student/exams/${exam.id}`}
               data-testid={`ticket-primary-btn-${exam.id}`}
-              className="fbu-et-primary-cta inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold shadow-sm transition active:scale-[0.98]"
+              className="fbu-et-primary-cta inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-black transition active:scale-[0.98]"
             >
               {exam.activeAttemptId ? (
                 <PlayCircle className="h-4 w-4 shrink-0" />
@@ -830,7 +722,7 @@ export function StudentExamCard({
             <Link
               href={`/student/exams/${exam.id}`}
               data-testid={`ticket-primary-btn-${exam.id}`}
-              className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-white/35 bg-white/15 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/25"
+              className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-white/45 bg-white/20 px-3 py-2 text-xs font-bold text-white transition hover:bg-white/30"
             >
               <Lock className="h-3.5 w-3.5 shrink-0" />
               <span>
@@ -843,9 +735,9 @@ export function StudentExamCard({
             <Link
               href={`/student/attempts/${exam.latestSubmittedId}/result`}
               data-testid={`ticket-solution-btn-${exam.id}`}
-              className="fbu-et-solution-cta inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition"
+              className="fbu-et-solution-cta inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-black transition active:scale-[0.98]"
             >
-              <Eye className="h-3.5 w-3.5 shrink-0" />
+              <Eye className="h-4 w-4 shrink-0" />
               <span>Xem lời giải</span>
             </Link>
           )}
