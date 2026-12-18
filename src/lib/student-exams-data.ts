@@ -6,6 +6,10 @@ import { finalizeAttempt } from "@/lib/attempt-service";
 import { isAttemptHardExpired } from "@/lib/grading";
 import { resolveExamCoverUrl } from "@/lib/exam-cover";
 import {
+  resolveEffectiveClassCardTheme,
+  sanitizeClassCardThemeConfig,
+} from "@/lib/class-card-theme";
+import {
   getStudentExtraAttemptsMap,
   isEnrollmentExpired,
 } from "@/lib/batch-access";
@@ -223,6 +227,7 @@ export async function loadStudentClassesAndExams(params: {
             code: true,
             name: true,
             maxCapacity: true,
+            cardTheme: true,
             teacher: { select: { fullName: true } },
             _count: {
               select: {
@@ -260,6 +265,20 @@ export async function loadStudentClassesAndExams(params: {
   const activeClassIdSet = new Set(
     enrollments.filter((e) => !isEnrollmentExpired(e, now)).map((e) => e.classId)
   );
+  const activeClassMetaMap = new Map<
+    string,
+    { expiresAt: Date | null; cardTheme: ReturnType<typeof sanitizeClassCardThemeConfig> }
+  >();
+  for (const e of enrollments) {
+    if (!isEnrollmentExpired(e, now)) {
+      activeClassMetaMap.set(e.classId, {
+        expiresAt: e.expiresAt ?? e.batch?.endsAt ?? null,
+        cardTheme: sanitizeClassCardThemeConfig(e.class.cardTheme),
+      });
+    }
+  }
+  const globalCardTheme = appSettings?.classCardThemeGlobal ?? null;
+
   const classes: StudentEnrolledClassInfo[] = enrollments.map((e) => {
     const expired = isEnrollmentExpired(e, now);
     const resolvedExpiresAt = e.expiresAt ?? e.batch?.endsAt ?? null;
@@ -479,6 +498,34 @@ export async function loadStudentClassesAndExams(params: {
         }
       }
 
+      const activeExamClasses = assignedClassIds
+        .map((cid) => activeClassMetaMap.get(cid))
+        .filter((m): m is NonNullable<typeof m> => Boolean(m));
+      const nearestBatchDate = activeExamClasses
+        .map((m) => m.expiresAt)
+        .filter((dt): dt is Date => Boolean(dt))
+        .sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
+
+      const primaryMatchedTheme =
+        activeExamClasses.find((m) => m.cardTheme)?.cardTheme ?? null;
+      const resolvedCardTheme = resolveEffectiveClassCardTheme({
+        classTheme: primaryMatchedTheme,
+        globalTheme: globalCardTheme,
+        nowMs: now.getTime(),
+      });
+      const resolvedType = resolvedCardTheme.config.themeType;
+      const seasonalTheme: "tet" | "christmas" | "black_friday" | null =
+        resolvedType === "tet" ||
+        resolvedType === "christmas" ||
+        resolvedType === "black_friday"
+          ? resolvedType
+          : resolvedCardTheme.source === "default" &&
+            !globalCardTheme &&
+            !primaryMatchedTheme &&
+            appSettings?.christmasThemeEnabled
+          ? "christmas"
+          : null;
+
       return {
         id: exam.id,
         title: exam.title,
@@ -519,6 +566,8 @@ export async function loadStudentClassesAndExams(params: {
         isMiniTest: exam.isMiniTest,
         openAt: exam.openAt ? exam.openAt.toISOString() : null,
         closeAt: exam.closeAt ? exam.closeAt.toISOString() : null,
+        batchExpiresAt: nearestBatchDate ? nearestBatchDate.toISOString() : null,
+        seasonalTheme,
         status: exam.status,
         questionCount: exam._count.questions,
         submittedCount: submitted.length,

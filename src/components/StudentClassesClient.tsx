@@ -505,7 +505,7 @@ export function StudentClassesClient({
             <strong>{activeClass.code}</strong>.
           </div>
         ) : (
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:gap-5">
             {visibleExams.map((exam, idx) => {
               const clsPeer = exam.peerStatsByClass?.[activeClass.classId];
               const scopedExam = clsPeer

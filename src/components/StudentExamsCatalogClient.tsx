@@ -232,7 +232,7 @@ export function StudentExamsCatalogClient({
                 {grp.emptyText}
               </div>
             ) : (
-              <div className="grid gap-5 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:gap-5">
                 {items.map((exam, idx) => (
                   <StaggerCard key={exam.id} index={idx}>
                     <StudentExamCard exam={exam} />
