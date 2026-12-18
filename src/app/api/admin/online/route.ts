@@ -39,6 +39,12 @@ export async function GET(request: NextRequest) {
   const rawStatus = (params.get("status") || "all").toLowerCase();
   const classId = (params.get("classId") || "").trim();
   const q = (params.get("q") || "").trim().slice(0, 100);
+  const rawPage = Number(params.get("page") || "1");
+  const rawPageSize = Number(params.get("pageSize") || "25");
+  const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+  const pageSize = Number.isFinite(rawPageSize) && rawPageSize >= 10
+    ? Math.min(100, Math.floor(rawPageSize))
+    : 25;
 
   const role: PresenceRoleFilter = VALID_ROLES.has(rawRole as PresenceRoleFilter)
     ? (rawRole as PresenceRoleFilter)
@@ -54,6 +60,8 @@ export async function GET(request: NextRequest) {
     status,
     classId,
     q,
+    page,
+    pageSize,
   });
 
   return NextResponse.json(snapshot, {

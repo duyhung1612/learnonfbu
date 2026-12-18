@@ -11,6 +11,7 @@ import {
   normalizeVietnameseFullName,
   STRONG_PASSWORD_MESSAGE,
   STRONG_PASSWORD_REGEX,
+  validateRealVietnameseFullName,
 } from "@/lib/auth/password";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 import {
@@ -128,6 +129,12 @@ export async function PATCH(
   const normalizedFullName = parsed.data.fullName
     ? normalizeVietnameseFullName(parsed.data.fullName)
     : undefined;
+  if (normalizedFullName !== undefined) {
+    const fullNameError = validateRealVietnameseFullName(normalizedFullName);
+    if (fullNameError) {
+      return NextResponse.json({ error: fullNameError }, { status: 400 });
+    }
+  }
 
   let normalizedUsername: string | undefined;
   if (parsed.data.username !== undefined) {

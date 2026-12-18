@@ -251,7 +251,7 @@ export function ExamCoverPicker({
           </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {EXAM_COVER_PRESETS.map((preset) => {
             const active = value === preset.url;
             return (
@@ -279,7 +279,7 @@ export function ExamCoverPicker({
                     className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
                   />
                 </div>
-                <div className="truncate bg-white px-1.5 py-1 text-[10px] font-semibold text-slate-700">
+                <div className="bg-white px-2 py-1.5 text-[11px] font-semibold leading-snug text-slate-700 line-clamp-2 min-h-[2.4em]">
                   {preset.label}
                 </div>
               </button>

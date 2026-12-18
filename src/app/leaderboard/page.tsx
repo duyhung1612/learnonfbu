@@ -14,7 +14,7 @@ import { LeaderboardClient } from "@/components/LeaderboardClient";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Bảng Phong Thần | Learn on FBU",
+  title: "Bảng Phong Thần",
 };
 
 export default async function LeaderboardPage({
@@ -24,6 +24,7 @@ export default async function LeaderboardPage({
     period?: string;
     sortBy?: string;
     classId?: string;
+    page?: string;
   }>;
 }) {
   const [user, resolvedParams] = await Promise.all([
@@ -40,6 +41,9 @@ export default async function LeaderboardPage({
   const sortBy: LeaderboardSortBy =
     resolvedParams.sortBy === "diligence" ? "diligence" : "avg";
   const classId = resolvedParams.classId?.trim() || undefined;
+  const rawPage = Number(resolvedParams.page);
+  const page =
+    Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
 
   const initialPeriod: LeaderboardPeriod = explicitPeriod || "month";
 
@@ -72,7 +76,8 @@ export default async function LeaderboardPage({
   const payload = buildLeaderboardViewerPayload({
     data,
     viewerUserId: user.id,
-    topN: LEADERBOARD_TOP_LIMIT,
+    page,
+    pageSize: LEADERBOARD_TOP_LIMIT,
   });
 
   return (

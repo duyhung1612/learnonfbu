@@ -259,6 +259,7 @@ export function NavbarClient({
               },
               { href: "/admin/settings", label: "Cài đặt", icon: "settings" },
               { href: "/admin/logs", label: "Nhật ký", icon: "logs" },
+              { href: "/leaderboard", label: "Phong Thần", icon: "leaderboard" },
             ]
           : user.role === "TEACHER"
           ? [
@@ -292,7 +293,10 @@ export function NavbarClient({
               { href: "/study-method", label: "Cách học", icon: "study" },
               { href: "/leaderboard", label: "Phong Thần", icon: "leaderboard" },
             ]
-        : [{ href: "/study-method", label: "Cách học tiếng Anh", icon: "study" }],
+        : [
+            { href: "/study-method", label: "Cách học tiếng Anh", icon: "study" },
+            { href: "/leaderboard", label: "Bảng Phong Thần", icon: "leaderboard" },
+          ],
     [user, dueReviewCount, adminInboxCount, teacherOrderCount]
   );
 
@@ -1075,7 +1079,15 @@ export function NavbarClient({
               </AnimatePresence>
             </div>
           ) : (
-            <AccountDropdownButton variant="navbar" />
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <Link
+                href="/login"
+                className="hidden sm:inline-flex whitespace-nowrap items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+              >
+                Đăng nhập
+              </Link>
+              <AccountDropdownButton variant="navbar" />
+            </div>
           )}
         </div>
       </div>

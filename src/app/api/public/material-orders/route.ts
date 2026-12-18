@@ -427,7 +427,7 @@ export async function POST(request: Request) {
         note: parsed.data.note?.trim() || null,
         amountVnd,
         paymentConfirmed: isFreeClassOrder
-          ? true
+          ? false
           : Boolean(parsed.data.paymentConfirmed),
         status: "PENDING",
       },
@@ -538,7 +538,7 @@ export async function POST(request: Request) {
         order: {
           ...created,
           status: "CONFIRMED" as const,
-          paymentConfirmed: true,
+          paymentConfirmed: false,
           studentCode: fulfillResult.studentUsername ?? created.studentCode,
           buyerPhone: parsedStoredContact.phone,
           buyerEmail: parsedStoredContact.email,

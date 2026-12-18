@@ -90,6 +90,7 @@ export async function GET(request: Request) {
     { header: "Ôn thẻ", key: "review", width: 10 },
     { header: "Đúng hạn", key: "onTime", width: 10 },
     { header: "Báo lỗi", key: "bug", width: 10 },
+    { header: "Thưởng / Quà", key: "bonus", width: 13 },
     { header: "Tổng Điểm Chăm", key: "total", width: 16 },
   ];
 
@@ -117,6 +118,7 @@ export async function GET(request: Request) {
         review: s.breakdown.review,
         onTime: s.breakdown.onTime,
         bug: s.breakdown.bug,
+        bonus: s.breakdown.bonus,
         total: s.breakdown.total,
       })
     );

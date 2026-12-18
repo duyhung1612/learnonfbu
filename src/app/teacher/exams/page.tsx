@@ -3,6 +3,7 @@ import { FileUp } from "lucide-react";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { getExamPurgeDate } from "@/lib/exam-trash";
 import { Navbar } from "@/components/Navbar";
 import { TeacherExamsClient } from "@/components/TeacherExamsClient";
@@ -10,6 +11,13 @@ import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNot
 import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Bài kiểm tra của tôi",
+  description: "Quản lý danh sách đề thi, mã chia sẻ và thùng rác bài kiểm tra.",
+  canonicalPath: "/teacher/exams",
+  noIndex: true,
+});
 
 const EXAMS_PAGE_SIZE = 20;
 

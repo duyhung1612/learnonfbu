@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { AlertCircle, CheckCircle2, GraduationCap, Plus, Users, X } from "lucide-react";
 import { formatMaterialPriceVnd } from "@/lib/class-materials";
+import { maskDisplayName, maskStudentCode } from "@/lib/mask-pii";
+import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
+import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { AnimatedModal } from "./MotionPrimitives";
 
 interface StudentOption {
@@ -57,6 +60,9 @@ export function AdminClassesClient(props: {
   const [studentSearch, setStudentSearch] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const { masked } = useAdminPiiMask();
+
+  const selectedStudentIdSet = useMemo(() => new Set(editStudentIds), [editStudentIds]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -165,14 +171,44 @@ export function AdminClassesClient(props: {
     }
   }
 
-  const filteredStudents = props.allStudents.filter((s) => {
-    const q = studentSearch.trim().toLowerCase();
-    return (
-      !q ||
-      s.fullName.toLowerCase().includes(q) ||
-      s.username.toLowerCase().includes(q)
-    );
-  });
+  const MAX_VISIBLE_STUDENT_OPTIONS = 50;
+  const studentSearchTerm = studentSearch.trim().toLowerCase();
+  const matchingStudents = useMemo(
+    () =>
+      props.allStudents.filter((s) => {
+        if (!studentSearchTerm) return true;
+        return (
+          s.fullName.toLowerCase().includes(studentSearchTerm) ||
+          s.username.toLowerCase().includes(studentSearchTerm)
+        );
+      }),
+    [props.allStudents, studentSearchTerm]
+  );
+
+  const visibleStudentOptions = useMemo(() => {
+    if (!studentSearchTerm) {
+      const selectedList = props.allStudents.filter((s) =>
+        selectedStudentIdSet.has(s.id)
+      );
+      if (selectedList.length >= MAX_VISIBLE_STUDENT_OPTIONS) {
+        return selectedList.slice(0, MAX_VISIBLE_STUDENT_OPTIONS);
+      }
+      const remainingCap = Math.min(
+        25,
+        MAX_VISIBLE_STUDENT_OPTIONS - selectedList.length
+      );
+      const unselectedSample = props.allStudents
+        .filter((s) => !selectedStudentIdSet.has(s.id))
+        .slice(0, remainingCap);
+      return [...selectedList, ...unselectedSample];
+    }
+    return matchingStudents.slice(0, MAX_VISIBLE_STUDENT_OPTIONS);
+  }, [
+    matchingStudents,
+    props.allStudents,
+    selectedStudentIdSet,
+    studentSearchTerm,
+  ]);
 
   return (
     <div className="space-y-6">
@@ -234,7 +270,8 @@ export function AdminClassesClient(props: {
             <option value="">-- Chưa gán GV --</option>
             {props.teachers.map((t) => (
               <option key={t.id} value={t.id}>
-                {t.fullName} ({t.username})
+                {masked ? maskDisplayName(t.fullName) : t.fullName} (
+                {masked ? maskStudentCode(t.username) : t.username})
               </option>
             ))}
           </select>
@@ -258,15 +295,18 @@ export function AdminClassesClient(props: {
               Danh sách lớp ({classes.length})
             </h2>
           </div>
-          {classes.some((c) => c.isPublicOnHome === false) && (
-            <span className="text-xs text-slate-600">
-              {classes.filter((c) => c.isPublicOnHome !== false).length} lớp công khai trên Trang chủ ·{" "}
-              <strong className="text-amber-700">
-                {classes.filter((c) => c.isPublicOnHome === false).length} lớp chưa công khai
-              </strong>{" "}
-              (chưa có đề xuất bản hoặc tài liệu mở)
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {classes.some((c) => c.isPublicOnHome === false) && (
+              <span className="text-xs text-slate-600">
+                {classes.filter((c) => c.isPublicOnHome !== false).length} lớp công khai trên Trang chủ ·{" "}
+                <strong className="text-amber-700">
+                  {classes.filter((c) => c.isPublicOnHome === false).length} lớp chưa công khai
+                </strong>{" "}
+                (chưa có đề xuất bản hoặc tài liệu mở)
+              </span>
+            )}
+            <AdminPiiMaskToggle />
+          </div>
         </div>
         <div className="hidden overflow-x-auto lg:block">
           <table className="w-full text-left text-sm">
@@ -300,7 +340,7 @@ export function AdminClassesClient(props: {
                   </td>
                   <td className="py-3 pr-3 align-middle text-xs text-slate-600 leading-snug">
                     {c.teacher
-                      ? `${c.teacher.fullName} (${c.teacher.username})`
+                      ? `${masked ? maskDisplayName(c.teacher.fullName) : c.teacher.fullName} (${masked ? maskStudentCode(c.teacher.username) : c.teacher.username})`
                       : "Chưa gán"}
                   </td>
                   <td className="py-3 pr-3 align-middle text-xs font-semibold whitespace-nowrap">
@@ -395,7 +435,7 @@ export function AdminClassesClient(props: {
                   GV:{" "}
                   <strong className="text-slate-800">
                     {c.teacher
-                      ? `${c.teacher.fullName} (${c.teacher.username})`
+                      ? `${masked ? maskDisplayName(c.teacher.fullName) : c.teacher.fullName} (${masked ? maskStudentCode(c.teacher.username) : c.teacher.username})`
                       : "Chưa gán"}
                   </strong>
                 </span>
@@ -440,6 +480,7 @@ export function AdminClassesClient(props: {
               <button
                 type="button"
                 onClick={() => setEditingClass(null)}
+                aria-label="Đóng hộp thoại chỉnh sửa lớp"
                 className="text-slate-400 hover:text-slate-700"
               >
                 <X className="h-5 w-5" />
@@ -471,7 +512,8 @@ export function AdminClassesClient(props: {
                   <option value="">-- Chưa gán GV --</option>
                   {props.teachers.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.fullName} ({t.username})
+                      {masked ? maskDisplayName(t.fullName) : t.fullName} (
+                      {masked ? maskStudentCode(t.username) : t.username})
                     </option>
                   ))}
                 </select>
@@ -569,33 +611,50 @@ export function AdminClassesClient(props: {
               </div>
 
               <div className="max-h-56 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100">
-                {filteredStudents.map((st) => {
-                  const checked = editStudentIds.includes(st.id);
-                  return (
-                    <label
-                      key={st.id}
-                      className="flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-50 cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={(e) =>
-                          setEditStudentIds((prev) =>
-                            e.target.checked
-                              ? [...prev, st.id]
-                              : prev.filter((id) => id !== st.id)
-                          )
-                        }
-                        className="h-4 w-4 accent-blue-700"
-                      />
-                      <span className="font-mono font-semibold text-slate-800">
-                        {st.username}
-                      </span>
-                      <span className="text-slate-700">{st.fullName}</span>
-                    </label>
-                  );
-                })}
+                {visibleStudentOptions.length === 0 ? (
+                  <div className="px-3 py-4 text-center text-xs text-slate-500">
+                    Không tìm thấy sinh viên nào khớp từ khóa.
+                  </div>
+                ) : (
+                  visibleStudentOptions.map((st) => {
+                    const checked = selectedStudentIdSet.has(st.id);
+                    return (
+                      <label
+                        key={st.id}
+                        className="flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-50 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            setEditStudentIds((prev) =>
+                              e.target.checked
+                                ? prev.includes(st.id)
+                                  ? prev
+                                  : [...prev, st.id]
+                                : prev.filter((id) => id !== st.id)
+                            )
+                          }
+                          className="h-4 w-4 accent-blue-700"
+                        />
+                        <span className="font-mono font-semibold text-slate-800">
+                          {masked ? maskStudentCode(st.username) : st.username}
+                        </span>
+                        <span className="text-slate-700">
+                          {masked ? maskDisplayName(st.fullName) : st.fullName}
+                        </span>
+                      </label>
+                    );
+                  })
+                )}
               </div>
+              {props.allStudents.length > visibleStudentOptions.length && (
+                <p className="mt-1.5 text-[11px] text-slate-500">
+                  {studentSearchTerm
+                    ? `Đang hiển thị ${visibleStudentOptions.length}/${matchingStudents.length} sinh viên khớp — gõ tên hoặc MSSV để tìm thêm trong ${props.allStudents.length.toLocaleString("vi-VN")} sinh viên.`
+                    : `Đang hiển thị ${visibleStudentOptions.length} mục (ưu tiên sinh viên đã chọn). Gõ tên hoặc MSSV để tìm thêm trong ${props.allStudents.length.toLocaleString("vi-VN")} sinh viên.`}
+                </p>
+              )}
             </div>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">

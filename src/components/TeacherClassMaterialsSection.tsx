@@ -24,6 +24,13 @@ import {
   MATERIAL_KIND_OPTIONS,
   MATERIAL_ORDER_STATUS_META,
 } from "@/lib/class-materials";
+import {
+  maskDisplayName,
+  maskPiiInText,
+  maskStudentCode,
+} from "@/lib/mask-pii";
+import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
+import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { BillPreviewModal, type BillPreviewTarget } from "./BillPreviewModal";
 import { BuyerContactBadges } from "./BuyerContactBadges";
 import { useToast } from "./ToastProvider";
@@ -58,6 +65,11 @@ export interface TeacherClassMaterialOrderItem {
   billUrl?: string | null;
   enrolledAt?: string | null;
   status: MaterialOrderStatus;
+  attachedStaffAccount?: {
+    username: string;
+    fullName: string;
+    role: string;
+  } | null;
   createdAt: string;
 }
 
@@ -87,6 +99,7 @@ export function TeacherClassMaterialsSection({
 }) {
   const router = useRouter();
   const { showToast } = useToast();
+  const { masked } = useAdminPiiMask();
   const [previewBill, setPreviewBill] = useState<BillPreviewTarget | null>(null);
 
   useEffect(() => {
@@ -580,12 +593,15 @@ export function TeacherClassMaterialsSection({
 
       {/* 3. Yêu cầu mua tài liệu gửi từ trang chủ */}
       <div className="space-y-2.5 border-t border-slate-200 pt-4">
-        <h4 className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900">
-          <ShoppingBag className="h-4 w-4 text-amber-600" />
-          <span>
-            Yêu cầu mua tài liệu lớp {cls.code} ({cls.materialOrders.length})
-          </span>
-        </h4>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900">
+            <ShoppingBag className="h-4 w-4 text-amber-600" />
+            <span>
+              Yêu cầu mua tài liệu lớp {cls.code} ({cls.materialOrders.length})
+            </span>
+          </h4>
+          <AdminPiiMaskToggle />
+        </div>
 
         {cls.materialOrders.length === 0 ? (
           <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs text-slate-500">
@@ -627,7 +643,8 @@ export function TeacherClassMaterialsSection({
                           Combo {(order.primaryClassCode || cls.code)}+{order.extraClassCode}
                         </span>
                       )}
-                      {order.paymentConfirmed && (
+                      {order.paymentConfirmed &&
+                        (order.amountVnd ?? 0) > 0 && (
                         <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                           <CheckCircle2 className="h-3 w-3" />
                           Đã báo CK
@@ -661,10 +678,11 @@ export function TeacherClassMaterialsSection({
                       buyerContact={order.buyerContact}
                       studentCode={order.studentCode}
                       compact
+                      maskPii={masked}
                     />
                     {order.note && (
                       <div className="text-[11px] text-slate-500">
-                        Ghi chú: {order.note}
+                        Ghi chú: {masked ? maskPiiInText(order.note) : order.note}
                       </div>
                     )}
                     <div className="text-[11px] text-slate-400">
@@ -693,7 +711,8 @@ export function TeacherClassMaterialsSection({
                       )}
                       {order.status === "CONFIRMED" &&
                         order.enrolledAt &&
-                        !order.studentCode && (
+                        !order.studentCode &&
+                        !order.attachedStaffAccount && (
                           <button
                             type="button"
                             disabled={busy}

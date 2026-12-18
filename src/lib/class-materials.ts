@@ -3,6 +3,7 @@ import type {
   MaterialKind,
   MaterialOrderStatus,
 } from "@prisma/client";
+import { validateRealVietnameseFullName } from "@/lib/auth/password";
 
 export interface PublicClassMaterialItem {
   id: string;
@@ -164,16 +165,10 @@ export function validateBuyerNameField(raw: string | null | undefined): string |
   if (!clean) {
     return "Vui lòng nhập họ và tên.";
   }
-  if (clean.length < 2) {
-    return "Họ và tên cần tối thiểu 2 ký tự.";
-  }
-  if (clean.length > 100) {
-    return "Họ và tên tối đa 100 ký tự.";
-  }
   if (clean === PLACEHOLDER_BUYER_NAME_TEXT) {
     return "Vui lòng nhập họ và tên thật của bạn.";
   }
-  return null;
+  return validateRealVietnameseFullName(clean);
 }
 
 export function validateBuyerPhoneField(raw: string | null | undefined): string | null {

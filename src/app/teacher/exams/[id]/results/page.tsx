@@ -2,8 +2,11 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
+import { finalizeExpiredAttemptsForExam } from "@/lib/attempt-service";
 import { canTeacherManageExam } from "@/lib/exam-access";
 import {
+  computeAttemptBreakdown,
   computeEffectiveAttemptDurationSeconds,
   resolveAttemptQuestionTimings,
 } from "@/lib/grading";
@@ -11,6 +14,13 @@ import { Navbar } from "@/components/Navbar";
 import { TeacherExamResultsClient } from "@/components/TeacherExamResultsClient";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Kết quả & Thống kê Bài thi",
+  description: "Xem bảng điểm, tỷ lệ đúng từng câu và xuất báo cáo Excel.",
+  canonicalPath: "/teacher/exams",
+  noIndex: true,
+});
 
 export default async function TeacherExamResultsPage({
   params,
@@ -28,6 +38,8 @@ export default async function TeacherExamResultsPage({
   if (!access.allowed) {
     redirect("/forbidden");
   }
+
+  await finalizeExpiredAttemptsForExam(id);
 
   const [exam, testExamAttemptsCount, trashedAttemptsRaw] = await Promise.all([
     prisma.exam.findUnique({
@@ -60,6 +72,9 @@ export default async function TeacherExamResultsPage({
         select: {
           id: true,
           orderIndex: true,
+          questionType: true,
+          sectionId: true,
+          matchingPairs: true,
           content: true,
           correctOptionLabel: true,
         },
@@ -89,7 +104,15 @@ export default async function TeacherExamResultsPage({
             },
           },
           answers: {
-            select: { questionId: true, isCorrect: true, timeSpentSeconds: true },
+            select: {
+              questionId: true,
+              isCorrect: true,
+              autoScoreRatio: true,
+              manualScoreRatio: true,
+              essayStatus: true,
+              matchingAnswers: true,
+              timeSpentSeconds: true,
+            },
           },
         },
       },
@@ -228,23 +251,68 @@ export default async function TeacherExamResultsPage({
   const submittedAttempts = exam.attempts.filter(
     (a) => a.status !== "IN_PROGRESS"
   );
+  const provisionalBreakdownByAttemptId = new Map<
+    string,
+    ReturnType<typeof computeAttemptBreakdown>
+  >();
+  for (const att of submittedAttempts) {
+    if (att.essayGradingStatus && att.essayGradingStatus !== "TEACHER_FINALIZED") {
+      provisionalBreakdownByAttemptId.set(
+        att.id,
+        computeAttemptBreakdown({
+          sections: exam.sections,
+          questions: exam.questions,
+          answers: att.answers,
+        })
+      );
+    }
+  }
+
   const finalizedSubmitted = submittedAttempts.filter(
     (a) => !a.essayGradingStatus || a.essayGradingStatus === "TEACHER_FINALIZED"
   );
+  const pendingEssayAttempts = submittedAttempts.filter(
+    (a) => a.essayGradingStatus && a.essayGradingStatus !== "TEACHER_FINALIZED"
+  );
   const scores = finalizedSubmitted
     .map((a) => a.score)
+    .filter((s): s is number => s !== null);
+  const provisionalScores = pendingEssayAttempts
+    .map((a) => provisionalBreakdownByAttemptId.get(a.id)?.totalScore ?? null)
     .filter((s): s is number => s !== null);
 
   const doneIds = new Set(submittedAttempts.map((a) => a.studentId));
   const inProgressIds = new Set(
     exam.attempts.filter((a) => a.status === "IN_PROGRESS").map((a) => a.studentId)
   );
+  const inProgressStudentsCount = Array.from(inProgressIds).filter(
+    (sid) => !doneIds.has(sid)
+  ).length;
 
   const assignedStudents = Array.from(studentMap.values()).map((s) => {
     const sAttempts = exam.attempts.filter((a) => a.studentId === s.id);
     const latestSubmitted = sAttempts.find((a) => a.status !== "IN_PROGRESS");
     const hasInProgress = sAttempts.some((a) => a.status === "IN_PROGRESS");
     const latestRef = latestSubmitted || sAttempts[0] || null;
+    const studentPendingEssayCount = sAttempts.filter(
+      (a) =>
+        a.status !== "IN_PROGRESS" &&
+        a.essayGradingStatus &&
+        a.essayGradingStatus !== "TEACHER_FINALIZED"
+    ).length;
+    const provisionalBestScore = sAttempts
+      .filter(
+        (a) =>
+          a.status !== "IN_PROGRESS" &&
+          a.essayGradingStatus &&
+          a.essayGradingStatus !== "TEACHER_FINALIZED"
+      )
+      .map((a) => provisionalBreakdownByAttemptId.get(a.id)?.totalScore ?? null)
+      .filter((x): x is number => x !== null)
+      .reduce<number | null>(
+        (max, cur) => (max === null || cur > max ? cur : max),
+        null
+      );
     return {
       ...s,
       attemptCount: sAttempts.length,
@@ -261,6 +329,8 @@ export default async function TeacherExamResultsPage({
           (max, cur) => (max === null || cur > max ? cur : max),
           null
         ),
+      provisionalBestScore,
+      pendingEssayCount: studentPendingEssayCount,
       latestDurationSeconds: latestRef
         ? (effectiveDurationByAttemptId.get(latestRef.id) ?? null)
         : null,
@@ -365,9 +435,11 @@ export default async function TeacherExamResultsPage({
           summary={{
             assignedCount: studentMap.size,
             completedStudentsCount: doneIds.size,
+            inProgressCount: inProgressStudentsCount,
             notStartedCount: Array.from(studentMap.keys()).filter(
               (sid) => !doneIds.has(sid) && !inProgressIds.has(sid)
             ).length,
+            pendingEssayCount: pendingEssayAttempts.length,
             totalAttempts: exam.attempts.length,
             highestScore: scores.length ? Math.max(...scores) : null,
             lowestScore: scores.length ? Math.min(...scores) : null,
@@ -376,10 +448,24 @@ export default async function TeacherExamResultsPage({
                   (scores.reduce((a, b) => a + b, 0) / scores.length) * 100
                 ) / 100
               : null,
+            provisionalAverageScore: provisionalScores.length
+              ? Math.round(
+                  (provisionalScores.reduce((a, b) => a + b, 0) /
+                    provisionalScores.length) *
+                    100
+                ) / 100
+              : null,
+            provisionalHighestScore: provisionalScores.length
+              ? Math.max(...provisionalScores)
+              : null,
+            provisionalLowestScore: provisionalScores.length
+              ? Math.min(...provisionalScores)
+              : null,
           }}
           assignedStudents={assignedStudents}
           attempts={exam.attempts.map((a) => {
             const resolved = resolvedTimingsByAttemptId.get(a.id);
+            const prov = provisionalBreakdownByAttemptId.get(a.id) ?? null;
             return {
               id: a.id,
               studentId: a.studentId,
@@ -395,6 +481,7 @@ export default async function TeacherExamResultsPage({
                 a.essayGradingStatus !== "TEACHER_FINALIZED"
                   ? null
                   : a.score,
+              provisionalScore: prov ? prov.totalScore : null,
               sectionScores:
                 a.essayGradingStatus &&
                 a.essayGradingStatus !== "TEACHER_FINALIZED"
@@ -407,8 +494,17 @@ export default async function TeacherExamResultsPage({
                       earnedPoints: number;
                     }>)
                   : null,
+              provisionalSectionScores: prov
+                ? prov.sectionBreakdown.map((sb) => ({
+                    type: sb.type,
+                    title: sb.title,
+                    maxPoints: sb.maxPoints,
+                    earnedPoints: sb.earnedPoints,
+                  }))
+                : null,
               essayGradingStatus: a.essayGradingStatus,
               correctCount: a.correctCount,
+              provisionalCorrectCount: prov ? prov.correctCount : null,
               totalQuestions: a.totalQuestions,
               status: a.status,
               tabSwitchCount: a.tabSwitchCount,

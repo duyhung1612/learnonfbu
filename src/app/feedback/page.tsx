@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireUser } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 import {
   FeedbackItemRow,
@@ -7,6 +8,13 @@ import {
 } from "@/components/FeedbackManageClient";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Góp ý & Báo lỗi",
+  description: "Gửi góp ý, báo lỗi câu hỏi và theo dõi phản hồi trên Learn on FBU.",
+  canonicalPath: "/feedback",
+  noIndex: true,
+});
 
 export default async function MyFeedbackPage({
   searchParams,

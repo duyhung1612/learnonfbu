@@ -92,6 +92,13 @@ interface Props {
   pageSize: number;
 }
 
+function formatScoreVi(val: number): string {
+  return val.toLocaleString("vi-VN", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+}
+
 function AvatarCircle({
   fullName,
   avatarUrl,
@@ -361,8 +368,8 @@ export function LeaderboardClient(props: Props) {
                 Hạng #{mine.rank}
               </div>
               <div className="text-xs font-bold text-blue-700">
-                Điểm TB {mine.examAvgScore} / 10 · {mine.completedExamsCount} bài
-                {mine.completedExamsCount > 0 ? ` (Cao nhất ${mine.bestExamScore}/10)` : ""}
+                Điểm TB {formatScoreVi(mine.examAvgScore)} / 10 · {mine.completedExamsCount} bài
+                {mine.completedExamsCount > 0 ? ` (Cao nhất ${formatScoreVi(mine.bestExamScore)}/10)` : ""}
               </div>
               <div className="mt-0.5 text-[11px] font-semibold text-slate-600">
                 {mine.diligencePoints.toLocaleString("vi-VN")} Điểm Chăm · 🔥 Chuỗi{" "}
@@ -510,9 +517,9 @@ export function LeaderboardClient(props: Props) {
 
             const subMetric =
               sortBy === "diligence"
-                ? `Điểm TB: ${item.examAvgScore}/10 · ${item.completedExamsCount} bài (${item.submittedAttemptsCount} lượt)`
+                ? `Điểm TB: ${formatScoreVi(item.examAvgScore)}/10 · ${item.completedExamsCount} bài (${item.submittedAttemptsCount} lượt)`
                 : item.completedExamsCount > 0
-                ? `Cao nhất ${item.bestExamScore}/10 · ${item.completedExamsCount} bài (${item.submittedAttemptsCount} lượt) · ${item.accuracyPercent}% đúng`
+                ? `Cao nhất ${formatScoreVi(item.bestExamScore)}/10 · ${item.completedExamsCount} bài (${item.submittedAttemptsCount} lượt) · ${item.accuracyPercent}% đúng`
                 : "Chưa có bài kiểm tra";
 
             const podiumDelay = rank === 3 ? 0.04 : rank === 2 ? 0.12 : 0.2;
@@ -589,7 +596,7 @@ export function LeaderboardClient(props: Props) {
                   <div className="pt-1 whitespace-nowrap text-xl font-extrabold text-blue-700 tabular-nums">
                     {sortBy === "diligence"
                       ? `${item.diligencePoints.toLocaleString("vi-VN")} Điểm Chăm`
-                      : `${Number(item.examAvgScore.toFixed(2))} / 10`}
+                      : `${formatScoreVi(item.examAvgScore)} / 10`}
                   </div>
                   <div className="text-xs font-medium text-slate-600">
                     {subMetric}
@@ -800,7 +807,7 @@ export function LeaderboardClient(props: Props) {
       <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold text-slate-900 sm:text-lg">
-            Bảng xếp hạng Top {totalCount} sinh viên
+            Bảng xếp hạng ({totalCount} sinh viên)
           </h2>
           <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-600">
             {sortBy === "diligence"
@@ -895,7 +902,7 @@ export function LeaderboardClient(props: Props) {
                       Điểm TB
                     </div>
                     <div className="mt-0.5 font-extrabold tabular-nums text-blue-700">
-                      {r.completedExamsCount > 0 ? `${r.examAvgScore}/10` : "—"}
+                      {r.completedExamsCount > 0 ? `${formatScoreVi(r.examAvgScore)}/10` : "—"}
                     </div>
                   </div>
                   <div>
@@ -903,7 +910,7 @@ export function LeaderboardClient(props: Props) {
                       Cao nhất
                     </div>
                     <div className="mt-0.5 font-bold tabular-nums text-slate-800">
-                      {r.completedExamsCount > 0 ? `${r.bestExamScore}/10` : "—"}
+                      {r.completedExamsCount > 0 ? `${formatScoreVi(r.bestExamScore)}/10` : "—"}
                     </div>
                   </div>
                   <div>
@@ -1088,12 +1095,12 @@ export function LeaderboardClient(props: Props) {
                       {r.submittedAttemptsCount > 0 ? `${r.accuracyPercent}%` : "—"}
                     </td>
                     <td className="px-3.5 py-3.5 text-right font-semibold tabular-nums text-slate-800 whitespace-nowrap">
-                      {r.completedExamsCount > 0 ? `${r.bestExamScore}/10` : "—"}
+                      {r.completedExamsCount > 0 ? `${formatScoreVi(r.bestExamScore)}/10` : "—"}
                     </td>
                     <td className="px-3.5 py-3.5 text-right tabular-nums whitespace-nowrap">
                       {r.completedExamsCount > 0 ? (
                         <span className="inline-flex items-center rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-extrabold text-blue-700 ring-1 ring-blue-200/70">
-                          {r.examAvgScore} / 10
+                          {formatScoreVi(r.examAvgScore)} / 10
                         </span>
                       ) : (
                         "—"
@@ -1112,9 +1119,14 @@ export function LeaderboardClient(props: Props) {
                     </td>
                     <td
                       className="px-4 py-3.5 text-right font-extrabold tabular-nums text-emerald-700 whitespace-nowrap"
-                      title={`Ôn tập: ${r.breakdown.practice.toLocaleString("vi-VN")} | Kiểm tra: ${r.breakdown.exam.toLocaleString("vi-VN")} | Ôn thẻ: ${r.breakdown.review.toLocaleString("vi-VN")} | Đúng hạn: ${r.breakdown.onTime.toLocaleString("vi-VN")} | Báo lỗi: ${r.breakdown.bug.toLocaleString("vi-VN")}${(r.breakdown.streakBonus ?? 0) > 0 ? ` | Quà/Chuỗi: ${(r.breakdown.streakBonus ?? 0).toLocaleString("vi-VN")}` : ""}`}
+                      title={`Cộng dồn trong kỳ (học tập tối đa 100đ/ngày + thưởng riêng): Ôn tập ${r.breakdown.practice.toLocaleString("vi-VN")} | Kiểm tra ${r.breakdown.exam.toLocaleString("vi-VN")} | Ôn thẻ ${r.breakdown.review.toLocaleString("vi-VN")} | Đúng hạn ${r.breakdown.onTime.toLocaleString("vi-VN")} | Báo lỗi ${r.breakdown.bug.toLocaleString("vi-VN")}${(r.breakdown.streakBonus ?? 0) > 0 ? ` | Thưởng/Quà: +${(r.breakdown.streakBonus ?? 0).toLocaleString("vi-VN")}` : ""}`}
                     >
-                      {r.diligencePoints.toLocaleString("vi-VN")}đ
+                      <span>{r.diligencePoints.toLocaleString("vi-VN")}đ</span>
+                      {(r.breakdown.streakBonus ?? 0) > 0 && (
+                        <span className="block text-[10px] font-semibold text-amber-700">
+                          (gồm +{(r.breakdown.streakBonus ?? 0).toLocaleString("vi-VN")}đ thưởng)
+                        </span>
+                      )}
                     </td>
                   </StaggerRow>
                 );

@@ -12,14 +12,18 @@ import { useMobileResultLite } from "@/lib/use-mobile-result-lite";
 
 const emptySubscribe = () => () => {};
 
-const SNOWFLAKES = Array.from({ length: 16 }, (_, i) => ({
-  id: i,
-  left: `${((i * 23 + 7) % 94) + 3}%`,
-  size: 10 + (i % 4) * 3,
-  duration: `${10 + (i % 5) * 2.5}s`,
-  delay: `${-((i * 1.7) % 10)}s`,
-  opacity: 0.35 + (i % 3) * 0.15,
-}));
+const SNOWFLAKES = Array.from({ length: 12 }, (_, i) => {
+  const isLeftEdge = i % 2 === 0;
+  const edgeOffset = 1 + ((i * 3) % 6);
+  return {
+    id: i,
+    left: isLeftEdge ? `${edgeOffset}%` : `${99 - edgeOffset}%`,
+    size: 10 + (i % 3) * 2,
+    duration: `${11 + (i % 4) * 2.5}s`,
+    delay: `${-((i * 1.9) % 10)}s`,
+    opacity: 0.24 + (i % 3) * 0.08,
+  };
+});
 
 const BURST_GLYPHS = ["❄", "❅", "❆", "✦"] as const;
 const BURST_COLORS = ["#60a5fa", "#93c5fd", "#38bdf8", "#bae6fd"] as const;
@@ -205,9 +209,13 @@ export function ChristmasThemeLayer({
   // Chỉ mount ở phía client để tránh thuộc tính inline style trong SSR HTML bị CSP chặn.
   if (!isClient || isMobileResultLite || reducedMotion) return null;
 
+  const isActiveExamRoute =
+    /^\/student\/attempts\/[^/]+$/.test(pathname) ||
+    /^\/exams\/[^/]+$/.test(pathname);
+
   return (
     <>
-      {enabled && (
+      {enabled && !isActiveExamRoute && (
         <>
           {/* Dải màu Noel nhẹ trên cùng — pointer-events-none */}
           <div
@@ -215,10 +223,10 @@ export function ChristmasThemeLayer({
             className="pointer-events-none fixed inset-x-0 top-0 z-20 h-1 bg-gradient-to-r from-red-600 via-emerald-600 to-amber-400 opacity-85"
           />
 
-          {/* Tuyết rơi nhẹ không cản thao tác click */}
+          {/* Tuyết rơi nhẹ dọc 2 mép màn hình — không che chữ, bảng hay nút thao tác */}
           <div
             aria-hidden="true"
-            className="pointer-events-none fixed inset-0 z-[5] overflow-hidden select-none"
+            className="pointer-events-none fixed inset-0 z-[1] overflow-hidden select-none"
           >
             {SNOWFLAKES.map((f) => (
               <span

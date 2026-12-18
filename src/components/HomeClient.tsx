@@ -133,15 +133,24 @@ function HeroTopThreePodium({
       />
 
       <div className="relative rounded-3xl border border-white/25 bg-white/12 p-4 backdrop-blur-xs shadow-2xl sm:p-5">
-        {/* Thẻ tiêu đề gọn (không lộ điểm số/lớp/MSSV) */}
-        <div className="fbu-char-float mb-3 flex items-center gap-2.5 rounded-2xl border border-white/30 bg-white/95 px-4 py-2 text-slate-900 shadow-lg">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm">
-            <Crown className="h-4 w-4" />
+        {/* Thẻ tiêu đề gọn (không lộ điểm số/lớp/MSSV) + link sang Bảng Phong Thần */}
+        <Link
+          href="/leaderboard"
+          className="fbu-char-float mb-3 flex items-center justify-between gap-2.5 rounded-2xl border border-white/30 bg-white/95 px-4 py-2 text-slate-900 shadow-lg transition hover:bg-white"
+        >
+          <span className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm">
+              <Crown className="h-4 w-4" />
+            </span>
+            <span className="text-sm font-extrabold text-slate-900">
+              Bảng Phong Thần FBU
+            </span>
           </span>
-          <div className="text-sm font-extrabold text-slate-900">
-            Bảng Phong Thần FBU
-          </div>
-        </div>
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700">
+            <span>Xem chi tiết</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </span>
+        </Link>
 
         {/* Bục vinh danh Top 3 thật (chỉ hiển thị Hạng + Họ và tên + Nhân vật) */}
         <div className="rounded-2xl bg-gradient-to-br from-sky-50 via-white to-indigo-50 px-3 pt-4 pb-3 shadow-inner">
@@ -226,6 +235,7 @@ export function HomeClient({
   classes = [],
   activeBatch,
   prefillBuyer = null,
+  premiumEnabled = false,
   supportContact,
 }: {
   targetHref: string | null;
@@ -234,8 +244,17 @@ export function HomeClient({
   classes?: PublicClassShowcaseItem[];
   activeBatch?: HomeActiveBatchSummary;
   prefillBuyer?: PrefillBuyerInfo | null;
+  premiumEnabled?: boolean;
   supportContact?: HomeClassesSupportContact;
 }) {
+  const readyClassLabels = classes
+    .filter((c) => c.materials.length > 0 || c.examPreviews.length > 0)
+    .map((c) => c.name?.trim() || c.code)
+    .filter(Boolean);
+  const heroCourseSummary =
+    readyClassLabels.length > 0
+      ? readyClassLabels.join(", ")
+      : "Tiếng Anh 1–5, Tiếng Anh chuyên ngành và các lớp ôn tập FBU";
   return (
     <main className="flex-1 overflow-x-hidden">
       {/* 1. HERO RỰC RỠ & MINH HỌA SINH ĐỘNG */}
@@ -276,10 +295,20 @@ export function HomeClient({
             <div className="mt-4">
               <p className="max-w-xl text-sm leading-relaxed text-blue-50 sm:text-base">
                 <strong>Learn on FBU (learnonfbu)</strong> — nền tảng{" "}
-                <strong>ôn tiếng Anh FBU miễn phí</strong> với đầy đủ học phần{" "}
-                <strong>Tiếng Anh 1, 2, 3, 4, 5</strong>,{" "}
-                <strong>Tiếng Anh chuyên ngành FBU</strong> và{" "}
-                <strong>CNTT1</strong>. Luyện trắc nghiệm, bài đọc, nghe chuẩn 2 lượt, chấm điểm tức thì và xếp hạng trên <strong>Bảng Phong Thần</strong>.
+                <strong>ôn tiếng Anh FBU miễn phí</strong> gồm{" "}
+                <strong>
+                  {readyClassLabels.length > 0
+                    ? `${readyClassLabels.length} học phần đang mở`
+                    : "đầy đủ các học phần"}
+                </strong>{" "}
+                ({heroCourseSummary}). Luyện trắc nghiệm, bài đọc, nghe chuẩn 2 lượt, chấm điểm tức thì và xếp hạng trên{" "}
+                <Link
+                  href="/leaderboard"
+                  className="font-bold underline decoration-amber-300 underline-offset-2 hover:text-amber-200"
+                >
+                  Bảng Phong Thần
+                </Link>
+                .
               </p>
             </div>
 
@@ -414,10 +443,12 @@ export function HomeClient({
         </div>
       </section>
 
-      {/* 3B. QUYỀN LỢI TÀI KHOẢN PREMIUM VS SINH VIÊN THƯỜNG (20 vs 5 lượt/ngày) */}
-      <section className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6 sm:pb-10">
-        <PremiumBenefitsCard variant="public-home" />
-      </section>
+      {/* 3B. QUYỀN LỢI TÀI KHOẢN PREMIUM VS SINH VIÊN THƯỜNG (chỉ hiển thị khi admin bật chế độ Premium) */}
+      {premiumEnabled && (
+        <section className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6 sm:pb-10">
+          <PremiumBenefitsCard variant="public-home" />
+        </section>
+      )}
 
       {/* 3. QUY TRÌNH 3 BƯỚC RÕ RÀNG */}
       <section className="border-y border-slate-200/80 bg-gradient-to-r from-slate-100/80 via-blue-50/40 to-emerald-50/40 py-8 sm:py-10">

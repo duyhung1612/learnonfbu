@@ -6,6 +6,7 @@ import {
   Prisma,
 } from "@prisma/client";
 import { revalidateTag } from "next/cache";
+import { getAppSettings } from "@/lib/app-settings";
 import { prisma } from "@/lib/db/prisma";
 import {
   computeAttemptBreakdown,
@@ -391,7 +392,7 @@ export async function finalizeAttempt(
     // Thông báo qua Gmail nếu học sinh chỉ còn đúng 1 lượt làm bài hôm nay
     const nowPost = new Date();
     const dayBounds = getVietnamDayBoundsUtc(nowPost);
-    const [usedTodayCount, extraAttempts] = await Promise.all([
+    const [usedTodayCount, extraAttempts, appSettings] = await Promise.all([
       prisma.attempt.count({
         where: {
           studentId: pc.studentId,
@@ -401,11 +402,15 @@ export async function finalizeAttempt(
         },
       }),
       getStudentExtraAttemptsForExam(pc.studentId, pc.examId, prisma, nowPost),
+      getAppSettings().catch(() => null),
     ]);
+    const effectiveIsPremium = Boolean(
+      appSettings?.premiumEnabled && pc.studentIsPremium
+    );
     const dailyLimit = resolveStudentEffectiveMaxAttempts({
       baseMaxAttempts: pc.baseMaxAttempts,
       extraAttempts,
-      isPremium: pc.studentIsPremium,
+      isPremium: effectiveIsPremium,
     });
     const remainingToday = Math.max(0, dailyLimit - usedTodayCount);
     if (remainingToday === 1) {
@@ -450,7 +455,7 @@ export async function buildActiveAttemptRunnerData(
 
   const nowRunner = new Date();
   const dayBounds = getVietnamDayBoundsUtc(nowRunner);
-  const [usedToday, extraAttempts] = await Promise.all([
+  const [usedToday, extraAttempts, appSettings] = await Promise.all([
     prisma.attempt.count({
       where: {
         studentId: attempt.studentId,
@@ -465,11 +470,15 @@ export async function buildActiveAttemptRunnerData(
       prisma,
       nowRunner
     ),
+    getAppSettings().catch(() => null),
   ]);
+  const effectiveIsPremium = Boolean(
+    appSettings?.premiumEnabled && attempt.student.isPremium
+  );
   const dailyLimit = resolveStudentEffectiveMaxAttempts({
     baseMaxAttempts: attempt.exam.maxAttempts,
     extraAttempts,
-    isPremium: attempt.student.isPremium,
+    isPremium: effectiveIsPremium,
   });
   const remainingToday = Math.max(0, dailyLimit - usedToday);
 
@@ -658,7 +667,7 @@ export async function buildActiveAttemptRunnerData(
       usedToday,
       dailyLimit,
       remainingToday,
-      isPremium: attempt.student.isPremium,
+      isPremium: effectiveIsPremium,
     },
     sections,
     exam: {
@@ -674,4 +683,33 @@ export async function buildActiveAttemptRunnerData(
     },
     questions: runnerQuestions,
   };
+}
+
+/**
+ * Chốt tự động tất cả lượt làm bài đang `IN_PROGRESS` đã quá `expiresAt`
+ * (toàn hệ thống hoặc giới hạn theo một bài kiểm tra cụ thể).
+ */
+export async function finalizeExpiredAttemptsForExam(
+  examId?: string,
+  limit = 200
+): Promise<number> {
+  const now = new Date();
+  const overdue = await prisma.attempt.findMany({
+    where: {
+      deletedAt: null,
+      status: AttemptStatus.IN_PROGRESS,
+      expiresAt: { lte: now },
+      ...(examId ? { examId } : {}),
+    },
+    select: { id: true },
+    take: limit,
+    orderBy: { expiresAt: "asc" },
+  });
+
+  let finalizedCount = 0;
+  for (const row of overdue) {
+    const fin = await finalizeAttempt(row.id, AttemptStatus.AUTO_SUBMITTED);
+    if (fin) finalizedCount++;
+  }
+  return finalizedCount;
 }

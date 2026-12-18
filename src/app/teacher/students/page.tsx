@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 import {
   TeacherStudentStats,
@@ -8,6 +9,13 @@ import {
 import { mapAndSortClassStudents } from "@/lib/class-service";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Danh sách Học sinh",
+  description: "Theo dõi hồ sơ học sinh, lịch sử làm bài và tiến độ theo lớp.",
+  canonicalPath: "/teacher/students",
+  noIndex: true,
+});
 
 export default async function TeacherStudentsPage({
   searchParams,

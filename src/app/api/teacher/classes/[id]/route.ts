@@ -7,6 +7,7 @@ import {
   canUserManageClass,
   mapAndSortClassStudents,
   normalizeClassCode,
+  VISIBLE_ENROLLMENT_COUNT_SELECT,
 } from "@/lib/class-service";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 
@@ -90,7 +91,7 @@ export async function PATCH(
     include: {
       _count: {
         select: {
-          enrollments: { where: { student: { isTestAccount: false } } },
+          ...VISIBLE_ENROLLMENT_COUNT_SELECT,
           examAssignments: true,
         },
       },
@@ -190,7 +191,7 @@ export async function PATCH(
       },
       _count: {
         select: {
-          enrollments: { where: { student: { isTestAccount: false } } },
+          ...VISIBLE_ENROLLMENT_COUNT_SELECT,
           examAssignments: true,
         },
       },

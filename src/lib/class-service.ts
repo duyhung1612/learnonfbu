@@ -11,7 +11,7 @@ export const VISIBLE_STUDENT_WHERE = {
 
 export const VISIBLE_ENROLLMENT_COUNT_SELECT = {
   enrollments: {
-    where: { student: { isTestAccount: false } },
+    where: { student: VISIBLE_STUDENT_WHERE },
   },
 } as const;
 

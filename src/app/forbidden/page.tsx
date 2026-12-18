@@ -1,9 +1,17 @@
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
 import { getCurrentUser, getHomePathForRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Không có quyền truy cập",
+  description: "Tài khoản của bạn chưa được cấp quyền truy cập trang này.",
+  canonicalPath: "/forbidden",
+  noIndex: true,
+});
 
 export default async function ForbiddenPage() {
   const user = await getCurrentUser();

@@ -1,9 +1,17 @@
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { getAppSettings } from "@/lib/app-settings";
 import { Navbar } from "@/components/Navbar";
 import { AppSettingsClient } from "@/components/AppSettingsClient";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Cài đặt Giảng viên & Premium",
+  description: "Cấu hình tiện ích giảng dạy và quyền lợi Premium trên Learn on FBU.",
+  canonicalPath: "/teacher/settings",
+  noIndex: true,
+});
 
 export default async function TeacherSettingsPage() {
   const user = await requireRole(["TEACHER", "ADMIN"]);

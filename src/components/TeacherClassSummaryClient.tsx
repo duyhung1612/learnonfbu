@@ -4,6 +4,9 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Flame, Sparkles, Users } from "lucide-react";
 import type { ClassSummaryStudentRow } from "@/lib/class-summary";
+import { maskDisplayName, maskStudentCode } from "@/lib/mask-pii";
+import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
+import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { PageFadeIn, StaggerCard, StaggerRow } from "./MotionPrimitives";
 import { PaginationBar } from "./PaginationBar";
 import { StudentActivityModal } from "./StudentActivityModal";
@@ -24,6 +27,7 @@ interface Props {
 
 export function TeacherClassSummaryClient(props: Props) {
   const router = useRouter();
+  const { masked } = useAdminPiiMask();
   const [isFiltering, startTransition] = useTransition();
   const [pendingFilter, setPendingFilter] = useState<{
     classId: string;
@@ -131,19 +135,22 @@ export function TeacherClassSummaryClient(props: Props) {
           </select>
         </div>
 
-        <a
-          href={exportHref}
-          aria-disabled={isFiltering}
-          onClick={(e) => {
-            if (isFiltering) e.preventDefault();
-          }}
-          className={`inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 ${
-            isFiltering ? "opacity-60 pointer-events-none" : ""
-          }`}
-        >
-          <Download className="h-4 w-4" />
-          <span>{isFiltering ? "Đang lọc lớp..." : "Xuất Excel (.xlsx)"}</span>
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <AdminPiiMaskToggle />
+          <a
+            href={exportHref}
+            aria-disabled={isFiltering}
+            onClick={(e) => {
+              if (isFiltering) e.preventDefault();
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 ${
+              isFiltering ? "opacity-60 pointer-events-none" : ""
+            }`}
+          >
+            <Download className="h-4 w-4" />
+            <span>{isFiltering ? "Đang lọc lớp..." : "Xuất Excel (.xlsx)"}</span>
+          </a>
+        </div>
       </div>
 
       {/* 4 thẻ thống kê tổng hợp lớp */}
@@ -173,7 +180,11 @@ export function TeacherClassSummaryClient(props: Props) {
             Trung bình mỗi bạn
           </div>
           <div className="mt-1 text-2xl font-extrabold text-emerald-900 tabular-nums">
-            {Number(props.avgPoints.toFixed(1))}đ
+            {props.avgPoints.toLocaleString("vi-VN", {
+              minimumFractionDigits: 0,
+              maximumFractionDigits: 1,
+            })}
+            đ
           </div>
           <div className="text-[11px] text-emerald-700">Điểm Chăm TB / sinh viên</div>
         </div>
@@ -211,10 +222,10 @@ export function TeacherClassSummaryClient(props: Props) {
                     Top {idx + 1} {hardestBadge}
                   </div>
                   <div className="text-sm font-bold text-slate-900 truncate">
-                    {s.fullName}
+                    {masked ? maskDisplayName(s.fullName) : s.fullName}
                   </div>
                   <div className="text-[11px] font-mono text-slate-500">
-                    {s.username}
+                    {masked ? maskStudentCode(s.username) : s.username}
                   </div>
                 </div>
                 <div className="text-right shrink-0 whitespace-nowrap">
@@ -246,28 +257,34 @@ export function TeacherClassSummaryClient(props: Props) {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs sm:text-sm">
-            <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-slate-200 text-[11px] uppercase text-slate-500">
               <tr>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Hạng</th>
-                <th className="py-2.5 pr-3 whitespace-nowrap">MSSV</th>
-                <th className="py-2.5 pr-4 whitespace-nowrap">Họ và tên</th>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Lớp</th>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Bài đã làm</th>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Điểm TB</th>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Chuỗi</th>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Ôn tập</th>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Kiểm tra</th>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Ôn thẻ</th>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Đúng hạn</th>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Báo lỗi</th>
-                <th className="py-2.5 text-right whitespace-nowrap">Tổng Điểm Chăm</th>
+                <th className="py-2 pr-2 whitespace-nowrap">Hạng</th>
+                <th className="py-2 pr-2 whitespace-nowrap">MSSV</th>
+                <th className="py-2 pr-2.5 whitespace-nowrap">Họ và tên</th>
+                <th className="py-2 pr-2 whitespace-nowrap">Lớp</th>
+                <th className="py-2 pr-2 whitespace-nowrap">Bài đã làm</th>
+                <th className="py-2 pr-2 whitespace-nowrap">Điểm TB</th>
+                <th className="py-2 pr-2 whitespace-nowrap">Chuỗi</th>
+                <th className="py-2 pr-2 whitespace-nowrap">Ôn tập</th>
+                <th className="py-2 pr-2 whitespace-nowrap">Kiểm tra</th>
+                <th className="py-2 pr-2 whitespace-nowrap">Ôn thẻ</th>
+                <th className="py-2 pr-2 whitespace-nowrap">Đúng hạn</th>
+                <th className="py-2 pr-2 whitespace-nowrap">Báo lỗi</th>
+                <th
+                  className="py-2 pr-2 whitespace-nowrap"
+                  title="Điểm thưởng chuỗi hoặc quà Điểm Chăm do Admin trao (không tính vào giới hạn 100đ học tập/ngày)"
+                >
+                  Thưởng
+                </th>
+                <th className="py-2 text-right whitespace-nowrap">Tổng Điểm Chăm</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {pagedStudents.length === 0 ? (
                 <tr>
-                  <td colSpan={13} className="py-6 text-center text-slate-500">
+                  <td colSpan={14} className="py-6 text-center text-slate-500">
                     Chưa có sinh viên nào trong lớp đã chọn.
                   </td>
                 </tr>
@@ -277,26 +294,24 @@ export function TeacherClassSummaryClient(props: Props) {
                     key={s.userId}
                     index={rowIdx}
                     delayStepMs={24}
-                    onClick={() => setSelectedStudentId(s.userId)}
-                    className="cursor-pointer transition-colors hover:bg-blue-50/50"
+                    className="transition-colors hover:bg-blue-50/50"
                   >
-                    <td className="py-3 pr-3 font-bold whitespace-nowrap">{`#${s.rank}`}</td>
-                    <td className="py-3 pr-3 font-mono text-xs whitespace-nowrap">{s.username}</td>
-                    <td className="py-3 pr-4 whitespace-nowrap">
+                    <td className="py-2.5 pr-2 font-bold whitespace-nowrap">{`#${s.rank}`}</td>
+                    <td className="py-2.5 pr-2 font-mono text-[11px] whitespace-nowrap">
+                      {masked ? maskStudentCode(s.username) : s.username}
+                    </td>
+                    <td className="py-2.5 pr-2.5 whitespace-nowrap">
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedStudentId(s.userId);
-                        }}
+                        onClick={() => setSelectedStudentId(s.userId)}
                         className="text-left font-semibold text-blue-700 hover:underline"
                         title="Xem chi tiết bài đã làm, giờ làm, số phút và câu đúng/sai"
                       >
-                        {s.fullName}
+                        {masked ? maskDisplayName(s.fullName) : s.fullName}
                       </button>
                     </td>
                     <td
-                      className="py-3 pr-3 max-w-[160px] truncate text-xs text-slate-600 whitespace-nowrap"
+                      className="py-2.5 pr-2 max-w-[120px] truncate text-[11px] text-slate-600 whitespace-nowrap"
                       title={s.classes.join(", ") || "Chưa xếp lớp"}
                     >
                       {s.classes.length > 0 ? (
@@ -307,7 +322,7 @@ export function TeacherClassSummaryClient(props: Props) {
                         </span>
                       )}
                     </td>
-                    <td className="py-3 pr-3 font-semibold text-slate-800 whitespace-nowrap">
+                    <td className="py-2.5 pr-2 font-semibold text-slate-800 whitespace-nowrap">
                       {s.assignedExamsCount > 0 ? (
                         <>
                           {s.completedExamsCount}/{s.assignedExamsCount} bài
@@ -328,21 +343,36 @@ export function TeacherClassSummaryClient(props: Props) {
                         </span>
                       )}
                     </td>
-                    <td className="py-3 pr-3 font-bold text-indigo-700 whitespace-nowrap">
-                      {s.examAvgScore !== null ? `${s.examAvgScore}/10` : "—"}
+                    <td className="py-2.5 pr-2 font-bold text-indigo-700 whitespace-nowrap">
+                      {s.examAvgScore !== null
+                        ? `${s.examAvgScore.toLocaleString("vi-VN", {
+                            minimumFractionDigits: 0,
+                            maximumFractionDigits: 2,
+                          })}/10`
+                        : "—"}
                     </td>
-                    <td className="py-3 pr-3 text-xs font-bold text-orange-600 whitespace-nowrap">
+                    <td className="py-2.5 pr-2 text-xs font-bold text-orange-600 whitespace-nowrap">
                       <span className="inline-flex whitespace-nowrap items-center gap-0.5">
                         <Flame className="h-3.5 w-3.5 shrink-0" />
                         {s.currentStreak} ngày
                       </span>
                     </td>
-                    <td className="py-3 pr-3 whitespace-nowrap">{s.breakdown.practice}</td>
-                    <td className="py-3 pr-3 whitespace-nowrap">{s.breakdown.exam}</td>
-                    <td className="py-3 pr-3 whitespace-nowrap">{s.breakdown.review}</td>
-                    <td className="py-3 pr-3 whitespace-nowrap">{s.breakdown.onTime}</td>
-                    <td className="py-3 pr-3 whitespace-nowrap">{s.breakdown.bug}</td>
-                    <td className="py-3 text-right font-extrabold text-blue-700 whitespace-nowrap">
+                    <td className="py-2.5 pr-2 whitespace-nowrap">{s.breakdown.practice}</td>
+                    <td className="py-2.5 pr-2 whitespace-nowrap">{s.breakdown.exam}</td>
+                    <td className="py-2.5 pr-2 whitespace-nowrap">{s.breakdown.review}</td>
+                    <td className="py-2.5 pr-2 whitespace-nowrap">{s.breakdown.onTime}</td>
+                    <td className="py-2.5 pr-2 whitespace-nowrap">{s.breakdown.bug}</td>
+                    <td
+                      className="py-2.5 pr-2 whitespace-nowrap text-amber-700 font-semibold"
+                      title={
+                        s.breakdown.bonus > 0
+                          ? `Thưởng chuỗi / Admin tặng +${s.breakdown.bonus}đ`
+                          : "Không có điểm thưởng riêng trong kỳ"
+                      }
+                    >
+                      {s.breakdown.bonus > 0 ? `+${s.breakdown.bonus}` : "0"}
+                    </td>
+                    <td className="py-2.5 text-right font-extrabold text-blue-700 whitespace-nowrap">
                       {s.breakdown.total}đ
                     </td>
                   </StaggerRow>

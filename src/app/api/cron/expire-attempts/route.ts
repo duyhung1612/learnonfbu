@@ -74,7 +74,7 @@ export async function POST(request: Request) {
       expiresAt: { lte: now },
     },
     select: { id: true },
-    take: 50,
+    take: 200,
     orderBy: { expiresAt: "asc" },
   });
 

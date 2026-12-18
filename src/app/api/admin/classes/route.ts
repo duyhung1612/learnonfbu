@@ -4,7 +4,10 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 
-import { normalizeClassCode } from "@/lib/class-service";
+import {
+  normalizeClassCode,
+  VISIBLE_ENROLLMENT_COUNT_SELECT,
+} from "@/lib/class-service";
 
 const createClassSchema = z.object({
   code: z.string().trim().min(2, "Mã lớp phải có ít nhất 2 ký tự."),
@@ -30,7 +33,7 @@ export async function GET() {
       teacher: { select: { id: true, fullName: true, username: true } },
       _count: {
         select: {
-          enrollments: { where: { student: { isTestAccount: false } } },
+          ...VISIBLE_ENROLLMENT_COUNT_SELECT,
           examAssignments: { where: { exam: { deletedAt: null } } },
         },
       },
@@ -74,7 +77,7 @@ export async function POST(request: Request) {
       teacher: { select: { id: true, fullName: true, username: true } },
       _count: {
         select: {
-          enrollments: { where: { student: { isTestAccount: false } } },
+          ...VISIBLE_ENROLLMENT_COUNT_SELECT,
           examAssignments: { where: { exam: { deletedAt: null } } },
         },
       },

@@ -1,5 +1,5 @@
 import { PageLoadingSkeleton } from "@/components/PageLoadingSkeleton";
 
 export default function StudentLoading() {
-  return <PageLoadingSkeleton />;
+  return <PageLoadingSkeleton mode="student" />;
 }

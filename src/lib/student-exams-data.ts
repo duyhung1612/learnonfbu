@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { Prisma } from "@prisma/client";
+import { getAppSettings } from "@/lib/app-settings";
 import { prisma } from "@/lib/db/prisma";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { resolveExamCoverUrl } from "@/lib/exam-cover";
@@ -205,7 +206,8 @@ export async function loadStudentClassesAndExams(params: {
 }> {
   const { studentId, language } = params;
 
-  const [enrollments, userRecord] = await Promise.all([
+  const [appSettings, enrollments, userRecord] = await Promise.all([
+    getAppSettings().catch(() => null),
     prisma.classEnrollment.findMany({
       where: { studentId },
       orderBy: { class: { code: "asc" } },
@@ -245,10 +247,11 @@ export async function loadStudentClassesAndExams(params: {
           select: { isPremium: true },
         }),
   ]);
-  const isPremium =
+  const rawIsPremium =
     typeof params.isPremium === "boolean"
       ? params.isPremium
       : Boolean(userRecord?.isPremium);
+  const isPremium = Boolean(appSettings?.premiumEnabled && rawIsPremium);
 
   const now = new Date();
   const classIds = enrollments.map((e) => e.classId);

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { canTeacherManageExam } from "@/lib/exam-access";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import {
@@ -26,6 +27,13 @@ import {
 } from "@/components/AttemptTrashModals";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Chi tiết & Chấm bài làm",
+  description: "Chấm tự luận, rà soát đáp án và xem thống kê thời gian làm bài.",
+  canonicalPath: "/teacher/submissions",
+  noIndex: true,
+});
 
 export default async function TeacherAttemptDetailPage({
   params,

@@ -38,10 +38,15 @@ export interface AdminPresenceSummary {
   pendingCount?: number;
   lockedCount?: number;
   testCount?: number;
+  everActiveCount: number;
+  neverActiveCount: number;
   onlineCount: number;
   offlineCount: number;
   studentOnlineCount: number;
   filteredCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
   onlineWindowSeconds: number;
   serverTime: string;
 }
@@ -140,40 +145,75 @@ export async function loadAdminPresenceSnapshot(options?: {
   status?: PresenceStatusFilter;
   classId?: string;
   q?: string;
+  page?: number;
+  pageSize?: number;
 }): Promise<AdminPresenceSnapshot> {
   const roleFilter: PresenceRoleFilter = options?.role ?? "STUDENT";
   const statusFilter: PresenceStatusFilter = options?.status ?? "all";
   const classIdFilter = (options?.classId ?? "").trim();
   const normalizedQuery = normalizeSearchText(options?.q ?? "");
+  const pageSize = Math.min(
+    100,
+    Math.max(10, Math.floor(options?.pageSize ?? 25))
+  );
+  const requestedPage = Math.max(1, Math.floor(options?.page ?? 1));
   const nowMs = Date.now();
 
-  const [allUsers, classes] = await Promise.all([
-    prisma.user.findMany({
-      where: roleFilter === "ALL" ? undefined : { role: roleFilter },
-      select: {
-        id: true,
-        fullName: true,
-        username: true,
-        role: true,
-        status: true,
-        isPremium: true,
-        isTestAccount: true,
-        lastActiveAt: true,
-        lastActivePath: true,
-        lastOfflineAt: true,
-        enrollments: {
+  const roleWhere =
+    roleFilter === "ALL" ? { isTestAccount: false } : { role: roleFilter, isTestAccount: false };
+  const queryWhere =
+    classIdFilter && !normalizedQuery
+      ? {
+          ...roleWhere,
+          status: "ACTIVE" as const,
+          enrollments: { some: { classId: classIdFilter } },
+        }
+      : classIdFilter
+      ? {
+          ...roleWhere,
+          status: "ACTIVE" as const,
+          enrollments: { some: { classId: classIdFilter } },
+        }
+      : roleWhere;
+
+  const needsEnrollmentsUpfront = Boolean(normalizedQuery);
+
+  const basePresenceSelect = {
+    id: true,
+    fullName: true,
+    username: true,
+    role: true,
+    status: true,
+    isPremium: true,
+    isTestAccount: true,
+    lastActiveAt: true,
+    lastActivePath: true,
+    lastOfflineAt: true,
+  } as const;
+
+  const [allUsers, classes, testCount] = await Promise.all([
+    needsEnrollmentsUpfront
+      ? prisma.user.findMany({
+          where: queryWhere,
           select: {
-            class: {
+            ...basePresenceSelect,
+            enrollments: {
               select: {
-                id: true,
-                code: true,
-                name: true,
+                class: {
+                  select: {
+                    id: true,
+                    code: true,
+                    name: true,
+                  },
+                },
               },
             },
           },
-        },
-      },
-    }),
+        })
+      : prisma.user.findMany({
+          where: queryWhere,
+          select: basePresenceSelect,
+        }),
     prisma.class.findMany({
       orderBy: { code: "asc" },
       select: {
@@ -181,6 +221,12 @@ export async function loadAdminPresenceSnapshot(options?: {
         code: true,
         name: true,
       },
+    }),
+    prisma.user.count({
+      where:
+        roleFilter === "ALL"
+          ? { isTestAccount: true }
+          : { role: roleFilter, isTestAccount: true },
     }),
   ]);
 
@@ -198,6 +244,7 @@ export async function loadAdminPresenceSnapshot(options?: {
     const studentPresenceRows = await prisma.user.findMany({
       where: {
         role: "STUDENT",
+        isTestAccount: false,
         lastActiveAt: {
           gte: new Date(nowMs - ONLINE_WINDOW_MS),
         },
@@ -216,6 +263,8 @@ export async function loadAdminPresenceSnapshot(options?: {
 
   let onlineCount = 0;
   let offlineCount = 0;
+  let everActiveCount = 0;
+  let neverActiveCount = 0;
 
   const mapped = allUsers.map((u) => {
     const online = isUserOnline(u.lastActiveAt, u.lastOfflineAt, nowMs, u.role);
@@ -224,7 +273,14 @@ export async function loadAdminPresenceSnapshot(options?: {
     } else {
       offlineCount += 1;
     }
+    if (u.lastActiveAt) {
+      everActiveCount += 1;
+    } else {
+      neverActiveCount += 1;
+    }
     const cleanPath = sanitizePresencePath(u.lastActivePath);
+    const enrollments =
+      "enrollments" in u && Array.isArray(u.enrollments) ? u.enrollments : [];
     return {
       item: {
         id: u.id,
@@ -234,7 +290,7 @@ export async function loadAdminPresenceSnapshot(options?: {
         status: u.status,
         isPremium: u.isPremium,
         isTestAccount: u.isTestAccount,
-        classes: u.enrollments.map((e) => e.class),
+        classes: enrollments.map((e) => e.class),
         isOnline: online,
         lastActiveAt: u.lastActiveAt ? u.lastActiveAt.toISOString() : null,
         lastActivePath: cleanPath,
@@ -254,9 +310,6 @@ export async function loadAdminPresenceSnapshot(options?: {
   const filtered = mapped.filter(({ item }) => {
     if (statusFilter === "online" && !item.isOnline) return false;
     if (statusFilter === "offline" && item.isOnline) return false;
-    if (classIdFilter && !item.classes.some((c) => c.id === classIdFilter)) {
-      return false;
-    }
     if (exactUsernameMatches.length > 0) {
       return normalizeSearchText(item.username) === normalizedQuery;
     }
@@ -281,23 +334,56 @@ export async function loadAdminPresenceSnapshot(options?: {
     return a.item.fullName.localeCompare(b.item.fullName, "vi");
   });
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(requestedPage, totalPages);
+  const pageStart = (safePage - 1) * pageSize;
+  const pageEntries = filtered.slice(pageStart, pageStart + pageSize);
+
+  let pageUsers = pageEntries.map((entry) => entry.item);
+  if (!needsEnrollmentsUpfront && pageUsers.length > 0) {
+    const pageUserIds = pageUsers.map((u) => u.id);
+    const enrollmentsForPage = await prisma.classEnrollment.findMany({
+      where: { studentId: { in: pageUserIds } },
+      select: {
+        studentId: true,
+        class: { select: { id: true, code: true, name: true } },
+      },
+    });
+    const classMap = new Map<
+      string,
+      Array<{ id: string; code: string; name: string }>
+    >();
+    for (const enr of enrollmentsForPage) {
+      const list = classMap.get(enr.studentId) ?? [];
+      list.push(enr.class);
+      classMap.set(enr.studentId, list);
+    }
+    pageUsers = pageUsers.map((u) => ({
+      ...u,
+      classes: classMap.get(u.id) ?? [],
+    }));
+  }
+
   return {
     summary: {
       totalCount: allUsers.length,
-      activeCount: allUsers.filter(
-        (u) => u.status === "ACTIVE" && !u.isTestAccount
-      ).length,
+      activeCount: allUsers.filter((u) => u.status === "ACTIVE").length,
       pendingCount: allUsers.filter((u) => u.status === "PENDING").length,
       lockedCount: allUsers.filter((u) => u.status === "LOCKED").length,
-      testCount: allUsers.filter((u) => u.isTestAccount).length,
+      testCount,
+      everActiveCount,
+      neverActiveCount,
       onlineCount,
       offlineCount,
       studentOnlineCount,
       filteredCount: filtered.length,
+      page: safePage,
+      pageSize,
+      totalPages,
       onlineWindowSeconds: Math.round(ONLINE_WINDOW_MS / 1000),
       serverTime: new Date(nowMs).toISOString(),
     },
     classes,
-    users: filtered.map((entry) => entry.item),
+    users: pageUsers,
   };
 }

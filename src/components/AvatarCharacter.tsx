@@ -1023,12 +1023,12 @@ export function AvatarItemPreview(props: {
     if (item.key !== "pet_none") {
       return (
         <div
-          className={`flex shrink-0 items-center justify-center bg-transparent ${boxCls} ${props.className || ""}`}
+          className={`flex shrink-0 items-center justify-center overflow-visible bg-transparent p-0.5 ${boxCls} ${props.className || ""}`}
         >
           <PetSprite
             petKey={item.key}
             state="idle"
-            sizeClass="h-full w-full"
+            sizeClass="aspect-square h-full w-full"
             alt={item.name}
             animate
             interactive={false}
@@ -1250,7 +1250,7 @@ export function AvatarCharacter(props: {
       </svg>
 
       {eq.pet !== "pet_none" && hasSpritePet && (
-        <div className="pointer-events-auto absolute bottom-[1%] -right-[8%] z-10">
+        <div className="pointer-events-auto absolute bottom-0 right-0 z-10">
           <PetSprite
             petKey={eq.pet}
             state={props.petState || "idle"}

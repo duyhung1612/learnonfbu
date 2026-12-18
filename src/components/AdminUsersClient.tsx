@@ -33,6 +33,7 @@ import {
   Trash2,
   Unlock,
   Upload,
+  AlertTriangle,
   X,
   XCircle,
 } from "lucide-react";
@@ -46,7 +47,13 @@ import { AnimatedModal, PageFadeIn, StaggerRow } from "./MotionPrimitives";
 import { PaginationBar } from "./PaginationBar";
 import { useToast } from "./ToastProvider";
 import { sanitizeExcelCell } from "@/lib/excel-safe";
-import { maskEmail, maskPhone, maskStudentCode } from "@/lib/mask-pii";
+import {
+  maskDisplayName,
+  maskEmail,
+  maskPhone,
+  maskPiiInText,
+  maskStudentCode,
+} from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 
@@ -186,6 +193,9 @@ export function AdminUsersClient(props: {
   const [currentPage, setCurrentPage] = useState<number>(props.page);
   const [isFiltering, setIsFiltering] = useState<boolean>(false);
   const [filterError, setFilterError] = useState<string>("");
+  const [committedQuery, setCommittedQuery] = useState<string>(
+    (props.initialSearch || "").trim()
+  );
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const fetchAbortRef = useRef<AbortController | null>(null);
@@ -493,6 +503,7 @@ export function AdminUsersClient(props: {
       fetchAbortRef.current = controller;
       const seq = ++fetchSeqRef.current;
       lastRequestedQueryRef.current = merged.q;
+      setCommittedQuery(merged.q);
 
       setIsFiltering(true);
       setFilterError("");
@@ -1267,6 +1278,8 @@ export function AdminUsersClient(props: {
   const displayedTotalCount = totalCount;
   const displayedTotalPages = Math.max(1, totalPages);
   const safeUserPage = Math.min(Math.max(1, currentPage), displayedTotalPages);
+  const isSearchPending = search.trim() !== committedQuery;
+  const isSearchBusy = isFiltering || isSearchPending;
   const activeFilterCount = [
     search.trim(),
     roleFilter,
@@ -1275,6 +1288,44 @@ export function AdminUsersClient(props: {
     tierFilter,
     onlineFilter,
   ].filter(Boolean).length;
+
+  function getAccountAnomalyReason(
+    u: Pick<AdminUserRow, "fullName" | "username">
+  ): string | null {
+    const name = u.fullName.trim();
+    const digits = name.replace(/\D/g, "");
+    const stripped = name.replace(/[\s+().-]/g, "");
+    if (
+      name.includes("@") ||
+      (digits.length >= 8 && stripped.length > 0 && digits.length === stripped.length)
+    ) {
+      return "Họ tên đang chứa email hoặc số điện thoại (cần rà soát)";
+    }
+    if (/^FBU[A-Z0-9]{4,}$/.test(u.username.trim().toUpperCase())) {
+      return "Mã đăng nhập dạng FBU... (tài khoản nghi vấn — cần rà soát)";
+    }
+    return null;
+  }
+
+  function renderAnomalyBadge(u: AdminUserRow, compact = false) {
+    const reason = getAccountAnomalyReason(u);
+    if (!reason) return null;
+    const tooltip = masked
+      ? "Tài khoản có dấu hiệu bất thường (cần rà soát)"
+      : reason;
+    return (
+      <span
+        title={tooltip}
+        aria-label={tooltip}
+        className={`inline-flex shrink-0 items-center gap-0.5 rounded-md border border-amber-300 bg-amber-50 font-semibold leading-none text-amber-800 ${
+          compact ? "px-1 py-0.5 text-[9px]" : "px-1.5 py-0.5 text-[10px]"
+        }`}
+      >
+        <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
+        <span>Nghi vấn</span>
+      </span>
+    );
+  }
 
   function toggleUserActionMenu(userId: string, triggerEl: HTMLButtonElement) {
     setOpenActionMenu((prev) => {
@@ -1516,7 +1567,7 @@ export function AdminUsersClient(props: {
                                   : "text-slate-900"
                               }`}
                             >
-                              {reqLog.username}
+                              {masked ? maskStudentCode(reqLog.username) : reqLog.username}
                             </span>
                             <span className="mx-2 text-slate-300">|</span>
                             <span
@@ -1524,7 +1575,7 @@ export function AdminUsersClient(props: {
                                 isCancelled ? "text-slate-600" : "text-slate-700"
                               }
                             >
-                              {reqLog.detail}
+                              {masked ? maskPiiInText(reqLog.detail) : reqLog.detail}
                             </span>
                             <span className="ml-2 text-slate-400">
                               (
@@ -1750,7 +1801,7 @@ export function AdminUsersClient(props: {
                       {masked ? maskStudentCode(pu.username) : pu.username}
                     </td>
                     <td className="px-4 py-2.5 text-sm font-medium text-slate-800 whitespace-nowrap">
-                      {pu.fullName}
+                      {masked ? maskDisplayName(pu.fullName) : pu.fullName}
                     </td>
                     <td className="px-4 py-2.5 text-xs text-slate-600 max-w-[160px] truncate whitespace-nowrap" title={pu.enrollments.map(formatEnrollmentLabel).join(", ")}>
                       {pu.enrollments.length > 0
@@ -2497,9 +2548,11 @@ export function AdminUsersClient(props: {
                     : "border border-slate-200 bg-slate-100 text-slate-700"
                 }`}
               >
-                {activeFilterCount > 0
-                  ? `Khớp ${displayedTotalCount.toLocaleString("vi-VN")} / ${overallCount.toLocaleString("vi-VN")} tài khoản`
-                  : `${displayedTotalCount.toLocaleString("vi-VN")} tài khoản`}
+                {isSearchBusy
+                  ? "Đang tìm..."
+                  : activeFilterCount > 0
+                    ? `Khớp ${displayedTotalCount.toLocaleString("vi-VN")} / ${overallCount.toLocaleString("vi-VN")} tài khoản`
+                    : `${displayedTotalCount.toLocaleString("vi-VN")} tài khoản`}
               </span>
               {isFiltering && (
                 <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-700">
@@ -2700,8 +2753,10 @@ export function AdminUsersClient(props: {
                 {users.length === 0 ? (
                   <tr>
                     <td colSpan={10} className="py-10 text-center text-sm text-slate-500">
-                      Không có tài khoản nào khớp bộ lọc.
-                      {activeFilterCount > 0 && (
+                      {isSearchBusy
+                        ? "Đang tìm tài khoản phù hợp..."
+                        : "Không có tài khoản nào khớp bộ lọc."}
+                      {!isSearchBusy && activeFilterCount > 0 && (
                         <button
                           type="button"
                           onClick={handleClearAllFilters}
@@ -2767,10 +2822,10 @@ export function AdminUsersClient(props: {
                               }`}
                             />
                             <span
-                              title={`${u.fullName} (${effectiveOnline ? "Đang online" : "Offline"})`}
+                              title={`${masked ? maskDisplayName(u.fullName) : u.fullName} (${effectiveOnline ? "Đang online" : "Offline"})`}
                               className="min-w-0 flex-1 truncate text-[13px] font-semibold text-slate-900"
                             >
-                              {u.fullName}
+                              {masked ? maskDisplayName(u.fullName) : u.fullName}
                             </span>
                           </div>
                         </td>
@@ -2800,6 +2855,7 @@ export function AdminUsersClient(props: {
                                 <EyeOff className="h-3 w-3" />
                               </span>
                             )}
+                            {renderAnomalyBadge(u, true)}
                           </div>
                         </td>
 
@@ -2936,8 +2992,12 @@ export function AdminUsersClient(props: {
           >
             {users.length === 0 ? (
               <div className="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
-                <p>Không có tài khoản nào khớp bộ lọc.</p>
-                {activeFilterCount > 0 && (
+                <p>
+                  {isSearchBusy
+                    ? "Đang tìm tài khoản phù hợp..."
+                    : "Không có tài khoản nào khớp bộ lọc."}
+                </p>
+                {!isSearchBusy && activeFilterCount > 0 && (
                   <button
                     type="button"
                     onClick={handleClearAllFilters}
@@ -2998,7 +3058,7 @@ export function AdminUsersClient(props: {
                             }`}
                           />
                           <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900">
-                            {u.fullName}
+                            {masked ? maskDisplayName(u.fullName) : u.fullName}
                           </span>
                         </div>
 
@@ -3032,6 +3092,7 @@ export function AdminUsersClient(props: {
                               Ẩn lớp
                             </span>
                           )}
+                          {renderAnomalyBadge(u)}
                         </div>
                       </div>
 

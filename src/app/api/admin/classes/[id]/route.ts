@@ -3,6 +3,7 @@ import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
+import { VISIBLE_ENROLLMENT_COUNT_SELECT } from "@/lib/class-service";
 
 const patchClassSchema = z.object({
   name: z.string().trim().min(2).optional(),
@@ -50,9 +51,7 @@ export async function PATCH(
     where: { id },
     include: {
       _count: {
-        select: {
-          enrollments: { where: { student: { isTestAccount: false } } },
-        },
+        select: VISIBLE_ENROLLMENT_COUNT_SELECT,
       },
     },
   });
@@ -145,7 +144,7 @@ export async function PATCH(
         },
         _count: {
           select: {
-            enrollments: { where: { student: { isTestAccount: false } } },
+            ...VISIBLE_ENROLLMENT_COUNT_SELECT,
             examAssignments: { where: { exam: { deletedAt: null } } },
           },
         },
@@ -170,9 +169,7 @@ export async function DELETE(
     where: { id },
     include: {
       _count: {
-        select: {
-          enrollments: { where: { student: { isTestAccount: false } } },
-        },
+        select: VISIBLE_ENROLLMENT_COUNT_SELECT,
       },
     },
   });

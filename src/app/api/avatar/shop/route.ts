@@ -13,6 +13,7 @@ import {
   isSeasonActive,
   normalizeEquippedCharacter,
 } from "@/lib/avatar-shop";
+import { getAppSettings } from "@/lib/app-settings";
 import {
   buildAvatarShopState,
   computeUserMilestones,
@@ -127,7 +128,8 @@ export async function POST(request: Request) {
       Boolean(item.isDefault) ||
       (item.priceCoins === 0 && !item.milestone && !item.premiumOnly);
 
-    const [user, owned, earnedAgg] = await Promise.all([
+    const [appSettings, user, owned, earnedAgg] = await Promise.all([
+      getAppSettings().catch(() => null),
       prisma.user.findUniqueOrThrow({
         where: { id: guard.user.id },
         select: {
@@ -153,9 +155,10 @@ export async function POST(request: Request) {
           })
         : Promise.resolve(null),
     ]);
+    const effectiveIsPremium = Boolean(appSettings?.premiumEnabled && user.isPremium);
 
     let milestoneUnlocked = false;
-    if (!isStaff && item.premiumOnly && !user.isPremium) {
+    if (!isStaff && item.premiumOnly && !effectiveIsPremium) {
       return NextResponse.json(
         {
           error: `Vật phẩm "${item.name}" chỉ dành cho tài khoản ★ Premium. Vật phẩm đã đổi vẫn được giữ nguyên và sẽ dùng lại được khi bật lại Premium.`,
@@ -241,11 +244,14 @@ export async function POST(request: Request) {
 
   // Vật phẩm chỉ dành cho tài khoản Premium (sinh viên thường chỉ được xem, không được đổi)
   if (item.premiumOnly) {
-    const buyer = await prisma.user.findUniqueOrThrow({
-      where: { id: guard.user.id },
-      select: { isPremium: true },
-    });
-    if (!buyer.isPremium) {
+    const [appSettings, buyer] = await Promise.all([
+      getAppSettings().catch(() => null),
+      prisma.user.findUniqueOrThrow({
+        where: { id: guard.user.id },
+        select: { isPremium: true },
+      }),
+    ]);
+    if (!appSettings?.premiumEnabled || !buyer.isPremium) {
       return NextResponse.json(
         {
           error: `Vật phẩm "${item.name}" chỉ dành cho tài khoản ★ Premium (đổi bằng Xu Chăm).`,
@@ -335,7 +341,8 @@ export async function POST(request: Request) {
         return { alreadyOwned: true };
       }
 
-      const [userRow, earnedAgg] = await Promise.all([
+      const [appSettings, userRow, earnedAgg] = await Promise.all([
+        getAppSettings().catch(() => null),
         tx.user.findUniqueOrThrow({
           where: { id: guard.user.id },
           select: {
@@ -353,7 +360,7 @@ export async function POST(request: Request) {
         }),
       ]);
 
-      if (item.premiumOnly && !userRow.isPremium) {
+      if (item.premiumOnly && (!appSettings?.premiumEnabled || !userRow.isPremium)) {
         throw new Error(`PREMIUM_REQUIRED:${item.name}`);
       }
 

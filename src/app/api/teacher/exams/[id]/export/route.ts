@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
+import { finalizeExpiredAttemptsForExam } from "@/lib/attempt-service";
 import { canTeacherManageExam } from "@/lib/exam-access";
 import {
   computeEffectiveAttemptDurationSeconds,
@@ -45,6 +46,8 @@ export async function GET(
       { status: 403 }
     );
   }
+
+  await finalizeExpiredAttemptsForExam(id);
 
   const { searchParams } = new URL(request.url);
   const q = searchParams.get("q")?.trim().toLowerCase() || "";

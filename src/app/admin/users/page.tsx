@@ -171,8 +171,11 @@ export default async function AdminUsersPage({
         (u) => u.username.toUpperCase() === logUsernameUpper
       ) ||
       null;
+    const isAutoSentDetail = (l.detail || "").startsWith(
+      "Đã tự động sinh mật khẩu tạm"
+    );
     const requestStatus: "PENDING" | "COMPLETED" | "CANCELLED" =
-      l.action === "PASSWORD_RESET_REQUEST_DONE"
+      l.action === "PASSWORD_RESET_REQUEST_DONE" || isAutoSentDetail
         ? "COMPLETED"
         : l.action === "PASSWORD_RESET_REQUEST_CANCELLED"
         ? "CANCELLED"

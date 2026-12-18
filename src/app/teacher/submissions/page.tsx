@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, Search } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 import { PageFadeIn } from "@/components/MotionPrimitives";
 import {
@@ -16,6 +17,13 @@ import {
 } from "@/components/TeacherSubmissionsClient";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Lượt nộp bài kiểm tra",
+  description: "Theo dõi danh sách lượt nộp bài mới nhất và bài chờ chấm tự luận.",
+  canonicalPath: "/teacher/submissions",
+  noIndex: true,
+});
 
 function formatDuration(
   startedAt: Date,

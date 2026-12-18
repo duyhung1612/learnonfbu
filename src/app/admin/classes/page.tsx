@@ -34,7 +34,11 @@ export default async function AdminClassesPage() {
         },
         _count: {
           select: {
-            enrollments: { where: { student: { isTestAccount: false } } },
+            enrollments: {
+            where: {
+              student: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
+            },
+          },
             examAssignments: { where: { exam: { deletedAt: null } } },
             materials: { where: { isVisible: true } },
           },

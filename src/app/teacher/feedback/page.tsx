@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 import {
   FeedbackItemRow,
@@ -7,6 +8,13 @@ import {
 } from "@/components/FeedbackManageClient";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Duyệt Góp ý & Báo lỗi",
+  description: "Tiếp nhận, xử lý và phản hồi góp ý từ sinh viên trên Learn on FBU.",
+  canonicalPath: "/teacher/feedback",
+  noIndex: true,
+});
 
 export default async function TeacherFeedbackManagePage() {
   const user = await requireRole(["TEACHER", "ADMIN"]);

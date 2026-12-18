@@ -1,9 +1,17 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 import { TeacherUploadWizard } from "@/components/TeacherUploadWizard";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Tải lên Đề kiểm tra",
+  description: "Upload file Word/PDF để AI phân tích và tạo đề kiểm tra tự động.",
+  canonicalPath: "/teacher/upload",
+  noIndex: true,
+});
 
 export default async function TeacherUploadPage() {
   const user = await requireRole(["TEACHER", "ADMIN"]);
@@ -14,7 +22,11 @@ export default async function TeacherUploadPage() {
       include: {
         _count: {
           select: {
-            enrollments: { where: { student: { isTestAccount: false } } },
+            enrollments: {
+              where: {
+                student: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
+              },
+            },
           },
         },
       },

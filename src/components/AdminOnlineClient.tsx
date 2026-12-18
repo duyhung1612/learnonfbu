@@ -19,9 +19,10 @@ import type {
   PresenceRoleFilter,
   PresenceStatusFilter,
 } from "@/lib/presence";
-import { maskStudentCode } from "@/lib/mask-pii";
+import { maskDisplayName, maskStudentCode } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
+import { PaginationBar } from "./PaginationBar";
 
 const AUTO_REFRESH_INTERVAL_MS = 10 * 1000;
 
@@ -64,7 +65,7 @@ function formatVnClock(iso: string): string {
 }
 
 function formatRelativeTime(iso: string | null, nowMs: number): string {
-  if (!iso) return "Chưa từng hoạt động";
+  if (!iso) return "Chưa từng đăng nhập";
   const activeMs = new Date(iso).getTime();
   if (Number.isNaN(activeMs)) return "Không rõ";
   const diffSec = Math.max(0, Math.floor((nowMs - activeMs) / 1000));
@@ -80,19 +81,30 @@ function formatRelativeTime(iso: string | null, nowMs: number): string {
 
 export function AdminOnlineClient({
   initialData,
+  initialError = "",
+  initialRole = "STUDENT",
+  initialStatus = "all",
+  initialClassId = "",
+  initialQuery = "",
 }: {
   initialData: AdminPresenceSnapshot;
+  initialError?: string;
+  initialRole?: PresenceRoleFilter;
+  initialStatus?: PresenceStatusFilter;
+  initialClassId?: string;
+  initialQuery?: string;
 }) {
   const { masked } = useAdminPiiMask();
   const [data, setData] = useState<AdminPresenceSnapshot>(initialData);
-  const [role, setRole] = useState<PresenceRoleFilter>("STUDENT");
-  const [status, setStatus] = useState<PresenceStatusFilter>("all");
-  const [classId, setClassId] = useState("");
-  const [searchInput, setSearchInput] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [role, setRole] = useState<PresenceRoleFilter>(initialRole);
+  const [status, setStatus] = useState<PresenceStatusFilter>(initialStatus);
+  const [classId, setClassId] = useState(initialClassId);
+  const [searchInput, setSearchInput] = useState(initialQuery);
+  const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
+  const [page, setPage] = useState<number>(initialData.summary.page || 1);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
+  const [errorMsg, setErrorMsg] = useState(initialError);
   const [tickNow, setTickNow] = useState(() =>
     new Date(initialData.summary.serverTime).getTime()
   );
@@ -102,7 +114,13 @@ export function AdminOnlineClient({
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      setDebouncedQuery(searchInput.trim());
+      const next = searchInput.trim();
+      setDebouncedQuery((prev) => {
+        if (prev !== next) {
+          setPage(1);
+        }
+        return next;
+      });
     }, 250);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
@@ -122,6 +140,11 @@ export function AdminOnlineClient({
       }
       const controller = new AbortController();
       abortRef.current = controller;
+      let timedOut = false;
+      const timeoutId = window.setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, 12_000);
 
       if (!opts?.silent) {
         setIsRefreshing(true);
@@ -132,6 +155,8 @@ export function AdminOnlineClient({
         const params = new URLSearchParams({
           role,
           status,
+          page: String(page),
+          pageSize: String(data.summary.pageSize || 25),
         });
         if (classId) params.set("classId", classId);
         if (debouncedQuery) params.set("q", debouncedQuery);
@@ -150,6 +175,12 @@ export function AdminOnlineClient({
         setData(json);
         setTickNow(Date.now());
       } catch (err) {
+        if (timedOut) {
+          setErrorMsg(
+            "Máy chủ phản hồi chậm quá 12 giây. Bấm “Làm mới ngay” để tải lại."
+          );
+          return;
+        }
         if ((err as { name?: string })?.name === "AbortError") return;
         setErrorMsg(
           err instanceof Error
@@ -157,12 +188,13 @@ export function AdminOnlineClient({
             : "Lỗi kết nối khi cập nhật danh sách."
         );
       } finally {
+        window.clearTimeout(timeoutId);
         if (abortRef.current === controller) {
           setIsRefreshing(false);
         }
       }
     },
-    [role, status, classId, debouncedQuery]
+    [role, status, classId, debouncedQuery, page, data.summary.pageSize]
   );
 
   useEffect(() => {
@@ -328,19 +360,23 @@ export function AdminOnlineClient({
           </div>
           {role === "STUDENT" &&
             typeof data.summary.activeCount === "number" && (
-              <p className="mt-1 text-[11px] text-slate-500">
-                {data.summary.activeCount} hoạt động
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                {data.summary.activeCount} TK đã mở
                 {(data.summary.pendingCount ?? 0) > 0
-                  ? ` + ${data.summary.pendingCount} chờ duyệt`
+                  ? ` · ${data.summary.pendingCount} chờ duyệt`
                   : ""}
                 {(data.summary.lockedCount ?? 0) > 0
-                  ? ` + ${data.summary.lockedCount} khóa`
+                  ? ` · ${data.summary.lockedCount} khóa`
                   : ""}
                 {(data.summary.testCount ?? 0) > 0
-                  ? ` (${data.summary.testCount} TK test)`
+                  ? ` · ${data.summary.testCount} TK test ẩn`
                   : ""}
               </p>
             )}
+          <p className="mt-0.5 text-[11px] text-slate-500">
+            {data.summary.everActiveCount} từng truy cập ·{" "}
+            {data.summary.neverActiveCount} chưa từng đăng nhập
+          </p>
         </div>
       </div>
 
@@ -350,7 +386,10 @@ export function AdminOnlineClient({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setStatus("all")}
+              onClick={() => {
+                setPage(1);
+                setStatus("all");
+              }}
               className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all ${
                 status === "all"
                   ? "bg-slate-900 text-white"
@@ -361,7 +400,10 @@ export function AdminOnlineClient({
             </button>
             <button
               type="button"
-              onClick={() => setStatus("online")}
+              onClick={() => {
+                setPage(1);
+                setStatus("online");
+              }}
               className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all ${
                 status === "online"
                   ? "bg-emerald-600 text-white"
@@ -377,7 +419,10 @@ export function AdminOnlineClient({
             </button>
             <button
               type="button"
-              onClick={() => setStatus("offline")}
+              onClick={() => {
+                setPage(1);
+                setStatus("offline");
+              }}
               className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all ${
                 status === "offline"
                   ? "bg-slate-700 text-white"
@@ -419,9 +464,10 @@ export function AdminOnlineClient({
               <Filter className="hidden h-4 w-4 text-slate-400 sm:block" />
               <select
                 value={role}
-                onChange={(e) =>
-                  setRole(e.target.value as PresenceRoleFilter)
-                }
+                onChange={(e) => {
+                  setPage(1);
+                  setRole(e.target.value as PresenceRoleFilter);
+                }}
                 aria-label="Lọc theo vai trò"
                 className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-blue-500 focus:outline-none"
               >
@@ -433,7 +479,10 @@ export function AdminOnlineClient({
 
               <select
                 value={classId}
-                onChange={(e) => setClassId(e.target.value)}
+                onChange={(e) => {
+                  setPage(1);
+                  setClassId(e.target.value);
+                }}
                 aria-label="Lọc theo lớp"
                 className="max-w-[200px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-blue-500 focus:outline-none"
               >
@@ -510,7 +559,7 @@ export function AdminOnlineClient({
                       <td className="px-4 py-3.5">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-semibold text-slate-900">
-                            {item.fullName}
+                            {masked ? maskDisplayName(item.fullName) : item.fullName}
                           </span>
                           {item.isPremium && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
@@ -603,7 +652,7 @@ export function AdminOnlineClient({
                   <div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-semibold text-slate-900">
-                        {item.fullName}
+                        {masked ? maskDisplayName(item.fullName) : item.fullName}
                       </span>
                       {item.isPremium && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
@@ -675,6 +724,15 @@ export function AdminOnlineClient({
               </div>
             ))}
           </div>
+
+          <PaginationBar
+            page={data.summary.page || page}
+            totalPages={data.summary.totalPages || 1}
+            totalItems={data.summary.filteredCount}
+            pageSize={data.summary.pageSize || 25}
+            itemLabel="tài khoản"
+            onPageChange={(nextPage) => setPage(nextPage)}
+          />
         </>
       )}
     </div>

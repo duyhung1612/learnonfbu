@@ -53,6 +53,28 @@ export async function POST(request: Request) {
       );
     }
 
+    const dupContact = await prisma.user.findFirst({
+      where: {
+        id: { not: guard.user.id },
+        OR: [
+          { phone },
+          { email: { equals: email, mode: "insensitive" } },
+        ],
+      },
+      select: { phone: true, email: true },
+    });
+    if (dupContact) {
+      return NextResponse.json(
+        {
+          error:
+            dupContact.phone === phone
+              ? "Số điện thoại này đã gắn với một tài khoản khác."
+              : "Địa chỉ Gmail này đã gắn với một tài khoản khác.",
+        },
+        { status: 409 }
+      );
+    }
+
     const updated = await prisma.user.update({
       where: { id: guard.user.id },
       data: { phone, email, mustCompleteProfile: false },

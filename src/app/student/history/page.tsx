@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import {
   computeEffectiveAttemptDurationSeconds,
@@ -9,6 +10,13 @@ import { Navbar } from "@/components/Navbar";
 import { StudentHistoryTable } from "@/components/StudentHistoryTable";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Lịch sử làm bài",
+  description: "Theo dõi toàn bộ lượt làm bài và điểm số của sinh viên.",
+  canonicalPath: "/student/history",
+  noIndex: true,
+});
 
 export default async function StudentHistoryPage() {
   const user = await requireRole(["STUDENT"]);

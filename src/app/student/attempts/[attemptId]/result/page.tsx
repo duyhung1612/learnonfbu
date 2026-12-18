@@ -5,6 +5,7 @@ import { Clock3, Lock } from "lucide-react";
 import "./result-lite.css";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import {
   canRevealFullResult,
@@ -32,6 +33,13 @@ import {
 } from "@/components/StudentResultReviewClient";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Kết quả bài làm",
+  description: "Xem điểm số, thống kê theo phần và đáp án chi tiết sau khi nộp bài.",
+  canonicalPath: "/student/history",
+  noIndex: true,
+});
 
 export default async function StudentResultPage({
   params,

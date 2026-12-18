@@ -9,6 +9,7 @@ import {
   hashPassword,
   normalizeUsername,
   normalizeVietnameseFullName,
+  validateRealVietnameseFullName,
 } from "@/lib/auth/password";
 import { normalizeAdminMajorInput } from "@/lib/admin-user-shared";
 import {
@@ -17,7 +18,10 @@ import {
   parseImportRoleValue,
   resolveImportClassTokens,
 } from "@/lib/admin-user-import";
-import { checkClassJoinError } from "@/lib/class-service";
+import {
+  checkClassJoinError,
+  VISIBLE_ENROLLMENT_COUNT_SELECT,
+} from "@/lib/class-service";
 import {
   isValidEmailFormat,
   normalizeOptionalEmail,
@@ -286,8 +290,9 @@ export async function POST(request: Request) {
       const rowErrors: string[] = [];
 
       // 1. Họ tên
-      if (!fullName || fullName.length < 2) {
-        rowErrors.push("Thiếu Họ tên hoặc Họ tên quá ngắn (tối thiểu 2 ký tự).");
+      const fullNameError = validateRealVietnameseFullName(fullName);
+      if (fullNameError) {
+        rowErrors.push(fullNameError);
       }
 
       // 2. MSSV / tên đăng nhập
@@ -397,9 +402,7 @@ export async function POST(request: Request) {
               where: { id: targetCls.id },
               include: {
                 _count: {
-                  select: {
-                    enrollments: { where: { student: { isTestAccount: false } } },
-                  },
+                  select: VISIBLE_ENROLLMENT_COUNT_SELECT,
                 },
               },
             });

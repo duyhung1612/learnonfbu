@@ -60,6 +60,24 @@ export function maskStudentCode(code: string | null | undefined): string {
   return maskUsername(val);
 }
 
+const STANDALONE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/i;
+const STANDALONE_PHONE_RE = /^[\s+().-]*\d[\d\s().-]{5,}\d[\s().-]*$/;
+
+/**
+ * Che bớt thông tin cá nhân nếu tên hiển thị bị nhập bằng Gmail, SĐT hoặc MSSV.
+ */
+export function maskDisplayName(raw: string | null | undefined): string {
+  const val = (raw || "").trim();
+  if (!val) return "";
+  if (STANDALONE_EMAIL_RE.test(val)) {
+    return maskEmail(val);
+  }
+  if (STANDALONE_PHONE_RE.test(val)) {
+    return maskPhone(val);
+  }
+  return maskPiiInText(val);
+}
+
 /**
  * Che bớt Email, SĐT và địa chỉ IP nằm bên trong chuỗi chi tiết nhật ký.
  */
@@ -67,7 +85,7 @@ export function maskPiiInText(raw: string | null | undefined): string {
   if (!raw) return "";
   return raw
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, (m) => maskEmail(m))
-    .replace(/(?<!\d)(?:\+?84|0)\d{8,10}(?!\d)/g, (m) => maskPhone(m))
+    .replace(/(?<!\d)(?:\+?84|0)(?:[\s.-]?\d){8,10}(?!\d)/g, (m) => maskPhone(m))
     .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, (m) => maskIp(m))
     .replace(/\b\d{8,12}\b/g, (m) => maskStudentCode(m));
 }

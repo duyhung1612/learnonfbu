@@ -164,6 +164,13 @@ function detectEssaySubtypeFromText(
       subtype: /english|anh/i.test(instructionPart) ? "VI_TO_EN" : "EN_TO_VI",
     };
   }
+  if (
+    /trả\s*lời(?:\s+ngắn)?|đoạn\s*văn|bài\s*đọc|answer\s+(?:the\s+)?questions?/i.test(
+      instructionPart
+    )
+  ) {
+    return { subtype: "EN_TO_VI" };
+  }
   return { subtype: fallback };
 }
 
@@ -877,8 +884,11 @@ export async function normalizeClassifiedQuestions(params: {
       if (shouldAdoptFullDoc) {
         adoptedFullDocReconstruction = true;
         const sameCount = reconstructed.questions.length === params.items.length;
+        const itemsByOrder = new Map(params.items.map((it) => [it.index, it]));
         workingItems = reconstructed.questions.map((rq, idx) => {
-          const prevItem = sameCount ? params.items[idx] : undefined;
+          const prevItem = sameCount
+            ? params.items[idx]
+            : itemsByOrder.get(idx + 1) ?? params.items[idx];
           const keptCategory =
             prevItem?.importCategory ||
             uniformTeacherCategory ||

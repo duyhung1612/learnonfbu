@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { canTeacherManageExam } from "@/lib/exam-access";
 import {
   ChoiceLabel,
@@ -12,6 +13,13 @@ import { Navbar } from "@/components/Navbar";
 import { TeacherExamEditClient } from "@/components/TeacherExamEditClient";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Chỉnh sửa Bài kiểm tra",
+  description: "Chỉnh sửa câu hỏi, đáp án, thời gian và lớp áp dụng cho bài kiểm tra.",
+  canonicalPath: "/teacher/exams",
+  noIndex: true,
+});
 
 export default async function TeacherExamEditPage({
   params,
@@ -49,7 +57,11 @@ export default async function TeacherExamEditPage({
       include: {
         _count: {
           select: {
-            enrollments: { where: { student: { isTestAccount: false } } },
+            enrollments: {
+              where: {
+                student: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
+              },
+            },
           },
         },
       },

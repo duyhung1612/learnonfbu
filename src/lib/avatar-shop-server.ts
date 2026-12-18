@@ -1,3 +1,4 @@
+import { getAppSettings } from "@/lib/app-settings";
 import { prisma } from "@/lib/db/prisma";
 import {
   AVATAR_MILESTONE_META,
@@ -72,7 +73,8 @@ export async function computeUserMilestones(params: {
  * Tách khỏi App Router `route.ts` để tuân thủ quy chuẩn Next.js Route Handler exports.
  */
 export async function buildAvatarShopState(userId: string) {
-  const [user, earnedAgg, purchases] = await Promise.all([
+  const [appSettings, user, earnedAgg, purchases] = await Promise.all([
+    getAppSettings().catch(() => null),
     prisma.user.findUniqueOrThrow({
       where: { id: userId },
       select: {
@@ -97,6 +99,7 @@ export async function buildAvatarShopState(userId: string) {
       select: { itemId: true },
     }),
   ]);
+  const effectiveIsPremium = Boolean(appSettings?.premiumEnabled && user.isPremium);
 
   const coinSummary = calculateAvatarShopCoins({
     earnedFromStudyCoins: earnedAgg._sum.points ?? 0,
@@ -139,7 +142,7 @@ export async function buildAvatarShopState(userId: string) {
     spentCoins: coinSummary.spentCoins,
     availableCoins: coinSummary.availableCoins,
     staffFreeUnlock: isStaff,
-    isPremium: user.isPremium,
+    isPremium: effectiveIsPremium,
     gender: user.gender,
     equippedCharacter: normalizeEquippedCharacter(
       user.equippedCharacter,

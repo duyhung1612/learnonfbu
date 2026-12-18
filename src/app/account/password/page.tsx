@@ -1,8 +1,16 @@
 import { requireUser } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 import { ChangePasswordForm } from "@/components/ChangePasswordForm";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Đổi mật khẩu",
+  description: "Cập nhật mật khẩu bảo vệ tài khoản Learn on FBU.",
+  canonicalPath: "/account/password",
+  noIndex: true,
+});
 
 export default async function ChangePasswordPage() {
   const user = await requireUser({ allowForcePasswordChange: true });

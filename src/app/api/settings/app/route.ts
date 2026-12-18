@@ -161,6 +161,7 @@ export async function PATCH(request: Request) {
 
   revalidateTag("app-settings", { expire: 0 });
   revalidateTag("home-public", { expire: 0 });
+  revalidateTag("leaderboard", { expire: 0 });
   await recordAccessLog({
     userId: guard.user.id,
     username: guard.user.username,

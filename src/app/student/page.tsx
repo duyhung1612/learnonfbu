@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AlertCircle, Crown, Flame, KeyRound, RotateCcw, Sprout } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import { getTodayVietnamDateKey } from "@/lib/dashboard-analytics";
 import {
@@ -16,6 +17,13 @@ import { PremiumBenefitsCard } from "@/components/PremiumBenefitsCard";
 import { resolveEffectiveEquippedCharacter } from "@/lib/avatar-shop";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Không gian Sinh viên",
+  description: "Danh sách bài kiểm tra, chuỗi ngày và tiến độ học tiếng Anh FBU.",
+  canonicalPath: "/student",
+  noIndex: true,
+});
 
 export default async function StudentHomePage({
   searchParams,

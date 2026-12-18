@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { BarChart3, Edit, Loader2, Send, UserPlus, X } from "lucide-react";
+import { BarChart3, Edit, Loader2, RotateCcw, Search, Send, UserPlus, X } from "lucide-react";
 import { AnimatedModal } from "./MotionPrimitives";
 import { PaginationBar } from "./PaginationBar";
 import { RouteActionLink } from "./RouteActionLink";
@@ -41,11 +41,16 @@ export function AdminExamsClient(props: {
   page: number;
   totalPages: number;
   totalCount: number;
+  overallCount?: number;
   pageSize: number;
+  initialSearch?: string;
+  initialStatus?: string;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
   const [exams, setExams] = useState<AdminExamRow[]>(props.initialExams);
+  const [searchInput, setSearchInput] = useState(props.initialSearch || "");
+  const [statusInput, setStatusInput] = useState(props.initialStatus || "");
   const [activeExam, setActiveExam] = useState<AdminExamRow | null>(null);
   const [publishTarget, setPublishTarget] = useState<AdminExamRow | null>(null);
   const [publishing, setPublishing] = useState(false);
@@ -155,8 +160,88 @@ export function AdminExamsClient(props: {
     setActiveExam((prev) => (prev && prev.id === examId ? strip(prev) : prev));
   }
 
+  function buildExamsUrl(nextPage: number, q: string, status: string) {
+    const sp = new URLSearchParams();
+    const trimmedQ = q.trim();
+    const trimmedStatus = status.trim();
+    if (trimmedQ) sp.set("q", trimmedQ);
+    if (trimmedStatus) sp.set("status", trimmedStatus);
+    if (nextPage > 1) sp.set("page", String(nextPage));
+    const qs = sp.toString();
+    return qs ? `/admin/exams?${qs}` : "/admin/exams";
+  }
+
+  function applyExamFilters(nextQ: string, nextStatus: string) {
+    router.push(buildExamsUrl(1, nextQ, nextStatus));
+  }
+
+  const hasActiveFilter = Boolean(
+    (props.initialSearch || "").trim() || (props.initialStatus || "").trim()
+  );
+
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm space-y-4">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          applyExamFilters(searchInput, statusInput);
+        }}
+        className="flex flex-wrap items-center gap-2.5"
+      >
+        <div className="relative min-w-[220px] flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Tìm tên bài, môn, mã chia sẻ hoặc tên giáo viên..."
+            aria-label="Tìm kiếm bài kiểm tra"
+            className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-blue-600"
+          />
+        </div>
+        <select
+          value={statusInput}
+          onChange={(e) => {
+            const nextStatus = e.target.value;
+            setStatusInput(nextStatus);
+            applyExamFilters(searchInput, nextStatus);
+          }}
+          aria-label="Lọc theo trạng thái bài kiểm tra"
+          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-600"
+        >
+          <option value="">Tất cả trạng thái</option>
+          <option value="PUBLISHED">Đã xuất bản</option>
+          <option value="DRAFT">Nháp</option>
+          <option value="CLOSED">Đã đóng</option>
+        </select>
+        <button
+          type="submit"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+        >
+          <Search className="h-3.5 w-3.5" />
+          <span>Tìm</span>
+        </button>
+        {hasActiveFilter && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearchInput("");
+              setStatusInput("");
+              router.push("/admin/exams");
+            }}
+            className="inline-flex items-center gap-1 rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>Xóa lọc</span>
+          </button>
+        )}
+        <span className="ml-auto text-xs font-medium text-slate-500">
+          {hasActiveFilter && typeof props.overallCount === "number"
+            ? `Khớp ${props.totalCount} / ${props.overallCount} bài`
+            : `${props.totalCount} bài kiểm tra`}
+        </span>
+      </form>
+
       <div className="overflow-x-auto">
         <table className="w-full min-w-[960px] text-center text-sm">
           <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
@@ -174,7 +259,9 @@ export function AdminExamsClient(props: {
             {exams.length === 0 ? (
               <tr>
                 <td colSpan={7} className="py-8 text-center text-slate-500">
-                  Chưa có bài kiểm tra nào trong hệ thống.
+                  {hasActiveFilter
+                    ? "Không có bài kiểm tra nào khớp bộ lọc."
+                    : "Chưa có bài kiểm tra nào trong hệ thống."}
                 </td>
               </tr>
             ) : (
@@ -318,7 +405,11 @@ export function AdminExamsClient(props: {
         itemLabel="bài kiểm tra"
         onPageChange={(nextPage) =>
           router.push(
-            nextPage > 1 ? `/admin/exams?page=${nextPage}` : "/admin/exams"
+            buildExamsUrl(
+              nextPage,
+              props.initialSearch || "",
+              props.initialStatus || ""
+            )
           )
         }
       />
@@ -338,6 +429,7 @@ export function AdminExamsClient(props: {
               <button
                 type="button"
                 onClick={() => setActiveExam(null)}
+                aria-label="Đóng hộp thoại chia sẻ quyền"
                 className="shrink-0 text-slate-400 hover:text-slate-700"
               >
                 <X className="h-5 w-5" />

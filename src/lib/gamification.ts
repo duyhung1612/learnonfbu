@@ -54,7 +54,7 @@ export const DILIGENCE_SOURCE_LABELS: Record<DiligenceSource, string> = {
   ON_TIME: "Nộp đúng hạn",
   REVIEW: "Ôn thẻ hôm nay",
   BUG_REPORT: "Báo lỗi được duyệt",
-  STREAK_BONUS: "Khác",
+  STREAK_BONUS: "Thưởng / Quà tặng",
 };
 
 export interface AntiCheatFlagItem {
@@ -173,10 +173,11 @@ export async function awardDiligencePoints(
     }
   }
 
+  if ("$queryRaw" in db) {
+    await db.$queryRaw`SELECT id FROM "User" WHERE id = ${params.userId} FOR UPDATE`;
+  }
+
   if (params.source === "BUG_REPORT") {
-    if ("$queryRaw" in db) {
-      await db.$queryRaw`SELECT id FROM "User" WHERE id = ${params.userId} FOR UPDATE`;
-    }
     const monthlyCount = await db.diligenceLog.count({
       where: {
         userId: params.userId,
@@ -642,19 +643,21 @@ const getCachedLeaderboardCore = unstable_cache(
         s.equippedCharacter
       );
 
+      const effectiveIsPremium = Boolean(settings.premiumEnabled && s.isPremium);
+
       return {
         userId: s.id,
         fullName: s.fullName,
         username: s.username,
         avatarUrl: s.avatarUrl,
-        isPremium: s.isPremium,
+        isPremium: effectiveIsPremium,
         gender: displayGender,
         equippedCharacter:
           s.equippedCharacter && typeof s.equippedCharacter === "object"
             ? (resolveEffectiveEquippedCharacter(
                 s.equippedCharacter,
                 displayGender,
-                { allowPremiumItems: s.isPremium }
+                { allowPremiumItems: effectiveIsPremium }
               ) as unknown as Record<string, string>)
             : null,
         classes: s.enrollments.map((e) => e.class.code),
@@ -772,13 +775,18 @@ const getCachedLeaderboardCore = unstable_cache(
           isHonorPreview,
           user: {
             ...aw.user,
+            isPremium: Boolean(settings.premiumEnabled && aw.user.isPremium),
             equippedCharacter:
               aw.user.equippedCharacter &&
               typeof aw.user.equippedCharacter === "object"
                 ? (resolveEffectiveEquippedCharacter(
                     aw.user.equippedCharacter,
                     aw.user.gender,
-                    { allowPremiumItems: aw.user.isPremium }
+                    {
+                      allowPremiumItems: Boolean(
+                        settings.premiumEnabled && aw.user.isPremium
+                      ),
+                    }
                   ) as unknown as Record<string, string>)
                 : aw.user.equippedCharacter,
           },
@@ -822,18 +830,29 @@ export function buildLeaderboardViewerPayload<
   data: TData;
   viewerUserId: string;
   topN?: number;
+  page?: number;
+  pageSize?: number;
 }) {
-  const safeTopN = Math.min(
-    LEADERBOARD_TOP_LIMIT,
-    Math.max(1, Math.floor(params.topN ?? LEADERBOARD_TOP_LIMIT))
+  const effectivePageSize = Math.min(
+    50,
+    Math.max(1, Math.floor(params.pageSize ?? params.topN ?? LEADERBOARD_TOP_LIMIT))
   );
   const maskEntry = (entry: TData["ranked"][number]) => ({
     ...entry,
     username: entry.userId === params.viewerUserId ? entry.username : "",
   });
 
-  const topRanked = params.data.ranked.slice(0, safeTopN).map(maskEntry);
-  const topThree = topRanked.slice(0, 3);
+  const totalCount = params.data.ranked.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / effectivePageSize));
+  const safePage = Math.min(
+    Math.max(1, Math.floor(params.page ?? 1)),
+    totalPages
+  );
+  const offset = (safePage - 1) * effectivePageSize;
+  const pageRanked = params.data.ranked
+    .slice(offset, offset + effectivePageSize)
+    .map(maskEntry);
+  const topThree = params.data.ranked.slice(0, 3).map(maskEntry);
   const mine = params.data.mine ? maskEntry(params.data.mine) : null;
   const awards = params.data.awards.map((aw) => ({
     ...aw,
@@ -851,13 +870,13 @@ export function buildLeaderboardViewerPayload<
     isOfficiallyFinalized: params.data.isOfficiallyFinalized,
     canFinalizeMonth: params.data.canFinalizeMonth,
     topThree,
-    ranked: topRanked,
+    ranked: pageRanked,
     mine,
     awards,
-    totalCount: topRanked.length,
-    page: 1,
-    totalPages: 1,
-    pageSize: safeTopN,
+    totalCount,
+    page: safePage,
+    totalPages,
+    pageSize: effectivePageSize,
   };
 }
 

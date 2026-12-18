@@ -9,6 +9,7 @@ import {
   normalizeUsername,
   normalizeVietnameseFullName,
   STRONG_PASSWORD_MESSAGE,
+  validateRealVietnameseFullName,
   verifyPassword,
 } from "@/lib/auth/password";
 import { setSessionCookie } from "@/lib/auth/session";
@@ -183,6 +184,12 @@ export async function PATCH(request: Request) {
   const cleanName = d.fullName
     ? normalizeVietnameseFullName(d.fullName)
     : dbUser.fullName;
+  if (d.fullName) {
+    const fullNameError = validateRealVietnameseFullName(cleanName);
+    if (fullNameError) {
+      return NextResponse.json({ error: fullNameError }, { status: 400 });
+    }
+  }
   const nextUsername = d.username
     ? guard.user.role === "STUDENT"
       ? normalizeUsername(d.username)
@@ -211,6 +218,21 @@ export async function PATCH(request: Request) {
 
   const nextEmail =
     d.email !== undefined ? normalizeOptionalEmail(d.email) : dbUser.email;
+  if (d.email !== undefined && nextEmail && nextEmail !== dbUser.email) {
+    const emailConflict = await prisma.user.findFirst({
+      where: {
+        id: { not: guard.user.id },
+        email: { equals: nextEmail, mode: "insensitive" },
+      },
+      select: { id: true },
+    });
+    if (emailConflict) {
+      return NextResponse.json(
+        { error: `Gmail "${nextEmail}" đã được dùng cho một tài khoản khác.` },
+        { status: 409 }
+      );
+    }
+  }
   const nextReduceMotion =
     d.reduceMotion !== undefined ? d.reduceMotion : dbUser.reduceMotion;
 

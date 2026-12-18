@@ -73,8 +73,8 @@ export interface PetRigPose {
 }
 
 const TURN_DURATION_SEC = 0.28;
-const VIEWPORT_PAD_DESKTOP = 16;
-const VIEWPORT_PAD_MOBILE = 10;
+const VIEWPORT_PAD_DESKTOP = 24;
+const VIEWPORT_PAD_MOBILE = 16;
 const TOP_SAFE_Y = 76;
 
 function clamp(val: number, min: number, max: number): number {
@@ -96,7 +96,7 @@ export function getAllowedWalkBounds(
   kind: PetLocomotionProfile["kind"]
 ): { minX: number; maxX: number; minY: number; maxY: number } {
   const padX = bounds.isMobile ? VIEWPORT_PAD_MOBILE : VIEWPORT_PAD_DESKTOP;
-  const bottomPad = bounds.isMobile ? 16 : 14;
+  const bottomPad = bounds.isMobile ? 22 : 20;
   const minX = padX;
   const maxX = Math.max(minX + 36, bounds.vw - bounds.size - padX);
   const floorY = Math.max(TOP_SAFE_Y, bounds.vh - bounds.size - bottomPad);

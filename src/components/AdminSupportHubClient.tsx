@@ -20,7 +20,12 @@ import {
   MATERIAL_ORDER_STATUS_META,
 } from "@/lib/class-materials";
 import { resolveZaloChatHref } from "@/lib/cskh";
-import { maskContact, maskStudentCode } from "@/lib/mask-pii";
+import {
+  maskContact,
+  maskDisplayName,
+  maskPiiInText,
+  maskStudentCode,
+} from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { BillPreviewModal, type BillPreviewTarget } from "./BillPreviewModal";
@@ -494,7 +499,8 @@ export function AdminSupportHubClient({
                         <span className="font-bold text-amber-700">
                           {formatMaterialPriceVnd(order.amountVnd)}
                         </span>
-                        {order.paymentConfirmed && (
+                        {order.paymentConfirmed &&
+                          (order.amountVnd ?? 0) > 0 && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                             <CheckCircle2 className="h-3 w-3" />
                             Đã báo chuyển khoản
@@ -535,7 +541,10 @@ export function AdminSupportHubClient({
                         <div className="text-[11px] text-slate-600">
                           Tài khoản khớp MSSV:{" "}
                           <strong className="text-slate-900">
-                            {order.matchedStudent.fullName} (
+                            {masked
+                              ? maskDisplayName(order.matchedStudent.fullName)
+                              : order.matchedStudent.fullName}{" "}
+                            (
                             {masked
                               ? maskStudentCode(order.matchedStudent.username)
                               : order.matchedStudent.username}
@@ -573,8 +582,14 @@ export function AdminSupportHubClient({
                           {order.attachedStaffAccount.role === "TEACHER"
                             ? "giảng viên"
                             : "quản trị"}{" "}
-                          {order.attachedStaffAccount.fullName} (
-                          {order.attachedStaffAccount.username}), không phải
+                          {masked
+                            ? maskDisplayName(order.attachedStaffAccount.fullName)
+                            : order.attachedStaffAccount.fullName}{" "}
+                          (
+                          {masked
+                            ? maskStudentCode(order.attachedStaffAccount.username)
+                            : order.attachedStaffAccount.username}
+                          ), không phải
                           tài khoản khách mua. Bổ sung SĐT/Gmail thật của khách
                           ở dưới, hệ thống sẽ gỡ tài khoản gắn nhầm rồi mới cấp
                           tài khoản sinh viên mới.
@@ -629,7 +644,7 @@ export function AdminSupportHubClient({
 
                       {order.note && (
                         <div className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-700 border border-slate-100">
-                          Ghi chú: {order.note}
+                          Ghi chú: {masked ? maskPiiInText(order.note) : order.note}
                         </div>
                       )}
 
@@ -663,7 +678,8 @@ export function AdminSupportHubClient({
                       )}
                       {order.status === "CONFIRMED" &&
                         order.enrolledAt &&
-                        !order.studentCode && (
+                        !order.studentCode &&
+                        !order.attachedStaffAccount && (
                           <button
                             type="button"
                             disabled={busy}
@@ -736,8 +752,13 @@ export function AdminSupportHubClient({
           </div>
 
           {filteredTickets.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-              Chưa có tin nhắn CSKH nào được gửi từ hộp thoại CSKH.
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600 space-y-1.5">
+              <p className="font-semibold text-slate-800">
+                Chưa có tin nhắn nào gửi qua form CSKH trực tiếp trên web.
+              </p>
+              <p className="text-xs text-slate-500">
+                Tin nhắn khách gửi từ nút <strong>CSKH → Nhắn tin ngay</strong> trên trang chủ sẽ xuất hiện tại đây (khách bấm mở trực tiếp Messenger/Zalo cá nhân sẽ nhắn ngoài nền tảng đó).
+              </p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -781,7 +802,10 @@ export function AdminSupportHubClient({
                     </div>
 
                     <div className="text-xs text-slate-700">
-                      Người gửi: <strong className="text-slate-900">{t.senderName}</strong>
+                      Người gửi:{" "}
+                      <strong className="text-slate-900">
+                        {masked ? maskDisplayName(t.senderName) : t.senderName}
+                      </strong>
                       {t.studentCode && (
                         <span className="ml-1 font-mono text-slate-600">
                           ({masked ? maskStudentCode(t.studentCode) : t.studentCode})
@@ -794,7 +818,7 @@ export function AdminSupportHubClient({
                     </div>
 
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-800 whitespace-pre-line">
-                      {t.message}
+                      {masked ? maskPiiInText(t.message) : t.message}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
@@ -843,6 +867,7 @@ export function AdminSupportHubClient({
           initialReports={initialReports}
           canModerate={true}
           initialStatusFilter={feedbackStatusSeed}
+          hideMaskToggle={true}
         />
       )}
 

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireUser } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 import {
   MediaLibraryClient,
@@ -8,6 +9,13 @@ import {
 } from "@/components/MediaLibraryClient";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Thư viện Nhạc, Phim & File nghe",
+  description: "Tổng hợp link nhạc, phim và file nghe luyện tiếng Anh FBU.",
+  canonicalPath: "/media",
+  noIndex: true,
+});
 
 export default async function MediaLibraryPage() {
   const user = await requireUser();

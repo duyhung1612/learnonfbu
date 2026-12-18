@@ -1,6 +1,12 @@
 import { Mail, MessageCircle, Phone, User } from "lucide-react";
 import { parseBuyerContact } from "@/lib/class-materials";
-import { maskEmail, maskPhone, maskStudentCode } from "@/lib/mask-pii";
+import {
+  maskDisplayName,
+  maskEmail,
+  maskPhone,
+  maskPiiInText,
+  maskStudentCode,
+} from "@/lib/mask-pii";
 
 export function BuyerContactBadges({
   buyerName,
@@ -25,7 +31,8 @@ export function BuyerContactBadges({
 }) {
   const parsed = parseBuyerContact(buyerContact);
   const phone = buyerPhone || parsed.phone;
-  const email = buyerEmail || parsed.email;
+  const email = emailOrNull(buyerEmail || parsed.email);
+  const displayName = maskPii ? maskDisplayName(buyerName) : buyerName;
   const displayPhone = phone ? (maskPii ? maskPhone(phone) : phone) : null;
   const displayEmail = email ? (maskPii ? maskEmail(email) : email) : null;
   const displayStudentCode = studentCode
@@ -33,13 +40,18 @@ export function BuyerContactBadges({
       ? maskStudentCode(studentCode)
       : studentCode
     : null;
+  const rawFallbackContact =
+    parsed.legacyText || maskedContact || buyerContact || "Chưa có thông tin";
+  const displayFallbackContact = maskPii
+    ? maskedContact || maskPiiInText(rawFallbackContact)
+    : rawFallbackContact;
 
   return (
     <div className={compact ? "space-y-1 text-xs" : "space-y-1.5 text-xs"}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-900">
         <span className="inline-flex items-center gap-1 font-bold">
           <User className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-          <span>{buyerName}</span>
+          <span>{displayName}</span>
         </span>
         {displayStudentCode && (
           <span className="font-mono text-[11px] text-slate-600">
@@ -54,25 +66,31 @@ export function BuyerContactBadges({
             <Phone className="h-3 w-3 shrink-0 text-emerald-600" />
             <span className="text-slate-500">SĐT:</span>{" "}
             {displayPhone && phone ? (
-              <>
-                <a
-                  href={`tel:${phone}`}
-                  className="font-mono font-bold text-slate-900 hover:text-blue-700 hover:underline"
-                >
+              maskPii ? (
+                <span className="font-mono font-bold text-slate-900">
                   {displayPhone}
-                </a>
-                {showZaloLink && !maskPii && (
+                </span>
+              ) : (
+                <>
                   <a
-                    href={`https://zalo.me/${phone}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="ml-1 inline-flex items-center gap-0.5 rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 hover:bg-sky-100"
+                    href={`tel:${phone}`}
+                    className="font-mono font-bold text-slate-900 hover:text-blue-700 hover:underline"
                   >
-                    <MessageCircle className="h-2.5 w-2.5" />
-                    <span>Mở Zalo</span>
+                    {displayPhone}
                   </a>
-                )}
-              </>
+                  {showZaloLink && (
+                    <a
+                      href={`https://zalo.me/${phone}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="ml-1 inline-flex items-center gap-0.5 rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 hover:bg-sky-100"
+                    >
+                      <MessageCircle className="h-2.5 w-2.5" />
+                      <span>Mở Zalo</span>
+                    </a>
+                  )}
+                </>
+              )
             ) : (
               <span className="italic text-slate-400">Chưa có (đơn cũ)</span>
             )}
@@ -82,12 +100,18 @@ export function BuyerContactBadges({
             <Mail className="h-3 w-3 shrink-0 text-blue-600" />
             <span className="text-slate-500">Gmail:</span>{" "}
             {displayEmail && email ? (
-              <a
-                href={`mailto:${email}`}
-                className="break-all font-semibold text-blue-800 hover:underline"
-              >
-                {displayEmail}
-              </a>
+              maskPii ? (
+                <span className="break-all font-semibold text-blue-800">
+                  {displayEmail}
+                </span>
+              ) : (
+                <a
+                  href={`mailto:${email}`}
+                  className="break-all font-semibold text-blue-800 hover:underline"
+                >
+                  {displayEmail}
+                </a>
+              )
             ) : (
               <span className="italic text-slate-400">Chưa có (đơn cũ)</span>
             )}
@@ -101,10 +125,15 @@ export function BuyerContactBadges({
               parsed.isMissingLegacy ? "font-normal italic text-slate-400" : ""
             }
           >
-            {parsed.legacyText || maskedContact || buyerContact || "Chưa có thông tin"}
+            {displayFallbackContact}
           </strong>
         </div>
       )}
     </div>
   );
+}
+
+function emailOrNull(value: string | null | undefined): string | null {
+  const trimmed = String(value || "").trim();
+  return trimmed ? trimmed : null;
 }

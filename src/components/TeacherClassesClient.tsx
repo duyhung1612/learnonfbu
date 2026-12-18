@@ -40,6 +40,9 @@ import {
   formatMaterialPriceVnd,
   MATERIAL_ORDER_STATUS_META,
 } from "@/lib/class-materials";
+import { maskDisplayName, maskStudentCode } from "@/lib/mask-pii";
+import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
+import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { BillPreviewModal, type BillPreviewTarget } from "./BillPreviewModal";
 import { BuyerContactBadges } from "./BuyerContactBadges";
 import { InlineStudentOrderCell } from "./InlineStudentOrderCell";
@@ -359,6 +362,7 @@ export function TeacherClassesClient(props: {
 }) {
   const router = useRouter();
   const { showToast } = useToast();
+  const { masked } = useAdminPiiMask();
 
   const [classes, setClasses] = useState<CourseClassItem[]>(props.initialClasses);
   const [allStudentsList, setAllStudentsList] = useState<AvailableStudentOption[]>(
@@ -1421,7 +1425,8 @@ export function TeacherClassesClient(props: {
                         <span className="font-bold text-amber-700">
                           {formatMaterialPriceVnd(order.amountVnd)}
                         </span>
-                        {order.paymentConfirmed && (
+                        {order.paymentConfirmed &&
+                          (order.amountVnd ?? 0) > 0 && (
                           <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                             <CheckCircle2 className="h-3 w-3" />
                             Đã báo CK
@@ -1440,6 +1445,7 @@ export function TeacherClassesClient(props: {
                           buyerContact={order.buyerContact}
                           studentCode={order.studentCode}
                           compact
+                          maskPii={masked}
                         />
                         <div className="text-[11px] text-slate-500">
                           Tạo lúc:{" "}
@@ -1662,18 +1668,21 @@ export function TeacherClassesClient(props: {
               Nhấn trực tiếp vào lớp bất kỳ để xem sinh viên xin vào lớp &amp; các bài tập tiếng Anh đã giao.
             </p>
           </div>
-          <Link
-            href="/teacher/students"
-            className="group inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline"
-          >
-            <span>Xem danh sách học sinh theo lớp</span>
-            <span
-              aria-hidden="true"
-              className="inline-block transition-transform duration-150 group-hover:translate-x-1"
+          <div className="flex flex-wrap items-center gap-3">
+            <AdminPiiMaskToggle />
+            <Link
+              href="/teacher/students"
+              className="group inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline"
             >
-              →
-            </span>
-          </Link>
+              <span>Xem danh sách học sinh theo lớp</span>
+              <span
+                aria-hidden="true"
+                className="inline-block transition-transform duration-150 group-hover:translate-x-1"
+              >
+                →
+              </span>
+            </Link>
+          </div>
         </div>
 
         {classes.length === 0 ? (
@@ -1697,7 +1706,10 @@ export function TeacherClassesClient(props: {
               <tbody className="divide-y divide-slate-100">
                 <AnimatePresence initial={false}>
                   {classes.map((cls, idx) => {
-                    const isFull = cls.students.length >= cls.maxCapacity;
+                    const activeCount = cls.students.filter(
+                      (s) => s.status === "ACTIVE"
+                    ).length;
+                    const isFull = activeCount >= cls.maxCapacity;
                     const editable = canManage(cls);
                     const pendingCount = cls.students.filter(
                       (s) => s.status === "PENDING"
@@ -1729,32 +1741,9 @@ export function TeacherClassesClient(props: {
                           delay: rowDelay,
                           ease: "easeOut",
                         }}
-                        onClick={
-                          editable
-                            ? () => openClassWorkspace(cls, "all")
-                            : undefined
-                        }
-                        onKeyDown={
-                          editable
-                            ? (e) => {
-                                if (e.key === "Enter" || e.key === " ") {
-                                  e.preventDefault();
-                                  openClassWorkspace(cls, "all");
-                                }
-                              }
-                            : undefined
-                        }
-                        tabIndex={editable ? 0 : undefined}
-                        aria-label={
-                          editable
-                            ? `Mở quản lý sinh viên và bài giao lớp ${cls.code} — ${cls.name}`
-                            : undefined
-                        }
                         data-testid={`class-row-${cls.code}`}
                         className={`transition-colors duration-200 ${
-                          editable
-                            ? "group cursor-pointer focus-visible:outline-none focus-visible:bg-blue-50/40"
-                            : ""
+                          editable ? "group" : ""
                         } ${
                           isJustCreated
                             ? "bg-blue-50"
@@ -1767,21 +1756,40 @@ export function TeacherClassesClient(props: {
                           {idx + 1}
                         </td>
                         <td className="py-3 pr-4 font-mono text-xs font-bold text-blue-700 whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1">
-                            <span>{cls.code}</span>
-                            {editable && (
+                          {editable ? (
+                            <button
+                              type="button"
+                              onClick={() => openClassWorkspace(cls, "all")}
+                              aria-label={`Mở quản lý sinh viên và bài giao lớp ${cls.code} — ${cls.name}`}
+                              className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                            >
+                              <span>{cls.code}</span>
                               <ChevronRight className="h-3.5 w-3.5 text-blue-500 opacity-0 -translate-x-1 transition-all duration-150 group-hover:opacity-100 group-hover:translate-x-0" />
-                            )}
-                          </span>
+                            </button>
+                          ) : (
+                            <span className="inline-flex items-center gap-1">
+                              <span>{cls.code}</span>
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 pr-4 min-w-[200px]">
-                          <div className="font-medium text-slate-900 transition-colors group-hover:text-blue-700">
-                            {cls.name}
-                          </div>
+                          {editable ? (
+                            <button
+                              type="button"
+                              onClick={() => openClassWorkspace(cls, "all")}
+                              className="text-left font-medium text-slate-900 transition-colors hover:text-blue-700 group-hover:text-blue-700 focus-visible:outline-none focus-visible:underline"
+                            >
+                              {cls.name}
+                            </button>
+                          ) : (
+                            <div className="font-medium text-slate-900">
+                              {cls.name}
+                            </div>
+                          )}
                           <div className="text-[11px] text-slate-500">
                             Phụ trách:{" "}
                             {cls.teacher
-                              ? `${cls.teacher.fullName} (${cls.teacher.username})`
+                              ? `${masked ? maskDisplayName(cls.teacher.fullName) : cls.teacher.fullName} (${masked ? maskStudentCode(cls.teacher.username) : cls.teacher.username})`
                               : "Chưa gán"}
                           </div>
                         </td>
@@ -1791,7 +1799,7 @@ export function TeacherClassesClient(props: {
                               isFull ? "text-red-700" : "text-slate-800"
                             }
                           >
-                            {cls.students.length} / {cls.maxCapacity}
+                            {activeCount} / {cls.maxCapacity}
                           </span>
                           {isFull && (
                             <span className="ml-1.5 inline-block whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">
@@ -1934,6 +1942,7 @@ export function TeacherClassesClient(props: {
                 <button
                   type="button"
                   onClick={() => setEditingClass(null)}
+                  aria-label="Đóng hộp thoại chỉnh sửa lớp học phần"
                   className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
                 >
                   <X className="h-5 w-5" />
@@ -2104,6 +2113,7 @@ export function TeacherClassesClient(props: {
                   type="button"
                   disabled={deletingId === confirmDeleteClass.id}
                   onClick={() => setConfirmDeleteClass(null)}
+                  aria-label="Đóng hộp thoại xác nhận xóa lớp"
                   className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
                 >
                   <X className="h-4 w-4" />
@@ -2216,6 +2226,7 @@ export function TeacherClassesClient(props: {
                   <button
                     type="button"
                     onClick={() => setManagingClassId(null)}
+                    aria-label="Đóng khung quản lý lớp học"
                     className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
                   >
                     <X className="h-5 w-5" />
@@ -2366,10 +2377,10 @@ export function TeacherClassesClient(props: {
                             >
                               <div className="min-w-0">
                                 <div className="truncate font-semibold text-slate-900">
-                                  {st.fullName}
+                                  {masked ? maskDisplayName(st.fullName) : st.fullName}
                                 </div>
                                 <div className="font-mono text-[11px] text-slate-500">
-                                  MSSV: {st.username}
+                                  MSSV: {masked ? maskStudentCode(st.username) : st.username}
                                 </div>
                               </div>
                               <StudentApprovalTogglePill
@@ -2435,7 +2446,8 @@ export function TeacherClassesClient(props: {
                                 classCodesByStudentId.get(st.id) || [];
                               return (
                                 <option key={st.id} value={st.id}>
-                                  {st.username} — {st.fullName} (
+                                  {masked ? maskStudentCode(st.username) : st.username} —{" "}
+                                  {masked ? maskDisplayName(st.fullName) : st.fullName} (
                                   {curClasses.length === 0
                                     ? "Chưa xếp lớp"
                                     : `Đang ở ${curClasses.join(", ")}`}
@@ -2548,10 +2560,10 @@ export function TeacherClassesClient(props: {
                                     />
                                   </td>
                                   <td className="px-3 py-2.5 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
-                                    {st.username}
+                                    {masked ? maskStudentCode(st.username) : st.username}
                                   </td>
                                   <td className="px-3 py-2.5 text-xs font-medium text-slate-800 whitespace-nowrap">
-                                    {st.fullName}
+                                    {masked ? maskDisplayName(st.fullName) : st.fullName}
                                   </td>
                                   <td className="px-3 py-2.5 text-xs font-semibold whitespace-nowrap">
                                     <StudentApprovalTogglePill
@@ -2580,8 +2592,13 @@ export function TeacherClassesClient(props: {
                                         <option value="">-- Chọn lớp --</option>
                                         {targetClassesForModal.map((tc) => (
                                           <option key={tc.id} value={tc.id}>
-                                            {tc.code} ({tc.students.length}/
-                                            {tc.maxCapacity}
+                                            {tc.code} (
+                                            {
+                                              tc.students.filter(
+                                                (st) => st.status === "ACTIVE"
+                                              ).length
+                                            }
+                                            /{tc.maxCapacity}
                                             {!tc.isOpen ? " · Đóng" : ""})
                                           </option>
                                         ))}
@@ -2644,8 +2661,14 @@ export function TeacherClassesClient(props: {
                         <span>
                           Cảnh báo: Bạn chắc chắn muốn xóa sinh viên{" "}
                           <strong>
-                            {confirmRemoveStudent.fullName} (
-                            {confirmRemoveStudent.username})
+                            {masked
+                              ? maskDisplayName(confirmRemoveStudent.fullName)
+                              : confirmRemoveStudent.fullName}{" "}
+                            (
+                            {masked
+                              ? maskStudentCode(confirmRemoveStudent.username)
+                              : confirmRemoveStudent.username}
+                            )
                           </strong>{" "}
                           khỏi lớp <strong>{managingClass.code}</strong>? Hệ thống sẽ đánh dấu{" "}
                           <strong>Đã rời lớp</strong> (các bài kiểm tra đã nộp trước đó vẫn giữ nguyên điểm &amp; lịch sử).
@@ -2691,10 +2714,10 @@ export function TeacherClassesClient(props: {
                                   Đã rời lớp
                                 </span>
                                 <span className="font-semibold text-slate-900">
-                                  {dep.fullName}
+                                  {masked ? maskDisplayName(dep.fullName) : dep.fullName}
                                 </span>
                                 <span className="font-mono text-slate-500">
-                                  ({dep.username})
+                                  ({masked ? maskStudentCode(dep.username) : dep.username})
                                 </span>
                                 {dep.attemptsCount > 0 && (
                                   <span className="text-[11px] text-amber-800">
@@ -2718,8 +2741,14 @@ export function TeacherClassesClient(props: {
                         <span>
                           Xác nhận chuyển{" "}
                           <strong>
-                            {confirmTransfer.student.fullName} (
-                            {confirmTransfer.student.username})
+                            {masked
+                              ? maskDisplayName(confirmTransfer.student.fullName)
+                              : confirmTransfer.student.fullName}{" "}
+                            (
+                            {masked
+                              ? maskStudentCode(confirmTransfer.student.username)
+                              : confirmTransfer.student.username}
+                            )
                           </strong>{" "}
                           từ <strong>{managingClass.code}</strong> sang{" "}
                           <strong>{confirmTransfer.targetClassCode}</strong>?
@@ -2900,8 +2929,15 @@ export function TeacherClassesClient(props: {
                                         : ""}
                                     </span>
                                     <span>
-                                      · GV tạo: {ex.creator.fullName} (
-                                      {ex.creator.username})
+                                      · GV tạo:{" "}
+                                      {masked
+                                        ? maskDisplayName(ex.creator.fullName)
+                                        : ex.creator.fullName}{" "}
+                                      (
+                                      {masked
+                                        ? maskStudentCode(ex.creator.username)
+                                        : ex.creator.username}
+                                      )
                                     </span>
                                   </div>
                                 </div>

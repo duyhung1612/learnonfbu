@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { getAppSettings } from "@/lib/app-settings";
 import { getCachedHomePublicData } from "@/lib/home-public-data";
 import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
@@ -10,6 +11,13 @@ import { PremiumBadge } from "@/components/PremiumBadge";
 import { PremiumBenefitsCard } from "@/components/PremiumBenefitsCard";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Lớp học của tôi",
+  description: "Xem lớp học phần đã tham gia, tài liệu và khóa học mở trên Learn on FBU.",
+  canonicalPath: "/student/classes",
+  noIndex: true,
+});
 
 export default async function StudentClassesPage() {
   const user = await requireRole(["STUDENT"]);

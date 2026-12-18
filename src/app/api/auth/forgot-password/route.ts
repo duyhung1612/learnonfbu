@@ -209,6 +209,21 @@ export async function POST(request: Request) {
             note ? ` — Ghi chú: ${note}` : ""
           }`;
         }
+
+        await recordAccessLog({
+          userId: user.id,
+          username: user.username,
+          action: autoDelivered
+            ? "PASSWORD_RESET_REQUEST_DONE"
+            : "PASSWORD_RESET_REQUEST",
+          detail: logDetail,
+          ipAddress: ip,
+          xffChain,
+        });
+        return NextResponse.json({
+          ok: true,
+          message: GENERIC_FORGOT_PASSWORD_MESSAGE,
+        });
       }
     }
 

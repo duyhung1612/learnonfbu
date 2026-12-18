@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import {
   buildActiveAttemptRunnerData,
   finalizeAttempt,
@@ -18,6 +19,13 @@ import {
 } from "@/lib/avatar-shop";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Làm bài kiểm tra",
+  description: "Giao diện làm bài kiểm tra trực tuyến trên Learn on FBU.",
+  canonicalPath: "/student",
+  noIndex: true,
+});
 
 export default async function StudentAttemptPage({
   params,

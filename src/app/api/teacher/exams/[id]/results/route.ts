@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
+import { finalizeExpiredAttemptsForExam } from "@/lib/attempt-service";
 import { canTeacherManageExam } from "@/lib/exam-access";
 import {
+  computeAttemptBreakdown,
   computeEffectiveAttemptDurationSeconds,
   resolveAttemptQuestionTimings,
 } from "@/lib/grading";
@@ -26,6 +28,8 @@ export async function GET(
       { status: 403 }
     );
   }
+
+  await finalizeExpiredAttemptsForExam(id);
 
   const exam = await prisma.exam.findUnique({
     where: { id },
@@ -59,11 +63,24 @@ export async function GET(
           },
         },
       },
+      sections: {
+        orderBy: { orderIndex: "asc" },
+        select: {
+          id: true,
+          type: true,
+          title: true,
+          points: true,
+          orderIndex: true,
+        },
+      },
       questions: {
         orderBy: { orderIndex: "asc" },
         select: {
           id: true,
           orderIndex: true,
+          questionType: true,
+          sectionId: true,
+          matchingPairs: true,
           content: true,
           correctOptionLabel: true,
         },
@@ -83,7 +100,15 @@ export async function GET(
             },
           },
           answers: {
-            select: { questionId: true, isCorrect: true, timeSpentSeconds: true },
+            select: {
+              questionId: true,
+              isCorrect: true,
+              autoScoreRatio: true,
+              manualScoreRatio: true,
+              essayStatus: true,
+              matchingAnswers: true,
+              timeSpentSeconds: true,
+            },
           },
         },
       },
@@ -153,11 +178,33 @@ export async function GET(
   const submittedAttempts = exam.attempts.filter(
     (a) => a.status !== "IN_PROGRESS"
   );
+  const provisionalBreakdownByAttemptId = new Map<
+    string,
+    ReturnType<typeof computeAttemptBreakdown>
+  >();
+  for (const att of submittedAttempts) {
+    if (att.essayGradingStatus && att.essayGradingStatus !== "TEACHER_FINALIZED") {
+      provisionalBreakdownByAttemptId.set(
+        att.id,
+        computeAttemptBreakdown({
+          sections: exam.sections,
+          questions: exam.questions,
+          answers: att.answers,
+        })
+      );
+    }
+  }
   const finalizedSubmitted = submittedAttempts.filter(
     (a) => !a.essayGradingStatus || a.essayGradingStatus === "TEACHER_FINALIZED"
   );
+  const pendingEssayAttempts = submittedAttempts.filter(
+    (a) => a.essayGradingStatus && a.essayGradingStatus !== "TEACHER_FINALIZED"
+  );
   const scores = finalizedSubmitted
     .map((a) => a.score)
+    .filter((s): s is number => s !== null);
+  const provisionalScores = pendingEssayAttempts
+    .map((a) => provisionalBreakdownByAttemptId.get(a.id)?.totalScore ?? null)
     .filter((s): s is number => s !== null);
 
   const highestScore = scores.length ? Math.max(...scores) : null;
@@ -267,10 +314,24 @@ export async function GET(
       inProgressCount: Array.from(inProgressStudentIds).filter(
         (id) => !doneStudentIds.has(id)
       ).length,
+      pendingEssayCount: pendingEssayAttempts.length,
       totalAttempts: exam.attempts.length,
       highestScore,
       lowestScore,
       averageScore,
+      provisionalAverageScore: provisionalScores.length
+        ? Math.round(
+            (provisionalScores.reduce((a, b) => a + b, 0) /
+              provisionalScores.length) *
+              100
+          ) / 100
+        : null,
+      provisionalHighestScore: provisionalScores.length
+        ? Math.max(...provisionalScores)
+        : null,
+      provisionalLowestScore: provisionalScores.length
+        ? Math.min(...provisionalScores)
+        : null,
     },
     questionStats,
     assignedStudents: Array.from(studentMap.values()).map((s) => {
@@ -281,6 +342,19 @@ export async function GET(
       const hasInProgress = studentAttempts.some(
         (a) => a.status === "IN_PROGRESS"
       );
+      const provisionalBestScore = studentAttempts
+        .filter(
+          (a) =>
+            a.status !== "IN_PROGRESS" &&
+            a.essayGradingStatus &&
+            a.essayGradingStatus !== "TEACHER_FINALIZED"
+        )
+        .map((a) => provisionalBreakdownByAttemptId.get(a.id)?.totalScore ?? null)
+        .filter((x): x is number => x !== null)
+        .reduce<number | null>(
+          (max, cur) => (max === null || cur > max ? cur : max),
+          null
+        );
       return {
         ...s,
         attemptCount: studentAttempts.length,
@@ -294,6 +368,13 @@ export async function GET(
           .map((a) => a.score)
           .filter((x): x is number => x !== null)
           .reduce<number | null>((max, cur) => (max === null || cur > max ? cur : max), null),
+        provisionalBestScore,
+        pendingEssayCount: studentAttempts.filter(
+          (a) =>
+            a.status !== "IN_PROGRESS" &&
+            a.essayGradingStatus &&
+            a.essayGradingStatus !== "TEACHER_FINALIZED"
+        ).length,
         latestDurationSeconds: latestSubmitted?.durationSeconds ?? null,
         latestStartedAt: (latestSubmitted || studentAttempts[0])?.startedAt ?? null,
         latestSubmittedAt: latestSubmitted?.submittedAt ?? null,
@@ -304,32 +385,38 @@ export async function GET(
           : "Chưa làm",
       };
     }),
-    attempts: exam.attempts.map((a) => ({
-      id: a.id,
-      studentId: a.studentId,
-      studentName: a.student.fullName,
-      studentUsername: a.student.username,
-      classNames: a.student.enrollments.map((e) => e.class.code),
-      attemptNumber: a.attemptNumber,
-      startedAt: a.startedAt,
-      submittedAt: a.submittedAt,
-      durationSeconds:
-        effectiveDurationByAttemptId.get(a.id) ?? a.durationSeconds,
-      score:
-        a.essayGradingStatus && a.essayGradingStatus !== "TEACHER_FINALIZED"
-          ? null
-          : a.score,
-      essayGradingStatus: a.essayGradingStatus,
-      correctCount: a.correctCount,
-      totalQuestions: a.totalQuestions,
-      status: a.status,
-      questionTimings:
-        resolvedTimingsByAttemptId.get(a.id)?.timings ??
-        Object.fromEntries(
-          a.answers.map((ans) => [ans.questionId, ans.timeSpentSeconds])
-        ),
-      isEstimatedTiming:
-        resolvedTimingsByAttemptId.get(a.id)?.estimated ?? false,
-    })),
+    attempts: exam.attempts.map((a) => {
+      const prov = provisionalBreakdownByAttemptId.get(a.id) ?? null;
+      return {
+        id: a.id,
+        studentId: a.studentId,
+        studentName: a.student.fullName,
+        studentUsername: a.student.username,
+        classNames: a.student.enrollments.map((e) => e.class.code),
+        attemptNumber: a.attemptNumber,
+        startedAt: a.startedAt,
+        submittedAt: a.submittedAt,
+        durationSeconds:
+          effectiveDurationByAttemptId.get(a.id) ?? a.durationSeconds,
+        score:
+          a.essayGradingStatus && a.essayGradingStatus !== "TEACHER_FINALIZED"
+            ? null
+            : a.score,
+        provisionalScore: prov ? prov.totalScore : null,
+        provisionalSectionScores: prov ? prov.sectionBreakdown : null,
+        provisionalCorrectCount: prov ? prov.correctCount : null,
+        essayGradingStatus: a.essayGradingStatus,
+        correctCount: a.correctCount,
+        totalQuestions: a.totalQuestions,
+        status: a.status,
+        questionTimings:
+          resolvedTimingsByAttemptId.get(a.id)?.timings ??
+          Object.fromEntries(
+            a.answers.map((ans) => [ans.questionId, ans.timeSpentSeconds])
+          ),
+        isEstimatedTiming:
+          resolvedTimingsByAttemptId.get(a.id)?.estimated ?? false,
+      };
+    }),
   });
 }

@@ -884,17 +884,17 @@ export function StudentProfileClient(props: ProfileProps) {
 
           {/* Cửa hàng theo từng danh mục, độ hiếm, mùa & Đồ của tôi */}
           <div className="min-w-0 space-y-3.5 rounded-2xl border border-slate-200 bg-white/95 p-4 sm:p-5 shadow-2xs">
-            {/* Bộ lọc 1 hàng thoáng trên máy tính, xuống hàng cân đối trên điện thoại */}
+            {/* Bộ lọc thoáng, tự xuống dòng gọn để không cắt chữ Độ hiếm / Mùa */}
             <div
               data-testid="shop-filter-bar"
-              className="grid grid-cols-2 gap-2 border-b border-slate-100 pb-3 lg:flex lg:flex-wrap xl:flex-nowrap lg:items-center lg:gap-1.5"
+              className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-3"
             >
-              <div className="relative col-span-2 lg:col-span-1 lg:min-w-[196px] lg:flex-[1.7]">
+              <div className="relative w-full sm:w-auto sm:min-w-[205px]">
                 <select
                   aria-label="Lọc theo mục"
                   value={activeSlot}
                   onChange={(e) => setActiveSlot(e.target.value as SlotFilter)}
-                  className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-2.5 pr-7 text-xs font-semibold text-slate-800 shadow-2xs focus:border-indigo-500 focus:outline-none"
+                  className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-indigo-500 focus:outline-none"
                 >
                   <option value="ALL">
                     🛍️ Mục: Tất cả ({fullCatalog.length})
@@ -911,18 +911,18 @@ export function StudentProfileClient(props: ProfileProps) {
                 </select>
                 <ChevronDown
                   aria-hidden="true"
-                  className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
+                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
                 />
               </div>
 
-              <div className="relative lg:min-w-[122px] lg:flex-[0.95]">
+              <div className="relative flex-1 min-w-[162px] sm:flex-none sm:min-w-[168px]">
                 <select
                   aria-label="Lọc theo độ hiếm"
                   value={rarityFilter}
                   onChange={(e) =>
                     setRarityFilter(e.target.value as "ALL" | ItemRarity)
                   }
-                  className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-2.5 pr-7 text-xs font-semibold text-slate-800 shadow-2xs focus:border-indigo-500 focus:outline-none"
+                  className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-indigo-500 focus:outline-none"
                 >
                   {RARITY_FILTER_OPTIONS.map((opt) => (
                     <option key={opt.key} value={opt.key}>
@@ -932,11 +932,11 @@ export function StudentProfileClient(props: ProfileProps) {
                 </select>
                 <ChevronDown
                   aria-hidden="true"
-                  className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
+                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
                 />
               </div>
 
-              <div className="relative lg:min-w-[112px] lg:flex-[0.88]">
+              <div className="relative flex-1 min-w-[146px] sm:flex-none sm:min-w-[156px]">
                 <select
                   aria-label="Lọc theo mùa"
                   value={seasonFilter}
@@ -953,7 +953,7 @@ export function StudentProfileClient(props: ProfileProps) {
                       setActiveSlot("ALL");
                     }
                   }}
-                  className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-2.5 pr-7 text-xs font-semibold text-slate-800 shadow-2xs focus:border-indigo-500 focus:outline-none"
+                  className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-indigo-500 focus:outline-none"
                 >
                   <option value="ALL">🎉 Mùa: Tất cả</option>
                   {SEASON_ORDER.map((sKey) => {
@@ -969,7 +969,7 @@ export function StudentProfileClient(props: ProfileProps) {
                 </select>
                 <ChevronDown
                   aria-hidden="true"
-                  className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
+                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
                 />
               </div>
 
@@ -1152,8 +1152,7 @@ export function StudentProfileClient(props: ProfileProps) {
                       key={`${onlyMyItems ? "my" : "all"}-${seasonFilter}-${activeSlot}-${item.key}`}
                       index={idx}
                       delayStepMs={24}
-                      onClick={() => handleTogglePreview(item)}
-                      className={`flex cursor-pointer select-none flex-col justify-between overflow-hidden rounded-xl border p-3.5 transition ${
+                      className={`flex flex-col justify-between overflow-visible rounded-xl border p-3.5 transition ${
                         isPreviewing
                           ? "border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-200"
                           : isEquipped
@@ -1163,7 +1162,12 @@ export function StudentProfileClient(props: ProfileProps) {
                           : `${rarityMeta.borderClass} bg-white hover:border-indigo-300 hover:shadow-sm`
                       }`}
                     >
-                      <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePreview(item)}
+                        aria-label={`${isPreviewing ? "Bỏ mặc thử" : "Mặc thử"} ${item.name}`}
+                        className="w-full cursor-pointer rounded-lg text-left space-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                      >
                         <div className="flex items-start gap-3">
                           <AvatarItemPreview
                             item={item}
@@ -1274,17 +1278,25 @@ export function StudentProfileClient(props: ProfileProps) {
                             )}
                           </div>
                         )}
-                      </div>
+                      </button>
 
                       <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                         {isPreviewing ? (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-800">
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePreview(item)}
+                            className="inline-flex items-center gap-1 rounded-md bg-indigo-100 px-2 py-1 text-[11px] font-bold text-indigo-800 hover:bg-indigo-200"
+                          >
                             👀 Đang mặc thử · Ấn để bỏ
-                          </span>
+                          </button>
                         ) : !isEquipped ? (
-                          <span className="text-[11px] text-slate-400">
-                            Ấn thẻ để mặc thử
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePreview(item)}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                          >
+                            Mặc thử
+                          </button>
                         ) : (
                           <span className="text-[11px] font-medium text-emerald-700/80">
                             Đang hiển thị

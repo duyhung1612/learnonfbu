@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { buildTeacherClassSummary } from "@/lib/class-summary";
 import { Navbar } from "@/components/Navbar";
 import { TeacherClassSummaryClient } from "@/components/TeacherClassSummaryClient";
@@ -7,6 +8,13 @@ import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNot
 import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Tổng hợp Lớp học & Điểm Chăm",
+  description: "Báo cáo chuyên cần, Điểm Chăm và kết quả học tập theo lớp.",
+  canonicalPath: "/teacher/classes/summary",
+  noIndex: true,
+});
 
 export default async function TeacherClassSummaryPage({
   searchParams,
@@ -34,7 +42,7 @@ export default async function TeacherClassSummaryPage({
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 space-y-6">
+      <main className="mx-auto w-full max-w-[1560px] flex-1 px-4 py-8 sm:px-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">

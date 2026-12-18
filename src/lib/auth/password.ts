@@ -34,6 +34,32 @@ export function normalizeVietnameseFullName(fullName: string): string {
 }
 
 /**
+ * Kiểm tra họ và tên có phải tên người hợp lệ (không nhận SĐT, Gmail/email, link hay chuỗi chỉ chứa số).
+ */
+export function validateRealVietnameseFullName(
+  raw: string | null | undefined
+): string | null {
+  const clean = (raw || "").trim().replace(/\s+/g, " ");
+  if (!clean || clean.length < 2) {
+    return "Họ và tên phải có ít nhất 2 ký tự.";
+  }
+  if (clean.length > 100) {
+    return "Họ và tên tối đa 100 ký tự.";
+  }
+  if (/@/.test(clean) || /^[^\s@]+\.[a-z]{2,}$/i.test(clean) || /(?:https?:\/\/|www\.)/i.test(clean)) {
+    return "Họ và tên không được nhập địa chỉ Gmail / email hoặc đường dẫn.";
+  }
+  const strippedDigits = clean.replace(/[\s.+()-]/g, "");
+  if (/^\d{5,}$/.test(strippedDigits)) {
+    return "Họ và tên không được chỉ nhập số điện thoại hoặc dãy chữ số.";
+  }
+  if (!/[A-Za-zÀ-ỹĐđ]/.test(clean)) {
+    return "Họ và tên phải chứa chữ cái hợp lệ.";
+  }
+  return null;
+}
+
+/**
  * Lấy 2 chữ cái viết tắt từ họ và tên (chữ đầu từ đầu tiên + chữ đầu từ cuối cùng).
  * Ví dụ: "Test QA" -> "TQ", "Nguyễn Duy Hưng" -> "NH".
  */

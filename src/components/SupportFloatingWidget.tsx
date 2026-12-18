@@ -341,7 +341,7 @@ export function SupportFloatingWidget({
     <>
       <div
         data-testid="cskh-floating-widget"
-        className="no-print pointer-events-none fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2.5 sm:bottom-5 sm:right-5"
+        className="no-print pointer-events-none fixed bottom-4 right-4 z-40 flex max-w-[calc(100vw-24px)] flex-col items-end gap-2.5 sm:bottom-5 sm:right-5"
       >
         <AnimatePresence>
           {dockOpen && (

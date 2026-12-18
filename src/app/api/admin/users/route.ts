@@ -15,6 +15,7 @@ import {
   normalizeUsername,
   normalizeVietnameseFullName,
   STRONG_PASSWORD_MESSAGE,
+  validateRealVietnameseFullName,
 } from "@/lib/auth/password";
 import {
   findUserCreationConflicts,
@@ -173,6 +174,10 @@ export async function POST(request: Request) {
     }
 
     const normalizedFullName = normalizeVietnameseFullName(parsed.data.fullName);
+    const fullNameError = validateRealVietnameseFullName(normalizedFullName);
+    if (fullNameError) {
+      return NextResponse.json({ error: fullNameError }, { status: 400 });
+    }
     const initialPassword = customPw || generateRandomTempPassword(10);
 
     const passwordHash = await hashPassword(initialPassword);

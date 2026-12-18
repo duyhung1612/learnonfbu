@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { canStudentAccessExam } from "@/lib/exam-access";
 import { getStudentExtraAttemptsForExam } from "@/lib/batch-access";
 import {
@@ -56,6 +57,13 @@ import {
 } from "@/components/StudentClassmatesProgress";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Chi tiết bài kiểm tra",
+  description: "Xem cấu trúc đề, thời gian làm bài và bắt đầu lượt thi trên Learn on FBU.",
+  canonicalPath: "/student",
+  noIndex: true,
+});
 
 export default async function StudentExamDetailPage({
   params,

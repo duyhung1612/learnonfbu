@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import { getAppSettings } from "@/lib/app-settings";
 import {
   SESSION_COOKIE_NAME,
   SESSION_MAX_AGE_SECONDS,
@@ -51,35 +52,38 @@ export const getCurrentUser = cache(async () => {
   const payload = await verifySessionToken(token);
   if (!payload) return null;
 
-  const user = await prisma.user.findUnique({
-    where: { id: payload.userId },
-    select: {
-      id: true,
-      fullName: true,
-      username: true,
-      email: true,
-      phone: true,
-      mustCompleteProfile: true,
-      reduceMotion: true,
-      role: true,
-      status: true,
-      gender: true,
-      isDefaultPassword: true,
-      mustChangePassword: true,
-      colorTheme: true,
-      tokenVersion: true,
-      avatarUrl: true,
-      equippedCharacter: true,
-      isPremium: true,
-      isTestAccount: true,
-      currentStreak: true,
-      longestStreak: true,
-      lastStudyDate: true,
-      lastActiveAt: true,
-      lastOfflineAt: true,
-      createdAt: true,
-    },
-  });
+  const [user, appSettings] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: payload.userId },
+      select: {
+        id: true,
+        fullName: true,
+        username: true,
+        email: true,
+        phone: true,
+        mustCompleteProfile: true,
+        reduceMotion: true,
+        role: true,
+        status: true,
+        gender: true,
+        isDefaultPassword: true,
+        mustChangePassword: true,
+        colorTheme: true,
+        tokenVersion: true,
+        avatarUrl: true,
+        equippedCharacter: true,
+        isPremium: true,
+        isTestAccount: true,
+        currentStreak: true,
+        longestStreak: true,
+        lastStudyDate: true,
+        lastActiveAt: true,
+        lastOfflineAt: true,
+        createdAt: true,
+      },
+    }),
+    getAppSettings().catch(() => null),
+  ]);
 
   if (!user) return null;
   if (user.status !== "ACTIVE") return null;
@@ -111,7 +115,10 @@ export const getCurrentUser = cache(async () => {
   void _tv;
   void _la;
   void _lo;
-  return safeUser;
+  return {
+    ...safeUser,
+    isPremium: Boolean(appSettings?.premiumEnabled && safeUser.isPremium),
+  };
 });
 
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;

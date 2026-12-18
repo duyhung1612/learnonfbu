@@ -1,9 +1,17 @@
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { buildStudentProgressSummary } from "@/lib/gamification";
 import { Navbar } from "@/components/Navbar";
 import { StudentProgressClient } from "@/components/StudentProgressClient";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Tiến độ & Nhiệm vụ học tập",
+  description: "Theo dõi Điểm Chăm, chuỗi ngày học và lịch sử tiến bộ trên Learn on FBU.",
+  canonicalPath: "/student/progress",
+  noIndex: true,
+});
 
 export default async function StudentProgressPage() {
   const user = await requireRole(["STUDENT"]);

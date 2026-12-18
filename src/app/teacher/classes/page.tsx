@@ -3,6 +3,7 @@ import Link from "next/link";
 import { BarChart3 } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import {
   buildBuyerNameEmailLookup,
   PLACEHOLDER_BUYER_NAME,
@@ -21,6 +22,13 @@ import {
 } from "@/lib/class-service";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Quản lý Lớp học",
+  description: "Quản lý danh sách lớp, sinh viên, đơn tài liệu và bài kiểm tra được giao.",
+  canonicalPath: "/teacher/classes",
+  noIndex: true,
+});
 
 export default async function TeacherClassesPage({
   searchParams,

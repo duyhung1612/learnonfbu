@@ -1,3 +1,4 @@
+import { ExamStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
@@ -20,7 +21,7 @@ const PAGE_SIZE = 10;
 export default async function AdminExamsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; q?: string; status?: string }>;
 }) {
   const [user, resolvedParams] = await Promise.all([
     requireRole(["ADMIN"]),
@@ -30,9 +31,33 @@ export default async function AdminExamsPage({
   const rawPage = Number(resolvedParams.page);
   const requestedPage =
     Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+  const searchQuery = (resolvedParams.q || "").trim();
+  const rawStatus = (resolvedParams.status || "").trim().toUpperCase();
+  const statusFilter: ExamStatus | "" =
+    rawStatus === "PUBLISHED" || rawStatus === "DRAFT" || rawStatus === "CLOSED"
+      ? rawStatus
+      : "";
 
-  const [totalCount, totalSubmittedAttempts, teachers, testSummary] = await Promise.all([
-    prisma.exam.count({ where: { deletedAt: null } }),
+  const examWhere: Prisma.ExamWhereInput = {
+    deletedAt: null,
+    ...(statusFilter ? { status: statusFilter } : {}),
+    ...(searchQuery
+      ? {
+          OR: [
+            { title: { contains: searchQuery, mode: "insensitive" } },
+            { subject: { contains: searchQuery, mode: "insensitive" } },
+            { shareCode: { contains: searchQuery, mode: "insensitive" } },
+            { creator: { fullName: { contains: searchQuery, mode: "insensitive" } } },
+            { creator: { username: { contains: searchQuery, mode: "insensitive" } } },
+          ],
+        }
+      : {}),
+  };
+
+  const [overallCount, totalCount, totalSubmittedAttempts, teachers, testSummary] =
+    await Promise.all([
+      prisma.exam.count({ where: { deletedAt: null } }),
+      prisma.exam.count({ where: examWhere }),
     prisma.attempt.count({
       where: {
         deletedAt: null,
@@ -52,7 +77,7 @@ export default async function AdminExamsPage({
   const safePage = Math.min(requestedPage, totalPages);
 
   const exams = await prisma.exam.findMany({
-    where: { deletedAt: null },
+    where: examWhere,
     orderBy: { createdAt: "desc" },
     skip: (safePage - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
@@ -93,7 +118,7 @@ export default async function AdminExamsPage({
           <p className="mt-1 text-sm text-slate-600">
             Admin xem toàn bộ bài kiểm tra, kết quả và cấp quyền cho giáo viên
             khác cùng xem/sửa khi cần ·{" "}
-            <strong className="text-slate-900">{totalCount} bài kiểm tra</strong>{" "}
+            <strong className="text-slate-900">{overallCount} bài kiểm tra</strong>{" "}
             · {totalSubmittedAttempts} lượt thật đã nộp
             {testSummary.totalTestAttempts > 0
               ? ` (+${testSummary.totalTestAttempts} test đã tách)`
@@ -110,13 +135,16 @@ export default async function AdminExamsPage({
         </div>
 
         <AdminExamsClient
-          key={safePage}
+          key={`${safePage}|${statusFilter}|${searchQuery}`}
           initialExams={formattedExams}
           teachers={teachers}
           page={safePage}
           totalPages={totalPages}
           totalCount={totalCount}
+          overallCount={overallCount}
           pageSize={PAGE_SIZE}
+          initialSearch={searchQuery}
+          initialStatus={statusFilter}
         />
       </main>
     </div>

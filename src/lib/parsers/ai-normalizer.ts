@@ -1491,13 +1491,17 @@ export async function runAiExamImportNormalizer(params: {
     ) {
       const keyMap =
         q.questionType === "LISTENING"
-          ? extracted.listeningKeys
+          ? extracted.listeningKeys.size > 0
+            ? extracted.listeningKeys
+            : extracted.mcKeys
           : q.questionType === "READING" && extracted.readingKeys.size > 0
           ? extracted.readingKeys
           : extracted.mcKeys;
       const unknownSet =
         q.questionType === "LISTENING"
-          ? extracted.listeningUnknownNums
+          ? extracted.listeningKeys.size > 0
+            ? extracted.listeningUnknownNums
+            : extracted.mcUnknownNums
           : q.questionType === "READING" && extracted.readingKeys.size > 0
           ? extracted.readingUnknownNums
           : extracted.mcUnknownNums;
@@ -1582,6 +1586,12 @@ export async function runAiExamImportNormalizer(params: {
           essaySubtype = /english|anh/i.test(instructionPart)
             ? "VI_TO_EN"
             : "EN_TO_VI";
+        } else if (
+          /trả\s*lời(?:\s+ngắn)?|đoạn\s*văn|bài\s*đọc|answer\s+(?:the\s+)?questions?/i.test(
+            instructionPart
+          )
+        ) {
+          essaySubtype = "EN_TO_VI";
         } else if (essaySampleAnswer?.trim()) {
           essaySubtype = /[àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ]/i.test(
             essaySampleAnswer

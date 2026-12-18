@@ -132,7 +132,7 @@ function htmlToStructuredLines(html: string): string[] {
                 inMatchingSection = secDir.questionType === "MATCHING";
                 matchingOlIndex = 0;
               }
-              lastWasQuestionStem = /^(?:câu|question)\s*\d+/i.test(clean);
+              lastWasQuestionStem = /^(?:câu(?:\s+hỏi)?\s*\d+|question\s*\d+|\d{1,3}\s*[.)])/i.test(clean);
             }
           }
         }
@@ -175,7 +175,7 @@ function htmlToStructuredLines(html: string): string[] {
         inMatchingSection = secDir.questionType === "MATCHING";
         matchingOlIndex = 0;
       }
-      if (/^(?:câu|question)\s*\d+/i.test(clean)) {
+      if (/^(?:câu(?:\s+hỏi)?\s*\d+|question\s*\d+|\d{1,3}\s*[.)])/i.test(clean)) {
         lastWasQuestionStem = true;
       } else if (
         /^(?:đáp\s*án|answer|giải\s*thích|explanation)/i.test(clean)

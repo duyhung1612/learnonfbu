@@ -26,13 +26,20 @@ const getCachedClasses = unstable_cache(
         maxCapacity: true,
         isOpen: true,
         enrollments: {
-          where: { studentOrder: { not: null }, student: { isTestAccount: false } },
+          where: {
+            studentOrder: { not: null },
+            student: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
+          },
           select: { studentOrder: true },
           orderBy: { studentOrder: "asc" },
         },
         _count: {
           select: {
-            enrollments: { where: { student: { isTestAccount: false } } },
+            enrollments: {
+              where: {
+                student: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
+              },
+            },
           },
         },
       },

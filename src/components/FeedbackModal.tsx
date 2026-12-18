@@ -69,6 +69,7 @@ export function FeedbackComposerModal({
         <button
           type="button"
           onClick={onClose}
+          aria-label="Đóng hộp thoại góp ý"
           className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
         >
           <X className="h-4 w-4" />
@@ -248,6 +249,7 @@ export function QuestionBugButton(props: {
           <button
             type="button"
             onClick={() => setOpen(false)}
+            aria-label="Đóng cửa sổ gửi góp ý"
             className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100"
           >
             <X className="h-4 w-4" />

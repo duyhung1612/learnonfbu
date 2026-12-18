@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 import { PageFadeIn } from "@/components/MotionPrimitives";
 import {
@@ -29,6 +30,13 @@ import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Bảng điều khiển Giảng viên",
+  description: "Tổng quan bài kiểm tra, lượt nộp, góp ý và hoạt động lớp học.",
+  canonicalPath: "/teacher",
+  noIndex: true,
+});
 
 export default async function TeacherDashboardPage() {
   const user = await requireRole(["TEACHER", "ADMIN"]);

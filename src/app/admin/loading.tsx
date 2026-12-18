@@ -1,5 +1,5 @@
 import { PageLoadingSkeleton } from "@/components/PageLoadingSkeleton";
 
 export default function AdminLoading() {
-  return <PageLoadingSkeleton />;
+  return <PageLoadingSkeleton mode="admin" />;
 }

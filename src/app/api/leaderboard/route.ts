@@ -34,9 +34,11 @@ export async function GET(request: Request) {
   const rawLimit = Number(
     searchParams.get("limit") ?? searchParams.get("pageSize")
   );
-  const topN =
+  const rawPage = Number(searchParams.get("page"));
+  const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+  const pageSize =
     Number.isFinite(rawLimit) && rawLimit >= 1
-      ? Math.min(LEADERBOARD_TOP_LIMIT, Math.floor(rawLimit))
+      ? Math.min(50, Math.floor(rawLimit))
       : LEADERBOARD_TOP_LIMIT;
 
   const [data, classes] = await Promise.all([
@@ -55,7 +57,8 @@ export async function GET(request: Request) {
   const payload = buildLeaderboardViewerPayload({
     data,
     viewerUserId: guard.user.id,
-    topN,
+    page,
+    pageSize,
   });
 
   return NextResponse.json({

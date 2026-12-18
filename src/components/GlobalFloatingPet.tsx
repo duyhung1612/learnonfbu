@@ -48,9 +48,9 @@ import {
 import { PetSprite } from "./PetSprite";
 
 const STORAGE_PREFIX = "fbu_floating_pet_v1:";
-const DESKTOP_SIZE = 80;
-const MOBILE_SIZE = 64;
-const VIEWPORT_MARGIN = 8;
+const DESKTOP_SIZE = 72;
+const MOBILE_SIZE = 58;
+const VIEWPORT_MARGIN = 18;
 const DRAG_THRESHOLD_PX = 6;
 const SLEEP_AFTER_MS = 45_000;
 const SULK_IDLE_MS = 120_000;
@@ -174,8 +174,8 @@ function getViewportMetrics() {
 }
 
 function getDefaultPosition(size: number, vw: number, vh: number, isMobile: boolean) {
-  const leftInset = isMobile ? 12 : 16;
-  const bottomInset = isMobile ? 20 : 16;
+  const leftInset = isMobile ? 16 : 22;
+  const bottomInset = isMobile ? 22 : 20;
   return clampPosition(leftInset, vh - size - bottomInset, size, vw, vh);
 }
 
@@ -1742,8 +1742,16 @@ export function GlobalFloatingPet({
     ? "sleep"
     : "normal";
 
+  const isDenseWorkbench =
+    pathname.startsWith("/admin") ||
+    pathname.startsWith("/teacher");
+
   const activeRoaming =
-    isRoaming && effectiveEmotion === "normal" && !isDragging && !reduceMotion;
+    isRoaming &&
+    !isDenseWorkbench &&
+    effectiveEmotion === "normal" &&
+    !isDragging &&
+    !reduceMotion;
 
   const effectiveMood: PetAnimationState =
     effectiveEmotion === "joy"
@@ -1788,181 +1796,186 @@ export function GlobalFloatingPet({
       data-pet-premium={showPremiumDecor ? "true" : "false"}
       data-pet-sleeping={isAsleep ? "true" : "false"}
       data-pet-hiding="false"
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={(e) => finishPointerInteraction(e, false)}
-      onPointerCancel={(e) => finishPointerInteraction(e, true)}
-      onClick={(e) => {
-        if (Date.now() < suppressClickUntilRef.current) {
-          e.preventDefault();
-          e.stopPropagation();
-        }
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          triggerTapReaction("keyboard");
-        }
-      }}
-      role="button"
-      tabIndex={0}
-      aria-label={`${equippedPet.petName} — ${emotionLabel}. Kéo để di chuyển hoặc chạm để tương tác`}
-      className={`group no-print fixed top-0 left-0 z-[30] h-16 w-16 sm:h-20 sm:w-20 touch-none select-none overflow-visible will-change-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-2xl ${
-        isDragging
-          ? "cursor-grabbing drop-shadow-[0_14px_24px_rgba(15,23,42,0.34)]"
-          : "cursor-grab drop-shadow-[0_8px_16px_rgba(15,23,42,0.18)]"
-      } ${
-        isResetting && !reduceMotion
-          ? "transition-transform duration-200 ease-out"
-          : ""
-      }`}
+      className="group no-print fixed top-0 left-0 z-[30] h-14 w-14 sm:h-[72px] sm:w-[72px] overflow-visible will-change-transform rounded-2xl"
     >
-      {/* Hào quang vàng dịu dành riêng cho thú cưng Premium */}
-      {showPremiumDecor && (
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute -inset-1.5 rounded-full bg-[radial-gradient(circle,rgba(251,191,36,0.38)_0%,rgba(245,158,11,0.12)_58%,transparent_76%)] ${
-            reduceMotion ? "" : "fbu-pet-premium-halo"
-          }`}
-        />
-      )}
-
-      {/* Vương miện nhỏ góc trên phải khi mang thú cưng Premium */}
-      {showPremiumDecor && (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-1.5 -right-1 z-20 inline-flex h-5 w-5 items-center justify-center rounded-full border border-amber-200 bg-gradient-to-br from-amber-300 via-yellow-400 to-amber-500 text-amber-950 shadow-sm"
-        >
-          <Crown className="h-3 w-3" />
-        </span>
-      )}
-
-      {/* Biểu cảm trực quan trên hình pet khi DỖI: quay lưng + đám mây hờn dỗi + khoanh tay */}
-      {effectiveEmotion === "sulk" && (
-        <div
-          data-testid="floating-pet-sulk-visual"
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-20 overflow-visible"
-        >
-          <svg
-            viewBox="0 0 36 28"
-            className="absolute -top-2.5 -left-2 h-6 w-7 drop-shadow-xs"
-          >
-            <path
-              d="M9 22 C4 22, 2 18, 4 14 C3 9, 8 5, 13 7 C17 3, 25 4, 27 10 C32 10, 34 15, 31 19 C32 21, 29 22, 25 22 Z"
-              fill="#cbd5e1"
-              stroke="#475569"
-              strokeWidth="1.8"
-            />
-            <path
-              d="M13 12 L16 15 M16 12 L13 15 M20 11 L23 15"
-              stroke="#be123c"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-            />
-          </svg>
-          {/* Khoanh tay & mặt dỗi mini giúp nhìn rõ biểu cảm dỗi */}
-          <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full border border-slate-300 bg-slate-100/95 px-1.5 py-0.2 text-[9px] font-extrabold text-slate-700 shadow-xs whitespace-nowrap">
-            😤 Hứ!
-          </span>
-        </div>
-      )}
-
-      {/* Biểu cảm trực quan trên hình pet khi VUI NHẢY MÚA: mắt cười + tim + sao */}
-      {(effectiveEmotion === "joy" || showHearts || celebrating) && (
-        <div
-          data-testid="floating-pet-joy-effects"
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-20 overflow-visible"
-        >
-          {effectiveEmotion === "joy" && (
-            <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full border border-pink-200 bg-pink-50/95 px-1.5 py-0.2 text-[9px] font-extrabold text-pink-700 shadow-xs whitespace-nowrap">
-              ^ ◡ ^
-            </span>
-          )}
-          {(showHearts || effectiveEmotion === "joy") &&
-            !reduceMotion &&
-            HEART_OFFSETS.map((item, idx) => (
-              <span
-                key={`heart-${idx}`}
-                style={{
-                  top: item.top,
-                  left: item.left,
-                  animationDelay: item.delay,
-                }}
-                className="fbu-pet-heart-float absolute text-xs drop-shadow-xs"
-              >
-                {idx % 2 === 0 ? "❤️" : "💖"}
-              </span>
-            ))}
-          {celebrating &&
-            !reduceMotion &&
-            SPARKLE_OFFSETS.map((item, idx) => (
-              <span
-                key={`spark-${idx}`}
-                style={{
-                  top: item.top,
-                  left: item.left,
-                  animationDelay: item.delay,
-                }}
-                className="fbu-pet-sparkle absolute text-xs font-black text-amber-400 drop-shadow-xs"
-              >
-                ✦
-              </span>
-            ))}
-        </div>
-      )}
-
-      {/* Hiệu ứng chữ Zzz khi thú cưng ngủ */}
-      {isAsleep && effectiveEmotion === "sleep" && (
-        <div
-          data-testid="floating-pet-zzz"
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-3 right-1 z-20 flex items-center gap-0.5 font-extrabold text-indigo-500"
-        >
-          <span
-            className={`text-xs drop-shadow-xs ${
-              reduceMotion ? "" : "fbu-pet-zzz"
-            }`}
-          >
-            Z
-          </span>
-          <span
-            style={reduceMotion ? undefined : { animationDelay: "550ms" }}
-            className={`text-[10px] drop-shadow-xs ${
-              reduceMotion ? "" : "fbu-pet-zzz"
-            }`}
-          >
-            z
-          </span>
-        </div>
-      )}
-
-      {/* Bụi chân / luồng gió nhỏ phía sau khi pet đang tự đi bộ hoặc bay */}
-      {activeRoaming && (
-        <span
-          aria-hidden="true"
-          className={`fbu-pet-trail-puff pointer-events-none absolute bottom-1 z-10 text-[10px] ${
-            facing === "right" ? "-left-2.5" : "-right-2.5"
-          }`}
-        >
-          {flyingSpecies ? "✨" : "💨"}
-        </span>
-      )}
-
-      {/* Khung vẽ SVG đa khớp chuyển động thực sự — chân bước luân phiên, thân nhún, cánh vỗ, đầu/tai/đuôi quán tính */}
+      {/* Vùng chạm/kéo thú cưng riêng biệt — tách khỏi các nút điều khiển anh em để không lồng interactive element */}
       <div
-        key={`emotion-${effectiveEmotion}`}
-        className={`relative flex h-full w-full items-center justify-center overflow-visible transition-transform duration-150 ${
-          isDragging ? "scale-105" : ""
-        } ${reduceMotion || activeRoaming ? "" : "fbu-pet-emotion-pop"}`}
+        role="button"
+        tabIndex={0}
+        aria-label={`${equippedPet.petName} — ${emotionLabel}. Kéo để di chuyển hoặc chạm để tương tác`}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={(e) => finishPointerInteraction(e, false)}
+        onPointerCancel={(e) => finishPointerInteraction(e, true)}
+        onClick={(e) => {
+          if (Date.now() < suppressClickUntilRef.current) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            triggerTapReaction("keyboard");
+          }
+        }}
+        className={`relative h-full w-full touch-none select-none overflow-visible rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+          isDragging
+            ? "cursor-grabbing drop-shadow-[0_14px_24px_rgba(15,23,42,0.34)]"
+            : "cursor-grab drop-shadow-[0_8px_16px_rgba(15,23,42,0.18)]"
+        } ${
+          isResetting && !reduceMotion
+            ? "transition-transform duration-200 ease-out"
+            : ""
+        }`}
       >
-        <ArticulatedPetSvg
-          ref={rigRef}
-          petKey={equippedPet.petKey}
-          alt={equippedPet.petName}
-          className="h-full w-full pointer-events-none"
-        />
+        {/* Hào quang vàng dịu dành riêng cho thú cưng Premium */}
+        {showPremiumDecor && (
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute -inset-1.5 rounded-full bg-[radial-gradient(circle,rgba(251,191,36,0.38)_0%,rgba(245,158,11,0.12)_58%,transparent_76%)] ${
+              reduceMotion ? "" : "fbu-pet-premium-halo"
+            }`}
+          />
+        )}
+
+        {/* Vương miện nhỏ góc trên phải khi mang thú cưng Premium */}
+        {showPremiumDecor && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-1.5 -right-1 z-20 inline-flex h-5 w-5 items-center justify-center rounded-full border border-amber-200 bg-gradient-to-br from-amber-300 via-yellow-400 to-amber-500 text-amber-950 shadow-sm"
+          >
+            <Crown className="h-3 w-3" />
+          </span>
+        )}
+
+        {/* Biểu cảm trực quan trên hình pet khi DỖI: quay lưng + đám mây hờn dỗi + khoanh tay */}
+        {effectiveEmotion === "sulk" && (
+          <div
+            data-testid="floating-pet-sulk-visual"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-20 overflow-visible"
+          >
+            <svg
+              viewBox="0 0 36 28"
+              className="absolute -top-2.5 -left-1 h-6 w-7 drop-shadow-xs"
+            >
+              <path
+                d="M9 22 C4 22, 2 18, 4 14 C3 9, 8 5, 13 7 C17 3, 25 4, 27 10 C32 10, 34 15, 31 19 C32 21, 29 22, 25 22 Z"
+                fill="#cbd5e1"
+                stroke="#475569"
+                strokeWidth="1.8"
+              />
+              <path
+                d="M13 12 L16 15 M16 12 L13 15 M20 11 L23 15"
+                stroke="#be123c"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+            </svg>
+            {/* Khoanh tay & mặt dỗi mini giúp nhìn rõ biểu cảm dỗi */}
+            <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full border border-slate-300 bg-slate-100/95 px-1.5 py-0.2 text-[9px] font-extrabold text-slate-700 shadow-xs whitespace-nowrap">
+              😤 Hứ!
+            </span>
+          </div>
+        )}
+
+        {/* Biểu cảm trực quan trên hình pet khi VUI NHẢY MÚA: mắt cười + tim + sao */}
+        {(effectiveEmotion === "joy" || showHearts || celebrating) && (
+          <div
+            data-testid="floating-pet-joy-effects"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-20 overflow-visible"
+          >
+            {effectiveEmotion === "joy" && (
+              <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full border border-pink-200 bg-pink-50/95 px-1.5 py-0.2 text-[9px] font-extrabold text-pink-700 shadow-xs whitespace-nowrap">
+                ^ ◡ ^
+              </span>
+            )}
+            {(showHearts || effectiveEmotion === "joy") &&
+              !reduceMotion &&
+              HEART_OFFSETS.map((item, idx) => (
+                <span
+                  key={`heart-${idx}`}
+                  style={{
+                    top: item.top,
+                    left: item.left,
+                    animationDelay: item.delay,
+                  }}
+                  className="fbu-pet-heart-float absolute text-xs drop-shadow-xs"
+                >
+                  {idx % 2 === 0 ? "❤️" : "💖"}
+                </span>
+              ))}
+            {celebrating &&
+              !reduceMotion &&
+              SPARKLE_OFFSETS.map((item, idx) => (
+                <span
+                  key={`spark-${idx}`}
+                  style={{
+                    top: item.top,
+                    left: item.left,
+                    animationDelay: item.delay,
+                  }}
+                  className="fbu-pet-sparkle absolute text-xs font-black text-amber-400 drop-shadow-xs"
+                >
+                  ✦
+                </span>
+              ))}
+          </div>
+        )}
+
+        {/* Hiệu ứng chữ Zzz khi thú cưng ngủ */}
+        {isAsleep && effectiveEmotion === "sleep" && (
+          <div
+            data-testid="floating-pet-zzz"
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-3 right-1 z-20 flex items-center gap-0.5 font-extrabold text-indigo-500"
+          >
+            <span
+              className={`text-xs drop-shadow-xs ${
+                reduceMotion ? "" : "fbu-pet-zzz"
+              }`}
+            >
+              Z
+            </span>
+            <span
+              style={reduceMotion ? undefined : { animationDelay: "550ms" }}
+              className={`text-[10px] drop-shadow-xs ${
+                reduceMotion ? "" : "fbu-pet-zzz"
+              }`}
+            >
+              z
+            </span>
+          </div>
+        )}
+
+        {/* Bụi chân / luồng gió nhỏ phía sau khi pet đang tự đi bộ hoặc bay */}
+        {activeRoaming && (
+          <span
+            aria-hidden="true"
+            className={`fbu-pet-trail-puff pointer-events-none absolute bottom-1 z-10 text-[10px] ${
+              facing === "right" ? "-left-2.5" : "-right-2.5"
+            }`}
+          >
+            {flyingSpecies ? "✨" : "💨"}
+          </span>
+        )}
+
+        {/* Khung vẽ SVG đa khớp chuyển động thực sự — chân bước luân phiên, thân nhún, cánh vỗ, đầu/tai/đuôi quán tính */}
+        <div
+          key={`emotion-${effectiveEmotion}`}
+          className={`relative flex h-full w-full items-center justify-center overflow-visible transition-transform duration-150 ${
+            isDragging ? "scale-105" : ""
+          } ${reduceMotion || activeRoaming ? "" : "fbu-pet-emotion-pop"}`}
+        >
+          <ArticulatedPetSvg
+            ref={rigRef}
+            petKey={equippedPet.petKey}
+            alt={equippedPet.petName}
+            className="h-full w-full pointer-events-none"
+          />
+        </div>
       </div>
 
       {/* Bong bóng câu động viên tự căn trong màn hình */}

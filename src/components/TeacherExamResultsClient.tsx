@@ -13,6 +13,9 @@ import {
   Trash2,
 } from "lucide-react";
 import { formatDuration } from "@/lib/grading";
+import { maskDisplayName, maskPiiInText, maskStudentCode } from "@/lib/mask-pii";
+import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
+import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { StaggerRow } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 import {
@@ -39,9 +42,12 @@ interface AttemptRow {
   submittedAt: string | null;
   durationSeconds: number | null;
   score: number | null;
+  provisionalScore?: number | null;
   sectionScores?: SectionScoreItem[] | null;
+  provisionalSectionScores?: SectionScoreItem[] | null;
   essayGradingStatus?: string | null;
   correctCount: number | null;
+  provisionalCorrectCount?: number | null;
   totalQuestions: number;
   status: string;
   tabSwitchCount?: number;
@@ -58,10 +64,19 @@ interface AssignedStudentRow {
   attemptCount: number;
   latestAttemptId: string | null;
   bestScore: number | null;
+  provisionalBestScore?: number | null;
+  pendingEssayCount?: number;
   latestDurationSeconds: number | null;
   latestStartedAt: string | null;
   latestSubmittedAt: string | null;
   statusLabel: string;
+}
+
+function formatViScore(val: number): string {
+  return val.toLocaleString("vi-VN", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
 }
 
 interface QuestionStatRow {
@@ -108,11 +123,16 @@ export function TeacherExamResultsClient(props: {
   summary: {
     assignedCount: number;
     completedStudentsCount: number;
+    inProgressCount?: number;
     notStartedCount: number;
+    pendingEssayCount?: number;
     totalAttempts: number;
     highestScore: number | null;
     lowestScore: number | null;
     averageScore: number | null;
+    provisionalAverageScore?: number | null;
+    provisionalHighestScore?: number | null;
+    provisionalLowestScore?: number | null;
   };
   assignedStudents: AssignedStudentRow[];
   attempts: AttemptRow[];
@@ -121,6 +141,7 @@ export function TeacherExamResultsClient(props: {
 }) {
   const router = useRouter();
   const { showToast } = useToast();
+  const { masked } = useAdminPiiMask();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [classFilter, setClassFilter] = useState("");
@@ -345,6 +366,21 @@ export function TeacherExamResultsClient(props: {
           <div className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">
             {props.summary.completedStudentsCount} / {props.summary.assignedCount}
           </div>
+          {((props.summary.inProgressCount ?? 0) > 0 ||
+            (props.summary.pendingEssayCount ?? 0) > 0) && (
+            <div className="mt-1 text-[11px] text-slate-500">
+              {(props.summary.inProgressCount ?? 0) > 0
+                ? `+${props.summary.inProgressCount} đang làm`
+                : ""}
+              {(props.summary.inProgressCount ?? 0) > 0 &&
+              (props.summary.pendingEssayCount ?? 0) > 0
+                ? " · "
+                : ""}
+              {(props.summary.pendingEssayCount ?? 0) > 0
+                ? `${props.summary.pendingEssayCount} bài chờ chốt TL`
+                : ""}
+            </div>
+          )}
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="text-xs font-semibold text-slate-500 uppercase">
@@ -353,36 +389,74 @@ export function TeacherExamResultsClient(props: {
           <div className="mt-1.5 text-2xl font-bold text-amber-700 tabular-nums">
             {props.summary.notStartedCount}
           </div>
+          {(props.summary.inProgressCount ?? 0) > 0 && (
+            <div className="mt-1 text-[11px] text-blue-700 font-medium">
+              Đang làm: {props.summary.inProgressCount} HS
+            </div>
+          )}
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="text-xs font-semibold text-slate-500 uppercase">
             Điểm trung bình
           </div>
           <div className="mt-1.5 text-2xl font-bold text-blue-700 tabular-nums">
-            {props.summary.averageScore !== null
-              ? `${Number(props.summary.averageScore.toFixed(2))}/10`
-              : "—"}
+            {props.summary.averageScore !== null ? (
+              `${formatViScore(props.summary.averageScore)}/10`
+            ) : (props.summary.pendingEssayCount ?? 0) > 0 ? (
+              <span className="text-lg font-bold text-amber-700">Chờ chốt TL</span>
+            ) : (
+              "—"
+            )}
           </div>
+          {props.summary.averageScore === null &&
+            props.summary.provisionalAverageScore !== null &&
+            props.summary.provisionalAverageScore !== undefined && (
+              <div className="mt-1 text-[11px] text-slate-500">
+                Tạm tính TN/Match: ~{formatViScore(props.summary.provisionalAverageScore)}/10
+              </div>
+            )}
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="text-xs font-semibold text-slate-500 uppercase">
             Điểm cao nhất
           </div>
           <div className="mt-1.5 text-2xl font-bold text-emerald-700 tabular-nums">
-            {props.summary.highestScore !== null
-              ? `${Number(props.summary.highestScore.toFixed(2))}/10`
-              : "—"}
+            {props.summary.highestScore !== null ? (
+              `${formatViScore(props.summary.highestScore)}/10`
+            ) : (props.summary.pendingEssayCount ?? 0) > 0 ? (
+              <span className="text-lg font-bold text-amber-700">Chờ chốt TL</span>
+            ) : (
+              "—"
+            )}
           </div>
+          {props.summary.highestScore === null &&
+            props.summary.provisionalHighestScore !== null &&
+            props.summary.provisionalHighestScore !== undefined && (
+              <div className="mt-1 text-[11px] text-slate-500">
+                Tạm tính TN/Match: ~{formatViScore(props.summary.provisionalHighestScore)}/10
+              </div>
+            )}
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="text-xs font-semibold text-slate-500 uppercase">
             Điểm thấp nhất
           </div>
           <div className="mt-1.5 text-2xl font-bold text-red-700 tabular-nums">
-            {props.summary.lowestScore !== null
-              ? `${Number(props.summary.lowestScore.toFixed(2))}/10`
-              : "—"}
+            {props.summary.lowestScore !== null ? (
+              `${formatViScore(props.summary.lowestScore)}/10`
+            ) : (props.summary.pendingEssayCount ?? 0) > 0 ? (
+              <span className="text-lg font-bold text-amber-700">Chờ chốt TL</span>
+            ) : (
+              "—"
+            )}
           </div>
+          {props.summary.lowestScore === null &&
+            props.summary.provisionalLowestScore !== null &&
+            props.summary.provisionalLowestScore !== undefined && (
+              <div className="mt-1 text-[11px] text-slate-500">
+                Tạm tính TN/Match: ~{formatViScore(props.summary.provisionalLowestScore)}/10
+              </div>
+            )}
         </div>
       </div>
 
@@ -463,6 +537,8 @@ export function TeacherExamResultsClient(props: {
               )}
               <span>{exporting ? "Đang xuất Excel..." : "Xuất Excel (.xlsx)"}</span>
             </button>
+
+            <AdminPiiMaskToggle />
           </div>
         </div>
 
@@ -488,10 +564,10 @@ export function TeacherExamResultsClient(props: {
                   className="transition-colors duration-150 hover:bg-slate-50/90"
                 >
                   <td className="py-3 pr-4 font-mono text-xs font-semibold">
-                    {s.username}
+                    {masked ? maskStudentCode(s.username) : s.username}
                   </td>
                   <td className="py-3 pr-4 text-sm font-medium text-slate-900">
-                    {s.fullName}
+                    {masked ? maskDisplayName(s.fullName) : s.fullName}
                   </td>
                   <td className="py-3 pr-4 text-xs text-slate-600">
                     {s.classNames.join(", ")}
@@ -513,7 +589,23 @@ export function TeacherExamResultsClient(props: {
                   </td>
                   <td className="py-3 pr-4 text-xs">{s.attemptCount}</td>
                   <td className="py-3 pr-4 font-bold text-blue-700">
-                    {s.bestScore !== null ? `${s.bestScore}/10` : "—"}
+                    {s.bestScore !== null ? (
+                      `${formatViScore(s.bestScore)}/10`
+                    ) : (s.pendingEssayCount ?? 0) > 0 ? (
+                      <div className="space-y-0.5">
+                        <span className="inline-block whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                          Chờ chốt TL
+                        </span>
+                        {s.provisionalBestScore !== null &&
+                          s.provisionalBestScore !== undefined && (
+                            <div className="text-[11px] font-normal text-slate-500">
+                              ~{formatViScore(s.provisionalBestScore)}/10
+                            </div>
+                          )}
+                      </div>
+                    ) : (
+                      "—"
+                    )}
                   </td>
                   <td className="py-3 pr-4 text-xs text-slate-600">
                     {s.latestDurationSeconds !== null ? (
@@ -629,10 +721,10 @@ export function TeacherExamResultsClient(props: {
                     <td className="py-3 pr-4 min-w-[200px]">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-semibold text-slate-900 whitespace-nowrap">
-                          {a.studentName}
+                          {masked ? maskDisplayName(a.studentName) : a.studentName}
                         </span>
                         <span className="whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                          MSSV: {a.studentUsername}
+                          MSSV: {masked ? maskStudentCode(a.studentUsername) : a.studentUsername}
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-500">
@@ -678,32 +770,72 @@ export function TeacherExamResultsClient(props: {
                       )}
                     </td>
                     <td className="py-3 pr-4 text-xs whitespace-nowrap">
-                      {a.correctCount !== null
-                        ? `${a.correctCount}/${a.totalQuestions}`
-                        : "—"}
+                      {a.correctCount !== null ? (
+                        `${a.correctCount}/${a.totalQuestions}`
+                      ) : a.provisionalCorrectCount !== null &&
+                        a.provisionalCorrectCount !== undefined ? (
+                        <span title="Tạm tính số câu đã khớp (trước khi GV chấm chốt tự luận)">
+                          {a.provisionalCorrectCount}/{a.totalQuestions}
+                          <span className="ml-1 text-[10px] text-amber-700">
+                            (sơ bộ)
+                          </span>
+                        </span>
+                      ) : (
+                        "—"
+                      )}
                     </td>
                     {props.exam.sections && props.exam.sections.length > 1 &&
                       props.exam.sections.map((sec) => {
-                        const item = a.sectionScores?.find(
+                        const finalizedItem = a.sectionScores?.find(
                           (s) => s.type === sec.type
                         );
+                        const provisionalItem =
+                          a.provisionalSectionScores?.find(
+                            (s) => s.type === sec.type
+                          );
+                        const isAwaitingEssay =
+                          Boolean(a.essayGradingStatus) &&
+                          a.essayGradingStatus !== "TEACHER_FINALIZED";
                         return (
                           <td
                             key={sec.type}
                             className="py-3 pr-3 font-mono text-xs font-semibold text-slate-700"
                           >
-                            {item ? item.earnedPoints : "—"}
+                            {finalizedItem ? (
+                              formatViScore(finalizedItem.earnedPoints)
+                            ) : provisionalItem ? (
+                              sec.type === "ESSAY" && isAwaitingEssay ? (
+                                <span
+                                  className="font-sans text-[11px] font-semibold text-amber-700"
+                                  title={`Tạm tính tự luận: ~${formatViScore(provisionalItem.earnedPoints)}`}
+                                >
+                                  Chờ TL
+                                </span>
+                              ) : (
+                                formatViScore(provisionalItem.earnedPoints)
+                              )
+                            ) : (
+                              "—"
+                            )}
                           </td>
                         );
                       })}
                     <td className="py-3 pr-4 font-bold text-blue-700">
                       {a.score !== null ? (
-                        `${a.score}/10`
+                        `${formatViScore(a.score)}/10`
                       ) : a.essayGradingStatus &&
                         a.essayGradingStatus !== "TEACHER_FINALIZED" ? (
-                        <span className="inline-block whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                          Chờ chốt TL
-                        </span>
+                        <div className="space-y-0.5">
+                          <span className="inline-block whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                            Chờ chốt TL
+                          </span>
+                          {a.provisionalScore !== null &&
+                            a.provisionalScore !== undefined && (
+                              <div className="text-[11px] font-normal text-slate-500">
+                                ~{formatViScore(a.provisionalScore)}/10
+                              </div>
+                            )}
+                        </div>
                       ) : (
                         "—"
                       )}
@@ -787,10 +919,10 @@ export function TeacherExamResultsClient(props: {
                     <td className="py-3 pr-4 min-w-[200px]">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-semibold text-slate-900 whitespace-nowrap">
-                          {a.studentName}
+                          {masked ? maskDisplayName(a.studentName) : a.studentName}
                         </span>
                         <span className="whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                          MSSV: {a.studentUsername}
+                          MSSV: {masked ? maskStudentCode(a.studentUsername) : a.studentUsername}
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-500">
@@ -805,7 +937,7 @@ export function TeacherExamResultsClient(props: {
                       a.essayGradingStatus !== "TEACHER_FINALIZED"
                         ? "Chờ chốt TL"
                         : a.score !== null
-                        ? `${a.score}/10`
+                        ? `${formatViScore(a.score)}/10`
                         : "—"}
                     </td>
                     <td className="py-3 pr-4 text-xs text-slate-600 whitespace-nowrap">
@@ -825,7 +957,7 @@ export function TeacherExamResultsClient(props: {
                       </div>
                       {a.deletedByName && (
                         <div className="text-[11px] text-slate-500">
-                          Bởi: {a.deletedByName}
+                          Bởi: {masked ? maskPiiInText(a.deletedByName) : a.deletedByName}
                         </div>
                       )}
                     </td>
@@ -913,7 +1045,7 @@ export function TeacherExamResultsClient(props: {
           let count = 0;
           for (const a of avgPool) {
             const val = a.questionTimings?.[q.id];
-            if (typeof val === "number" && val >= 0) {
+            if (typeof val === "number" && val > 0) {
               sum += val;
               count++;
             }
@@ -1017,10 +1149,10 @@ export function TeacherExamResultsClient(props: {
                         >
                           <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-3.5 py-2.5">
                             <div className="font-semibold text-slate-900">
-                              {a.studentName}
+                              {masked ? maskDisplayName(a.studentName) : a.studentName}
                             </div>
                             <div className="text-[11px] font-mono text-slate-500">
-                              {a.studentUsername} · Lần #{a.attemptNumber}
+                              {masked ? maskStudentCode(a.studentUsername) : a.studentUsername} · Lần #{a.attemptNumber}
                               {a.timingsEstimated ? " · ~chia đều" : ""}
                             </div>
                           </td>

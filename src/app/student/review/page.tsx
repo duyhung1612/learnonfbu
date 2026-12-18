@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { buildPageMetadata } from "@/lib/seo";
 import { buildVisibleReviewCardWhere } from "@/lib/gamification";
 import { Navbar } from "@/components/Navbar";
 import {
@@ -12,6 +13,13 @@ import {
 } from "@/lib/avatar-shop";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = buildPageMetadata({
+  title: "Ôn tập thông minh",
+  description: "Ôn lại các câu hỏi đã sai hoặc cần ghi nhớ theo chu kỳ khoa học.",
+  canonicalPath: "/student/review",
+  noIndex: true,
+});
 
 export default async function StudentReviewPage() {
   const user = await requireRole(["STUDENT"]);

@@ -20,7 +20,12 @@ import {
   detectEmailDomainTypo,
   formatGoogleFormErrorVi,
 } from "@/lib/google-form-helpers";
-import { maskEmail, maskStudentCode } from "@/lib/mask-pii";
+import {
+  maskDisplayName,
+  maskEmail,
+  maskPiiInText,
+  maskStudentCode,
+} from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { PaginationBar } from "./PaginationBar";
@@ -511,10 +516,18 @@ export function GoogleFormProtectionPanel(props: {
                     ? maskEmail(log.email)
                     : log.email
                   : "—";
+                const displayFullName = log.fullName
+                  ? masked
+                    ? maskDisplayName(log.fullName)
+                    : log.fullName
+                  : "—";
                 const friendlyDetail = formatGoogleFormErrorVi(
                   log.reason,
                   log.sheetStatus
                 );
+                const displayDetail = masked
+                  ? maskPiiInText(friendlyDetail)
+                  : friendlyDetail;
                 const canResend =
                   log.outcome === "CREATED" &&
                   !log.emailSent &&
@@ -544,7 +557,7 @@ export function GoogleFormProtectionPanel(props: {
                     </td>
                     <td className="px-3 py-2.5">
                       <div className="font-medium text-slate-800 whitespace-nowrap">
-                        {log.fullName || "—"}
+                        {displayFullName}
                       </div>
                       <div className="text-[11px] text-slate-500 break-all">
                         {displayEmail}
@@ -567,10 +580,10 @@ export function GoogleFormProtectionPanel(props: {
                     </td>
                     <td
                       className="px-3 py-2.5 text-slate-700 min-w-[200px]"
-                      title={log.reason || log.sheetStatus}
+                      title={masked ? undefined : log.reason || log.sheetStatus}
                     >
                       <div className="break-words leading-relaxed">
-                        {friendlyDetail}
+                        {displayDetail}
                       </div>
                     </td>
                     <td className="px-3 py-2.5 text-center whitespace-nowrap">
@@ -636,10 +649,18 @@ export function GoogleFormProtectionPanel(props: {
                 ? maskEmail(log.email)
                 : log.email
               : "—";
+            const displayFullName = log.fullName
+              ? masked
+                ? maskDisplayName(log.fullName)
+                : log.fullName
+              : "—";
             const friendlyDetail = formatGoogleFormErrorVi(
               log.reason,
               log.sheetStatus
             );
+            const displayDetail = masked
+              ? maskPiiInText(friendlyDetail)
+              : friendlyDetail;
             const canResend =
               log.outcome === "CREATED" &&
               !log.emailSent &&
@@ -658,7 +679,7 @@ export function GoogleFormProtectionPanel(props: {
                       {log.sheetRow ? ` · Dòng #${log.sheetRow}` : ""}
                     </div>
                     <div className="font-medium text-slate-800 break-words">
-                      {log.fullName || "—"}
+                      {displayFullName}
                     </div>
                   </div>
                   <span
@@ -683,7 +704,7 @@ export function GoogleFormProtectionPanel(props: {
                   })}
                 </div>
                 <div className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-slate-700 break-words">
-                  {friendlyDetail}
+                  {displayDetail}
                 </div>
                 {canResend && (
                   <div className="pt-1">

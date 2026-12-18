@@ -9,11 +9,13 @@ import {
   normalizeVietnameseFullName,
   STRONG_PASSWORD_MESSAGE,
   STRONG_PASSWORD_REGEX,
+  validateRealVietnameseFullName,
 } from "@/lib/auth/password";
 import { validateStudentCode } from "@/lib/auth/password-policy";
 import {
   checkClassJoinError,
   validateAndCheckStudentOrder,
+  VISIBLE_ENROLLMENT_COUNT_SELECT,
 } from "@/lib/class-service";
 import { extractClientIp, extractXffChain, recordAccessLogAsync } from "@/lib/access-log";
 import { normalizeOptionalEmail } from "@/lib/email";
@@ -124,6 +126,10 @@ export async function POST(request: Request) {
 
     const username = normalizeUsername(parsed.data.username);
     const fullName = normalizeVietnameseFullName(parsed.data.fullName);
+    const fullNameError = validateRealVietnameseFullName(fullName);
+    if (fullNameError) {
+      return NextResponse.json({ error: fullNameError }, { status: 400 });
+    }
     const normalizedEmail = normalizeOptionalEmail(parsed.data.email);
     if (!normalizedEmail) {
       return NextResponse.json(
@@ -135,10 +141,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const [existing, cls, passwordHash] = await Promise.all([
+    const [existing, existingEmailUser, cls, passwordHash] = await Promise.all([
       prisma.user.findUnique({
         where: { username },
         select: { id: true, status: true },
+      }),
+      prisma.user.findFirst({
+        where: { email: { equals: normalizedEmail, mode: "insensitive" } },
+        select: { id: true },
       }),
       parsed.data.classId
         ? prisma.class.findUnique({
@@ -149,9 +159,7 @@ export async function POST(request: Request) {
               isOpen: true,
               maxCapacity: true,
               _count: {
-                select: {
-                  enrollments: { where: { student: { isTestAccount: false } } },
-                },
+                select: VISIBLE_ENROLLMENT_COUNT_SELECT,
               },
             },
           })
@@ -164,6 +172,16 @@ export async function POST(request: Request) {
         {
           error:
             "Mã sinh viên này đã được đăng ký hoặc hiện không khả dụng. Vui lòng quay lại trang Đăng nhập hoặc liên hệ Quản trị viên để được hỗ trợ.",
+        },
+        { status: 409 }
+      );
+    }
+
+    if (existingEmailUser) {
+      return NextResponse.json(
+        {
+          error:
+            "Địa chỉ Gmail này đã được dùng cho một tài khoản khác trên hệ thống. Vui lòng dùng Gmail riêng của bạn hoặc Quên mật khẩu để khôi phục tài khoản cũ.",
         },
         { status: 409 }
       );
@@ -205,9 +223,7 @@ export async function POST(request: Request) {
             isOpen: true,
             maxCapacity: true,
             _count: {
-              select: {
-                enrollments: { where: { student: { isTestAccount: false } } },
-              },
+              select: VISIBLE_ENROLLMENT_COUNT_SELECT,
             },
           },
         });

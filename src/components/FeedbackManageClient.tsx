@@ -2,6 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Award, Bug, CheckCircle2, Loader2, MessageSquare } from "lucide-react";
+import {
+  maskDisplayName,
+  maskPiiInText,
+  maskStudentCode,
+} from "@/lib/mask-pii";
+import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
+import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { PageFadeIn, StaggerCard } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 
@@ -60,10 +67,13 @@ export interface FeedbackManageClientProps {
   canModerate: boolean;
   highlightReportId?: string | null;
   initialStatusFilter?: string;
+  hideMaskToggle?: boolean;
 }
 
 export function FeedbackManageClient(props: FeedbackManageClientProps) {
   const { showToast } = useToast();
+  const { masked: piiMasked } = useAdminPiiMask();
+  const masked = props.canModerate ? piiMasked : false;
   const [reports, setReports] = useState(props.initialReports);
   const [statusFilter, setStatusFilter] = useState(props.initialStatusFilter || "");
   const [catFilter, setCatFilter] = useState("");
@@ -271,6 +281,12 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
         <span className="text-xs text-slate-500">
           Hiển thị <strong>{filtered.length}</strong> mục
         </span>
+
+        {props.canModerate && !props.hideMaskToggle && (
+          <div className="ml-auto">
+            <AdminPiiMaskToggle />
+          </div>
+        )}
       </div>
 
       {filtered.length === 0 ? (
@@ -351,14 +367,20 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
                 </div>
 
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">{r.title}</h3>
+                  <h3 className="text-base font-bold text-slate-900">
+                    {masked ? maskPiiInText(r.title) : r.title}
+                  </h3>
                   <div className="text-xs text-slate-500">
-                    Người gửi: <strong>{r.user.fullName}</strong> ({r.user.username})
+                    Người gửi:{" "}
+                    <strong>
+                      {masked ? maskDisplayName(r.user.fullName) : r.user.fullName}
+                    </strong>{" "}
+                    ({masked ? maskStudentCode(r.user.username) : r.user.username})
                     {r.exam && ` · Bài: ${r.exam.title} (#${r.exam.shareCode})`}
                     {r.pageUrl && ` · Trang: ${r.pageUrl}`}
                   </div>
                   <p className="mt-2 whitespace-pre-line text-sm text-slate-800">
-                    {r.description}
+                    {masked ? maskPiiInText(r.description) : r.description}
                   </p>
                 </div>
 
@@ -370,24 +392,35 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
                     </div>
                     {r.questionSnapshot.content && (
                       <div className="text-slate-800">
-                        <strong>Nội dung:</strong> {r.questionSnapshot.content}
+                        <strong>Nội dung:</strong>{" "}
+                        {masked
+                          ? maskPiiInText(r.questionSnapshot.content)
+                          : r.questionSnapshot.content}
                       </div>
                     )}
                     {r.questionSnapshot.studentAnswer && (
                       <div className="text-slate-700">
                         <strong>HS trả lời:</strong>{" "}
-                        {r.questionSnapshot.studentAnswer}
+                        {masked
+                          ? maskPiiInText(r.questionSnapshot.studentAnswer)
+                          : r.questionSnapshot.studentAnswer}
                       </div>
                     )}
                     {r.questionSnapshot.systemGraded && (
                       <div className="text-slate-700">
-                        <strong>{r.questionSnapshot.systemGraded}</strong>
+                        <strong>
+                          {masked
+                            ? maskPiiInText(r.questionSnapshot.systemGraded)
+                            : r.questionSnapshot.systemGraded}
+                        </strong>
                       </div>
                     )}
                     {props.canModerate && r.questionSnapshot.expectedAnswer && (
                       <div className="text-emerald-800">
                         <strong>Đáp án chuẩn trên hệ thống:</strong>{" "}
-                        {r.questionSnapshot.expectedAnswer}
+                        {masked
+                          ? maskPiiInText(r.questionSnapshot.expectedAnswer)
+                          : r.questionSnapshot.expectedAnswer}
                       </div>
                     )}
                   </div>
@@ -397,7 +430,13 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
                   <div className="rounded-xl border border-blue-200 bg-blue-50 p-3.5 text-xs text-blue-950">
                     <div className="flex items-center gap-1.5 font-bold">
                       <CheckCircle2 className="h-4 w-4 text-blue-700" />
-                      Phản hồi từ {r.replier?.fullName || "Giáo viên"}:
+                      Phản hồi từ{" "}
+                      {r.replier?.fullName
+                        ? masked
+                          ? maskDisplayName(r.replier.fullName)
+                          : r.replier.fullName
+                        : "Giáo viên"}
+                      :
                     </div>
                     <p className="mt-1 whitespace-pre-line">{r.teacherReply}</p>
                   </div>

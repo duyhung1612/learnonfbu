@@ -24,6 +24,7 @@ export interface ClassSummaryStudentRow {
     review: number;
     onTime: number;
     bug: number;
+    bonus: number;
     total: number;
   };
   rank: number;
@@ -134,6 +135,7 @@ export async function buildTeacherClassSummary(params: {
       review: number;
       onTime: number;
       bug: number;
+      bonus: number;
       total: number;
     }
   >();
@@ -145,6 +147,7 @@ export async function buildTeacherClassSummary(params: {
       review: 0,
       onTime: 0,
       bug: 0,
+      bonus: 0,
       total: 0,
     };
     cur.total += log.points;
@@ -153,6 +156,7 @@ export async function buildTeacherClassSummary(params: {
     else if (log.source === "REVIEW") cur.review += log.points;
     else if (log.source === "ON_TIME") cur.onTime += log.points;
     else if (log.source === "BUG_REPORT") cur.bug += log.points;
+    else if (log.source === "STREAK_BONUS") cur.bonus += log.points;
     pointsMap.set(log.userId, cur);
   }
 
@@ -233,6 +237,7 @@ export async function buildTeacherClassSummary(params: {
       review: 0,
       onTime: 0,
       bug: 0,
+      bonus: 0,
       total: 0,
     };
 
