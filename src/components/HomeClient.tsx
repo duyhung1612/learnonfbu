@@ -112,65 +112,79 @@ function HeroTopThreePodium({
   const orderedPodium = [slotFor(2), slotFor(1), slotFor(3)];
 
   return (
-    <div className="relative mx-auto w-full max-w-[460px] select-none">
+    <div className="relative mx-auto w-full max-w-[490px] select-none">
       {/* Glow nền nhẹ bằng radial gradient (không tốn GPU blur filter) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -inset-6 rounded-3xl bg-[radial-gradient(circle_at_30%_30%,rgba(56,189,248,0.22),rgba(251,191,36,0.16)_50%,transparent_75%)]"
+        className="pointer-events-none absolute -inset-6 rounded-3xl bg-[radial-gradient(circle_at_30%_30%,rgba(56,189,248,0.22),rgba(251,191,36,0.18)_50%,transparent_75%)]"
       />
 
-      <div className="relative rounded-3xl border border-white/25 bg-white/12 p-4 backdrop-blur-xs shadow-2xl sm:p-5">
+      <div className="relative rounded-3xl border border-white/25 bg-white/14 p-3.5 backdrop-blur-xs shadow-2xl sm:p-5">
         {/* Thẻ tiêu đề gọn (không lộ điểm số/lớp/MSSV) + link sang Bảng Phong Thần */}
         <Link
           href="/leaderboard"
-          className="fbu-char-float mb-3 flex items-center justify-between gap-2.5 rounded-2xl border border-white/30 bg-white/95 px-4 py-2 text-slate-900 shadow-lg transition hover:bg-white"
+          className="fbu-char-float mb-3.5 flex items-center justify-between gap-2 rounded-2xl border border-white/40 bg-white/95 px-3 py-2 text-slate-900 shadow-lg transition hover:bg-white sm:px-4 sm:py-2.5"
         >
-          <span className="flex min-w-0 items-center gap-2">
+          <span className="flex items-center gap-2">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm">
               <Crown className="h-4 w-4" />
             </span>
-            <span className="font-display text-sm font-bold text-slate-900 truncate">
+            <span className="font-display whitespace-nowrap text-[13px] font-bold text-slate-900 sm:text-sm">
               Bảng Phong Thần FBU
             </span>
           </span>
-          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] font-bold text-blue-700">
+          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] font-bold text-blue-700 sm:text-xs">
             <span>Xem chi tiết</span>
             <ArrowRight className="h-3.5 w-3.5 shrink-0" />
           </span>
         </Link>
 
         {/* Bục vinh danh Top 3 thật (chỉ hiển thị Hạng + Họ và tên + Nhân vật) */}
-        <div className="rounded-2xl bg-gradient-to-br from-sky-50 via-white to-indigo-50 px-3 pt-4 pb-3 shadow-inner">
-          <div className="grid grid-cols-3 items-end gap-2">
+        <div className="rounded-2xl bg-gradient-to-br from-sky-50 via-white to-indigo-50 px-2.5 pt-4 pb-3 shadow-inner sm:px-4 sm:pt-5 sm:pb-3.5">
+          <div className="grid grid-cols-3 items-end gap-2 sm:gap-3">
             {orderedPodium.map((slot) => {
               const isFirst = slot.rank === 1;
               const isSecond = slot.rank === 2;
               const stepHeight = isFirst
-                ? "h-16 bg-gradient-to-t from-amber-500 via-yellow-400 to-amber-300 text-amber-950"
+                ? "h-[92px] sm:h-[104px] bg-gradient-to-t from-amber-500 via-yellow-400 to-amber-300 border-t-2 border-amber-200 text-amber-950 rounded-t-2xl shadow-sm"
                 : isSecond
-                ? "h-12 bg-gradient-to-t from-slate-400 via-slate-300 to-slate-200 text-slate-900"
-                : "h-9 bg-gradient-to-t from-orange-500 via-orange-400 to-orange-300 text-white";
+                ? "h-[66px] sm:h-[74px] bg-gradient-to-t from-slate-400 via-slate-300 to-slate-200 border-t-2 border-slate-100 text-slate-900 rounded-t-xl shadow-xs"
+                : "h-[50px] sm:h-[56px] bg-gradient-to-t from-orange-500 via-orange-400 to-orange-300 border-t-2 border-orange-200 text-white rounded-t-xl shadow-xs";
               const badgeCls = isFirst
-                ? "bg-amber-500 text-white"
+                ? "bg-amber-600/95 text-white ring-1 ring-amber-200/70 shadow-sm px-2.5 py-1 text-[11px] sm:text-xs"
                 : isSecond
-                ? "bg-slate-600 text-white"
-                : "bg-orange-600 text-white";
+                ? "bg-slate-600/95 text-white ring-1 ring-white/40 shadow-xs px-2 py-0.5 text-[11px]"
+                : "bg-orange-600/95 text-white ring-1 ring-orange-200/50 shadow-xs px-2 py-0.5 text-[11px]";
 
               return (
                 <div
                   key={slot.rank}
                   className="flex min-w-0 flex-col items-center text-center"
                 >
-                  <div className="mb-1 flex items-center justify-center">
-                    <AvatarCharacter
-                      gender={slot.gender}
-                      equipped={slot.equippedCharacter}
-                      size="sm"
-                      isPremium={slot.isPremium}
-                    />
+                  <div className="mb-1 flex flex-col items-center justify-end">
+                    {isFirst && (
+                      <Crown
+                        aria-hidden="true"
+                        className="mb-0.5 h-5 w-5 fill-amber-400 text-amber-500 drop-shadow-xs"
+                      />
+                    )}
+                    <div
+                      className={`flex h-16 items-end justify-center ${
+                        isFirst
+                          ? "drop-shadow-[0_4px_10px_rgba(245,158,11,0.3)]"
+                          : ""
+                      }`}
+                    >
+                      <AvatarCharacter
+                        gender={slot.gender}
+                        equipped={slot.equippedCharacter}
+                        size="sm"
+                        isPremium={slot.isPremium}
+                      />
+                    </div>
                   </div>
                   <div
-                    className="mb-1.5 flex min-h-[2rem] w-full items-end justify-center px-0.5 text-[11px] font-bold leading-snug text-slate-900 sm:text-xs"
+                    className="mb-2 flex min-h-[2.6rem] w-full items-end justify-center px-0.5 text-center text-[11px] font-bold leading-snug text-slate-900 sm:min-h-[2.75rem] sm:px-1 sm:text-xs"
                     title={slot.fullName}
                   >
                     <StyledUserName
@@ -179,19 +193,19 @@ function HeroTopThreePodium({
                       isPremium={slot.isPremium}
                       showPremiumBadge={Boolean(slot.isPremium)}
                       badgeSize="xs"
-                      className="line-clamp-2 break-words justify-center"
+                      className="justify-center text-center break-words [text-wrap:balance]"
                     />
                   </div>
                   <div
-                    className={`fbu-pedestal flex w-full items-center justify-center rounded-t-xl font-black shadow-xs ${
+                    className={`fbu-pedestal flex w-full items-center justify-center rounded-b-sm font-black ${
                       isFirst ? "fbu-gold-shine" : ""
                     } ${stepHeight}`}
                   >
                     <span
-                      className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-extrabold shadow-2xs ${badgeCls}`}
+                      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full font-extrabold ${badgeCls}`}
                     >
                       {isFirst ? (
-                        <Crown className="h-3 w-3 shrink-0" />
+                        <Crown className="h-3.5 w-3.5 shrink-0" />
                       ) : (
                         <Trophy className="h-3 w-3 shrink-0" />
                       )}
@@ -202,6 +216,10 @@ function HeroTopThreePodium({
               );
             })}
           </div>
+          <div
+            aria-hidden="true"
+            className="h-1.5 w-full rounded-full bg-slate-200/80"
+          />
         </div>
       </div>
     </div>
@@ -241,7 +259,7 @@ export function HomeClient({
           className="pointer-events-none absolute -bottom-24 right-0 h-88 w-88 rounded-full bg-[radial-gradient(circle,rgba(251,191,36,0.18)_0%,transparent_70%)]"
         />
 
-        <div className="relative mx-auto grid max-w-6xl items-center gap-8 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[1.08fr_0.92fr] lg:gap-8">
+        <div className="relative mx-auto grid max-w-7xl items-center gap-8 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[1.06fr_0.94fr] lg:gap-10">
           <div>
             <div>
               <h1 className="font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl lg:text-5xl leading-[1.1]">
@@ -260,16 +278,10 @@ export function HomeClient({
                 </strong>
                 ,{" "}
                 <strong className="font-semibold text-amber-200">
-                  ôn tiếng Anh FBU miễn phí
+                  nền tảng ôn tiếng Anh dành cho sinh viên FBU
                 </strong>
-                . Luyện tập các bài tập tiếng Anh với đầy đủ dạng bài như trắc nghiệm, tự luận, nghe, nối, đọc, chấm điểm tức thì, xếp hạng{" "}
-                <Link
-                  href="/leaderboard"
-                  className="font-semibold text-white underline decoration-amber-300 underline-offset-2 hover:text-amber-200"
-                >
-                  Bảng Phong Thần
-                </Link>
-                .
+                , luyện tập đầy đủ trắc nghiệm, tự luận, nghe, nối và đọc, chấm
+                điểm tức thì, xem đáp án và lời giải chi tiết.
               </p>
             </div>
 
@@ -333,7 +345,7 @@ export function HomeClient({
       />
 
       {/* 3. 4 THẺ TÍNH NĂNG CHÍNH — MỖI THẺ MỘT MÀU & ICON RIÊNG */}
-      <section className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
         <div>
           <h2 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
             Điểm nổi bật trên Learn on FBU
@@ -368,14 +380,14 @@ export function HomeClient({
 
       {/* 3B. QUYỀN LỢI TÀI KHOẢN PREMIUM VS SINH VIÊN THƯỜNG (chỉ hiển thị khi admin bật chế độ Premium) */}
       {premiumEnabled && (
-        <section className="mx-auto w-full max-w-6xl px-4 pb-6 sm:px-6 sm:pb-8">
+        <section className="mx-auto w-full max-w-7xl px-4 pb-6 sm:px-6 sm:pb-8">
           <PremiumBenefitsCard variant="public-home" />
         </section>
       )}
 
       {/* 3. QUY TRÌNH 3 BƯỚC RÕ RÀNG */}
       <section className="border-y border-slate-200/80 bg-gradient-to-r from-slate-100/80 via-blue-50/40 to-emerald-50/40 py-6 sm:py-8">
-        <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
+        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6">
           <div>
             <h2 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
               Quy trình 3 bước
