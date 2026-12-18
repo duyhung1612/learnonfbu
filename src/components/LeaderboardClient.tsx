@@ -23,10 +23,6 @@ import {
   resolveEffectiveLeaderboardTheme,
   type LeaderboardThemeConfig,
 } from "@/lib/leaderboard-theme";
-import type {
-  LeaderboardBadgeItem,
-  LeaderboardTitleInfo,
-} from "@/lib/gamification";
 import { AvatarCharacter, StyledUserName } from "./AvatarCharacter";
 import {
   LeaderboardStageWrapper,
@@ -72,8 +68,6 @@ export interface LeaderboardEntry {
   accuracyPercent: number;
   rank: number;
   bonusPoints: number;
-  badges?: LeaderboardBadgeItem[];
-  title?: LeaderboardTitleInfo;
 }
 
 interface MonthlyAwardItem {
@@ -121,24 +115,6 @@ interface Props {
   pageSize: number;
 }
 
-const BADGE_TONE_CLASSES: Record<LeaderboardBadgeItem["tone"], string> = {
-  gold: "border-amber-300 bg-amber-100 text-amber-950",
-  amber: "border-yellow-300 bg-yellow-100 text-amber-950",
-  emerald: "border-emerald-300 bg-emerald-100 text-emerald-900",
-  orange: "border-orange-300 bg-orange-100 text-orange-950",
-  indigo: "border-indigo-300 bg-indigo-100 text-indigo-900",
-  sky: "border-sky-300 bg-sky-100 text-sky-900",
-};
-
-const TITLE_TIER_CLASSES: Record<LeaderboardTitleInfo["tier"], string> = {
-  gold: "border-amber-400 bg-gradient-to-r from-amber-100 via-yellow-100 to-amber-200 text-amber-950",
-  silver: "border-slate-300 bg-gradient-to-r from-slate-100 to-slate-200 text-slate-900",
-  bronze: "border-orange-300 bg-gradient-to-r from-orange-100 to-amber-100 text-orange-950",
-  mythic: "border-purple-300 bg-gradient-to-r from-purple-100 via-fuchsia-100 to-amber-100 text-purple-950",
-  elite: "border-blue-300 bg-gradient-to-r from-blue-100 to-indigo-100 text-blue-950",
-  rising: "border-emerald-300 bg-emerald-50 text-emerald-900",
-};
-
 function AvatarCircle({
   fullName,
   avatarUrl,
@@ -184,128 +160,6 @@ function AvatarCircle({
     >
       {initials || "F"}
     </span>
-  );
-}
-
-function TitlePill({ title }: { title?: LeaderboardTitleInfo }) {
-  if (!title) return null;
-  return (
-    <span
-      data-testid="leaderboard-title-pill"
-      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold shadow-2xs ${TITLE_TIER_CLASSES[title.tier]}`}
-    >
-      <span aria-hidden="true">{title.icon}</span>
-      <span>{title.label}</span>
-    </span>
-  );
-}
-
-function BadgesStrip({
-  badges,
-  limit = 4,
-  center = false,
-}: {
-  badges?: LeaderboardBadgeItem[];
-  limit?: number;
-  center?: boolean;
-}) {
-  if (!badges || badges.length === 0) return null;
-  const shown = badges.slice(0, limit);
-  const rest = badges.length - shown.length;
-  return (
-    <div
-      data-testid="leaderboard-badges-strip"
-      className={`flex flex-wrap items-center gap-1 ${center ? "justify-center" : ""}`}
-    >
-      {shown.map((b) => (
-        <span
-          key={b.key}
-          className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10px] font-bold ${BADGE_TONE_CLASSES[b.tone]}`}
-        >
-          <span aria-hidden="true">{b.icon}</span>
-          <span>{b.label}</span>
-        </span>
-      ))}
-      {rest > 0 && (
-        <span className="rounded-full border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
-          +{rest}
-        </span>
-      )}
-    </div>
-  );
-}
-
-function GearSummaryGrid({
-  equipped,
-  gender,
-  isPremium,
-  compact = false,
-}: {
-  equipped?: Record<string, string> | null;
-  gender?: Gender;
-  isPremium?: boolean;
-  compact?: boolean;
-}) {
-  const gear = resolveLeaderboardGearSummary({
-    equipped,
-    gender,
-    isPremium,
-  });
-
-  if (compact) {
-    return (
-      <div
-        data-testid="leaderboard-gear-strip"
-        className="mt-1 flex flex-wrap items-center gap-1 text-[10px]"
-      >
-        {gear.gearChips.slice(0, 5).map((g) => (
-          <span
-            key={g.slot}
-            title={`${g.shortLabel}: ${g.itemName}`}
-            className={`fbu-lb-gear-chip inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold ${
-              g.isCustomized ? "ring-1 ring-indigo-300/80" : "opacity-85"
-            }`}
-          >
-            <span aria-hidden="true">{g.emoji}</span>
-            <span className="max-w-[95px] truncate">{g.itemName}</span>
-          </span>
-        ))}
-        {gear.frameItemName && (
-          <span
-            title={`Khung: ${gear.frameItemName}`}
-            className="inline-flex items-center gap-0.5 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 font-bold text-amber-900"
-          >
-            <span aria-hidden="true">🖼️</span>
-            <span className="max-w-[90px] truncate">{gear.frameItemName}</span>
-          </span>
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <div
-      data-testid="leaderboard-podium-gear-grid"
-      className="grid grid-cols-2 gap-1 text-left text-[10px]"
-    >
-      {gear.gearChips.map((g) => (
-        <div
-          key={g.slot}
-          title={`${g.shortLabel}: ${g.itemName}`}
-          className={`fbu-lb-gear-chip flex min-w-0 items-center gap-1 rounded-lg px-2 py-1 ${
-            g.isCustomized ? "ring-1 ring-blue-300/75" : ""
-          }`}
-        >
-          <span aria-hidden="true" className="shrink-0">
-            {g.emoji}
-          </span>
-          <span className="shrink-0 font-bold text-slate-500">
-            {g.shortLabel}:
-          </span>
-          <span className="min-w-0 truncate font-semibold">{g.itemName}</span>
-        </div>
-      ))}
-    </div>
   );
 }
 
@@ -632,7 +486,7 @@ export function LeaderboardClient(props: Props) {
                       isPremium={mine.isPremium}
                     />
                   </div>
-                  <div className="min-w-0 flex-1 space-y-1">
+                  <div className="min-w-0 flex-1 space-y-0.5">
                     <StyledUserName
                       name={mine.fullName}
                       effectKey={
@@ -645,9 +499,11 @@ export function LeaderboardClient(props: Props) {
                       showPremiumBadge={Boolean(mine.isPremium)}
                       badgeSize="xs"
                     />
-                    <div className="flex flex-wrap items-center gap-1">
-                      <TitlePill title={mine.title} />
-                    </div>
+                    {mine.classes.length > 0 && (
+                      <div className="truncate text-[11px] font-medium text-slate-500">
+                        Lớp: {mine.classes.join(", ")}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -669,14 +525,6 @@ export function LeaderboardClient(props: Props) {
                     💎 {mine.diligencePoints.toLocaleString("vi-VN")} Điểm Chăm
                   </span>
                 </div>
-
-                <BadgesStrip badges={mine.badges} limit={4} />
-                <GearSummaryGrid
-                  equipped={mine.equippedCharacter}
-                  gender={mine.gender}
-                  isPremium={mine.isPremium}
-                  compact
-                />
               </div>
             </div>
           )}
@@ -945,8 +793,8 @@ export function LeaderboardClient(props: Props) {
                       </div>
                     </div>
 
-                    {/* Tên & Danh hiệu */}
-                    <div className="space-y-1">
+                    {/* Tên & Lớp */}
+                    <div className="space-y-0.5">
                       <div className="text-base font-extrabold leading-snug">
                         <StyledUserName
                           name={item.fullName}
@@ -962,16 +810,13 @@ export function LeaderboardClient(props: Props) {
                           className="justify-center"
                         />
                       </div>
-                      <div className="flex flex-wrap items-center justify-center gap-1.5">
-                        <TitlePill title={item.title} />
-                        {(item.username || item.classes.length > 0) && (
-                          <span className="font-mono text-[11px] font-semibold text-slate-600">
-                            {[item.username, item.classes.join(", ")]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </span>
-                        )}
-                      </div>
+                      {(item.username || item.classes.length > 0) && (
+                        <div className="truncate font-mono text-[11px] font-semibold text-slate-500">
+                          {[item.username, item.classes.join(", ")]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </div>
+                      )}
                     </div>
 
                     {/* Chữ điểm rõ ràng, nổi bật & giữ ngoại lệ 999 */}
@@ -1013,16 +858,6 @@ export function LeaderboardClient(props: Props) {
                         💎 {item.diligencePoints.toLocaleString("vi-VN")} Điểm Chăm
                       </span>
                     </div>
-
-                    {/* Huy hiệu đạt được */}
-                    <BadgesStrip badges={item.badges} limit={4} center />
-
-                    {/* Đủ đồ trang cá nhân: Mũ · Tóc · Kính · Áo · Thú cưng · Nền */}
-                    <GearSummaryGrid
-                      equipped={item.equippedCharacter}
-                      gender={item.gender}
-                      isPremium={item.isPremium}
-                    />
                   </div>
 
                   {/* Bục bước Olympic: Hạng 1 Vàng cao hơn, Hạng 2 Xám, Hạng 3 Cam */}
@@ -1319,22 +1154,13 @@ export function LeaderboardClient(props: Props) {
                           </span>
                         )}
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
-                        <TitlePill title={r.title} />
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
                         {r.username && <span className="font-mono">{r.username}</span>}
                         <span>Lớp: {r.classes.join(", ") || "—"}</span>
                       </div>
                     </div>
                   </div>
                 </div>
-
-                <BadgesStrip badges={r.badges} limit={4} />
-                <GearSummaryGrid
-                  equipped={r.equippedCharacter}
-                  gender={r.gender}
-                  isPremium={r.isPremium}
-                  compact
-                />
 
                 <div
                   className={`grid grid-cols-3 gap-2 rounded-xl p-2.5 text-center text-xs ${
@@ -1414,8 +1240,8 @@ export function LeaderboardClient(props: Props) {
                 <th className="w-[62px] px-2.5 py-3 text-center whitespace-nowrap">
                   Hạng
                 </th>
-                <th className="min-w-[250px] max-w-[340px] px-2.5 py-3 whitespace-nowrap">
-                  Sinh viên · Đồ cá nhân · Danh hiệu
+                <th className="min-w-[230px] max-w-[300px] px-2.5 py-3 whitespace-nowrap">
+                  Sinh viên
                 </th>
                 <th className="w-[105px] px-2 py-3 whitespace-nowrap">
                   Lớp
@@ -1480,9 +1306,9 @@ export function LeaderboardClient(props: Props) {
                         #{r.rank}
                       </span>
                     </td>
-                    <td className="px-2.5 py-3 min-w-[250px] max-w-[340px]">
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
+                    <td className="px-2.5 py-3 min-w-[230px] max-w-[300px]">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex shrink-0 items-center gap-1.5">
                           <AvatarCircle
                             fullName={r.fullName}
                             avatarUrl={r.avatarUrl}
@@ -1496,7 +1322,7 @@ export function LeaderboardClient(props: Props) {
                             isPremium={r.isPremium}
                           />
                         </div>
-                        <div className="min-w-0 flex-1 space-y-1">
+                        <div className="min-w-0 flex-1 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-1.5 font-semibold leading-snug text-slate-900">
                             <StyledUserName
                               name={r.fullName}
@@ -1510,7 +1336,6 @@ export function LeaderboardClient(props: Props) {
                               showPremiumBadge={Boolean(r.isPremium)}
                               badgeSize="xs"
                             />
-                            <TitlePill title={r.title} />
                             {isMe && (
                               <span className="shrink-0 rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700">
                                 Bạn
@@ -1522,13 +1347,6 @@ export function LeaderboardClient(props: Props) {
                               {r.username}
                             </div>
                           )}
-                          <BadgesStrip badges={r.badges} limit={4} />
-                          <GearSummaryGrid
-                            equipped={r.equippedCharacter}
-                            gender={r.gender}
-                            isPremium={r.isPremium}
-                            compact
-                          />
                         </div>
                       </div>
                     </td>

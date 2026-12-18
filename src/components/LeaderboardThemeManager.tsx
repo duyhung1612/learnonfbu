@@ -94,9 +94,6 @@ interface PreviewSampleStudent {
   classCode: string;
   isPremium: boolean;
   gender: "MALE" | "FEMALE";
-  titleIcon: string;
-  titleLabel: string;
-  badgeText: string;
   streakDays: number;
   diligencePoints: number;
   avgScore: number;
@@ -160,9 +157,6 @@ export function LeaderboardThemeManager() {
         classCode: "K13-NNA2",
         isPremium: true,
         gender: "FEMALE",
-        titleIcon: "👑",
-        titleLabel: "Thủ Khoa Huyền Thoại",
-        badgeText: "Bằng khen Tháng",
         streakDays: 21,
         diligencePoints: 1850,
         avgScore: previewScore999 ? 999 : 9.8,
@@ -174,9 +168,6 @@ export function LeaderboardThemeManager() {
         classCode: "K13-NNA1",
         isPremium: true,
         gender: "MALE",
-        titleIcon: "🥈",
-        titleLabel: "Bảng Nhãn FBU",
-        badgeText: "Chuỗi 14 ngày",
         streakDays: 14,
         diligencePoints: 1420,
         avgScore: 9.4,
@@ -188,9 +179,6 @@ export function LeaderboardThemeManager() {
         classCode: "K13-CNTT",
         isPremium: false,
         gender: "FEMALE",
-        titleIcon: "🥉",
-        titleLabel: "Thám Hoa FBU",
-        badgeText: "Chăm chỉ FBU",
         streakDays: 9,
         diligencePoints: 980,
         avgScore: 9.1,
@@ -797,15 +785,6 @@ export function LeaderboardThemeManager() {
                               showPremiumBadge={stu.isPremium}
                               badgeSize="xs"
                             />
-                          </div>
-
-                          <div className="flex flex-wrap justify-center gap-1">
-                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-extrabold text-amber-900">
-                              {stu.titleIcon} {stu.titleLabel}
-                            </span>
-                            <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[9px] font-bold text-indigo-800 border border-indigo-200">
-                              {stu.badgeText}
-                            </span>
                           </div>
 
                           <div className="fbu-lb-score-box mx-auto rounded-lg border px-2 py-1">
