@@ -2662,7 +2662,7 @@ export function AdminUsersClient(props: {
               <thead className="border-b border-slate-200 bg-slate-50/80 text-[10.5px] font-bold uppercase tracking-wide text-slate-600">
                 <tr>
                   <th className="w-[14.5%] py-2.5 px-2 text-left align-middle whitespace-nowrap">
-                    Tên
+                    Họ và tên
                   </th>
                   <th className="w-[9%] py-2.5 px-1.5 text-left align-middle whitespace-nowrap">
                     Tài khoản
