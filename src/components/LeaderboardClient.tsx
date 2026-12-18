@@ -611,7 +611,7 @@ export function LeaderboardClient(props: Props) {
               setSortBy(nextSort);
               void refreshBoard(period, nextSort, classId);
             }}
-            className="w-full sm:w-auto min-w-[215px]"
+            className="w-full sm:w-auto sm:min-w-[215px]"
           />
           <AnimatedSelect<string>
             ariaLabel="Lọc theo lớp"
@@ -627,7 +627,7 @@ export function LeaderboardClient(props: Props) {
               setClassId(v);
               void refreshBoard(period, sortBy, v);
             }}
-            className="w-full sm:w-auto min-w-[190px]"
+            className="w-full sm:w-auto sm:min-w-[190px]"
           />
           {loading && <Loader2 className="h-4 w-4 animate-spin text-blue-700" />}
         </div>

@@ -972,7 +972,7 @@ export function ThemedClassCard({
 
         {/* Hàng nút thao tác cuối thẻ */}
         {variant === "sale_module" ? (
-          <div className="fbu-ct-divider mt-5 flex items-center gap-2 border-t pt-4 xl:gap-2.5">
+          <div className="fbu-ct-divider mt-5 flex flex-wrap items-center gap-2 border-t pt-4 sm:flex-nowrap xl:gap-2.5">
             <button
               type="button"
               disabled={primaryDisabled}
@@ -980,7 +980,7 @@ export function ThemedClassCard({
               data-testid={primaryButtonTestId || `module-buy-btn-${classCode}`}
               className={`${
                 isFree ? "fbu-ct-btn-free" : "fbu-ct-btn-paid"
-              } flex-1 min-h-[44px] whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-bold shadow-xs transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60 xl:px-4`}
+              } min-h-[44px] min-w-[130px] flex-1 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-bold shadow-xs transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60 xl:px-4`}
             >
               {isFree ? "Vào lớp miễn phí" : "Mua"}
             </button>
@@ -988,7 +988,7 @@ export function ThemedClassCard({
               type="button"
               onClick={onInspectAction}
               data-testid={`module-inspect-btn-${classCode}`}
-              className="fbu-ct-btn-secondary shrink-0 min-h-[44px] min-w-[96px] whitespace-nowrap rounded-xl border px-3.5 py-2.5 text-sm font-semibold transition hover:brightness-95 active:scale-[0.98] xl:min-w-[116px] xl:px-4"
+              className="fbu-ct-btn-secondary min-h-[44px] min-w-[96px] flex-1 shrink-0 whitespace-nowrap rounded-xl border px-3.5 py-2.5 text-sm font-semibold transition hover:brightness-95 active:scale-[0.98] sm:flex-none xl:min-w-[116px] xl:px-4"
             >
               Xem đề
             </button>

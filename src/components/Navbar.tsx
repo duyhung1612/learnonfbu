@@ -1,5 +1,6 @@
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import { calculateAvatarShopCoins } from "@/lib/avatar-shop";
 import { buildUnreadFeedbackReplyWhere } from "@/lib/feedback-notifications";
 import {
   buildVisibleReviewCardWhere,
@@ -17,6 +18,9 @@ export interface NavbarUser {
   avatarUrl?: string | null;
   currentStreak?: number;
   lastStudyDate?: string | null;
+  averageScore?: number | null;
+  diligencePoints?: number;
+  availableCoins?: number;
 }
 
 export async function Navbar({ user }: { user: NavbarUser | null }) {
@@ -32,82 +36,160 @@ export async function Navbar({ user }: { user: NavbarUser | null }) {
         .catch(() => 0)
     : Promise.resolve(0);
 
-  if (user?.role === "STUDENT" && user.id) {
-    const hasInlineStreak =
-      typeof user.currentStreak === "number" &&
-      user.lastStudyDate !== undefined;
-    const [count, streakRow, unreadFeedbackCount] = await Promise.all([
-      prisma.reviewCard
-        .count({
-          where: {
-            ...buildVisibleReviewCardWhere(user.id),
-            nextReviewAt: { lte: new Date() },
+  const coinUserPromise = user?.id
+    ? prisma.user
+        .findUnique({
+          where: { id: user.id },
+          select: {
+            isPremium: true,
+            currentStreak: true,
+            lastStudyDate: true,
+            spentVirtualCoins: true,
+            premiumBonusCoins: true,
+            adminBonusCoins: true,
           },
         })
-        .catch(() => 0),
-      hasInlineStreak
-        ? Promise.resolve({
-            isPremium: Boolean(user.isPremium),
-            currentStreak: user.currentStreak as number,
-            lastStudyDate: user.lastStudyDate ?? null,
-          })
-        : prisma.user
-            .findUnique({
-              where: { id: user.id },
-              select: {
-                isPremium: true,
-                currentStreak: true,
-                lastStudyDate: true,
-              },
-            })
-            .catch(() => null),
-      unreadFeedbackPromise,
-    ]);
-    dueReviewCount = count;
-    unreadFeedbackReplyCount = unreadFeedbackCount;
-    if (streakRow) {
-      effectiveUser = {
-        ...user,
-        isPremium: streakRow.isPremium,
-        currentStreak: getEffectiveStreak(
-          streakRow.currentStreak,
-          streakRow.lastStudyDate
-        ),
-      };
-    }
-  } else if (user?.role === "ADMIN") {
-    const [pendingOrders, newSupport, newFeedback, unreadFeedbackCount] =
+        .catch(() => null)
+    : Promise.resolve(null);
+
+  const diligenceSumPromise = user?.id
+    ? prisma.diligenceLog
+        .aggregate({
+          where: { userId: user.id },
+          _sum: { points: true },
+        })
+        .catch(() => ({ _sum: { points: 0 } }))
+    : Promise.resolve({ _sum: { points: 0 } });
+
+  if (user?.role === "STUDENT" && user.id) {
+    const [count, userStatsRow, diligenceAgg, scoreAgg, unreadFeedbackCount] =
       await Promise.all([
-        prisma.classMaterialOrder
-          .count({ where: { status: "PENDING" } })
+        prisma.reviewCard
+          .count({
+            where: {
+              ...buildVisibleReviewCardWhere(user.id),
+              nextReviewAt: { lte: new Date() },
+            },
+          })
           .catch(() => 0),
-        prisma.supportMessage
-          .count({ where: { status: "NEW" } })
-          .catch(() => 0),
-        prisma.feedbackReport
-          .count({ where: { status: "NEW" } })
-          .catch(() => 0),
+        coinUserPromise,
+        diligenceSumPromise,
+        prisma.attempt
+          .aggregate({
+            where: {
+              studentId: user.id,
+              deletedAt: null,
+              status: { not: "IN_PROGRESS" },
+              score: { not: null },
+              OR: [
+                { essayGradingStatus: null },
+                { essayGradingStatus: "TEACHER_FINALIZED" },
+              ],
+            },
+            _avg: { score: true },
+          })
+          .catch(() => ({ _avg: { score: null } })),
         unreadFeedbackPromise,
       ]);
-    adminInboxCount = pendingOrders + newSupport + newFeedback;
+    dueReviewCount = count;
     unreadFeedbackReplyCount = unreadFeedbackCount;
-  } else if (user?.role === "TEACHER" && user.id) {
-    const [orderCount, unreadFeedbackCount] = await Promise.all([
+    const earnedStudyCoins = diligenceAgg._sum.points ?? 0;
+    const coins = calculateAvatarShopCoins({
+      earnedFromStudyCoins: earnedStudyCoins,
+      premiumBonusCoins: userStatsRow?.premiumBonusCoins ?? 0,
+      adminBonusCoins: userStatsRow?.adminBonusCoins ?? 0,
+      spentVirtualCoins: userStatsRow?.spentVirtualCoins ?? 0,
+    });
+    const rawAvg = scoreAgg._avg.score;
+    const averageScore =
+      typeof rawAvg === "number" && Number.isFinite(rawAvg)
+        ? Math.round(rawAvg * 100) / 100
+        : null;
+    effectiveUser = {
+      ...user,
+      isPremium: Boolean(user.isPremium),
+      currentStreak: getEffectiveStreak(
+        userStatsRow?.currentStreak ?? user.currentStreak ?? 0,
+        userStatsRow?.lastStudyDate ?? user.lastStudyDate ?? null
+      ),
+      averageScore,
+      diligencePoints: coins.studyEarnedCoins,
+      availableCoins: coins.availableCoins,
+    };
+  } else if (user?.role === "ADMIN" && user.id) {
+    const [
+      pendingOrders,
+      newSupport,
+      newFeedback,
+      unreadFeedbackCount,
+      userStatsRow,
+      diligenceAgg,
+    ] = await Promise.all([
       prisma.classMaterialOrder
-        .count({
-          where: {
-            status: "PENDING",
-            OR: [
-              { class: { teacherId: user.id } },
-              { extraClass: { teacherId: user.id } },
-            ],
-          },
-        })
+        .count({ where: { status: "PENDING" } })
+        .catch(() => 0),
+      prisma.supportMessage
+        .count({ where: { status: "NEW" } })
+        .catch(() => 0),
+      prisma.feedbackReport
+        .count({ where: { status: "NEW" } })
         .catch(() => 0),
       unreadFeedbackPromise,
+      coinUserPromise,
+      diligenceSumPromise,
     ]);
+    adminInboxCount = pendingOrders + newSupport + newFeedback;
+    unreadFeedbackReplyCount = unreadFeedbackCount;
+    const coins = calculateAvatarShopCoins({
+      earnedFromStudyCoins: diligenceAgg._sum.points ?? 0,
+      premiumBonusCoins: userStatsRow?.premiumBonusCoins ?? 0,
+      adminBonusCoins: userStatsRow?.adminBonusCoins ?? 0,
+      spentVirtualCoins: userStatsRow?.spentVirtualCoins ?? 0,
+    });
+    effectiveUser = {
+      ...user,
+      currentStreak: getEffectiveStreak(
+        userStatsRow?.currentStreak ?? user.currentStreak ?? 0,
+        userStatsRow?.lastStudyDate ?? user.lastStudyDate ?? null
+      ),
+      diligencePoints: coins.studyEarnedCoins,
+      availableCoins: coins.availableCoins,
+    };
+  } else if (user?.role === "TEACHER" && user.id) {
+    const [orderCount, unreadFeedbackCount, userStatsRow, diligenceAgg] =
+      await Promise.all([
+        prisma.classMaterialOrder
+          .count({
+            where: {
+              status: "PENDING",
+              OR: [
+                { class: { teacherId: user.id } },
+                { extraClass: { teacherId: user.id } },
+              ],
+            },
+          })
+          .catch(() => 0),
+        unreadFeedbackPromise,
+        coinUserPromise,
+        diligenceSumPromise,
+      ]);
     teacherOrderCount = orderCount;
     unreadFeedbackReplyCount = unreadFeedbackCount;
+    const coins = calculateAvatarShopCoins({
+      earnedFromStudyCoins: diligenceAgg._sum.points ?? 0,
+      premiumBonusCoins: userStatsRow?.premiumBonusCoins ?? 0,
+      adminBonusCoins: userStatsRow?.adminBonusCoins ?? 0,
+      spentVirtualCoins: userStatsRow?.spentVirtualCoins ?? 0,
+    });
+    effectiveUser = {
+      ...user,
+      currentStreak: getEffectiveStreak(
+        userStatsRow?.currentStreak ?? user.currentStreak ?? 0,
+        userStatsRow?.lastStudyDate ?? user.lastStudyDate ?? null
+      ),
+      diligencePoints: coins.studyEarnedCoins,
+      availableCoins: coins.availableCoins,
+    };
   }
 
   return (

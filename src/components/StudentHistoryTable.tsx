@@ -25,7 +25,103 @@ export function StudentHistoryTable({
 }) {
   return (
     <PageFadeIn>
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm overflow-x-auto">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
+        {/* Giao diện thẻ gọn trên điện thoại (< md), không phải cuộn ngang bảng */}
+        <div className="space-y-3 md:hidden">
+          {attempts.length === 0 ? (
+            <div className="py-8 text-center text-sm text-slate-500">
+              Bạn chưa làm bài kiểm tra nào.
+            </div>
+          ) : (
+            attempts.map((a) => {
+              const isHighScore = a.score !== null && a.score >= 8;
+              return (
+                <article
+                  key={a.id}
+                  className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3.5 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="break-words text-sm font-bold leading-snug text-slate-900">
+                        {a.examTitle}
+                      </div>
+                      <div className="mt-0.5 break-words text-xs text-slate-500">
+                        {a.examSubject}
+                      </div>
+                    </div>
+                    <div className="shrink-0">
+                      {a.waitingEssayReview ? (
+                        <span className="inline-block whitespace-nowrap rounded-full border border-amber-200 bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
+                          Chưa chốt TL
+                        </span>
+                      ) : a.score !== null ? (
+                        <span
+                          className={
+                            isHighScore
+                              ? "inline-flex whitespace-nowrap items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200"
+                              : "inline-block whitespace-nowrap rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-bold text-blue-700"
+                          }
+                        >
+                          {isHighScore && (
+                            <Award className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                          )}
+                          {a.score}/10
+                        </span>
+                      ) : (
+                        <span className="text-xs font-semibold text-slate-400">—</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
+                    <span className="font-semibold text-slate-700">
+                      Lần {a.attemptNumber}
+                    </span>
+                    <span>
+                      {new Date(a.startedAt).toLocaleString("vi-VN", {
+                        timeZone: "Asia/Ho_Chi_Minh",
+                      })}
+                    </span>
+                    <span className="font-mono text-slate-700">
+                      ⏱ {a.durationFormatted}
+                    </span>
+                    <span>
+                      Đúng:{" "}
+                      <strong className="text-slate-800">
+                        {a.waitingEssayReview
+                          ? "Chưa chốt TL"
+                          : a.correctCount !== null
+                          ? `${a.correctCount}/${a.totalQuestions}`
+                          : "—"}
+                      </strong>
+                    </span>
+                  </div>
+
+                  <div className="flex justify-end pt-1 border-t border-slate-200/70">
+                    {a.status === "IN_PROGRESS" ? (
+                      <Link
+                        href={`/student/attempts/${a.id}`}
+                        className="inline-flex min-h-[36px] items-center justify-center whitespace-nowrap rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
+                      >
+                        Làm tiếp
+                      </Link>
+                    ) : (
+                      <Link
+                        href={`/student/attempts/${a.id}/result`}
+                        className="inline-flex min-h-[36px] items-center justify-center whitespace-nowrap rounded-lg bg-blue-50 px-3.5 py-1.5 text-xs font-semibold text-blue-700 transition-all duration-150 hover:bg-blue-100 active:scale-[0.97]"
+                      >
+                        Xem kết quả
+                      </Link>
+                    )}
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+
+        {/* Bảng đầy đủ trên Tablet/Laptop (>= md) */}
+        <div className="hidden md:block overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
             <tr>
@@ -123,6 +219,7 @@ export function StudentHistoryTable({
             )}
           </tbody>
         </table>
+        </div>
       </div>
     </PageFadeIn>
   );
