@@ -31,12 +31,16 @@
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 76px;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-be-vietnam), system-ui, -apple-system, sans-serif;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 /* View Transition API: Circular reveal (#219) */
@@ -109,7 +113,8 @@ body {
 
 [data-color-theme="DARK"] header,
 [data-color-theme="DARK"] footer,
-[data-color-theme="DARK"] .fbu-popover {
+[data-color-theme="DARK"] .fbu-popover,
+[data-color-theme="DARK"] .fbu-bottom-nav {
   background-color: var(--fbu-card-bg) !important;
   border-color: var(--fbu-border-strong) !important;
 }
@@ -839,9 +844,14 @@ body {
 
 [data-color-theme="EYE_CARE"] header,
 [data-color-theme="EYE_CARE"] footer,
-[data-color-theme="EYE_CARE"] .fbu-popover {
+[data-color-theme="EYE_CARE"] .fbu-popover,
+[data-color-theme="EYE_CARE"] .fbu-bottom-nav {
   background-color: var(--fbu-card-bg) !important;
   border-color: var(--fbu-border) !important;
+}
+
+[data-color-theme="EYE_CARE"] .bg-red-600.text-white {
+  color: #ffffff !important;
 }
 
 [data-color-theme="EYE_CARE"] .bg-slate-100,

@@ -27,11 +27,13 @@ import {
   Flame,
   GraduationCap,
   History,
+  Home,
   KeyRound,
   Layers,
   LayoutDashboard,
   LayoutGrid,
   Loader2,
+  LogIn,
   LogOut,
   MessageSquare,
   MessageSquarePlus,
@@ -42,6 +44,7 @@ import {
   Sprout,
   Sun,
   UserCircle2,
+  UserPlus,
   Users,
   X,
 } from "lucide-react";
@@ -158,6 +161,103 @@ function formatCornerBadgeCount(count?: number): string | null {
   return safe > 99 ? "99+" : String(safe);
 }
 
+export function shouldHidePrimaryNavbar(pathname: string): boolean {
+  return (
+    pathname === "/login" ||
+    pathname === "/register" ||
+    pathname === "/forgot-password" ||
+    /^\/student\/attempts\/[^/]+$/.test(pathname)
+  );
+}
+
+export function MobileBottomNavSpacer() {
+  const pathname = usePathname() || "";
+  if (shouldHidePrimaryNavbar(pathname)) {
+    return null;
+  }
+  return (
+    <div
+      aria-hidden="true"
+      className="no-print h-[calc(5.35rem+env(safe-area-inset-bottom,0px))] w-full shrink-0 lg:hidden"
+    />
+  );
+}
+
+interface MobileBottomTabItem {
+  key: string;
+  label: string;
+  href?: string;
+  icon: NavIconName | "home" | "account";
+  badge?: number;
+  isAccountTrigger?: boolean;
+}
+
+interface MobileAccountActionItem {
+  key: string;
+  label: string;
+  icon: NavIconName | "feedbackCompose" | "home" | "password";
+  href?: string;
+  onClick?: () => void;
+  badgeCount?: number;
+  subBadge?: string;
+  tone?: "blue" | "amber" | "emerald" | "default";
+}
+
+function renderMobileBottomIcon(
+  icon: MobileBottomTabItem["icon"],
+  className: string
+) {
+  if (icon === "home") return <Home className={className} />;
+  if (icon === "account") return <UserCircle2 className={className} />;
+  return renderNavIcon(icon, className);
+}
+
+function renderMobileAccountIcon(
+  icon: MobileAccountActionItem["icon"],
+  className: string
+) {
+  if (icon === "home") return <Home className={className} />;
+  if (icon === "feedbackCompose") return <MessageSquarePlus className={className} />;
+  if (icon === "password") return <KeyRound className={className} />;
+  return renderNavIcon(icon, className);
+}
+
+function isMobileBottomTabActive(
+  pathname: string,
+  tab: MobileBottomTabItem,
+  mobileAccountOpen: boolean,
+  allTabs: MobileBottomTabItem[]
+): boolean {
+  if (tab.isAccountTrigger) {
+    if (mobileAccountOpen) return true;
+    const anyHrefTabMatches = allTabs.some(
+      (t) =>
+        !t.isAccountTrigger &&
+        t.href &&
+        isMobileBottomTabActive(pathname, t, false, allTabs)
+    );
+    return !anyHrefTabMatches;
+  }
+  if (!tab.href) return false;
+  if (tab.href === "/") {
+    return pathname === "/";
+  }
+  if (tab.href === "/student") {
+    return pathname === "/student" || pathname.startsWith("/student/exams/");
+  }
+  if (tab.href === "/admin" || tab.href === "/teacher") {
+    return pathname === tab.href;
+  }
+  if (tab.href === "/teacher/classes") {
+    return (
+      pathname === "/teacher/classes" ||
+      (pathname.startsWith("/teacher/classes/") &&
+        !pathname.startsWith("/teacher/classes/summary"))
+    );
+  }
+  return pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+}
+
 export function NavbarClient({
   user,
   dueReviewCount = 0,
@@ -173,14 +273,11 @@ export function NavbarClient({
 }) {
   const pathname = usePathname() || "";
   const router = useRouter();
-  const hideNavbar =
-    pathname === "/login" ||
-    pathname === "/register" ||
-    pathname === "/forgot-password" ||
-    /^\/student\/attempts\/[^/]+$/.test(pathname);
+  const hideNavbar = shouldHidePrimaryNavbar(pathname);
   const { theme, colorThemeEnabled, setTheme } = useColorTheme();
   const [openForPath, setOpenForPath] = useState<string | null>(null);
   const [toolsOpenForPath, setToolsOpenForPath] = useState<string | null>(null);
+  const [mobileAccountForPath, setMobileAccountForPath] = useState<string | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [liveUnreadFeedbackCount, setLiveUnreadFeedbackCount] = useState<number>(
     unreadFeedbackReplyCount
@@ -205,6 +302,7 @@ export function NavbarClient({
   const measureRowRef = useRef<HTMLDivElement>(null);
   const menuOpen = openForPath === pathname;
   const toolsOpen = toolsOpenForPath === pathname;
+  const mobileAccountOpen = mobileAccountForPath === pathname;
 
   const [syncedCounts, setSyncedCounts] = useState({
     unread: unreadFeedbackReplyCount,
@@ -269,6 +367,7 @@ export function NavbarClient({
       if (e.key === "Escape") {
         setOpenForPath(null);
         setToolsOpenForPath(null);
+        setMobileAccountForPath(null);
       }
     }
     document.addEventListener("mousedown", handleOutside);
@@ -480,9 +579,9 @@ export function NavbarClient({
             : "admin-inbox-badge"
         }
         aria-label={`${item.badge} mục Góp ý & CSKH chưa xử lý`}
-        className={`fbu-inbox-badge-pop pointer-events-none select-none absolute z-20 inline-flex h-5 min-h-[20px] min-w-[20px] items-center justify-center rounded-full bg-red-600 text-[11px] font-bold leading-none text-white tabular-nums ring-2 ring-[var(--fbu-card-bg,#ffffff)] shadow-sm ${
+        className={`fbu-inbox-badge-pop pointer-events-none select-none absolute z-20 inline-flex h-5 min-h-[20px] items-center justify-center rounded-full bg-red-600 text-[11px] font-extrabold leading-none text-white tabular-nums ring-2 ring-[var(--fbu-card-bg,#ffffff)] shadow-sm whitespace-nowrap ${
           scope === "mobile" ? "-top-2 -right-2" : "-top-2 -right-2.5"
-        } ${isMultiChar ? "px-1.5" : "w-5 px-1"}`}
+        } ${isMultiChar ? "min-w-[22px] px-1.5" : "w-5 min-w-[20px] px-1"}`}
       >
         {badgeText}
       </span>
@@ -492,25 +591,27 @@ export function NavbarClient({
   const renderDesktopNavContent = (
     item: (typeof navLinks)[number],
     isMeasure = false
-  ) => (
-    <>
-      {renderNavIcon(
-        item.icon,
-        "hidden h-3.5 w-3.5 shrink-0 xl:inline-block 2xl:h-4 2xl:w-4"
-      )}
-      <span data-nav-label={isMeasure ? undefined : "true"}>{item.label}</span>
-      {item.cornerBadge
-        ? !isMeasure
-          ? renderCornerCountBadge(item, "desktop")
-          : null
-        : item.badge !== undefined && (
-            <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white shadow-xs">
-              <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
-              <span>{item.badge}</span>
-            </span>
-          )}
-    </>
-  );
+  ) => {
+    const inlineBadgeText = formatCornerBadgeCount(item.badge);
+    return (
+      <>
+        {renderNavIcon(
+          item.icon,
+          "hidden h-3.5 w-3.5 shrink-0 xl:inline-block 2xl:h-4 2xl:w-4"
+        )}
+        <span data-nav-label={isMeasure ? undefined : "true"}>{item.label}</span>
+        {item.cornerBadge
+          ? !isMeasure
+            ? renderCornerCountBadge(item, "desktop")
+            : null
+          : inlineBadgeText && (
+              <span className="ml-1 inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-extrabold leading-none text-white tabular-nums shadow-xs whitespace-nowrap">
+                <span>{inlineBadgeText}</span>
+              </span>
+            )}
+      </>
+    );
+  };
 
   const effectiveVisibleCount =
     visibleCount === null
@@ -527,6 +628,308 @@ export function NavbarClient({
   const hasMobileInboxDot =
     user?.role === "ADMIN" && liveAdminInboxCount > 0;
   const hasMobileNavBadge = navLinks.some((item) => item.badge !== undefined);
+
+  const mobileBottomTabs = useMemo<MobileBottomTabItem[]>(() => {
+    if (!user) {
+      return [
+        { key: "home", href: "/", label: "Trang chủ", icon: "home" },
+        { key: "classes", href: "/kho-de", label: "Lớp", icon: "classes" },
+        { key: "lessons", href: "/practice", label: "Bài học", icon: "studentExams" },
+        { key: "study", href: "/study-method", label: "Cách học", icon: "study" },
+        {
+          key: "account",
+          label: "Tài khoản",
+          icon: "account",
+          isAccountTrigger: true,
+        },
+      ];
+    }
+    if (user.role === "ADMIN") {
+      return [
+        { key: "home", href: "/admin", label: "Tổng quan", icon: "dashboard" },
+        { key: "classes", href: "/admin/classes", label: "Lớp", icon: "classes" },
+        { key: "exams", href: "/admin/exams", label: "Bài học", icon: "exams" },
+        {
+          key: "inbox",
+          href: "/admin/feedback",
+          label: "Góp ý",
+          icon: "feedback",
+          badge: liveAdminInboxCount > 0 ? liveAdminInboxCount : undefined,
+        },
+        {
+          key: "account",
+          label: "Tài khoản",
+          icon: "account",
+          badge:
+            liveUnreadFeedbackCount > 0 ? liveUnreadFeedbackCount : undefined,
+          isAccountTrigger: true,
+        },
+      ];
+    }
+    if (user.role === "TEACHER") {
+      return [
+        { key: "home", href: "/teacher", label: "Tổng quan", icon: "dashboard" },
+        {
+          key: "classes",
+          href: "/teacher/classes",
+          label: "Lớp",
+          icon: "classes",
+          badge: teacherOrderCount > 0 ? teacherOrderCount : undefined,
+        },
+        { key: "exams", href: "/teacher/exams", label: "Bài học", icon: "exams" },
+        { key: "feedback", href: "/teacher/feedback", label: "Góp ý", icon: "feedback" },
+        {
+          key: "account",
+          label: "Tài khoản",
+          icon: "account",
+          badge:
+            liveUnreadFeedbackCount > 0 ? liveUnreadFeedbackCount : undefined,
+          isAccountTrigger: true,
+        },
+      ];
+    }
+    return [
+      { key: "home", href: "/", label: "Trang chủ", icon: "home" },
+      { key: "classes", href: "/student/classes", label: "Lớp", icon: "classes" },
+      { key: "lessons", href: "/student", label: "Bài học", icon: "studentExams" },
+      {
+        key: "review",
+        href: "/student/review",
+        label: "Ôn tập",
+        icon: "review",
+        badge: dueReviewCount > 0 ? dueReviewCount : undefined,
+      },
+      {
+        key: "account",
+        label: "Tài khoản",
+        icon: "account",
+        badge:
+          liveUnreadFeedbackCount > 0 ? liveUnreadFeedbackCount : undefined,
+        isAccountTrigger: true,
+      },
+    ];
+  }, [
+    user,
+    dueReviewCount,
+    liveAdminInboxCount,
+    teacherOrderCount,
+    liveUnreadFeedbackCount,
+  ]);
+
+  const mobileAccountActions = useMemo<MobileAccountActionItem[]>(() => {
+    if (!user) return [];
+    const openFeedbackModal = () => {
+      setMobileAccountForPath(null);
+      setFeedbackOpen(true);
+    };
+
+    if (user.role === "ADMIN") {
+      return [
+        {
+          key: "admin-inbox",
+          label: "Góp ý & CSKH",
+          href: "/admin/feedback",
+          icon: "feedback",
+          badgeCount: liveAdminInboxCount > 0 ? liveAdminInboxCount : undefined,
+          tone: "amber",
+        },
+        {
+          key: "admin-users",
+          label: "Quản lý tài khoản",
+          href: "/admin/users",
+          icon: "users",
+        },
+        {
+          key: "leaderboard",
+          label: "Phong Thần",
+          href: "/leaderboard",
+          icon: "leaderboard",
+          tone: "amber",
+        },
+        {
+          key: "feedback-compose",
+          label: "Góp ý",
+          onClick: openFeedbackModal,
+          icon: "feedbackCompose",
+          tone: "blue",
+        },
+        {
+          key: "my-feedback",
+          label: "Góp ý của bạn",
+          href: "/feedback",
+          icon: "feedback",
+          badgeCount:
+            liveUnreadFeedbackCount > 0 ? liveUnreadFeedbackCount : undefined,
+        },
+        {
+          key: "study-method",
+          label: "Cách học",
+          href: "/study-method",
+          icon: "study",
+        },
+        {
+          key: "media",
+          label: "Link giải trí",
+          href: "/media",
+          icon: "media",
+        },
+        {
+          key: "settings",
+          label: "Cài đặt",
+          href: "/admin/settings",
+          icon: "settings",
+        },
+        {
+          key: "logs",
+          label: "Nhật ký",
+          href: "/admin/logs",
+          icon: "logs",
+        },
+        {
+          key: "public-home",
+          label: "Trang chủ",
+          href: "/",
+          icon: "home",
+        },
+        {
+          key: "password",
+          label: "Đổi mật khẩu",
+          href: "/account/password",
+          icon: "password",
+        },
+      ];
+    }
+
+    if (user.role === "TEACHER") {
+      return [
+        {
+          key: "upload",
+          label: "Tải đề",
+          href: "/teacher/upload",
+          icon: "upload",
+          tone: "blue",
+        },
+        {
+          key: "summary",
+          label: "Tổng hợp lớp",
+          href: "/teacher/classes/summary",
+          icon: "layers",
+        },
+        {
+          key: "settings",
+          label: "Cài đặt",
+          href: "/teacher/settings",
+          icon: "settings",
+        },
+        {
+          key: "leaderboard",
+          label: "Phong Thần",
+          href: "/leaderboard",
+          icon: "leaderboard",
+          tone: "amber",
+        },
+        {
+          key: "students",
+          label: "Học sinh",
+          href: "/teacher/students",
+          icon: "users",
+        },
+        {
+          key: "feedback-compose",
+          label: "Góp ý",
+          onClick: openFeedbackModal,
+          icon: "feedbackCompose",
+          tone: "blue",
+        },
+        {
+          key: "my-feedback",
+          label: "Góp ý của bạn",
+          href: "/feedback",
+          icon: "feedback",
+          badgeCount:
+            liveUnreadFeedbackCount > 0 ? liveUnreadFeedbackCount : undefined,
+        },
+        {
+          key: "study-method",
+          label: "Cách học",
+          href: "/study-method",
+          icon: "study",
+        },
+        {
+          key: "media",
+          label: "Link giải trí",
+          href: "/media",
+          icon: "media",
+        },
+        {
+          key: "password",
+          label: "Đổi mật khẩu",
+          href: "/account/password",
+          icon: "password",
+        },
+      ];
+    }
+
+    return [
+      {
+        key: "leaderboard",
+        label: "Phong Thần",
+        href: "/leaderboard",
+        icon: "leaderboard",
+        tone: "amber",
+      },
+      {
+        key: "progress",
+        label: "Tiến độ",
+        href: "/student/progress",
+        icon: "progress",
+        subBadge:
+          (user.currentStreak ?? 0) > 0
+            ? `🔥 ${user.currentStreak}n`
+            : undefined,
+        tone: "emerald",
+      },
+      {
+        key: "feedback-compose",
+        label: "Góp ý",
+        onClick: openFeedbackModal,
+        icon: "feedbackCompose",
+        tone: "blue",
+      },
+      {
+        key: "my-feedback",
+        label: "Góp ý của bạn",
+        href: "/feedback",
+        icon: "feedback",
+        badgeCount:
+          liveUnreadFeedbackCount > 0 ? liveUnreadFeedbackCount : undefined,
+      },
+      {
+        key: "study-method",
+        label: "Cách học",
+        href: "/study-method",
+        icon: "study",
+      },
+      {
+        key: "media",
+        label: "Link giải trí",
+        href: "/media",
+        icon: "media",
+      },
+      {
+        key: "settings",
+        label: "Cài đặt",
+        href: "/student/profile#profile-settings",
+        icon: "settings",
+      },
+      {
+        key: "history",
+        label: "Nhật ký bài làm",
+        href: "/student/history",
+        icon: "history",
+      },
+    ];
+  }, [user, liveAdminInboxCount, liveUnreadFeedbackCount]);
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -654,8 +1057,8 @@ export function NavbarClient({
 
         {/* Phải: Nút tiện ích & thẻ Tài khoản căn sát phải, cân bằng chiều rộng với logo */}
         <div className="flex shrink-0 items-center justify-end gap-1.5 sm:gap-2 lg:min-w-[180px] xl:min-w-[220px]">
-          {/* Nút mở rộng gọn (Chế độ sáng/tối/bảo vệ mắt, Góp ý, Chuỗi ngày & Menu phụ) */}
-          <div className="relative shrink-0" ref={toolsDropdownRef}>
+          {/* Nút mở rộng gọn trên Laptop/Desktop (Chế độ sáng/tối/bảo vệ mắt, Góp ý, Chuỗi ngày & Menu phụ) */}
+          <div className="relative hidden shrink-0 lg:block" ref={toolsDropdownRef}>
             <button
               type="button"
               onClick={() => {
@@ -986,19 +1389,30 @@ export function NavbarClient({
                 type="button"
                 onClick={() => {
                   setToolsOpenForPath(null);
-                  setOpenForPath((prev) =>
-                    prev === pathname ? null : pathname
-                  );
+                  if (typeof window !== "undefined" && window.innerWidth < 1024) {
+                    setOpenForPath(null);
+                    setMobileAccountForPath((prev) =>
+                      prev === pathname ? null : pathname
+                    );
+                  } else {
+                    setOpenForPath((prev) =>
+                      prev === pathname ? null : pathname
+                    );
+                  }
                 }}
-                aria-expanded={menuOpen}
+                aria-expanded={menuOpen || mobileAccountOpen}
                 aria-haspopup="menu"
-                className={`relative flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-1.5 sm:gap-2 sm:py-1 sm:pl-1 sm:pr-2 xl:pl-1.5 xl:pr-2.5 2xl:gap-2.5 2xl:pr-3 shadow-xs transition-all duration-150 active:scale-[0.97] ${
-                  user.isPremium
+                aria-label="Mở menu tài khoản, cài đặt và tiện ích"
+                data-testid="navbar-account-trigger"
+                className={`relative flex min-h-[40px] items-center gap-1.5 rounded-full border py-1 pl-1 pr-2 sm:gap-2 sm:py-1 sm:pl-1 sm:pr-2 xl:pl-1.5 xl:pr-2.5 2xl:gap-2.5 2xl:pr-3 shadow-xs transition-all duration-150 active:scale-[0.97] ${
+                  mobileAccountOpen
+                    ? "border-blue-400 bg-blue-50/90 ring-2 ring-blue-200/80 lg:ring-0 lg:bg-white lg:border-slate-200"
+                    : user.isPremium
                     ? "border-amber-300 bg-gradient-to-r from-amber-50/90 to-white hover:border-amber-400"
                     : "border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50"
                 }`}
               >
-                {liveUnreadFeedbackCount > 0 && !menuOpen && (
+                {liveUnreadFeedbackCount > 0 && !menuOpen && !mobileAccountOpen && (
                   <span
                     data-testid="unread-feedback-avatar-dot"
                     aria-label={`${liveUnreadFeedbackCount} phản hồi góp ý chưa đọc`}
@@ -1056,7 +1470,7 @@ export function NavbarClient({
                 </div>
                 <ChevronDown
                   className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${
-                    menuOpen ? "rotate-180" : ""
+                    menuOpen || mobileAccountOpen ? "rotate-180" : ""
                   }`}
                 />
               </button>
@@ -1070,7 +1484,7 @@ export function NavbarClient({
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.92, y: -6 }}
                     transition={{ duration: 0.18, ease: UX_SPRING }}
-                    className="fbu-popover origin-top-right absolute right-0 mt-2 w-max min-w-[16.5rem] max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl z-[70]"
+                    className="fbu-popover hidden lg:block origin-top-right absolute right-0 mt-2 w-max min-w-[16.5rem] max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl z-[70]"
                   >
                     <div className="border-b border-slate-100 px-3 py-2 2xl:hidden">
                       <div className="flex items-center gap-1.5">
@@ -1284,6 +1698,419 @@ export function NavbarClient({
         </div>
       </div>
     </header>
+
+    {/* Bảng Tài khoản gọn trên điện thoại (< lg), ẩn hoàn toàn trên laptop */}
+    <AnimatePresence>
+      {mobileAccountOpen && (
+        <>
+          <motion.button
+            key="mobile-account-backdrop"
+            type="button"
+            aria-label="Đóng bảng tài khoản"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            onClick={() => setMobileAccountForPath(null)}
+            className="no-print fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-[2px] lg:hidden"
+          />
+
+          <motion.div
+            key="mobile-account-sheet"
+            id="fbu-mobile-account-sheet"
+            data-testid="mobile-account-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Tài khoản và tiện ích"
+            initial={{ opacity: 0, y: 18, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 14, scale: 0.97 }}
+            transition={{ duration: 0.2, ease: UX_SPRING }}
+            className="fbu-popover no-print fixed inset-x-2 bottom-[calc(5.1rem+env(safe-area-inset-bottom,0px))] z-50 mx-auto max-h-[calc(100dvh-6.25rem)] w-auto max-w-md overflow-y-auto overflow-x-hidden overscroll-contain rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xl lg:hidden"
+          >
+            {user ? (
+              <div className="space-y-3">
+                {/* Thẻ tài khoản tóm tắt + Nút đóng */}
+                <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                  <Link
+                    href={user.role === "STUDENT" ? "/student/profile" : "/profile"}
+                    onClick={() => setMobileAccountForPath(null)}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1 transition-colors hover:bg-slate-50"
+                  >
+                    {user.avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={user.avatarUrl}
+                        alt={user.fullName}
+                        className={`h-10 w-10 shrink-0 rounded-full object-cover ${
+                          user.isPremium
+                            ? "ring-2 ring-amber-400"
+                            : "ring-1 ring-blue-200"
+                        }`}
+                      />
+                    ) : (
+                      <span
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${
+                          user.isPremium
+                            ? "bg-gradient-to-br from-amber-600 to-amber-800 ring-2 ring-amber-400"
+                            : "bg-blue-700"
+                        }`}
+                      >
+                        {getInitials(user.fullName)}
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`text-sm font-bold leading-snug break-words ${
+                            user.isPremium
+                              ? "fbu-premium-name font-extrabold"
+                              : "text-slate-900"
+                          }`}
+                        >
+                          {user.fullName}
+                        </span>
+                        {user.isPremium && <PremiumBadge size="xs" />}
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                        <span className="font-mono">{user.username}</span>
+                        <span>·</span>
+                        <span className="font-semibold text-blue-700">
+                          {ROLE_LABELS[user.role]}
+                        </span>
+                        <span className="font-semibold text-slate-400">· Hồ sơ →</span>
+                      </div>
+                    </div>
+                  </Link>
+
+                  <button
+                    type="button"
+                    onClick={() => setMobileAccountForPath(null)}
+                    aria-label="Đóng bảng tài khoản"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                  >
+                    <X className="h-4.5 w-4.5" />
+                  </button>
+                </div>
+
+                {/* Các mục chức năng gọn trong Tài khoản */}
+                <div className="grid grid-cols-2 gap-2">
+                  {mobileAccountActions.map((item) => {
+                    const countText = formatCornerBadgeCount(item.badgeCount);
+                    const toneCls =
+                      item.badgeCount && item.badgeCount > 0
+                        ? "border-red-300 bg-red-50 text-red-700 hover:bg-red-100"
+                        : item.tone === "blue"
+                        ? "border-blue-200 bg-blue-50/80 text-blue-700 hover:bg-blue-100"
+                        : item.tone === "amber"
+                        ? "border-amber-200 bg-amber-50/80 text-amber-900 hover:bg-amber-100"
+                        : item.tone === "emerald"
+                        ? "border-emerald-200 bg-emerald-50/80 text-emerald-800 hover:bg-emerald-100"
+                        : "border-slate-200 bg-slate-50/80 text-slate-800 hover:bg-blue-50 hover:text-blue-700";
+
+                    const isItemActive =
+                      item.href &&
+                      (pathname === item.href.split("#")[0] ||
+                        (item.href !== "/" &&
+                          pathname.startsWith(`${item.href.split("#")[0]}/`)));
+
+                    const content = (
+                      <>
+                        <span className="flex min-w-0 flex-1 items-center gap-2">
+                          {renderMobileAccountIcon(
+                            item.icon,
+                            "h-4 w-4 shrink-0"
+                          )}
+                          <span className="min-w-0 break-words text-left text-xs font-semibold leading-snug">
+                            {item.label}
+                          </span>
+                        </span>
+                        {countText ? (
+                          <span
+                            data-testid={`mobile-account-badge-${item.key}`}
+                            aria-label={`${item.badgeCount} mục chưa đọc`}
+                            className="inline-flex h-5 min-w-[22px] shrink-0 items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-extrabold leading-none text-white tabular-nums shadow-xs whitespace-nowrap"
+                          >
+                            {countText}
+                          </span>
+                        ) : item.subBadge ? (
+                          <span className="shrink-0 whitespace-nowrap rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-800">
+                            {item.subBadge}
+                          </span>
+                        ) : null}
+                      </>
+                    );
+
+                    const baseClass = `flex min-h-[44px] w-full items-center justify-between gap-1.5 rounded-xl border px-2.5 py-2 transition-colors active:scale-[0.98] ${
+                      isItemActive && !(item.badgeCount && item.badgeCount > 0)
+                        ? "border-blue-300 bg-blue-50 text-blue-700 font-bold"
+                        : toneCls
+                    }`;
+
+                    if (item.href) {
+                      return (
+                        <Link
+                          key={item.key}
+                          href={item.href}
+                          onClick={() => {
+                            setMobileAccountForPath(null);
+                            if (
+                              item.key === "my-feedback" &&
+                              liveUnreadFeedbackCount > 0
+                            ) {
+                              router.refresh();
+                            }
+                          }}
+                          className={baseClass}
+                        >
+                          {content}
+                        </Link>
+                      );
+                    }
+
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={item.onClick}
+                        className={baseClass}
+                      >
+                        {content}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {user.role === "STUDENT" && (
+                  <Link
+                    href="/account/password"
+                    onClick={() => setMobileAccountForPath(null)}
+                    className="flex min-h-[40px] w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                  >
+                    <span className="flex items-center gap-2">
+                      <KeyRound className="h-4 w-4 shrink-0" />
+                      <span>Đổi mật khẩu</span>
+                    </span>
+                    <span className="text-[11px] text-slate-400">Bảo mật →</span>
+                  </Link>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                  <span className="text-sm font-extrabold text-slate-900">
+                    Tài khoản Learn on FBU
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMobileAccountForPath(null)}
+                    aria-label="Đóng bảng tài khoản"
+                    className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 gap-2">
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileAccountForPath(null)}
+                    className="flex min-h-[42px] items-center gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-bold text-blue-700"
+                  >
+                    <LogIn className="h-4 w-4 shrink-0" />
+                    <span>Đăng nhập</span>
+                  </Link>
+                  <Link
+                    href="/register"
+                    onClick={() => setMobileAccountForPath(null)}
+                    className="flex min-h-[42px] items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-700"
+                  >
+                    <UserPlus className="h-4 w-4 shrink-0" />
+                    <span>Đăng ký tài khoản</span>
+                  </Link>
+                  <Link
+                    href="/forgot-password"
+                    onClick={() => setMobileAccountForPath(null)}
+                    className="flex min-h-[42px] items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-800"
+                  >
+                    <KeyRound className="h-4 w-4 shrink-0" />
+                    <span>Quên mật khẩu</span>
+                  </Link>
+                </div>
+              </div>
+            )}
+
+            {/* Giao diện Sáng / Tối / Bảo vệ mắt */}
+            {colorThemeEnabled && (
+              <div className="mt-3 border-t border-slate-100 pt-2.5">
+                <div className="mb-1.5 px-0.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Giao diện hiển thị
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { mode: "LIGHT" as ColorThemeMode, label: "Sáng", Icon: Sun },
+                      { mode: "DARK" as ColorThemeMode, label: "Tối", Icon: Moon },
+                      {
+                        mode: "EYE_CARE" as ColorThemeMode,
+                        label: "Bảo vệ mắt",
+                        Icon: Eye,
+                      },
+                    ] as const
+                  ).map(({ mode, label, Icon }) => {
+                    const active = theme === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setTheme(mode, {
+                            x:
+                              e.clientX > 0
+                                ? e.clientX
+                                : rect.left + rect.width / 2,
+                            y:
+                              e.clientY > 0
+                                ? e.clientY
+                                : rect.top + rect.height / 2,
+                          });
+                        }}
+                        className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-center text-[11px] font-bold leading-tight transition-colors ${
+                          active
+                            ? "border-blue-400 bg-blue-50 text-blue-700 ring-1 ring-blue-300"
+                            : "border-slate-200 bg-slate-50/80 text-slate-700 hover:bg-blue-50/70 hover:text-blue-700"
+                        }`}
+                      >
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span className="break-words">{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Đăng xuất */}
+            {user && (
+              <div className="mt-3 border-t border-slate-100 pt-2.5">
+                <button
+                  type="button"
+                  disabled={loggingOut}
+                  onClick={handleLogout}
+                  className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-extrabold text-red-600 transition-colors hover:bg-red-100 disabled:opacity-50"
+                >
+                  {loggingOut ? (
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                  ) : (
+                    <LogOut className="h-4 w-4 shrink-0" />
+                  )}
+                  <span>{loggingOut ? "Đang xử lý..." : "Đăng xuất"}</span>
+                </button>
+              </div>
+            )}
+          </motion.div>
+        </>
+      )}
+    </AnimatePresence>
+
+    {/* Thanh điều hướng cố định phía dưới trên điện thoại (< lg), ẩn trên laptop */}
+    <nav
+      aria-label="Thanh điều hướng điện thoại"
+      data-testid="mobile-bottom-nav"
+      data-pet-avoid="true"
+      className="fbu-bottom-nav no-print fixed inset-x-0 bottom-0 z-40 w-full max-w-[100vw] border-t border-slate-200/90 bg-white/95 pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-4px_20px_rgba(15,23,42,0.08)] backdrop-blur-md lg:hidden"
+    >
+      <div className="mx-auto grid max-w-lg grid-cols-5 items-stretch">
+        {mobileBottomTabs.map((tab) => {
+          const isActive = isMobileBottomTabActive(
+            pathname,
+            tab,
+            mobileAccountOpen,
+            mobileBottomTabs
+          );
+          const badgeText = formatCornerBadgeCount(tab.badge);
+          const itemClasses = `relative flex min-h-[60px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 transition-colors active:scale-[0.96] overflow-visible focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+            isActive
+              ? "text-blue-700 font-bold"
+              : "text-slate-600 font-semibold hover:text-blue-700"
+          }`;
+
+          const iconBlock = (
+            <span
+              className={`relative inline-flex h-7 w-10 items-center justify-center rounded-full overflow-visible transition-colors ${
+                isActive ? "bg-blue-50 text-blue-700" : ""
+              }`}
+            >
+              {renderMobileBottomIcon(tab.icon, "h-[19px] w-[19px] shrink-0")}
+              {badgeText && (
+                <span
+                  data-testid={`mobile-bottom-badge-${tab.key}`}
+                  aria-label={`${tab.badge} mục cần chú ý`}
+                  className={`fbu-inbox-badge-pop pointer-events-none select-none absolute -top-1.5 z-20 inline-flex h-[18px] min-h-[18px] items-center justify-center rounded-full bg-red-600 text-[11px] font-extrabold leading-none text-white tabular-nums ring-2 ring-[var(--fbu-card-bg,#ffffff)] shadow-sm whitespace-nowrap ${
+                    badgeText.length >= 3
+                      ? "-right-3 min-w-[26px] px-1.5"
+                      : badgeText.length === 2
+                      ? "-right-2 min-w-[22px] px-1.5"
+                      : "-right-1 w-[18px] min-w-[18px] px-1"
+                  }`}
+                >
+                  {badgeText}
+                </span>
+              )}
+            </span>
+          );
+
+          const labelBlock = (
+            <span className="max-w-full px-0.5 text-center text-[10px] leading-[1.15] break-words min-[390px]:text-[10.5px] sm:text-xs">
+              {tab.label}
+            </span>
+          );
+
+          if (tab.isAccountTrigger || !tab.href) {
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                data-testid={`mobile-bottom-tab-${tab.key}`}
+                aria-expanded={mobileAccountOpen}
+                aria-controls="fbu-mobile-account-sheet"
+                onClick={() => {
+                  setOpenForPath(null);
+                  setToolsOpenForPath(null);
+                  setMobileAccountForPath((prev) =>
+                    prev === pathname ? null : pathname
+                  );
+                }}
+                className={itemClasses}
+              >
+                {iconBlock}
+                {labelBlock}
+              </button>
+            );
+          }
+
+          return (
+            <Link
+              key={tab.key}
+              href={tab.href}
+              data-testid={`mobile-bottom-tab-${tab.key}`}
+              onClick={() => {
+                setMobileAccountForPath(null);
+                setOpenForPath(null);
+                setToolsOpenForPath(null);
+                if (pathname !== tab.href) {
+                  setPendingNav({ href: tab.href!, fromPath: pathname });
+                }
+              }}
+              className={itemClasses}
+            >
+              {iconBlock}
+              {labelBlock}
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
 
     {user && (
       <FeedbackComposerModal

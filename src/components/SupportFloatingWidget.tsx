@@ -31,6 +31,7 @@ import { AnimatedSelect } from "./AnimatedSelect";
 import { IS_TURNSTILE_CLIENT_ENABLED, TurnstileWidget } from "./TurnstileWidget";
 import { useToast } from "./ToastProvider";
 import { useMobileResultLite } from "@/lib/use-mobile-result-lite";
+import { shouldHidePrimaryNavbar } from "./NavbarClient";
 
 type SupportTopicValue = "CLASS_PURCHASE" | "ACCOUNT_HELP" | "GENERAL";
 
@@ -338,11 +339,17 @@ export function SupportFloatingWidget({
     },
   ];
 
+  const hasMobileBottomNav = !shouldHidePrimaryNavbar(pathname);
+
   return (
     <>
       <div
         data-testid="cskh-floating-widget"
-        className="no-print pointer-events-none fixed bottom-4 right-4 z-40 flex max-w-[calc(100vw-24px)] flex-col items-end gap-2.5 sm:bottom-5 sm:right-5"
+        className={`no-print pointer-events-none fixed right-3 sm:right-5 z-40 flex max-w-[calc(100vw-24px)] flex-col items-end gap-2.5 ${
+          hasMobileBottomNav
+            ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-5"
+            : "bottom-4 sm:bottom-5"
+        }`}
       >
         <AnimatePresence>
           {dockOpen && (
@@ -795,7 +802,7 @@ export function SupportFloatingWidget({
             )}
           </div>
 
-          <div className="flex items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3 sm:px-5">
             <span className="text-[11px] text-slate-500">
               Dữ liệu gửi về Admin &amp; Giảng viên lớp phụ trách.
             </span>

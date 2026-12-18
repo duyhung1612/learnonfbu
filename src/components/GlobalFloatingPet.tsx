@@ -26,6 +26,7 @@ import {
   createInitialPetMotionState,
   findNearestClearPosition,
   getAllowedWalkBounds,
+  getMobileBottomNavReservePx,
   pickSafeWaypoint,
   scanPageAvoidRects,
   scorePositionPenalty,
@@ -35,6 +36,7 @@ import {
   type PetMotionBounds,
   type PetMotionState,
 } from "@/lib/pet-motion";
+import { shouldHidePrimaryNavbar } from "./NavbarClient";
 import {
   PET_EQUIPPED_EVENT,
   PET_REACTION_EVENT,
@@ -159,25 +161,43 @@ function readReducedMotionFlag(): boolean {
   return Boolean(mediaReduced || appReduced);
 }
 
-function getViewportMetrics() {
+function getViewportMetrics(allowBottomNav = false) {
   if (typeof window === "undefined") {
-    return { vw: 1280, vh: 800, isMobile: false, size: DESKTOP_SIZE };
+    return {
+      vw: 1280,
+      vh: 800,
+      isMobile: false,
+      hasBottomNav: false,
+      size: DESKTOP_SIZE,
+      bottomInset: 14,
+    };
   }
   const vw = Math.max(window.innerWidth || 0, 280);
   const vh = Math.max(window.innerHeight || 0, 320);
   const isMobile = vw < 640;
+  const hasBottomNav = allowBottomNav && vw < 1024;
+  const reserve = hasBottomNav ? getMobileBottomNavReservePx(vw, false) : 0;
+  const bottomInset = reserve > 0 ? reserve : isMobile ? 12 : 14;
   return {
     vw,
     vh,
     isMobile,
+    hasBottomNav,
     size: isMobile ? MOBILE_SIZE : DESKTOP_SIZE,
+    bottomInset,
   };
 }
 
-function getDefaultPosition(size: number, vw: number, vh: number, isMobile: boolean) {
+function getDefaultPosition(
+  size: number,
+  vw: number,
+  vh: number,
+  isMobile: boolean,
+  bottomInsetOverride?: number
+) {
   const leftInset = isMobile ? 10 : 12;
-  const bottomInset = isMobile ? 12 : 14;
-  return clampPosition(leftInset, vh - size - bottomInset, size, vw, vh);
+  const bottomInset = bottomInsetOverride ?? (isMobile ? 12 : 14);
+  return clampPosition(leftInset, vh - size - bottomInset, size, vw, vh, bottomInset);
 }
 
 function clampPosition(
@@ -185,10 +205,12 @@ function clampPosition(
   y: number,
   size: number,
   vw: number,
-  vh: number
+  vh: number,
+  bottomInset = VIEWPORT_MARGIN
 ) {
   const maxX = Math.max(VIEWPORT_MARGIN, vw - size - VIEWPORT_MARGIN);
-  const maxY = Math.max(VIEWPORT_MARGIN, vh - size - VIEWPORT_MARGIN);
+  const minBottom = Math.max(VIEWPORT_MARGIN, bottomInset);
+  const maxY = Math.max(VIEWPORT_MARGIN, vh - size - minBottom);
   return {
     x: Math.round(Math.min(Math.max(VIEWPORT_MARGIN, x), maxX)),
     y: Math.round(Math.min(Math.max(VIEWPORT_MARGIN, y), maxY)),
@@ -199,23 +221,26 @@ function clampHidingSpot(
   rawX: number,
   rawY: number,
   vw: number,
-  vh: number
+  vh: number,
+  bottomReserve = 0
 ): { x: number; y: number } {
   const spotW = 68;
   const spotH = 56;
+  const bottomClear = Math.max(96, bottomReserve + 56);
   let x = Math.round(Math.min(Math.max(12, rawX), Math.max(12, vw - spotW - 12)));
-  let y = Math.round(Math.min(Math.max(88, rawY), Math.max(88, vh - spotH - 96)));
+  let y = Math.round(Math.min(Math.max(88, rawY), Math.max(88, vh - spotH - bottomClear)));
   // Tránh vùng nút CSKH góc dưới bên phải và thanh thông báo trốn tìm góc dưới bên trái
-  if (x > vw - 170 && y > vh - 150) {
-    y = Math.max(88, vh - 180);
+  if (x > vw - 170 && y > vh - (bottomClear + 60)) {
+    y = Math.max(88, vh - (bottomClear + 88));
   }
-  if (x < 260 && y > vh - 140) {
+  if (x < 260 && y > vh - (bottomClear + 50)) {
     x = Math.min(vw - spotW - 16, 270);
   }
   return { x, y };
 }
 
-function pickHidingSpot(vw: number, vh: number): HidingSpot {
+function pickHidingSpot(vw: number, vh: number, bottomReserve = 0): HidingSpot {
+  const bottomClear = Math.max(96, bottomReserve + 56);
   if (typeof document !== "undefined") {
     const headings = Array.from(
       document.querySelectorAll<HTMLElement>("h1, h2, h3, [data-testid]")
@@ -229,7 +254,7 @@ function pickHidingSpot(vw: number, vh: number): HidingSpot {
           rect.width > 0 &&
           rect.height > 0 &&
           rect.top >= 76 &&
-          rect.bottom <= vh - 96
+          rect.bottom <= vh - bottomClear
         );
       });
       if (hit) {
@@ -237,7 +262,7 @@ function pickHidingSpot(vw: number, vh: number): HidingSpot {
         const preferRight = rect.right < vw - 86;
         const rawX = preferRight ? rect.right + 10 : Math.max(14, rect.left - 72);
         const rawY = rect.top - 6;
-        const clamped = clampHidingSpot(rawX, rawY, vw, vh);
+        const clamped = clampHidingSpot(rawX, rawY, vw, vh, bottomReserve);
         return {
           x: clamped.x,
           y: clamped.y,
@@ -265,7 +290,7 @@ function pickHidingSpot(vw: number, vh: number): HidingSpot {
     },
   ];
   const chosen = cornerOptions[Math.floor(Math.random() * cornerOptions.length)];
-  const clamped = clampHidingSpot(chosen.rawX, chosen.rawY, vw, vh);
+  const clamped = clampHidingSpot(chosen.rawX, chosen.rawY, vw, vh, bottomReserve);
   return {
     x: clamped.x,
     y: clamped.y,
@@ -305,6 +330,7 @@ export function GlobalFloatingPet({
   const pathname = usePathname() || "";
   const isAuthPage = pathname === "/login" || pathname === "/register";
   const isTimedExamPage = /^\/student\/attempts\/[^/]+$/.test(pathname);
+  const allowBottomNav = !shouldHidePrimaryNavbar(pathname);
 
   const [equippedPet, setEquippedPet] = useState<{
     petKey: string;
@@ -341,14 +367,17 @@ export function GlobalFloatingPet({
   }, []);
 
   const [mounted, setMounted] = useState(false);
-  const [viewport, setViewport] = useState(() => getViewportMetrics());
+  const [viewport, setViewport] = useState(() =>
+    getViewportMetrics(allowBottomNav)
+  );
   const [pos, setPos] = useState<{ x: number; y: number }>(() => {
-    const metrics = getViewportMetrics();
+    const metrics = getViewportMetrics(allowBottomNav);
     return getDefaultPosition(
       metrics.size,
       metrics.vw,
       metrics.vh,
-      metrics.isMobile
+      metrics.isMobile,
+      metrics.bottomInset
     );
   });
   const [hasCustomPos, setHasCustomPos] = useState(false);
@@ -386,6 +415,8 @@ export function GlobalFloatingPet({
         size: viewport.size,
         isMobile: viewport.isMobile,
         isTimedExamPage,
+        hasBottomNav: viewport.hasBottomNav,
+        bottomInset: viewport.bottomInset,
       },
       getPetLocomotionProfile(equippedPet.petKey)
     )
@@ -548,7 +579,7 @@ export function GlobalFloatingPet({
   // Khôi phục vị trí, cài đặt trốn tìm và đánh giá cảm xúc ban đầu (dỗi / vui điểm danh)
   useEffect(() => {
     setMounted(true);
-    const metrics = getViewportMetrics();
+    const metrics = getViewportMetrics(allowBottomNav);
     setViewport(metrics);
 
     if (!storageKey) return;
@@ -595,7 +626,8 @@ export function GlobalFloatingPet({
       metrics.size,
       metrics.vw,
       metrics.vh,
-      metrics.isMobile
+      metrics.isMobile,
+      metrics.bottomInset
     );
     if (
       nextHasCustom &&
@@ -609,7 +641,8 @@ export function GlobalFloatingPet({
         restored.y,
         metrics.size,
         metrics.vw,
-        metrics.vh
+        metrics.vh,
+        metrics.bottomInset
       );
     }
     posRef.current = initialPos;
@@ -620,6 +653,8 @@ export function GlobalFloatingPet({
       size: metrics.size,
       isMobile: metrics.isMobile,
       isTimedExamPage,
+      hasBottomNav: metrics.hasBottomNav,
+      bottomInset: metrics.bottomInset,
     };
     const profileInit = getPetLocomotionProfile(equippedPet.petKey);
     const freshAvoid = scanPageAvoidRects(metrics.vw, metrics.vh);
@@ -680,6 +715,8 @@ export function GlobalFloatingPet({
     }
   }, [
     storageKey,
+    allowBottomNav,
+    equippedPet.petKey,
     lastStudyDate,
     currentStreak,
     hasInProgressAttempt,
@@ -692,39 +729,54 @@ export function GlobalFloatingPet({
   // Theo dõi thay đổi kích thước màn hình & xoay điện thoại để giữ pet và điểm trốn luôn trong khung nhìn
   useEffect(() => {
     const syncViewport = () => {
-      const metrics = getViewportMetrics();
+      const metrics = getViewportMetrics(allowBottomNav);
       setViewport(metrics);
       setPos((prev) =>
         hasCustomPos
-          ? clampPosition(prev.x, prev.y, metrics.size, metrics.vw, metrics.vh)
+          ? clampPosition(
+              prev.x,
+              prev.y,
+              metrics.size,
+              metrics.vw,
+              metrics.vh,
+              metrics.bottomInset
+            )
           : getDefaultPosition(
               metrics.size,
               metrics.vw,
               metrics.vh,
-              metrics.isMobile
+              metrics.isMobile,
+              metrics.bottomInset
             )
       );
       setHidingSpot((prev) => {
         if (!prev) return null;
-        const clamped = clampHidingSpot(prev.x, prev.y, metrics.vw, metrics.vh);
+        const clamped = clampHidingSpot(
+          prev.x,
+          prev.y,
+          metrics.vw,
+          metrics.vh,
+          metrics.hasBottomNav ? metrics.bottomInset : 0
+        );
         return { ...prev, x: clamped.x, y: clamped.y };
       });
     };
 
+    syncViewport();
     window.addEventListener("resize", syncViewport);
     window.addEventListener("orientationchange", syncViewport);
     return () => {
       window.removeEventListener("resize", syncViewport);
       window.removeEventListener("orientationchange", syncViewport);
     };
-  }, [hasCustomPos]);
+  }, [hasCustomPos, allowBottomNav]);
 
   // Theo dõi thay đổi kích thước/cuộn trang (debounce gọn) để làm mới vùng nút & chữ cần né mà không gây giật
   useEffect(() => {
     if (!mounted) return;
     let scrollTimer: number | undefined;
     const refreshAvoid = () => {
-      const m = getViewportMetrics();
+      const m = getViewportMetrics(allowBottomNav);
       const fresh = scanPageAvoidRects(m.vw, m.vh);
       avoidRectsRef.current = fresh;
       lastAvoidScanRef.current = Date.now();
@@ -745,7 +797,7 @@ export function GlobalFloatingPet({
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", refreshAvoid);
     };
-  }, [mounted, pathname]);
+  }, [mounted, pathname, allowBottomNav]);
 
   // Không bao giờ chạy trò trốn tìm trong lúc làm bài kiểm tra tính giờ
   useEffect(() => {
@@ -763,13 +815,15 @@ export function GlobalFloatingPet({
 
   useEffect(() => {
     if (!mounted) return;
-    const m = getViewportMetrics();
+    const m = getViewportMetrics(allowBottomNav);
     const bounds: PetMotionBounds = {
       vw: m.vw,
       vh: m.vh,
       size: m.size,
       isMobile: m.isMobile,
       isTimedExamPage,
+      hasBottomNav: m.hasBottomNav,
+      bottomInset: m.bottomInset,
     };
     const ms = motionStateRef.current;
     const allowed = getAllowedWalkBounds(bounds, locomotionProfile.kind);
@@ -791,7 +845,7 @@ export function GlobalFloatingPet({
     if (containerRef.current) {
       containerRef.current.style.transform = `translate3d(${ms.x.toFixed(2)}px, ${ms.y.toFixed(2)}px, 0)`;
     }
-  }, [mounted, equippedPet.petKey, locomotionProfile, isTimedExamPage]);
+  }, [mounted, equippedPet.petKey, locomotionProfile, isTimedExamPage, allowBottomNav]);
 
   // Đồng bộ vị trí container ngay frame đầu bằng CSSOM transform (tránh jitter left/top & tránh inline style CSP)
   useLayoutEffect(() => {
@@ -828,13 +882,15 @@ export function GlobalFloatingPet({
       lastTick = nowPerf;
       const nowMs = Date.now();
 
-      const metrics = getViewportMetrics();
+      const metrics = getViewportMetrics(allowBottomNav);
       const bounds: PetMotionBounds = {
         vw: metrics.vw,
         vh: metrics.vh,
         size: metrics.size,
         isMobile: metrics.isMobile,
         isTimedExamPage,
+        hasBottomNav: metrics.hasBottomNav,
+        bottomInset: metrics.bottomInset,
       };
 
       const ms = motionStateRef.current;
@@ -968,6 +1024,7 @@ export function GlobalFloatingPet({
     isJoyDance,
     isResetting,
     isTimedExamPage,
+    allowBottomNav,
     persistPartial,
   ]);
 
@@ -1073,8 +1130,12 @@ export function GlobalFloatingPet({
     }
 
     hideSeekTimerRef.current = window.setTimeout(() => {
-      const metrics = getViewportMetrics();
-      const spot = pickHidingSpot(metrics.vw, metrics.vh);
+      const metrics = getViewportMetrics(allowBottomNav);
+      const spot = pickHidingSpot(
+        metrics.vw,
+        metrics.vh,
+        metrics.hasBottomNav ? metrics.bottomInset : 0
+      );
       setHidingSpot(spot);
       setPointerDistance(null);
       setIsAsleep(false);
@@ -1096,6 +1157,7 @@ export function GlobalFloatingPet({
     isTimedExamPage,
     hideAndSeekEnabled,
     hidingSpot,
+    allowBottomNav,
   ]);
 
   // Tính khoảng cách con trỏ hoặc điểm chạm để cập nhật gợi ý Nóng / Ấm / Lạnh
@@ -1312,7 +1374,8 @@ export function GlobalFloatingPet({
       drag.startY + dy,
       viewport.size,
       viewport.vw,
-      viewport.vh
+      viewport.vh,
+      viewport.bottomInset
     );
     posRef.current = clamped;
     motionStateRef.current.x = clamped.x;
@@ -1361,7 +1424,8 @@ export function GlobalFloatingPet({
         drag.startY + dy,
         viewport.size,
         viewport.vw,
-        viewport.vh
+        viewport.vh,
+        viewport.bottomInset
       );
       posRef.current = finalPos;
       setPos(finalPos);
@@ -1369,13 +1433,15 @@ export function GlobalFloatingPet({
         containerRef.current.style.transform = `translate3d(${finalPos.x}px, ${finalPos.y}px, 0)`;
       }
       setHasCustomPos(true);
-      const metrics = getViewportMetrics();
+      const metrics = getViewportMetrics(allowBottomNav);
       const bounds: PetMotionBounds = {
         vw: metrics.vw,
         vh: metrics.vh,
         size: metrics.size,
         isMobile: metrics.isMobile,
         isTimedExamPage,
+        hasBottomNav: metrics.hasBottomNav,
+        bottomInset: metrics.bottomInset,
       };
       const ms = motionStateRef.current;
       const allowed = getAllowedWalkBounds(bounds, locomotionProfile.kind);
@@ -1430,7 +1496,8 @@ export function GlobalFloatingPet({
       viewport.size,
       viewport.vw,
       viewport.vh,
-      viewport.isMobile
+      viewport.isMobile,
+      viewport.bottomInset
     );
     setIsResetting(true);
     clearTimer(resetAnimTimerRef);
@@ -1456,6 +1523,8 @@ export function GlobalFloatingPet({
         size: viewport.size,
         isMobile: viewport.isMobile,
         isTimedExamPage,
+        hasBottomNav: viewport.hasBottomNav,
+        bottomInset: viewport.bottomInset,
       },
       locomotionProfile
     );
@@ -1480,14 +1549,22 @@ export function GlobalFloatingPet({
   };
 
   const handleRestorePet = () => {
-    const metrics = getViewportMetrics();
+    const metrics = getViewportMetrics(allowBottomNav);
     const nextPos = hasCustomPos
-      ? clampPosition(pos.x, pos.y, metrics.size, metrics.vw, metrics.vh)
+      ? clampPosition(
+          pos.x,
+          pos.y,
+          metrics.size,
+          metrics.vw,
+          metrics.vh,
+          metrics.bottomInset
+        )
       : getDefaultPosition(
           metrics.size,
           metrics.vw,
           metrics.vh,
-          metrics.isMobile
+          metrics.isMobile,
+          metrics.bottomInset
         );
     setPos(nextPos);
     setHidden(false);
@@ -1501,8 +1578,12 @@ export function GlobalFloatingPet({
 
   const handleStartHideAndSeek = () => {
     if (isTimedExamPage || !hideAndSeekEnabled) return;
-    const metrics = getViewportMetrics();
-    const spot = pickHidingSpot(metrics.vw, metrics.vh);
+    const metrics = getViewportMetrics(allowBottomNav);
+    const spot = pickHidingSpot(
+      metrics.vw,
+      metrics.vh,
+      metrics.hasBottomNav ? metrics.bottomInset : 0
+    );
     setSettingsOpen(false);
     setControlsOpen(false);
     setIsAsleep(false);
@@ -1550,13 +1631,15 @@ export function GlobalFloatingPet({
   const handleSetAutoRoamMode = (nextRoam: boolean) => {
     setAutoRoam(nextRoam);
     if (nextRoam) {
-      const m = getViewportMetrics();
+      const m = getViewportMetrics(allowBottomNav);
       const bounds: PetMotionBounds = {
         vw: m.vw,
         vh: m.vh,
         size: m.size,
         isMobile: m.isMobile,
         isTimedExamPage,
+        hasBottomNav: m.hasBottomNav,
+        bottomInset: m.bottomInset,
       };
       const ms = motionStateRef.current;
       ms.x = posRef.current.x;
@@ -1598,8 +1681,14 @@ export function GlobalFloatingPet({
       pathname.startsWith("/teacher") ||
       pathname === "/leaderboard";
     if (!isDenseNow || hasCustomPos) return;
-    const m = getViewportMetrics();
-    const def = getDefaultPosition(m.size, m.vw, m.vh, m.isMobile);
+    const m = getViewportMetrics(allowBottomNav);
+    const def = getDefaultPosition(
+      m.size,
+      m.vw,
+      m.vh,
+      m.isMobile,
+      m.bottomInset
+    );
     posRef.current = def;
     setPos(def);
     motionStateRef.current.x = def.x;
@@ -1613,15 +1702,16 @@ export function GlobalFloatingPet({
     if (containerRef.current) {
       containerRef.current.style.transform = `translate3d(${def.x.toFixed(2)}px, ${def.y.toFixed(2)}px, 0)`;
     }
-  }, [mounted, pathname, hasCustomPos]);
+  }, [mounted, pathname, hasCustomPos, allowBottomNav]);
 
   const settingsPlacement = useMemo(() => {
-    const showBelow = pos.y < 230;
+    const canFitBelow = pos.y + 320 < viewport.vh - viewport.bottomInset;
+    const showBelow = pos.y < 230 && canFitBelow;
     const alignRight = pos.x > viewport.vw * 0.52;
     const verticalCls = showBelow ? "top-full mt-10" : "bottom-full mb-10";
     const horizontalCls = alignRight ? "right-0" : "left-0";
     return `${verticalCls} ${horizontalCls}`;
-  }, [pos.x, pos.y, viewport.vw]);
+  }, [pos.x, pos.y, viewport.vw, viewport.vh, viewport.bottomInset]);
 
   const controlsOnLeft = pos.x > viewport.vw * 0.62;
   const controlsTopAligned = pos.y < 96;
@@ -1643,7 +1733,11 @@ export function GlobalFloatingPet({
         data-testid="floating-pet-restore-btn"
         onClick={handleRestorePet}
         title={`Hiện thú cưng ${equippedPet.petName}`}
-        className="no-print fixed bottom-4 left-3 sm:left-4 z-[30] inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-white/95 px-3 py-1.5 text-xs font-bold text-slate-800 shadow-lg backdrop-blur-xs transition hover:scale-105"
+        className={`no-print fixed left-3 sm:left-4 z-[30] inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-white/95 px-3 py-1.5 text-xs font-bold text-slate-800 shadow-lg backdrop-blur-xs transition hover:scale-105 ${
+          allowBottomNav
+            ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-4"
+            : "bottom-4"
+        }`}
       >
         <span aria-hidden="true">🐾</span>
         <span>Hiện pet</span>
@@ -1722,7 +1816,11 @@ export function GlobalFloatingPet({
         {/* Thanh gợi ý từng bước + Nút gọi pet về ngay */}
         <div
           data-testid="floating-pet-hideseek-hud"
-          className="no-print fixed bottom-4 left-3 sm:left-4 z-[30] max-w-[min(295px,calc(100vw-24px))] rounded-2xl border border-amber-300 bg-white/95 p-3 text-slate-800 shadow-xl backdrop-blur-xs"
+          className={`no-print fixed left-3 sm:left-4 z-[30] max-w-[min(295px,calc(100vw-24px))] rounded-2xl border border-amber-300 bg-white/95 p-3 text-slate-800 shadow-xl backdrop-blur-xs ${
+            allowBottomNav
+              ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-4"
+              : "bottom-4"
+          }`}
         >
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-900">
@@ -2030,7 +2128,7 @@ export function GlobalFloatingPet({
           data-testid="floating-pet-bubble"
           role="status"
           aria-live="polite"
-          className={`pointer-events-none absolute z-20 w-max max-w-[min(220px,calc(100vw-24px))] rounded-2xl border px-3 py-1.5 text-[11px] font-bold leading-snug shadow-lg ${
+          className={`pointer-events-none absolute z-20 w-max max-w-[min(220px,calc(100vw-24px))] break-words rounded-2xl border px-3 py-1.5 text-[11px] font-bold leading-snug shadow-lg ${
             pos.y < 105 ? "top-full mt-11" : "bottom-full mb-11"
           } ${
             pos.x < viewport.vw * 0.34

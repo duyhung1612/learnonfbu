@@ -1456,7 +1456,7 @@ export function StudentProfileClient(props: ProfileProps) {
                 size="sm"
                 value={rarityFilter}
                 onChange={setRarityFilter}
-                className="flex-1 min-w-[162px] sm:flex-none sm:min-w-[168px]"
+                className="w-full sm:w-auto sm:min-w-[180px]"
                 options={RARITY_FILTER_OPTIONS.map((opt) => ({
                   value: opt.key,
                   label: opt.label,
@@ -1479,7 +1479,7 @@ export function StudentProfileClient(props: ProfileProps) {
                     setActiveSlot("ALL");
                   }
                 }}
-                className="flex-1 min-w-[146px] sm:flex-none sm:min-w-[156px]"
+                className="w-full sm:w-auto sm:min-w-[172px]"
                 options={[
                   { value: "ALL", label: "🎉 Mùa: Tất cả" },
                   ...SEASON_ORDER.map((sKey) => {
@@ -1920,10 +1920,11 @@ export function StudentProfileClient(props: ProfileProps) {
 
       {/* Form chỉnh sửa thông tin cá nhân */}
       <form
+        id="profile-settings"
         ref={editFormRef}
         onSubmit={handleSubmit}
         data-testid="profile-edit-form"
-        className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-5"
+        className="scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>

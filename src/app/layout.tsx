@@ -24,6 +24,7 @@ import {
   GiftNotificationCenter,
   type ActiveGiftNotification,
 } from "@/components/GiftNotificationCenter";
+import { MobileBottomNavSpacer } from "@/components/NavbarClient";
 import { Navbar } from "@/components/Navbar";
 import { PresenceHeartbeat } from "@/components/PresenceHeartbeat";
 import {
@@ -230,6 +231,7 @@ export default async function RootLayout({
               <ScrollProgressBar />
               <Navbar user={user} />
               {children}
+              <MobileBottomNavSpacer />
               <SupportFloatingWidget
                 config={{
                   enabled: settings.supportEnabled,

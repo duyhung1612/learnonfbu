@@ -124,13 +124,13 @@ function HeroTopThreePodium({
         {/* Thẻ tiêu đề gọn (không lộ điểm số/lớp/MSSV) + link sang Bảng Phong Thần */}
         <Link
           href="/leaderboard"
-          className="fbu-char-float mb-3.5 flex items-center justify-between gap-2 rounded-2xl border border-white/40 bg-white/95 px-3 py-2 text-slate-900 shadow-lg transition hover:bg-white sm:px-4 sm:py-2.5"
+          className="fbu-char-float mb-3.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/40 bg-white/95 px-2.5 py-2 text-slate-900 shadow-lg transition hover:bg-white sm:px-4 sm:py-2.5"
         >
-          <span className="flex items-center gap-2">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm">
-              <Crown className="h-4 w-4" />
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm">
+              <Crown className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </span>
-            <span className="font-display whitespace-nowrap text-[13px] font-bold text-slate-900 sm:text-sm">
+            <span className="font-display text-xs font-bold text-slate-900 sm:text-sm">
               Bảng Phong Thần FBU
             </span>
           </span>
@@ -259,10 +259,10 @@ function HeroTopThreePodium({
                 ? "h-[68px] sm:h-[76px] bg-gradient-to-t from-slate-400 via-slate-300 to-slate-200 border-t-2 border-white text-slate-900 rounded-t-xl shadow-sm"
                 : "h-[52px] sm:h-[58px] bg-gradient-to-t from-orange-500 via-orange-400 to-orange-300 border-t-2 border-orange-100 text-white rounded-t-xl shadow-sm";
               const badgeCls = isFirst
-                ? "bg-amber-600/95 text-white ring-1 ring-amber-200/80 shadow-sm px-2.5 py-1 text-[11px] sm:text-xs"
+                ? "bg-amber-600/95 text-white ring-1 ring-amber-200/80 shadow-sm px-2 py-1 text-[10px] sm:px-2.5 sm:text-xs"
                 : isSecond
-                ? "bg-slate-600/95 text-white ring-1 ring-white/50 shadow-xs px-2 py-0.5 text-[11px]"
-                : "bg-orange-600/95 text-white ring-1 ring-orange-200/60 shadow-xs px-2 py-0.5 text-[11px]";
+                ? "bg-slate-600/95 text-white ring-1 ring-white/50 shadow-xs px-1.5 py-0.5 text-[10px] sm:px-2 sm:text-[11px]"
+                : "bg-orange-600/95 text-white ring-1 ring-orange-200/60 shadow-xs px-1.5 py-0.5 text-[10px] sm:px-2 sm:text-[11px]";
               const avatarHaloCls = isFirst
                 ? "bg-gradient-to-b from-amber-100/95 via-white/95 to-amber-50/90 ring-2 ring-amber-300/90 shadow-[0_6px_18px_rgba(245,158,11,0.34)]"
                 : isSecond

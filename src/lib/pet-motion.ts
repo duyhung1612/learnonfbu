@@ -17,6 +17,8 @@ export interface PetMotionBounds {
   size: number;
   isMobile: boolean;
   isTimedExamPage: boolean;
+  hasBottomNav?: boolean;
+  bottomInset?: number;
 }
 
 export interface PetMotionState {
@@ -91,12 +93,34 @@ function randRange(min: number, max: number): number {
   return min + Math.random() * (max - min);
 }
 
+export function getMobileBottomNavReservePx(
+  vw: number,
+  isTimedExamPage = false
+): number {
+  if (vw >= 1024 || isTimedExamPage) return 0;
+  if (typeof document !== "undefined") {
+    const nav = document.querySelector<HTMLElement>(
+      '[data-testid="mobile-bottom-nav"]'
+    );
+    if (nav) {
+      const rect = nav.getBoundingClientRect();
+      if (rect.height > 0 && rect.top < window.innerHeight) {
+        return Math.max(76, Math.ceil(window.innerHeight - rect.top) + 12);
+      }
+    }
+  }
+  return 80;
+}
+
 export function getAllowedWalkBounds(
   bounds: PetMotionBounds,
   kind: PetLocomotionProfile["kind"]
 ): { minX: number; maxX: number; minY: number; maxY: number } {
   const padX = bounds.isMobile ? VIEWPORT_PAD_MOBILE : VIEWPORT_PAD_DESKTOP;
-  const bottomPad = bounds.isMobile ? 12 : 14;
+  const hasBottomNav =
+    bounds.hasBottomNav ?? (bounds.vw < 1024 && !bounds.isTimedExamPage);
+  const bottomPad =
+    bounds.bottomInset ?? (hasBottomNav ? 80 : bounds.isMobile ? 12 : 14);
   const minX = padX;
   const maxX = Math.max(minX + 36, bounds.vw - bounds.size - padX);
   const floorY = Math.max(TOP_SAFE_Y, bounds.vh - bounds.size - bottomPad);
@@ -141,16 +165,38 @@ export function getAllowedWalkBounds(
  */
 export function scanPageAvoidRects(vw: number, vh: number): AvoidRect[] {
   const rects: AvoidRect[] = [];
+  const bottomReserve = getMobileBottomNavReservePx(vw, false);
 
-  // Vùng góc dưới phải dành cho nút CSKH nổi
-  rects.push({
-    x: Math.max(0, vw - 165),
-    y: Math.max(0, vh - 120),
-    w: 165,
-    h: 120,
-    kind: "safezone",
-    weight: 4.5,
-  });
+  if (bottomReserve > 0) {
+    // Thanh điều hướng cố định phía dưới trên điện thoại/máy tính bảng
+    rects.push({
+      x: 0,
+      y: Math.max(0, vh - bottomReserve),
+      w: vw,
+      h: bottomReserve,
+      kind: "safezone",
+      weight: 6,
+    });
+    // Vùng góc dưới phải dành cho nút CSKH nổi nằm phía trên thanh dưới
+    rects.push({
+      x: Math.max(0, vw - 155),
+      y: Math.max(0, vh - bottomReserve - 84),
+      w: 155,
+      h: 84,
+      kind: "safezone",
+      weight: 4.5,
+    });
+  } else {
+    // Vùng góc dưới phải dành cho nút CSKH nổi
+    rects.push({
+      x: Math.max(0, vw - 165),
+      y: Math.max(0, vh - 120),
+      w: 165,
+      h: 120,
+      kind: "safezone",
+      weight: 4.5,
+    });
+  }
 
   // Thanh header trên cùng
   rects.push({
@@ -167,7 +213,10 @@ export function scanPageAvoidRects(vw: number, vh: number): AvoidRect[] {
   }
 
   // Chỉ ưu tiên quét vùng dải dưới màn hình (nơi pet đứng/di chuyển) để tránh quét thừa hàng trăm dòng bảng ở trên cao
-  const scanTopY = Math.max(TOP_SAFE_Y, vh - 170);
+  const scanTopY = Math.max(
+    TOP_SAFE_Y,
+    vh - (bottomReserve > 0 ? bottomReserve + 150 : 170)
+  );
 
   const pushIfVisible = (
     el: Element,

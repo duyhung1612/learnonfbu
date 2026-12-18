@@ -82,7 +82,7 @@ export function AdminLogsClient(props: {
               e.preventDefault();
               navigateWithParams({ page: 1, q: search, action: actionFilter });
             }}
-            className="relative"
+            className="relative w-full sm:w-auto"
           >
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -90,7 +90,7 @@ export function AdminLogsClient(props: {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Tìm MSSV, tên, chi tiết..."
-              className="rounded-xl border border-slate-300 bg-white pl-9 pr-3 py-2 text-xs outline-none focus:border-blue-600"
+              className="w-full sm:w-56 rounded-xl border border-slate-300 bg-white pl-9 pr-3 py-2 text-xs outline-none focus:border-blue-600"
             />
           </form>
           <AnimatedSelect

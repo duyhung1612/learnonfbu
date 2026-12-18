@@ -55,7 +55,7 @@ export default async function HomePage() {
         }}
       />
 
-      <footer className="mt-auto border-t border-slate-200 bg-white px-4 pt-3 pb-16 sm:py-3 text-center text-xs text-slate-500 leading-relaxed">
+      <footer className="mt-auto border-t border-slate-200 bg-white px-4 py-3 text-center text-xs text-slate-500 leading-relaxed">
         Tạo bởi Nguyễn Duy Hưng, Viện Công nghệ thông tin, FBU.
       </footer>
     </div>
