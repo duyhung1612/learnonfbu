@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   formatRemainingCountdownVi,
   formatVietnamDateTime,
+  formatVietnamDateTimeReadable,
 } from "@/lib/vn-time";
 
 const emptySubscribe = () => () => {};
@@ -20,12 +21,14 @@ export function BatchDeadlineCountdown({
   prefix,
   showCountdown = true,
   compact = false,
+  readableVi = false,
   className = "",
 }: {
   endsAt: string;
   prefix?: string;
   showCountdown?: boolean;
   compact?: boolean;
+  readableVi?: boolean;
   className?: string;
 }) {
   const mounted = useIsMounted();
@@ -42,7 +45,9 @@ export function BatchDeadlineCountdown({
     };
   }, [showCountdown, endsAt]);
 
-  const formattedVn = formatVietnamDateTime(endsAt);
+  const formattedVn = readableVi
+    ? formatVietnamDateTimeReadable(endsAt)
+    : formatVietnamDateTime(endsAt);
   const targetMs = new Date(endsAt).getTime();
   const countdown =
     mounted && showCountdown && Number.isFinite(targetMs)
@@ -54,7 +59,11 @@ export function BatchDeadlineCountdown({
       <span>
         {prefix ? `${prefix}` : ""}
         <strong className="tabular-nums">{formattedVn}</strong>{" "}
-        {!compact && <span className="text-[11px] opacity-75">(Giờ VN)</span>}
+        {!compact && (
+          <span className={readableVi ? "opacity-85" : "text-[11px] opacity-75"}>
+            {readableVi ? "(giờ Việt Nam)" : "(Giờ VN)"}
+          </span>
+        )}
       </span>
       {countdown && (
         <span

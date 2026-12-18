@@ -295,7 +295,6 @@ export function NavbarClient({
             ]
         : [
             { href: "/study-method", label: "Cách học tiếng Anh", icon: "study" },
-            { href: "/leaderboard", label: "Bảng Phong Thần", icon: "leaderboard" },
           ],
     [user, dueReviewCount, adminInboxCount, teacherOrderCount]
   );
@@ -446,25 +445,18 @@ export function NavbarClient({
     >
       <div className="mx-auto flex max-w-[1840px] items-center justify-between gap-2 px-3 py-2 sm:px-6 sm:py-2.5 lg:gap-3 xl:gap-4">
         <div className="flex flex-1 items-center gap-2 lg:gap-3 xl:gap-4 min-w-0">
-          <Link href="/" className="flex items-center gap-2 shrink-0 pr-1">
+          <Link href="/" className="flex items-center gap-2.5 sm:gap-3 shrink-0 pr-1">
             <Image
               src="/images/learn-english-logo.jpg"
               alt="Logo Learn on FBU"
-              width={40}
-              height={40}
+              width={48}
+              height={48}
               priority
-              className="fbu-brand-logo-ring h-8 w-8 xl:h-9 xl:w-9 rounded-full object-cover shrink-0 transition-transform duration-200 hover:scale-105"
+              className="fbu-brand-logo-ring h-10 w-10 sm:h-11 sm:w-11 rounded-full object-cover shrink-0 transition-transform duration-200 hover:scale-105"
             />
-            <div className="leading-tight">
-              <span className="fbu-brand-title block text-[15px] font-extrabold tracking-tight xl:text-base 2xl:text-lg whitespace-nowrap">
-                Learn on FBU
-              </span>
-              {!isDenseAdminNav && (
-                <span className="fbu-brand-subtitle hidden text-[11px] font-medium 2xl:block whitespace-nowrap">
-                  Ôn tập &amp; Kiểm tra Tiếng Anh
-                </span>
-              )}
-            </div>
+            <span className="fbu-brand-title block text-lg sm:text-xl xl:text-[22px] font-black tracking-tight whitespace-nowrap">
+              Learn on FBU
+            </span>
           </Link>
 
           {navLinks.length > 0 && (
@@ -1079,15 +1071,7 @@ export function NavbarClient({
               </AnimatePresence>
             </div>
           ) : (
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <Link
-                href="/login"
-                className="hidden sm:inline-flex whitespace-nowrap items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-              >
-                Đăng nhập
-              </Link>
-              <AccountDropdownButton variant="navbar" />
-            </div>
+            <AccountDropdownButton variant="navbar" />
           )}
         </div>
       </div>

@@ -37,14 +37,6 @@ export default async function HomePage() {
       }
     : null;
 
-  const footerCourseNames = publicData.classes
-    .map((cls) => cls.name?.trim() || cls.code)
-    .filter(Boolean);
-  const footerSummary =
-    footerCourseNames.length > 0
-      ? footerCourseNames.join(", ")
-      : "Đầy đủ các học phần Tiếng Anh & chuyên ngành FBU";
-
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar user={user} />
@@ -64,8 +56,8 @@ export default async function HomePage() {
         }}
       />
 
-      <footer className="mt-auto border-t border-slate-200 bg-white px-4 py-3 text-center text-xs text-slate-500 leading-relaxed">
-        Learn on FBU (learnonfbu) · Ôn tiếng Anh FBU miễn phí — {footerSummary}
+      <footer className="mt-auto border-t border-slate-200 bg-white px-4 pt-3 pb-16 sm:py-3 text-center text-xs text-slate-500 leading-relaxed">
+        Tạo bởi Nguyễn Duy Hưng, Viện Công nghệ thông tin, FBU.
       </footer>
     </div>
   );

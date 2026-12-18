@@ -6,7 +6,6 @@ const NAV_ITEMS_BY_MODE: Record<
 > = {
   public: [
     { href: "/", label: "Trang chủ" },
-    { href: "/leaderboard", label: "Bảng Phong Thần" },
     { href: "/study-method", label: "Cách học tiếng Anh" },
   ],
   admin: [

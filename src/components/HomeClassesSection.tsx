@@ -10,14 +10,11 @@ import {
   BookOpenCheck,
   ChevronRight,
   Clock,
-  Eye,
   FileText,
   Film,
   FolderOpen,
-  GraduationCap,
   Headphones,
   Loader2,
-  Lock,
   MessageCircle,
   Presentation,
   Search,
@@ -30,7 +27,6 @@ import {
   formatBuyerContact,
   formatMaterialPriceVnd,
   getSectionTypeViLabel,
-  getSourceFormatLabel,
   isFreeMaterialPrice,
   LEGACY_PENDING_CONTACT_TEXT,
   MATERIAL_KIND_META,
@@ -115,7 +111,7 @@ export function HomeClassesSection({
   prefillBuyer = null,
   supportContact,
   sectionTitle = "Các lớp học & Tài liệu bên trong từng lớp",
-  sectionSubtitle = "Nhấn vào một lớp bất kỳ để xem tài liệu bên trong, mức giá vào lớp và đăng ký chuyển khoản tự động hoặc nhắn CSKH (Messenger · Zalo).",
+  sectionSubtitle = "Bấm vào từng lớp để xem tài liệu, đề ôn và đăng ký vào lớp.",
 }: {
   classes: PublicClassShowcaseItem[];
   activeBatch?: HomeActiveBatchSummary;
@@ -607,40 +603,36 @@ export function HomeClassesSection({
       {saleModules.length > 0 && (
         <div
           data-testid="home-modules-catalog"
-          className="rounded-3xl border border-blue-200/80 bg-gradient-to-br from-blue-50/70 via-white to-amber-50/60 p-5 sm:p-6 shadow-xs space-y-4"
+          className="rounded-3xl border border-blue-200/80 bg-gradient-to-br from-blue-50/70 via-white to-amber-50/60 p-5 sm:p-6 shadow-xs space-y-5"
         >
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-900">
-                <ShoppingBag className="h-3.5 w-3.5 text-amber-700" />
-                {activeBatch ? activeBatch.name : "Gói ôn tập theo đợt"}
-              </span>
-              <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 space-y-2.5">
+              <h2 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
                 Các lớp học phần đang mở đợt này
               </h2>
-              <p className="mt-1 text-xs sm:text-sm text-slate-600">
-                <strong className="text-emerald-700">
-                  Các lớp đang mở miễn phí
-                </strong>
-                {" · "}Thường:{" "}
-                <strong className="text-blue-700">
-                  {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
-                </strong>
-                {" · "}Premium:{" "}
-                <strong className="text-amber-700">
-                  {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
-                </strong>
-                {" · "}Riêng{" "}
-                <strong className="text-rose-700">NCKH: 20.000đ</strong>
-                {activeBatch?.endsAt && (
-                  <span className="mt-1 block">
-                    <BatchDeadlineCountdown
-                      endsAt={activeBatch.endsAt}
-                      prefix="Hết hạn đợt: "
-                    />
-                  </span>
-                )}
-              </p>
+              <div className="flex flex-wrap items-center gap-2 text-sm sm:text-[15px] font-bold">
+                <span className="inline-flex items-center rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1 text-emerald-800">
+                  Miễn phí
+                </span>
+                <span className="inline-flex items-center rounded-xl border border-blue-200 bg-blue-50 px-3 py-1 text-blue-800">
+                  Thường: {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
+                </span>
+                <span className="inline-flex items-center rounded-xl border border-amber-200 bg-amber-50 px-3 py-1 text-amber-900">
+                  Premium: {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
+                </span>
+                <span className="inline-flex items-center rounded-xl border border-rose-200 bg-rose-50 px-3 py-1 text-rose-800">
+                  Riêng NCKH: 20.000đ
+                </span>
+              </div>
+              {activeBatch?.endsAt && (
+                <div className="text-sm sm:text-[15px] font-bold text-slate-800">
+                  <BatchDeadlineCountdown
+                    endsAt={activeBatch.endsAt}
+                    prefix="Hết hạn: "
+                    readableVi
+                  />
+                </div>
+              )}
             </div>
 
             <button
@@ -649,10 +641,10 @@ export function HomeClassesSection({
                 setShowRecoverBox((v) => !v);
                 setRecoverErr("");
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-3 py-1.5 text-xs font-bold text-blue-700 shadow-2xs hover:bg-blue-50"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-3.5 py-2 text-xs font-bold text-blue-700 shadow-2xs hover:bg-blue-50"
             >
               <Search className="h-3.5 w-3.5" />
-              <span>Đã thanh toán? Tra cứu mã đơn FBU</span>
+              <span>Tra cứu mã đơn FBU</span>
             </button>
           </div>
 
@@ -702,7 +694,7 @@ export function HomeClassesSection({
             </form>
           )}
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {saleModules.map((mod) => {
               const price = resolveClassMaterialPrice(
                 mod.materialPrice,
@@ -712,35 +704,42 @@ export function HomeClassesSection({
               return (
                 <div
                   key={`module-card-${mod.id}`}
-                  className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs hover:border-blue-400 transition-colors"
+                  className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs hover:border-blue-400 hover:shadow-md transition-all"
                 >
-                  <div className="space-y-1.5">
+                  <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="rounded-md bg-blue-100 px-2 py-0.5 text-[10px] font-extrabold text-blue-800">
-                        {mod.moduleTag || mod.code}
-                      </span>
                       <span
-                        className={`text-sm font-black ${
-                          isFree ? "text-emerald-700" : "text-amber-700"
+                        className={`inline-flex items-center rounded-lg px-2.5 py-1 text-sm font-extrabold ${
+                          isFree
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-amber-50 text-amber-800"
                         }`}
                       >
                         {formatMaterialPriceVnd(price)}
                       </span>
+                      <span className="font-mono text-xs text-slate-400">
+                        {mod.code}
+                      </span>
                     </div>
-                    <h3 className="text-sm font-bold text-slate-900 line-clamp-2">
+
+                    <h3 className="mt-3 text-lg sm:text-[19px] font-extrabold leading-snug text-slate-900 break-words">
                       {mod.name}
                     </h3>
-                    <div className="text-[11px] text-slate-500">
-                      Mã lớp: <span className="font-mono">{mod.code}</span> ·{" "}
-                      <strong>{mod.examPreviews.length}</strong> bài ôn tập
+
+                    <div className="mt-2.5">
+                      <span className="inline-flex items-center gap-1.5 rounded-xl bg-blue-50 px-3 py-1.5 text-sm sm:text-[15px] font-extrabold text-blue-800">
+                        <BookOpenCheck className="h-4 w-4 shrink-0" />
+                        <span>{mod.examPreviews.length} bài ôn tập</span>
+                      </span>
                     </div>
                   </div>
-                  <div className="mt-3 flex items-center gap-2 pt-2 border-t border-slate-100">
+
+                  <div className="mt-5 flex items-center gap-2.5 pt-3 border-t border-slate-100">
                     <button
                       type="button"
                       onClick={() => openDirectBuy(mod)}
                       data-testid={`module-buy-btn-${mod.code}`}
-                      className={`flex-1 rounded-xl px-3 py-1.5 text-xs font-extrabold text-white ${
+                      className={`flex-1 min-h-[44px] rounded-xl px-4 py-2.5 text-sm font-extrabold text-white shadow-xs transition active:scale-[0.98] ${
                         isFree
                           ? "bg-emerald-600 hover:bg-emerald-700"
                           : "bg-blue-700 hover:bg-blue-800"
@@ -751,7 +750,7 @@ export function HomeClassesSection({
                     <button
                       type="button"
                       onClick={() => openClassInspect(mod)}
-                      className="rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                      className="shrink-0 min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm font-bold text-slate-800 transition hover:bg-slate-100 active:scale-[0.98]"
                     >
                       Xem đề
                     </button>
@@ -765,24 +764,19 @@ export function HomeClassesSection({
 
       <div>
         <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-100 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wide text-blue-800">
-            <GraduationCap className="h-3.5 w-3.5" />
-            Danh sách lớp học phần
-          </span>
-          <h2 className="mt-2 text-xl font-extrabold text-slate-900 sm:text-2xl">
-            {sectionTitle}
-          </h2>
-          <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-600 sm:text-sm">
-            {sectionSubtitle}
-          </p>
-        </div>
+          <div>
+            <h2 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+              {sectionTitle}
+            </h2>
+            <p className="mt-1 max-w-2xl text-xs sm:text-sm text-slate-500">
+              {sectionSubtitle}
+            </p>
+          </div>
 
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-700 shadow-2xs">
-          <Eye className="h-3.5 w-3.5 text-blue-600" />
-          <span>{readyClasses.length} lớp công khai · Chế độ chỉ xem</span>
-        </span>
-      </div>
+          <span className="text-xs font-semibold text-slate-500">
+            {readyClasses.length} lớp công khai
+          </span>
+        </div>
 
       {readyClasses.length === 0 ? (
         <div className="mt-5 rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
@@ -796,12 +790,10 @@ export function HomeClassesSection({
               ...cls.materials.map((m) => ({
                 id: `m-${m.id}`,
                 title: m.title,
-                tag: MATERIAL_KIND_META[m.kind].shortLabel,
               })),
               ...cls.examPreviews.map((ex) => ({
                 id: `e-${ex.id}`,
                 title: ex.title,
-                tag: getRevealModeMeta(ex.revealMode).shortLabel,
               })),
             ];
             const visiblePreviews = previewTitles.slice(0, 2);
@@ -836,106 +828,80 @@ export function HomeClassesSection({
                   }`}
                 />
 
-                <div className="flex flex-1 flex-col justify-between p-5">
+                <div className="flex flex-1 flex-col justify-between p-5 sm:p-6">
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="rounded-lg bg-blue-700 px-2.5 py-1 font-mono text-xs font-extrabold tracking-wide text-white shadow-2xs">
-                        {cls.code}
-                      </span>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                          cls.isOpen
-                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            : "bg-slate-100 text-slate-600 border border-slate-200"
-                        }`}
-                      >
-                        {cls.isOpen ? "Đang mở lớp" : "Đã đóng"}
-                      </span>
+                      {cls.materialPurchaseEnabled && totalItems > 0 ? (
+                        <span
+                          className={`inline-flex items-center rounded-lg px-2.5 py-0.5 text-xs font-extrabold ${
+                            isFreeCard
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-amber-50 text-amber-800"
+                          }`}
+                        >
+                          {formatMaterialPriceVnd(resolvedCardPrice)}
+                        </span>
+                      ) : (
+                        <span className="text-xs font-semibold text-slate-400">
+                          {cls.materialPurchaseEnabled ? "Đang cập nhật" : "Chỉ xem"}
+                        </span>
+                      )}
+
+                      <div className="flex items-center gap-2">
+                        {!cls.isOpen && (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500">
+                            Đã đóng
+                          </span>
+                        )}
+                        <span className="font-mono text-xs text-slate-400">
+                          {cls.code}
+                        </span>
+                      </div>
                     </div>
 
-                    <h3 className="mt-3 line-clamp-2 text-base font-extrabold leading-snug text-slate-900 transition-colors group-hover:text-blue-700">
+                    <h3 className="mt-2.5 text-lg sm:text-[19px] font-extrabold leading-snug text-slate-900 break-words transition-colors group-hover:text-blue-700">
                       {cls.name}
                     </h3>
 
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
-                      <span className="inline-flex items-center gap-1">
-                        <Users className="h-3.5 w-3.5 text-slate-400" />
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
+                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1 text-sm font-extrabold text-blue-800">
+                        <BookOpenCheck className="h-4 w-4 shrink-0" />
+                        <span>{cls.examPreviews.length} bài ôn tập</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-700">
+                        <FileText className="h-3.5 w-3.5 text-slate-400" />
+                        <span>{cls.materials.length} tài liệu</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-xs text-slate-400">
+                        <Users className="h-3.5 w-3.5" />
                         <span>
                           {cls.studentCount}/{cls.maxCapacity}
                         </span>
                       </span>
                     </div>
 
-                    {/* Tóm tắt những gì đang có bên trong lớp */}
-                    <div className="mt-4 rounded-xl border border-slate-100 bg-slate-50/80 p-3 space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-700">
-                        <span className="inline-flex items-center gap-1">
-                          <FileText className="h-3.5 w-3.5 text-blue-600" />
-                          {cls.materials.length} tài liệu
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <BookOpenCheck className="h-3.5 w-3.5 text-indigo-600" />
-                          {cls.examPreviews.length} bộ đề &amp; bài ôn
-                        </span>
-                      </div>
-
-                      {visiblePreviews.length > 0 ? (
-                        <ul className="space-y-1 border-t border-slate-200/70 pt-2">
-                          {visiblePreviews.map((item) => (
-                            <li
-                              key={item.id}
-                              className="flex items-center gap-1.5 text-[11px] text-slate-600"
-                            >
-                              <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-700 border border-slate-200">
-                                {item.tag}
-                              </span>
-                              <span className="truncate">{item.title}</span>
-                            </li>
-                          ))}
-                          {totalItems > visiblePreviews.length && (
-                            <li className="text-[11px] font-medium text-blue-700">
-                              +{totalItems - visiblePreviews.length} mục tài liệu khác bên trong...
-                            </li>
-                          )}
-                        </ul>
-                      ) : (
-                        <p className="border-t border-slate-200/70 pt-2 text-[11px] text-slate-500">
-                          Giảng viên đang cập nhật tài liệu cho lớp này.
-                        </p>
-                      )}
-                    </div>
+                    {visiblePreviews.length > 0 && (
+                      <ul className="mt-3.5 space-y-1 border-t border-slate-100 pt-3">
+                        {visiblePreviews.map((item) => (
+                          <li
+                            key={item.id}
+                            className="truncate text-xs text-slate-500"
+                          >
+                            • {item.title}
+                          </li>
+                        ))}
+                        {totalItems > visiblePreviews.length && (
+                          <li className="text-xs font-medium text-blue-700">
+                            +{totalItems - visiblePreviews.length} mục khác
+                          </li>
+                        )}
+                      </ul>
+                    )}
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs">
-                    {cls.materialPurchaseEnabled && totalItems > 0 ? (
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold border ${
-                          isFreeCard
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            : "bg-amber-50 text-amber-800 border-amber-200"
-                        }`}
-                      >
-                        <ShoppingBag className="h-3 w-3 shrink-0" />
-                        <span>
-                          {isFreeCard
-                            ? "Miễn phí · Vào lớp miễn phí"
-                            : `${formatMaterialPriceVnd(resolvedCardPrice)} · Mua vào lớp`}
-                        </span>
-                      </span>
-                    ) : cls.materialPurchaseEnabled ? (
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 border border-slate-200">
-                        <Clock className="h-3 w-3 shrink-0" />
-                        <span>Đang cập nhật · Tạm chưa bán</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
-                        <Lock className="h-3 w-3" />
-                        <span>Chỉ xem danh mục</span>
-                      </span>
-                    )}
-
-                    <span className="inline-flex items-center gap-1 font-bold text-blue-700">
-                      <span>Xem bên trong</span>
+                  <div className="mt-4 flex items-center justify-end border-t border-slate-100 pt-3 text-sm">
+                    <span className="inline-flex items-center gap-1 font-extrabold text-blue-700">
+                      <span>Xem tài liệu &amp; đề</span>
                       <ChevronRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" />
                     </span>
                   </div>
@@ -958,47 +924,34 @@ export function HomeClassesSection({
             {/* Header Modal */}
             <div className="shrink-0 border-b border-slate-200 bg-white px-5 py-4 sm:px-6">
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-lg bg-blue-700 px-2.5 py-0.5 font-mono text-xs font-extrabold text-white">
-                      {selectedClass.code}
-                    </span>
-                    <span
-                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
-                        selectedClass.isOpen
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                          : "border-slate-200 bg-slate-100 text-slate-600"
-                      }`}
-                    >
-                      {selectedClass.isOpen ? "Đang mở lớp" : "Đã đóng"}
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
-                      <Eye className="h-3 w-3" />
-                      <span>
-                        {modalView === "inspect"
-                          ? "Chế độ chỉ xem"
-                          : modalView === "purchase" && isSelectedClassFree
-                          ? "Vào lớp miễn phí"
-                          : modalView === "success" &&
-                            (createdOrder?.isFreeEnrollment ||
-                              isSelectedClassFree)
-                          ? "Vào lớp miễn phí"
-                          : "Mua tài liệu của lớp"}
-                      </span>
-                    </span>
-                  </div>
-
-                  <h3 className="text-lg font-extrabold text-slate-900 sm:text-xl">
+                <div className="min-w-0 space-y-1">
+                  <h3 className="text-xl font-black text-slate-900">
                     {selectedClass.name}
                   </h3>
-                  <p className="text-xs text-slate-600">
-                    Sĩ số: {selectedClass.studentCount}/
-                    {selectedClass.maxCapacity} ·{" "}
-                    <strong>{selectedClass.materials.length} tài liệu</strong> ·{" "}
-                    <strong>
-                      {selectedClass.examPreviews.length} bộ đề &amp; bài ôn
-                    </strong>
-                  </p>
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500">
+                    <span className="font-mono">{selectedClass.code}</span>
+                    <span>·</span>
+                    <span>
+                      <strong className="text-slate-800">
+                        {selectedClass.examPreviews.length} bài ôn tập
+                      </strong>
+                    </span>
+                    <span>·</span>
+                    <span>
+                      <strong className="text-slate-800">
+                        {selectedClass.materials.length} tài liệu
+                      </strong>
+                    </span>
+                    <span>·</span>
+                    <span>
+                      {selectedClass.studentCount}/{selectedClass.maxCapacity} SV
+                    </span>
+                    {!selectedClass.isOpen && (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500">
+                        Đã đóng
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <button
@@ -1016,106 +969,86 @@ export function HomeClassesSection({
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6 space-y-5 fbu-palette-scroll">
               {modalView === "inspect" && (
                 <>
-                  <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 text-xs leading-relaxed text-blue-950 space-y-1.5">
-                    <div className="flex items-center gap-2 font-bold text-blue-900">
-                      <Eye className="h-4 w-4 shrink-0 text-blue-700" />
-                      <span>
-                        {isSelectedClassFree
-                          ? `Cách vào lớp miễn phí ${selectedClass.code}:`
-                          : `Quy trình 3 bước để mở khóa & vào lớp ${selectedClass.code}:`}
-                      </span>
+                  {isSelectedClassFree ? (
+                    <div className="grid gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 sm:grid-cols-3 text-xs">
+                      <div className="rounded-lg bg-white/90 px-3 py-2 border border-emerald-200">
+                        <strong className="text-emerald-700">Miễn phí</strong>
+                      </div>
+                      <div className="rounded-lg bg-white/90 px-3 py-2 border border-blue-100">
+                        <strong className="text-slate-900">Điền tên, SĐT, Gmail</strong>
+                      </div>
+                      <div className="rounded-lg bg-white/90 px-3 py-2 border border-blue-100">
+                        <strong className="text-blue-800">
+                          {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày · Premium {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS}
+                        </strong>
+                      </div>
                     </div>
-                    {isSelectedClassFree ? (
-                      <div className="grid gap-2 sm:grid-cols-3 text-[11px]">
-                        <div className="rounded-lg bg-white/85 px-2.5 py-1.5 border border-emerald-200">
-                          <strong className="text-emerald-700">1. Học phí:</strong>{" "}
-                          Miễn phí (0đ)
-                        </div>
-                        <div className="rounded-lg bg-white/85 px-2.5 py-1.5 border border-blue-100">
-                          <strong className="text-blue-800">2. Điền thông tin:</strong>{" "}
-                          Họ tên, SĐT, Gmail
-                        </div>
-                        <div className="rounded-lg bg-white/85 px-2.5 py-1.5 border border-blue-100">
-                          <strong className="text-blue-800">3. Vào lớp ngay:</strong>{" "}
-                          Cấp TK &amp; mở đề ({STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày · Premium {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS})
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="grid gap-2 sm:grid-cols-3 text-[11px]">
-                        <div className="rounded-lg bg-white/85 px-2.5 py-1.5 border border-blue-100">
-                          <strong className="text-blue-800">1. Xem gói lớp:</strong>{" "}
+                  ) : (
+                    <div className="grid gap-2 rounded-xl border border-blue-200 bg-blue-50/70 p-3 sm:grid-cols-3 text-xs">
+                      <div className="rounded-lg bg-white/90 px-3 py-2 border border-blue-100">
+                        <strong className="text-amber-800">
                           {formatMaterialPriceVnd(selectedClassPrice)}
-                        </div>
-                        <div className="rounded-lg bg-white/85 px-2.5 py-1.5 border border-blue-100">
-                          <strong className="text-blue-800">2. Chuyển khoản / Nhắn CSKH:</strong>{" "}
-                          Zalo ({zalo.digits}) hoặc Messenger
-                        </div>
-                        <div className="rounded-lg bg-white/85 px-2.5 py-1.5 border border-blue-100">
-                          <strong className="text-blue-800">3. Duyệt tự động:</strong>{" "}
-                          Xác nhận là vào lớp &amp; mở đề ngay
-                        </div>
+                        </strong>
                       </div>
-                    )}
-                  </div>
+                      <div className="rounded-lg bg-white/90 px-3 py-2 border border-blue-100">
+                        <strong className="text-slate-900">
+                          QR VietQR hoặc Zalo {zalo.digits}
+                        </strong>
+                      </div>
+                      <div className="rounded-lg bg-white/90 px-3 py-2 border border-blue-100">
+                        <strong className="text-blue-800">Mở lớp tự động</strong>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Tài liệu học tập của lớp */}
                   <section className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <h4 className="inline-flex items-center gap-2 text-sm font-extrabold text-slate-900">
-                        <FileText className="h-4 w-4 text-blue-700" />
-                        <span>
-                          Tài liệu học tập trong lớp (
-                          {selectedClass.materials.length})
-                        </span>
-                      </h4>
-                    </div>
+                    <h4 className="inline-flex items-center gap-2 text-base font-extrabold text-slate-900">
+                      <FileText className="h-4 w-4 text-blue-700" />
+                      <span>
+                        Tài liệu ({selectedClass.materials.length})
+                      </span>
+                    </h4>
 
                     {selectedClass.materials.length === 0 ? (
                       <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 p-4 text-xs text-slate-500">
-                        Chưa có tài liệu học tập riêng được liệt kê cho lớp này.
+                        Chưa có tài liệu cho lớp này.
                       </div>
                     ) : (
-                      <div className="space-y-2.5">
+                      <div className="space-y-2">
                         {selectedClass.materials.map((mat) => {
                           const meta = MATERIAL_KIND_META[mat.kind];
                           return (
                             <div
                               key={mat.id}
                               data-testid={`class-material-item-${mat.id}`}
-                              className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5"
+                              className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3.5"
                             >
-                              <div className="flex min-w-0 flex-1 items-start gap-3">
-                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700 border border-blue-100">
-                                  {renderMaterialIcon(mat.kind, "h-4 w-4")}
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700 border border-blue-100">
+                                {renderMaterialIcon(mat.kind, "h-4 w-4")}
+                              </div>
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="text-sm sm:text-base font-bold text-slate-900">
+                                  {mat.title}
                                 </div>
-                                <div className="min-w-0 space-y-1">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <span
-                                      className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${meta.badgeCls}`}
-                                    >
-                                      {meta.shortLabel}
+                                {mat.description && (
+                                  <p className="text-xs leading-relaxed text-slate-500">
+                                    {mat.description}
+                                  </p>
+                                )}
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${meta.badgeCls}`}
+                                  >
+                                    {meta.shortLabel}
+                                  </span>
+                                  {mat.formatLabel && (
+                                    <span className="text-[11px] text-slate-400">
+                                      {mat.formatLabel}
                                     </span>
-                                    {mat.formatLabel && (
-                                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-                                        {mat.formatLabel}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="text-sm font-bold text-slate-900">
-                                    {mat.title}
-                                  </div>
-                                  {mat.description && (
-                                    <p className="text-xs leading-relaxed text-slate-600">
-                                      {mat.description}
-                                    </p>
                                   )}
                                 </div>
                               </div>
-
-                              <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
-                                <Lock className="h-3 w-3 text-slate-400" />
-                                <span>Chỉ xem</span>
-                              </span>
                             </div>
                           );
                         })}
@@ -1125,35 +1058,32 @@ export function HomeClassesSection({
 
                   {/* Học liệu & Bộ đề đang có trong lớp */}
                   <section className="space-y-3 border-t border-slate-200 pt-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <h4 className="inline-flex items-center gap-2 text-sm font-extrabold text-slate-900">
-                        <BookOpenCheck className="h-4 w-4 text-indigo-700" />
-                        <span>
-                          Bộ đề &amp; Bài ôn tập trong lớp (
-                          {selectedClass.examPreviews.length})
-                        </span>
-                      </h4>
-                    </div>
+                    <h4 className="inline-flex items-center gap-2 text-base font-extrabold text-slate-900">
+                      <BookOpenCheck className="h-4 w-4 text-indigo-700" />
+                      <span>
+                        Bài ôn tập ({selectedClass.examPreviews.length})
+                      </span>
+                    </h4>
 
                     {selectedClass.examPreviews.length === 0 ? (
                       <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 p-4 text-xs text-slate-500">
-                        Chưa có bộ đề ôn tập hay bài kiểm tra nào được công bố trong lớp này.
+                        Chưa có bài ôn tập trong lớp này.
                       </div>
                     ) : (
-                      <div className="space-y-2.5">
+                      <div className="space-y-2">
                         {selectedClass.examPreviews.map((ex) => {
                           const revealMeta = getRevealModeMeta(ex.revealMode);
-                          const formatBadge = getSourceFormatLabel(
-                            ex.sourceFileType
-                          );
                           return (
                             <div
                               key={ex.id}
                               data-testid={`class-exam-preview-${ex.id}`}
-                              className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5"
+                              className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 space-y-1.5"
                             >
-                              <div className="min-w-0 flex-1 space-y-1.5">
-                                <div className="flex flex-wrap items-center gap-1.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="text-sm sm:text-base font-bold text-slate-900">
+                                  {ex.title}
+                                </div>
+                                <div className="flex items-center gap-1.5">
                                   <span
                                     className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${revealMeta.badgeTone}`}
                                   >
@@ -1165,57 +1095,40 @@ export function HomeClassesSection({
                                       Mini Test
                                     </span>
                                   )}
-                                  {formatBadge && (
-                                    <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 border border-slate-200">
-                                      Nguồn: {formatBadge}
-                                    </span>
-                                  )}
-                                  <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 border border-slate-200">
-                                    {ex.language}
-                                  </span>
-                                </div>
-
-                                <div className="text-sm font-bold text-slate-900">
-                                  {ex.title}
-                                </div>
-
-                                {ex.description && (
-                                  <p className="text-xs leading-relaxed text-slate-600">
-                                    {ex.description}
-                                  </p>
-                                )}
-
-                                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
-                                  <span>
-                                    <strong>{ex.questionCount}</strong> câu hỏi
-                                  </span>
-                                  <span>·</span>
-                                  <span className="inline-flex items-center gap-1">
-                                    <Clock className="h-3 w-3 text-slate-400" />
-                                    {ex.durationMinutes} phút
-                                  </span>
-                                  {ex.sections.length > 0 && (
-                                    <>
-                                      <span>·</span>
-                                      <span className="flex flex-wrap items-center gap-1">
-                                        {ex.sections.map((sec, idx) => (
-                                          <span
-                                            key={`${ex.id}-${sec.type}-${idx}`}
-                                            className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700"
-                                          >
-                                            {getSectionTypeViLabel(sec.type)}
-                                          </span>
-                                        ))}
-                                      </span>
-                                    </>
-                                  )}
                                 </div>
                               </div>
 
-                              <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600">
-                                <Lock className="h-3 w-3 text-slate-400" />
-                                <span>Nội bộ lớp</span>
-                              </span>
+                              {ex.description && (
+                                <p className="text-xs leading-relaxed text-slate-500">
+                                  {ex.description}
+                                </p>
+                              )}
+
+                              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                                <span>
+                                  <strong>{ex.questionCount}</strong> câu
+                                </span>
+                                <span>·</span>
+                                <span className="inline-flex items-center gap-1">
+                                  <Clock className="h-3 w-3 text-slate-400" />
+                                  {ex.durationMinutes} phút
+                                </span>
+                                {ex.sections.length > 0 && (
+                                  <>
+                                    <span>·</span>
+                                    <span className="flex flex-wrap items-center gap-1">
+                                      {ex.sections.map((sec, idx) => (
+                                        <span
+                                          key={`${ex.id}-${sec.type}-${idx}`}
+                                          className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700"
+                                        >
+                                          {getSectionTypeViLabel(sec.type)}
+                                        </span>
+                                      ))}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
                             </div>
                           );
                         })}

@@ -8,10 +8,7 @@ import {
   BookOpenCheck,
   CheckCircle2,
   Crown,
-  FileSpreadsheet,
   Headphones,
-  Lock,
-  Sparkles,
   Trophy,
   UploadCloud,
 } from "lucide-react";
@@ -44,66 +41,58 @@ export interface HomeLiveStats {
 
 const CORE_FEATURES = [
   {
-    title: "Upload file tạo đề đa định dạng",
-    desc: "Chỉ cần 1 file Word (.docx), PDF, PowerPoint hoặc Excel — duyệt và chuẩn hóa đủ 5 phần Trắc nghiệm, Bài đọc, Tự luận, Nghe và Matching.",
-    badge: "Word · PDF · PPTX · Excel",
+    title: "Tạo đề đa định dạng",
+    desc: "Hỗ trợ Word, PDF, PowerPoint, Excel; tự chia 5 phần chuẩn.",
     icon: UploadCloud,
     cardBg: "from-blue-50 via-white to-sky-50/70",
     borderCls: "border-blue-200 hover:border-blue-400",
     iconBox: "bg-gradient-to-br from-blue-600 to-sky-500 text-white shadow-blue-200/80",
-    badgeCls: "bg-blue-100 text-blue-800",
   },
   {
-    title: "Chấm tự động & Chốt điểm Tự luận",
-    desc: "Trắc nghiệm, Bài đọc, Nghe, Matching chấm chuẩn theo từng phần (tổng 10đ). Tự luận được đối chiếu sơ bộ và chờ giảng viên chốt điểm chính thức.",
-    badge: "Chính xác · Lưu tự động",
+    title: "Chấm điểm tức thì",
+    desc: "Tự chấm trắc nghiệm, bài đọc, nghe, nối cặp theo thang 10 điểm.",
     icon: CheckCircle2,
     cardBg: "from-emerald-50 via-white to-teal-50/70",
     borderCls: "border-emerald-200 hover:border-emerald-400",
     iconBox: "bg-gradient-to-br from-emerald-600 to-teal-500 text-white shadow-emerald-200/80",
-    badgeCls: "bg-emerald-100 text-emerald-800",
   },
   {
-    title: "Luyện Nghe tối đa 2 lượt & Matching 2 cột",
-    desc: "Bộ phát Audio khóa chống tua/tải và giới hạn đúng 2 lượt nghe chuẩn phòng thi. Phần Matching 2 cột xáo trộn định nghĩa chống chọn trùng.",
-    badge: "Audio 2 lượt · Nối cặp",
+    title: "Nghe chuẩn 2 lượt",
+    desc: "Khóa tua và tải như phòng thi thật; nối cặp xáo trộn tự động.",
     icon: Headphones,
     cardBg: "from-amber-50 via-white to-orange-50/70",
     borderCls: "border-amber-200 hover:border-amber-400",
     iconBox: "bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-amber-200/80",
-    badgeCls: "bg-amber-100 text-amber-900",
   },
   {
-    title: "Bảng Phong Thần & Cây Tri Thức",
-    desc: "Tích Điểm Chăm mỗi ngày, giữ chuỗi học tập liên tục, ôn thẻ chống quên và tranh Top 3 nhận Bằng khen online hàng tháng.",
-    badge: "Bảng Phong Thần · Xu Chăm",
+    title: "Bảng Phong Thần",
+    desc: "Tích điểm chăm, giữ chuỗi ngày học và xếp hạng Top 3 mỗi tháng.",
     icon: Trophy,
     cardBg: "from-indigo-50 via-white to-violet-50/70",
     borderCls: "border-indigo-200 hover:border-indigo-400",
     iconBox: "bg-gradient-to-br from-indigo-600 to-violet-500 text-white shadow-indigo-200/80",
-    badgeCls: "bg-indigo-100 text-indigo-800",
   },
 ];
 
 const WORKFLOW_STEPS = [
   {
     num: "01",
-    title: "Giảng viên upload đề & giao lớp",
-    desc: "Tải lên 1 file đề duy nhất, chỉnh sửa nhanh câu lỗi, gắn audio cho câu Nghe (nếu có), phân bổ điểm 10đ và chọn lớp học phần.",
+    title: "Giảng viên tạo đề & giao lớp",
+    desc: "Tải file đề, gắn audio và mở cho lớp học phần.",
     accent: "text-blue-700 bg-blue-100 border-blue-200",
     dot: "bg-blue-600",
   },
   {
     num: "02",
-    title: "Sinh viên ôn luyện & thi trực tuyến",
-    desc: "Làm bài theo chế độ Ôn tập (xem giải thích ngay) hoặc Kiểm tra có đếm giờ, tự động lưu đáp án từng giây kể cả khi mạng chập chờn.",
+    title: "Sinh viên ôn luyện & thi online",
+    desc: "Ôn tập xem giải thích ngay hoặc thi tính giờ, tự lưu bài.",
     accent: "text-emerald-700 bg-emerald-100 border-emerald-200",
     dot: "bg-emerald-600",
   },
   {
     num: "03",
-    title: "Thống kê điểm & xếp hạng thi đua",
-    desc: "Xem phổ điểm chi tiết, xuất bảng điểm Excel/PDF, cập nhật tức thì lên Bảng Phong Thần và nuôi lớn Cây Tri Thức mỗi ngày.",
+    title: "Xem điểm & xếp hạng",
+    desc: "Chấm điểm tức thì, xuất bảng điểm và lên Bảng Phong Thần.",
     accent: "text-amber-800 bg-amber-100 border-amber-200",
     dot: "bg-amber-500",
   },
@@ -247,14 +236,6 @@ export function HomeClient({
   premiumEnabled?: boolean;
   supportContact?: HomeClassesSupportContact;
 }) {
-  const readyClassLabels = classes
-    .filter((c) => c.materials.length > 0 || c.examPreviews.length > 0)
-    .map((c) => c.name?.trim() || c.code)
-    .filter(Boolean);
-  const heroCourseSummary =
-    readyClassLabels.length > 0
-      ? readyClassLabels.join(", ")
-      : "Tiếng Anh 1–5, Tiếng Anh chuyên ngành và các lớp ôn tập FBU";
   return (
     <main className="flex-1 overflow-x-hidden">
       {/* 1. HERO RỰC RỠ & MINH HỌA SINH ĐỘNG */}
@@ -276,35 +257,28 @@ export function HomeClient({
             transition={{ duration: 0.26, ease: UX_STD }}
           >
             <div>
-              <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/15 px-3.5 py-1 text-xs font-bold text-amber-200 backdrop-blur-xs">
-                <Lock className="h-3.5 w-3.5 text-amber-300 shrink-0" />
-                <span>Hệ thống học &amp; kiểm tra Tiếng Anh nội bộ FBU</span>
-              </span>
-            </div>
-
-            <div className="mt-4">
-              <h1 className="text-3xl font-black tracking-tight text-white sm:text-5xl">
+              <h1 className="text-4xl font-black tracking-tight text-white sm:text-5xl lg:text-6xl leading-[1.08]">
                 Learn on{" "}
                 <span className="fbu-text-shimmer bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300 bg-clip-text text-transparent">
                   FBU
                 </span>
               </h1>
-              <div className="mt-2 h-1.5 w-28 rounded-full bg-gradient-to-r from-amber-400 to-emerald-400" />
+              <div className="mt-2.5 h-1.5 w-28 rounded-full bg-gradient-to-r from-amber-400 to-emerald-400" />
             </div>
 
             <div className="mt-4">
               <p className="max-w-xl text-sm leading-relaxed text-blue-50 sm:text-base">
-                <strong>Learn on FBU (learnonfbu)</strong> — nền tảng{" "}
-                <strong>ôn tiếng Anh FBU miễn phí</strong> gồm{" "}
-                <strong>
-                  {readyClassLabels.length > 0
-                    ? `${readyClassLabels.length} học phần đang mở`
-                    : "đầy đủ các học phần"}
+                <strong className="font-extrabold text-white">
+                  Learn on FBU
                 </strong>{" "}
-                ({heroCourseSummary}). Luyện trắc nghiệm, bài đọc, nghe chuẩn 2 lượt, chấm điểm tức thì và xếp hạng trên{" "}
+                —{" "}
+                <strong className="font-extrabold text-amber-200">
+                  ôn tiếng Anh FBU miễn phí
+                </strong>
+                . Luyện trắc nghiệm, bài đọc, nghe chuẩn 2 lượt, chấm điểm tức thì, xếp hạng{" "}
                 <Link
                   href="/leaderboard"
-                  className="font-bold underline decoration-amber-300 underline-offset-2 hover:text-amber-200"
+                  className="font-bold text-white underline decoration-amber-300 underline-offset-2 hover:text-amber-200"
                 >
                   Bảng Phong Thần
                 </Link>
@@ -314,9 +288,6 @@ export function HomeClient({
 
             {liveStats && (
               <div className="mt-5 max-w-xl">
-                <div className="mb-2 text-xs font-bold uppercase tracking-wider text-blue-100">
-                  Số liệu thực tế từ hệ thống
-                </div>
                 <div
                   data-testid="home-live-stats"
                   className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
@@ -376,19 +347,10 @@ export function HomeClient({
 
       {/* 3. 4 THẺ TÍNH NĂNG CHÍNH — MỖI THẺ MỘT MÀU & ICON RIÊNG */}
       <section className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-100 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wide text-blue-800">
-              <Sparkles className="h-3 w-3" />
-              4 Điểm mạnh cốt lõi
-            </span>
-            <h2 className="mt-2 text-xl font-extrabold text-slate-900 sm:text-2xl">
-              Trọn bộ công cụ ôn tập &amp; thi tiếng Anh trên Learn on FBU
-            </h2>
-          </div>
-          <span className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-800">
-            Thang điểm 10 · 5 phần chuẩn hóa
-          </span>
+        <div>
+          <h2 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+            Điểm nổi bật trên Learn on FBU
+          </h2>
         </div>
 
         <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -406,37 +368,20 @@ export function HomeClient({
                   delay: idx * 0.04,
                   ease: UX_EASE,
                 }}
-                className={`group flex flex-col justify-between rounded-2xl border bg-gradient-to-br p-5 shadow-sm transition-[border-color,box-shadow] duration-200 hover:shadow-lg ${feat.cardBg} ${feat.borderCls}`}
+                className={`group flex flex-col rounded-2xl border bg-gradient-to-br p-5 shadow-sm transition-[border-color,box-shadow] duration-200 hover:shadow-lg ${feat.cardBg} ${feat.borderCls}`}
               >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <div
-                      className={`flex h-11 w-11 items-center justify-center rounded-xl shadow-md transition-transform duration-200 group-hover:scale-110 group-hover:-rotate-3 ${feat.iconBox}`}
-                    >
-                      <IconComp className="h-5 w-5" />
-                    </div>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${feat.badgeCls}`}
-                    >
-                      #{idx + 1}
-                    </span>
-                  </div>
-
-                  <h3 className="mt-4 text-base font-extrabold leading-snug text-slate-900">
-                    {feat.title}
-                  </h3>
-                  <p className="mt-2 text-xs leading-relaxed text-slate-600 sm:text-[13px]">
-                    {feat.desc}
-                  </p>
+                <div
+                  className={`flex h-11 w-11 items-center justify-center rounded-xl shadow-md transition-transform duration-200 group-hover:scale-110 group-hover:-rotate-3 ${feat.iconBox}`}
+                >
+                  <IconComp className="h-5 w-5" />
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-slate-200/70">
-                  <span
-                    className={`inline-block rounded-lg px-2.5 py-1 text-[11px] font-bold ${feat.badgeCls}`}
-                  >
-                    {feat.badge}
-                  </span>
-                </div>
+                <h3 className="mt-4 text-base sm:text-lg font-extrabold leading-snug text-slate-900">
+                  {feat.title}
+                </h3>
+                <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-slate-500">
+                  {feat.desc}
+                </p>
               </motion.article>
             );
           })}
@@ -453,19 +398,10 @@ export function HomeClient({
       {/* 3. QUY TRÌNH 3 BƯỚC RÕ RÀNG */}
       <section className="border-y border-slate-200/80 bg-gradient-to-r from-slate-100/80 via-blue-50/40 to-emerald-50/40 py-8 sm:py-10">
         <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-xl font-extrabold text-slate-900">
-                Quy trình 3 bước liền mạch
-              </h2>
-              <p className="mt-1 text-xs text-slate-600 sm:text-sm">
-                Từ lúc giảng viên tải lên file đề đến khi sinh viên hoàn thành bài và ghi danh Bảng Phong Thần.
-              </p>
-            </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-bold text-slate-700 border border-slate-200 shadow-2xs">
-              <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
-              Xuất bảng điểm .xlsx &amp; in PDF
-            </span>
+          <div>
+            <h2 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+              Quy trình 3 bước
+            </h2>
           </div>
 
           <div className="mt-5 grid gap-4 md:grid-cols-3">
@@ -491,10 +427,10 @@ export function HomeClient({
                     Bước {st.num}
                   </span>
                 </div>
-                <h3 className="mt-3 text-base font-bold text-slate-900">
+                <h3 className="mt-3 text-base sm:text-lg font-extrabold text-slate-900">
                   {st.title}
                 </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-slate-500">
                   {st.desc}
                 </p>
               </motion.div>

@@ -34,6 +34,20 @@ export function formatVietnamDateTime(input: Date | string): string {
 }
 
 /**
+ * Định dạng ngày giờ dễ đọc theo giờ Việt Nam (UTC+7): "15 giờ ngày 29/12/2026"
+ */
+export function formatVietnamDateTimeReadable(input: Date | string): string {
+  const p = getVnParts(input);
+  if (!p) return "—";
+  const day = Number(p.day);
+  const month = Number(p.month);
+  if (p.minute === "00") {
+    return `${Number(p.hour)} giờ ngày ${day}/${month}/${p.year}`;
+  }
+  return `${p.hour}:${p.minute} ngày ${day}/${month}/${p.year}`;
+}
+
+/**
  * Định dạng chỉ ngày theo múi giờ Việt Nam (UTC+7): DD/MM/YYYY
  */
 export function formatVietnamDateOnly(input: Date | string): string {
