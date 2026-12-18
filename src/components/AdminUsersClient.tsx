@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Role, UserStatus } from "@prisma/client";
 import {
   AlertCircle,
@@ -22,6 +23,7 @@ import {
   Loader2,
   Lock,
   Mail,
+  MoreHorizontal,
   Pencil,
   Phone,
   Plus,
@@ -243,6 +245,45 @@ export function AdminUsersClient(props: {
   const [deleteConfirmUser, setDeleteConfirmUser] = useState<AdminUserRow | null>(
     null
   );
+  const [openActionMenu, setOpenActionMenu] = useState<{
+    userId: string;
+    top: number;
+    left: number;
+    placement: "bottom" | "top";
+  } | null>(null);
+
+  useEffect(() => {
+    if (!openActionMenu) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        target.closest("[data-user-action-menu]") ||
+        target.closest("[data-user-action-trigger]")
+      ) {
+        return;
+      }
+      setOpenActionMenu(null);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpenActionMenu(null);
+      }
+    };
+    const handleViewportChange = () => {
+      setOpenActionMenu(null);
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("scroll", handleViewportChange, true);
+    window.addEventListener("resize", handleViewportChange);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("scroll", handleViewportChange, true);
+      window.removeEventListener("resize", handleViewportChange);
+    };
+  }, [openActionMenu]);
 
   useEffect(() => {
     setResetRequests(props.recentResetRequests || []);
@@ -1225,164 +1266,151 @@ export function AdminUsersClient(props: {
     onlineFilter,
   ].filter(Boolean).length;
 
+  function toggleUserActionMenu(userId: string, triggerEl: HTMLButtonElement) {
+    setOpenActionMenu((prev) => {
+      if (prev?.userId === userId) return null;
+      const rect = triggerEl.getBoundingClientRect();
+      const menuWidth = 224;
+      const estimatedHeight = 260;
+      const viewportW = window.innerWidth;
+      const viewportH = window.innerHeight;
+      const spaceBelow = viewportH - rect.bottom;
+      const placement: "bottom" | "top" =
+        spaceBelow < estimatedHeight && rect.top > estimatedHeight
+          ? "top"
+          : "bottom";
+      const left = Math.max(
+        12,
+        Math.min(rect.right - menuWidth, viewportW - menuWidth - 12)
+      );
+      const top =
+        placement === "bottom"
+          ? Math.min(rect.bottom + 6, viewportH - 12)
+          : Math.max(12, rect.top - 6);
+      return { userId, top, left, placement };
+    });
+  }
+
   function renderUserActions(u: AdminUserRow, compactMobile = false) {
-    const btnPad = compactMobile
-      ? "min-h-[34px] px-3 py-1.5 text-xs"
-      : "h-7 px-1.5 text-[11px] whitespace-nowrap shrink-0";
-    const iconCls = compactMobile ? "h-3.5 w-3.5 shrink-0" : "h-3 w-3 shrink-0";
+    const isBusy = busyUserId === u.id;
+    const isMenuOpen = openActionMenu?.userId === u.id;
+    const primaryBtnCls = compactMobile
+      ? "inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition active:scale-[0.98] disabled:opacity-50"
+      : "inline-flex h-7 items-center justify-center gap-1 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition active:scale-[0.97] disabled:opacity-50";
+    const menuTriggerCls = compactMobile
+      ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition active:scale-[0.97] disabled:opacity-50"
+      : "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition active:scale-[0.97] disabled:opacity-50";
+
     return (
       <div
         className={
           compactMobile
-            ? "flex flex-wrap items-center justify-start gap-2"
-            : "flex w-full flex-nowrap items-center justify-center gap-1"
+            ? "flex w-full items-center gap-2"
+            : "inline-flex items-center justify-center gap-1.5"
         }
       >
         {u.status === "PENDING" ? (
-          <>
-            <button
-              type="button"
-              disabled={busyUserId === u.id}
-              onClick={() => handleApproveUser(u)}
-              className={`inline-flex items-center gap-1 rounded-lg bg-emerald-600 ${btnPad} font-semibold text-white transition hover:bg-emerald-700 active:scale-[0.97] disabled:opacity-50`}
-            >
-              <Check className={iconCls} />
-              <span>{busyUserId === u.id ? "Đang xử lý..." : "Duyệt"}</span>
-            </button>
-            <button
-              type="button"
-              disabled={busyUserId === u.id}
-              onClick={() => openEditUserModal(u)}
-              title="Sửa thông tin tài khoản trước khi duyệt"
-              className={`inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50/70 ${btnPad} font-semibold text-blue-700 transition hover:bg-blue-100 active:scale-[0.97] disabled:opacity-50`}
-            >
-              <Pencil className={iconCls} />
-              <span>Sửa</span>
-            </button>
-            <button
-              type="button"
-              disabled={busyUserId === u.id}
-              onClick={() => handleRejectPendingUser(u)}
-              className={`inline-flex items-center gap-1 rounded-lg border border-red-200 ${btnPad} font-medium text-red-700 transition hover:bg-red-50 active:scale-[0.97] disabled:opacity-50`}
-            >
-              <Trash2 className={iconCls} />
-              <span>Từ chối</span>
-            </button>
-          </>
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => {
+              setOpenActionMenu(null);
+              void handleApproveUser(u);
+            }}
+            className={`${primaryBtnCls} bg-emerald-600 text-white hover:bg-emerald-700`}
+          >
+            <Check className="h-3.5 w-3.5 shrink-0" />
+            <span>{isBusy ? "Đang xử lý..." : "Duyệt"}</span>
+          </button>
         ) : (
-          <>
-            <button
-              type="button"
-              disabled={busyUserId === u.id}
-              onClick={() => void handleTogglePremium(u)}
-              title="Gắn / gỡ quyền Premium (SV thường: 5 lượt/ngày/bài; SV Premium: 20 lượt/ngày/bài; GV Premium: không giới hạn upload/ngày)"
-              className={`inline-flex items-center gap-1 rounded-lg border ${btnPad} font-medium transition active:scale-[0.97] disabled:opacity-50 ${
-                u.isPremium
-                  ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
-                  : "border-slate-200 text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              <span>{u.isPremium ? "★ Premium" : "☆ Free"}</span>
-            </button>
-
-            {u.role === "STUDENT" && (
-              <button
-                type="button"
-                disabled={busyUserId === u.id}
-                onClick={() => {
-                  setGiftCoinsUser(u);
-                  setGiftCoinsAmount("500");
-                  setGiftCoinsNote("");
-                }}
-                title={`Tặng Xu Chăm cho sinh viên (đã tặng: ${(
-                  u.adminBonusCoins ?? 0
-                ).toLocaleString("vi-VN")} Xu)`}
-                className={`inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50/70 ${btnPad} font-semibold text-amber-800 transition hover:bg-amber-100 active:scale-[0.97] disabled:opacity-50`}
-              >
-                <Coins className={iconCls} />
-                <span>Tặng Xu</span>
-              </button>
-            )}
-
-            {u.role === "STUDENT" && (
-              <button
-                type="button"
-                disabled={busyUserId === u.id}
-                onClick={() => void handleToggleTestAccount(u)}
-                title="Ẩn / hiện tài khoản test khỏi danh sách lớp, bảng điểm, tổng kết và Bảng Phong Thần"
-                className={`inline-flex items-center gap-1 rounded-lg border ${btnPad} font-medium transition active:scale-[0.97] disabled:opacity-50 ${
-                  u.isTestAccount
-                    ? "border-purple-300 bg-purple-50 text-purple-800 hover:bg-purple-100"
-                    : "border-slate-200 text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                <span>{u.isTestAccount ? "Ẩn lớp" : "HS thật"}</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              disabled={busyUserId === u.id}
-              onClick={() => openEditUserModal(u)}
-              title="Sửa thông tin tài khoản (họ tên, MSSV, Gmail, SĐT, ngành, lớp, vai trò...)"
-              className={`inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50/70 ${btnPad} font-semibold text-blue-700 transition hover:bg-blue-100 active:scale-[0.97] disabled:opacity-50`}
-            >
-              <Pencil className={iconCls} />
-              <span>Sửa</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={busyUserId === u.id}
-              onClick={() => {
-                setResetConfirmRequestId(null);
-                setResetConfirmUser(u);
-              }}
-              title="Sinh mật khẩu tạm ngẫu nhiên và bắt buộc đổi ở lần đăng nhập tới"
-              className={`inline-flex items-center gap-1 rounded-lg border border-slate-200 ${btnPad} font-medium text-slate-700 transition hover:bg-slate-100 active:scale-[0.97] disabled:opacity-50`}
-            >
-              <RotateCcw className={iconCls} />
-              <span>{busyUserId === u.id ? "Xử lý..." : "Đặt lại MK"}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={busyUserId === u.id}
-              onClick={() => handleToggleLock(u)}
-              className={`inline-flex items-center gap-1 rounded-lg border ${btnPad} font-medium transition active:scale-[0.97] disabled:opacity-50 ${
-                u.status === "ACTIVE"
-                  ? "border-red-200 text-red-700 hover:bg-red-50"
-                  : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-              }`}
-            >
-              {u.status === "ACTIVE" ? (
-                <>
-                  <Lock className={iconCls} />
-                  <span>Khóa</span>
-                </>
-              ) : (
-                <>
-                  <Unlock className={iconCls} />
-                  <span>Mở khóa</span>
-                </>
-              )}
-            </button>
-
-            {u.id !== props.currentAdminId && (
-              <button
-                type="button"
-                disabled={busyUserId === u.id}
-                onClick={() => setDeleteConfirmUser(u)}
-                title="Xóa vĩnh viễn tài khoản và bài làm của tài khoản này"
-                className={`inline-flex items-center gap-1 rounded-lg border border-red-300 bg-red-50 ${btnPad} font-semibold text-red-700 transition hover:bg-red-100 active:scale-[0.97] disabled:opacity-50`}
-              >
-                <Trash2 className={iconCls} />
-                <span>Xóa</span>
-              </button>
-            )}
-          </>
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => {
+              setOpenActionMenu(null);
+              openEditUserModal(u);
+            }}
+            title="Sửa thông tin tài khoản (họ tên, MSSV, Gmail, SĐT, ngành, lớp, vai trò...)"
+            className={`${primaryBtnCls} border border-blue-200 bg-blue-50/80 text-blue-700 hover:bg-blue-100`}
+          >
+            <Pencil className="h-3.5 w-3.5 shrink-0" />
+            <span>Sửa</span>
+          </button>
         )}
+
+        <button
+          type="button"
+          data-user-action-trigger="true"
+          data-testid="user-action-menu-trigger"
+          disabled={isBusy}
+          aria-label={`Thao tác khác cho ${u.fullName}`}
+          aria-haspopup="menu"
+          aria-expanded={isMenuOpen}
+          title="Thao tác khác"
+          onClick={(e) => toggleUserActionMenu(u.id, e.currentTarget)}
+          className={`${menuTriggerCls} ${
+            isMenuOpen
+              ? "border-blue-300 bg-blue-50 text-blue-700"
+              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+          }`}
+        >
+          <MoreHorizontal className="h-4 w-4 shrink-0" />
+        </button>
       </div>
+    );
+  }
+
+  function renderRoleBadge(u: AdminUserRow) {
+    const roleTone =
+      u.role === "ADMIN"
+        ? "border-indigo-200/80 bg-indigo-50 text-indigo-700"
+        : u.role === "TEACHER"
+        ? "border-blue-200/80 bg-blue-50 text-blue-700"
+        : "border-slate-200/80 bg-slate-100 text-slate-700";
+    return (
+      <span
+        className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold leading-none whitespace-nowrap ${roleTone}`}
+      >
+        {ROLE_LABEL[u.role]}
+      </span>
+    );
+  }
+
+  function renderTierBadge(u: AdminUserRow) {
+    if (u.isPremium) {
+      return (
+        <span className="inline-flex items-center gap-0.5 rounded-md border border-amber-200/80 bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-800 whitespace-nowrap">
+          <Crown className="h-2.5 w-2.5 shrink-0" />
+          <span>Premium</span>
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium leading-none text-slate-600 whitespace-nowrap">
+        Free
+      </span>
+    );
+  }
+
+  function renderStatusBadge(status: UserStatus) {
+    if (status === "ACTIVE") {
+      return (
+        <span className="inline-flex whitespace-nowrap items-center justify-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+          Hoạt động
+        </span>
+      );
+    }
+    if (status === "PENDING") {
+      return (
+        <span className="inline-flex whitespace-nowrap items-center justify-center rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+          Chờ duyệt
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex whitespace-nowrap items-center justify-center rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-semibold text-red-800">
+        Đã khóa
+      </span>
     );
   }
 
@@ -2615,33 +2643,33 @@ export function AdminUsersClient(props: {
           }`}
           style={{ overflowAnchor: "none" }}
         >
-          {/* Desktop table — căn giữa 1 dòng thoáng rõ ràng */}
-          <div className="hidden overflow-x-auto xl:block">
+          {/* Desktop table — vừa khít màn hình máy tính, không tràn ngang */}
+          <div className="hidden lg:block">
             <table
               data-testid="admin-users-desktop-table"
-              className="w-full min-w-[1280px] border-collapse text-center text-sm"
+              className="w-full table-fixed border-collapse text-left text-sm"
             >
-              <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-bold uppercase tracking-wide text-slate-600">
+              <thead className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-bold uppercase tracking-wide text-slate-600">
                 <tr>
-                  <th className="py-3 px-2.5 text-center align-middle whitespace-nowrap">
+                  <th className="w-[27%] py-3 px-3 text-left align-middle">
                     Tài khoản
                   </th>
-                  <th className="py-3 px-2.5 text-center align-middle whitespace-nowrap">
+                  <th className="w-[25%] py-3 px-3 text-left align-middle">
                     Liên hệ / Ngành
                   </th>
-                  <th className="py-3 px-2 text-center align-middle whitespace-nowrap">
+                  <th className="w-[13%] py-3 px-2.5 text-left align-middle">
                     Lớp
                   </th>
                   <th
-                    className="py-3 px-2.5 text-center align-middle whitespace-nowrap"
+                    className="w-[13%] py-3 px-2.5 text-left align-middle"
                     title="Ngày tạo tài khoản và ngày được duyệt vào web"
                   >
                     Tạo / Duyệt
                   </th>
-                  <th className="py-3 px-2 text-center align-middle whitespace-nowrap">
+                  <th className="w-[10%] py-3 px-2 text-center align-middle">
                     Trạng thái
                   </th>
-                  <th className="py-3 px-2.5 text-center align-middle whitespace-nowrap">
+                  <th className="w-[12%] py-3 px-2.5 text-center align-middle">
                     Thao tác
                   </th>
                 </tr>
@@ -2677,6 +2705,8 @@ export function AdminUsersClient(props: {
                         ...(u.managedClasses ?? []).map((mc) => `${mc.code} (GV)`),
                       ])
                     );
+                    const visibleClasses = classLabels.slice(0, 2);
+                    const remainingClassCount = Math.max(0, classLabels.length - 2);
                     const displayUsername = masked
                       ? maskStudentCode(u.username)
                       : u.username;
@@ -2690,116 +2720,191 @@ export function AdminUsersClient(props: {
                         ? maskEmail(u.email)
                         : u.email
                       : null;
-                    const contactSummary = [displayPhone, displayEmail, u.major]
-                      .filter(Boolean)
-                      .join(" · ");
-                    const fullContactTitle = [u.phone, u.email, u.major]
-                      .filter(Boolean)
-                      .join(" · ");
-                    const createdApprovedOneLine = `${
-                      requestedParts?.date || "—"
-                    } / ${
-                      u.status === "PENDING"
-                        ? "Chờ duyệt"
-                        : approvedParts?.date || "Trực tiếp"
-                    }`;
 
                     return (
                       <tr
                         key={u.id}
                         className="transition-colors duration-150 hover:bg-blue-50/40"
                       >
-                        <td
-                          className="py-3 px-2.5 text-center align-middle whitespace-nowrap"
-                          title={`${u.fullName} · ${displayUsername} · ${ROLE_LABEL[u.role]}`}
-                        >
-                          <div className="inline-flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap">
-                            <span className="text-xs font-semibold tabular-nums text-slate-400">
-                              {(safeUserPage - 1) * props.pageSize + idx + 1}.
-                            </span>
-                            <span
-                              title={effectiveOnline ? "Đang online" : "Offline"}
-                              className={`h-2 w-2 shrink-0 rounded-full ${
-                                effectiveOnline ? "bg-emerald-500" : "bg-slate-400"
-                              }`}
-                            />
-                            <span className="max-w-[140px] truncate text-sm font-semibold text-slate-900">
-                              {u.fullName}
-                            </span>
-                            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                              {displayUsername}
-                            </span>
-                            {u.role !== "STUDENT" && (
-                              <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
-                                {ROLE_LABEL[u.role]}
+                        {/* Cột 1: Tài khoản (Tên riêng, mã đăng nhập riêng, vai trò và gói riêng) */}
+                        <td className="py-3 px-3 align-middle">
+                          <div className="min-w-0 space-y-1">
+                            {/* Dòng 1: STT + Online/Offline + Tên riêng */}
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <span className="shrink-0 text-[11px] font-semibold tabular-nums text-slate-400">
+                                {(safeUserPage - 1) * props.pageSize + idx + 1}.
                               </span>
-                            )}
-                            {u.isPremium ? (
-                              <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-                                <Crown className="h-3 w-3" />
-                                Premium
+                              <span
+                                title={effectiveOnline ? "Đang online" : "Offline"}
+                                aria-label={effectiveOnline ? "Đang online" : "Offline"}
+                                className={`h-2 w-2 shrink-0 rounded-full ${
+                                  effectiveOnline ? "bg-emerald-500" : "bg-slate-400"
+                                }`}
+                              />
+                              <span
+                                title={u.fullName}
+                                className="min-w-0 flex-1 truncate text-[13px] font-semibold text-slate-900"
+                              >
+                                {u.fullName}
                               </span>
-                            ) : (
-                              u.isDefaultPassword && (
-                                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                            </div>
+
+                            {/* Dòng 2: Mã đăng nhập riêng + trạng thái Online/Offline */}
+                            <div className="flex min-w-0 flex-wrap items-center gap-1.5 pl-4">
+                              <span className="inline-flex max-w-full truncate rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                                {displayUsername}
+                              </span>
+                              <span
+                                className={`text-[10px] font-medium ${
+                                  effectiveOnline
+                                    ? "text-emerald-700"
+                                    : "text-slate-400"
+                                }`}
+                              >
+                                {effectiveOnline ? "Online" : "Offline"}
+                              </span>
+                            </div>
+
+                            {/* Dòng 3: Vai trò và gói riêng */}
+                            <div className="flex flex-wrap items-center gap-1 pl-4">
+                              {renderRoleBadge(u)}
+                              {renderTierBadge(u)}
+                              {u.isDefaultPassword && (
+                                <span className="inline-flex items-center rounded-md border border-amber-200/80 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-800 whitespace-nowrap">
                                   MK mặc định
                                 </span>
-                              )
-                            )}
-                            {u.isTestAccount && (
-                              <span className="rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-semibold text-purple-800">
-                                Ẩn lớp
-                              </span>
-                            )}
+                              )}
+                              {u.isTestAccount && (
+                                <span className="inline-flex items-center rounded-md border border-purple-200/80 bg-purple-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-purple-800 whitespace-nowrap">
+                                  Ẩn lớp
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </td>
-                        <td
-                          className="py-3 px-2.5 text-center align-middle whitespace-nowrap text-xs text-slate-600"
-                          title={masked ? undefined : fullContactTitle}
-                        >
-                          {contactSummary ? (
-                            <div className="mx-auto max-w-[230px] truncate">
-                              {contactSummary}
+
+                        {/* Cột 2: Liên hệ / Ngành (Gmail riêng, SĐT nếu có, Ngành riêng) */}
+                        <td className="py-3 px-3 align-middle">
+                          {displayEmail || displayPhone || u.major ? (
+                            <div className="min-w-0 space-y-1">
+                              {displayEmail && (
+                                <div
+                                  className="flex min-w-0 items-center gap-1.5"
+                                  title={
+                                    masked
+                                      ? undefined
+                                      : u.email || undefined
+                                  }
+                                >
+                                  <Mail className="h-3 w-3 shrink-0 text-slate-400" />
+                                  <span className="min-w-0 flex-1 truncate text-xs text-slate-700">
+                                    {displayEmail}
+                                  </span>
+                                </div>
+                              )}
+                              {displayPhone && (
+                                <div
+                                  className="flex min-w-0 items-center gap-1.5"
+                                  title={
+                                    masked
+                                      ? undefined
+                                      : u.phone || undefined
+                                  }
+                                >
+                                  <Phone className="h-3 w-3 shrink-0 text-slate-400" />
+                                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-600">
+                                    {displayPhone}
+                                  </span>
+                                </div>
+                              )}
+                              {u.major && (
+                                <div
+                                  className="flex min-w-0 items-center gap-1.5"
+                                  title={u.major}
+                                >
+                                  <GraduationCap className="h-3 w-3 shrink-0 text-blue-500" />
+                                  <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-blue-700">
+                                    {u.major}
+                                  </span>
+                                </div>
+                              )}
                             </div>
                           ) : (
-                            <span className="text-slate-400">—</span>
+                            <span className="text-xs text-slate-400">—</span>
                           )}
                         </td>
+
+                        {/* Cột 3: Lớp (tối đa 2 lớp rồi + số lớp còn lại) */}
                         <td
-                          className="py-3 px-2 text-center align-middle whitespace-nowrap text-xs font-medium text-slate-700"
-                          title={classLabels.join(", ")}
+                          className="py-3 px-2.5 align-middle"
+                          title={classLabels.length > 0 ? classLabels.join(", ") : undefined}
                         >
-                          <div className="mx-auto max-w-[125px] truncate">
-                            {classLabels.length > 0 ? classLabels.join(", ") : "—"}
-                          </div>
+                          {classLabels.length > 0 ? (
+                            <div className="flex flex-wrap items-center gap-1">
+                              {visibleClasses.map((label) => (
+                                <span
+                                  key={label}
+                                  className="inline-flex max-w-full truncate rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-700"
+                                >
+                                  {label}
+                                </span>
+                              ))}
+                              {remainingClassCount > 0 && (
+                                <span className="inline-flex shrink-0 items-center rounded-md border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
+                                  +{remainingClassCount}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
                         </td>
+
+                        {/* Cột 4: Tạo / Duyệt (hai dòng nhỏ rõ nhãn) */}
                         <td
-                          className="py-3 px-2.5 text-center align-middle whitespace-nowrap text-xs tabular-nums text-slate-700"
+                          className="py-3 px-2.5 align-middle"
                           title={`Ngày tạo: ${requestedParts?.full || "—"} | Ngày duyệt: ${
                             u.status === "PENDING"
                               ? "Chờ duyệt"
                               : approvedParts?.full || "Tạo trực tiếp"
                           }`}
                         >
-                          {createdApprovedOneLine}
+                          <div className="space-y-0.5 text-[11px] leading-snug">
+                            <div className="flex items-center gap-1 whitespace-nowrap">
+                              <span className="text-slate-400">Tạo:</span>
+                              <span className="font-medium tabular-nums text-slate-700">
+                                {requestedParts?.date || "—"}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1 whitespace-nowrap">
+                              <span className="text-slate-400">Duyệt:</span>
+                              {u.status === "PENDING" ? (
+                                <span className="font-semibold text-amber-700">
+                                  Chờ duyệt
+                                </span>
+                              ) : approvedParts ? (
+                                <span className="font-medium tabular-nums text-emerald-700">
+                                  {approvedParts.date}
+                                </span>
+                              ) : (
+                                <span className="text-slate-500">Trực tiếp</span>
+                              )}
+                            </div>
+                          </div>
                         </td>
-                        <td className="py-3 px-2 text-center align-middle whitespace-nowrap">
-                          {u.status === "ACTIVE" ? (
-                            <span className="inline-flex whitespace-nowrap items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
-                              Hoạt động
-                            </span>
-                          ) : u.status === "PENDING" ? (
-                            <span className="inline-flex whitespace-nowrap items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                              Chờ duyệt
-                            </span>
-                          ) : (
-                            <span className="inline-flex whitespace-nowrap items-center rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800">
-                              Đã khóa
-                            </span>
-                          )}
+
+                        {/* Cột 5: Trạng thái (căn giữa) */}
+                        <td className="py-3 px-2 text-center align-middle">
+                          <div className="flex items-center justify-center">
+                            {renderStatusBadge(u.status)}
+                          </div>
                         </td>
-                        <td className="py-3 px-2.5 text-center align-middle whitespace-nowrap">
-                          {renderUserActions(u)}
+
+                        {/* Cột 6: Thao tác (nút chính ngoài + menu ba chấm) */}
+                        <td className="py-3 px-2.5 text-center align-middle">
+                          <div className="flex items-center justify-center">
+                            {renderUserActions(u)}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -2809,8 +2914,11 @@ export function AdminUsersClient(props: {
             </table>
           </div>
 
-          {/* Mobile & Laptop nhỏ (<1280px) card view */}
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:hidden">
+          {/* Điện thoại & máy tính bảng (<1024px): thẻ dọc gọn đẹp */}
+          <div
+            data-testid="admin-users-mobile-cards"
+            className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:hidden"
+          >
             {users.length === 0 ? (
               <div className="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
                 <p>Không có tài khoản nào khớp bộ lọc.</p>
@@ -2840,15 +2948,32 @@ export function AdminUsersClient(props: {
                     ...(u.managedClasses ?? []).map((mc) => `${mc.code} (GV)`),
                   ])
                 );
+                const visibleClasses = classLabels.slice(0, 2);
+                const remainingClassCount = Math.max(0, classLabels.length - 2);
+                const displayUsername = masked
+                  ? maskStudentCode(u.username)
+                  : u.username;
+                const displayPhone = u.phone
+                  ? masked
+                    ? maskPhone(u.phone)
+                    : u.phone
+                  : null;
+                const displayEmail = u.email
+                  ? masked
+                    ? maskEmail(u.email)
+                    : u.email
+                  : null;
+
                 return (
                   <div
                     key={u.id}
-                    className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-2.5"
+                    className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm space-y-2.5"
                   >
-                    <div className="flex items-start justify-between gap-2.5">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs font-semibold tabular-nums text-slate-400">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        {/* Tên riêng */}
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-400">
                             #{(safeUserPage - 1) * props.pageSize + idx + 1}
                           </span>
                           <span
@@ -2857,104 +2982,127 @@ export function AdminUsersClient(props: {
                               effectiveOnline ? "bg-emerald-500" : "bg-slate-400"
                             }`}
                           />
-                          <span className="text-sm font-bold text-slate-900 break-words">
+                          <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900">
                             {u.fullName}
                           </span>
-                          {u.isPremium ? (
-                            <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
-                              <Crown className="h-3 w-3" />
-                              Premium
-                            </span>
-                          ) : (
-                            u.isDefaultPassword && (
-                              <span className="inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
-                                MK mặc định
-                              </span>
-                            )
-                          )}
-                          {u.isTestAccount && (
-                            <span className="inline-block rounded bg-purple-100 px-1.5 py-0.5 text-[11px] font-semibold text-purple-800">
-                              Ẩn lớp
-                            </span>
-                          )}
                         </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                          <span className="font-mono font-semibold text-slate-700">
-                            {masked ? maskStudentCode(u.username) : u.username}
+
+                        {/* Mã đăng nhập riêng + Online/Offline */}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                            {displayUsername}
                           </span>
-                          <span>· {ROLE_LABEL[u.role]}</span>
                           <span
-                            className={
+                            className={`text-[11px] font-medium ${
                               effectiveOnline
-                                ? "font-semibold text-emerald-700"
+                                ? "text-emerald-700"
                                 : "text-slate-500"
-                            }
+                            }`}
                           >
                             · {effectiveOnline ? "Online" : "Offline"}
                           </span>
                         </div>
+
+                        {/* Vai trò và gói riêng */}
+                        <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                          {renderRoleBadge(u)}
+                          {renderTierBadge(u)}
+                          {u.isDefaultPassword && (
+                            <span className="inline-flex items-center rounded-md border border-amber-200/80 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-800">
+                              MK mặc định
+                            </span>
+                          )}
+                          {u.isTestAccount && (
+                            <span className="inline-flex items-center rounded-md border border-purple-200/80 bg-purple-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-purple-800">
+                              Ẩn lớp
+                            </span>
+                          )}
+                        </div>
                       </div>
 
-                      {u.status === "ACTIVE" ? (
-                        <span className="shrink-0 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
-                          Hoạt động
-                        </span>
-                      ) : u.status === "PENDING" ? (
-                        <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
-                          Chờ duyệt
-                        </span>
-                      ) : (
-                        <span className="shrink-0 rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-semibold text-red-800">
-                          Đã khóa
-                        </span>
-                      )}
+                      <div className="shrink-0 flex justify-center">
+                        {renderStatusBadge(u.status)}
+                      </div>
                     </div>
 
-                    <div className="rounded-xl bg-slate-50 p-2.5 text-xs space-y-1">
-                      {u.phone && (
-                        <div className="font-mono text-slate-800">
-                          {masked ? maskPhone(u.phone) : u.phone}
+                    <div className="rounded-xl bg-slate-50 p-2.5 text-xs space-y-1.5">
+                      {displayEmail && (
+                        <div
+                          className="flex min-w-0 items-center gap-1.5"
+                          title={masked ? undefined : u.email || undefined}
+                        >
+                          <Mail className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          <span className="min-w-0 flex-1 truncate text-slate-700">
+                            {displayEmail}
+                          </span>
                         </div>
                       )}
-                      {u.email && (
-                        <div className="break-all text-slate-600">
-                          {masked ? maskEmail(u.email) : u.email}
+                      {displayPhone && (
+                        <div
+                          className="flex min-w-0 items-center gap-1.5"
+                          title={masked ? undefined : u.phone || undefined}
+                        >
+                          <Phone className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          <span className="font-mono text-slate-800">
+                            {displayPhone}
+                          </span>
                         </div>
                       )}
                       {u.major && (
-                        <div className="font-medium text-blue-700">{u.major}</div>
-                      )}
-                      {classLabels.length > 0 && (
-                        <div className="text-slate-700">
-                          Lớp:{" "}
-                          <span className="font-semibold">
-                            {classLabels.join(", ")}
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <GraduationCap className="h-3.5 w-3.5 shrink-0 text-blue-500" />
+                          <span className="min-w-0 flex-1 truncate font-medium text-blue-700">
+                            {u.major}
                           </span>
                         </div>
                       )}
-                      <div className="flex flex-wrap gap-x-3 gap-y-0.5 pt-0.5 text-[11px] text-slate-600">
-                        <span>
-                          Ngày tạo:{" "}
-                          <strong className="text-slate-800">
+                      {classLabels.length > 0 && (
+                        <div
+                          className="flex flex-wrap items-center gap-1 pt-0.5"
+                          title={classLabels.join(", ")}
+                        >
+                          <span className="text-[11px] text-slate-500">Lớp:</span>
+                          {visibleClasses.map((label) => (
+                            <span
+                              key={label}
+                              className="inline-flex max-w-full truncate rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-700"
+                            >
+                              {label}
+                            </span>
+                          ))}
+                          {remainingClassCount > 0 && (
+                            <span className="inline-flex items-center rounded-md border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
+                              +{remainingClassCount}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-2 gap-2 border-t border-slate-200/70 pt-1.5 text-[11px]">
+                        <div>
+                          <span className="text-slate-400">Tạo: </span>
+                          <strong className="tabular-nums text-slate-800">
                             {requestedParts?.date || "—"}
                           </strong>
-                        </span>
-                        {u.status === "PENDING" ? (
-                          <span className="font-semibold text-amber-700">
-                            Chờ duyệt
-                          </span>
-                        ) : approvedParts ? (
-                          <span className="text-emerald-700">
-                            Ngày duyệt:{" "}
-                            <strong>{approvedParts.date}</strong>
-                          </span>
-                        ) : (
-                          <span>Tạo trực tiếp</span>
-                        )}
+                        </div>
+                        <div>
+                          <span className="text-slate-400">Duyệt: </span>
+                          {u.status === "PENDING" ? (
+                            <strong className="text-amber-700">Chờ duyệt</strong>
+                          ) : approvedParts ? (
+                            <strong className="tabular-nums text-emerald-700">
+                              {approvedParts.date}
+                            </strong>
+                          ) : (
+                            <span className="font-medium text-slate-600">
+                              Trực tiếp
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
 
-                    <div className="pt-1">{renderUserActions(u, true)}</div>
+                    <div className="pt-0.5">{renderUserActions(u, true)}</div>
                   </div>
                 );
               })
@@ -3569,6 +3717,199 @@ export function AdminUsersClient(props: {
           </form>
         )}
       </AnimatedModal>
+
+      {openActionMenu &&
+        typeof document !== "undefined" &&
+        (() => {
+          const menuUser = users.find((item) => item.id === openActionMenu.userId);
+          if (!menuUser) return null;
+          const isBusy = busyUserId === menuUser.id;
+          const menuStyle: React.CSSProperties =
+            openActionMenu.placement === "bottom"
+              ? { top: openActionMenu.top, left: openActionMenu.left }
+              : {
+                  bottom: window.innerHeight - openActionMenu.top,
+                  left: openActionMenu.left,
+                };
+          const menuItemCls =
+            "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50";
+
+          return createPortal(
+            <div
+              role="menu"
+              data-user-action-menu="true"
+              data-testid="user-action-menu"
+              style={menuStyle}
+              className="fbu-popover fixed z-50 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl"
+            >
+              {menuUser.status === "PENDING" ? (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={isBusy}
+                    onClick={() => {
+                      setOpenActionMenu(null);
+                      openEditUserModal(menuUser);
+                    }}
+                    className={menuItemCls}
+                  >
+                    <Pencil className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                    <span>Sửa thông tin</span>
+                  </button>
+                  <div className="my-1 border-t border-slate-100" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={isBusy}
+                    onClick={() => {
+                      setOpenActionMenu(null);
+                      void handleRejectPendingUser(menuUser);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                    <span>Từ chối yêu cầu</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={isBusy}
+                    onClick={() => {
+                      setOpenActionMenu(null);
+                      void handleTogglePremium(menuUser);
+                    }}
+                    className={menuItemCls}
+                  >
+                    <Crown
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        menuUser.isPremium ? "text-slate-500" : "text-amber-600"
+                      }`}
+                    />
+                    <span>
+                      {menuUser.isPremium
+                        ? "Chuyển về gói Free"
+                        : "Nâng cấp Premium"}
+                    </span>
+                  </button>
+
+                  {menuUser.role === "STUDENT" && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={isBusy}
+                      onClick={() => {
+                        setOpenActionMenu(null);
+                        setGiftCoinsUser(menuUser);
+                        setGiftCoinsAmount("500");
+                        setGiftCoinsNote("");
+                      }}
+                      className={menuItemCls}
+                    >
+                      <Coins className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                      <span className="flex-1">Tặng Xu Chăm</span>
+                      {(menuUser.adminBonusCoins ?? 0) > 0 && (
+                        <span className="text-[10px] font-semibold tabular-nums text-amber-700">
+                          +{(menuUser.adminBonusCoins ?? 0).toLocaleString("vi-VN")}
+                        </span>
+                      )}
+                    </button>
+                  )}
+
+                  {menuUser.role === "STUDENT" && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={isBusy}
+                      onClick={() => {
+                        setOpenActionMenu(null);
+                        void handleToggleTestAccount(menuUser);
+                      }}
+                      className={menuItemCls}
+                    >
+                      {menuUser.isTestAccount ? (
+                        <>
+                          <Eye className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                          <span>Hiện lại (HS thật)</span>
+                        </>
+                      ) : (
+                        <>
+                          <EyeOff className="h-3.5 w-3.5 shrink-0 text-purple-600" />
+                          <span>Ẩn khỏi lớp (TK test)</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={isBusy}
+                    onClick={() => {
+                      setOpenActionMenu(null);
+                      setResetConfirmRequestId(null);
+                      setResetConfirmUser(menuUser);
+                    }}
+                    className={menuItemCls}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                    <span>Đặt lại mật khẩu</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={isBusy}
+                    onClick={() => {
+                      setOpenActionMenu(null);
+                      void handleToggleLock(menuUser);
+                    }}
+                    className={
+                      menuUser.status === "ACTIVE"
+                        ? "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-amber-700 transition hover:bg-amber-50 disabled:opacity-50"
+                        : "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-emerald-700 transition hover:bg-emerald-50 disabled:opacity-50"
+                    }
+                  >
+                    {menuUser.status === "ACTIVE" ? (
+                      <>
+                        <Lock className="h-3.5 w-3.5 shrink-0" />
+                        <span>Khóa tài khoản</span>
+                      </>
+                    ) : (
+                      <>
+                        <Unlock className="h-3.5 w-3.5 shrink-0" />
+                        <span>Mở khóa tài khoản</span>
+                      </>
+                    )}
+                  </button>
+
+                  {menuUser.id !== props.currentAdminId && (
+                    <>
+                      <div className="my-1 border-t border-slate-100" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={isBusy}
+                        onClick={() => {
+                          setOpenActionMenu(null);
+                          setDeleteConfirmUser(menuUser);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                        <span>Xóa vĩnh viễn</span>
+                      </button>
+                    </>
+                  )}
+                </>
+              )}
+            </div>,
+            document.body
+          );
+        })()}
     </PageFadeIn>
   );
 }
