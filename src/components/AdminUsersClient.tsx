@@ -270,18 +270,28 @@ export function AdminUsersClient(props: {
         setOpenActionMenu(null);
       }
     };
-    const handleViewportChange = () => {
+    const startScrollY = window.scrollY;
+    const startScrollX = window.scrollX;
+    const handleScroll = () => {
+      if (
+        Math.abs(window.scrollY - startScrollY) > 10 ||
+        Math.abs(window.scrollX - startScrollX) > 10
+      ) {
+        setOpenActionMenu(null);
+      }
+    };
+    const handleResize = () => {
       setOpenActionMenu(null);
     };
     document.addEventListener("pointerdown", handlePointerDown);
     window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("scroll", handleViewportChange, true);
-    window.addEventListener("resize", handleViewportChange);
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("resize", handleResize);
     return () => {
       document.removeEventListener("pointerdown", handlePointerDown);
       window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("scroll", handleViewportChange, true);
-      window.removeEventListener("resize", handleViewportChange);
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("resize", handleResize);
     };
   }, [openActionMenu]);
 
@@ -2652,10 +2662,10 @@ export function AdminUsersClient(props: {
               <thead className="border-b border-slate-200 bg-slate-50/80 text-[10.5px] font-bold uppercase tracking-wide text-slate-600">
                 <tr>
                   <th className="w-[14.5%] py-2.5 px-2 text-left align-middle whitespace-nowrap">
-                    Tài khoản
+                    Tên
                   </th>
                   <th className="w-[9%] py-2.5 px-1.5 text-left align-middle whitespace-nowrap">
-                    Mã ĐN
+                    Tài khoản
                   </th>
                   <th className="w-[7.5%] py-2.5 px-1 text-center align-middle whitespace-nowrap">
                     Vai trò
