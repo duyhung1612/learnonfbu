@@ -12,6 +12,7 @@ import { ChoiceLabel, MAX_QUESTIONS_PER_FILE, validateParsedQuestion } from "@/l
 import { sanitizeExamCoverInput } from "@/lib/exam-cover";
 import { verifyTeacherExamAssetKeys } from "@/lib/exam-assets";
 import { sendNewExamPublishedEmails } from "@/lib/email";
+import { resolveDefaultExamModes } from "@/lib/exam-meta";
 
 const createExamSchema = z
   .object({
@@ -23,7 +24,7 @@ const createExamSchema = z
     durationMinutes: z.number().int().min(1).max(300).default(120),
     maxAttempts: z.number().int().min(1).max(50).default(3),
     displayMode: z.nativeEnum(DisplayMode).default(DisplayMode.ALL_IN_ONE),
-    revealMode: z.nativeEnum(RevealMode).default(RevealMode.EXAM_AFTER_SUBMIT),
+    revealMode: z.nativeEnum(RevealMode).optional(),
     shuffleQuestions: z.boolean().default(false),
     shuffleChoices: z.boolean().default(false),
     antiCheatMode: z.enum(["WARN_ONLY", "AUTO_SUBMIT_3", "OFF"]).optional(),
@@ -232,26 +233,28 @@ export async function POST(request: Request) {
       }
     }
 
+    const uniqueClassIds = Array.from(new Set(d.allowedClassIds));
+    const uniqueStudentIds = Array.from(new Set(d.allowedStudentIds));
+    const targetClasses =
+      uniqueClassIds.length > 0
+        ? await prisma.class.findMany({
+            where: { id: { in: uniqueClassIds } },
+            select: { id: true, code: true, name: true },
+          })
+        : [];
+
     if (d.status === "PUBLISHED") {
-      const uniqueClassIds = Array.from(new Set(d.allowedClassIds));
-      const uniqueStudentIds = Array.from(new Set(d.allowedStudentIds));
-      const [validClassCount, activeTargetedStudents] = await Promise.all([
-        uniqueClassIds.length > 0
-          ? prisma.class.count({
-              where: { id: { in: uniqueClassIds } },
-            })
-          : Promise.resolve(0),
+      const activeTargetedStudents =
         uniqueStudentIds.length > 0
-          ? prisma.user.count({
+          ? await prisma.user.count({
               where: {
                 id: { in: uniqueStudentIds },
                 role: "STUDENT",
                 status: "ACTIVE",
               },
             })
-          : Promise.resolve(0),
-      ]);
-      if (uniqueClassIds.length > 0 && validClassCount < uniqueClassIds.length) {
+          : 0;
+      if (uniqueClassIds.length > 0 && targetClasses.length < uniqueClassIds.length) {
         return NextResponse.json(
           { error: "Một hoặc nhiều lớp học phần được chọn không còn tồn tại." },
           { status: 400 }
@@ -267,6 +270,16 @@ export async function POST(request: Request) {
         );
       }
     }
+
+    const resolvedLanguage = d.language || d.subject || "Tiếng Anh";
+    const defaultModes = resolveDefaultExamModes({
+      selectedClasses: targetClasses,
+      language: resolvedLanguage,
+      revealMode: d.revealMode,
+      isMiniTest: d.isMiniTest,
+    });
+    const resolvedRevealMode = d.revealMode ?? defaultModes.revealMode;
+    const resolvedAntiCheatMode = d.antiCheatMode ?? defaultModes.antiCheatMode;
 
     let shareCode = generateShareCode(8);
     let shareCodeFree = false;
@@ -290,21 +303,17 @@ export async function POST(request: Request) {
         data: {
           title: d.title,
           subject: d.subject,
-          language: d.language || d.subject || "Tiếng Anh",
+          language: resolvedLanguage,
           description: d.description || null,
           coverImageUrl: coverCheck.value ?? null,
           creatorId: guard.user.id,
           durationMinutes: d.durationMinutes,
           maxAttempts: d.maxAttempts,
           displayMode: d.displayMode,
-          revealMode: d.revealMode,
+          revealMode: resolvedRevealMode,
           shuffleQuestions: d.shuffleQuestions,
           shuffleChoices: d.shuffleChoices,
-          antiCheatMode:
-            d.antiCheatMode ??
-            (d.revealMode !== "PRACTICE_IMMEDIATE" && !d.isMiniTest
-              ? "AUTO_SUBMIT_3"
-              : "WARN_ONLY"),
+          antiCheatMode: resolvedAntiCheatMode,
           blockCopyPaste: d.blockCopyPaste,
           isMiniTest: d.isMiniTest,
           openAt,

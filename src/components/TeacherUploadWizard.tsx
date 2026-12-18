@@ -49,6 +49,7 @@ import {
   rebalanceSectionsTo10,
   sumSectionPoints,
 } from "@/lib/exam-sections";
+import { resolveDefaultExamModes } from "@/lib/exam-meta";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 import { QuestionListEditor } from "./QuestionListEditor";
@@ -259,12 +260,13 @@ export function TeacherUploadWizard({
   );
   const [revealMode, setRevealMode] = useState<
     "PRACTICE_IMMEDIATE" | "EXAM_AFTER_SUBMIT" | "EXAM_AFTER_CLOSE"
-  >("EXAM_AFTER_SUBMIT");
+  >("PRACTICE_IMMEDIATE");
+  const revealModeTouchedRef = useRef(false);
   const [shuffleQuestions, setShuffleQuestions] = useState(false);
   const [shuffleChoices, setShuffleChoices] = useState(false);
   const [antiCheatMode, setAntiCheatMode] = useState<
     "WARN_ONLY" | "AUTO_SUBMIT_3" | "OFF"
-  >("AUTO_SUBMIT_3");
+  >("WARN_ONLY");
   const antiCheatTouchedRef = useRef(false);
   const [blockCopyPaste, setBlockCopyPaste] = useState(true);
   const [openAt, setOpenAt] = useState("");
@@ -337,6 +339,7 @@ export function TeacherUploadWizard({
           saved.revealMode === "EXAM_AFTER_CLOSE"
         ) {
           setRevealMode(saved.revealMode);
+          revealModeTouchedRef.current = true;
         }
         if (typeof saved.shuffleQuestions === "boolean") {
           setShuffleQuestions(saved.shuffleQuestions);
@@ -458,6 +461,35 @@ export function TeacherUploadWizard({
     closeAt,
     publishedExam,
   ]);
+
+  function syncUntouchedExamModes(opts: {
+    nextClassIds?: string[];
+    nextLanguage?: string;
+    nextRevealMode?: typeof revealMode;
+    nextIsMiniTest?: boolean;
+  }) {
+    const effectiveClassIds = opts.nextClassIds ?? selectedClassIds;
+    const effectiveLanguage = opts.nextLanguage ?? language;
+    const effectiveMiniTest = opts.nextIsMiniTest ?? isMiniTest;
+    const selectedClasses = classes.filter((c) =>
+      effectiveClassIds.includes(c.id)
+    );
+    const resolved = resolveDefaultExamModes({
+      selectedClasses,
+      language: effectiveLanguage,
+      revealMode:
+        opts.nextRevealMode ??
+        (revealModeTouchedRef.current ? revealMode : undefined),
+      isMiniTest: effectiveMiniTest,
+    });
+
+    if (!revealModeTouchedRef.current && opts.nextRevealMode === undefined) {
+      setRevealMode(resolved.revealMode);
+    }
+    if (!antiCheatTouchedRef.current) {
+      setAntiCheatMode(resolved.antiCheatMode);
+    }
+  }
 
   const isStep1Done = Boolean(fileMeta) && questions.length > 0;
   const isStep2Done = isStep1Done && step2Validated;
@@ -1884,14 +1916,16 @@ export function TeacherUploadWizard({
                 <select
                   value={language}
                   onChange={(e) => {
-                    setLanguage(e.target.value);
+                    const nextLang = e.target.value;
+                    setLanguage(nextLang);
                     if (
                       SUPPORTED_LANGUAGES.includes(
                         subject as (typeof SUPPORTED_LANGUAGES)[number]
                       )
                     ) {
-                      setSubject(e.target.value);
+                      setSubject(nextLang);
                     }
+                    syncUntouchedExamModes({ nextLanguage: nextLang });
                   }}
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
                 >
@@ -1995,15 +2029,10 @@ export function TeacherUploadWizard({
                 <select
                   value={revealMode}
                   onChange={(e) => {
+                    revealModeTouchedRef.current = true;
                     const nextReveal = e.target.value as typeof revealMode;
                     setRevealMode(nextReveal);
-                    if (!antiCheatTouchedRef.current) {
-                      setAntiCheatMode(
-                        nextReveal !== "PRACTICE_IMMEDIATE" && !isMiniTest
-                          ? "AUTO_SUBMIT_3"
-                          : "WARN_ONLY"
-                      );
-                    }
+                    syncUntouchedExamModes({ nextRevealMode: nextReveal });
                   }}
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
                 >
@@ -2095,13 +2124,7 @@ export function TeacherUploadWizard({
                   onChange={(e) => {
                     const nextMini = e.target.checked;
                     setIsMiniTest(nextMini);
-                    if (!antiCheatTouchedRef.current) {
-                      setAntiCheatMode(
-                        revealMode !== "PRACTICE_IMMEDIATE" && !nextMini
-                          ? "AUTO_SUBMIT_3"
-                          : "WARN_ONLY"
-                      );
-                    }
+                    syncUntouchedExamModes({ nextIsMiniTest: nextMini });
                   }}
                   className="h-4 w-4 accent-amber-600"
                 />
@@ -2117,7 +2140,10 @@ export function TeacherUploadWizard({
               allStudents={allStudents}
               selectedClassIds={selectedClassIds}
               selectedStudentIds={selectedStudentIds}
-              onClassesChange={setSelectedClassIds}
+              onClassesChange={(nextClassIds) => {
+                setSelectedClassIds(nextClassIds);
+                syncUntouchedExamModes({ nextClassIds });
+              }}
               onStudentsChange={setSelectedStudentIds}
             />
 

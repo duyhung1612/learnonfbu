@@ -405,10 +405,10 @@ model Exam {
   durationMinutes  Int        @default(120)
   maxAttempts      Int        @default(3)
   displayMode      DisplayMode @default(ALL_IN_ONE)
-  revealMode       RevealMode @default(EXAM_AFTER_SUBMIT)
+  revealMode       RevealMode @default(PRACTICE_IMMEDIATE)
   shuffleQuestions Boolean    @default(false)
   shuffleChoices   Boolean    @default(false)
-  antiCheatMode    String     @default("AUTO_SUBMIT_3")
+  antiCheatMode    String     @default("WARN_ONLY")
   blockCopyPaste   Boolean    @default(true)
   isMiniTest       Boolean    @default(false)
   openAt           DateTime?

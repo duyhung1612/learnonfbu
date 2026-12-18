@@ -3,6 +3,89 @@ export type RevealModeKey =
   | "EXAM_AFTER_SUBMIT"
   | "EXAM_AFTER_CLOSE";
 
+export type AntiCheatModeKey = "WARN_ONLY" | "AUTO_SUBMIT_3" | "OFF";
+
+export const ENGLISH_CLASS_CODES = [
+  "TA1",
+  "TA2",
+  "TA3",
+  "CN01",
+  "CN02",
+  "CN-CNTT1",
+  "DTA204901",
+  "DTA204904",
+  "DTA204905",
+  "TA2CN",
+  "TA2TQ",
+] as const;
+
+const ENGLISH_CLASS_CODE_SET = new Set<string>(ENGLISH_CLASS_CODES);
+
+/**
+ * Xác định lớp học phần thuộc nhóm lớp Tiếng Anh (theo mã lớp chuẩn hoặc tên lớp Tiếng Anh).
+ */
+export function isEnglishClass(cls: {
+  code?: string | null;
+  name?: string | null;
+}): boolean {
+  const code = (cls.code || "").trim().toUpperCase();
+  if (ENGLISH_CLASS_CODE_SET.has(code)) {
+    return true;
+  }
+  if (/^(TA\d|DTA\d|CN0\d|CN-CNTT|TACN)/.test(code)) {
+    return true;
+  }
+  const normalizedName = (cls.name || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .toLowerCase();
+  return normalizedName.includes("tieng anh");
+}
+
+/**
+ * Xác định ngữ cảnh đề thi thuộc các lớp Tiếng Anh hoặc môn Tiếng Anh khi chưa chọn lớp.
+ */
+export function isEnglishExamContext(params: {
+  selectedClasses?: Array<{ code?: string | null; name?: string | null }>;
+  language?: string | null;
+}): boolean {
+  const classes = params.selectedClasses ?? [];
+  if (classes.length > 0) {
+    return classes.some((cls) => isEnglishClass(cls));
+  }
+  return (params.language || "").trim() === "Tiếng Anh";
+}
+
+/**
+ * Trả về chế độ hiện đáp án và chống chuyển tab mặc định theo ngữ cảnh bài thi.
+ */
+export function resolveDefaultExamModes(params: {
+  selectedClasses?: Array<{ code?: string | null; name?: string | null }>;
+  language?: string | null;
+  revealMode?: RevealModeKey;
+  isMiniTest?: boolean;
+}): {
+  revealMode: RevealModeKey;
+  antiCheatMode: AntiCheatModeKey;
+} {
+  if (isEnglishExamContext(params)) {
+    return {
+      revealMode: params.revealMode ?? "PRACTICE_IMMEDIATE",
+      antiCheatMode: "WARN_ONLY",
+    };
+  }
+  const revealMode = params.revealMode ?? "EXAM_AFTER_SUBMIT";
+  return {
+    revealMode,
+    antiCheatMode:
+      revealMode !== "PRACTICE_IMMEDIATE" && !params.isMiniTest
+        ? "AUTO_SUBMIT_3"
+        : "WARN_ONLY",
+  };
+}
+
 export type StudentTodoBucket = "DO_NOW" | "IN_PROGRESS" | "UPCOMING" | "DONE" | "CLOSED";
 
 export function getRevealModeMeta(revealMode: string): {
