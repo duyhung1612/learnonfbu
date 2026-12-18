@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
 
 export interface TestAccountStatsSummary {
@@ -11,7 +12,7 @@ export interface TestAccountStatsSummary {
   testAttemptsByExamId: Record<string, number>;
 }
 
-export async function getTestAccountStatsSummary(): Promise<TestAccountStatsSummary> {
+async function loadTestAccountStatsSummary(): Promise<TestAccountStatsSummary> {
   const testUsers = await prisma.user.findMany({
     where: { role: "STUDENT", isTestAccount: true },
     orderBy: { username: "asc" },
@@ -60,4 +61,14 @@ export async function getTestAccountStatsSummary(): Promise<TestAccountStatsSumm
     })),
     testAttemptsByExamId,
   };
+}
+
+const fetchCachedTestAccountStatsSummary = unstable_cache(
+  loadTestAccountStatsSummary,
+  ["test-account-stats-summary"],
+  { revalidate: 60, tags: ["classes", "home-public", "leaderboard"] }
+);
+
+export async function getTestAccountStatsSummary(): Promise<TestAccountStatsSummary> {
+  return fetchCachedTestAccountStatsSummary();
 }

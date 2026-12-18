@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { getAppSettings } from "@/lib/app-settings";
@@ -96,13 +97,19 @@ export const getCurrentUser = cache(async () => {
       user.lastOfflineAt !== null ||
       Date.now() - lastActiveMs >= 30_000
     ) {
-      await prisma.user
-        .update({
-          where: { id: user.id },
-          data: { lastActiveAt: new Date(), lastOfflineAt: null },
-          select: { id: true },
-        })
-        .catch(() => null);
+      const updatePresence = () =>
+        prisma.user
+          .update({
+            where: { id: user.id },
+            data: { lastActiveAt: new Date(), lastOfflineAt: null },
+            select: { id: true },
+          })
+          .catch(() => null);
+      try {
+        after(updatePresence);
+      } catch {
+        void updatePresence();
+      }
     }
   }
 

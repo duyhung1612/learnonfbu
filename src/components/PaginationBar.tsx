@@ -12,6 +12,7 @@ export function PaginationBar(props: {
   pageSize: number;
   itemLabel?: string;
   onPageChange: (nextPage: number) => void;
+  className?: string;
 }) {
   const safeTotalPages = Math.max(1, props.totalPages);
   const safePage = Math.min(Math.max(1, props.page), safeTotalPages);
@@ -37,7 +38,12 @@ export function PaginationBar(props: {
   }
 
   return (
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 text-xs">
+    <div
+      data-pagination-bar="true"
+      className={`mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 text-xs ${
+        props.className || ""
+      }`}
+    >
       <div className="font-medium text-slate-600 tabular-nums">
         Hiển thị{" "}
         <strong className="text-slate-900">

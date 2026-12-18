@@ -61,6 +61,7 @@ export interface NavbarUser {
   isPremium?: boolean;
   avatarUrl?: string | null;
   currentStreak?: number;
+  lastStudyDate?: string | null;
 }
 
 const ROLE_LABELS: Record<Role, string> = {
@@ -699,6 +700,9 @@ export function NavbarClient({
                               fromPath: pathname,
                             });
                           }
+                          if (liveUnreadFeedbackCount > 0) {
+                            router.refresh();
+                          }
                         }}
                         className={`mt-1.5 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
                           liveUnreadFeedbackCount > 0
@@ -960,7 +964,12 @@ export function NavbarClient({
                           href="/feedback"
                           role="menuitem"
                           data-testid="nav-my-feedback-dropdown-link"
-                          onClick={() => setOpenForPath(null)}
+                          onClick={() => {
+                            setOpenForPath(null);
+                            if (liveUnreadFeedbackCount > 0) {
+                              router.refresh();
+                            }
+                          }}
                           className={`flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] transition-colors ${
                             liveUnreadFeedbackCount > 0
                               ? "font-semibold text-red-700 hover:bg-red-50"
@@ -1049,7 +1058,12 @@ export function NavbarClient({
                         href="/feedback"
                         role="menuitem"
                         data-testid="nav-my-feedback-dropdown-link"
-                        onClick={() => setOpenForPath(null)}
+                        onClick={() => {
+                          setOpenForPath(null);
+                          if (liveUnreadFeedbackCount > 0) {
+                            router.refresh();
+                          }
+                        }}
                         className={`flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] transition-colors ${
                           liveUnreadFeedbackCount > 0
                             ? "font-semibold text-red-700 hover:bg-red-50"

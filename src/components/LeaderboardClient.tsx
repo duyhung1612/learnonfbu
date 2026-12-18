@@ -1141,6 +1141,7 @@ export function LeaderboardClient(props: Props) {
           totalItems={totalCount}
           pageSize={props.pageSize}
           itemLabel="sinh viên"
+          className="pr-24 sm:pr-28"
           onPageChange={(nextPage) => {
             void refreshBoard(period, sortBy, classId, nextPage);
           }}

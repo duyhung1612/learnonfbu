@@ -8,20 +8,20 @@ import {
   SlidersHorizontal,
   Trophy,
 } from "lucide-react";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { PageFadeIn } from "@/components/MotionPrimitives";
+import { DashboardStatCard } from "@/components/DashboardStatCard";
+import { DeferredDashboardCharts } from "@/components/DeferredDashboardCharts";
 import {
-  DashboardAnalyticsCharts,
-  DashboardStatCard,
-} from "@/components/DashboardWidgets";
-import {
-  buildDailySubmissionSeries,
-  buildMostAttemptedExamItems,
+  buildDailySubmissionSeriesFromCounts,
+  buildLatestExamChartItems,
   getThirtyDaysAgoDate,
   getTodayVietnamDateKey,
 } from "@/lib/dashboard-analytics";
+import { getCachedStudentStatusCounts } from "@/lib/shared-cached-queries";
 import { buildBuyerNameEmailLookup } from "@/lib/batch-access";
 import { extractEmailFromContact } from "@/lib/email";
 import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
@@ -70,51 +70,81 @@ export default async function TeacherDashboardPage() {
         ],
       };
 
+  const now = new Date();
+  const in72h = new Date(now.getTime() + 1000 * 60 * 60 * 72);
+  const teacherExamFilterSql = isAdmin
+    ? Prisma.empty
+    : Prisma.sql`AND (
+        e."creatorId" = ${user.id}
+        OR EXISTS (
+          SELECT 1 FROM "ExamCollaborator" ec
+          WHERE ec."examId" = e."id" AND ec."teacherId" = ${user.id}
+        )
+      )`;
+
   const [
-    exams,
-    submittedAttempts30d,
-    studentCount,
+    totalExamsCount,
+    closingSoonCount,
+    topExamsRaw,
+    dailyCountsRaw,
+    studentCounts,
     pendingOrdersCount,
     pendingOrders,
     recentConfirmedOrders,
     testSummary,
   ] = await Promise.all([
-    prisma.exam.findMany({
-      where: examWhere,
-      orderBy: { createdAt: "desc" },
-      include: {
-        _count: {
-          select: {
-            questions: true,
-            attempts: {
-              where: { deletedAt: null, student: { isTestAccount: false } },
-            },
-          },
-        },
-      },
-    }),
-    prisma.attempt.findMany({
+    prisma.exam.count({ where: examWhere }),
+    prisma.exam.count({
       where: {
-        deletedAt: null,
-        status: { not: "IN_PROGRESS" },
-        submittedAt: { gte: thirtyDaysAgo },
-        student: { isTestAccount: false },
-        ...(isAdmin
-          ? {}
-          : {
-              exam: {
-                OR: [
-                  { creatorId: user.id },
-                  { collaborators: { some: { teacherId: user.id } } },
-                ],
-              },
-            }),
+        ...examWhere,
+        status: "PUBLISHED",
+        closeAt: { gt: now, lte: in72h },
       },
-      select: { submittedAt: true },
     }),
-    prisma.user.count({
-      where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
-    }),
+    prisma.$queryRaw<
+      Array<{
+        id: string;
+        title: string;
+        shareCode: string;
+        questionCount: number;
+        attemptCount: number;
+      }>
+    >(Prisma.sql`
+      SELECT
+        e."id",
+        e."title",
+        e."shareCode",
+        (SELECT COUNT(*)::int FROM "Question" q WHERE q."examId" = e."id") AS "questionCount",
+        COALESCE(ac.cnt, 0)::int AS "attemptCount"
+      FROM "Exam" e
+      LEFT JOIN (
+        SELECT a."examId", COUNT(*)::int AS cnt
+        FROM "Attempt" a
+        INNER JOIN "User" u ON u."id" = a."studentId"
+        WHERE a."deletedAt" IS NULL
+          AND u."isTestAccount" = false
+        GROUP BY a."examId"
+      ) ac ON ac."examId" = e."id"
+      WHERE e."deletedAt" IS NULL
+        ${teacherExamFilterSql}
+      ORDER BY COALESCE(ac.cnt, 0) DESC, e."createdAt" DESC
+      LIMIT 5
+    `),
+    prisma.$queryRaw<Array<{ dateKey: string; cnt: number }>>(Prisma.sql`
+      SELECT
+        TO_CHAR(a."submittedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS "dateKey",
+        COUNT(*)::int AS cnt
+      FROM "Attempt" a
+      INNER JOIN "User" u ON u."id" = a."studentId"
+      ${isAdmin ? Prisma.empty : Prisma.sql`INNER JOIN "Exam" e ON e."id" = a."examId"`}
+      WHERE a."deletedAt" IS NULL
+        AND a."status" <> 'IN_PROGRESS'
+        AND a."submittedAt" >= ${thirtyDaysAgo}
+        AND u."isTestAccount" = false
+        ${teacherExamFilterSql}
+      GROUP BY 1
+    `),
+    getCachedStudentStatusCounts(),
     prisma.classMaterialOrder
       .count({
         where: {
@@ -175,6 +205,7 @@ export default async function TeacherDashboardPage() {
       .catch(() => []),
     getTestAccountStatsSummary(),
   ]);
+  const studentCount = studentCounts.activeCount;
 
   const buyerNameLookup = await buildBuyerNameEmailLookup(prisma, [
     ...pendingOrders,
@@ -228,30 +259,32 @@ export default async function TeacherDashboardPage() {
       hasBill: Boolean(ord.billFileKey),
     }));
 
-  const now = new Date();
-  const closingSoon = exams.filter(
-    (e) =>
-      e.status === "PUBLISHED" &&
-      e.closeAt &&
-      e.closeAt > now &&
-      e.closeAt.getTime() - now.getTime() <= 1000 * 60 * 60 * 72
-  );
-
   const todayKey = getTodayVietnamDateKey();
-  const series30Days = buildDailySubmissionSeries(submittedAttempts30d, 30);
+  const dailyCountMap = new Map<string, number>();
+  for (const row of dailyCountsRaw) {
+    dailyCountMap.set(row.dateKey, Number(row.cnt) || 0);
+  }
+  const series30Days = buildDailySubmissionSeriesFromCounts(dailyCountMap, 30);
   const submitted7dCount = series30Days
     .slice(-7)
     .reduce((sum, pt) => sum + pt.count, 0);
-  const mostAttemptedExams = buildMostAttemptedExamItems(
-    exams,
-    5,
+  const mostAttemptedExams = buildLatestExamChartItems(
+    topExamsRaw.map((e) => ({
+      id: e.id,
+      title: e.title,
+      shareCode: e.shareCode,
+      _count: {
+        questions: Number(e.questionCount) || 0,
+        attempts: Number(e.attemptCount) || 0,
+      },
+    })),
     testSummary.testAttemptsByExamId
   );
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-8 pb-24 sm:px-6">
         <PageFadeIn className="space-y-8">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
@@ -282,7 +315,7 @@ export default async function TeacherDashboardPage() {
               index={0}
               href="/teacher/exams"
               title="Bài đã tạo"
-              value={exams.length}
+              value={totalExamsCount}
               sublabel="Quản lý danh sách bài"
               tone="blue"
               icon="book"
@@ -317,7 +350,7 @@ export default async function TeacherDashboardPage() {
               index={3}
               href="/teacher/exams?filter=closing72h"
               title="Bài sắp đóng (72h)"
-              value={closingSoon.length}
+              value={closingSoonCount}
               sublabel="trong 72 giờ tới"
               tone="amber"
               icon="clock"
@@ -329,7 +362,7 @@ export default async function TeacherDashboardPage() {
             scopeLabel="bảng điều khiển giáo viên"
           />
 
-          <DashboardAnalyticsCharts
+          <DeferredDashboardCharts
             series30Days={series30Days}
             latestExams={mostAttemptedExams}
             viewAllHref="/teacher/submissions"

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { prisma } from "@/lib/db/prisma";
 import { requireUser } from "@/lib/auth/session";
+import { getCachedClassesLite } from "@/lib/shared-cached-queries";
 import {
   buildLeaderboardViewerPayload,
   getLeaderboardData,
@@ -46,18 +46,20 @@ export default async function LeaderboardPage({
 
   const initialPeriod: LeaderboardPeriod = explicitPeriod || "month";
 
-  const [initialData, classes] = await Promise.all([
+  const [initialData, cachedClasses] = await Promise.all([
     getLeaderboardData({
       period: initialPeriod,
       sortBy,
       classId,
       currentUserId: user.id,
     }),
-    prisma.class.findMany({
-      orderBy: { code: "asc" },
-      select: { id: true, code: true, name: true },
-    }),
+    getCachedClassesLite(),
   ]);
+  const classes = cachedClasses.map((c) => ({
+    id: c.id,
+    code: c.code,
+    name: c.name,
+  }));
 
   const hasMonthActivity = initialData.ranked.some(
     (r) => r.completedExamsCount > 0 || r.diligencePoints > 0
@@ -81,7 +83,7 @@ export default async function LeaderboardPage({
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-28 sm:px-6 sm:pt-8 sm:pb-28">
         <LeaderboardClient
           initialPeriod={payload.period}
           initialSortBy={payload.sortBy}

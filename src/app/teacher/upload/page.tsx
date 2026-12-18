@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
+import { getCachedClassesLite } from "@/lib/shared-cached-queries";
 import { TeacherUploadWizard } from "@/components/TeacherUploadWizard";
 
 export const dynamic = "force-dynamic";
@@ -15,26 +16,8 @@ export const metadata = buildPageMetadata({
 export default async function TeacherUploadPage() {
   const user = await requireRole(["TEACHER", "ADMIN"]);
 
-  const [classes, students, existingExams] = await Promise.all([
-    prisma.class.findMany({
-      orderBy: { code: "asc" },
-      include: {
-        _count: {
-          select: {
-            enrollments: {
-              where: {
-                student: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
-              },
-            },
-          },
-        },
-      },
-    }),
-    prisma.user.findMany({
-      where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
-      orderBy: { username: "asc" },
-      select: { id: true, fullName: true, username: true },
-    }),
+  const [classes, existingExams] = await Promise.all([
+    getCachedClassesLite(),
     prisma.exam.findMany({
       where:
         user.role === "ADMIN"
@@ -48,14 +31,14 @@ export default async function TeacherUploadPage() {
     id: c.id,
     code: c.code,
     name: c.name,
-    studentCount: c._count.enrollments,
+    studentCount: c.studentCount,
     maxCapacity: c.maxCapacity,
     isOpen: c.isOpen,
   }));
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-8 pb-24 sm:px-6">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-slate-900">
             Upload tài liệu thành bài kiểm tra
@@ -67,7 +50,7 @@ export default async function TeacherUploadPage() {
 
         <TeacherUploadWizard
           classes={formattedClasses}
-          allStudents={students}
+          lazyLoadStudents={true}
           existingExamTitles={existingExams.map((e) => e.title)}
         />
       </main>

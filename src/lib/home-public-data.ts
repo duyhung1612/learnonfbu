@@ -64,7 +64,6 @@ export const getCachedHomePublicData = unstable_cache(
           materialPurchaseEnabled: true,
           materialPrice: true,
           materialPaymentNote: true,
-          teacher: { select: { fullName: true } },
           _count: {
             select: {
               enrollments: {
@@ -205,5 +204,5 @@ export const getCachedHomePublicData = unstable_cache(
     };
   },
   ["home-public-data"],
-  { revalidate: 45, tags: ["home-public", "classes"] }
+  { revalidate: 60, tags: ["home-public", "classes"] }
 );

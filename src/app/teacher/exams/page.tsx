@@ -93,44 +93,85 @@ export default async function TeacherExamsPage({
   const currentListWhere: Prisma.ExamWhereInput =
     activeTab === "trash" ? trashWhere : activeListWhere;
 
-  const [totalCount, activeTotalCount, trashCount, closing72hCount, testSummary] =
-    await Promise.all([
-      prisma.exam.count({ where: currentListWhere }),
-      prisma.exam.count({ where: baseActiveWhere }),
-      canUseTrash
-        ? prisma.exam.count({ where: trashWhere })
-        : Promise.resolve(0),
-      prisma.exam.count({ where: closing72hWhere }),
-      getTestAccountStatsSummary(),
-    ]);
+  const isUnfilteredActive =
+    activeTab === "active" && !closing72hFilter && !langFilter;
 
-  const totalPages = Math.max(1, Math.ceil(totalCount / EXAMS_PAGE_SIZE));
-  const safePage = Math.min(requestedPage, totalPages);
-
-  const exams = await prisma.exam.findMany({
-    where: currentListWhere,
-    orderBy:
-      activeTab === "trash" ? { deletedAt: "desc" } : { createdAt: "desc" },
-    skip: (safePage - 1) * EXAMS_PAGE_SIZE,
-    take: EXAMS_PAGE_SIZE,
-    include: {
-      allowedClasses: { include: { class: { select: { code: true } } } },
-      collaborators: {
-        where: { teacherId: user.id },
-        select: { canEdit: true },
-      },
-      sections: { orderBy: { orderIndex: "asc" }, select: { points: true } },
-      _count: {
-        select: {
-          questions: true,
-          allowedStudents: true,
-          attempts: {
-            where: { deletedAt: null, student: { isTestAccount: false } },
-          },
+  const examSelect = {
+    id: true,
+    title: true,
+    subject: true,
+    language: true,
+    shareCode: true,
+    revealMode: true,
+    status: true,
+    durationMinutes: true,
+    closeAt: true,
+    deletedAt: true,
+    sourceFileKey: true,
+    creatorId: true,
+    allowedClasses: { select: { class: { select: { code: true } } } },
+    collaborators: {
+      where: { teacherId: user.id },
+      select: { canEdit: true },
+    },
+    sections: { orderBy: { orderIndex: "asc" as const }, select: { points: true } },
+    _count: {
+      select: {
+        questions: true,
+        allowedStudents: true,
+        attempts: {
+          where: { deletedAt: null, student: { isTestAccount: false } },
         },
       },
     },
-  });
+  } as const;
+
+  const examOrderBy =
+    activeTab === "trash"
+      ? ({ deletedAt: "desc" } as const)
+      : ({ createdAt: "desc" } as const);
+
+  const [
+    rawTotalCount,
+    activeTotalCount,
+    trashCount,
+    closing72hCount,
+    testSummary,
+    initialExams,
+  ] = await Promise.all([
+    isUnfilteredActive
+      ? Promise.resolve<number | null>(null)
+      : prisma.exam.count({ where: currentListWhere }),
+    prisma.exam.count({ where: baseActiveWhere }),
+    canUseTrash
+      ? prisma.exam.count({ where: trashWhere })
+      : Promise.resolve(0),
+    prisma.exam.count({ where: closing72hWhere }),
+    getTestAccountStatsSummary(),
+    prisma.exam.findMany({
+      where: currentListWhere,
+      orderBy: examOrderBy,
+      skip: (requestedPage - 1) * EXAMS_PAGE_SIZE,
+      take: EXAMS_PAGE_SIZE,
+      select: examSelect,
+    }),
+  ]);
+
+  const totalCount =
+    rawTotalCount !== null ? rawTotalCount : activeTotalCount;
+  const totalPages = Math.max(1, Math.ceil(totalCount / EXAMS_PAGE_SIZE));
+  const safePage = Math.min(requestedPage, totalPages);
+
+  const exams =
+    safePage === requestedPage
+      ? initialExams
+      : await prisma.exam.findMany({
+          where: currentListWhere,
+          orderBy: examOrderBy,
+          skip: (safePage - 1) * EXAMS_PAGE_SIZE,
+          take: EXAMS_PAGE_SIZE,
+          select: examSelect,
+        });
 
   const formatted = exams.map((e) => {
     const rawPts = e.sections.reduce((acc, s) => acc + s.points, 0);
@@ -168,7 +209,7 @@ export default async function TeacherExamsPage({
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
 
-      <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-8 sm:px-6">
+      <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 pt-8 pb-24 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">

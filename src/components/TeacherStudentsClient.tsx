@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { UserStatus } from "@prisma/client";
 import {
   AlertCircle,
   ArrowRightLeft,
   Check,
   CheckCircle2,
+  Loader2,
   Lock,
   Search,
   Unlock,
@@ -15,48 +16,23 @@ import {
 } from "lucide-react";
 import { maskDisplayName, maskStudentCode } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
+import type { CachedClassLite } from "@/lib/shared-cached-queries";
+import type {
+  TeacherStudentPageRow,
+  TeacherStudentScoreBandFilter,
+  TeacherStudentSortMode,
+  TeacherStudentsPageResult,
+  TeacherStudentStats,
+  TeacherStudentStatusFilter,
+} from "@/lib/teacher-students-query";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
-import { ClassCheckboxGroup } from "./ClassCheckboxGroup";
 import { InlineStudentOrderCell } from "./InlineStudentOrderCell";
 import { AnimatedModal, PageFadeIn, StaggerRow } from "./MotionPrimitives";
 import { AnimatedSelect } from "./AnimatedSelect";
 import { PaginationBar } from "./PaginationBar";
 import { useToast } from "./ToastProvider";
-import { withDisplayOrders } from "@/lib/student-order";
 
-const CLASS_PAGE_SIZE = 25;
-
-export interface TeacherStudentStats {
-  attemptCount: number;
-  avgScore: number | null;
-  bestScore: number | null;
-  pendingEssayCount?: number;
-  lastSubmittedAt: string | null;
-}
-
-export interface TeacherStudentRow {
-  id: string;
-  fullName: string;
-  username: string;
-  status: UserStatus;
-  studentOrder: number | null;
-  stats: TeacherStudentStats;
-}
-
-export interface TeacherClassStudents {
-  id: string;
-  code: string;
-  name: string;
-  teacherId: string | null;
-  maxCapacity: number;
-  isOpen: boolean;
-  teacher: { fullName: string; username: string } | null;
-  students: TeacherStudentRow[];
-}
-
-type StatusFilter = "ALL" | UserStatus;
-type ScoreBandFilter = "ALL" | "NONE" | "HIGH" | "MID" | "LOW";
-type SortMode = "ORDER" | "AVG_DESC" | "AVG_ASC" | "ATTEMPTS_DESC";
+export type { TeacherStudentStats };
 
 const STATUS_META: Record<UserStatus, { label: string; badgeClass: string }> = {
   ACTIVE: {
@@ -73,22 +49,19 @@ const STATUS_META: Record<UserStatus, { label: string; badgeClass: string }> = {
   },
 };
 
-function matchesScoreBand(
-  stats: TeacherStudentStats,
-  band: ScoreBandFilter
-): boolean {
-  if (band === "ALL") return true;
-  if (band === "NONE") return stats.attemptCount === 0 || stats.avgScore === null;
-  if (stats.avgScore === null) return false;
-  if (band === "HIGH") return stats.avgScore >= 7;
-  if (band === "MID") return stats.avgScore >= 5 && stats.avgScore < 7;
-  return stats.avgScore < 5;
+export interface TeacherStudentsInitialFilters {
+  classId: string;
+  q: string;
+  status: TeacherStudentStatusFilter;
+  scoreBand: TeacherStudentScoreBandFilter;
+  sort: TeacherStudentSortMode;
 }
 
 export function TeacherStudentsClient(props: {
-  initialClasses: TeacherClassStudents[];
-  initialUnenrolledStudents?: TeacherStudentRow[];
-  initialSelectedClassIds: string[];
+  classes: CachedClassLite[];
+  unenrolledCount: number;
+  initialPage: TeacherStudentsPageResult;
+  initialFilters: TeacherStudentsInitialFilters;
   currentUserId: string;
   isAdmin: boolean;
   studentSummary?: {
@@ -99,29 +72,45 @@ export function TeacherStudentsClient(props: {
 }) {
   const { showToast } = useToast();
   const { masked } = useAdminPiiMask({ defaultMasked: true });
-  const [classes, setClasses] = useState<TeacherClassStudents[]>(
-    props.initialClasses
-  );
-  const [unenrolledStudents, setUnenrolledStudents] = useState<
-    TeacherStudentRow[]
-  >(props.initialUnenrolledStudents || []);
-  const [includeUnenrolled, setIncludeUnenrolled] = useState(true);
-  const [selectedClassIds, setSelectedClassIds] = useState<string[]>(
-    props.initialSelectedClassIds
-  );
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
-  const [scoreFilter, setScoreFilter] = useState<ScoreBandFilter>("ALL");
-  const [sortMode, setSortMode] = useState<SortMode>("ORDER");
-  const [pageByClassId, setPageByClassId] = useState<Record<string, number>>(
-    {}
-  );
-  const [unenrolledPage, setUnenrolledPage] = useState(1);
 
-  function resetAllPages() {
-    setPageByClassId({});
-    setUnenrolledPage(1);
-  }
+  const [classId, setClassId] = useState(props.initialFilters.classId);
+  const [searchQuery, setSearchQuery] = useState(props.initialFilters.q);
+  const [statusFilter, setStatusFilter] = useState<TeacherStudentStatusFilter>(
+    props.initialFilters.status
+  );
+  const [scoreFilter, setScoreFilter] = useState<TeacherStudentScoreBandFilter>(
+    props.initialFilters.scoreBand
+  );
+  const [sortMode, setSortMode] = useState<TeacherStudentSortMode>(
+    props.initialFilters.sort
+  );
+
+  const [pageData, setPageData] = useState<TeacherStudentsPageResult>(
+    props.initialPage
+  );
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const abortRef = useRef<AbortController | null>(null);
+  const isFirstSearchEffect = useRef(true);
+  const filtersRef = useRef({
+    classId,
+    q: searchQuery,
+    status: statusFilter,
+    scoreBand: scoreFilter,
+    sort: sortMode,
+    page: props.initialPage.page,
+  });
+
+  useEffect(() => {
+    filtersRef.current = {
+      classId,
+      q: searchQuery,
+      status: statusFilter,
+      scoreBand: scoreFilter,
+      sort: sortMode,
+      page: pageData.page,
+    };
+  }, [classId, searchQuery, statusFilter, scoreFilter, sortMode, pageData.page]);
 
   const [selectedPendingIds, setSelectedPendingIds] = useState<string[]>([]);
   const [busyAction, setBusyAction] = useState<{
@@ -139,7 +128,7 @@ export function TeacherStudentsClient(props: {
   const [transferModal, setTransferModal] = useState<{
     fromClassId: string;
     fromClassCode: string;
-    student: TeacherStudentRow;
+    student: TeacherStudentPageRow;
     targetClassId: string;
   } | null>(null);
 
@@ -148,19 +137,112 @@ export function TeacherStudentsClient(props: {
     text: string;
   } | null>(null);
 
-  function canManageClass(cls: TeacherClassStudents): boolean {
-    return props.isAdmin || cls.teacherId === props.currentUserId;
-  }
+  const fetchPage = useCallback(
+    async (
+      overrides?: Partial<{
+        classId: string;
+        q: string;
+        status: TeacherStudentStatusFilter;
+        scoreBand: TeacherStudentScoreBandFilter;
+        sort: TeacherStudentSortMode;
+        page: number;
+      }>
+    ) => {
+      const merged = {
+        ...filtersRef.current,
+        ...overrides,
+      };
+      if (abortRef.current) {
+        abortRef.current.abort();
+      }
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setLoading(true);
+      setLoadError("");
+
+      const sp = new URLSearchParams();
+      if (merged.classId && merged.classId !== "ALL") {
+        sp.set("classId", merged.classId);
+      }
+      if (merged.q.trim()) sp.set("q", merged.q.trim());
+      if (merged.status !== "ALL") sp.set("status", merged.status);
+      if (merged.scoreBand !== "ALL") sp.set("scoreBand", merged.scoreBand);
+      if (merged.sort !== "ORDER") sp.set("sort", merged.sort);
+      sp.set("page", String(Math.max(1, merged.page)));
+      sp.set("pageSize", String(props.initialPage.pageSize));
+
+      try {
+        const res = await fetch(`/api/teacher/students?${sp.toString()}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data) {
+          setLoadError(
+            data?.error || "Không thể tải danh sách học sinh. Vui lòng thử lại."
+          );
+          return;
+        }
+        setPageData(data as TeacherStudentsPageResult);
+        setSelectedPendingIds([]);
+      } catch (err) {
+        if ((err as { name?: string })?.name === "AbortError") return;
+        setLoadError("Lỗi kết nối máy chủ khi tải danh sách học sinh.");
+      } finally {
+        if (abortRef.current === controller) {
+          setLoading(false);
+        }
+      }
+    },
+    [props.initialPage.pageSize]
+  );
+
+  // Debounce khi gõ tìm kiếm MSSV / họ tên
+  useEffect(() => {
+    if (isFirstSearchEffect.current) {
+      isFirstSearchEffect.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void fetchPage({ q: searchQuery, page: 1 });
+    }, 260);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, fetchPage]);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const manageableTargetClasses = useMemo(
+    () =>
+      props.classes.filter(
+        (c) => props.isAdmin || c.teacherId === props.currentUserId
+      ),
+    [props.classes, props.isAdmin, props.currentUserId]
+  );
+
+  const selectedClassMeta = useMemo(
+    () => props.classes.find((c) => c.id === classId) || null,
+    [props.classes, classId]
+  );
+
+  const isUnenrolledView = props.isAdmin && classId === "__UNENROLLED__";
+  const pendingIdsOnPage = pageData.pendingIdsOnPage;
+  const allPendingSelected =
+    pendingIdsOnPage.length > 0 &&
+    pendingIdsOnPage.every((id) => selectedPendingIds.includes(id));
 
   async function handleStatusChange(
-    student: TeacherStudentRow,
+    student: TeacherStudentPageRow,
     nextStatus: "ACTIVE" | "LOCKED"
   ) {
     if (busyAction?.studentId === student.id) return;
     setBanner(null);
     setBusyAction({
       studentId: student.id,
-      label: nextStatus === "ACTIVE" ? "ACTIVE" : "LOCKED",
+      label: nextStatus,
     });
 
     try {
@@ -172,28 +254,14 @@ export function TeacherStudentsClient(props: {
       const data = await res.json();
 
       if (!res.ok) {
-        const errText = data.error || "Không thể cập nhật trạng thái tài khoản.";
+        const errText =
+          data.error || "Không thể cập nhật trạng thái tài khoản.";
         setBanner({ type: "err", text: errText });
         showToast(errText, "err");
         return;
       }
 
       const updatedStatus = data.student.status as UserStatus;
-      setClasses((prev) =>
-        prev.map((cls) => ({
-          ...cls,
-          students: cls.students.map((st) =>
-            st.id === student.id ? { ...st, status: updatedStatus } : st
-          ),
-        }))
-      );
-      setUnenrolledStudents((prev) =>
-        prev.map((st) =>
-          st.id === student.id ? { ...st, status: updatedStatus } : st
-        )
-      );
-      setSelectedPendingIds((prev) => prev.filter((id) => id !== student.id));
-
       const okText =
         data.message ||
         (updatedStatus === "LOCKED"
@@ -201,6 +269,7 @@ export function TeacherStudentsClient(props: {
           : `Đã cập nhật trạng thái ${student.username}.`);
       setBanner({ type: "ok", text: okText });
       showToast(okText, "ok");
+      await fetchPage();
     } catch {
       const errText = "Lỗi kết nối máy chủ. Vui lòng thử lại.";
       setBanner({ type: "err", text: errText });
@@ -227,18 +296,9 @@ export function TeacherStudentsClient(props: {
         showToast(errText, "err");
         return;
       }
-      const processedSet = new Set<string>(data.processedIds || ids);
-      setClasses((prev) =>
-        prev.map((cls) => ({
-          ...cls,
-          students: cls.students.map((st) =>
-            processedSet.has(st.id) ? { ...st, status: "ACTIVE" } : st
-          ),
-        }))
-      );
-      setSelectedPendingIds((prev) => prev.filter((id) => !processedSet.has(id)));
       setBanner({ type: "ok", text: data.message });
       showToast(data.message, "ok");
+      await fetchPage();
     } catch {
       const errText = "Lỗi kết nối máy chủ khi duyệt hàng loạt.";
       setBanner({ type: "err", text: errText });
@@ -287,20 +347,10 @@ export function TeacherStudentsClient(props: {
         return;
       }
 
-      const removedSet = new Set<string>(
-        data.processedIds ||
-          (data.rejectedId ? [data.rejectedId] : rejectModal.studentIds)
-      );
-      setClasses((prev) =>
-        prev.map((cls) => ({
-          ...cls,
-          students: cls.students.filter((st) => !removedSet.has(st.id)),
-        }))
-      );
-      setSelectedPendingIds((prev) => prev.filter((id) => !removedSet.has(id)));
       setRejectModal(null);
       setBanner({ type: "ok", text: data.message });
       showToast(data.message, "ok");
+      await fetchPage();
     } catch {
       const errText = "Lỗi kết nối máy chủ khi từ chối tài khoản.";
       setBanner({ type: "err", text: errText });
@@ -324,10 +374,7 @@ export function TeacherStudentsClient(props: {
         ? `/api/teacher/classes/${transferModal.targetClassId}/students`
         : `/api/teacher/classes/${transferModal.fromClassId}/students`;
       const payload = isAssignFromUnenrolled
-        ? {
-            action: "add",
-            studentId: transferModal.student.id,
-          }
+        ? { action: "add", studentId: transferModal.student.id }
         : {
             action: "transfer",
             studentId: transferModal.student.id,
@@ -347,35 +394,10 @@ export function TeacherStudentsClient(props: {
         return;
       }
 
-      const movedStudent: TeacherStudentRow = {
-        ...transferModal.student,
-        studentOrder: data.student?.studentOrder ?? null,
-      };
-      if (isAssignFromUnenrolled) {
-        setUnenrolledStudents((prev) =>
-          prev.filter((s) => s.id !== movedStudent.id)
-        );
-      }
-      setClasses((prev) =>
-        prev.map((cls) => {
-          if (!isAssignFromUnenrolled && cls.id === transferModal.fromClassId) {
-            return {
-              ...cls,
-              students: cls.students.filter((s) => s.id !== movedStudent.id),
-            };
-          }
-          if (cls.id === transferModal.targetClassId) {
-            const exists = cls.students.some((s) => s.id === movedStudent.id);
-            return exists
-              ? cls
-              : { ...cls, students: [...cls.students, movedStudent] };
-          }
-          return cls;
-        })
-      );
       setTransferModal(null);
       setBanner({ type: "ok", text: data.message });
       showToast(data.message, "ok");
+      await fetchPage();
     } catch {
       const errText = "Lỗi kết nối máy chủ khi chuyển lớp.";
       setBanner({ type: "err", text: errText });
@@ -385,49 +407,28 @@ export function TeacherStudentsClient(props: {
     }
   }
 
-  const visibleClasses = useMemo(
-    () => classes.filter((cls) => selectedClassIds.includes(cls.id)),
-    [classes, selectedClassIds]
-  );
-
-  const manageableTargetClasses = useMemo(
-    () => classes.filter((c) => canManageClass(c)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [classes, props.currentUserId, props.isAdmin]
-  );
-
-  const totalPendingInVisible = useMemo(() => {
-    const ids = new Set<string>();
-    for (const cls of visibleClasses) {
-      if (!canManageClass(cls)) continue;
-      for (const st of cls.students) {
-        if (st.status === "PENDING") ids.add(st.id);
-      }
+  const classOptions = useMemo(() => {
+    const opts: Array<{ value: string; label: string }> = [
+      { value: "ALL", label: `Tất cả lớp (${props.classes.length})` },
+      ...props.classes.map((cls) => ({
+        value: cls.id,
+        label: `${cls.code} — ${cls.name} (${cls.studentCount} HS)`,
+      })),
+    ];
+    if (props.isAdmin && props.unenrolledCount > 0) {
+      opts.push({
+        value: "__UNENROLLED__",
+        label: `Chưa xếp lớp (${props.unenrolledCount} HS)`,
+      });
     }
-    return Array.from(ids);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visibleClasses, props.currentUserId, props.isAdmin]);
-
-  const queryNorm = searchQuery.trim().toLowerCase();
-
-  const distinctActiveInScope = useMemo(() => {
-    const ids = new Set<string>();
-    for (const cls of classes) {
-      for (const st of cls.students) {
-        if (st.status === "ACTIVE") ids.add(st.id);
-      }
-    }
-    for (const st of unenrolledStudents) {
-      if (st.status === "ACTIVE") ids.add(st.id);
-    }
-    return ids.size;
-  }, [classes, unenrolledStudents]);
+    return opts;
+  }, [props.classes, props.isAdmin, props.unenrolledCount]);
 
   return (
-    <PageFadeIn className="space-y-6">
+    <PageFadeIn className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
-          {props.studentSummary ? (
+          {props.studentSummary && (
             <>
               <span>
                 Tổng học viên đang hoạt động (toàn hệ thống):{" "}
@@ -436,23 +437,16 @@ export function TeacherStudentsClient(props: {
                 </strong>
               </span>
               {props.studentSummary.pendingCount > 0 && (
-                <span className="text-amber-700 font-medium">
+                <span className="font-medium text-amber-700">
                   · {props.studentSummary.pendingCount} chờ duyệt
                 </span>
               )}
               {props.studentSummary.lockedCount > 0 && (
-                <span className="text-red-700 font-medium">
+                <span className="font-medium text-red-700">
                   · {props.studentSummary.lockedCount} đã khóa
                 </span>
               )}
             </>
-          ) : (
-            <span>
-              Học viên đang hoạt động trong phạm vi:{" "}
-              <strong className="text-slate-900">
-                {distinctActiveInScope.toLocaleString("vi-VN")}
-              </strong>
-            </span>
           )}
           <span className="text-slate-400">
             · Điểm TB tính trung bình trên tất cả lượt đã chấm chốt
@@ -461,118 +455,89 @@ export function TeacherStudentsClient(props: {
         <AdminPiiMaskToggle defaultMasked />
       </div>
 
-      {classes.length > 0 && (
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <ClassCheckboxGroup
-            label="Lọc theo lớp học phần (có thể chọn nhiều lớp cùng lúc)"
-            classes={classes.map((cls) => ({
-              id: cls.id,
-              code: cls.code,
-              name: cls.name,
-              studentCount: cls.students.filter((s) => s.status === "ACTIVE").length,
-              maxCapacity: cls.maxCapacity,
-              isOpen: cls.isOpen,
-            }))}
-            selectedClassIds={selectedClassIds}
-            onChange={(nextIds) => {
-              setSelectedClassIds(nextIds);
-              resetAllPages();
+      <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <AnimatedSelect<string>
+            ariaLabel="Chọn lớp học phần"
+            size="sm"
+            value={classId}
+            onChange={(v) => {
+              setClassId(v);
+              void fetchPage({ classId: v, page: 1 });
             }}
+            options={classOptions}
           />
 
-          <div className="grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  resetAllPages();
-                }}
-                placeholder="Tìm MSSV hoặc họ tên..."
-                className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
-              />
-            </div>
-
-            <AnimatedSelect<StatusFilter>
-              ariaLabel="Lọc theo trạng thái sinh viên"
-              size="sm"
-              value={statusFilter}
-              onChange={(v) => {
-                setStatusFilter(v);
-                resetAllPages();
-              }}
-              className="min-w-[155px]"
-              options={[
-                { value: "ALL", label: "Tất cả trạng thái" },
-                { value: "PENDING", label: "Chờ duyệt" },
-                { value: "ACTIVE", label: "Đang hoạt động" },
-                { value: "LOCKED", label: "Đã khóa" },
-              ]}
-            />
-
-            <AnimatedSelect<ScoreBandFilter>
-              ariaLabel="Lọc theo mức điểm"
-              size="sm"
-              value={scoreFilter}
-              onChange={(v) => {
-                setScoreFilter(v);
-                resetAllPages();
-              }}
-              className="min-w-[175px]"
-              options={[
-                { value: "ALL", label: "Tất cả mức điểm" },
-                { value: "HIGH", label: "Khá / Giỏi (TB ≥ 7.0)" },
-                { value: "MID", label: "Trung bình (5.0 – <7.0)" },
-                { value: "LOW", label: "Cần ôn thêm (< 5.0)" },
-                { value: "NONE", label: "Chưa làm bài nào" },
-              ]}
-            />
-
-            <AnimatedSelect<SortMode>
-              ariaLabel="Sắp xếp danh sách sinh viên"
-              size="sm"
-              value={sortMode}
-              onChange={(v) => {
-                setSortMode(v);
-                resetAllPages();
-              }}
-              className="min-w-[215px]"
-              options={[
-                { value: "ORDER", label: "Sắp xếp: STT danh sách" },
-                { value: "AVG_DESC", label: "Sắp xếp: Điểm TB cao → thấp" },
-                { value: "AVG_ASC", label: "Sắp xếp: Điểm TB thấp → cao" },
-                {
-                  value: "ATTEMPTS_DESC",
-                  label: "Sắp xếp: Số bài đã làm nhiều nhất",
-                },
-              ]}
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm MSSV hoặc họ tên..."
+              className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
             />
           </div>
-          {unenrolledStudents.length > 0 && (
-            <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
-              <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-amber-800">
-                <input
-                  type="checkbox"
-                  checked={includeUnenrolled}
-                  onChange={(e) => setIncludeUnenrolled(e.target.checked)}
-                  className="h-4 w-4 accent-amber-600"
-                />
-                <span>
-                  Hiển thị danh sách sinh viên chưa xếp lớp ({unenrolledStudents.length}{" "}bạn)
-                </span>
-              </label>
-            </div>
-          )}
-        </section>
-      )}
 
-      {(totalPendingInVisible.length > 0 || selectedPendingIds.length > 0) && (
+          <AnimatedSelect<TeacherStudentStatusFilter>
+            ariaLabel="Lọc theo trạng thái sinh viên"
+            size="sm"
+            value={statusFilter}
+            onChange={(v) => {
+              setStatusFilter(v);
+              void fetchPage({ status: v, page: 1 });
+            }}
+            options={[
+              { value: "ALL", label: "Tất cả trạng thái" },
+              { value: "PENDING", label: "Chờ duyệt" },
+              { value: "ACTIVE", label: "Đang hoạt động" },
+              { value: "LOCKED", label: "Đã khóa" },
+            ]}
+          />
+
+          <AnimatedSelect<TeacherStudentScoreBandFilter>
+            ariaLabel="Lọc theo mức điểm"
+            size="sm"
+            value={scoreFilter}
+            onChange={(v) => {
+              setScoreFilter(v);
+              void fetchPage({ scoreBand: v, page: 1 });
+            }}
+            options={[
+              { value: "ALL", label: "Tất cả mức điểm" },
+              { value: "HIGH", label: "Khá / Giỏi (TB ≥ 7.0)" },
+              { value: "MID", label: "Trung bình (5.0 – <7.0)" },
+              { value: "LOW", label: "Cần ôn thêm (< 5.0)" },
+              { value: "NONE", label: "Chưa làm bài nào" },
+            ]}
+          />
+
+          <AnimatedSelect<TeacherStudentSortMode>
+            ariaLabel="Sắp xếp danh sách sinh viên"
+            size="sm"
+            value={sortMode}
+            onChange={(v) => {
+              setSortMode(v);
+              void fetchPage({ sort: v, page: 1 });
+            }}
+            options={[
+              { value: "ORDER", label: "Sắp xếp: STT danh sách" },
+              { value: "AVG_DESC", label: "Sắp xếp: Điểm TB cao → thấp" },
+              { value: "AVG_ASC", label: "Sắp xếp: Điểm TB thấp → cao" },
+              {
+                value: "ATTEMPTS_DESC",
+                label: "Sắp xếp: Số bài đã làm nhiều nhất",
+              },
+            ]}
+          />
+        </div>
+      </section>
+
+      {(pendingIdsOnPage.length > 0 || selectedPendingIds.length > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-950">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold">
-              Có {totalPendingInVisible.length} sinh viên chờ duyệt trong các lớp đang xem.
+              Có {pendingIdsOnPage.length} sinh viên chờ duyệt trên trang hiện tại.
             </span>
             {selectedPendingIds.length > 0 && (
               <span className="rounded-full bg-amber-200/80 px-2.5 py-0.5 font-bold text-amber-900">
@@ -584,15 +549,11 @@ export function TeacherStudentsClient(props: {
             <button
               type="button"
               onClick={() =>
-                setSelectedPendingIds(
-                  selectedPendingIds.length === totalPendingInVisible.length
-                    ? []
-                    : totalPendingInVisible
-                )
+                setSelectedPendingIds(allPendingSelected ? [] : pendingIdsOnPage)
               }
               className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-semibold text-amber-900 hover:bg-amber-100"
             >
-              {selectedPendingIds.length === totalPendingInVisible.length
+              {allPendingSelected
                 ? "Bỏ chọn tất cả"
                 : "Chọn tất cả chờ duyệt"}
             </button>
@@ -646,572 +607,376 @@ export function TeacherStudentsClient(props: {
         </div>
       )}
 
-      {classes.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Chưa có lớp học nào.
+      {loadError && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+          {loadError}
         </div>
-      ) : visibleClasses.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Vui lòng tích chọn ít nhất một lớp học phần bên trên để xem danh sách học sinh.
-        </div>
-      ) : (
-        visibleClasses.map((cls) => {
-          const manageable = canManageClass(cls);
-          const orderedAll = withDisplayOrders(cls.students);
-          const filteredRows = orderedAll.filter((st) => {
-            if (
-              queryNorm &&
-              !st.username.toLowerCase().includes(queryNorm) &&
-              !st.fullName.toLowerCase().includes(queryNorm)
-            ) {
-              return false;
-            }
-            if (statusFilter !== "ALL" && st.status !== statusFilter) {
-              return false;
-            }
-            if (!matchesScoreBand(st.stats, scoreFilter)) {
-              return false;
-            }
-            return true;
-          });
-
-          const sortedRows = [...filteredRows].sort((a, b) => {
-            if (sortMode === "AVG_DESC") {
-              return (b.stats.avgScore ?? -1) - (a.stats.avgScore ?? -1);
-            }
-            if (sortMode === "AVG_ASC") {
-              return (a.stats.avgScore ?? 999) - (b.stats.avgScore ?? 999);
-            }
-            if (sortMode === "ATTEMPTS_DESC") {
-              return b.stats.attemptCount - a.stats.attemptCount;
-            }
-            return a.displayOrder - b.displayOrder;
-          });
-
-          const classPendingIds = manageable
-            ? sortedRows.filter((s) => s.status === "PENDING").map((s) => s.id)
-            : [];
-          const allClassPendingSelected =
-            classPendingIds.length > 0 &&
-            classPendingIds.every((id) => selectedPendingIds.includes(id));
-
-          const activeInClass = cls.students.filter(
-            (s) => s.status === "ACTIVE"
-          ).length;
-          const totalPagesForClass = Math.max(
-            1,
-            Math.ceil(sortedRows.length / CLASS_PAGE_SIZE)
-          );
-          const currentPageForClass = Math.min(
-            Math.max(1, pageByClassId[cls.id] ?? 1),
-            totalPagesForClass
-          );
-          const pagedRows = sortedRows.slice(
-            (currentPageForClass - 1) * CLASS_PAGE_SIZE,
-            currentPageForClass * CLASS_PAGE_SIZE
-          );
-
-          return (
-            <section
-              key={cls.id}
-              className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm"
-            >
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900">
-                    {cls.code} — {cls.name}
-                  </h2>
-                  <div className="text-xs text-slate-500">
-                    Phụ trách:{" "}
-                    {cls.teacher
-                      ? `${
-                          masked
-                            ? maskDisplayName(cls.teacher.fullName)
-                            : cls.teacher.fullName
-                        } (${
-                          masked
-                            ? maskStudentCode(cls.teacher.username)
-                            : cls.teacher.username
-                        })`
-                      : "Chưa gán"}
-                  </div>
-                </div>
-                <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800 whitespace-nowrap">
-                  {sortedRows.length !== cls.students.length
-                    ? `Hiển thị ${sortedRows.length} / ${cls.students.length} (${activeInClass} hoạt động · tối đa ${cls.maxCapacity})`
-                    : `${activeInClass} hoạt động${
-                        cls.students.length > activeInClass
-                          ? ` / ${cls.students.length} tổng`
-                          : ""
-                      } (tối đa ${cls.maxCapacity})`}
-                </span>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                    <tr>
-                      {manageable && classPendingIds.length > 0 && (
-                        <th className="py-2 pr-2 w-8">
-                          <input
-                            type="checkbox"
-                            aria-label={`Chọn tất cả chờ duyệt lớp ${cls.code}`}
-                            checked={allClassPendingSelected}
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                setSelectedPendingIds((prev) =>
-                                  Array.from(
-                                    new Set([...prev, ...classPendingIds])
-                                  )
-                                );
-                              } else {
-                                setSelectedPendingIds((prev) =>
-                                  prev.filter(
-                                    (id) => !classPendingIds.includes(id)
-                                  )
-                                );
-                              }
-                            }}
-                            className="h-4 w-4 accent-amber-600"
-                          />
-                        </th>
-                      )}
-                      <th className="py-2 pr-3 whitespace-nowrap">STT</th>
-                      <th className="py-2 pr-3 whitespace-nowrap">MSSV</th>
-                      <th className="py-2 pr-3 whitespace-nowrap">Họ và tên</th>
-                      <th className="py-2 pr-3 whitespace-nowrap">Lớp</th>
-                      <th className="py-2 pr-3 whitespace-nowrap">Số bài</th>
-                      <th className="py-2 pr-3 whitespace-nowrap">Điểm TB</th>
-                      <th className="py-2 pr-3 whitespace-nowrap">Cao nhất</th>
-                      <th className="py-2 pr-3 whitespace-nowrap">Gần nhất</th>
-                      <th className="py-2 pr-3 whitespace-nowrap">Trạng thái</th>
-                      <th className="py-2 pl-3 text-center whitespace-nowrap">
-                        Thao tác
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {sortedRows.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={manageable && classPendingIds.length > 0 ? 11 : 10}
-                          className="py-5 text-center text-xs text-slate-500"
-                        >
-                          {cls.students.length === 0
-                            ? "Lớp chưa có học sinh."
-                            : "Không có sinh viên nào khớp bộ lọc hiện tại."}
-                        </td>
-                      </tr>
-                    ) : (
-                      pagedRows.map((st, idx) => {
-                        const statusInfo = STATUS_META[st.status];
-                        const isBusy = busyAction?.studentId === st.id;
-                        const checked = selectedPendingIds.includes(st.id);
-                        const displayName = masked
-                          ? maskDisplayName(st.fullName)
-                          : st.fullName;
-                        const displayCode = masked
-                          ? maskStudentCode(st.username)
-                          : st.username;
-
-                        return (
-                          <StaggerRow
-                            key={st.id}
-                            index={idx}
-                            className="transition-colors duration-150 hover:bg-blue-50/40"
-                          >
-                            {manageable && classPendingIds.length > 0 && (
-                              <td className="py-2.5 pr-2">
-                                {st.status === "PENDING" ? (
-                                  <input
-                                    type="checkbox"
-                                    aria-label={`Chọn ${st.username}`}
-                                    checked={checked}
-                                    onChange={(e) => {
-                                      setSelectedPendingIds((prev) =>
-                                        e.target.checked
-                                          ? Array.from(new Set([...prev, st.id]))
-                                          : prev.filter((id) => id !== st.id)
-                                      );
-                                    }}
-                                    className="h-4 w-4 accent-amber-600"
-                                  />
-                                ) : (
-                                  <span className="text-xs text-slate-300">
-                                    —
-                                  </span>
-                                )}
-                              </td>
-                            )}
-                            <td className="py-2.5 pr-3 text-xs whitespace-nowrap">
-                              <InlineStudentOrderCell
-                                classId={cls.id}
-                                studentId={st.id}
-                                studentOrder={st.studentOrder}
-                                displayOrder={st.displayOrder}
-                                maxCapacity={cls.maxCapacity}
-                                canEdit={manageable}
-                                onSaved={(newOrder, message) => {
-                                  setClasses((prev) =>
-                                    prev.map((item) =>
-                                      item.id === cls.id
-                                        ? {
-                                            ...item,
-                                            students: item.students.map((s) =>
-                                              s.id === st.id
-                                                ? { ...s, studentOrder: newOrder }
-                                                : s
-                                            ),
-                                          }
-                                        : item
-                                    )
-                                  );
-                                  setBanner({ type: "ok", text: message });
-                                  showToast(message, "ok");
-                                }}
-                                onError={(errText) => {
-                                  setBanner({ type: "err", text: errText });
-                                  showToast(errText, "err");
-                                }}
-                              />
-                            </td>
-                            <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
-                              {displayCode}
-                            </td>
-                            <td className="py-2.5 pr-3 text-sm text-slate-800 whitespace-nowrap">
-                              {displayName}
-                            </td>
-                            <td className="py-2.5 pr-3 text-xs text-slate-600 whitespace-nowrap">
-                              {cls.code}
-                            </td>
-                            <td className="py-2.5 pr-3 text-xs font-semibold text-slate-700 whitespace-nowrap">
-                              {st.stats.attemptCount}
-                            </td>
-                            <td className="py-2.5 pr-3 text-xs font-bold whitespace-nowrap">
-                              {st.stats.avgScore !== null ? (
-                                <span
-                                  className={
-                                    st.stats.avgScore >= 7
-                                      ? "text-emerald-700"
-                                      : st.stats.avgScore >= 5
-                                      ? "text-blue-700"
-                                      : "text-red-700"
-                                  }
-                                >
-                                  {st.stats.avgScore.toFixed(2)}
-                                </span>
-                              ) : (st.stats.pendingEssayCount ?? 0) > 0 ? (
-                                <span className="inline-block rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
-                                  Chưa chốt TL
-                                </span>
-                              ) : (
-                                <span className="font-normal text-slate-400">
-                                  —
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-2.5 pr-3 text-xs font-semibold text-slate-700 whitespace-nowrap">
-                              {st.stats.bestScore !== null
-                                ? st.stats.bestScore.toFixed(2)
-                                : (st.stats.pendingEssayCount ?? 0) > 0
-                                ? "Chưa chốt TL"
-                                : "—"}
-                            </td>
-                            <td className="py-2.5 pr-3 text-xs text-slate-500 whitespace-nowrap">
-                              {st.stats.lastSubmittedAt
-                                ? new Date(
-                                    st.stats.lastSubmittedAt
-                                  ).toLocaleDateString("vi-VN", {
-                                    timeZone: "Asia/Ho_Chi_Minh",
-                                  })
-                                : "—"}
-                            </td>
-                            <td className="py-2.5 pr-3 text-xs font-semibold whitespace-nowrap">
-                              <span
-                                className={`inline-flex whitespace-nowrap items-center rounded-full px-2.5 py-0.5 ${statusInfo.badgeClass}`}
-                              >
-                                {statusInfo.label}
-                              </span>
-                            </td>
-                            <td className="py-2.5 pl-3 text-center whitespace-nowrap">
-                              {!manageable ? (
-                                <span className="text-xs text-slate-400">
-                                  Chỉ GV phụ trách
-                                </span>
-                              ) : (
-                                <div className="inline-flex flex-nowrap items-center justify-center gap-1.5">
-                                  {st.status === "PENDING" ? (
-                                    <>
-                                      <button
-                                        type="button"
-                                        disabled={isBusy || batchBusy}
-                                        onClick={() =>
-                                          void handleStatusChange(st, "ACTIVE")
-                                        }
-                                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-emerald-700 active:scale-[0.97] disabled:opacity-50"
-                                      >
-                                        <Check className="h-3.5 w-3.5" />
-                                        <span>
-                                          {isBusy &&
-                                          busyAction?.label === "ACTIVE"
-                                            ? "Đang duyệt..."
-                                            : "Duyệt"}
-                                        </span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        disabled={isBusy || batchBusy}
-                                        onClick={() =>
-                                          setRejectModal({
-                                            studentIds: [st.id],
-                                            title: `Từ chối đăng ký của ${displayName} (${displayCode})`,
-                                            reason: "",
-                                          })
-                                        }
-                                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition hover:bg-red-50 active:scale-[0.97] disabled:opacity-50"
-                                      >
-                                        <XCircle className="h-3.5 w-3.5" />
-                                        <span>Từ chối</span>
-                                      </button>
-                                    </>
-                                  ) : st.status === "LOCKED" ? (
-                                    <button
-                                      type="button"
-                                      disabled={isBusy || batchBusy}
-                                      onClick={() =>
-                                        void handleStatusChange(st, "ACTIVE")
-                                      }
-                                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-50 active:scale-[0.97] disabled:opacity-50"
-                                    >
-                                      <Unlock className="h-3.5 w-3.5" />
-                                      <span>
-                                        {isBusy &&
-                                        busyAction?.label === "ACTIVE"
-                                          ? "Đang xử lý..."
-                                          : "Mở khóa"}
-                                      </span>
-                                    </button>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      disabled={isBusy || batchBusy}
-                                      onClick={() =>
-                                        void handleStatusChange(st, "LOCKED")
-                                      }
-                                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition hover:bg-red-50 active:scale-[0.97] disabled:opacity-50"
-                                    >
-                                      <Lock className="h-3.5 w-3.5" />
-                                      <span>
-                                        {isBusy &&
-                                        busyAction?.label === "LOCKED"
-                                          ? "Đang xử lý..."
-                                          : "Khóa"}
-                                      </span>
-                                    </button>
-                                  )}
-
-                                  {manageableTargetClasses.some(
-                                    (target) => target.id !== cls.id
-                                  ) && (
-                                    <button
-                                      type="button"
-                                      disabled={isBusy || batchBusy}
-                                      onClick={() => {
-                                        setTransferModal({
-                                          fromClassId: cls.id,
-                                          fromClassCode: cls.code,
-                                          student: st,
-                                          targetClassId: "",
-                                        });
-                                      }}
-                                      title="Chuyển sinh viên sang lớp học phần khác"
-                                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 transition hover:bg-blue-100 active:scale-[0.97] disabled:opacity-50"
-                                    >
-                                      <ArrowRightLeft className="h-3.5 w-3.5" />
-                                      <span>Chuyển lớp</span>
-                                    </button>
-                                  )}
-                                </div>
-                              )}
-                            </td>
-                          </StaggerRow>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              <PaginationBar
-                page={currentPageForClass}
-                totalPages={totalPagesForClass}
-                totalItems={sortedRows.length}
-                pageSize={CLASS_PAGE_SIZE}
-                itemLabel="học sinh"
-                onPageChange={(nextPage) =>
-                  setPageByClassId((prev) => ({
-                    ...prev,
-                    [cls.id]: nextPage,
-                  }))
-                }
-              />
-            </section>
-          );
-        })
       )}
 
-      {includeUnenrolled &&
-        unenrolledStudents.length > 0 &&
-        (() => {
-          const filteredUnenrolled = unenrolledStudents.filter((st) => {
-            if (
-              queryNorm &&
-              !st.username.toLowerCase().includes(queryNorm) &&
-              !st.fullName.toLowerCase().includes(queryNorm)
-            ) {
-              return false;
-            }
-            if (statusFilter !== "ALL" && st.status !== statusFilter) {
-              return false;
-            }
-            if (!matchesScoreBand(st.stats, scoreFilter)) {
-              return false;
-            }
-            return true;
-          });
-          if (queryNorm && filteredUnenrolled.length === 0) return null;
-
-          const totalUnenrolledPages = Math.max(
-            1,
-            Math.ceil(filteredUnenrolled.length / CLASS_PAGE_SIZE)
-          );
-          const safeUnenrolledPage = Math.min(
-            Math.max(1, unenrolledPage),
-            totalUnenrolledPages
-          );
-          const pagedUnenrolled = filteredUnenrolled.slice(
-            (safeUnenrolledPage - 1) * CLASS_PAGE_SIZE,
-            safeUnenrolledPage * CLASS_PAGE_SIZE
-          );
-
-          return (
-            <section className="rounded-2xl border border-amber-200 bg-white p-5 sm:p-6 shadow-sm">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900">
-                    Sinh viên chưa xếp lớp
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Các tài khoản sinh viên chưa được gán vào lớp học phần nào (bạn vẫn tìm kiếm và xếp lớp ngay tại đây).
-                  </p>
-                </div>
-                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900 whitespace-nowrap">
-                  {filteredUnenrolled.length} / {unenrolledStudents.length}{" "}sinh viên
-                </span>
+      <section
+        className={`rounded-2xl border bg-white p-5 sm:p-6 shadow-sm ${
+          isUnenrolledView ? "border-amber-200" : "border-slate-200"
+        }`}
+      >
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              {isUnenrolledView
+                ? "Sinh viên chưa xếp lớp"
+                : selectedClassMeta
+                ? `${selectedClassMeta.code} — ${selectedClassMeta.name}`
+                : "Tất cả học sinh trong các lớp"}
+            </h2>
+            {selectedClassMeta && (
+              <div className="text-xs text-slate-500">
+                Phụ trách:{" "}
+                {selectedClassMeta.teacher
+                  ? `${
+                      masked
+                        ? maskDisplayName(selectedClassMeta.teacher.fullName)
+                        : selectedClassMeta.teacher.fullName
+                    } (${
+                      masked
+                        ? maskStudentCode(selectedClassMeta.teacher.username)
+                        : selectedClassMeta.teacher.username
+                    })`
+                  : "Chưa gán"}
               </div>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {loading && (
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-700">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Đang tải...
+              </span>
+            )}
+            <span className="whitespace-nowrap rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">
+              {pageData.totalCount.toLocaleString("vi-VN")} học sinh
+              {selectedClassMeta
+                ? ` · tối đa ${selectedClassMeta.maxCapacity}`
+                : ""}
+            </span>
+          </div>
+        </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                    <tr>
-                      <th className="py-2 pr-3 whitespace-nowrap">STT</th>
-                      <th className="py-2 pr-3 whitespace-nowrap">MSSV</th>
-                      <th className="py-2 pr-3 whitespace-nowrap">Họ và tên</th>
-                      <th className="py-2 pr-3 whitespace-nowrap">Số bài</th>
-                      <th className="py-2 pr-3 whitespace-nowrap">Điểm TB</th>
-                      <th className="py-2 pr-3 whitespace-nowrap">Trạng thái</th>
-                      <th className="py-2 pl-3 text-center whitespace-nowrap">Thao tác</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {pagedUnenrolled.length === 0 ? (
-                      <tr>
-                        <td colSpan={7} className="py-4 text-center text-xs text-slate-500">
-                          Không có sinh viên chưa xếp lớp khớp bộ lọc.
+        <div
+          className={`overflow-x-auto transition-opacity duration-150 ${
+            loading ? "opacity-65" : "opacity-100"
+          }`}
+        >
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+              <tr>
+                {pendingIdsOnPage.length > 0 && (
+                  <th className="w-8 py-2 pr-2">
+                    <input
+                      type="checkbox"
+                      aria-label="Chọn tất cả chờ duyệt trên trang"
+                      checked={allPendingSelected}
+                      onChange={(e) =>
+                        setSelectedPendingIds(
+                          e.target.checked ? pendingIdsOnPage : []
+                        )
+                      }
+                      className="h-4 w-4 accent-amber-600"
+                    />
+                  </th>
+                )}
+                <th className="py-2 pr-3 whitespace-nowrap">STT</th>
+                <th className="py-2 pr-3 whitespace-nowrap">MSSV</th>
+                <th className="py-2 pr-3 whitespace-nowrap">Họ và tên</th>
+                {!isUnenrolledView && (
+                  <th className="py-2 pr-3 whitespace-nowrap">Lớp</th>
+                )}
+                <th className="py-2 pr-3 whitespace-nowrap">Số bài</th>
+                <th className="py-2 pr-3 whitespace-nowrap">Điểm TB</th>
+                {!isUnenrolledView && (
+                  <>
+                    <th className="py-2 pr-3 whitespace-nowrap">Cao nhất</th>
+                    <th className="py-2 pr-3 whitespace-nowrap">Gần nhất</th>
+                  </>
+                )}
+                <th className="py-2 pr-3 whitespace-nowrap">Trạng thái</th>
+                <th className="py-2 pl-3 text-center whitespace-nowrap">
+                  Thao tác
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {pageData.rows.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={
+                      (isUnenrolledView ? 7 : 10) +
+                      (pendingIdsOnPage.length > 0 ? 1 : 0)
+                    }
+                    className="py-6 text-center text-xs text-slate-500"
+                  >
+                    Không có sinh viên nào khớp bộ lọc hiện tại.
+                  </td>
+                </tr>
+              ) : (
+                pageData.rows.map((st, idx) => {
+                  const statusInfo = STATUS_META[st.status];
+                  const isBusy = busyAction?.studentId === st.id;
+                  const checked = selectedPendingIds.includes(st.id);
+                  const displayName = masked
+                    ? maskDisplayName(st.fullName)
+                    : st.fullName;
+                  const displayCode = masked
+                    ? maskStudentCode(st.username)
+                    : st.username;
+
+                  return (
+                    <StaggerRow
+                      key={st.rowKey}
+                      index={idx}
+                      className="transition-colors duration-150 hover:bg-blue-50/40"
+                    >
+                      {pendingIdsOnPage.length > 0 && (
+                        <td className="py-2.5 pr-2">
+                          {st.canManage && st.status === "PENDING" ? (
+                            <input
+                              type="checkbox"
+                              aria-label={`Chọn ${st.username}`}
+                              checked={checked}
+                              onChange={(e) => {
+                                setSelectedPendingIds((prev) =>
+                                  e.target.checked
+                                    ? Array.from(new Set([...prev, st.id]))
+                                    : prev.filter((id) => id !== st.id)
+                                );
+                              }}
+                              className="h-4 w-4 accent-amber-600"
+                            />
+                          ) : (
+                            <span className="text-xs text-slate-300">—</span>
+                          )}
                         </td>
-                      </tr>
-                    ) : (
-                      pagedUnenrolled.map((st, idx) => {
-                        const statusInfo = STATUS_META[st.status];
-                        const rowNumber =
-                          (safeUnenrolledPage - 1) * CLASS_PAGE_SIZE + idx + 1;
-                        return (
-                          <tr key={st.id} className="hover:bg-amber-50/40">
-                            <td className="py-2.5 pr-3 text-xs text-slate-500 whitespace-nowrap">
-                              {rowNumber}
-                            </td>
-                            <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
-                              {masked
-                                ? maskStudentCode(st.username)
-                                : st.username}
-                            </td>
-                            <td className="py-2.5 pr-3 text-sm text-slate-800 whitespace-nowrap">
-                              {masked
-                                ? maskDisplayName(st.fullName)
-                                : st.fullName}
-                            </td>
-                            <td className="py-2.5 pr-3 text-xs font-semibold text-slate-700 whitespace-nowrap">
-                              {st.stats.attemptCount}
-                            </td>
-                            <td className="py-2.5 pr-3 text-xs font-semibold text-slate-700 whitespace-nowrap">
-                              {st.stats.avgScore !== null ? (
-                                st.stats.avgScore.toFixed(2)
-                              ) : (st.stats.pendingEssayCount ?? 0) > 0 ? (
-                                <span className="inline-block rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
-                                  Chưa chốt TL
-                                </span>
-                              ) : (
-                                "—"
-                              )}
-                            </td>
-                            <td className="py-2.5 pr-3 text-xs whitespace-nowrap">
-                              <span
-                                className={`inline-flex whitespace-nowrap items-center rounded-full px-2.5 py-0.5 font-semibold ${statusInfo.badgeClass}`}
+                      )}
+                      <td className="py-2.5 pr-3 text-xs whitespace-nowrap">
+                        {st.classId && st.classMaxCapacity ? (
+                          <InlineStudentOrderCell
+                            classId={st.classId}
+                            studentId={st.id}
+                            studentOrder={st.studentOrder}
+                            displayOrder={st.displayOrder}
+                            maxCapacity={st.classMaxCapacity}
+                            canEdit={st.canManage}
+                            onSaved={(_newOrder, message) => {
+                              setBanner({ type: "ok", text: message });
+                              showToast(message, "ok");
+                              void fetchPage();
+                            }}
+                            onError={(errText) => {
+                              setBanner({ type: "err", text: errText });
+                              showToast(errText, "err");
+                            }}
+                          />
+                        ) : (
+                          st.displayOrder
+                        )}
+                      </td>
+                      <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
+                        {displayCode}
+                      </td>
+                      <td className="py-2.5 pr-3 text-sm text-slate-800 whitespace-nowrap">
+                        {displayName}
+                      </td>
+                      {!isUnenrolledView && (
+                        <td className="py-2.5 pr-3 text-xs text-slate-600 whitespace-nowrap">
+                          {st.classCode || "—"}
+                        </td>
+                      )}
+                      <td className="py-2.5 pr-3 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                        {st.stats.attemptCount}
+                      </td>
+                      <td className="py-2.5 pr-3 text-xs font-bold whitespace-nowrap">
+                        {st.stats.avgScore !== null ? (
+                          <span
+                            className={
+                              st.stats.avgScore >= 7
+                                ? "text-emerald-700"
+                                : st.stats.avgScore >= 5
+                                ? "text-blue-700"
+                                : "text-red-700"
+                            }
+                          >
+                            {st.stats.avgScore.toFixed(2)}
+                          </span>
+                        ) : (st.stats.pendingEssayCount ?? 0) > 0 ? (
+                          <span className="inline-block rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+                            Chưa chốt TL
+                          </span>
+                        ) : (
+                          <span className="font-normal text-slate-400">—</span>
+                        )}
+                      </td>
+                      {!isUnenrolledView && (
+                        <>
+                          <td className="py-2.5 pr-3 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                            {st.stats.bestScore !== null
+                              ? st.stats.bestScore.toFixed(2)
+                              : (st.stats.pendingEssayCount ?? 0) > 0
+                              ? "Chưa chốt TL"
+                              : "—"}
+                          </td>
+                          <td className="py-2.5 pr-3 text-xs text-slate-500 whitespace-nowrap">
+                            {st.stats.lastSubmittedAt
+                              ? new Date(
+                                  st.stats.lastSubmittedAt
+                                ).toLocaleDateString("vi-VN", {
+                                  timeZone: "Asia/Ho_Chi_Minh",
+                                })
+                              : "—"}
+                          </td>
+                        </>
+                      )}
+                      <td className="py-2.5 pr-3 text-xs font-semibold whitespace-nowrap">
+                        <span
+                          className={`inline-flex whitespace-nowrap items-center rounded-full px-2.5 py-0.5 ${statusInfo.badgeClass}`}
+                        >
+                          {statusInfo.label}
+                        </span>
+                      </td>
+                      <td className="py-2.5 pl-3 text-center whitespace-nowrap">
+                        {isUnenrolledView ? (
+                          manageableTargetClasses.length > 0 ? (
+                            <button
+                              type="button"
+                              disabled={batchBusy}
+                              onClick={() =>
+                                setTransferModal({
+                                  fromClassId: "__UNENROLLED__",
+                                  fromClassCode: "Chưa xếp lớp",
+                                  student: st,
+                                  targetClassId: "",
+                                })
+                              }
+                              className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+                            >
+                              <ArrowRightLeft className="h-3.5 w-3.5 shrink-0" />
+                              <span>Xếp vào lớp</span>
+                            </button>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )
+                        ) : !st.canManage ? (
+                          <span className="text-xs text-slate-400">
+                            Chỉ GV phụ trách
+                          </span>
+                        ) : (
+                          <div className="inline-flex flex-nowrap items-center justify-center gap-1.5">
+                            {st.status === "PENDING" ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isBusy || batchBusy}
+                                  onClick={() =>
+                                    void handleStatusChange(st, "ACTIVE")
+                                  }
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-emerald-700 active:scale-[0.97] disabled:opacity-50"
+                                >
+                                  <Check className="h-3.5 w-3.5" />
+                                  <span>
+                                    {isBusy && busyAction?.label === "ACTIVE"
+                                      ? "Đang duyệt..."
+                                      : "Duyệt"}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy || batchBusy}
+                                  onClick={() =>
+                                    setRejectModal({
+                                      studentIds: [st.id],
+                                      title: `Từ chối đăng ký của ${displayName} (${displayCode})`,
+                                      reason: "",
+                                    })
+                                  }
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition hover:bg-red-50 active:scale-[0.97] disabled:opacity-50"
+                                >
+                                  <XCircle className="h-3.5 w-3.5" />
+                                  <span>Từ chối</span>
+                                </button>
+                              </>
+                            ) : st.status === "LOCKED" ? (
+                              <button
+                                type="button"
+                                disabled={isBusy || batchBusy}
+                                onClick={() =>
+                                  void handleStatusChange(st, "ACTIVE")
+                                }
+                                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-50 active:scale-[0.97] disabled:opacity-50"
                               >
-                                {statusInfo.label}
-                              </span>
-                            </td>
-                            <td className="py-2.5 pl-3 text-center whitespace-nowrap">
-                              <div className="inline-flex items-center gap-1.5">
-                                {manageableTargetClasses.length > 0 && (
-                                  <button
-                                    type="button"
-                                    disabled={batchBusy}
-                                    onClick={() =>
-                                      setTransferModal({
-                                        fromClassId: "__UNENROLLED__",
-                                        fromClassCode: "Chưa xếp lớp",
-                                        student: st,
-                                        targetClassId: "",
-                                      })
-                                    }
-                                    className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
-                                  >
-                                    <ArrowRightLeft className="h-3.5 w-3.5 shrink-0" />
-                                    <span>Xếp vào lớp</span>
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                                <Unlock className="h-3.5 w-3.5" />
+                                <span>
+                                  {isBusy && busyAction?.label === "ACTIVE"
+                                    ? "Đang xử lý..."
+                                    : "Mở khóa"}
+                                </span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isBusy || batchBusy}
+                                onClick={() =>
+                                  void handleStatusChange(st, "LOCKED")
+                                }
+                                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition hover:bg-red-50 active:scale-[0.97] disabled:opacity-50"
+                              >
+                                <Lock className="h-3.5 w-3.5" />
+                                <span>
+                                  {isBusy && busyAction?.label === "LOCKED"
+                                    ? "Đang xử lý..."
+                                    : "Khóa"}
+                                </span>
+                              </button>
+                            )}
 
-              <PaginationBar
-                page={safeUnenrolledPage}
-                totalPages={totalUnenrolledPages}
-                totalItems={filteredUnenrolled.length}
-                pageSize={CLASS_PAGE_SIZE}
-                itemLabel="sinh viên"
-                onPageChange={(nextPage) => setUnenrolledPage(nextPage)}
-              />
-            </section>
-          );
-        })()}
+                            {st.classId &&
+                              manageableTargetClasses.some(
+                                (target) => target.id !== st.classId
+                              ) && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy || batchBusy}
+                                  onClick={() =>
+                                    setTransferModal({
+                                      fromClassId: st.classId!,
+                                      fromClassCode: st.classCode || "",
+                                      student: st,
+                                      targetClassId: "",
+                                    })
+                                  }
+                                  title="Chuyển sinh viên sang lớp học phần khác"
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 transition hover:bg-blue-100 active:scale-[0.97] disabled:opacity-50"
+                                >
+                                  <ArrowRightLeft className="h-3.5 w-3.5" />
+                                  <span>Chuyển lớp</span>
+                                </button>
+                              )}
+                          </div>
+                        )}
+                      </td>
+                    </StaggerRow>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <PaginationBar
+          page={pageData.page}
+          totalPages={pageData.totalPages}
+          totalItems={pageData.totalCount}
+          pageSize={pageData.pageSize}
+          itemLabel="học sinh"
+          onPageChange={(nextPage) => void fetchPage({ page: nextPage })}
+        />
+      </section>
 
       <AnimatedModal
         open={Boolean(rejectModal)}
@@ -1318,7 +1083,7 @@ export function TeacherStudentsClient(props: {
                   .filter((c) => c.id !== transferModal.fromClassId)
                   .map((c) => ({
                     value: c.id,
-                    label: `${c.code} — ${c.name} (${c.students.length}/${c.maxCapacity})`,
+                    label: `${c.code} — ${c.name} (${c.studentCount}/${c.maxCapacity})`,
                   })),
               ]}
             />

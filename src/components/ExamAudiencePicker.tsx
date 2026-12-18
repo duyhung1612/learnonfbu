@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Search, Users } from "lucide-react";
+import { Loader2, Search, Users } from "lucide-react";
 import { ClassCheckboxGroup } from "./ClassCheckboxGroup";
 import { UX_EASE } from "./MotionPrimitives";
 
@@ -29,20 +29,61 @@ export function ExamAudiencePicker(props: {
   onClassesChange: (ids: string[]) => void;
   onStudentsChange: (ids: string[]) => void;
   disabled?: boolean;
+  lazyLoadStudents?: boolean;
 }) {
   const [showStudents, setShowStudents] = useState(
     props.selectedStudentIds.length > 0
   );
   const [search, setSearch] = useState("");
+  const [remoteStudents, setRemoteStudents] = useState<AudienceStudentOption[]>(
+    []
+  );
+  const [remoteLoading, setRemoteLoading] = useState(false);
+  const [remoteTruncated, setRemoteTruncated] = useState(false);
 
-  const filteredStudents = props.allStudents.filter((s) => {
-    const q = search.trim().toLowerCase();
-    return (
-      !q ||
-      s.fullName.toLowerCase().includes(q) ||
-      s.username.toLowerCase().includes(q)
-    );
-  });
+  useEffect(() => {
+    if (!props.lazyLoadStudents || !showStudents) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setRemoteLoading(true);
+      try {
+        const sp = new URLSearchParams();
+        if (search.trim()) sp.set("q", search.trim());
+        const res = await fetch(`/api/teacher/students/options?${sp.toString()}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          students?: AudienceStudentOption[];
+          truncated?: boolean;
+        };
+        if (Array.isArray(data.students)) {
+          setRemoteStudents(data.students);
+          setRemoteTruncated(Boolean(data.truncated));
+        }
+      } catch (err) {
+        if ((err as { name?: string })?.name === "AbortError") return;
+      } finally {
+        setRemoteLoading(false);
+      }
+    }, 200);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [props.lazyLoadStudents, showStudents, search]);
+
+  const filteredStudents = props.lazyLoadStudents
+    ? remoteStudents
+    : props.allStudents.filter((s) => {
+        const q = search.trim().toLowerCase();
+        return (
+          !q ||
+          s.fullName.toLowerCase().includes(q) ||
+          s.username.toLowerCase().includes(q)
+        );
+      });
 
   return (
     <div className="space-y-4">
@@ -83,56 +124,70 @@ export function ExamAudiencePicker(props: {
               transition={{ duration: 0.2, ease: UX_EASE }}
               className="mt-3 space-y-2"
             >
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Tìm MSSV hoặc họ tên học sinh..."
-                className="w-full rounded-lg border border-slate-300 bg-white pl-8 pr-3 py-1.5 text-xs outline-none focus:border-blue-600"
-              />
-            </div>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Tìm MSSV hoặc họ tên học sinh..."
+                  className="w-full rounded-lg border border-slate-300 bg-white pl-8 pr-8 py-1.5 text-xs outline-none focus:border-blue-600"
+                />
+                {remoteLoading && (
+                  <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-blue-600" />
+                )}
+              </div>
 
-            <div className="max-h-44 overflow-y-auto rounded-lg border border-slate-200 bg-white divide-y divide-slate-100">
-              {filteredStudents.length === 0 ? (
-                <div className="p-3 text-center text-xs text-slate-500">
-                  Không tìm thấy học sinh phù hợp.
-                </div>
-              ) : (
-                filteredStudents.map((st) => {
-                  const checked = props.selectedStudentIds.includes(st.id);
-                  return (
-                    <label
-                      key={st.id}
-                      className="flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-50 cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        disabled={props.disabled}
-                        checked={checked}
-                        onChange={(e) => {
-                          props.onStudentsChange(
-                            e.target.checked
-                              ? [...props.selectedStudentIds, st.id]
-                              : props.selectedStudentIds.filter(
-                                  (id) => id !== st.id
-                                )
-                          );
-                        }}
-                        className="h-4 w-4 accent-blue-700"
-                      />
-                      <span className="font-mono font-semibold text-slate-800">
-                        {st.username}
-                      </span>
-                      <span className="text-slate-700">{st.fullName}</span>
-                    </label>
-                  );
-                })
-              )}
-            </div>
-          </motion.div>
-        )}
+              <div className="max-h-44 overflow-y-auto rounded-lg border border-slate-200 bg-white divide-y divide-slate-100">
+                {remoteLoading && filteredStudents.length === 0 ? (
+                  <div className="p-3 text-center text-xs text-slate-500">
+                    Đang tải danh sách học sinh...
+                  </div>
+                ) : filteredStudents.length === 0 ? (
+                  <div className="p-3 text-center text-xs text-slate-500">
+                    Không tìm thấy học sinh phù hợp.
+                  </div>
+                ) : (
+                  <>
+                    {filteredStudents.map((st) => {
+                      const checked = props.selectedStudentIds.includes(st.id);
+                      return (
+                        <label
+                          key={st.id}
+                          className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-50"
+                        >
+                          <input
+                            type="checkbox"
+                            disabled={props.disabled}
+                            checked={checked}
+                            onChange={(e) => {
+                              props.onStudentsChange(
+                                e.target.checked
+                                  ? [...props.selectedStudentIds, st.id]
+                                  : props.selectedStudentIds.filter(
+                                      (id) => id !== st.id
+                                    )
+                              );
+                            }}
+                            className="h-4 w-4 accent-blue-700"
+                          />
+                          <span className="font-mono font-semibold text-slate-800">
+                            {st.username}
+                          </span>
+                          <span className="text-slate-700">{st.fullName}</span>
+                        </label>
+                      );
+                    })}
+                    {props.lazyLoadStudents && remoteTruncated && (
+                      <div className="bg-slate-50 px-3 py-1.5 text-center text-[11px] text-slate-500">
+                        Đang hiện 50 học sinh đầu tiên — hãy gõ thêm MSSV hoặc họ tên để lọc chính xác.
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </motion.div>
+          )}
         </AnimatePresence>
       </div>
     </div>

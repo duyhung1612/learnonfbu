@@ -16,6 +16,7 @@ export interface NavbarUser {
   isPremium?: boolean;
   avatarUrl?: string | null;
   currentStreak?: number;
+  lastStudyDate?: string | null;
 }
 
 export async function Navbar({ user }: { user: NavbarUser | null }) {
@@ -32,6 +33,9 @@ export async function Navbar({ user }: { user: NavbarUser | null }) {
     : Promise.resolve(0);
 
   if (user?.role === "STUDENT" && user.id) {
+    const hasInlineStreak =
+      typeof user.currentStreak === "number" &&
+      user.lastStudyDate !== undefined;
     const [count, streakRow, unreadFeedbackCount] = await Promise.all([
       prisma.reviewCard
         .count({
@@ -41,12 +45,22 @@ export async function Navbar({ user }: { user: NavbarUser | null }) {
           },
         })
         .catch(() => 0),
-      prisma.user
-        .findUnique({
-          where: { id: user.id },
-          select: { isPremium: true, currentStreak: true, lastStudyDate: true },
-        })
-        .catch(() => null),
+      hasInlineStreak
+        ? Promise.resolve({
+            isPremium: Boolean(user.isPremium),
+            currentStreak: user.currentStreak as number,
+            lastStudyDate: user.lastStudyDate ?? null,
+          })
+        : prisma.user
+            .findUnique({
+              where: { id: user.id },
+              select: {
+                isPremium: true,
+                currentStreak: true,
+                lastStudyDate: true,
+              },
+            })
+            .catch(() => null),
       unreadFeedbackPromise,
     ]);
     dueReviewCount = count;

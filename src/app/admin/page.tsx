@@ -8,10 +8,9 @@ import {
 } from "@/lib/access-log-labels";
 import { DefaultPasswordBanner } from "@/components/DefaultPasswordBanner";
 import { PageFadeIn } from "@/components/MotionPrimitives";
-import {
-  DashboardAnalyticsCharts,
-  DashboardStatCard,
-} from "@/components/DashboardWidgets";
+import { DashboardStatCard } from "@/components/DashboardStatCard";
+import { DeferredDashboardCharts } from "@/components/DeferredDashboardCharts";
+import { getCachedStudentStatusCounts } from "@/lib/shared-cached-queries";
 import {
   buildDailySubmissionSeries,
   buildLatestExamChartItems,
@@ -35,10 +34,9 @@ export default async function AdminDashboardPage() {
   const thirtyDaysAgo = getThirtyDaysAgoDate();
 
   const [
-    pendingCount,
+    studentCounts,
     pendingOrderCount,
     newSupportCount,
-    studentCount,
     teacherCount,
     classCount,
     publicClassCount,
@@ -49,16 +47,13 @@ export default async function AdminDashboardPage() {
     latestExams,
     testSummary,
   ] = await Promise.all([
-    prisma.user.count({ where: { role: "STUDENT", status: "PENDING" } }),
+    getCachedStudentStatusCounts(),
     prisma.classMaterialOrder
       .count({ where: { status: "PENDING" } })
       .catch(() => 0),
     prisma.supportMessage
       .count({ where: { status: "NEW" } })
       .catch(() => 0),
-    prisma.user.count({
-      where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
-    }),
     prisma.user.count({ where: { role: "TEACHER", status: "ACTIVE" } }),
     prisma.class.count(),
     prisma.class.count({
@@ -117,6 +112,8 @@ export default async function AdminDashboardPage() {
     getTestAccountStatsSummary(),
   ]);
 
+  const pendingCount = studentCounts.pendingCount;
+  const studentCount = studentCounts.activeCount;
   const series30Days = buildDailySubmissionSeries(submittedAttempts30d, 30);
   const latestExamsChart = buildLatestExamChartItems(
     latestExams,
@@ -126,7 +123,7 @@ export default async function AdminDashboardPage() {
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-8 pb-24 sm:px-6">
         <PageFadeIn className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
@@ -256,7 +253,7 @@ export default async function AdminDashboardPage() {
             scopeLabel="bảng điều khiển Admin"
           />
 
-          <DashboardAnalyticsCharts
+          <DeferredDashboardCharts
             series30Days={series30Days}
             latestExams={latestExamsChart}
             viewAllHref="/admin/exams"

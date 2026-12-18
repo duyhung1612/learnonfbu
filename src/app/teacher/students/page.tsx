@@ -1,12 +1,18 @@
+import { after } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { finalizeExpiredAttemptsForExam } from "@/lib/attempt-service";
 import {
-  TeacherStudentStats,
-  TeacherStudentsClient,
-} from "@/components/TeacherStudentsClient";
-import { mapAndSortClassStudents } from "@/lib/class-service";
+  getCachedClassesLite,
+  getCachedStudentStatusCounts,
+} from "@/lib/shared-cached-queries";
+import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
+import {
+  parseTeacherStudentsParams,
+  queryTeacherStudentsPage,
+} from "@/lib/teacher-students-query";
+import { TeacherStudentsClient } from "@/components/TeacherStudentsClient";
 
 export const dynamic = "force-dynamic";
 
@@ -20,202 +26,95 @@ export const metadata = buildPageMetadata({
 export default async function TeacherStudentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ classId?: string }>;
+  searchParams: Promise<{
+    classId?: string;
+    q?: string;
+    status?: string;
+    scoreBand?: string;
+    sort?: string;
+    page?: string;
+  }>;
 }) {
-  const user = await requireRole(["TEACHER", "ADMIN"]);
+  const [user, resolvedSearchParams] = await Promise.all([
+    requireRole(["TEACHER", "ADMIN"]),
+    searchParams,
+  ]);
   const isAdmin = user.role === "ADMIN";
-  const resolvedSearchParams = await searchParams;
 
-  await finalizeExpiredAttemptsForExam(undefined, 100);
+  // Không chặn tải trang bằng việc chấm/chốt hàng loạt phiên hết hạn; đẩy sang chạy nền sau khi trả HTML.
+  try {
+    after(() => {
+      void finalizeExpiredAttemptsForExam(undefined, 15).catch(() => null);
+    });
+  } catch {
+    // Bỏ qua nếu ngoài request scope
+  }
+
+  const parsed = parseTeacherStudentsParams(resolvedSearchParams);
+  const canPrefetchAll = parsed.scopeClassId === "ALL";
 
   const [
-    classes,
-    unenrolledRaw,
-    submittedAttempts,
-    testAccountsRaw,
-    totalActiveStudents,
-    totalPendingStudents,
-    totalLockedStudents,
+    allClasses,
+    studentSummary,
+    testSummary,
+    unenrolledCount,
+    prefetchedAllPage,
   ] = await Promise.all([
-    prisma.class.findMany({
-      where: isAdmin ? undefined : { teacherId: user.id },
-      orderBy: { code: "asc" },
-      include: {
-        teacher: { select: { fullName: true, username: true } },
-        enrollments: {
-          where: { student: { isTestAccount: false } },
-          select: {
-            studentOrder: true,
-            student: {
-              select: {
-                id: true,
-                fullName: true,
-                username: true,
-                status: true,
-                role: true,
-                isTestAccount: true,
-              },
-            },
-          },
-        },
-      },
-    }),
+    getCachedClassesLite(),
+    getCachedStudentStatusCounts(),
+    getTestAccountStatsSummary(),
     isAdmin
-      ? prisma.user.findMany({
+      ? prisma.user.count({
           where: {
             role: "STUDENT",
             isTestAccount: false,
             enrollments: { none: {} },
           },
-          orderBy: { username: "asc" },
-          select: {
-            id: true,
-            fullName: true,
-            username: true,
-            status: true,
-          },
         })
-      : Promise.resolve([]),
-    prisma.attempt.findMany({
-      where: {
-        deletedAt: null,
-        status: { not: "IN_PROGRESS" },
-        student: { isTestAccount: false },
-        ...(isAdmin
-          ? {}
-          : {
-              exam: {
-                OR: [
-                  { creatorId: user.id },
-                  { collaborators: { some: { teacherId: user.id } } },
-                ],
-              },
-            }),
-      },
-      select: {
-        studentId: true,
-        examId: true,
-        score: true,
-        essayGradingStatus: true,
-        submittedAt: true,
-      },
-    }),
-    prisma.user.findMany({
-      where: { role: "STUDENT", isTestAccount: true },
-      orderBy: { username: "asc" },
-      select: {
-        username: true,
-        fullName: true,
-        _count: { select: { attempts: { where: { deletedAt: null } } } },
-      },
-    }),
-    prisma.user.count({
-      where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
-    }),
-    prisma.user.count({
-      where: { role: "STUDENT", status: "PENDING", isTestAccount: false },
-    }),
-    prisma.user.count({
-      where: { role: "STUDENT", status: "LOCKED", isTestAccount: false },
-    }),
+      : Promise.resolve(0),
+    canPrefetchAll
+      ? queryTeacherStudentsPage({
+          viewerId: user.id,
+          isAdmin,
+          scopeClassId: "ALL",
+          q: parsed.q,
+          status: parsed.status,
+          scoreBand: parsed.scoreBand,
+          sort: parsed.sort,
+          page: parsed.page,
+          pageSize: parsed.pageSize,
+        })
+      : Promise.resolve(null),
   ]);
 
-  const rawAgg = new Map<
-    string,
-    {
-      attemptCount: number;
-      scoreSum: number;
-      scoredAttemptCount: number;
-      pendingEssayCount: number;
-      bestScore: number | null;
-      lastSubmittedAt: Date | null;
-    }
-  >();
+  const scopedClasses = isAdmin
+    ? allClasses
+    : allClasses.filter((cls) => cls.teacherId === user.id);
 
-  for (const a of submittedAttempts) {
-    const cur = rawAgg.get(a.studentId) || {
-      attemptCount: 0,
-      scoreSum: 0,
-      scoredAttemptCount: 0,
-      pendingEssayCount: 0,
-      bestScore: null,
-      lastSubmittedAt: null,
-    };
-    cur.attemptCount += 1;
-    const isFinalized =
-      !a.essayGradingStatus || a.essayGradingStatus === "TEACHER_FINALIZED";
-    if (!isFinalized) {
-      cur.pendingEssayCount += 1;
-    } else if (a.score !== null) {
-      cur.scoreSum += a.score;
-      cur.scoredAttemptCount += 1;
-      cur.bestScore =
-        cur.bestScore === null ? a.score : Math.max(cur.bestScore, a.score);
-    }
-    if (
-      a.submittedAt &&
-      (!cur.lastSubmittedAt || a.submittedAt > cur.lastSubmittedAt)
-    ) {
-      cur.lastSubmittedAt = a.submittedAt;
-    }
-    rawAgg.set(a.studentId, cur);
-  }
+  const validClassId =
+    parsed.scopeClassId === "ALL" ||
+    (isAdmin && parsed.scopeClassId === "__UNENROLLED__") ||
+    scopedClasses.some((cls) => cls.id === parsed.scopeClassId)
+      ? parsed.scopeClassId
+      : "ALL";
 
-  const statsMap = new Map<string, TeacherStudentStats>();
-  for (const [studentId, agg] of rawAgg.entries()) {
-    statsMap.set(studentId, {
-      attemptCount: agg.attemptCount,
-      avgScore:
-        agg.scoredAttemptCount > 0
-          ? Number((agg.scoreSum / agg.scoredAttemptCount).toFixed(2))
-          : null,
-      bestScore:
-        agg.bestScore !== null ? Number(agg.bestScore.toFixed(2)) : null,
-      pendingEssayCount: agg.pendingEssayCount,
-      lastSubmittedAt: agg.lastSubmittedAt
-        ? agg.lastSubmittedAt.toISOString()
-        : null,
-    });
-  }
-
-  const emptyStats: TeacherStudentStats = {
-    attemptCount: 0,
-    avgScore: null,
-    bestScore: null,
-    pendingEssayCount: 0,
-    lastSubmittedAt: null,
-  };
-
-  const formattedClasses = classes.map((cls) => ({
-    id: cls.id,
-    code: cls.code,
-    name: cls.name,
-    teacherId: cls.teacherId,
-    maxCapacity: cls.maxCapacity,
-    isOpen: cls.isOpen,
-    teacher: cls.teacher,
-    students: mapAndSortClassStudents(cls.enrollments).map((st) => ({
-      ...st,
-      stats: statsMap.get(st.id) || emptyStats,
-    })),
-  }));
-
-  const formattedUnenrolled = unenrolledRaw.map((st) => ({
-    ...st,
-    studentOrder: null,
-    stats: statsMap.get(st.id) || emptyStats,
-  }));
-
-  const requestedClassId = resolvedSearchParams.classId;
-  const initialSelectedClassIds =
-    requestedClassId &&
-    formattedClasses.some((cls) => cls.id === requestedClassId)
-      ? [requestedClassId]
-      : formattedClasses.map((cls) => cls.id);
+  const initialPage =
+    prefetchedAllPage ??
+    (await queryTeacherStudentsPage({
+      viewerId: user.id,
+      isAdmin,
+      scopeClassId: validClassId,
+      q: parsed.q,
+      status: parsed.status,
+      scoreBand: parsed.scoreBand,
+      sort: parsed.sort,
+      page: parsed.page,
+      pageSize: parsed.pageSize,
+    }));
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-8 sm:px-6 space-y-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-8 pb-24 sm:px-6 space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
             Danh sách học sinh theo lớp
@@ -223,14 +122,14 @@ export default async function TeacherStudentsPage({
           <p className="mt-1 text-sm text-slate-600">
             Theo dõi tổng hợp kết quả học tập, duyệt đăng ký chờ, chuyển lớp, quản lý STT và khóa/mở tài khoản sinh viên.
           </p>
-          {testAccountsRaw.length > 0 && (
+          {testSummary.testAccounts.length > 0 && (
             <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900">
               Lưu ý thống kê: Hiện có{" "}
-              <strong>{testAccountsRaw.length} tài khoản Test</strong> (
-              {testAccountsRaw
+              <strong>{testSummary.testAccountCount} tài khoản Test</strong> (
+              {testSummary.testAccounts
                 .map(
                   (t) =>
-                    `${t.username} · ${t.fullName}: ${t._count.attempts} lượt làm thử`
+                    `${t.username} · ${t.fullName}: ${t.attemptCount} lượt làm thử`
                 )
                 .join("; ")}
               ) đang bật cờ ẩn khỏi danh sách lớp và điểm chung (quản lý cờ tại{" "}
@@ -240,16 +139,19 @@ export default async function TeacherStudentsPage({
         </div>
 
         <TeacherStudentsClient
-          initialClasses={formattedClasses}
-          initialUnenrolledStudents={formattedUnenrolled}
-          initialSelectedClassIds={initialSelectedClassIds}
-          currentUserId={user.id}
-          isAdmin={user.role === "ADMIN"}
-          studentSummary={{
-            activeCount: totalActiveStudents,
-            pendingCount: totalPendingStudents,
-            lockedCount: totalLockedStudents,
+          classes={scopedClasses}
+          unenrolledCount={unenrolledCount}
+          initialPage={initialPage}
+          initialFilters={{
+            classId: validClassId,
+            q: parsed.q,
+            status: parsed.status,
+            scoreBand: parsed.scoreBand,
+            sort: parsed.sort,
           }}
+          currentUserId={user.id}
+          isAdmin={isAdmin}
+          studentSummary={studentSummary}
         />
       </main>
     </div>

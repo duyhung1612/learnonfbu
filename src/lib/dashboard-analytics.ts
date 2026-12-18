@@ -125,6 +125,29 @@ export function buildDailySubmissionSeriesForRange(
   return series;
 }
 
+export function buildDailySubmissionSeriesFromCounts(
+  countMap: Map<string, number>,
+  days = 30
+): DailySubmissionPoint[] {
+  const todayKey = getTodayVietnamDateKey();
+  const fromKey = shiftVietnamDateKey(todayKey, -(days - 1));
+  const totalDays = Math.min(Math.max(days, 1), MAX_CUSTOM_RANGE_DAYS);
+  const series: DailySubmissionPoint[] = [];
+
+  for (let i = 0; i < totalDays; i++) {
+    const key = shiftVietnamDateKey(fromKey, i);
+    const [yyyy, mm, dd] = key.split("-");
+    series.push({
+      dateKey: key,
+      label: `${dd}/${mm}`,
+      fullDate: `${dd}/${mm}/${yyyy}`,
+      count: countMap.get(key) || 0,
+    });
+  }
+
+  return series;
+}
+
 export function buildDailySubmissionSeries(
   attempts: Array<{ submittedAt: Date | null }>,
   days = 30

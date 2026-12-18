@@ -192,12 +192,14 @@ function renderFileKindIcon(
 
 export function TeacherUploadWizard({
   classes,
-  allStudents,
+  allStudents = [],
   existingExamTitles = [],
+  lazyLoadStudents = false,
 }: {
   classes: AudienceClassOption[];
-  allStudents: AudienceStudentOption[];
+  allStudents?: AudienceStudentOption[];
   existingExamTitles?: string[];
+  lazyLoadStudents?: boolean;
 }) {
   const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -2149,6 +2151,7 @@ export function TeacherUploadWizard({
             <ExamAudiencePicker
               classes={classes}
               allStudents={allStudents}
+              lazyLoadStudents={lazyLoadStudents}
               selectedClassIds={selectedClassIds}
               selectedStudentIds={selectedStudentIds}
               onClassesChange={(nextClassIds) => {

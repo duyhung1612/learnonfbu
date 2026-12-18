@@ -15,12 +15,11 @@ import {
 import { MotionProvider } from "@/components/MotionPrimitives";
 import { ToastProvider } from "@/components/ToastProvider";
 import { DevToolsGuard } from "@/components/DevToolsGuard";
-import { ChristmasThemeLayer } from "@/components/ChristmasThemeLayer";
+import { DeferredLayoutEffects } from "@/components/DeferredLayoutEffects";
 import { ScrollProgressBar } from "@/components/ScrollProgressBar";
+import { ScrollToTopOnRouteChange } from "@/components/ScrollToTopOnRouteChange";
 import { ColorThemeProvider } from "@/components/ColorThemeProvider";
 import { SupportFloatingWidget } from "@/components/SupportFloatingWidget";
-import { GlobalFloatingPet } from "@/components/GlobalFloatingPet";
-import { HideOnMobileResult } from "@/components/MobileResultEffectsGate";
 import {
   GiftNotificationCenter,
   type ActiveGiftNotification,
@@ -128,6 +127,17 @@ export default async function RootLayout({
     headers().catch(() => null),
   ]);
   const nonce = headerStore?.get("x-nonce") ?? undefined;
+  const effectiveCharacter = user
+    ? resolveEffectiveEquippedCharacter(user.equippedCharacter, user.gender, {
+        allowPremiumItems: Boolean(user.isPremium) || user.role !== "STUDENT",
+      })
+    : null;
+  const equippedPetKey = effectiveCharacter?.pet ?? "pet_none";
+  const equippedPetItem =
+    equippedPetKey !== "pet_none"
+      ? AVATAR_ITEM_BY_KEY.get(equippedPetKey) ?? null
+      : null;
+
   const [initialNotifications, hasInProgressAttempt] = await Promise.all([
     user
       ? prisma.userNotification
@@ -158,7 +168,7 @@ export default async function RootLayout({
           )
           .catch(() => [] as ActiveGiftNotification[])
       : Promise.resolve([] as ActiveGiftNotification[]),
-    user && user.role === "STUDENT"
+    user && user.role === "STUDENT" && equippedPetKey !== "pet_none"
       ? prisma.attempt
           .findFirst({
             where: {
@@ -185,16 +195,6 @@ export default async function RootLayout({
     : "LIGHT";
   // Hiệu ứng chuyển động gắn riêng theo từng tài khoản đang đăng nhập; khi đăng xuất hoặc đổi sang tài khoản khác luôn khôi phục đúng cấu hình của tài khoản đó (mặc định BẬT).
   const reduceMotion = user ? Boolean(user.reduceMotion) : false;
-  const effectiveCharacter = user
-    ? resolveEffectiveEquippedCharacter(user.equippedCharacter, user.gender, {
-        allowPremiumItems: Boolean(user.isPremium) || user.role !== "STUDENT",
-      })
-    : null;
-  const equippedPetKey = effectiveCharacter?.pet ?? "pet_none";
-  const equippedPetItem =
-    equippedPetKey !== "pet_none"
-      ? AVATAR_ITEM_BY_KEY.get(equippedPetKey) ?? null
-      : null;
   const serializedSiteJsonLd = JSON.stringify(buildSiteJsonLd()).replace(
     /</g,
     "\\u003c"
@@ -203,6 +203,7 @@ export default async function RootLayout({
   return (
     <html
       lang="vi"
+      data-scroll-behavior="smooth"
       data-color-theme={initialTheme}
       data-reduce-motion={reduceMotion ? "true" : undefined}
       className={`${beVietnam.variable} ${plusJakarta.variable} ${jetbrainsMono.variable} h-full antialiased${
@@ -225,10 +226,8 @@ export default async function RootLayout({
               initialEnabled={colorThemeEnabled}
             >
               <DevToolsGuard />
+              <ScrollToTopOnRouteChange />
               <ScrollProgressBar />
-              <ChristmasThemeLayer
-                initialEnabled={Boolean(settings.christmasThemeEnabled)}
-              />
               <Navbar user={user} />
               {children}
               <SupportFloatingWidget
@@ -254,20 +253,19 @@ export default async function RootLayout({
                 userId={user?.id ?? null}
                 initialNotifications={initialNotifications}
               />
-              <HideOnMobileResult>
-                <GlobalFloatingPet
-                  userId={user?.id ?? null}
-                  initialPetKey={equippedPetItem?.key ?? "pet_none"}
-                  initialPetName={equippedPetItem?.name ?? "Thú cưng"}
-                  initialIsPremiumPet={Boolean(equippedPetItem?.premiumOnly)}
-                  isPremiumAccount={
-                    Boolean(user?.isPremium) || user?.role !== "STUDENT"
-                  }
-                  currentStreak={user?.currentStreak ?? 0}
-                  lastStudyDate={user?.lastStudyDate ?? null}
-                  hasInProgressAttempt={hasInProgressAttempt}
-                />
-              </HideOnMobileResult>
+              <DeferredLayoutEffects
+                christmasEnabled={Boolean(settings.christmasThemeEnabled)}
+                userId={user?.id ?? null}
+                initialPetKey={equippedPetItem?.key ?? "pet_none"}
+                initialPetName={equippedPetItem?.name ?? "Thú cưng"}
+                initialIsPremiumPet={Boolean(equippedPetItem?.premiumOnly)}
+                isPremiumAccount={
+                  Boolean(user?.isPremium) || user?.role !== "STUDENT"
+                }
+                currentStreak={user?.currentStreak ?? 0}
+                lastStudyDate={user?.lastStudyDate ?? null}
+                hasInProgressAttempt={hasInProgressAttempt}
+              />
               <PresenceHeartbeat
                 userId={user?.id ?? null}
                 userRole={user?.role ?? null}

@@ -24,9 +24,11 @@ import {
 import {
   computePetRigPose,
   createInitialPetMotionState,
+  findNearestClearPosition,
   getAllowedWalkBounds,
   pickSafeWaypoint,
   scanPageAvoidRects,
+  scorePositionPenalty,
   stepPetMotion,
   type AvoidRect,
   type PetBehaviorPhase,
@@ -351,7 +353,8 @@ export function GlobalFloatingPet({
   });
   const [hasCustomPos, setHasCustomPos] = useState(false);
   const [hidden, setHidden] = useState(false);
-  const [autoRoam, setAutoRoam] = useState(true);
+  const [autoRoam, setAutoRoam] = useState(false);
+  const [isOverContent, setIsOverContent] = useState(false);
   const [hideAndSeekEnabled, setHideAndSeekEnabled] = useState(true);
   const [foundCount, setFoundCount] = useState(0);
   const [lastPetTouchAt, setLastPetTouchAt] = useState(() => Date.now());
@@ -622,9 +625,21 @@ export function GlobalFloatingPet({
     const freshAvoid = scanPageAvoidRects(metrics.vw, metrics.vh);
     avoidRectsRef.current = freshAvoid;
     lastAvoidScanRef.current = Date.now();
-    const safeStart = initialPos;
+    const safeStart = nextHasCustom
+      ? initialPos
+      : findNearestClearPosition(
+          initialPos.x,
+          initialPos.y,
+          boundsInit,
+          profileInit.kind,
+          freshAvoid
+        );
     posRef.current = safeStart;
     setPos(safeStart);
+    setIsOverContent(
+      scorePositionPenalty(safeStart.x, safeStart.y, metrics.size, freshAvoid) >
+        0.14
+    );
     motionStateRef.current = createInitialPetMotionState(
       safeStart.x,
       safeStart.y,
@@ -704,24 +719,29 @@ export function GlobalFloatingPet({
     };
   }, [hasCustomPos]);
 
-  // Theo dõi thay đổi kích thước/cuộn trang để làm mới danh sách vùng nút & chữ cần né
+  // Theo dõi thay đổi kích thước/cuộn trang (debounce gọn) để làm mới vùng nút & chữ cần né mà không gây giật
   useEffect(() => {
     if (!mounted) return;
+    let scrollTimer: number | undefined;
     const refreshAvoid = () => {
       const m = getViewportMetrics();
-      avoidRectsRef.current = scanPageAvoidRects(m.vw, m.vh);
+      const fresh = scanPageAvoidRects(m.vw, m.vh);
+      avoidRectsRef.current = fresh;
       lastAvoidScanRef.current = Date.now();
+      const cur = posRef.current;
+      const overlap = scorePositionPenalty(cur.x, cur.y, m.size, fresh) > 0.14;
+      setIsOverContent(overlap);
     };
-    let scrollThrottle = 0;
     const onScroll = () => {
-      const now = Date.now();
-      if (now - scrollThrottle < 160) return;
-      scrollThrottle = now;
-      refreshAvoid();
+      if (scrollTimer !== undefined) window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(refreshAvoid, 220);
     };
+    const initTimer = window.setTimeout(refreshAvoid, 180);
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", refreshAvoid, { passive: true });
     return () => {
+      window.clearTimeout(initTimer);
+      if (scrollTimer !== undefined) window.clearTimeout(scrollTimer);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", refreshAvoid);
     };
@@ -817,11 +837,6 @@ export function GlobalFloatingPet({
         isTimedExamPage,
       };
 
-      if (nowMs - lastAvoidScanRef.current >= 320) {
-        avoidRectsRef.current = scanPageAvoidRects(metrics.vw, metrics.vh);
-        lastAvoidScanRef.current = nowMs;
-      }
-
       const ms = motionStateRef.current;
       const draggingNow = dragRef.current.active;
       const isDenseNow =
@@ -840,6 +855,11 @@ export function GlobalFloatingPet({
         !isJoyDance &&
         !isResetting &&
         nowMs >= roamResumeAtRef.current;
+
+      if (canAutoRoam && nowMs - lastAvoidScanRef.current >= 900) {
+        avoidRectsRef.current = scanPageAvoidRects(metrics.vw, metrics.vh);
+        lastAvoidScanRef.current = nowMs;
+      }
 
       if (draggingNow) {
         ms.x = posRef.current.x;
@@ -1598,7 +1618,7 @@ export function GlobalFloatingPet({
   const settingsPlacement = useMemo(() => {
     const showBelow = pos.y < 230;
     const alignRight = pos.x > viewport.vw * 0.52;
-    const verticalCls = showBelow ? "top-full mt-2" : "bottom-full mb-2";
+    const verticalCls = showBelow ? "top-full mt-10" : "bottom-full mb-10";
     const horizontalCls = alignRight ? "right-0" : "left-0";
     return `${verticalCls} ${horizontalCls}`;
   }, [pos.x, pos.y, viewport.vw]);
@@ -1818,7 +1838,11 @@ export function GlobalFloatingPet({
           setControlsOpen(false);
         }
       }}
-      className="group no-print fixed top-0 left-0 z-[30] h-12 w-12 sm:h-14 sm:w-14 overflow-visible will-change-transform rounded-2xl"
+      className={`group no-print fixed top-0 left-0 z-[30] h-12 w-12 sm:h-14 sm:w-14 overflow-visible will-change-transform rounded-2xl transition-opacity duration-200 ${
+        isOverContent && !settingsOpen && !controlsOpen && !isDragging
+          ? "opacity-40 hover:opacity-100"
+          : "opacity-100"
+      }`}
     >
       {/* Vùng chạm/kéo thú cưng riêng biệt — tách khỏi các nút điều khiển anh em để không lồng interactive element */}
       <div
@@ -2007,7 +2031,7 @@ export function GlobalFloatingPet({
           role="status"
           aria-live="polite"
           className={`pointer-events-none absolute z-20 w-max max-w-[min(220px,calc(100vw-24px))] rounded-2xl border px-3 py-1.5 text-[11px] font-bold leading-snug shadow-lg ${
-            pos.y < 105 ? "top-full mt-3" : "bottom-full mb-3"
+            pos.y < 105 ? "top-full mt-11" : "bottom-full mb-11"
           } ${
             pos.x < viewport.vw * 0.34
               ? "left-0"
@@ -2035,8 +2059,8 @@ export function GlobalFloatingPet({
         <div
           data-pet-control="true"
           className={`absolute z-40 flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 p-0.5 shadow-md backdrop-blur-xs pointer-events-auto ${
-            controlsOnLeft ? "right-full mr-1" : "left-full ml-1"
-          } ${controlsTopAligned ? "top-0" : "bottom-0"}`}
+            controlsOnLeft ? "right-0" : "left-0"
+          } ${controlsTopAligned ? "top-full mt-1" : "bottom-full mb-1"}`}
         >
           <button
             type="button"

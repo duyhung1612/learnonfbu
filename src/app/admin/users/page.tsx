@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
@@ -113,13 +114,19 @@ export default async function AdminUsersPage({
   );
 
   const nowMs = Date.now();
-  await prisma.user
-    .update({
-      where: { id: user.id },
-      data: { lastActiveAt: new Date(nowMs), lastOfflineAt: null },
-      select: { id: true },
-    })
-    .catch(() => null);
+  const touchAdmin = () =>
+    prisma.user
+      .update({
+        where: { id: user.id },
+        data: { lastActiveAt: new Date(nowMs), lastOfflineAt: null },
+        select: { id: true },
+      })
+      .catch(() => null);
+  try {
+    after(touchAdmin);
+  } catch {
+    void touchAdmin();
+  }
 
   const resetUsernamesUpper = new Set(resetUsernames.map((u) => u.toUpperCase()));
   const resetMatchedRaw =
@@ -173,7 +180,7 @@ export default async function AdminUsersPage({
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50 overflow-x-hidden">
-      <main className="mx-auto w-full min-w-0 max-w-[1640px] flex-1 px-3 py-8 sm:px-4 lg:px-5">
+      <main className="mx-auto w-full min-w-0 max-w-[1640px] flex-1 px-3 pt-8 pb-24 sm:px-4 lg:px-5">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-slate-900">
             Quản lý tài khoản người dùng

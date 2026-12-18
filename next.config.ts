@@ -14,7 +14,11 @@ const nextConfig: NextConfig = {
         : false,
   },
   experimental: {
-    optimizePackageImports: ["framer-motion"],
+    optimizePackageImports: ["framer-motion", "lucide-react", "recharts"],
+    staleTimes: {
+      dynamic: 20,
+      static: 180,
+    },
   },
   serverExternalPackages: ["mammoth", "exceljs", "bcryptjs", "unpdf"],
   turbopack: {

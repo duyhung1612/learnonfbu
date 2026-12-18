@@ -166,6 +166,9 @@ export function scanPageAvoidRects(vw: number, vh: number): AvoidRect[] {
     return rects;
   }
 
+  // Chỉ ưu tiên quét vùng dải dưới màn hình (nơi pet đứng/di chuyển) để tránh quét thừa hàng trăm dòng bảng ở trên cao
+  const scanTopY = Math.max(TOP_SAFE_Y, vh - 170);
+
   const pushIfVisible = (
     el: Element,
     kind: AvoidRect["kind"],
@@ -174,19 +177,19 @@ export function scanPageAvoidRects(vw: number, vh: number): AvoidRect[] {
   ) => {
     if (el.closest('[data-testid="global-floating-pet"]')) return;
     if (el.closest('[data-pet-control="true"]')) return;
+
+    const r = el.getBoundingClientRect();
+    if (r.width <= 1 || r.height <= 1) return;
+    if (r.bottom < scanTopY || r.top > vh || r.right < 0 || r.left > vw) return;
+
     const htmlEl = el as HTMLElement;
     if (htmlEl.offsetParent === null && htmlEl.tagName !== "BODY") {
-      // Bỏ qua phần tử ẩn (nhưng giữ phần tử position:fixed nếu có kích thước)
       const style = window.getComputedStyle(htmlEl);
       if (style.display === "none" || style.visibility === "hidden" || style.position !== "fixed") {
         return;
       }
     }
 
-    const r = el.getBoundingClientRect();
-    if (r.width <= 1 || r.height <= 1) return;
-    if (r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) return;
-    // Bỏ qua container quá to bao trùm cả màn hình (nhưng luôn giữ table/tbody/tr để pet không đè lên bảng)
     const tag = el.tagName;
     const isTablePart = tag === "TABLE" || tag === "THEAD" || tag === "TBODY" || tag === "TR";
     if (!isTablePart && r.width > vw * 0.9 && r.height > vh * 0.55) return;
@@ -202,21 +205,18 @@ export function scanPageAvoidRects(vw: number, vh: number): AvoidRect[] {
   };
 
   const interactiveEls = document.querySelectorAll(
-    'button, a[href], input, select, textarea, [role="button"], [role="menu"], [role="menuitem"], [role="dialog"], .fbu-popover, [data-pet-avoid="true"]'
+    'button, a[href], input, select, textarea, [role="button"], [role="menu"], [role="menuitem"], [role="dialog"], .fbu-popover, [data-pet-avoid="true"], [data-pagination-bar="true"], [data-testid="cskh-floating-widget"]'
   );
-  for (let i = 0; i < interactiveEls.length && rects.length < 420; i++) {
-    pushIfVisible(interactiveEls[i], "button", 4.6, 8);
+  for (let i = 0; i < interactiveEls.length && rects.length < 300; i++) {
+    pushIfVisible(interactiveEls[i], "button", 4.8, 8);
   }
 
-  // Quét các bảng, khối chữ, badge, tiêu đề bảng và đáp án để tránh đi xuyên hoặc đè lên nội dung
   const textEls = document.querySelectorAll(
-    "table, thead, tr, td, th, h1, h2, h3, h4, p, li, label, pre, code, footer, .rounded-full"
+    "table, td, th, h1, h2, h3, h4, p, li, label, pre, code, footer"
   );
-  for (let i = 0; i < textEls.length && rects.length < 620; i++) {
+  for (let i = 0; i < textEls.length && rects.length < 460; i++) {
     const el = textEls[i];
     if (el.tagName !== "TABLE" && (!el.textContent || !el.textContent.trim())) continue;
-    const r = el.getBoundingClientRect();
-    if (r.bottom < TOP_SAFE_Y || r.top > vh) continue;
     pushIfVisible(el, "text", el.tagName === "TABLE" ? 4.4 : 3.2, 6);
   }
 
