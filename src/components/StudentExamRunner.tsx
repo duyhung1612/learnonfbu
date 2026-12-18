@@ -46,6 +46,7 @@ import { AudioListeningPlayer } from "./AudioListeningPlayer";
 import { QuestionBugButton } from "./FeedbackModal";
 import { ThemeModeSwitcher } from "./ColorThemeProvider";
 import { StudentPinnedSkillBar } from "./StudentPinnedSkillBar";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { dispatchPetReaction } from "@/lib/pet-events";
 
 export interface RunnerChoice {
@@ -1479,34 +1480,38 @@ export function StudentExamRunner({
                     <span className="pt-0.5 break-words">{leftItem.left}</span>
                   </div>
 
-                  <select
-                    aria-label={`Chọn định nghĩa cho từ ${idx + 1}: ${leftItem.left}`}
+                  <AnimatedSelect
+                    ariaLabel={`Chọn định nghĩa cho từ ${idx + 1}: ${leftItem.left}`}
+                    size="xs"
                     disabled={isPractice && Boolean(q.feedback)}
                     value={selectedRight}
-                    onChange={(e) =>
-                      void handleMatchingChange(q.id, leftItem.id, e.target.value)
+                    onChange={(val) =>
+                      void handleMatchingChange(q.id, leftItem.id, val)
                     }
-                    className={`w-24 sm:w-32 shrink-0 rounded-lg border px-2 py-1.5 text-xs font-bold outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-600 ${
+                    className="w-24 sm:w-32 shrink-0"
+                    minMenuWidth={160}
+                    align="right"
+                    buttonClassName={
                       selectedLetter
-                        ? "border-amber-400 bg-amber-50 text-amber-950"
-                        : "border-slate-300 bg-white text-slate-700"
-                    }`}
-                  >
-                    <option value="">-- Chọn --</option>
-                    {rightOpts.map((optText, oIdx) => {
-                      const letter = String.fromCharCode(65 + oIdx);
-                      const ownerNum = usedByRightNorm.get(
-                        optText.trim().toLowerCase()
-                      );
-                      const usedByOther =
-                        ownerNum !== undefined && ownerNum !== idx + 1;
-                      return (
-                        <option key={`${optText}-${oIdx}`} value={optText}>
-                          {usedByOther ? `${letter} (từ #${ownerNum})` : letter}
-                        </option>
-                      );
-                    })}
-                  </select>
+                        ? "border-amber-400 bg-amber-50 text-amber-950 font-bold"
+                        : "border-slate-300 bg-white text-slate-700 font-bold"
+                    }
+                    options={[
+                      { value: "", label: "-- Chọn --" },
+                      ...rightOpts.map((optText, oIdx) => {
+                        const letter = String.fromCharCode(65 + oIdx);
+                        const ownerNum = usedByRightNorm.get(
+                          optText.trim().toLowerCase()
+                        );
+                        const usedByOther =
+                          ownerNum !== undefined && ownerNum !== idx + 1;
+                        return {
+                          value: optText,
+                          label: usedByOther ? `${letter} (từ #${ownerNum})` : letter,
+                        };
+                      }),
+                    ]}
+                  />
                 </div>
               );
             })}

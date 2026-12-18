@@ -21,6 +21,7 @@ import {
   mapImportCategoryToQuestionType,
   ParsedQuestion,
 } from "@/lib/parsers/types";
+import { AnimatedSelect } from "./AnimatedSelect";
 
 interface AppliedRangeChip {
   id: string;
@@ -675,27 +676,21 @@ export function Step2ReviewAndClassifyPanel(props: {
                     </div>
 
                     <div className="shrink-0">
-                      <select
+                      <AnimatedSelect<ImportCategory>
+                        ariaLabel={`Phân loại câu ${num}`}
+                        size="xs"
                         value={cat}
                         disabled={props.normalizing}
-                        onChange={(e) =>
-                          handleSingleCategoryChange(
-                            idx,
-                            e.target.value as ImportCategory
-                          )
+                        onChange={(nextCat) =>
+                          handleSingleCategoryChange(idx, nextCat)
                         }
-                        className={`rounded-lg border px-2.5 py-1 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500 ${catMeta.badgeCls}`}
-                      >
-                        {IMPORT_CATEGORY_OPTIONS.map((opt) => (
-                          <option
-                            key={opt.value}
-                            value={opt.value}
-                            className="bg-white text-slate-900"
-                          >
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
+                        minMenuWidth={180}
+                        buttonClassName={catMeta.badgeCls}
+                        options={IMPORT_CATEGORY_OPTIONS.map((opt) => ({
+                          value: opt.value,
+                          label: opt.label,
+                        }))}
+                      />
                     </div>
 
                     <div className="min-w-0 flex-1 space-y-1">

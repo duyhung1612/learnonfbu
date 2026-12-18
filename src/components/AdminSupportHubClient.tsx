@@ -28,6 +28,7 @@ import {
 } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { BillPreviewModal, type BillPreviewTarget } from "./BillPreviewModal";
 import { BuyerContactBadges } from "./BuyerContactBadges";
 import {
@@ -436,29 +437,34 @@ export function AdminSupportHubClient({
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
             <div className="flex flex-wrap items-center gap-2.5">
-              <select
+              <AnimatedSelect
+                ariaLabel="Lọc đơn theo lớp học phần"
+                size="sm"
                 value={orderClassFilter}
-                onChange={(e) => setOrderClassFilter(e.target.value)}
-                className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold outline-none"
-              >
-                <option value="">Tất cả lớp học phần</option>
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.code} — {c.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setOrderClassFilter}
+                className="min-w-[175px] max-w-full"
+                options={[
+                  { value: "", label: "Tất cả lớp học phần" },
+                  ...classes.map((c) => ({
+                    value: c.id,
+                    label: `${c.code} — ${c.name}`,
+                  })),
+                ]}
+              />
 
-              <select
+              <AnimatedSelect
+                ariaLabel="Lọc đơn theo trạng thái"
+                size="sm"
                 value={orderStatusFilter}
-                onChange={(e) => setOrderStatusFilter(e.target.value)}
-                className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold outline-none"
-              >
-                <option value="">Tất cả trạng thái</option>
-                <option value="PENDING">Chờ xác nhận</option>
-                <option value="CONFIRMED">Đã xác nhận / Đã gửi</option>
-                <option value="CANCELLED">Đã hủy</option>
-              </select>
+                onChange={setOrderStatusFilter}
+                className="min-w-[175px]"
+                options={[
+                  { value: "", label: "Tất cả trạng thái" },
+                  { value: "PENDING", label: "Chờ xác nhận" },
+                  { value: "CONFIRMED", label: "Đã xác nhận / Đã gửi" },
+                  { value: "CANCELLED", label: "Đã hủy" },
+                ]}
+              />
             </div>
 
             <span className="text-xs text-slate-500">
@@ -736,16 +742,19 @@ export function AdminSupportHubClient({
       {activeTab === "tickets" && (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-            <select
+            <AnimatedSelect
+              ariaLabel="Lọc tin nhắn CSKH theo trạng thái"
+              size="sm"
               value={ticketStatusFilter}
-              onChange={(e) => setTicketStatusFilter(e.target.value)}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold outline-none"
-            >
-              <option value="">Tất cả trạng thái</option>
-              <option value="NEW">Mới</option>
-              <option value="REPLIED">Đã phản hồi</option>
-              <option value="RESOLVED">Đã xử lý xong</option>
-            </select>
+              onChange={setTicketStatusFilter}
+              className="min-w-[175px]"
+              options={[
+                { value: "", label: "Tất cả trạng thái" },
+                { value: "NEW", label: "Mới" },
+                { value: "REPLIED", label: "Đã phản hồi" },
+                { value: "RESOLVED", label: "Đã xử lý xong" },
+              ]}
+            />
             <span className="text-xs text-slate-500">
               Hiển thị <strong>{filteredTickets.length}</strong> tin nhắn CSKH
             </span>

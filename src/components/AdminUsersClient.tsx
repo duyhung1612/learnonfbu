@@ -40,10 +40,12 @@ import {
 import {
   CONFLICT_ROLE_LABELS,
   FBU_MAJOR_OPTIONS,
+  normalizeAdminMajorInput,
   type AdminCreateConflictItem,
 } from "@/lib/admin-user-shared";
 import { AnimatePresence, motion } from "framer-motion";
 import { AnimatedModal, PageFadeIn, StaggerRow } from "./MotionPrimitives";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { PaginationBar } from "./PaginationBar";
 import { useToast } from "./ToastProvider";
 import { sanitizeExcelCell } from "@/lib/excel-safe";
@@ -993,7 +995,7 @@ export function AdminUsersClient(props: {
     setEditUsername(user.username || "");
     setEditEmail(user.email || "");
     setEditPhone(user.phone || "");
-    setEditMajor(user.major || "");
+    setEditMajor(normalizeAdminMajorInput(user.major) || "");
     setEditRole(user.role);
     setEditStatus(user.status);
     setEditIsPremium(Boolean(user.isPremium));
@@ -2008,35 +2010,17 @@ export function AdminUsersClient(props: {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Ngành học
                 </label>
-                <input
-                  type="text"
-                  list="fbu-major-suggestions"
+                <AnimatedSelect
+                  ariaLabel="Ngành học"
+                  size="md"
                   value={major}
-                  onChange={(e) => setMajor(e.target.value)}
-                  placeholder="Chọn hoặc nhập ngành học (VD: Công nghệ thông tin, Tài chính - Ngân hàng...)"
-                  className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                  onChange={setMajor}
+                  placeholder="-- Chọn ngành học --"
+                  options={[
+                    { value: "", label: "Chưa chọn ngành học" },
+                    ...FBU_MAJOR_OPTIONS.map((m) => ({ value: m, label: m })),
+                  ]}
                 />
-                <datalist id="fbu-major-suggestions">
-                  {FBU_MAJOR_OPTIONS.map((m) => (
-                    <option key={m} value={m} />
-                  ))}
-                </datalist>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {FBU_MAJOR_OPTIONS.slice(0, 5).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setMajor(m)}
-                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
-                        major.trim() === m
-                          ? "border-blue-600 bg-blue-50 text-blue-700 font-bold"
-                          : "border-slate-200 bg-slate-50 text-slate-600 hover:border-blue-300 hover:text-blue-700"
-                      }`}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
               </div>
 
               {/* Chọn 1 hoặc nhiều lớp học phần đăng ký */}
@@ -2611,85 +2595,89 @@ export function AdminUsersClient(props: {
             </form>
 
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:flex md:flex-wrap md:items-center">
-              <select
+              <AnimatedSelect
+                ariaLabel="Lọc theo vai trò"
+                size="sm"
                 value={roleFilter}
-                onChange={(e) => {
-                  const v = e.target.value;
+                onChange={(v) => {
                   setRoleFilter(v);
                   void fetchUsersInPlace({ page: 1, role: v });
                 }}
-                aria-label="Lọc theo vai trò"
-                className="w-full md:w-auto rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-600"
-              >
-                <option value="">Tất cả vai trò</option>
-                <option value="STUDENT">Sinh viên</option>
-                <option value="TEACHER">Giảng viên</option>
-                <option value="ADMIN">Admin</option>
-              </select>
+                className="w-full md:w-auto md:min-w-[138px]"
+                options={[
+                  { value: "", label: "Tất cả vai trò" },
+                  { value: "STUDENT", label: "Sinh viên" },
+                  { value: "TEACHER", label: "Giảng viên" },
+                  { value: "ADMIN", label: "Admin" },
+                ]}
+              />
 
-              <select
+              <AnimatedSelect
+                ariaLabel="Lọc theo trạng thái"
+                size="sm"
                 value={statusFilter}
-                onChange={(e) => {
-                  const v = e.target.value;
+                onChange={(v) => {
                   setStatusFilter(v);
                   void fetchUsersInPlace({ page: 1, status: v });
                 }}
-                aria-label="Lọc theo trạng thái"
-                className="w-full md:w-auto rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-600"
-              >
-                <option value="">Tất cả trạng thái</option>
-                <option value="ACTIVE">Hoạt động</option>
-                <option value="PENDING">Chờ duyệt</option>
-                <option value="LOCKED">Đã khóa</option>
-              </select>
+                className="w-full md:w-auto md:min-w-[146px]"
+                options={[
+                  { value: "", label: "Tất cả trạng thái" },
+                  { value: "ACTIVE", label: "Hoạt động" },
+                  { value: "PENDING", label: "Chờ duyệt" },
+                  { value: "LOCKED", label: "Đã khóa" },
+                ]}
+              />
 
-              <select
+              <AnimatedSelect
+                ariaLabel="Lọc theo lớp học phần"
+                size="sm"
                 value={classFilter}
-                onChange={(e) => {
-                  const v = e.target.value;
+                onChange={(v) => {
                   setClassFilter(v);
                   void fetchUsersInPlace({ page: 1, classId: v });
                 }}
-                aria-label="Lọc theo lớp học phần"
-                className="w-full md:w-auto md:max-w-[180px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-600"
-              >
-                <option value="">Tất cả lớp</option>
-                {props.classes.map((cls) => (
-                  <option key={cls.id} value={cls.id}>
-                    {cls.code} — {cls.name}
-                  </option>
-                ))}
-              </select>
+                className="w-full md:w-auto md:max-w-[190px] md:min-w-[148px]"
+                options={[
+                  { value: "", label: "Tất cả lớp" },
+                  ...props.classes.map((cls) => ({
+                    value: cls.id,
+                    label: `${cls.code} — ${cls.name}`,
+                  })),
+                ]}
+              />
 
-              <select
+              <AnimatedSelect
+                ariaLabel="Lọc gói Premium hoặc Thường"
+                size="sm"
                 value={tierFilter}
-                onChange={(e) => {
-                  const v = e.target.value;
+                onChange={(v) => {
                   setTierFilter(v);
                   void fetchUsersInPlace({ page: 1, tier: v });
                 }}
-                aria-label="Lọc gói Premium hoặc Thường"
-                className="w-full md:w-auto rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-600"
-              >
-                <option value="">Tất cả gói</option>
-                <option value="premium">Premium</option>
-                <option value="standard">Thường</option>
-              </select>
+                className="w-full md:w-auto md:min-w-[118px]"
+                options={[
+                  { value: "", label: "Tất cả gói" },
+                  { value: "premium", label: "Premium" },
+                  { value: "standard", label: "Thường" },
+                ]}
+              />
 
-              <select
+              <AnimatedSelect
+                ariaLabel="Lọc Online hoặc Offline"
+                size="sm"
                 value={onlineFilter}
-                onChange={(e) => {
-                  const v = e.target.value;
+                onChange={(v) => {
                   setOnlineFilter(v);
                   void fetchUsersInPlace({ page: 1, online: v });
                 }}
-                aria-label="Lọc Online hoặc Offline"
-                className="col-span-2 sm:col-span-1 w-full md:w-auto rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-600"
-              >
-                <option value="">Online & Offline</option>
-                <option value="online">Đang online</option>
-                <option value="offline">Offline</option>
-              </select>
+                className="col-span-2 sm:col-span-1 w-full md:w-auto md:min-w-[146px]"
+                options={[
+                  { value: "", label: "Online & Offline" },
+                  { value: "online", label: "Đang online" },
+                  { value: "offline", label: "Offline" },
+                ]}
+              />
             </div>
           </div>
         </div>
@@ -3613,56 +3601,57 @@ export function AdminUsersClient(props: {
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
                     Ngành học
                   </label>
-                  <input
-                    type="text"
-                    list="fbu-edit-major-list"
-                    maxLength={100}
+                  <AnimatedSelect
+                    ariaLabel="Ngành học"
+                    size="md"
                     value={editMajor}
-                    onChange={(e) => setEditMajor(e.target.value)}
-                    placeholder="Chọn hoặc nhập ngành học..."
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600"
+                    onChange={setEditMajor}
+                    placeholder="-- Chọn ngành học --"
+                    fallbackLabel={editMajor || undefined}
+                    options={[
+                      { value: "", label: "Chưa chọn ngành học" },
+                      ...FBU_MAJOR_OPTIONS.map((opt) => ({ value: opt, label: opt })),
+                    ]}
                   />
-                  <datalist id="fbu-edit-major-list">
-                    {FBU_MAJOR_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt} />
-                    ))}
-                  </datalist>
                 </div>
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
                     Vai trò
                   </label>
-                  <select
+                  <AnimatedSelect<Role>
+                    ariaLabel="Vai trò"
+                    size="md"
                     value={editRole}
                     disabled={editUser.id === props.currentAdminId}
-                    onChange={(e) => setEditRole(e.target.value as Role)}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500"
-                  >
-                    <option value="STUDENT">Sinh viên</option>
-                    <option value="TEACHER">Giảng viên</option>
-                    <option value="ADMIN">Admin</option>
-                  </select>
+                    onChange={(v) => setEditRole(v)}
+                    options={[
+                      { value: "STUDENT", label: "Sinh viên" },
+                      { value: "TEACHER", label: "Giảng viên" },
+                      { value: "ADMIN", label: "Admin" },
+                    ]}
+                  />
                 </div>
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
                     Trạng thái tài khoản
                   </label>
-                  <select
+                  <AnimatedSelect<UserStatus>
+                    ariaLabel="Trạng thái tài khoản"
+                    size="md"
                     value={editStatus}
-                    onChange={(e) => setEditStatus(e.target.value as UserStatus)}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600"
-                  >
-                    <option value="ACTIVE">Đang hoạt động</option>
-                    <option value="PENDING">Chờ duyệt</option>
-                    <option
-                      value="LOCKED"
-                      disabled={editUser.id === props.currentAdminId}
-                    >
-                      Đã khóa
-                    </option>
-                  </select>
+                    onChange={(v) => setEditStatus(v)}
+                    options={[
+                      { value: "ACTIVE", label: "Đang hoạt động" },
+                      { value: "PENDING", label: "Chờ duyệt" },
+                      {
+                        value: "LOCKED",
+                        label: "Đã khóa",
+                        disabled: editUser.id === props.currentAdminId,
+                      },
+                    ]}
+                  />
                 </div>
 
                 <div>

@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, Eye, Loader2, RotateCcw, XCircle } from "lucide-react";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { useToast } from "./ToastProvider";
 import { dispatchPetReaction } from "@/lib/pet-events";
 import type { PetAnimationState } from "@/lib/pet-sprites";
@@ -144,22 +145,21 @@ export function StudentReviewClient(props: {
           {" · "}tổng kho cá nhân: {props.totalCardsCount} thẻ
         </div>
 
-        <select
+        <AnimatedSelect
+          ariaLabel="Lọc theo ngôn ngữ"
+          size="sm"
           value={langFilter}
-          onChange={(e) => {
-            setLangFilter(e.target.value);
+          onChange={(v) => {
+            setLangFilter(v);
             setRevealed(false);
             setPickedChoiceLabel(null);
           }}
-          className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold outline-none"
-        >
-          <option value="">Tất cả ngôn ngữ</option>
-          {SUPPORTED_LANGUAGES.map((l) => (
-            <option key={l} value={l}>
-              {l}
-            </option>
-          ))}
-        </select>
+          className="min-w-[165px]"
+          options={[
+            { value: "", label: "Tất cả ngôn ngữ" },
+            ...SUPPORTED_LANGUAGES.map((l) => ({ value: l, label: l })),
+          ]}
+        />
       </div>
 
       <AnimatePresence mode="wait">

@@ -36,8 +36,8 @@ const MAJOR_ALLOWLIST_ENTRIES: ReadonlyArray<{
     aliases: ["cong nghe thong tin", "cntt", "it", "information technology"],
   },
   {
-    canonical: "Tài chính - Ngân hàng",
-    aliases: ["tai chinh ngan hang", "tai chinh", "ngan hang", "tcnh"],
+    canonical: "Tài chính Ngân hàng",
+    aliases: ["tai chinh ngan hang", "tai chinh - ngan hang", "tai chinh", "ngan hang", "tcnh"],
   },
   {
     canonical: "Kế toán",

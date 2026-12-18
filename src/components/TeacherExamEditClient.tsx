@@ -26,6 +26,7 @@ import {
   ExamAudiencePicker,
 } from "./ExamAudiencePicker";
 import { ExamCoverPicker } from "./ExamCoverPicker";
+import { AnimatedSelect } from "./AnimatedSelect";
 
 interface EditExamProps {
   exam: {
@@ -353,18 +354,17 @@ export function TeacherExamEditClient({
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               Ngôn ngữ đề thi
             </label>
-            <select
+            <AnimatedSelect
+              ariaLabel="Ngôn ngữ đề thi"
+              size="md"
               disabled={!canEdit}
               value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-            >
-              {SUPPORTED_LANGUAGES.map((lang) => (
-                <option key={lang} value={lang}>
-                  {lang}
-                </option>
-              ))}
-            </select>
+              onChange={setLanguage}
+              options={SUPPORTED_LANGUAGES.map((lang) => ({
+                value: lang,
+                label: lang,
+              }))}
+            />
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -382,20 +382,21 @@ export function TeacherExamEditClient({
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               Chống chuyển tab khi làm bài
             </label>
-            <select
+            <AnimatedSelect<typeof antiCheatMode>
+              ariaLabel="Chống chuyển tab khi làm bài"
+              size="md"
               disabled={!canEdit}
               value={antiCheatMode}
-              onChange={(e) =>
-                setAntiCheatMode(e.target.value as typeof antiCheatMode)
-              }
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-            >
-              <option value="WARN_ONLY">Chỉ cảnh báo & ghi nhận số lần</option>
-              <option value="AUTO_SUBMIT_3">
-                Tự động nộp sau 3 lần chuyển tab
-              </option>
-              <option value="OFF">Tắt phát hiện chuyển tab</option>
-            </select>
+              onChange={setAntiCheatMode}
+              options={[
+                { value: "WARN_ONLY", label: "Chỉ cảnh báo & ghi nhận số lần" },
+                {
+                  value: "AUTO_SUBMIT_3",
+                  label: "Tự động nộp sau 3 lần chuyển tab",
+                },
+                { value: "OFF", label: "Tắt phát hiện chuyển tab" },
+              ]}
+            />
           </div>
           <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -452,33 +453,41 @@ export function TeacherExamEditClient({
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               Chế độ hiện đáp án
             </label>
-            <select
+            <AnimatedSelect<typeof revealMode>
+              ariaLabel="Chế độ hiện đáp án"
+              size="md"
               disabled={settingsLockedByAttempts}
               value={revealMode}
-              onChange={(e) => setRevealMode(e.target.value as typeof revealMode)}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500"
-            >
-              <option value="EXAM_AFTER_SUBMIT">Kiểm tra — Sau khi nộp bài</option>
-              <option value="PRACTICE_IMMEDIATE">Ôn tập — Hiện ngay từng câu</option>
-              <option value="EXAM_AFTER_CLOSE">
-                Kiểm tra chặt — Sau giờ đóng bài
-              </option>
-            </select>
+              onChange={setRevealMode}
+              options={[
+                { value: "EXAM_AFTER_SUBMIT", label: "Kiểm tra — Sau khi nộp bài" },
+                {
+                  value: "PRACTICE_IMMEDIATE",
+                  label: "Ôn tập — Hiện ngay từng câu",
+                },
+                {
+                  value: "EXAM_AFTER_CLOSE",
+                  label: "Kiểm tra chặt — Sau giờ đóng bài",
+                },
+              ]}
+            />
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               Trạng thái bài
             </label>
-            <select
+            <AnimatedSelect<typeof status>
+              ariaLabel="Trạng thái bài"
+              size="md"
               disabled={!canEdit}
               value={status}
-              onChange={(e) => setStatus(e.target.value as typeof status)}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-            >
-              <option value="DRAFT">Nháp (học sinh chưa thấy)</option>
-              <option value="PUBLISHED">Đã xuất bản (đang mở)</option>
-              <option value="CLOSED">Đã đóng</option>
-            </select>
+              onChange={setStatus}
+              options={[
+                { value: "DRAFT", label: "Nháp (học sinh chưa thấy)" },
+                { value: "PUBLISHED", label: "Đã xuất bản (đang mở)" },
+                { value: "CLOSED", label: "Đã đóng" },
+              ]}
+            />
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -547,15 +556,18 @@ export function TeacherExamEditClient({
             />
             <span>Đánh dấu Mini Test (tích chuỗi nhanh)</span>
           </label>
-          <select
+          <AnimatedSelect<typeof displayMode>
+            ariaLabel="Cách hiển thị câu hỏi"
+            size="sm"
             disabled={settingsLockedByAttempts}
             value={displayMode}
-            onChange={(e) => setDisplayMode(e.target.value as typeof displayMode)}
-            className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs outline-none disabled:bg-slate-100 disabled:text-slate-500"
-          >
-            <option value="ALL_IN_ONE">Hiển thị cả trang</option>
-            <option value="ONE_BY_ONE">Hiển thị từng câu</option>
-          </select>
+            onChange={setDisplayMode}
+            className="min-w-[165px]"
+            options={[
+              { value: "ALL_IN_ONE", label: "Hiển thị cả trang" },
+              { value: "ONE_BY_ONE", label: "Hiển thị từng câu" },
+            ]}
+          />
         </div>
 
         <ExamAudiencePicker

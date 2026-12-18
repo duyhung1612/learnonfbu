@@ -8,6 +8,7 @@ import { maskDisplayName, maskStudentCode } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { PageFadeIn, StaggerCard, StaggerRow } from "./MotionPrimitives";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { PaginationBar } from "./PaginationBar";
 import { StudentActivityModal } from "./StudentActivityModal";
 
@@ -104,35 +105,33 @@ export function TeacherClassSummaryClient(props: Props) {
       {/* Bộ lọc & nút xuất Excel */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-          <select
+          <AnimatedSelect
+            ariaLabel="Lọc theo lớp"
+            size="sm"
             value={selectedClassId}
-            onChange={(e) => applyFilter(e.target.value, selectedPeriod)}
-            className="w-full sm:w-auto max-w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold outline-none"
-          >
-            <option value="">Tất cả lớp</option>
-            {props.classes.map((c) => (
-              <option key={c.id} value={c.id}>
-                Lớp {c.code} — {c.name}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => applyFilter(v, selectedPeriod)}
+            className="w-full sm:w-auto sm:min-w-[180px]"
+            options={[
+              { value: "", label: "Tất cả lớp" },
+              ...props.classes.map((c) => ({
+                value: c.id,
+                label: `Lớp ${c.code} — ${c.name}`,
+              })),
+            ]}
+          />
 
-          <select
+          <AnimatedSelect<"week" | "month" | "all">
+            ariaLabel="Lọc theo thời gian"
+            size="sm"
             value={selectedPeriod}
-            onChange={(e) =>
-              applyFilter(
-                selectedClassId,
-                (e.target.value === "week" || e.target.value === "all"
-                  ? e.target.value
-                  : "month") as "week" | "month" | "all"
-              )
-            }
-            className="w-full sm:w-auto max-w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold outline-none"
-          >
-            <option value="month">Tháng này</option>
-            <option value="week">7 ngày qua</option>
-            <option value="all">Toàn bộ thời gian</option>
-          </select>
+            onChange={(v) => applyFilter(selectedClassId, v)}
+            className="w-full sm:w-auto sm:min-w-[155px]"
+            options={[
+              { value: "month", label: "Tháng này" },
+              { value: "week", label: "7 ngày qua" },
+              { value: "all", label: "Toàn bộ thời gian" },
+            ]}
+          />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

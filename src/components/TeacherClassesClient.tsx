@@ -47,6 +47,7 @@ import { BillPreviewModal, type BillPreviewTarget } from "./BillPreviewModal";
 import { BuyerContactBadges } from "./BuyerContactBadges";
 import { InlineStudentOrderCell } from "./InlineStudentOrderCell";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { RouteActionLink } from "./RouteActionLink";
 import {
   TeacherClassMaterialsSection,
@@ -1618,14 +1619,16 @@ export function TeacherClassesClient(props: {
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               Trạng thái
             </label>
-            <select
+            <AnimatedSelect
+              ariaLabel="Trạng thái lớp mới"
+              size="md"
               value={newIsOpen ? "OPEN" : "CLOSED"}
-              onChange={(e) => setNewIsOpen(e.target.value === "OPEN")}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
-            >
-              <option value="OPEN">Đang mở</option>
-              <option value="CLOSED">Đã đóng</option>
-            </select>
+              onChange={(v) => setNewIsOpen(v === "OPEN")}
+              options={[
+                { value: "OPEN", label: "Đang mở" },
+                { value: "CLOSED", label: "Đã đóng" },
+              ]}
+            />
           </div>
 
           <div className="sm:col-span-12">
@@ -2048,14 +2051,16 @@ export function TeacherClassesClient(props: {
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
                     Trạng thái
                   </label>
-                  <select
+                  <AnimatedSelect
+                    ariaLabel="Trạng thái lớp"
+                    size="md"
                     value={editIsOpen ? "OPEN" : "CLOSED"}
-                    onChange={(e) => setEditIsOpen(e.target.value === "OPEN")}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
-                  >
-                    <option value="OPEN">Đang mở</option>
-                    <option value="CLOSED">Đã đóng</option>
-                  </select>
+                    onChange={(v) => setEditIsOpen(v === "OPEN")}
+                    options={[
+                      { value: "OPEN", label: "Đang mở" },
+                      { value: "CLOSED", label: "Đã đóng" },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -2430,32 +2435,34 @@ export function TeacherClassesClient(props: {
                         </div>
 
                         <div className="sm:col-span-4">
-                          <select
+                          <AnimatedSelect
+                            ariaLabel="Chọn học sinh cần thêm"
+                            size="sm"
                             value={selectedStudentIdToAdd}
-                            onChange={(e) =>
-                              setSelectedStudentIdToAdd(e.target.value)
-                            }
-                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
-                          >
-                            <option value="">
-                              -- Chọn học sinh cần thêm (
-                              {candidateStudents.length} phù hợp) --
-                            </option>
-                            {candidateStudents.map((st) => {
-                              const curClasses =
-                                classCodesByStudentId.get(st.id) || [];
-                              return (
-                                <option key={st.id} value={st.id}>
-                                  {masked ? maskStudentCode(st.username) : st.username} —{" "}
-                                  {masked ? maskDisplayName(st.fullName) : st.fullName} (
-                                  {curClasses.length === 0
-                                    ? "Chưa xếp lớp"
-                                    : `Đang ở ${curClasses.join(", ")}`}
-                                  )
-                                </option>
-                              );
-                            })}
-                          </select>
+                            onChange={setSelectedStudentIdToAdd}
+                            options={[
+                              {
+                                value: "",
+                                label: `-- Chọn học sinh cần thêm (${candidateStudents.length} phù hợp) --`,
+                              },
+                              ...candidateStudents.map((st) => {
+                                const curClasses =
+                                  classCodesByStudentId.get(st.id) || [];
+                                return {
+                                  value: st.id,
+                                  label: `${
+                                    masked ? maskStudentCode(st.username) : st.username
+                                  } — ${
+                                    masked ? maskDisplayName(st.fullName) : st.fullName
+                                  } (${
+                                    curClasses.length === 0
+                                      ? "Chưa xếp lớp"
+                                      : `Đang ở ${curClasses.join(", ")}`
+                                  })`,
+                                };
+                              }),
+                            ]}
+                          />
                         </div>
 
                         <div className="sm:col-span-2">
@@ -2579,30 +2586,30 @@ export function TeacherClassesClient(props: {
                                   </td>
                                   <td className="px-3 py-2.5 whitespace-nowrap">
                                     <div className="flex items-center gap-1.5">
-                                      <select
+                                      <AnimatedSelect
+                                        ariaLabel="Chọn lớp chuyển đến"
+                                        size="xs"
                                         value={transferTargets[st.id] || ""}
-                                        onChange={(e) =>
+                                        onChange={(val) =>
                                           setTransferTargets((prev) => ({
                                             ...prev,
-                                            [st.id]: e.target.value,
+                                            [st.id]: val,
                                           }))
                                         }
-                                        className="max-w-[170px] rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-blue-600"
-                                      >
-                                        <option value="">-- Chọn lớp --</option>
-                                        {targetClassesForModal.map((tc) => (
-                                          <option key={tc.id} value={tc.id}>
-                                            {tc.code} (
-                                            {
+                                        className="w-[155px]"
+                                        minMenuWidth={185}
+                                        options={[
+                                          { value: "", label: "-- Chọn lớp --" },
+                                          ...targetClassesForModal.map((tc) => ({
+                                            value: tc.id,
+                                            label: `${tc.code} (${
                                               tc.students.filter(
-                                                (st) => st.status === "ACTIVE"
+                                                (stItem) => stItem.status === "ACTIVE"
                                               ).length
-                                            }
-                                            /{tc.maxCapacity}
-                                            {!tc.isOpen ? " · Đóng" : ""})
-                                          </option>
-                                        ))}
-                                      </select>
+                                            }/${tc.maxCapacity}${!tc.isOpen ? " · Đóng" : ""})`,
+                                          })),
+                                        ]}
+                                      />
                                       <button
                                         type="button"
                                         disabled={
@@ -2817,24 +2824,25 @@ export function TeacherClassesClient(props: {
                       </div>
 
                       <div className="sm:col-span-5">
-                        <select
+                        <AnimatedSelect
+                          ariaLabel="Chọn bài kiểm tra để giao thêm"
+                          size="sm"
                           value={selectedExamIdToAdd}
-                          onChange={(e) =>
-                            setSelectedExamIdToAdd(e.target.value)
-                          }
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-600"
-                        >
-                          <option value="">
-                            {assignableExamsForModal.length > 0
-                              ? `-- Chọn bài kiểm tra để giao thêm (${assignableExamsForModal.length} khả dụng) --`
-                              : "-- Toàn bộ bài của bạn đã được giao cho lớp này --"}
-                          </option>
-                          {assignableExamsForModal.map((ex) => (
-                            <option key={ex.id} value={ex.id}>
-                              [{ex.shareCode}] {ex.title} ({ex.questionCount} câu)
-                            </option>
-                          ))}
-                        </select>
+                          onChange={setSelectedExamIdToAdd}
+                          options={[
+                            {
+                              value: "",
+                              label:
+                                assignableExamsForModal.length > 0
+                                  ? `-- Chọn bài kiểm tra để giao thêm (${assignableExamsForModal.length} khả dụng) --`
+                                  : "-- Toàn bộ bài của bạn đã được giao cho lớp này --",
+                            },
+                            ...assignableExamsForModal.map((ex) => ({
+                              value: ex.id,
+                              label: `[${ex.shareCode}] ${ex.title} (${ex.questionCount} câu)`,
+                            })),
+                          ]}
+                        />
                       </div>
 
                       <div className="sm:col-span-2">

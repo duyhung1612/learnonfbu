@@ -22,6 +22,7 @@ import type {
 import { maskDisplayName, maskStudentCode } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { PaginationBar } from "./PaginationBar";
 
 const AUTO_REFRESH_INTERVAL_MS = 10 * 1000;
@@ -462,37 +463,40 @@ export function AdminOnlineClient({
 
             <div className="flex items-center gap-2">
               <Filter className="hidden h-4 w-4 text-slate-400 sm:block" />
-              <select
+              <AnimatedSelect<PresenceRoleFilter>
+                ariaLabel="Lọc theo vai trò"
+                size="md"
                 value={role}
-                onChange={(e) => {
+                onChange={(v) => {
                   setPage(1);
-                  setRole(e.target.value as PresenceRoleFilter);
+                  setRole(v);
                 }}
-                aria-label="Lọc theo vai trò"
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-blue-500 focus:outline-none"
-              >
-                <option value="STUDENT">Sinh viên</option>
-                <option value="ALL">Tất cả vai trò</option>
-                <option value="TEACHER">Giảng viên</option>
-                <option value="ADMIN">Quản trị viên</option>
-              </select>
+                className="min-w-[140px]"
+                options={[
+                  { value: "STUDENT", label: "Sinh viên" },
+                  { value: "ALL", label: "Tất cả vai trò" },
+                  { value: "TEACHER", label: "Giảng viên" },
+                  { value: "ADMIN", label: "Quản trị viên" },
+                ]}
+              />
 
-              <select
+              <AnimatedSelect
+                ariaLabel="Lọc theo lớp"
+                size="md"
                 value={classId}
-                onChange={(e) => {
+                onChange={(v) => {
                   setPage(1);
-                  setClassId(e.target.value);
+                  setClassId(v);
                 }}
-                aria-label="Lọc theo lớp"
-                className="max-w-[200px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-blue-500 focus:outline-none"
-              >
-                <option value="">Tất cả lớp</option>
-                {data.classes.map((cls) => (
-                  <option key={cls.id} value={cls.id}>
-                    {cls.code} — {cls.name}
-                  </option>
-                ))}
-              </select>
+                className="max-w-[210px] min-w-[145px]"
+                options={[
+                  { value: "", label: "Tất cả lớp" },
+                  ...data.classes.map((cls) => ({
+                    value: cls.id,
+                    label: `${cls.code} — ${cls.name}`,
+                  })),
+                ]}
+              />
             </div>
           </div>
         </div>

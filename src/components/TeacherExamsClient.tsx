@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import { AnimatedModal, PageFadeIn, StaggerRow } from "./MotionPrimitives";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { PaginationBar } from "./PaginationBar";
 import { RouteActionLink } from "./RouteActionLink";
 import { useToast } from "./ToastProvider";
@@ -272,22 +273,20 @@ export function TeacherExamsClient(props: {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            <select
+            <AnimatedSelect
+              ariaLabel="Lọc theo ngôn ngữ"
+              size="sm"
               value={langFilter}
-              onChange={(e) => {
-                const v = e.target.value;
+              onChange={(v) => {
                 setLangFilter(v);
                 navigateExams(1, v, "active");
               }}
-              className="w-full sm:w-auto rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none"
-            >
-              <option value="">Tất cả ngôn ngữ</option>
-              {SUPPORTED_LANGUAGES.map((l) => (
-                <option key={l} value={l}>
-                  {l}
-                </option>
-              ))}
-            </select>
+              className="w-full sm:w-auto sm:min-w-[165px]"
+              options={[
+                { value: "", label: "Tất cả ngôn ngữ" },
+                ...SUPPORTED_LANGUAGES.map((l) => ({ value: l, label: l })),
+              ]}
+            />
 
             {props.closing72hFilter ? (
               <Link

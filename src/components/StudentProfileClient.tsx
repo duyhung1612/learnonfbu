@@ -9,7 +9,6 @@ import {
   Award,
   Camera,
   Check,
-  ChevronDown,
   Coins,
   Flame,
   Loader2,
@@ -48,6 +47,7 @@ import {
 } from "./AvatarCharacter";
 import { PremiumBadge } from "./PremiumBadge";
 import { AnimatedModal, StaggerCard, UX_SPRING } from "./MotionPrimitives";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { useToast } from "./ToastProvider";
 
 interface ShopState {
@@ -889,89 +889,71 @@ export function StudentProfileClient(props: ProfileProps) {
               data-testid="shop-filter-bar"
               className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-3"
             >
-              <div className="relative w-full sm:w-auto sm:min-w-[205px]">
-                <select
-                  aria-label="Lọc theo mục"
-                  value={activeSlot}
-                  onChange={(e) => setActiveSlot(e.target.value as SlotFilter)}
-                  className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-indigo-500 focus:outline-none"
-                >
-                  <option value="ALL">
-                    🛍️ Mục: Tất cả ({fullCatalog.length})
-                  </option>
-                  {SLOT_ORDER.map((slot) => {
+              <AnimatedSelect<SlotFilter>
+                ariaLabel="Lọc theo mục"
+                size="sm"
+                value={activeSlot}
+                onChange={setActiveSlot}
+                className="w-full sm:w-auto sm:min-w-[205px]"
+                options={[
+                  {
+                    value: "ALL",
+                    label: `🛍️ Mục: Tất cả (${fullCatalog.length})`,
+                  },
+                  ...SLOT_ORDER.map((slot) => {
                     const count = fullCatalog.filter((i) => i.slot === slot).length;
                     const meta = SLOT_META[slot];
-                    return (
-                      <option key={slot} value={slot}>
-                        {meta.emoji} {meta.shortLabel} ({count})
-                      </option>
-                    );
-                  })}
-                </select>
-                <ChevronDown
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
-                />
-              </div>
+                    return {
+                      value: slot,
+                      label: `${meta.emoji} ${meta.shortLabel} (${count})`,
+                    };
+                  }),
+                ]}
+              />
 
-              <div className="relative flex-1 min-w-[162px] sm:flex-none sm:min-w-[168px]">
-                <select
-                  aria-label="Lọc theo độ hiếm"
-                  value={rarityFilter}
-                  onChange={(e) =>
-                    setRarityFilter(e.target.value as "ALL" | ItemRarity)
+              <AnimatedSelect<"ALL" | ItemRarity>
+                ariaLabel="Lọc theo độ hiếm"
+                size="sm"
+                value={rarityFilter}
+                onChange={setRarityFilter}
+                className="flex-1 min-w-[162px] sm:flex-none sm:min-w-[168px]"
+                options={RARITY_FILTER_OPTIONS.map((opt) => ({
+                  value: opt.key,
+                  label: opt.label,
+                }))}
+              />
+
+              <AnimatedSelect<"ALL" | SeasonKey>
+                ariaLabel="Lọc theo mùa"
+                size="sm"
+                value={seasonFilter}
+                onChange={(nextSeason) => {
+                  setSeasonFilter(nextSeason);
+                  if (
+                    nextSeason !== "ALL" &&
+                    activeSlot !== "ALL" &&
+                    !fullCatalog.some(
+                      (i) => i.season === nextSeason && i.slot === activeSlot
+                    )
+                  ) {
+                    setActiveSlot("ALL");
                   }
-                  className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-indigo-500 focus:outline-none"
-                >
-                  {RARITY_FILTER_OPTIONS.map((opt) => (
-                    <option key={opt.key} value={opt.key}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
-                />
-              </div>
-
-              <div className="relative flex-1 min-w-[146px] sm:flex-none sm:min-w-[156px]">
-                <select
-                  aria-label="Lọc theo mùa"
-                  value={seasonFilter}
-                  onChange={(e) => {
-                    const nextSeason = e.target.value as "ALL" | SeasonKey;
-                    setSeasonFilter(nextSeason);
-                    if (
-                      nextSeason !== "ALL" &&
-                      activeSlot !== "ALL" &&
-                      !fullCatalog.some(
-                        (i) => i.season === nextSeason && i.slot === activeSlot
-                      )
-                    ) {
-                      setActiveSlot("ALL");
-                    }
-                  }}
-                  className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-indigo-500 focus:outline-none"
-                >
-                  <option value="ALL">🎉 Mùa: Tất cả</option>
-                  {SEASON_ORDER.map((sKey) => {
+                }}
+                className="flex-1 min-w-[146px] sm:flex-none sm:min-w-[156px]"
+                options={[
+                  { value: "ALL", label: "🎉 Mùa: Tất cả" },
+                  ...SEASON_ORDER.map((sKey) => {
                     const sMeta = AVATAR_SEASON_META[sKey];
                     const isOpen = activeSeasonSet.has(sKey);
-                    return (
-                      <option key={sKey} value={sKey}>
-                        {sMeta.emoji} {sMeta.label.replace("Mùa ", "")} (
-                        {isOpen ? "Đang mở" : "Đã khóa"})
-                      </option>
-                    );
-                  })}
-                </select>
-                <ChevronDown
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
-                />
-              </div>
+                    return {
+                      value: sKey,
+                      label: `${sMeta.emoji} ${sMeta.label.replace("Mùa ", "")} (${
+                        isOpen ? "Đang mở" : "Đã khóa"
+                      })`,
+                    };
+                  }),
+                ]}
+              />
 
               <button
                 type="button"

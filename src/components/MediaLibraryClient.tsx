@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { RouteActionLink } from "./RouteActionLink";
 import { useToast } from "./ToastProvider";
 
@@ -465,30 +466,34 @@ export function MediaLibraryClient(props: {
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Thể loại
                 </label>
-                <select
+                <AnimatedSelect<MediaResourceItem["kind"]>
+                  ariaLabel="Thể loại"
+                  size="sm"
                   value={kind}
-                  onChange={(e) => setKind(e.target.value as MediaResourceItem["kind"])}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                >
-                  <option value="SONG">Bài hát</option>
-                  <option value="MOVIE">Phim &amp; Show</option>
-                  <option value="SHADOWING">Shadowing</option>
-                </select>
+                  onChange={setKind}
+                  options={[
+                    { value: "SONG", label: "Bài hát" },
+                    { value: "MOVIE", label: "Phim & Show" },
+                    { value: "SHADOWING", label: "Shadowing" },
+                  ]}
+                />
               </div>
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Trình độ
                 </label>
-                <select
+                <AnimatedSelect<MediaResourceItem["level"]>
+                  ariaLabel="Trình độ"
+                  size="sm"
                   value={level}
-                  onChange={(e) => setLevel(e.target.value as MediaResourceItem["level"])}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                >
-                  <option value="BEGINNER">Sơ cấp</option>
-                  <option value="INTERMEDIATE">Trung cấp</option>
-                  <option value="ADVANCED">Nâng cao</option>
-                </select>
+                  onChange={setLevel}
+                  options={[
+                    { value: "BEGINNER", label: "Sơ cấp" },
+                    { value: "INTERMEDIATE", label: "Trung cấp" },
+                    { value: "ADVANCED", label: "Nâng cao" },
+                  ]}
+                />
               </div>
 
               <div className="sm:col-span-2">
@@ -509,17 +514,16 @@ export function MediaLibraryClient(props: {
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Ngôn ngữ
                 </label>
-                <select
+                <AnimatedSelect
+                  ariaLabel="Ngôn ngữ"
+                  size="sm"
                   value={language}
-                  onChange={(e) => setLanguage(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                >
-                  {SUPPORTED_LANGUAGES.map((l) => (
-                    <option key={l} value={l}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setLanguage}
+                  options={SUPPORTED_LANGUAGES.map((l) => ({
+                    value: l,
+                    label: l,
+                  }))}
+                />
               </div>
             </div>
 
@@ -614,40 +618,45 @@ export function MediaLibraryClient(props: {
 
       {/* Bộ lọc */}
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <select
+        <AnimatedSelect
+          ariaLabel="Lọc theo trình độ"
+          size="sm"
           value={levelFilter}
-          onChange={(e) => setLevelFilter(e.target.value)}
-          className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold outline-none"
-        >
-          <option value="">Tất cả trình độ</option>
-          <option value="BEGINNER">Sơ cấp</option>
-          <option value="INTERMEDIATE">Trung cấp</option>
-          <option value="ADVANCED">Nâng cao</option>
-        </select>
+          onChange={setLevelFilter}
+          className="min-w-[148px]"
+          options={[
+            { value: "", label: "Tất cả trình độ" },
+            { value: "BEGINNER", label: "Sơ cấp" },
+            { value: "INTERMEDIATE", label: "Trung cấp" },
+            { value: "ADVANCED", label: "Nâng cao" },
+          ]}
+        />
 
-        <select
+        <AnimatedSelect
+          ariaLabel="Lọc theo thể loại"
+          size="sm"
           value={kindFilter}
-          onChange={(e) => setKindFilter(e.target.value)}
-          className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold outline-none"
-        >
-          <option value="">Tất cả thể loại</option>
-          <option value="SONG">Bài hát</option>
-          <option value="MOVIE">Phim &amp; Show</option>
-          <option value="SHADOWING">Shadowing</option>
-        </select>
+          onChange={setKindFilter}
+          className="min-w-[148px]"
+          options={[
+            { value: "", label: "Tất cả thể loại" },
+            { value: "SONG", label: "Bài hát" },
+            { value: "MOVIE", label: "Phim & Show" },
+            { value: "SHADOWING", label: "Shadowing" },
+          ]}
+        />
 
-        <select
+        <AnimatedSelect
+          ariaLabel="Lọc theo ngôn ngữ"
+          size="sm"
           value={langFilter}
-          onChange={(e) => setLangFilter(e.target.value)}
-          className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold outline-none"
-        >
-          <option value="">Tất cả ngôn ngữ</option>
-          {SUPPORTED_LANGUAGES.map((l) => (
-            <option key={l} value={l}>
-              {l}
-            </option>
-          ))}
-        </select>
+          onChange={setLangFilter}
+          className="min-w-[160px]"
+          options={[
+            { value: "", label: "Tất cả ngôn ngữ" },
+            ...SUPPORTED_LANGUAGES.map((l) => ({ value: l, label: l })),
+          ]}
+        />
 
         <span className="text-xs text-slate-500">
           {filtered.length} tài liệu

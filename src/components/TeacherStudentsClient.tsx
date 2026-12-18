@@ -16,6 +16,7 @@ import {
 import { ClassCheckboxGroup } from "./ClassCheckboxGroup";
 import { InlineStudentOrderCell } from "./InlineStudentOrderCell";
 import { AnimatedModal, PageFadeIn, StaggerRow } from "./MotionPrimitives";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { useToast } from "./ToastProvider";
 import { withDisplayOrders } from "@/lib/student-order";
 
@@ -417,41 +418,51 @@ export function TeacherStudentsClient(props: {
               />
             </div>
 
-            <select
+            <AnimatedSelect<StatusFilter>
+              ariaLabel="Lọc theo trạng thái sinh viên"
+              size="sm"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-blue-600"
-            >
-              <option value="ALL">Tất cả trạng thái</option>
-              <option value="PENDING">Chờ duyệt</option>
-              <option value="ACTIVE">Đang hoạt động</option>
-              <option value="LOCKED">Đã khóa</option>
-            </select>
+              onChange={setStatusFilter}
+              className="min-w-[155px]"
+              options={[
+                { value: "ALL", label: "Tất cả trạng thái" },
+                { value: "PENDING", label: "Chờ duyệt" },
+                { value: "ACTIVE", label: "Đang hoạt động" },
+                { value: "LOCKED", label: "Đã khóa" },
+              ]}
+            />
 
-            <select
+            <AnimatedSelect<ScoreBandFilter>
+              ariaLabel="Lọc theo mức điểm"
+              size="sm"
               value={scoreFilter}
-              onChange={(e) =>
-                setScoreFilter(e.target.value as ScoreBandFilter)
-              }
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-blue-600"
-            >
-              <option value="ALL">Tất cả mức điểm</option>
-              <option value="HIGH">Khá / Giỏi (TB ≥ 7.0)</option>
-              <option value="MID">Trung bình (5.0 – &lt;7.0)</option>
-              <option value="LOW">Cần ôn thêm (&lt; 5.0)</option>
-              <option value="NONE">Chưa làm bài nào</option>
-            </select>
+              onChange={setScoreFilter}
+              className="min-w-[175px]"
+              options={[
+                { value: "ALL", label: "Tất cả mức điểm" },
+                { value: "HIGH", label: "Khá / Giỏi (TB ≥ 7.0)" },
+                { value: "MID", label: "Trung bình (5.0 – <7.0)" },
+                { value: "LOW", label: "Cần ôn thêm (< 5.0)" },
+                { value: "NONE", label: "Chưa làm bài nào" },
+              ]}
+            />
 
-            <select
+            <AnimatedSelect<SortMode>
+              ariaLabel="Sắp xếp danh sách sinh viên"
+              size="sm"
               value={sortMode}
-              onChange={(e) => setSortMode(e.target.value as SortMode)}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-blue-600"
-            >
-              <option value="ORDER">Sắp xếp: STT danh sách</option>
-              <option value="AVG_DESC">Sắp xếp: Điểm TB cao → thấp</option>
-              <option value="AVG_ASC">Sắp xếp: Điểm TB thấp → cao</option>
-              <option value="ATTEMPTS_DESC">Sắp xếp: Số bài đã làm nhiều nhất</option>
-            </select>
+              onChange={setSortMode}
+              className="min-w-[215px]"
+              options={[
+                { value: "ORDER", label: "Sắp xếp: STT danh sách" },
+                { value: "AVG_DESC", label: "Sắp xếp: Điểm TB cao → thấp" },
+                { value: "AVG_ASC", label: "Sắp xếp: Điểm TB thấp → cao" },
+                {
+                  value: "ATTEMPTS_DESC",
+                  label: "Sắp xếp: Số bài đã làm nhiều nhất",
+                },
+              ]}
+            />
           </div>
           {unenrolledStudents.length > 0 && (
             <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
@@ -1107,25 +1118,27 @@ export function TeacherStudentsClient(props: {
             <label className="mt-4 block text-xs font-semibold text-slate-700">
               Chọn lớp học phần chuyển đến *
             </label>
-            <select
+            <AnimatedSelect
+              ariaLabel="Chọn lớp học phần chuyển đến"
+              size="md"
               value={transferModal.targetClassId}
-              onChange={(e) =>
+              onChange={(val) =>
                 setTransferModal({
                   ...transferModal,
-                  targetClassId: e.target.value,
+                  targetClassId: val,
                 })
               }
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600"
-            >
-              <option value="">-- Chọn lớp đích --</option>
-              {manageableTargetClasses
-                .filter((c) => c.id !== transferModal.fromClassId)
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.code} — {c.name} ({c.students.length}/{c.maxCapacity})
-                  </option>
-                ))}
-            </select>
+              className="mt-1.5"
+              options={[
+                { value: "", label: "-- Chọn lớp đích --" },
+                ...manageableTargetClasses
+                  .filter((c) => c.id !== transferModal.fromClassId)
+                  .map((c) => ({
+                    value: c.id,
+                    label: `${c.code} — ${c.name} (${c.students.length}/${c.maxCapacity})`,
+                  })),
+              ]}
+            />
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"

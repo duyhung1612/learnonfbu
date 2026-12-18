@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { UX_EASE } from "./MotionPrimitives";
+import { AnimatedSelect } from "./AnimatedSelect";
 import {
   AlertTriangle,
   Check,
@@ -1179,22 +1180,21 @@ export function QuestionListEditor(props: {
                 <div className="flex flex-wrap items-center gap-2">
                   {!props.disabled && (
                     <>
-                      <select
+                      <AnimatedSelect<QuestionKind>
+                        ariaLabel={`Loại câu hỏi ${qIdx + 1}`}
+                        size="xs"
                         value={q.questionType}
-                        onChange={(e) =>
-                          switchQuestionType(
-                            qIdx,
-                            e.target.value as QuestionKind
-                          )
-                        }
-                        className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 outline-none focus:border-blue-600"
-                      >
-                        <option value="MULTIPLE_CHOICE">Loại: Trắc nghiệm</option>
-                        <option value="READING">Loại: Bài đọc</option>
-                        <option value="LISTENING">Loại: Phần Nghe</option>
-                        <option value="ESSAY">Loại: Tự luận</option>
-                        <option value="MATCHING">Loại: Matching</option>
-                      </select>
+                        onChange={(nextType) => switchQuestionType(qIdx, nextType)}
+                        className="min-w-[148px]"
+                        buttonClassName="bg-slate-50 border-slate-200 text-slate-700"
+                        options={[
+                          { value: "MULTIPLE_CHOICE", label: "Loại: Trắc nghiệm" },
+                          { value: "READING", label: "Loại: Bài đọc" },
+                          { value: "LISTENING", label: "Loại: Phần Nghe" },
+                          { value: "ESSAY", label: "Loại: Tự luận" },
+                          { value: "MATCHING", label: "Loại: Matching" },
+                        ]}
+                      />
 
                       <button
                         type="button"
@@ -1429,27 +1429,26 @@ export function QuestionListEditor(props: {
                         <label className="mb-1 block text-xs font-semibold text-slate-700">
                           Dạng Tự luận *
                         </label>
-                        <select
+                        <AnimatedSelect<EssaySubtypeKind>
+                          ariaLabel={`Dạng Tự luận câu ${qIdx + 1}`}
+                          size="sm"
                           disabled={props.disabled}
                           value={q.essaySubtype || "EN_TO_VI"}
-                          onChange={(e) =>
+                          onChange={(nextSub) =>
                             updateQuestion(qIdx, (cur) => ({
                               ...cur,
-                              essaySubtype: e.target.value as EssaySubtypeKind,
+                              essaySubtype: nextSub,
                             }))
                           }
-                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium outline-none focus:border-blue-600 disabled:bg-slate-50"
-                        >
-                          {(
+                          options={(
                             Object.keys(
                               ESSAY_SUBTYPE_LABELS
                             ) as EssaySubtypeKind[]
-                          ).map((sub) => (
-                            <option key={sub} value={sub}>
-                              {ESSAY_SUBTYPE_LABELS[sub]}
-                            </option>
-                          ))}
-                        </select>
+                          ).map((sub) => ({
+                            value: sub,
+                            label: ESSAY_SUBTYPE_LABELS[sub],
+                          }))}
+                        />
                       </div>
 
                       <div>
@@ -1944,24 +1943,23 @@ export function QuestionListEditor(props: {
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Dạng Tự luận
                 </label>
-                <select
+                <AnimatedSelect<EssaySubtypeKind>
+                  ariaLabel="Dạng Tự luận câu mới"
+                  size="sm"
                   value={draftNewQ.essaySubtype || "EN_TO_VI"}
-                  onChange={(e) =>
+                  onChange={(nextSub) =>
                     setDraftNewQ({
                       ...draftNewQ,
-                      essaySubtype: e.target.value as EssaySubtypeKind,
+                      essaySubtype: nextSub,
                     })
                   }
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
-                >
-                  {(Object.keys(ESSAY_SUBTYPE_LABELS) as EssaySubtypeKind[]).map(
-                    (k) => (
-                      <option key={k} value={k}>
-                        {ESSAY_SUBTYPE_LABELS[k]}
-                      </option>
-                    )
+                  options={(Object.keys(ESSAY_SUBTYPE_LABELS) as EssaySubtypeKind[]).map(
+                    (k) => ({
+                      value: k,
+                      label: ESSAY_SUBTYPE_LABELS[k],
+                    })
                   )}
-                </select>
+                />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">

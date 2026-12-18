@@ -33,6 +33,7 @@ import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { BillPreviewModal, type BillPreviewTarget } from "./BillPreviewModal";
 import { BuyerContactBadges } from "./BuyerContactBadges";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { useToast } from "./ToastProvider";
 
 export interface TeacherClassMaterialItem {
@@ -458,17 +459,16 @@ export function TeacherClassMaterialsSection({
               />
             </div>
             <div className="sm:col-span-3">
-              <select
+              <AnimatedSelect<MaterialKind>
+                ariaLabel="Loại tài liệu"
+                size="sm"
                 value={newKind}
-                onChange={(e) => setNewKind(e.target.value as MaterialKind)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
-              >
-                {MATERIAL_KIND_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                onChange={setNewKind}
+                options={MATERIAL_KIND_OPTIONS.map((opt) => ({
+                  value: opt.value,
+                  label: opt.label,
+                }))}
+              />
             </div>
             <div className="sm:col-span-4">
               <input

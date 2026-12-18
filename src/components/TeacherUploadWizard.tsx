@@ -51,6 +51,7 @@ import {
 } from "@/lib/exam-sections";
 import { resolveDefaultExamModes } from "@/lib/exam-meta";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { useToast } from "./ToastProvider";
 import { QuestionListEditor } from "./QuestionListEditor";
 import { Step2ReviewAndClassifyPanel } from "./Step2ReviewAndClassifyPanel";
@@ -1548,20 +1549,21 @@ export function TeacherUploadWizard({
                   </p>
 
                   <div className="flex flex-wrap items-center gap-3 pt-1">
-                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
                       <span>Số câu ảnh ban đầu:</span>
-                      <select
-                        value={pictureFormCount}
-                        onChange={(e) => setPictureFormCount(Number(e.target.value))}
-                        className="rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-bold text-indigo-900 outline-none focus:border-indigo-600"
-                      >
-                        {[2, 4, 6, 8, 10].map((n) => (
-                          <option key={n} value={n}>
-                            {n} câu Picture Description
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                      <AnimatedSelect
+                        ariaLabel="Số câu ảnh ban đầu"
+                        size="sm"
+                        value={String(pictureFormCount)}
+                        onChange={(v) => setPictureFormCount(Number(v))}
+                        className="min-w-[190px]"
+                        buttonClassName="border-indigo-200 font-bold text-indigo-900"
+                        options={[2, 4, 6, 8, 10].map((n) => ({
+                          value: String(n),
+                          label: `${n} câu Picture Description`,
+                        }))}
+                      />
+                    </div>
 
                     <button
                       type="button"
@@ -1913,10 +1915,11 @@ export function TeacherUploadWizard({
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Ngôn ngữ đề thi (Đa ngôn ngữ)
                 </label>
-                <select
+                <AnimatedSelect
+                  ariaLabel="Ngôn ngữ đề thi (Đa ngôn ngữ)"
+                  size="md"
                   value={language}
-                  onChange={(e) => {
-                    const nextLang = e.target.value;
+                  onChange={(nextLang) => {
                     setLanguage(nextLang);
                     if (
                       SUPPORTED_LANGUAGES.includes(
@@ -1927,14 +1930,11 @@ export function TeacherUploadWizard({
                     }
                     syncUntouchedExamModes({ nextLanguage: nextLang });
                   }}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-                >
-                  {SUPPORTED_LANGUAGES.map((lang) => (
-                    <option key={lang} value={lang}>
-                      {lang}
-                    </option>
-                  ))}
-                </select>
+                  options={SUPPORTED_LANGUAGES.map((lang) => ({
+                    value: lang,
+                    label: lang,
+                  }))}
+                />
               </div>
 
               <div>
@@ -1953,22 +1953,26 @@ export function TeacherUploadWizard({
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Chống chuyển tab khi làm bài
                 </label>
-                <select
+                <AnimatedSelect<typeof antiCheatMode>
+                  ariaLabel="Chống chuyển tab khi làm bài"
+                  size="md"
                   value={antiCheatMode}
-                  onChange={(e) => {
+                  onChange={(v) => {
                     antiCheatTouchedRef.current = true;
-                    setAntiCheatMode(e.target.value as typeof antiCheatMode);
+                    setAntiCheatMode(v);
                   }}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-                >
-                  <option value="WARN_ONLY">
-                    Chỉ cảnh báo & ghi nhận số lần chuyển tab
-                  </option>
-                  <option value="AUTO_SUBMIT_3">
-                    Tự động nộp bài sau 3 lần chuyển tab
-                  </option>
-                  <option value="OFF">Tắt phát hiện chuyển tab</option>
-                </select>
+                  options={[
+                    {
+                      value: "WARN_ONLY",
+                      label: "Chỉ cảnh báo & ghi nhận số lần chuyển tab",
+                    },
+                    {
+                      value: "AUTO_SUBMIT_3",
+                      label: "Tự động nộp bài sau 3 lần chuyển tab",
+                    },
+                    { value: "OFF", label: "Tắt phát hiện chuyển tab" },
+                  ]}
+                />
               </div>
 
               <div className="sm:col-span-2">
@@ -2026,42 +2030,46 @@ export function TeacherUploadWizard({
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Chế độ hiện đáp án & giải thích
                 </label>
-                <select
+                <AnimatedSelect<typeof revealMode>
+                  ariaLabel="Chế độ hiện đáp án & giải thích"
+                  size="md"
                   value={revealMode}
-                  onChange={(e) => {
+                  onChange={(nextReveal) => {
                     revealModeTouchedRef.current = true;
-                    const nextReveal = e.target.value as typeof revealMode;
                     setRevealMode(nextReveal);
                     syncUntouchedExamModes({ nextRevealMode: nextReveal });
                   }}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-                >
-                  <option value="EXAM_AFTER_SUBMIT">
-                    Kiểm tra — Chỉ hiện sau khi nộp bài
-                  </option>
-                  <option value="PRACTICE_IMMEDIATE">
-                    Ôn tập — Hiện ngay sau khi chọn từng câu
-                  </option>
-                  <option value="EXAM_AFTER_CLOSE">
-                    Kiểm tra chặt — Chỉ hiện sau giờ đóng bài
-                  </option>
-                </select>
+                  options={[
+                    {
+                      value: "EXAM_AFTER_SUBMIT",
+                      label: "Kiểm tra — Chỉ hiện sau khi nộp bài",
+                    },
+                    {
+                      value: "PRACTICE_IMMEDIATE",
+                      label: "Ôn tập — Hiện ngay sau khi chọn từng câu",
+                    },
+                    {
+                      value: "EXAM_AFTER_CLOSE",
+                      label: "Kiểm tra chặt — Chỉ hiện sau giờ đóng bài",
+                    },
+                  ]}
+                />
               </div>
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Cách hiển thị câu hỏi khi làm bài
                 </label>
-                <select
+                <AnimatedSelect<typeof displayMode>
+                  ariaLabel="Cách hiển thị câu hỏi khi làm bài"
+                  size="md"
                   value={displayMode}
-                  onChange={(e) =>
-                    setDisplayMode(e.target.value as typeof displayMode)
-                  }
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-                >
-                  <option value="ALL_IN_ONE">Toàn bộ bài trên 1 trang</option>
-                  <option value="ONE_BY_ONE">Hiện từng câu một</option>
-                </select>
+                  onChange={setDisplayMode}
+                  options={[
+                    { value: "ALL_IN_ONE", label: "Toàn bộ bài trên 1 trang" },
+                    { value: "ONE_BY_ONE", label: "Hiện từng câu một" },
+                  ]}
+                />
               </div>
 
               <div>

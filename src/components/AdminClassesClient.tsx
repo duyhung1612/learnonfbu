@@ -7,6 +7,7 @@ import { maskDisplayName, maskStudentCode } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { AnimatedModal } from "./MotionPrimitives";
+import { AnimatedSelect } from "./AnimatedSelect";
 
 interface StudentOption {
   id: string;
@@ -262,19 +263,19 @@ export function AdminClassesClient(props: {
             title="Sĩ số tối đa"
             className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
           />
-          <select
+          <AnimatedSelect
+            ariaLabel="Giáo viên phụ trách"
+            size="md"
             value={teacherId}
-            onChange={(e) => setTeacherId(e.target.value)}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
-          >
-            <option value="">-- Chưa gán GV --</option>
-            {props.teachers.map((t) => (
-              <option key={t.id} value={t.id}>
-                {masked ? maskDisplayName(t.fullName) : t.fullName} (
-                {masked ? maskStudentCode(t.username) : t.username})
-              </option>
-            ))}
-          </select>
+            onChange={setTeacherId}
+            options={[
+              { value: "", label: "-- Chưa gán GV --" },
+              ...props.teachers.map((t) => ({
+                value: t.id,
+                label: `${masked ? maskDisplayName(t.fullName) : t.fullName} (${masked ? maskStudentCode(t.username) : t.username})`,
+              })),
+            ]}
+          />
           <div className="sm:col-span-5">
             <button
               type="submit"
@@ -504,19 +505,19 @@ export function AdminClassesClient(props: {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Giáo viên phụ trách
                 </label>
-                <select
+                <AnimatedSelect
+                  ariaLabel="Giáo viên phụ trách"
+                  size="md"
                   value={editTeacherId}
-                  onChange={(e) => setEditTeacherId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
-                >
-                  <option value="">-- Chưa gán GV --</option>
-                  {props.teachers.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {masked ? maskDisplayName(t.fullName) : t.fullName} (
-                      {masked ? maskStudentCode(t.username) : t.username})
-                    </option>
-                  ))}
-                </select>
+                  onChange={setEditTeacherId}
+                  options={[
+                    { value: "", label: "-- Chưa gán GV --" },
+                    ...props.teachers.map((t) => ({
+                      value: t.id,
+                      label: `${masked ? maskDisplayName(t.fullName) : t.fullName} (${masked ? maskStudentCode(t.username) : t.username})`,
+                    })),
+                  ]}
+                />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -538,14 +539,16 @@ export function AdminClassesClient(props: {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Trạng thái lớp
                 </label>
-                <select
+                <AnimatedSelect
+                  ariaLabel="Trạng thái lớp"
+                  size="md"
                   value={editIsOpen ? "OPEN" : "CLOSED"}
-                  onChange={(e) => setEditIsOpen(e.target.value === "OPEN")}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
-                >
-                  <option value="OPEN">Đang mở</option>
-                  <option value="CLOSED">Đã đóng</option>
-                </select>
+                  onChange={(v) => setEditIsOpen(v === "OPEN")}
+                  options={[
+                    { value: "OPEN", label: "Đang mở" },
+                    { value: "CLOSED", label: "Đã đóng" },
+                  ]}
+                />
               </div>
             </div>
 

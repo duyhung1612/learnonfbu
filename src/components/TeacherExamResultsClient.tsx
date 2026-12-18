@@ -17,6 +17,7 @@ import { maskDisplayName, maskPiiInText, maskStudentCode } from "@/lib/mask-pii"
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { StaggerRow } from "./MotionPrimitives";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { useToast } from "./ToastProvider";
 import {
   AttemptMoveToTrashModal,
@@ -479,41 +480,46 @@ export function TeacherExamResultsClient(props: {
             </div>
 
             {allClasses.length > 1 && (
-              <select
+              <AnimatedSelect
+                ariaLabel="Lọc theo lớp"
+                size="sm"
                 value={classFilter}
-                onChange={(e) => setClassFilter(e.target.value)}
-                className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600"
-              >
-                <option value="">Tất cả lớp</option>
-                {allClasses.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+                onChange={setClassFilter}
+                className="min-w-[140px]"
+                options={[
+                  { value: "", label: "Tất cả lớp" },
+                  ...allClasses.map((c) => ({ value: c, label: c })),
+                ]}
+              />
             )}
 
-            <select
+            <AnimatedSelect
+              ariaLabel="Lọc theo trạng thái"
+              size="sm"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600"
-            >
-              <option value="">Tất cả trạng thái</option>
-              <option value="Đã làm">Đã làm</option>
-              <option value="Đang làm">Đang làm</option>
-              <option value="Chưa làm">Chưa làm</option>
-            </select>
+              onChange={setStatusFilter}
+              className="min-w-[150px]"
+              options={[
+                { value: "", label: "Tất cả trạng thái" },
+                { value: "Đã làm", label: "Đã làm" },
+                { value: "Đang làm", label: "Đang làm" },
+                { value: "Chưa làm", label: "Chưa làm" },
+              ]}
+            />
 
-            <select
+            <AnimatedSelect
+              ariaLabel="Lọc theo khoảng điểm"
+              size="sm"
               value={scoreBand}
-              onChange={(e) => setScoreBand(e.target.value)}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600"
-            >
-              <option value="">Mọi khoảng điểm</option>
-              <option value="high">Giỏi (8 – 10)</option>
-              <option value="mid">Trung bình – Khá (5 – 7.9)</option>
-              <option value="low">Dưới trung bình (&lt; 5)</option>
-            </select>
+              onChange={setScoreBand}
+              className="min-w-[165px]"
+              options={[
+                { value: "", label: "Mọi khoảng điểm" },
+                { value: "high", label: "Giỏi (8 – 10)" },
+                { value: "mid", label: "Trung bình – Khá (5 – 7.9)" },
+                { value: "low", label: "Dưới trung bình (< 5)" },
+              ]}
+            />
 
             <button
               type="button"

@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { AuthFlipCard, useCardFlipNav } from "./AuthFlipCard";
 import { AnimatedModal, UX_EASE, UX_SPRING } from "./MotionPrimitives";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { ThemeModeSwitcher } from "./ColorThemeProvider";
 import {
   IS_TURNSTILE_CLIENT_ENABLED,
@@ -610,30 +611,31 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                         onToggleHint={toggleFieldHint}
                         className={selectedClass ? "sm:col-span-8" : "sm:col-span-12"}
                       >
-                        <select
+                        <AnimatedSelect
                           id="reg-classId"
-                          required
+                          ariaLabel="Lớp học phần"
+                          size="md"
                           value={classId}
-                          onChange={(e) => setClassId(e.target.value)}
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
-                        >
-                          <option value="">-- Chọn lớp học phần --</option>
-                          {classes.map((c) => {
-                            const isFull = c.studentCount >= c.maxCapacity;
-                            const disabled = !c.isOpen || isFull;
-                            const statusSuffix = !c.isOpen
-                              ? " (Đã đóng)"
-                              : isFull
-                              ? ` (Lớp đã đủ sĩ số ${c.studentCount}/${c.maxCapacity})`
-                              : ` (${c.studentCount}/${c.maxCapacity})`;
-                            return (
-                              <option key={c.id} value={c.id} disabled={disabled}>
-                                {c.code} — {c.name}
-                                {statusSuffix}
-                              </option>
-                            );
-                          })}
-                        </select>
+                          onChange={setClassId}
+                          placeholder="-- Chọn lớp học phần --"
+                          options={[
+                            { value: "", label: "-- Chọn lớp học phần --" },
+                            ...classes.map((c) => {
+                              const isFull = c.studentCount >= c.maxCapacity;
+                              const disabled = !c.isOpen || isFull;
+                              const statusSuffix = !c.isOpen
+                                ? " (Đã đóng)"
+                                : isFull
+                                ? ` (Lớp đã đủ sĩ số ${c.studentCount}/${c.maxCapacity})`
+                                : ` (${c.studentCount}/${c.maxCapacity})`;
+                              return {
+                                value: c.id,
+                                label: `${c.code} — ${c.name}${statusSuffix}`,
+                                disabled,
+                              };
+                            }),
+                          ]}
+                        />
                       </RegisterFieldRow>
 
                       {selectedClass && (

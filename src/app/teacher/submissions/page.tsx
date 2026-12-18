@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 import { PageFadeIn } from "@/components/MotionPrimitives";
+import { AnimatedSelect } from "@/components/AnimatedSelect";
 import {
   getTodayVietnamDateKey,
   shiftVietnamDateKey,
@@ -288,34 +289,37 @@ export default async function TeacherSubmissionsPage({
                 <label className="mb-1 block text-xs font-semibold text-slate-600">
                   Bài kiểm tra
                 </label>
-                <select
+                <AnimatedSelect
                   name="examId"
+                  ariaLabel="Bài kiểm tra"
+                  size="md"
                   defaultValue={examId}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600"
-                >
-                  <option value="">Tất cả bài ({exams.length})</option>
-                  {exams.map((ex) => (
-                    <option key={ex.id} value={ex.id}>
-                      {ex.title} ({ex.shareCode})
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: `Tất cả bài (${exams.length})` },
+                    ...exams.map((ex) => ({
+                      value: ex.id,
+                      label: `${ex.title} (${ex.shareCode})`,
+                    })),
+                  ]}
+                />
               </div>
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">
                   Khoảng thời gian
                 </label>
-                <select
+                <AnimatedSelect
                   name="days"
+                  ariaLabel="Khoảng thời gian"
+                  size="md"
                   defaultValue={validDays ? String(validDays) : "all"}
-                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600"
-                >
-                  <option value="all">Tất cả thời gian</option>
-                  <option value="7">7 ngày qua</option>
-                  <option value="14">14 ngày qua</option>
-                  <option value="30">30 ngày qua</option>
-                </select>
+                  options={[
+                    { value: "all", label: "Tất cả thời gian" },
+                    { value: "7", label: "7 ngày qua" },
+                    { value: "14", label: "14 ngày qua" },
+                    { value: "30", label: "30 ngày qua" },
+                  ]}
+                />
               </div>
 
               <button

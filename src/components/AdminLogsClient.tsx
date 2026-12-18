@@ -11,6 +11,7 @@ import {
 import { maskIp, maskPiiInText, maskStudentCode } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { PaginationBar } from "./PaginationBar";
 
 interface LogRow {
@@ -92,23 +93,23 @@ export function AdminLogsClient(props: {
               className="rounded-xl border border-slate-300 bg-white pl-9 pr-3 py-2 text-xs outline-none focus:border-blue-600"
             />
           </form>
-          <select
-            aria-label="Lọc theo hành động"
+          <AnimatedSelect
+            ariaLabel="Lọc theo hành động"
+            size="sm"
             value={actionFilter}
-            onChange={(e) => {
-              const v = e.target.value;
+            onChange={(v) => {
               setActionFilter(v);
               navigateWithParams({ page: 1, q: search, action: v });
             }}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
-          >
-            <option value="">Tất cả hành động</option>
-            {props.actionOptions.map((act) => (
-              <option key={act} value={act}>
-                {formatAccessLogActionLabel(act)}
-              </option>
-            ))}
-          </select>
+            className="w-full sm:w-auto sm:min-w-[190px]"
+            options={[
+              { value: "", label: "Tất cả hành động" },
+              ...props.actionOptions.map((act) => ({
+                value: act,
+                label: formatAccessLogActionLabel(act),
+              })),
+            ]}
+          />
           {(props.initialSearch || props.initialAction) && (
             <button
               type="button"

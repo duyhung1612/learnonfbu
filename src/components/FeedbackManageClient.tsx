@@ -10,6 +10,7 @@ import {
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { PageFadeIn, StaggerCard } from "./MotionPrimitives";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { useToast } from "./ToastProvider";
 
 export interface FeedbackItemRow {
@@ -255,28 +256,34 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
   return (
     <PageFadeIn className="space-y-5">
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <select
+        <AnimatedSelect
+          ariaLabel="Lọc theo loại góp ý"
+          size="sm"
           value={catFilter}
-          onChange={(e) => setCatFilter(e.target.value)}
-          className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold outline-none"
-        >
-          <option value="">Tất cả loại</option>
-          <option value="QUESTION_BUG">Báo lỗi câu hỏi</option>
-          <option value="GENERAL">Góp ý chung</option>
-        </select>
+          onChange={setCatFilter}
+          className="min-w-[145px]"
+          options={[
+            { value: "", label: "Tất cả loại" },
+            { value: "QUESTION_BUG", label: "Báo lỗi câu hỏi" },
+            { value: "GENERAL", label: "Góp ý chung" },
+          ]}
+        />
 
-        <select
+        <AnimatedSelect
+          ariaLabel="Lọc theo trạng thái góp ý"
+          size="sm"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold outline-none"
-        >
-          <option value="">Tất cả trạng thái</option>
-          <option value="NEW">Mới</option>
-          <option value="IN_PROGRESS">Đang xử lý</option>
-          <option value="RESOLVED">Đã sửa</option>
-          <option value="EXPLAINED">Đã giải thích</option>
-          <option value="REJECTED">Không phải lỗi</option>
-        </select>
+          onChange={setStatusFilter}
+          className="min-w-[160px]"
+          options={[
+            { value: "", label: "Tất cả trạng thái" },
+            { value: "NEW", label: "Mới" },
+            { value: "IN_PROGRESS", label: "Đang xử lý" },
+            { value: "RESOLVED", label: "Đã sửa" },
+            { value: "EXPLAINED", label: "Đã giải thích" },
+            { value: "REJECTED", label: "Không phải lỗi" },
+          ]}
+        />
 
         <span className="text-xs text-slate-500">
           Hiển thị <strong>{filtered.length}</strong> mục
@@ -449,11 +456,11 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
                         <label className="mb-1 block text-xs font-semibold text-slate-700">
                           Cập nhật trạng thái
                         </label>
-                        <select
+                        <AnimatedSelect<FeedbackItemRow["status"]>
+                          ariaLabel="Cập nhật trạng thái góp ý"
+                          size="sm"
                           value={draft.status}
-                          onChange={(e) => {
-                            const nextStatus = e.target
-                              .value as FeedbackItemRow["status"];
+                          onChange={(nextStatus) => {
                             const allowsBonus =
                               nextStatus === "RESOLVED" ||
                               nextStatus === "EXPLAINED";
@@ -468,14 +475,14 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
                               },
                             }));
                           }}
-                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
-                        >
-                          <option value="NEW">Mới</option>
-                          <option value="IN_PROGRESS">Đang xử lý</option>
-                          <option value="RESOLVED">Đã sửa</option>
-                          <option value="EXPLAINED">Đã giải thích</option>
-                          <option value="REJECTED">Không phải lỗi</option>
-                        </select>
+                          options={[
+                            { value: "NEW", label: "Mới" },
+                            { value: "IN_PROGRESS", label: "Đang xử lý" },
+                            { value: "RESOLVED", label: "Đã sửa" },
+                            { value: "EXPLAINED", label: "Đã giải thích" },
+                            { value: "REJECTED", label: "Không phải lỗi" },
+                          ]}
+                        />
                       </div>
 
                       {r.category === "QUESTION_BUG" &&

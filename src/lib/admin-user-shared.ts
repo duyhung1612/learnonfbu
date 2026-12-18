@@ -3,7 +3,7 @@ import { isValidVietnamPhone, normalizeVietnamPhoneInput } from "@/lib/class-mat
 
 export const FBU_MAJOR_OPTIONS = [
   "Công nghệ thông tin",
-  "Tài chính - Ngân hàng",
+  "Tài chính Ngân hàng",
   "Kế toán",
   "Kiểm toán",
   "Quản trị kinh doanh",
@@ -12,6 +12,7 @@ export const FBU_MAJOR_OPTIONS = [
   "Ngôn ngữ Anh",
   "Ngôn ngữ Trung Quốc",
   "Logistics và Quản lý chuỗi cung ứng",
+  "Khác",
 ] as const;
 
 export const CONFLICT_ROLE_LABELS: Record<Role, string> = {
@@ -48,6 +49,9 @@ export function normalizeAdminMajorInput(raw: string | null | undefined): string
   if (!raw) return null;
   const cleaned = raw.trim().replace(/\s+/g, " ");
   if (!cleaned) return null;
+  if (/^tài\s*chính\s*[-–—]?\s*ngân\s*hàng$/i.test(cleaned)) {
+    return "Tài chính Ngân hàng";
+  }
   return cleaned.slice(0, 100);
 }
 

@@ -27,6 +27,7 @@ import {
   type SupportContactConfig,
 } from "@/lib/cskh";
 import { AnimatedModal, UX_EASE, UX_SPRING } from "./MotionPrimitives";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { IS_TURNSTILE_CLIENT_ENABLED, TurnstileWidget } from "./TurnstileWidget";
 import { useToast } from "./ToastProvider";
 import { useMobileResultLite } from "@/lib/use-mobile-result-lite";
@@ -656,18 +657,17 @@ export function SupportFloatingWidget({
                     <label className="block text-xs font-bold text-slate-800">
                       Chọn lớp muốn mua / đăng ký vào học *
                     </label>
-                    <select
+                    <AnimatedSelect
+                      ariaLabel="Chọn lớp muốn mua hoặc đăng ký vào học"
+                      size="sm"
                       value={selectedClassId}
-                      onChange={(e) => setSelectedClassId(e.target.value)}
-                      className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 outline-none focus:border-blue-600"
-                    >
-                      {classOptions.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.code} — {c.name} (
-                          {formatMaterialPriceVnd(c.materialPrice)})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setSelectedClassId}
+                      buttonClassName="border-amber-300"
+                      options={classOptions.map((c) => ({
+                        value: c.id,
+                        label: `${c.code} — ${c.name} (${formatMaterialPriceVnd(c.materialPrice)})`,
+                      }))}
+                    />
 
                     {selectedClass && (
                       <div className="rounded-lg border border-amber-200/80 bg-white p-2.5 text-xs space-y-1">

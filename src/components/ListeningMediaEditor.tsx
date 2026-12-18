@@ -9,6 +9,7 @@ import {
   Upload,
 } from "lucide-react";
 import { CHOICE_LABELS, ChoiceLabel, ParsedQuestion } from "@/lib/parsers/types";
+import { AnimatedSelect } from "./AnimatedSelect";
 
 export interface ListeningAudioRef {
   audioFileKey: string;
@@ -153,24 +154,24 @@ export function ListeningMediaEditor(props: {
               )}
 
               {!props.disabled && props.existingAudios.length > 0 && (
-                <select
-                  defaultValue=""
-                  onChange={(e) => {
+                <AnimatedSelect
+                  ariaLabel="Dùng lại audio có sẵn"
+                  size="sm"
+                  value=""
+                  placeholder="-- Hoặc dùng lại audio có sẵn --"
+                  onChange={(val) => {
                     const picked = props.existingAudios.find(
-                      (a) => a.audioFileKey === e.target.value
+                      (a) => a.audioFileKey === val
                     );
                     if (picked) props.onSelectExistingAudio(picked);
-                    e.currentTarget.value = "";
                   }}
-                  className="max-w-full rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-medium text-indigo-900 outline-none"
-                >
-                  <option value="">-- Hoặc dùng lại audio có sẵn --</option>
-                  {props.existingAudios.map((a) => (
-                    <option key={a.audioFileKey} value={a.audioFileKey}>
-                      Dùng lại: {a.audioFileName}
-                    </option>
-                  ))}
-                </select>
+                  className="max-w-full min-w-[220px]"
+                  buttonClassName="border-indigo-200 text-indigo-900"
+                  options={props.existingAudios.map((a) => ({
+                    value: a.audioFileKey,
+                    label: `Dùng lại: ${a.audioFileName}`,
+                  }))}
+                />
               )}
             </div>
           </div>
@@ -308,24 +309,24 @@ export function ListeningMediaEditor(props: {
               )}
 
               {!props.disabled && props.existingImages.length > 0 && (
-                <select
-                  defaultValue=""
-                  onChange={(e) => {
+                <AnimatedSelect
+                  ariaLabel="Dùng lại ảnh có sẵn"
+                  size="sm"
+                  value=""
+                  placeholder="-- Hoặc dùng lại ảnh có sẵn --"
+                  onChange={(val) => {
                     const picked = props.existingImages.find(
-                      (img) => img.imageFileKey === e.target.value
+                      (img) => img.imageFileKey === val
                     );
                     if (picked) props.onSelectExistingImage(picked);
-                    e.currentTarget.value = "";
                   }}
-                  className="max-w-full rounded-xl border border-sky-200 bg-white px-3 py-2 text-xs font-medium text-sky-900 outline-none"
-                >
-                  <option value="">-- Hoặc dùng lại ảnh có sẵn --</option>
-                  {props.existingImages.map((img) => (
-                    <option key={img.imageFileKey} value={img.imageFileKey}>
-                      Dùng lại: {img.imageFileName}
-                    </option>
-                  ))}
-                </select>
+                  className="max-w-full min-w-[220px]"
+                  buttonClassName="border-sky-200 text-sky-900"
+                  options={props.existingImages.map((img) => ({
+                    value: img.imageFileKey,
+                    label: `Dùng lại: ${img.imageFileName}`,
+                  }))}
+                />
               )}
             </div>
           </div>

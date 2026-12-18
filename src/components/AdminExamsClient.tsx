@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { BarChart3, Edit, Loader2, RotateCcw, Search, Send, UserPlus, X } from "lucide-react";
 import { AnimatedModal } from "./MotionPrimitives";
+import { AnimatedSelect } from "./AnimatedSelect";
 import { PaginationBar } from "./PaginationBar";
 import { RouteActionLink } from "./RouteActionLink";
 import { useToast } from "./ToastProvider";
@@ -199,21 +200,22 @@ export function AdminExamsClient(props: {
             className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-blue-600"
           />
         </div>
-        <select
+        <AnimatedSelect
+          ariaLabel="Lọc theo trạng thái bài kiểm tra"
+          size="md"
           value={statusInput}
-          onChange={(e) => {
-            const nextStatus = e.target.value;
+          onChange={(nextStatus) => {
             setStatusInput(nextStatus);
             applyExamFilters(searchInput, nextStatus);
           }}
-          aria-label="Lọc theo trạng thái bài kiểm tra"
-          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-600"
-        >
-          <option value="">Tất cả trạng thái</option>
-          <option value="PUBLISHED">Đã xuất bản</option>
-          <option value="DRAFT">Nháp</option>
-          <option value="CLOSED">Đã đóng</option>
-        </select>
+          className="w-full sm:w-auto sm:min-w-[170px]"
+          options={[
+            { value: "", label: "Tất cả trạng thái" },
+            { value: "PUBLISHED", label: "Đã xuất bản" },
+            { value: "DRAFT", label: "Nháp" },
+            { value: "CLOSED", label: "Đã đóng" },
+          ]}
+        />
         <button
           type="submit"
           className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-blue-800"
@@ -447,20 +449,21 @@ export function AdminExamsClient(props: {
             )}
 
             <form onSubmit={handleAddCollaborator} className="space-y-3">
-              <select
+              <AnimatedSelect
+                ariaLabel="Chọn giáo viên để cấp quyền"
+                size="sm"
                 value={selectedTeacherId}
-                onChange={(e) => setSelectedTeacherId(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600"
-              >
-                <option value="">-- Chọn giáo viên để cấp quyền --</option>
-                {props.teachers
-                  .filter((t) => t.id !== activeExam.creator.id)
-                  .map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.fullName} ({t.username})
-                    </option>
-                  ))}
-              </select>
+                onChange={setSelectedTeacherId}
+                options={[
+                  { value: "", label: "-- Chọn giáo viên để cấp quyền --" },
+                  ...props.teachers
+                    .filter((t) => t.id !== activeExam.creator.id)
+                    .map((t) => ({
+                      value: t.id,
+                      label: `${t.fullName} (${t.username})`,
+                    })),
+                ]}
+              />
 
               <label className="flex items-center gap-2 text-xs text-slate-700">
                 <input
