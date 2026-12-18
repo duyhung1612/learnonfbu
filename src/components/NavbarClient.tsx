@@ -150,6 +150,14 @@ function resolveActiveNavHref(
   return bestHref;
 }
 
+function formatCornerBadgeCount(count?: number): string | null {
+  if (typeof count !== "number" || !Number.isFinite(count) || count <= 0) {
+    return null;
+  }
+  const safe = Math.floor(count);
+  return safe > 99 ? "99+" : String(safe);
+}
+
 export function NavbarClient({
   user,
   dueReviewCount = 0,
@@ -177,6 +185,13 @@ export function NavbarClient({
   const [liveUnreadFeedbackCount, setLiveUnreadFeedbackCount] = useState<number>(
     unreadFeedbackReplyCount
   );
+  const [liveAdminInboxCount, setLiveAdminInboxCount] = useState<number>(
+    adminInboxCount
+  );
+  const [inboxBounceSeq, setInboxBounceSeq] = useState<number>(() =>
+    adminInboxCount > 0 ? 1 : 0
+  );
+  const prevAdminInboxRef = useRef<number>(adminInboxCount);
   const [visibleCount, setVisibleCount] = useState<number | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [pendingNav, setPendingNav] = useState<{
@@ -196,11 +211,30 @@ export function NavbarClient({
   }, [unreadFeedbackReplyCount]);
 
   useEffect(() => {
+    setLiveAdminInboxCount(adminInboxCount);
+  }, [adminInboxCount]);
+
+  useEffect(() => {
+    const prev = prevAdminInboxRef.current;
+    if (liveAdminInboxCount > prev && liveAdminInboxCount > 0) {
+      setInboxBounceSeq((seq) => seq + 1);
+    }
+    prevAdminInboxRef.current = liveAdminInboxCount;
+  }, [liveAdminInboxCount]);
+
+  useEffect(() => {
     const handleNotifUpdate = (event: Event) => {
-      const detail = (event as CustomEvent<{ unreadFeedbackReplyCount?: number }>)
-        ?.detail;
+      const detail = (
+        event as CustomEvent<{
+          unreadFeedbackReplyCount?: number;
+          adminInboxCount?: number;
+        }>
+      )?.detail;
       if (typeof detail?.unreadFeedbackReplyCount === "number") {
         setLiveUnreadFeedbackCount(detail.unreadFeedbackReplyCount);
+      }
+      if (typeof detail?.adminInboxCount === "number") {
+        setLiveAdminInboxCount(detail.adminInboxCount);
       }
     };
     window.addEventListener("fbu-notifications-updated", handleNotifUpdate);
@@ -242,6 +276,7 @@ export function NavbarClient({
       label: string;
       icon: NavIconName;
       badge?: number;
+      cornerBadge?: boolean;
     }>
   >(
     () =>
@@ -256,7 +291,8 @@ export function NavbarClient({
                 href: "/admin/feedback",
                 label: "Góp ý & CSKH",
                 icon: "feedback",
-                badge: adminInboxCount > 0 ? adminInboxCount : undefined,
+                badge: liveAdminInboxCount > 0 ? liveAdminInboxCount : undefined,
+                cornerBadge: true,
               },
               { href: "/admin/settings", label: "Cài đặt", icon: "settings" },
               { href: "/admin/logs", label: "Nhật ký", icon: "logs" },
@@ -296,7 +332,7 @@ export function NavbarClient({
         : [
             { href: "/study-method", label: "Cách học tiếng Anh", icon: "study" },
           ],
-    [user, dueReviewCount, adminInboxCount, teacherOrderCount]
+    [user, dueReviewCount, liveAdminInboxCount, teacherOrderCount]
   );
 
   const activeHref = useMemo(
@@ -365,12 +401,51 @@ export function NavbarClient({
   }, [hideNavbar, recomputeVisibleCount, navLinks, activeHref]);
 
   const isDenseAdminNav = user?.role === "ADMIN" || navLinks.length >= 8;
-  const getNavItemClasses = (isActive: boolean, isPending: boolean) =>
-    `inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 active:scale-[0.97] xl:px-2 xl:text-[13px] ${
+  const getCornerClearanceClasses = (
+    item?: (typeof navLinks)[number],
+    variant: "desktop" | "mobile" | "overflow" = "desktop"
+  ) => {
+    const text = item?.cornerBadge ? formatCornerBadgeCount(item.badge) : null;
+    if (!text) {
+      return variant === "mobile"
+        ? "px-2.5"
+        : variant === "overflow"
+        ? "px-3"
+        : isDenseAdminNav
+        ? "px-2 xl:px-2 2xl:px-2"
+        : "px-2 xl:px-2 2xl:px-2.5";
+    }
+    if (variant === "mobile") {
+      return text.length >= 3
+        ? "pl-2.5 pr-6"
+        : text.length === 2
+        ? "pl-2.5 pr-[18px]"
+        : "pl-2.5 pr-3.5";
+    }
+    if (variant === "overflow") {
+      return text.length >= 3
+        ? "pl-3 pr-6"
+        : text.length === 2
+        ? "pl-3 pr-[18px]"
+        : "pl-3 pr-3.5";
+    }
+    return text.length >= 3
+      ? "pl-2 xl:pl-2 pr-7 mr-3"
+      : text.length === 2
+      ? "pl-2 xl:pl-2 pr-5 mr-2.5"
+      : "pl-2 xl:pl-2 pr-3.5 mr-2";
+  };
+
+  const getNavItemClasses = (
+    isActive: boolean,
+    isPending: boolean,
+    item?: (typeof navLinks)[number]
+  ) =>
+    `relative inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg py-1.5 text-xs font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 active:scale-[0.97] xl:text-[13px] ${
       isDenseAdminNav
-        ? "2xl:gap-1 2xl:px-2 2xl:text-[13.5px]"
-        : "2xl:gap-1.5 2xl:px-2.5 2xl:text-sm"
-    } ${
+        ? "2xl:gap-1 2xl:text-[13.5px]"
+        : "2xl:gap-1.5 2xl:text-sm"
+    } ${getCornerClearanceClasses(item, "desktop")} ${
       isActive
         ? "bg-blue-50 text-blue-700 font-semibold shadow-2xs ring-1 ring-blue-200/70"
         : isPending
@@ -378,19 +453,54 @@ export function NavbarClient({
         : "text-slate-600 hover:bg-blue-50/70 hover:text-blue-700"
     }`;
 
-  const renderDesktopNavContent = (item: (typeof navLinks)[number]) => (
+  const renderCornerCountBadge = (
+    item: (typeof navLinks)[number],
+    scope: "desktop" | "mobile" | "overflow"
+  ) => {
+    if (!item.cornerBadge) return null;
+    const badgeText = formatCornerBadgeCount(item.badge);
+    if (!badgeText) return null;
+    const isMultiChar = badgeText.length >= 2;
+    return (
+      <span
+        key={`${scope}-inbox-${inboxBounceSeq}`}
+        data-testid={
+          scope === "mobile"
+            ? "admin-inbox-badge-mobile"
+            : scope === "overflow"
+            ? "admin-inbox-badge-overflow"
+            : "admin-inbox-badge"
+        }
+        aria-label={`${item.badge} mục Góp ý & CSKH chưa xử lý`}
+        className={`fbu-inbox-badge-pop pointer-events-none select-none absolute z-20 inline-flex h-5 min-h-[20px] min-w-[20px] items-center justify-center rounded-full bg-red-600 text-[11px] font-bold leading-none text-white tabular-nums ring-2 ring-[var(--fbu-card-bg,#ffffff)] shadow-sm ${
+          scope === "mobile" ? "-top-2 -right-2" : "-top-2 -right-2.5"
+        } ${isMultiChar ? "px-1.5" : "w-5 px-1"}`}
+      >
+        {badgeText}
+      </span>
+    );
+  };
+
+  const renderDesktopNavContent = (
+    item: (typeof navLinks)[number],
+    isMeasure = false
+  ) => (
     <>
       {renderNavIcon(
         item.icon,
         "hidden h-3.5 w-3.5 shrink-0 xl:inline-block 2xl:h-4 2xl:w-4"
       )}
-      <span>{item.label}</span>
-      {item.badge !== undefined && (
-        <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white shadow-xs">
-          <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
-          <span>{item.badge}</span>
-        </span>
-      )}
+      <span data-nav-label={isMeasure ? undefined : "true"}>{item.label}</span>
+      {item.cornerBadge
+        ? !isMeasure
+          ? renderCornerCountBadge(item, "desktop")
+          : null
+        : item.badge !== undefined && (
+            <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white shadow-xs">
+              <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+              <span>{item.badge}</span>
+            </span>
+          )}
     </>
   );
 
@@ -406,6 +516,8 @@ export function NavbarClient({
   const hasOverflowBadge = overflowNavLinks.some(
     (item) => item.badge !== undefined
   );
+  const hasMobileInboxDot =
+    user?.role === "ADMIN" && liveAdminInboxCount > 0;
   const hasMobileNavBadge = navLinks.some((item) => item.badge !== undefined);
 
   async function handleLogout() {
@@ -490,9 +602,9 @@ export function NavbarClient({
                   return (
                     <span
                       key={item.href}
-                      className={getNavItemClasses(isActive, isPending)}
+                      className={getNavItemClasses(isActive, isPending, item)}
                     >
-                      {renderDesktopNavContent(item)}
+                      {renderDesktopNavContent(item, true)}
                     </span>
                   );
                 })}
@@ -501,7 +613,7 @@ export function NavbarClient({
 
             <nav
               aria-label="Điều hướng chính"
-              className="flex min-w-0 max-w-full items-center justify-center gap-0.5 overflow-hidden xl:gap-1 2xl:gap-1.5"
+              className="flex min-w-0 max-w-full items-center justify-center gap-0.5 overflow-x-clip overflow-y-visible py-2.5 -my-2.5 px-3 -mx-3 xl:gap-1 2xl:gap-1.5"
             >
               {visibleNavLinks.map((item) => {
                 const isActive = item.href === activeHref;
@@ -520,7 +632,7 @@ export function NavbarClient({
                         setPendingNav({ href: item.href, fromPath: pathname });
                       }
                     }}
-                    className={getNavItemClasses(isActive, isPending)}
+                    className={getNavItemClasses(isActive, isPending, item)}
                   >
                     {renderDesktopNavContent(item)}
                   </Link>
@@ -573,11 +685,22 @@ export function NavbarClient({
                   )}
                 </motion.span>
               </AnimatePresence>
-              {user && liveUnreadFeedbackCount > 0 && !toolsOpen ? (
+              {(user && liveUnreadFeedbackCount > 0 && !toolsOpen) ||
+              (hasMobileInboxDot && !toolsOpen) ? (
                 <span
-                  data-testid="unread-feedback-badge"
-                  aria-label={`${liveUnreadFeedbackCount} phản hồi góp ý chưa đọc`}
-                  className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-white shadow-xs"
+                  data-testid={
+                    liveUnreadFeedbackCount > 0
+                      ? "unread-feedback-badge"
+                      : "admin-mobile-inbox-dot"
+                  }
+                  aria-label={
+                    liveUnreadFeedbackCount > 0
+                      ? `${liveUnreadFeedbackCount} phản hồi góp ý chưa đọc`
+                      : "Có mục Góp ý & CSKH chưa xử lý"
+                  }
+                  className={`absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-[var(--fbu-card-bg,#ffffff)] shadow-xs ${
+                    liveUnreadFeedbackCount > 0 ? "" : "lg:hidden"
+                  }`}
                 />
               ) : (
                 !toolsOpen &&
@@ -605,7 +728,7 @@ export function NavbarClient({
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.95, y: -6 }}
                   transition={{ duration: 0.18, ease: UX_SPRING }}
-                  className="fbu-popover origin-top-right absolute right-[-3.25rem] sm:right-0 top-full mt-2 z-[70] w-[min(20rem,calc(100vw-1.5rem))] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl space-y-3"
+                  className="fbu-popover origin-top-right absolute right-[-3.25rem] sm:right-0 top-full mt-2 z-[70] w-[min(21.5rem,calc(100vw-1.25rem))] rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xl space-y-3"
                 >
                   {colorThemeEnabled && (
                     <div>
@@ -736,7 +859,7 @@ export function NavbarClient({
                       </div>
                       <nav
                         aria-label="Điều hướng di động"
-                        className="grid grid-cols-2 gap-1.5"
+                        className="grid grid-cols-2 gap-x-2.5 gap-y-3 pt-1"
                       >
                         {navLinks.map((item) => {
                           const isActive = item.href === activeHref;
@@ -758,7 +881,10 @@ export function NavbarClient({
                                   });
                                 }
                               }}
-                              className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-xs font-semibold transition-colors ${
+                              className={`relative flex min-h-[38px] items-center justify-between gap-2 rounded-xl border py-2 text-xs font-semibold transition-colors ${getCornerClearanceClasses(
+                                item,
+                                "mobile"
+                              )} ${
                                 isActive
                                   ? "border-blue-200 bg-blue-50 text-blue-700"
                                   : isPending
@@ -768,13 +894,17 @@ export function NavbarClient({
                             >
                               <span className="flex min-w-0 items-center gap-1.5">
                                 {renderNavIcon(item.icon, "h-3.5 w-3.5 shrink-0")}
-                                <span className="truncate">{item.label}</span>
-                              </span>
-                              {item.badge !== undefined && (
-                                <span className="shrink-0 rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
-                                  {item.badge}
+                                <span data-nav-label="true" className="min-w-0 truncate">
+                                  {item.label}
                                 </span>
-                              )}
+                              </span>
+                              {item.cornerBadge
+                                ? renderCornerCountBadge(item, "mobile")
+                                : item.badge !== undefined && (
+                                    <span className="shrink-0 rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                                      {item.badge}
+                                    </span>
+                                  )}
                             </Link>
                           );
                         })}
@@ -787,7 +917,7 @@ export function NavbarClient({
                       <div className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                         Menu phụ
                       </div>
-                      <div className="space-y-1">
+                      <div className="space-y-2 pt-1">
                         {overflowNavLinks.map((item) => {
                           const isActive = item.href === activeHref;
                           return (
@@ -804,7 +934,10 @@ export function NavbarClient({
                                   });
                                 }
                               }}
-                              className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                              className={`relative flex w-full items-center justify-between gap-2 rounded-xl py-2 text-xs font-semibold transition-colors ${getCornerClearanceClasses(
+                                item,
+                                "overflow"
+                              )} ${
                                 isActive
                                   ? "bg-blue-50 text-blue-700"
                                   : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
@@ -812,13 +945,17 @@ export function NavbarClient({
                             >
                               <span className="flex min-w-0 items-center gap-2">
                                 {renderNavIcon(item.icon, "h-4 w-4 shrink-0")}
-                                <span className="truncate">{item.label}</span>
-                              </span>
-                              {item.badge !== undefined && (
-                                <span className="rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
-                                  {item.badge}
+                                <span data-nav-label="true" className="truncate">
+                                  {item.label}
                                 </span>
-                              )}
+                              </span>
+                              {item.cornerBadge
+                                ? renderCornerCountBadge(item, "overflow")
+                                : item.badge !== undefined && (
+                                    <span className="rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
+                                      {item.badge}
+                                    </span>
+                                  )}
                             </Link>
                           );
                         })}

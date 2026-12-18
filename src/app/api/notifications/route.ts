@@ -12,7 +12,7 @@ export async function GET() {
   });
   if (!guard.ok) return guard.response;
 
-  const [rows, unreadFeedbackReplyCount] = await Promise.all([
+  const [rows, unreadFeedbackReplyCount, adminInboxCount] = await Promise.all([
     prisma.userNotification.findMany({
       where: {
         userId: guard.user.id,
@@ -35,6 +35,19 @@ export async function GET() {
     prisma.feedbackReport.count({
       where: buildUnreadFeedbackReplyWhere(guard.user.id),
     }),
+    guard.user.role === "ADMIN"
+      ? Promise.all([
+          prisma.classMaterialOrder
+            .count({ where: { status: "PENDING" } })
+            .catch(() => 0),
+          prisma.supportMessage
+            .count({ where: { status: "NEW" } })
+            .catch(() => 0),
+          prisma.feedbackReport
+            .count({ where: { status: "NEW" } })
+            .catch(() => 0),
+        ]).then(([orders, support, feedback]) => orders + support + feedback)
+      : Promise.resolve<number | undefined>(undefined),
   ]);
 
   const notifications = dedupeActiveNotifications(rows).map((row) => ({
@@ -46,6 +59,7 @@ export async function GET() {
     {
       notifications,
       unreadFeedbackReplyCount,
+      ...(typeof adminInboxCount === "number" ? { adminInboxCount } : {}),
     },
     { headers: { "Cache-Control": "no-store" } }
   );

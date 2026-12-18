@@ -124,14 +124,19 @@ export function GiftNotificationCenter({
       const data = (await res.json()) as {
         notifications?: ActiveGiftNotification[];
         unreadFeedbackReplyCount?: number;
+        adminInboxCount?: number;
       };
       if (
         typeof window !== "undefined" &&
-        typeof data.unreadFeedbackReplyCount === "number"
+        (typeof data.unreadFeedbackReplyCount === "number" ||
+          typeof data.adminInboxCount === "number")
       ) {
         window.dispatchEvent(
           new CustomEvent("fbu-notifications-updated", {
-            detail: { unreadFeedbackReplyCount: data.unreadFeedbackReplyCount },
+            detail: {
+              unreadFeedbackReplyCount: data.unreadFeedbackReplyCount,
+              adminInboxCount: data.adminInboxCount,
+            },
           })
         );
       }
