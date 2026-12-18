@@ -206,13 +206,22 @@ export function NavbarClient({
   const menuOpen = openForPath === pathname;
   const toolsOpen = toolsOpenForPath === pathname;
 
-  useEffect(() => {
-    setLiveUnreadFeedbackCount(unreadFeedbackReplyCount);
-  }, [unreadFeedbackReplyCount]);
+  const [syncedCounts, setSyncedCounts] = useState({
+    unread: unreadFeedbackReplyCount,
+    inbox: adminInboxCount,
+  });
 
-  useEffect(() => {
+  if (
+    syncedCounts.unread !== unreadFeedbackReplyCount ||
+    syncedCounts.inbox !== adminInboxCount
+  ) {
+    setSyncedCounts({
+      unread: unreadFeedbackReplyCount,
+      inbox: adminInboxCount,
+    });
+    setLiveUnreadFeedbackCount(unreadFeedbackReplyCount);
     setLiveAdminInboxCount(adminInboxCount);
-  }, [adminInboxCount]);
+  }
 
   useEffect(() => {
     const prev = prevAdminInboxRef.current;
@@ -296,7 +305,6 @@ export function NavbarClient({
               },
               { href: "/admin/settings", label: "Cài đặt", icon: "settings" },
               { href: "/admin/logs", label: "Nhật ký", icon: "logs" },
-              { href: "/leaderboard", label: "Phong Thần", icon: "leaderboard" },
             ]
           : user.role === "TEACHER"
           ? [
@@ -400,7 +408,7 @@ export function NavbarClient({
     };
   }, [hideNavbar, recomputeVisibleCount, navLinks, activeHref]);
 
-  const isDenseAdminNav = user?.role === "ADMIN" || navLinks.length >= 8;
+  const isDenseAdminNav = navLinks.length >= 8;
   const getCornerClearanceClasses = (
     item?: (typeof navLinks)[number],
     variant: "desktop" | "mobile" | "overflow" = "desktop"
@@ -779,76 +787,81 @@ export function NavbarClient({
                       <div className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                         Tiện ích nhanh
                       </div>
-                      <div className="grid grid-cols-2 gap-1.5">
+                      <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
                           role="menuitem"
+                          data-testid="nav-quick-feedback-btn"
                           onClick={() => {
                             setToolsOpenForPath(null);
                             setFeedbackOpen(true);
                           }}
-                          className="flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-2 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100"
+                          className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/80 px-2.5 py-2 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100"
                         >
                           <MessageSquarePlus className="h-4 w-4 shrink-0" />
                           <span className="truncate">Góp ý</span>
                         </button>
 
-                        {user.role === "STUDENT" && (
-                          <Link
-                            href="/student/progress"
-                            role="menuitem"
-                            onClick={() => {
-                              setToolsOpenForPath(null);
-                              if (pathname !== "/student/progress") {
-                                setPendingNav({
-                                  href: "/student/progress",
-                                  fromPath: pathname,
-                                });
-                              }
-                            }}
-                            className="flex items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-2.5 py-2 text-xs font-bold text-orange-800 transition-colors hover:bg-orange-100"
-                          >
-                            <Flame className="h-4 w-4 shrink-0 text-orange-600" />
-                            <span className="truncate">
-                              Chuỗi {user.currentStreak ?? 0} ngày
-                            </span>
-                          </Link>
-                        )}
-                      </div>
-                      <Link
-                        href="/feedback"
-                        role="menuitem"
-                        data-testid="nav-my-feedback-tools-link"
-                        onClick={() => {
-                          setToolsOpenForPath(null);
-                          if (pathname !== "/feedback") {
-                            setPendingNav({
-                              href: "/feedback",
-                              fromPath: pathname,
-                            });
-                          }
-                          if (liveUnreadFeedbackCount > 0) {
-                            router.refresh();
-                          }
-                        }}
-                        className={`mt-1.5 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
-                          liveUnreadFeedbackCount > 0
-                            ? "border-red-300 bg-red-50 text-red-700 hover:bg-red-100"
-                            : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                        }`}
-                      >
-                        <span className="flex items-center gap-2 truncate">
+                        <Link
+                          href="/feedback"
+                          role="menuitem"
+                          data-testid="nav-my-feedback-tools-link"
+                          onClick={() => {
+                            setToolsOpenForPath(null);
+                            if (pathname !== "/feedback") {
+                              setPendingNav({
+                                href: "/feedback",
+                                fromPath: pathname,
+                              });
+                            }
+                            if (liveUnreadFeedbackCount > 0) {
+                              router.refresh();
+                            }
+                          }}
+                          className={`relative flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-bold transition-colors ${
+                            liveUnreadFeedbackCount > 0
+                              ? "border-red-300 bg-red-50 text-red-700 hover:bg-red-100"
+                              : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                          }`}
+                        >
                           <MessageSquare className="h-4 w-4 shrink-0" />
                           <span className="truncate">Góp ý của bạn</span>
-                        </span>
-                        {liveUnreadFeedbackCount > 0 && (
-                          <span
-                            data-testid="unread-feedback-menu-dot"
-                            aria-label={`${liveUnreadFeedbackCount} phản hồi chưa đọc`}
-                            className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-600"
-                          />
-                        )}
-                      </Link>
+                          {liveUnreadFeedbackCount > 0 && (
+                            <span
+                              data-testid="unread-feedback-menu-dot"
+                              aria-label={`${liveUnreadFeedbackCount} phản hồi chưa đọc`}
+                              className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-600"
+                            />
+                          )}
+                        </Link>
+                      </div>
+
+                      {user.role === "STUDENT" && (
+                        <Link
+                          href="/student/progress"
+                          role="menuitem"
+                          onClick={() => {
+                            setToolsOpenForPath(null);
+                            if (pathname !== "/student/progress") {
+                              setPendingNav({
+                                href: "/student/progress",
+                                fromPath: pathname,
+                              });
+                            }
+                          }}
+                          className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-bold text-orange-800 transition-colors hover:bg-orange-100"
+                        >
+                          <span className="flex items-center gap-1.5 truncate">
+                            <Flame className="h-4 w-4 shrink-0 text-orange-600" />
+                            <span className="truncate">
+                              Chuỗi học hiện tại: {user.currentStreak ?? 0} ngày
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-[11px] font-semibold text-orange-700">
+                            Xem →
+                          </span>
+                        </Link>
+                      )}
                     </div>
                   )}
 

@@ -1,12 +1,104 @@
 "use client";
 
-import { useState } from "react";
-import { Headset, Loader2, Mail, Save, Send, Shield, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  CheckCircle2,
+  Crown,
+  Headset,
+  Layers,
+  Loader2,
+  Mail,
+  Palette,
+  Save,
+  Send,
+  Settings2,
+  Shield,
+  SlidersHorizontal,
+  Snowflake,
+  Sparkles,
+  SunMoon,
+} from "lucide-react";
 import type { AppSettingValues } from "@/lib/app-settings";
 import { useToast } from "./ToastProvider";
 import { GoogleFormProtectionPanel } from "./GoogleFormProtectionPanel";
 import { ClassCardThemeManager } from "./ClassCardThemeManager";
 import { LeaderboardThemeManager } from "./LeaderboardThemeManager";
+
+type AdminSettingsTab = "general" | "themes" | "integrations";
+type ThemeStudioSubTab = "class" | "leaderboard";
+
+function SettingToggleSwitch({
+  checked,
+  onChange,
+  onLabel,
+  offLabel,
+  tone = "blue",
+  testId,
+  ariaLabel,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  onLabel: string;
+  offLabel: string;
+  tone?: "blue" | "emerald" | "amber" | "sky";
+  testId?: string;
+  ariaLabel: string;
+}) {
+  const toneStyles: Record<
+    NonNullable<typeof tone>,
+    { pillOn: string; trackOn: string }
+  > = {
+    blue: {
+      pillOn: "border-blue-200 bg-blue-50 text-blue-800",
+      trackOn: "bg-blue-700",
+    },
+    emerald: {
+      pillOn: "border-emerald-200 bg-emerald-50 text-emerald-800",
+      trackOn: "bg-emerald-600",
+    },
+    amber: {
+      pillOn: "border-amber-300 bg-amber-50 text-amber-900",
+      trackOn: "bg-amber-600",
+    },
+    sky: {
+      pillOn: "border-sky-200 bg-sky-50 text-sky-800",
+      trackOn: "bg-sky-600",
+    },
+  };
+
+  const activeStyle = toneStyles[tone];
+
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      data-testid={testId}
+      onClick={() => onChange(!checked)}
+      className={`inline-flex shrink-0 cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2 text-xs font-extrabold shadow-2xs transition-all active:scale-[0.98] ${
+        checked
+          ? activeStyle.pillOn
+          : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-slate-100"
+      }`}
+    >
+      <span
+        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+          checked ? activeStyle.trackOn : "bg-slate-300"
+        }`}
+      >
+        <span
+          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
+            checked ? "translate-x-4.5" : "translate-x-1"
+          }`}
+        />
+      </span>
+      <span className="whitespace-nowrap">
+        {checked ? onLabel : offLabel}
+      </span>
+    </button>
+  );
+}
 
 export function AppSettingsClient({
   initialSettings,
@@ -17,13 +109,55 @@ export function AppSettingsClient({
 }) {
   const { showToast } = useToast();
   const [settings, setSettings] = useState(initialSettings);
+  const [savedSnapshot, setSavedSnapshot] = useState(initialSettings);
   const [saving, setSaving] = useState(false);
+  const [activeTab, setActiveTab] = useState<AdminSettingsTab>("general");
+  const [themeSubTab, setThemeSubTab] = useState<ThemeStudioSubTab>("class");
   const [testEmailAddr, setTestEmailAddr] = useState("");
   const [testingEmail, setTestingEmail] = useState(false);
   const [testEmailResult, setTestEmailResult] = useState<{
     ok: boolean;
     message: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !isAdmin) return;
+    const syncFromHash = () => {
+      const h = window.location.hash.replace(/^#/, "");
+      if (h === "leaderboard-theme-manager") {
+        setActiveTab("themes");
+        setThemeSubTab("leaderboard");
+      } else if (h === "class-theme-manager") {
+        setActiveTab("themes");
+        setThemeSubTab("class");
+      } else if (h === "themes") {
+        setActiveTab("themes");
+      } else if (h === "integrations" || h === "email-google-form") {
+        setActiveTab("integrations");
+      } else if (h === "general") {
+        setActiveTab("general");
+      }
+    };
+    syncFromHash();
+    window.addEventListener("hashchange", syncFromHash);
+    return () => window.removeEventListener("hashchange", syncFromHash);
+  }, [isAdmin]);
+
+  const isDirty =
+    settings.christmasThemeEnabled !== savedSnapshot.christmasThemeEnabled ||
+    settings.colorThemeEnabled !== savedSnapshot.colorThemeEnabled ||
+    settings.premiumEnabled !== savedSnapshot.premiumEnabled ||
+    settings.freeTeacherMaxUploadsPerDay !==
+      savedSnapshot.freeTeacherMaxUploadsPerDay ||
+    settings.top1BonusPoints !== savedSnapshot.top1BonusPoints ||
+    settings.top2BonusPoints !== savedSnapshot.top2BonusPoints ||
+    settings.top3BonusPoints !== savedSnapshot.top3BonusPoints ||
+    settings.teacherNote !== savedSnapshot.teacherNote ||
+    settings.supportEnabled !== savedSnapshot.supportEnabled ||
+    settings.supportDisplayName !== savedSnapshot.supportDisplayName ||
+    settings.supportMessengerUrl !== savedSnapshot.supportMessengerUrl ||
+    settings.supportZaloPhone !== savedSnapshot.supportZaloPhone ||
+    settings.supportBankInfo !== savedSnapshot.supportBankInfo;
 
   async function handleTestEmail() {
     const clean = testEmailAddr.trim();
@@ -81,6 +215,7 @@ export function AppSettingsClient({
         showToast(data.error || "Không thể lưu cấu hình.", "err");
         return;
       }
+      setSavedSnapshot(settings);
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("fbu-theme-updated"));
       }
@@ -95,425 +230,668 @@ export function AppSettingsClient({
     }
   }
 
+  // Giao diện riêng cho Giáo viên (/teacher/settings)
+  if (!isAdmin) {
+    return (
+      <form onSubmit={handleSave} className="space-y-6">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-5">
+          <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700 border border-blue-200">
+              <Shield className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+                Điểm cộng Top 3 Bảng Phong Thần &amp; Lời cô gửi các em
+              </h2>
+              <p className="text-xs text-slate-600">
+                Điều chỉnh điểm thưởng cộng vào học phần và lời nhắn khích lệ hiển thị tại trang Cách học tiếng Anh.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            {[
+              {
+                key: "top1BonusPoints" as const,
+                label: "🥇 Điểm cộng Top 1",
+                val: settings.top1BonusPoints,
+              },
+              {
+                key: "top2BonusPoints" as const,
+                label: "🥈 Điểm cộng Top 2",
+                val: settings.top2BonusPoints,
+              },
+              {
+                key: "top3BonusPoints" as const,
+                label: "🥉 Điểm cộng Top 3",
+                val: settings.top3BonusPoints,
+              },
+            ].map((item) => (
+              <div key={item.key}>
+                <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                  {item.label}
+                </label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  max={20}
+                  value={item.val}
+                  onChange={(e) =>
+                    setSettings((s) => ({
+                      ...s,
+                      [item.key]: Number(e.target.value) || 0,
+                    }))
+                  }
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
+                />
+              </div>
+            ))}
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-bold text-slate-700">
+              Lời cô gửi các em (hiển thị tại trang Cách học tiếng Anh)
+            </label>
+            <textarea
+              rows={4}
+              value={settings.teacherNote}
+              onChange={(e) =>
+                setSettings((s) => ({ ...s, teacherNote: e.target.value }))
+              }
+              className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
+            />
+          </div>
+        </section>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={saving}
+            className="btn-primary inline-flex items-center gap-2 px-6 py-2.5 text-sm"
+          >
+            {saving ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Save className="h-4 w-4" />
+            )}
+            <span>Lưu điểm cộng Top 3 &amp; Lời cô</span>
+          </button>
+        </div>
+      </form>
+    );
+  }
+
   return (
     <div className="space-y-6">
-    <form onSubmit={handleSave} className="space-y-6">
-      {isAdmin && (
-        <>
-      {/* Chủ đề Giáng Sinh (Noel) */}
-      <section className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-red-50/70 via-white to-emerald-50/80 p-6 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-lg">🎄</span>
-              <h2 className="text-lg font-bold text-slate-900">
-                Chủ đề Giáng Sinh (Tuyết rơi &amp; Sắc màu Noel)
-              </h2>
-            </div>
-            <p className="mt-1 text-xs text-slate-600">
-              Hiển thị hiệu ứng tuyết rơi nhẹ nhàng không cản trở thao tác và nhãn Giáng Sinh ấm áp trên toàn hệ thống.
-            </p>
-          </div>
-
-          <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-xl border border-emerald-200 bg-white px-4 py-2 text-xs font-bold shadow-2xs">
-            <input
-              type="checkbox"
-              checked={settings.christmasThemeEnabled}
-              onChange={(e) =>
-                setSettings((s) => ({
-                  ...s,
-                  christmasThemeEnabled: e.target.checked,
-                }))
-              }
-              className="h-4 w-4 accent-emerald-700"
-            />
-            <span
-              className={
-                settings.christmasThemeEnabled
-                  ? "text-emerald-700"
-                  : "text-slate-600"
-              }
+      {/* Thanh chuyển 3 nhóm Tab gọn gàng */}
+      <div
+        role="tablist"
+        aria-label="Nhóm cài đặt hệ thống"
+        data-testid="admin-settings-tabs"
+        className="grid gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm sm:grid-cols-3"
+      >
+        {(
+          [
+            {
+              id: "general" as const,
+              title: "Chung & CSKH",
+              subtitle: "Hiển thị, Premium, Top 3 & CSKH",
+              Icon: SlidersHorizontal,
+            },
+            {
+              id: "themes" as const,
+              title: "Giao diện thẻ lớp & Phong Thần",
+              subtitle: "9 chủ đề lễ hội & 12 màu pastel",
+              Icon: Palette,
+            },
+            {
+              id: "integrations" as const,
+              title: "Email & Google Form",
+              subtitle: "Kiểm tra SMTP & bảo vệ tạo đơn",
+              Icon: Mail,
+            },
+          ] as const
+        ).map(({ id, title, subtitle, Icon }) => {
+          const active = activeTab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              data-testid={`admin-settings-tab-${id}`}
+              onClick={() => setActiveTab(id)}
+              className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-all ${
+                active
+                  ? "bg-blue-700 text-white shadow-sm"
+                  : "text-slate-700 hover:bg-slate-50"
+              }`}
             >
-              {settings.christmasThemeEnabled ? "❄️ ĐANG BẬT NOEL" : "ĐANG TẮT"}
-            </span>
-          </label>
-        </div>
-      </section>
+              <span
+                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                  active
+                    ? "bg-white/15 text-white"
+                    : "bg-slate-100 text-blue-700"
+                }`}
+              >
+                <Icon className="h-4.5 w-4.5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-xs sm:text-[13px] font-extrabold">
+                  {title}
+                </span>
+                <span
+                  className={`block truncate text-[11px] ${
+                    active ? "text-blue-100" : "text-slate-500"
+                  }`}
+                >
+                  {subtitle}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
-      {/* Chủ đề màu nền 3 chế độ */}
-      <section className="rounded-2xl border border-blue-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900">
-              Chế độ màu giao diện 3 mức (Sáng / Tối / Bảo vệ mắt)
-            </h2>
-            <p className="mt-1 text-xs text-slate-600">
-              Cho phép giáo viên và học sinh chuyển đổi giữa nền Trắng (mặc định), Tối (Dark) và Bảo vệ mắt (Warm Paper). Nếu tắt, toàn bộ web tự đưa về nền Trắng tiêu chuẩn.
-            </p>
-          </div>
-
-          <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-xl border border-blue-200 bg-slate-50 px-4 py-2 text-xs font-bold shadow-2xs">
-            <input
-              type="checkbox"
-              checked={settings.colorThemeEnabled}
-              onChange={(e) =>
-                setSettings((s) => ({
-                  ...s,
-                  colorThemeEnabled: e.target.checked,
-                }))
-              }
-              className="h-4 w-4 accent-blue-700"
-            />
-            <span
-              className={
-                settings.colorThemeEnabled ? "text-blue-700" : "text-slate-600"
-              }
-            >
-              {settings.colorThemeEnabled ? "ĐANG BẬT 3 CHẾ ĐỘ" : "CHỈ DÙNG NỀN SÁNG"}
-            </span>
-          </label>
-        </div>
-      </section>
-
-      {/* Công tắc Premium (MẶC ĐỊNH TẮT — Không thu tiền) */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-amber-600" />
-              <h2 className="text-lg font-bold text-slate-900">
-                Chế độ giới hạn Premium (Tùy chọn — Không thanh toán)
-              </h2>
+      {/* TAB 1: CHUNG & CSKH */}
+      {activeTab === "general" && (
+        <form
+          onSubmit={handleSave}
+          data-testid="admin-settings-panel-general"
+          className="space-y-5"
+        >
+          {/* Khối 1: Giao diện & Trải nghiệm hiển thị toàn web */}
+          <section className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+            <div className="flex items-center gap-3 border-b border-slate-100 bg-slate-50/70 px-5 py-3.5 sm:px-6">
+              <Settings2 className="h-4.5 w-4.5 text-blue-700 shrink-0" />
+              <div>
+                <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
+                  Hiển thị &amp; Trải nghiệm toàn hệ thống
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Áp dụng đồng bộ hiệu ứng theo mùa và tùy chọn chế độ sáng/tối cho người dùng.
+                </p>
+              </div>
             </div>
-            <p className="mt-1 text-xs text-slate-600">
-              Mặc định <strong>TẮT</strong> để toàn bộ học sinh &amp; giáo viên sử dụng đầy đủ miễn phí. Khi bật, hệ thống áp dụng các giới hạn cấu hình dưới đây (không tích hợp thu/chi tiền trên web).
-            </p>
-          </div>
 
-          <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold">
-            <input
-              type="checkbox"
-              checked={settings.premiumEnabled}
-              onChange={(e) =>
-                setSettings((s) => ({ ...s, premiumEnabled: e.target.checked }))
-              }
-              className="h-4 w-4 accent-blue-700"
-            />
-            <span
-              className={
-                settings.premiumEnabled ? "text-amber-700" : "text-slate-700"
-              }
-            >
-              {settings.premiumEnabled ? "ĐANG BẬT" : "ĐANG TẮT (Free toàn bộ)"}
-            </span>
-          </label>
-        </div>
+            <div className="divide-y divide-slate-100">
+              {/* Thẻ hàng 1A: Chủ đề Giáng Sinh */}
+              <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                <div className="flex items-start gap-3 min-w-0">
+                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700">
+                    <Snowflake className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Chủ đề Giáng Sinh (Tuyết rơi &amp; Sắc màu Noel)
+                    </h3>
+                    <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                      Hiển thị hiệu ứng tuyết rơi nhẹ nhàng không cản trở thao tác và nhãn Giáng Sinh ấm áp trên toàn hệ thống.
+                    </p>
+                  </div>
+                </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs leading-relaxed text-emerald-950">
-            <div className="font-bold text-emerald-900 mb-1">
-              Đặc quyền điểm số &amp; số lượt làm bài của Sinh viên
+                <div className="shrink-0 self-start sm:self-center">
+                  <SettingToggleSwitch
+                    checked={settings.christmasThemeEnabled}
+                    onChange={(next) =>
+                      setSettings((s) => ({ ...s, christmasThemeEnabled: next }))
+                    }
+                    onLabel="Đang bật Noel"
+                    offLabel="Đang tắt"
+                    tone="emerald"
+                    testId="toggle-christmas-theme"
+                    ariaLabel="Bật hoặc tắt chủ đề Giáng Sinh"
+                  />
+                </div>
+              </div>
+
+              {/* Thẻ hàng 1B: Chế độ màu 3 mức */}
+              <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                <div className="flex items-start gap-3 min-w-0">
+                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-200 bg-blue-50 text-blue-700">
+                    <SunMoon className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Chế độ màu giao diện 3 mức (Sáng / Tối / Bảo vệ mắt)
+                    </h3>
+                    <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                      Cho phép giáo viên và học sinh chuyển đổi giữa nền Trắng (mặc định), Tối (Dark) và Bảo vệ mắt (Warm Paper). Nếu tắt, toàn bộ web tự đưa về nền Trắng tiêu chuẩn.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="shrink-0 self-start sm:self-center">
+                  <SettingToggleSwitch
+                    checked={settings.colorThemeEnabled}
+                    onChange={(next) =>
+                      setSettings((s) => ({ ...s, colorThemeEnabled: next }))
+                    }
+                    onLabel="Đang bật 3 chế độ"
+                    offLabel="Chỉ dùng nền sáng"
+                    tone="blue"
+                    testId="toggle-color-theme"
+                    ariaLabel="Bật hoặc tắt chế độ màu 3 mức"
+                  />
+                </div>
+              </div>
             </div>
-            <ul className="list-disc pl-4 space-y-1">
-              <li>
-                Sinh viên <strong>Free và Premium</strong> đều xem đủ điểm thật tối đa{" "}
-                <strong>10/10</strong> (không chặn điểm ở 8).
-              </li>
-              <li>
-                Sinh viên thường tối thiểu{" "}
-                <strong>5 lượt/ngày/bài</strong>; Sinh viên{" "}
-                <strong>★ Premium</strong> tối thiểu{" "}
-                <strong>20 lượt/ngày/bài</strong> (không hạ giới hạn đề đặt cao hơn, cộng lượt mua thêm còn hiệu lực, tự reset 00:00 giờ Việt Nam, không cộng dồn).
-              </li>
-            </ul>
-          </div>
+          </section>
 
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Số bài Giáo viên Free tạo tối đa / ngày (khi bật Premium)
-            </label>
-            <input
-              type="number"
-              min={1}
-              max={100}
-              value={settings.freeTeacherMaxUploadsPerDay}
-              onChange={(e) =>
-                setSettings((s) => ({
-                  ...s,
-                  freeTeacherMaxUploadsPerDay: Number(e.target.value) || 5,
-                }))
-              }
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-            />
+          {/* Khối 2: Chế độ giới hạn Premium */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
+            <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3 min-w-0">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 text-amber-700">
+                  <Sparkles className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
+                    Chế độ giới hạn Premium (Tùy chọn — Không thanh toán)
+                  </h2>
+                  <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                    Mặc định <strong>TẮT</strong> để toàn bộ học sinh &amp; giáo viên sử dụng đầy đủ miễn phí. Khi bật, hệ thống áp dụng các giới hạn cấu hình dưới đây (không tích hợp thu/chi tiền trên web).
+                  </p>
+                </div>
+              </div>
+
+              <div className="shrink-0 self-start sm:self-center">
+                <SettingToggleSwitch
+                  checked={settings.premiumEnabled}
+                  onChange={(next) =>
+                    setSettings((s) => ({ ...s, premiumEnabled: next }))
+                  }
+                  onLabel="Đang bật"
+                  offLabel="Đang tắt · Free"
+                  tone="amber"
+                  testId="toggle-premium-limit"
+                  ariaLabel="Bật hoặc tắt chế độ giới hạn Premium"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr] items-stretch">
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/75 p-4 text-xs leading-relaxed text-emerald-950">
+                <div className="mb-1.5 font-extrabold text-emerald-900">
+                  Đặc quyền điểm số &amp; số lượt làm bài của Sinh viên
+                </div>
+                <ul className="list-disc space-y-1 pl-4">
+                  <li>
+                    Sinh viên <strong>Free và Premium</strong> đều xem đủ điểm thật tối đa{" "}
+                    <strong>10/10</strong> (không chặn điểm ở 8).
+                  </li>
+                  <li>
+                    Sinh viên thường tối thiểu{" "}
+                    <strong>5 lượt/ngày/bài</strong>; Sinh viên{" "}
+                    <strong>★ Premium</strong> tối thiểu{" "}
+                    <strong>20 lượt/ngày/bài</strong> (không hạ giới hạn đề đặt cao hơn, cộng lượt mua thêm còn hiệu lực, tự reset 00:00 giờ Việt Nam).
+                  </li>
+                </ul>
+              </div>
+
+              <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
+                <div>
+                  <label
+                    htmlFor="free-teacher-max-uploads"
+                    className="block text-xs font-bold text-slate-800"
+                  >
+                    Số bài Giáo viên Free tạo tối đa / ngày
+                  </label>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Chỉ áp dụng khi công tắc giới hạn Premium đang bật.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="free-teacher-max-uploads"
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={settings.freeTeacherMaxUploadsPerDay}
+                    onChange={(e) =>
+                      setSettings((s) => ({
+                        ...s,
+                        freeTeacherMaxUploadsPerDay: Number(e.target.value) || 5,
+                      }))
+                    }
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
+                  />
+                  <span className="shrink-0 text-xs font-semibold text-slate-500">
+                    bài/ngày
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Khối 3: Điểm cộng Top 3 Bảng Phong Thần & Lời cô gửi các em */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
+            <div className="flex items-start gap-3 border-b border-slate-100 pb-4">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-200 bg-blue-50 text-blue-700">
+                <Shield className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
+                  Điểm cộng Top 3 Bảng Phong Thần &amp; Lời cô gửi các em
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Cài đặt mức điểm cộng tháng cho Top 3 sinh viên xuất sắc và lời nhắn động viên tại trang Cách học tiếng Anh.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              {[
+                {
+                  key: "top1BonusPoints" as const,
+                  label: "🥇 Điểm cộng Top 1",
+                  val: settings.top1BonusPoints,
+                },
+                {
+                  key: "top2BonusPoints" as const,
+                  label: "🥈 Điểm cộng Top 2",
+                  val: settings.top2BonusPoints,
+                },
+                {
+                  key: "top3BonusPoints" as const,
+                  label: "🥉 Điểm cộng Top 3",
+                  val: settings.top3BonusPoints,
+                },
+              ].map((item) => (
+                <div key={item.key}>
+                  <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                    {item.label}
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      step="0.5"
+                      min={0}
+                      max={20}
+                      value={item.val}
+                      onChange={(e) =>
+                        setSettings((s) => ({
+                          ...s,
+                          [item.key]: Number(e.target.value) || 0,
+                        }))
+                      }
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
+                    />
+                    <span className="shrink-0 text-xs font-semibold text-slate-500">
+                      điểm
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                Lời cô gửi các em (hiển thị tại trang Cách học tiếng Anh)
+              </label>
+              <textarea
+                rows={4}
+                value={settings.teacherNote}
+                onChange={(e) =>
+                  setSettings((s) => ({ ...s, teacherNote: e.target.value }))
+                }
+                className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
+              />
+            </div>
+          </section>
+
+          {/* Khối 4: CSKH trực tuyến & Thông tin chuyển khoản */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
+            <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3 min-w-0">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-sky-200 bg-sky-50 text-sky-700">
+                  <Headset className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
+                    CSKH trực tuyến (Messenger · Zalo · Nhắn tin mua lớp)
+                  </h2>
+                  <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                    Hiển thị nút CSKH nổi ở các trang công khai và khu vực học sinh (tự động ẩn trong phòng thi, trang Giáo viên và trang Admin).
+                  </p>
+                </div>
+              </div>
+
+              <div className="shrink-0 self-start sm:self-center">
+                <SettingToggleSwitch
+                  checked={settings.supportEnabled}
+                  onChange={(next) =>
+                    setSettings((s) => ({ ...s, supportEnabled: next }))
+                  }
+                  onLabel="Đang bật CSKH"
+                  offLabel="Đang tắt"
+                  tone="sky"
+                  testId="toggle-support-enabled"
+                  ariaLabel="Bật hoặc tắt nút CSKH trực tuyến"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                  Tên hiển thị CSKH
+                </label>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={settings.supportDisplayName}
+                  onChange={(e) =>
+                    setSettings((s) => ({
+                      ...s,
+                      supportDisplayName: e.target.value,
+                    }))
+                  }
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                  Link Facebook / Messenger nhận tin
+                </label>
+                <input
+                  type="url"
+                  maxLength={300}
+                  value={settings.supportMessengerUrl}
+                  onChange={(e) =>
+                    setSettings((s) => ({
+                      ...s,
+                      supportMessengerUrl: e.target.value,
+                    }))
+                  }
+                  placeholder="https://www.facebook.com/nguyendhung.1612"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                  Số Zalo CSKH
+                </label>
+                <input
+                  type="text"
+                  maxLength={30}
+                  value={settings.supportZaloPhone}
+                  onChange={(e) =>
+                    setSettings((s) => ({
+                      ...s,
+                      supportZaloPhone: e.target.value,
+                    }))
+                  }
+                  placeholder="0356458178"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                Thông tin chuyển khoản mặc định (hiển thị khi lớp chưa ghi chú thanh toán riêng)
+              </label>
+              <textarea
+                rows={2}
+                maxLength={1000}
+                value={settings.supportBankInfo}
+                onChange={(e) =>
+                  setSettings((s) => ({ ...s, supportBankInfo: e.target.value }))
+                }
+                placeholder="VD: Ngân hàng MB Bank - STK: ... - Chủ TK: Nguyễn Duy Hưng. Chuyển khoản xong gửi ảnh bill qua Zalo 0356458178 hoặc Messenger để được duyệt vào lớp."
+                className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
+              />
+            </div>
+          </section>
+
+          {/* Thanh Lưu cấu hình chung đồng bộ */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 shadow-sm">
+            <div className="flex items-center gap-2 text-xs">
+              {isDirty ? (
+                <span className="inline-flex items-center gap-1.5 font-bold text-amber-700">
+                  <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+                  <span>Có thay đổi chưa lưu trong tab Chung &amp; CSKH</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+                  <CheckCircle2 className="h-4 w-4" />
+                  <span>Mọi cấu hình chung đã được đồng bộ</span>
+                </span>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving}
+              data-testid="save-general-settings-btn"
+              className="btn-primary inline-flex items-center gap-2 px-6 py-2.5 text-sm"
+            >
+              {saving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="h-4 w-4" />
+              )}
+              <span>Lưu cấu hình hệ thống</span>
+            </button>
           </div>
-        </div>
-      </section>
-        </>
+        </form>
       )}
 
-      {/* Cấu hình Bảng Phong Thần & Lời cô */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
-        <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-          <Shield className="h-5 w-5 text-blue-700" />
-          <h2 className="text-lg font-bold text-slate-900">
-            Điểm cộng Top 3 Bảng Phong Thần &amp; Lời cô gửi các em
-          </h2>
-        </div>
+      {/* TAB 2: GIAO DIỆN THẺ LỚP & BẢNG PHONG THẦN */}
+      {activeTab === "themes" && (
+        <div data-testid="admin-settings-panel-themes" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="settings-subtab-class"
+                onClick={() => setThemeSubTab("class")}
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition ${
+                  themeSubTab === "class"
+                    ? "bg-indigo-700 text-white shadow-xs"
+                    : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                <Layers className="h-4 w-4" />
+                <span>Theme Thẻ lớp học &amp; Toàn web</span>
+              </button>
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Điểm cộng Top 1
-            </label>
-            <input
-              type="number"
-              step="0.5"
-              min={0}
-              max={20}
-              value={settings.top1BonusPoints}
-              onChange={(e) =>
-                setSettings((s) => ({
-                  ...s,
-                  top1BonusPoints: Number(e.target.value) || 0,
-                }))
-              }
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Điểm cộng Top 2
-            </label>
-            <input
-              type="number"
-              step="0.5"
-              min={0}
-              max={20}
-              value={settings.top2BonusPoints}
-              onChange={(e) =>
-                setSettings((s) => ({
-                  ...s,
-                  top2BonusPoints: Number(e.target.value) || 0,
-                }))
-              }
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Điểm cộng Top 3
-            </label>
-            <input
-              type="number"
-              step="0.5"
-              min={0}
-              max={20}
-              value={settings.top3BonusPoints}
-              onChange={(e) =>
-                setSettings((s) => ({
-                  ...s,
-                  top3BonusPoints: Number(e.target.value) || 0,
-                }))
-              }
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-slate-700">
-            Lời cô gửi các em (hiển thị tại trang Cách học tiếng Anh)
-          </label>
-          <textarea
-            rows={4}
-            value={settings.teacherNote}
-            onChange={(e) =>
-              setSettings((s) => ({ ...s, teacherNote: e.target.value }))
-            }
-            className="w-full rounded-xl border border-slate-300 p-3 text-sm outline-none focus:border-blue-600"
-          />
-        </div>
-      </section>
-
-      {isAdmin && (
-      /* Cấu hình CSKH (Messenger · Zalo · Thông tin chuyển khoản mặc định) */
-      <section className="rounded-2xl border border-sky-200 bg-white p-6 shadow-sm space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <Headset className="h-5 w-5 text-sky-700" />
-              <h2 className="text-lg font-bold text-slate-900">
-                CSKH trực tuyến (Messenger · Zalo · Nhắn tin mua lớp)
-              </h2>
+              <button
+                type="button"
+                data-testid="settings-subtab-leaderboard"
+                onClick={() => setThemeSubTab("leaderboard")}
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition ${
+                  themeSubTab === "leaderboard"
+                    ? "bg-amber-600 text-white shadow-xs"
+                    : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                <Crown className="h-4 w-4" />
+                <span>Theme Bảng Phong Thần</span>
+              </button>
             </div>
-            <p className="mt-1 text-xs text-slate-600">
-              Hiển thị nút CSKH nổi ở các trang công khai và khu vực học sinh (tự động ẩn trong phòng thi, trang Giáo viên và trang Admin).
-            </p>
-          </div>
 
-          <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2 text-xs font-bold">
-            <input
-              type="checkbox"
-              checked={settings.supportEnabled}
-              onChange={(e) =>
-                setSettings((s) => ({ ...s, supportEnabled: e.target.checked }))
-              }
-              className="h-4 w-4 accent-sky-700"
-            />
-            <span className={settings.supportEnabled ? "text-sky-800" : "text-slate-600"}>
-              {settings.supportEnabled ? "ĐANG BẬT CSKH" : "ĐANG TẮT"}
+            <span className="text-[11px] font-medium text-slate-500">
+              Chọn khu vực muốn chỉnh sửa và xem trước trực tiếp
             </span>
-          </label>
-        </div>
+          </div>
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Tên hiển thị CSKH
-            </label>
-            <input
-              type="text"
-              maxLength={80}
-              value={settings.supportDisplayName}
-              onChange={(e) =>
-                setSettings((s) => ({ ...s, supportDisplayName: e.target.value }))
-              }
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-600"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Link Facebook / Messenger nhận tin
-            </label>
-            <input
-              type="url"
-              maxLength={300}
-              value={settings.supportMessengerUrl}
-              onChange={(e) =>
-                setSettings((s) => ({ ...s, supportMessengerUrl: e.target.value }))
-              }
-              placeholder="https://www.facebook.com/nguyendhung.1612"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-600"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Số Zalo CSKH
-            </label>
-            <input
-              type="text"
-              maxLength={30}
-              value={settings.supportZaloPhone}
-              onChange={(e) =>
-                setSettings((s) => ({ ...s, supportZaloPhone: e.target.value }))
-              }
-              placeholder="0356458178"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-600"
-            />
-          </div>
+          {themeSubTab === "class" ? (
+            <ClassCardThemeManager />
+          ) : (
+            <LeaderboardThemeManager />
+          )}
         </div>
-
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-slate-700">
-            Thông tin chuyển khoản mặc định (hiển thị khi lớp chưa ghi chú thanh toán riêng)
-          </label>
-          <textarea
-            rows={2}
-            maxLength={1000}
-            value={settings.supportBankInfo}
-            onChange={(e) =>
-              setSettings((s) => ({ ...s, supportBankInfo: e.target.value }))
-            }
-            placeholder="VD: Ngân hàng MB Bank - STK: ... - Chủ TK: Nguyễn Duy Hưng. Chuyển khoản xong gửi ảnh bill qua Zalo 0356458178 hoặc Messenger để được duyệt vào lớp."
-            className="w-full rounded-xl border border-slate-300 p-3 text-sm outline-none focus:border-blue-600"
-          />
-        </div>
-      </section>
       )}
 
-      <div className="flex justify-end">
-        <button
-          type="submit"
-          disabled={saving}
-          className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-blue-800 disabled:opacity-50"
-        >
-          {saving ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Save className="h-4 w-4" />
-          )}
-          <span>{isAdmin ? "Lưu cấu hình hệ thống" : "Lưu điểm cộng Top 3 & Lời cô"}</span>
-        </button>
-      </div>
-    </form>
-
-    {isAdmin && (
-    /* Kiểm tra gửi Email hệ thống (Gmail SMTP / Resend) */
-    <section className="rounded-2xl border border-indigo-200 bg-white p-6 shadow-sm space-y-4">
-      <div className="flex items-start gap-2.5 border-b border-slate-100 pb-3">
-        <Mail className="mt-0.5 h-5 w-5 text-indigo-700 shrink-0" />
-        <div>
-          <h2 className="text-lg font-bold text-slate-900">
-            Kiểm tra gửi Email tự động (Gmail SMTP / Resend)
-          </h2>
-          <p className="mt-1 text-xs text-slate-600">
-            Gửi thử 1 thư thật từ biến môi trường trên server để xác nhận Gmail gửi thành công (khi tạo đơn, duyệt tài khoản, phát đề mới, còn 1 lượt, nhắc hết hạn đợt).
-          </p>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <input
-          type="email"
-          value={testEmailAddr}
-          onChange={(e) => setTestEmailAddr(e.target.value)}
-          placeholder="Nhập Gmail nhận thử (VD: nguyenduyhung16122005@gmail.com)"
-          className="min-w-[260px] flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-indigo-600"
-        />
-        <button
-          type="button"
-          onClick={() => void handleTestEmail()}
-          disabled={testingEmail}
-          className="inline-flex items-center gap-2 rounded-xl bg-indigo-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-800 disabled:opacity-60"
-        >
-          {testingEmail ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Send className="h-4 w-4" />
-          )}
-          <span>Gửi Email Kiểm Tra</span>
-        </button>
-      </div>
-
-      {testEmailResult && (
+      {/* TAB 3: EMAIL & GOOGLE FORM */}
+      {activeTab === "integrations" && (
         <div
-          className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
-            testEmailResult.ok
-              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-              : "border-rose-200 bg-rose-50 text-rose-900"
-          }`}
+          data-testid="admin-settings-panel-integrations"
+          className="space-y-6"
         >
-          {testEmailResult.message}
+          {/* Kiểm tra gửi Email hệ thống (Gmail SMTP / Resend) */}
+          <section className="rounded-2xl border border-indigo-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
+            <div className="flex items-start gap-3 border-b border-slate-100 pb-4">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700">
+                <Mail className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+                  Kiểm tra gửi Email tự động (Gmail SMTP / Resend)
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Gửi thử 1 thư thật từ biến môi trường trên server để xác nhận Gmail gửi thành công (khi tạo đơn, duyệt tài khoản, phát đề mới, còn 1 lượt, nhắc hết hạn đợt).
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="email"
+                value={testEmailAddr}
+                onChange={(e) => setTestEmailAddr(e.target.value)}
+                placeholder="Nhập Gmail nhận thử (VD: nguyenduyhung16122005@gmail.com)"
+                className="min-w-[260px] flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/15"
+              />
+              <button
+                type="button"
+                onClick={() => void handleTestEmail()}
+                disabled={testingEmail}
+                className="inline-flex items-center gap-2 rounded-xl bg-indigo-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-800 disabled:opacity-60"
+              >
+                {testingEmail ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
+                <span>Gửi Email Kiểm Tra</span>
+              </button>
+            </div>
+
+            {testEmailResult && (
+              <div
+                className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+                  testEmailResult.ok
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                    : "border-rose-200 bg-rose-50 text-rose-900"
+                }`}
+              >
+                {testEmailResult.message}
+              </div>
+            )}
+          </section>
+
+          <GoogleFormProtectionPanel
+            initialEnabled={initialSettings.googleFormAutoCreateEnabled}
+            initialPausedAt={initialSettings.googleFormAutoPausedAt}
+            initialPauseReason={initialSettings.googleFormAutoPauseReason}
+          />
         </div>
       )}
-    </section>
-    )}
-
-    {isAdmin && (
-      <ClassCardThemeManager />
-    )}
-
-    {isAdmin && (
-      <LeaderboardThemeManager />
-    )}
-
-    {isAdmin && (
-      <GoogleFormProtectionPanel
-        initialEnabled={initialSettings.googleFormAutoCreateEnabled}
-        initialPausedAt={initialSettings.googleFormAutoPausedAt}
-        initialPauseReason={initialSettings.googleFormAutoPauseReason}
-      />
-    )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
 import { getCachedClassesLite } from "@/lib/shared-cached-queries";
 import {
@@ -30,6 +31,9 @@ export default async function LeaderboardPage({
     requireUser(),
     searchParams,
   ]);
+  if (user.role === "ADMIN") {
+    redirect("/admin");
+  }
 
   const explicitPeriod: LeaderboardPeriod | null =
     resolvedParams.period === "week" ||
@@ -102,8 +106,8 @@ export default async function LeaderboardPage({
           }}
           isOfficiallyFinalized={payload.isOfficiallyFinalized}
           canFinalizeMonth={payload.canFinalizeMonth}
-          canConfigure={user.role === "ADMIN" || user.role === "TEACHER"}
-          isAdmin={user.role === "ADMIN"}
+          canConfigure={user.role === "TEACHER"}
+          isAdmin={false}
           currentUserId={user.id}
           page={payload.page}
           totalPages={payload.totalPages}

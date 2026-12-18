@@ -1,12 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import {
   CalendarClock,
   CheckCircle2,
   Crown,
-  ExternalLink,
   Flame,
   Loader2,
   Monitor,
@@ -301,14 +299,6 @@ export function LeaderboardThemeManager() {
             Chọn giao diện theo mùa lễ hội (Tết, Giáng sinh, Black Friday, Halloween, Trung thu, Khai giảng, Hè, Sinh nhật FBU) hoặc Nền sinh viên mặc định kèm 12 màu pastel. Hỗ trợ viền phát sáng chuyển màu, họa tiết nền, nhãn vinh danh, hiệu ứng động và hẹn ngày tự động quay về mặc định.
           </p>
         </div>
-
-        <Link
-          href="/leaderboard"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-extrabold text-blue-800 transition hover:bg-blue-100"
-        >
-          <ExternalLink className="h-3.5 w-3.5" />
-          <span>Xem Bảng Phong Thần</span>
-        </Link>
       </div>
 
       {loading ? (

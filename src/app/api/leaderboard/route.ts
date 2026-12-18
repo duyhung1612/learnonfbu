@@ -24,7 +24,7 @@ function parseSortBy(raw: string | null): LeaderboardSortBy {
 }
 
 export async function GET(request: Request) {
-  const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
+  const guard = await guardApi(["TEACHER", "STUDENT"]);
   if (!guard.ok) return guard.response;
 
   const { searchParams } = new URL(request.url);
@@ -68,7 +68,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const guard = await guardApi(["ADMIN", "TEACHER"]);
+  const guard = await guardApi(["TEACHER"]);
   if (!guard.ok) return guard.response;
 
   await request.json().catch(() => null);
