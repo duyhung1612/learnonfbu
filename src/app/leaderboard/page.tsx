@@ -98,10 +98,12 @@ export default async function LeaderboardPage({
             top1BonusPoints: payload.settings.top1BonusPoints,
             top2BonusPoints: payload.settings.top2BonusPoints,
             top3BonusPoints: payload.settings.top3BonusPoints,
+            leaderboardTheme: payload.settings.leaderboardTheme,
           }}
           isOfficiallyFinalized={payload.isOfficiallyFinalized}
           canFinalizeMonth={payload.canFinalizeMonth}
           canConfigure={user.role === "ADMIN" || user.role === "TEACHER"}
+          isAdmin={user.role === "ADMIN"}
           currentUserId={user.id}
           page={payload.page}
           totalPages={payload.totalPages}

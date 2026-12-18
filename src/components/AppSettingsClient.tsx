@@ -6,6 +6,7 @@ import type { AppSettingValues } from "@/lib/app-settings";
 import { useToast } from "./ToastProvider";
 import { GoogleFormProtectionPanel } from "./GoogleFormProtectionPanel";
 import { ClassCardThemeManager } from "./ClassCardThemeManager";
+import { LeaderboardThemeManager } from "./LeaderboardThemeManager";
 
 export function AppSettingsClient({
   initialSettings,
@@ -500,6 +501,10 @@ export function AppSettingsClient({
 
     {isAdmin && (
       <ClassCardThemeManager />
+    )}
+
+    {isAdmin && (
+      <LeaderboardThemeManager />
     )}
 
     {isAdmin && (

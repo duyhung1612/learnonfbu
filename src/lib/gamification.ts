@@ -317,6 +317,166 @@ export async function syncAttemptReviewCards(
 export type LeaderboardPeriod = "month" | "week" | "all";
 export type LeaderboardSortBy = "avg" | "diligence";
 
+export interface LeaderboardBadgeItem {
+  key: string;
+  label: string;
+  icon: string;
+  tone: "gold" | "emerald" | "orange" | "indigo" | "amber" | "sky";
+}
+
+export interface LeaderboardTitleInfo {
+  label: string;
+  icon: string;
+  tier: "mythic" | "gold" | "silver" | "bronze" | "elite" | "rising";
+}
+
+function buildStudentLeaderboardBadges(params: {
+  isPremium: boolean;
+  longestStreak: number;
+  allTimeDiligencePoints: number;
+  allTimeExamsCompleted: number;
+  allTimeAbove8: number;
+  allTimeAbove9: number;
+  monthlyWins: Array<{ monthKey: string; rank: number }>;
+}): LeaderboardBadgeItem[] {
+  const badges: LeaderboardBadgeItem[] = [];
+
+  if (params.isPremium) {
+    badges.push({
+      key: "badge_premium",
+      label: "Premium VIP",
+      icon: "👑",
+      tone: "amber",
+    });
+  }
+
+  for (const win of params.monthlyWins.slice(0, 2)) {
+    const [, mm = win.monthKey] = win.monthKey.split("-");
+    badges.push({
+      key: `badge_award_${win.monthKey}_${win.rank}`,
+      label: `Top ${win.rank} · T${mm}`,
+      icon: "🏆",
+      tone: "gold",
+    });
+  }
+
+  if (params.allTimeAbove9 >= 5) {
+    badges.push({
+      key: "badge_above_9",
+      label: "≥9đ ×5",
+      icon: "🌟",
+      tone: "amber",
+    });
+  } else if (params.allTimeAbove8 >= 10) {
+    badges.push({
+      key: "badge_above_8",
+      label: ">8đ ×10",
+      icon: "🏅",
+      tone: "indigo",
+    });
+  }
+
+  if (params.longestStreak >= 100) {
+    badges.push({
+      key: "badge_streak_100",
+      label: "Chuỗi 100n",
+      icon: "🔥",
+      tone: "orange",
+    });
+  } else if (params.longestStreak >= 30) {
+    badges.push({
+      key: "badge_streak_30",
+      label: "Chuỗi 30n",
+      icon: "🔥",
+      tone: "orange",
+    });
+  } else if (params.longestStreak >= 14) {
+    badges.push({
+      key: "badge_streak_14",
+      label: "Chuỗi 14n",
+      icon: "🔥",
+      tone: "orange",
+    });
+  } else if (params.longestStreak >= 7) {
+    badges.push({
+      key: "badge_streak_7",
+      label: "Chuỗi 7n",
+      icon: "🔥",
+      tone: "emerald",
+    });
+  }
+
+  if (params.allTimeDiligencePoints >= 500) {
+    badges.push({
+      key: "badge_diligence_500",
+      label: "500 Chăm",
+      icon: "💎",
+      tone: "sky",
+    });
+  }
+
+  if (params.allTimeExamsCompleted >= 20) {
+    badges.push({
+      key: "badge_exams_20",
+      label: "20 bài",
+      icon: "📚",
+      tone: "emerald",
+    });
+  }
+
+  return badges;
+}
+
+function resolveStudentLeaderboardTitle(params: {
+  rank: number;
+  examAvgScore: number;
+  bestExamScore: number;
+  completedExamsCount: number;
+  diligencePoints: number;
+  currentStreak: number;
+  longestStreak: number;
+  allTimeDiligencePoints: number;
+  monthlyWinsCount: number;
+}): LeaderboardTitleInfo {
+  const hasActivity =
+    params.completedExamsCount > 0 ||
+    params.diligencePoints > 0 ||
+    params.bestExamScore > 0;
+
+  if (hasActivity && params.rank === 1) {
+    return { label: "Trạng Nguyên FBU", icon: "👑", tier: "gold" };
+  }
+  if (hasActivity && params.rank === 2) {
+    return { label: "Bảng Nhãn FBU", icon: "🥈", tier: "silver" };
+  }
+  if (hasActivity && params.rank === 3) {
+    return { label: "Thám Hoa FBU", icon: "🥉", tier: "bronze" };
+  }
+  if (
+    params.bestExamScore > 10 ||
+    params.examAvgScore > 10 ||
+    (params.examAvgScore >= 9.5 && params.completedExamsCount >= 2)
+  ) {
+    return { label: "Thủ Khoa Huyền Thoại", icon: "💠", tier: "mythic" };
+  }
+  if (
+    params.monthlyWinsCount > 0 ||
+    (params.examAvgScore >= 8.5 && params.completedExamsCount >= 1)
+  ) {
+    return { label: "Học Bá FBU", icon: "🌟", tier: "elite" };
+  }
+  if (params.allTimeDiligencePoints >= 500 || params.longestStreak >= 30) {
+    return { label: "Chiến Thần Chăm Chỉ", icon: "🔥", tier: "elite" };
+  }
+  if (params.currentStreak >= 7 || params.examAvgScore >= 7.5) {
+    return { label: "Tinh Anh Chăm Chỉ", icon: "⚡", tier: "rising" };
+  }
+  if (params.completedExamsCount > 0 || params.allTimeDiligencePoints > 0) {
+    return { label: "Tân Binh Bứt Phá", icon: "📘", tier: "rising" };
+  }
+  return { label: "Thành Viên FBU", icon: "🌱", tier: "rising" };
+}
+
 export function canFinalizeMonthKey(
   monthKey: string,
   now = new Date()
@@ -436,7 +596,7 @@ const getCachedLeaderboardCore = unstable_cache(
   ]);
 
   const studentIds = students.map((s) => s.id);
-  const [logs, attempts] =
+  const [logs, attempts, allMonthlyAwards] =
     studentIds.length > 0
       ? await Promise.all([
           prisma.diligenceLog.findMany({
@@ -474,8 +634,33 @@ const getCachedLeaderboardCore = unstable_cache(
               },
             },
           }),
+          prisma.monthlyAward.findMany({
+            where: { userId: { in: studentIds }, awardedById: { not: null } },
+            orderBy: [{ monthKey: "desc" }, { rank: "asc" }],
+            select: {
+              userId: true,
+              monthKey: true,
+              rank: true,
+            },
+          }),
         ])
-      : [[], []];
+      : [[], [], []];
+
+  const monthlyWinsByUser = new Map<
+    string,
+    Array<{ monthKey: string; rank: number }>
+  >();
+  for (const mw of allMonthlyAwards) {
+    const arr = monthlyWinsByUser.get(mw.userId) ?? [];
+    arr.push({ monthKey: mw.monthKey, rank: mw.rank });
+    monthlyWinsByUser.set(mw.userId, arr);
+  }
+
+  const allTimeDiligenceByUser = new Map<string, number>();
+  const allTimeAttemptStatsByUser = new Map<
+    string,
+    { completed: number; above8: number; above9: number }
+  >();
 
   const activityDatesByUser = new Map<string, Set<string>>();
   const pointsByUser = new Map<
@@ -525,6 +710,10 @@ const getCachedLeaderboardCore = unstable_cache(
 
   for (const log of logs) {
     ensureDateSet(log.userId).add(log.dateKey);
+    allTimeDiligenceByUser.set(
+      log.userId,
+      (allTimeDiligenceByUser.get(log.userId) ?? 0) + log.points
+    );
 
     if (
       !isDateKeyInPeriod(
@@ -564,11 +753,22 @@ const getCachedLeaderboardCore = unstable_cache(
     const dateKey = getVietnamDateKey(eventTime);
     ensureDateSet(att.studentId).add(dateKey);
 
+    const allTimeSt = allTimeAttemptStatsByUser.get(att.studentId) ?? {
+      completed: 0,
+      above8: 0,
+      above9: 0,
+    };
+    allTimeSt.completed += 1;
+    const isFinalizedEssay =
+      !att.essayGradingStatus || att.essayGradingStatus === "TEACHER_FINALIZED";
+    if (isFinalizedEssay && typeof att.score === "number" && Number.isFinite(att.score)) {
+      if (att.score > 8) allTimeSt.above8 += 1;
+      if (att.score >= 9) allTimeSt.above9 += 1;
+    }
+    allTimeAttemptStatsByUser.set(att.studentId, allTimeSt);
+
     // Chưa chốt Tự luận thì không tính vào điểm trung bình / thành tích bài kiểm tra (R1.4)
-    if (
-      att.essayGradingStatus &&
-      att.essayGradingStatus !== "TEACHER_FINALIZED"
-    ) {
+    if (!isFinalizedEssay) {
       continue;
     }
 
@@ -644,6 +844,19 @@ const getCachedLeaderboardCore = unstable_cache(
       );
 
       const effectiveIsPremium = Boolean(settings.premiumEnabled && s.isPremium);
+      const resolvedEquip = resolveEffectiveEquippedCharacter(
+        s.equippedCharacter,
+        displayGender,
+        { allowPremiumItems: effectiveIsPremium }
+      );
+      const allTimeDiligence = allTimeDiligenceByUser.get(s.id) ?? 0;
+      const allTimeSt = allTimeAttemptStatsByUser.get(s.id) ?? {
+        completed: 0,
+        above8: 0,
+        above9: 0,
+      };
+      const monthlyWins = monthlyWinsByUser.get(s.id) ?? [];
+      const resolvedLongestStreak = Math.max(s.longestStreak, effectiveStreak);
 
       return {
         userId: s.id,
@@ -652,19 +865,13 @@ const getCachedLeaderboardCore = unstable_cache(
         avatarUrl: s.avatarUrl,
         isPremium: effectiveIsPremium,
         gender: displayGender,
-        equippedCharacter:
-          s.equippedCharacter && typeof s.equippedCharacter === "object"
-            ? (resolveEffectiveEquippedCharacter(
-                s.equippedCharacter,
-                displayGender,
-                { allowPremiumItems: effectiveIsPremium }
-              ) as unknown as Record<string, string>)
-            : null,
+        equippedCharacter: resolvedEquip as unknown as Record<string, string>,
         classes: s.enrollments.map((e) => e.class.code),
         currentStreak: effectiveStreak,
-        longestStreak: Math.max(s.longestStreak, effectiveStreak),
+        longestStreak: resolvedLongestStreak,
         activeDaysCount: dateSet.size,
         diligencePoints: stats.total,
+        allTimeDiligencePoints: allTimeDiligence,
         breakdown: stats,
         examTotalScore,
         examAvgScore,
@@ -672,6 +879,16 @@ const getCachedLeaderboardCore = unstable_cache(
         completedExamsCount,
         submittedAttemptsCount: es?.submittedAttemptsCount ?? 0,
         accuracyPercent,
+        badges: buildStudentLeaderboardBadges({
+          isPremium: effectiveIsPremium,
+          longestStreak: resolvedLongestStreak,
+          allTimeDiligencePoints: allTimeDiligence,
+          allTimeExamsCompleted: allTimeSt.completed,
+          allTimeAbove8: allTimeSt.above8,
+          allTimeAbove9: allTimeSt.above9,
+          monthlyWins,
+        }),
+        monthlyWinsCount: monthlyWins.length,
       };
     })
     .sort((a, b) => {
@@ -728,6 +945,17 @@ const getCachedLeaderboardCore = unstable_cache(
           : idx === 2
           ? settings.top3BonusPoints
           : 0,
+      title: resolveStudentLeaderboardTitle({
+        rank: idx + 1,
+        examAvgScore: entry.examAvgScore,
+        bestExamScore: entry.bestExamScore,
+        completedExamsCount: entry.completedExamsCount,
+        diligencePoints: entry.diligencePoints,
+        currentStreak: entry.currentStreak,
+        longestStreak: entry.longestStreak,
+        allTimeDiligencePoints: entry.allTimeDiligencePoints,
+        monthlyWinsCount: entry.monthlyWinsCount,
+      }),
     }));
 
     const isCurrentMonth = monthKey === todayKey.slice(0, 7);

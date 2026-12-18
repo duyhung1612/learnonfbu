@@ -727,6 +727,7 @@ model AppSetting {
   googleFormAutoPausedAt      DateTime?
   googleFormAutoPauseReason   String?
   classCardThemeGlobal        Json?
+  leaderboardTheme            Json?
   updatedAt                   DateTime @updatedAt
 }
 

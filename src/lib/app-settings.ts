@@ -5,6 +5,10 @@ import {
   sanitizeClassCardThemeConfig,
   type ClassCardThemeConfig,
 } from "./class-card-theme";
+import {
+  sanitizeLeaderboardThemeConfig,
+  type LeaderboardThemeConfig,
+} from "./leaderboard-theme";
 
 export const SUPPORTED_LANGUAGES = [
   "Tiếng Anh",
@@ -40,6 +44,7 @@ export interface AppSettingValues {
   googleFormAutoPausedAt: string | null;
   googleFormAutoPauseReason: string | null;
   classCardThemeGlobal: ClassCardThemeConfig | null;
+  leaderboardTheme: LeaderboardThemeConfig | null;
 }
 
 const DEFAULT_APP_SETTINGS: AppSettingValues = {
@@ -61,6 +66,7 @@ const DEFAULT_APP_SETTINGS: AppSettingValues = {
   googleFormAutoPausedAt: null,
   googleFormAutoPauseReason: null,
   classCardThemeGlobal: null,
+  leaderboardTheme: null,
 };
 
 const fetchCachedAppSettings = unstable_cache(
@@ -96,6 +102,9 @@ const fetchCachedAppSettings = unstable_cache(
       googleFormAutoPauseReason: row.googleFormAutoPauseReason?.trim() || null,
       classCardThemeGlobal: sanitizeClassCardThemeConfig(
         row.classCardThemeGlobal
+      ),
+      leaderboardTheme: sanitizeLeaderboardThemeConfig(
+        row.leaderboardTheme
       ),
     };
   },

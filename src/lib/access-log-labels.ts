@@ -61,6 +61,8 @@ const ACTION_LABELS: Record<string, string> = {
   AWARD_MONTHLY_TOP3: "Chốt thưởng Top 3 tháng",
   CRON_EXPIRE_ATTEMPTS: "Hệ thống tự chốt bài hết giờ",
   UPDATE_APP_SETTINGS: "Cập nhật cài đặt web",
+  UPDATE_LEADERBOARD_THEME: "Cập nhật theme Bảng Phong Thần",
+  RESET_LEADERBOARD_THEME: "Đặt lại theme Bảng Phong Thần",
   PUBLIC_FREE_CLASS_ENROLL: "SV tự vào lớp miễn phí",
   PUBLIC_MATERIAL_ORDER: "Tạo đơn mua lớp",
   PUBLIC_SUPPORT_MESSAGE: "Gửi tin nhắn CSKH",
