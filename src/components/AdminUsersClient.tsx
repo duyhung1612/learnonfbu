@@ -1296,7 +1296,7 @@ export function AdminUsersClient(props: {
     const isMenuOpen = openActionMenu?.userId === u.id;
     const primaryBtnCls = compactMobile
       ? "inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition active:scale-[0.98] disabled:opacity-50"
-      : "inline-flex h-7 items-center justify-center gap-1 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition active:scale-[0.97] disabled:opacity-50";
+      : "inline-flex h-7 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold whitespace-nowrap shrink-0 transition active:scale-[0.97] disabled:opacity-50";
     const menuTriggerCls = compactMobile
       ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition active:scale-[0.97] disabled:opacity-50"
       : "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition active:scale-[0.97] disabled:opacity-50";
@@ -1306,7 +1306,7 @@ export function AdminUsersClient(props: {
         className={
           compactMobile
             ? "flex w-full items-center gap-2"
-            : "inline-flex items-center justify-center gap-1.5"
+            : "inline-flex items-center justify-center gap-1"
         }
       >
         {u.status === "PENDING" ? (
@@ -1319,8 +1319,8 @@ export function AdminUsersClient(props: {
             }}
             className={`${primaryBtnCls} bg-emerald-600 text-white hover:bg-emerald-700`}
           >
-            <Check className="h-3.5 w-3.5 shrink-0" />
-            <span>{isBusy ? "Đang xử lý..." : "Duyệt"}</span>
+            <Check className="h-3 w-3 shrink-0" />
+            <span>{isBusy ? "Xử lý..." : "Duyệt"}</span>
           </button>
         ) : (
           <button
@@ -1333,7 +1333,7 @@ export function AdminUsersClient(props: {
             title="Sửa thông tin tài khoản (họ tên, MSSV, Gmail, SĐT, ngành, lớp, vai trò...)"
             className={`${primaryBtnCls} border border-blue-200 bg-blue-50/80 text-blue-700 hover:bg-blue-100`}
           >
-            <Pencil className="h-3.5 w-3.5 shrink-0" />
+            <Pencil className="h-3 w-3 shrink-0" />
             <span>Sửa</span>
           </button>
         )}
@@ -1354,7 +1354,7 @@ export function AdminUsersClient(props: {
               : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900"
           }`}
         >
-          <MoreHorizontal className="h-4 w-4 shrink-0" />
+          <MoreHorizontal className="h-3.5 w-3.5 shrink-0" />
         </button>
       </div>
     );
@@ -2643,33 +2643,45 @@ export function AdminUsersClient(props: {
           }`}
           style={{ overflowAnchor: "none" }}
         >
-          {/* Desktop table — vừa khít màn hình máy tính, không tràn ngang */}
+          {/* Desktop table — 1 hàng gọn đẹp, tách cột rõ ràng, vừa khít màn hình máy tính */}
           <div className="hidden lg:block">
             <table
               data-testid="admin-users-desktop-table"
               className="w-full table-fixed border-collapse text-left text-sm"
             >
-              <thead className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+              <thead className="border-b border-slate-200 bg-slate-50/80 text-[10.5px] font-bold uppercase tracking-wide text-slate-600">
                 <tr>
-                  <th className="w-[27%] py-3 px-3 text-left align-middle">
+                  <th className="w-[14.5%] py-2.5 px-2 text-left align-middle whitespace-nowrap">
                     Tài khoản
                   </th>
-                  <th className="w-[25%] py-3 px-3 text-left align-middle">
-                    Liên hệ / Ngành
+                  <th className="w-[9%] py-2.5 px-1.5 text-left align-middle whitespace-nowrap">
+                    Mã ĐN
                   </th>
-                  <th className="w-[13%] py-3 px-2.5 text-left align-middle">
+                  <th className="w-[7.5%] py-2.5 px-1 text-center align-middle whitespace-nowrap">
+                    Vai trò
+                  </th>
+                  <th className="w-[7.5%] py-2.5 px-1 text-center align-middle whitespace-nowrap">
+                    Gói
+                  </th>
+                  <th className="w-[13.5%] py-2.5 px-2 text-left align-middle whitespace-nowrap">
+                    Gmail
+                  </th>
+                  <th className="w-[9%] py-2.5 px-1.5 text-left align-middle whitespace-nowrap">
+                    Ngành
+                  </th>
+                  <th className="w-[10.5%] py-2.5 px-1.5 text-left align-middle whitespace-nowrap">
                     Lớp
                   </th>
                   <th
-                    className="w-[13%] py-3 px-2.5 text-left align-middle"
+                    className="w-[9.5%] py-2.5 px-1.5 text-left align-middle whitespace-nowrap"
                     title="Ngày tạo tài khoản và ngày được duyệt vào web"
                   >
                     Tạo / Duyệt
                   </th>
-                  <th className="w-[10%] py-3 px-2 text-center align-middle">
+                  <th className="w-[8.5%] py-2.5 px-1 text-center align-middle whitespace-nowrap">
                     Trạng thái
                   </th>
-                  <th className="w-[12%] py-3 px-2.5 text-center align-middle">
+                  <th className="w-[10.5%] py-2.5 px-1 text-center align-middle whitespace-nowrap">
                     Thao tác
                   </th>
                 </tr>
@@ -2677,7 +2689,7 @@ export function AdminUsersClient(props: {
               <tbody className="divide-y divide-slate-100">
                 {users.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center text-sm text-slate-500">
+                    <td colSpan={10} className="py-10 text-center text-sm text-slate-500">
                       Không có tài khoản nào khớp bộ lọc.
                       {activeFilterCount > 0 && (
                         <button
@@ -2720,137 +2732,130 @@ export function AdminUsersClient(props: {
                         ? maskEmail(u.email)
                         : u.email
                       : null;
+                    const emailHoverTitle = masked
+                      ? undefined
+                      : [u.email, u.phone ? `SĐT: ${u.phone}` : null]
+                          .filter(Boolean)
+                          .join(" · ") || undefined;
 
                     return (
                       <tr
                         key={u.id}
                         className="transition-colors duration-150 hover:bg-blue-50/40"
                       >
-                        {/* Cột 1: Tài khoản (Tên riêng, mã đăng nhập riêng, vai trò và gói riêng) */}
-                        <td className="py-3 px-3 align-middle">
-                          <div className="min-w-0 space-y-1">
-                            {/* Dòng 1: STT + Online/Offline + Tên riêng */}
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              <span className="shrink-0 text-[11px] font-semibold tabular-nums text-slate-400">
-                                {(safeUserPage - 1) * props.pageSize + idx + 1}.
-                              </span>
-                              <span
-                                title={effectiveOnline ? "Đang online" : "Offline"}
-                                aria-label={effectiveOnline ? "Đang online" : "Offline"}
-                                className={`h-2 w-2 shrink-0 rounded-full ${
-                                  effectiveOnline ? "bg-emerald-500" : "bg-slate-400"
-                                }`}
-                              />
-                              <span
-                                title={u.fullName}
-                                className="min-w-0 flex-1 truncate text-[13px] font-semibold text-slate-900"
-                              >
-                                {u.fullName}
-                              </span>
-                            </div>
-
-                            {/* Dòng 2: Mã đăng nhập riêng + trạng thái Online/Offline */}
-                            <div className="flex min-w-0 flex-wrap items-center gap-1.5 pl-4">
-                              <span className="inline-flex max-w-full truncate rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                                {displayUsername}
-                              </span>
-                              <span
-                                className={`text-[10px] font-medium ${
-                                  effectiveOnline
-                                    ? "text-emerald-700"
-                                    : "text-slate-400"
-                                }`}
-                              >
-                                {effectiveOnline ? "Online" : "Offline"}
-                              </span>
-                            </div>
-
-                            {/* Dòng 3: Vai trò và gói riêng */}
-                            <div className="flex flex-wrap items-center gap-1 pl-4">
-                              {renderRoleBadge(u)}
-                              {renderTierBadge(u)}
-                              {u.isDefaultPassword && (
-                                <span className="inline-flex items-center rounded-md border border-amber-200/80 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-800 whitespace-nowrap">
-                                  MK mặc định
-                                </span>
-                              )}
-                              {u.isTestAccount && (
-                                <span className="inline-flex items-center rounded-md border border-purple-200/80 bg-purple-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-purple-800 whitespace-nowrap">
-                                  Ẩn lớp
-                                </span>
-                              )}
-                            </div>
+                        {/* 1. Tài khoản: STT + Online/Offline + Tên riêng (1 hàng) */}
+                        <td className="py-2.5 px-2 align-middle">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="shrink-0 text-[11px] font-semibold tabular-nums text-slate-400">
+                              {(safeUserPage - 1) * props.pageSize + idx + 1}.
+                            </span>
+                            <span
+                              title={effectiveOnline ? "Đang online" : "Offline"}
+                              aria-label={effectiveOnline ? "Đang online" : "Offline"}
+                              className={`h-2 w-2 shrink-0 rounded-full ${
+                                effectiveOnline ? "bg-emerald-500" : "bg-slate-400"
+                              }`}
+                            />
+                            <span
+                              title={`${u.fullName} (${effectiveOnline ? "Đang online" : "Offline"})`}
+                              className="min-w-0 flex-1 truncate text-[13px] font-semibold text-slate-900"
+                            >
+                              {u.fullName}
+                            </span>
                           </div>
                         </td>
 
-                        {/* Cột 2: Liên hệ / Ngành (Gmail riêng, SĐT nếu có, Ngành riêng) */}
-                        <td className="py-3 px-3 align-middle">
-                          {displayEmail || displayPhone || u.major ? (
-                            <div className="min-w-0 space-y-1">
-                              {displayEmail && (
-                                <div
-                                  className="flex min-w-0 items-center gap-1.5"
-                                  title={
-                                    masked
-                                      ? undefined
-                                      : u.email || undefined
-                                  }
-                                >
-                                  <Mail className="h-3 w-3 shrink-0 text-slate-400" />
-                                  <span className="min-w-0 flex-1 truncate text-xs text-slate-700">
-                                    {displayEmail}
-                                  </span>
-                                </div>
-                              )}
-                              {displayPhone && (
-                                <div
-                                  className="flex min-w-0 items-center gap-1.5"
-                                  title={
-                                    masked
-                                      ? undefined
-                                      : u.phone || undefined
-                                  }
-                                >
-                                  <Phone className="h-3 w-3 shrink-0 text-slate-400" />
-                                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-600">
-                                    {displayPhone}
-                                  </span>
-                                </div>
-                              )}
-                              {u.major && (
-                                <div
-                                  className="flex min-w-0 items-center gap-1.5"
-                                  title={u.major}
-                                >
-                                  <GraduationCap className="h-3 w-3 shrink-0 text-blue-500" />
-                                  <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-blue-700">
-                                    {u.major}
-                                  </span>
-                                </div>
-                              )}
-                            </div>
+                        {/* 2. Mã đăng nhập riêng (1 hàng) */}
+                        <td className="py-2.5 px-1.5 align-middle">
+                          <div className="flex min-w-0 items-center gap-1">
+                            <span
+                              title={displayUsername}
+                              className="inline-block max-w-full truncate rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700"
+                            >
+                              {displayUsername}
+                            </span>
+                            {u.isDefaultPassword && (
+                              <span
+                                title="Đang dùng mật khẩu mặc định"
+                                className="shrink-0 text-amber-600"
+                              >
+                                <KeyRound className="h-3 w-3" />
+                              </span>
+                            )}
+                            {u.isTestAccount && (
+                              <span
+                                title="Tài khoản test (Ẩn khỏi lớp)"
+                                className="shrink-0 text-purple-600"
+                              >
+                                <EyeOff className="h-3 w-3" />
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* 3. Vai trò riêng (1 hàng) */}
+                        <td className="py-2.5 px-1 text-center align-middle">
+                          <div className="flex items-center justify-center">
+                            {renderRoleBadge(u)}
+                          </div>
+                        </td>
+
+                        {/* 4. Gói riêng (1 hàng) */}
+                        <td className="py-2.5 px-1 text-center align-middle">
+                          <div className="flex items-center justify-center">
+                            {renderTierBadge(u)}
+                          </div>
+                        </td>
+
+                        {/* 5. Gmail riêng (1 hàng, rút gọn ... rê chuột hiện đầy đủ) */}
+                        <td
+                          className="py-2.5 px-2 align-middle"
+                          title={emailHoverTitle}
+                        >
+                          {displayEmail ? (
+                            <span className="block w-full truncate text-xs text-slate-700">
+                              {displayEmail}
+                            </span>
+                          ) : displayPhone ? (
+                            <span className="block w-full truncate font-mono text-[11px] text-slate-600">
+                              {displayPhone}
+                            </span>
                           ) : (
                             <span className="text-xs text-slate-400">—</span>
                           )}
                         </td>
 
-                        {/* Cột 3: Lớp (tối đa 2 lớp rồi + số lớp còn lại) */}
+                        {/* 6. Ngành riêng (1 hàng) */}
                         <td
-                          className="py-3 px-2.5 align-middle"
+                          className="py-2.5 px-1.5 align-middle"
+                          title={u.major || undefined}
+                        >
+                          {u.major ? (
+                            <span className="block w-full truncate text-xs font-medium text-blue-700">
+                              {u.major}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </td>
+
+                        {/* 7. Lớp (1 hàng: tối đa 2 lớp + số lớp còn lại) */}
+                        <td
+                          className="py-2.5 px-1.5 align-middle"
                           title={classLabels.length > 0 ? classLabels.join(", ") : undefined}
                         >
                           {classLabels.length > 0 ? (
-                            <div className="flex flex-wrap items-center gap-1">
+                            <div className="flex min-w-0 flex-nowrap items-center gap-1">
                               {visibleClasses.map((label) => (
                                 <span
                                   key={label}
-                                  className="inline-flex max-w-full truncate rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-700"
+                                  className="inline-block min-w-0 truncate rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-medium text-slate-700"
                                 >
                                   {label}
                                 </span>
                               ))}
                               {remainingClassCount > 0 && (
-                                <span className="inline-flex shrink-0 items-center rounded-md border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
+                                <span className="inline-flex shrink-0 items-center rounded border border-blue-200 bg-blue-50 px-1 py-0.5 text-[10px] font-bold text-blue-700">
                                   +{remainingClassCount}
                                 </span>
                               )}
@@ -2860,16 +2865,16 @@ export function AdminUsersClient(props: {
                           )}
                         </td>
 
-                        {/* Cột 4: Tạo / Duyệt (hai dòng nhỏ rõ nhãn) */}
+                        {/* 8. Tạo / Duyệt (hai dòng nhỏ rõ nhãn) */}
                         <td
-                          className="py-3 px-2.5 align-middle"
+                          className="py-2 px-1.5 align-middle"
                           title={`Ngày tạo: ${requestedParts?.full || "—"} | Ngày duyệt: ${
                             u.status === "PENDING"
                               ? "Chờ duyệt"
                               : approvedParts?.full || "Tạo trực tiếp"
                           }`}
                         >
-                          <div className="space-y-0.5 text-[11px] leading-snug">
+                          <div className="space-y-0.5 text-[10px] xl:text-[10.5px] leading-tight">
                             <div className="flex items-center gap-1 whitespace-nowrap">
                               <span className="text-slate-400">Tạo:</span>
                               <span className="font-medium tabular-nums text-slate-700">
@@ -2893,15 +2898,15 @@ export function AdminUsersClient(props: {
                           </div>
                         </td>
 
-                        {/* Cột 5: Trạng thái (căn giữa) */}
-                        <td className="py-3 px-2 text-center align-middle">
+                        {/* 9. Trạng thái (căn giữa, 1 hàng) */}
+                        <td className="py-2.5 px-1 text-center align-middle">
                           <div className="flex items-center justify-center">
                             {renderStatusBadge(u.status)}
                           </div>
                         </td>
 
-                        {/* Cột 6: Thao tác (nút chính ngoài + menu ba chấm) */}
-                        <td className="py-3 px-2.5 text-center align-middle">
+                        {/* 10. Thao tác (nút chính ngoài + menu ba chấm, 1 hàng) */}
+                        <td className="py-2.5 px-1 text-center align-middle">
                           <div className="flex items-center justify-center">
                             {renderUserActions(u)}
                           </div>
