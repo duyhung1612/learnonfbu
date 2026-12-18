@@ -28,7 +28,7 @@ const ACCEPTED_IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|avif|jfif)$/i;
 
 function encodeCanvasUnderLimit(
   img: HTMLImageElement,
-  maxBytes = 420_000
+  maxBytes = 360_000
 ): string | null {
   const attempts: Array<{ w: number; h: number; q: number }> = [
     { w: 760, h: 380, q: 0.82 },
@@ -163,7 +163,7 @@ export function ExamCoverPicker({
         <div>
           <label className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
             <ImagePlus className="h-4 w-4 text-blue-600" />
-            <span>Ảnh bìa bài kiểm tra (hiển thị trên giao diện học sinh)</span>
+            <span>Ảnh bìa bài kiểm tra (hiển thị ở trang chủ, lớp &amp; bài kiểm tra học sinh)</span>
           </label>
           <p className="mt-0.5 text-[11px] text-slate-500">
             Chọn mẫu chủ đề có sẵn hoặc tải ảnh riêng từ máy (tự nén &amp; căn khung 2:1). Nếu để mặc định, hệ thống tự chọn ảnh theo nội dung bài.
@@ -192,21 +192,27 @@ export function ExamCoverPicker({
               )}
               <span>{processing ? "Đang tối ưu ảnh..." : "Tải ảnh lên"}</span>
             </button>
-            {value && (
-              <button
-                type="button"
-                disabled={processing || quickSaving}
-                onClick={() => {
-                  setUploadError("");
-                  setQuickSavedNote("");
-                  onChange(null);
-                }}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-60"
-              >
+            <button
+              type="button"
+              disabled={processing || quickSaving}
+              onClick={() => {
+                setUploadError("");
+                setQuickSavedNote("");
+                onChange(null);
+              }}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition disabled:opacity-60 ${
+                !value
+                  ? "border-blue-600 bg-blue-50 text-blue-700 ring-1 ring-blue-300"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              {value ? (
                 <X className="h-3.5 w-3.5" />
-                <span>Dùng mặc định</span>
-              </button>
-            )}
+              ) : (
+                <Sparkles className="h-3.5 w-3.5 text-blue-600" />
+              )}
+              <span>Tự động theo bài</span>
+            </button>
             {onQuickSave && (
               <button
                 type="button"

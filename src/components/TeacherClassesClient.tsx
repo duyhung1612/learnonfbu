@@ -81,6 +81,7 @@ export interface ClassAssignedExam {
   id: string;
   title: string;
   subject: string;
+  coverImageUrl?: string;
   shareCode: string;
   status: ExamStatus;
   revealMode: RevealMode;
@@ -2905,52 +2906,64 @@ export function TeacherClassesClient(props: {
                                 }}
                                 className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 cursor-pointer transition-colors hover:bg-slate-50/70"
                               >
-                                <div className="min-w-0 flex-1 space-y-1">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <span className="text-xs font-bold text-slate-400">
-                                      #{eIdx + 1}
-                                    </span>
-                                    <span className="font-mono text-[11px] font-bold text-indigo-700 rounded bg-indigo-50 px-1.5 py-0.5 border border-indigo-200">
-                                      {ex.shareCode}
-                                    </span>
-                                    <span className="text-sm font-bold text-slate-900">
-                                      {ex.title}
-                                    </span>
-                                    <span
-                                      className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusMeta.cls}`}
-                                    >
-                                      {statusMeta.label}
-                                    </span>
-                                    <span
-                                      className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                                        isPracticeMode
-                                          ? "border-purple-200 bg-purple-50 text-purple-800"
-                                          : "border-blue-200 bg-blue-50 text-blue-800"
-                                      }`}
-                                    >
-                                      {isPracticeMode ? "Ôn tập" : "Kiểm tra"}
-                                    </span>
-                                  </div>
-                                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
-                                    <span>{ex.questionCount} câu hỏi</span>
-                                    <span>· {ex.durationMinutes} phút</span>
-                                    <span>
-                                      · {ex.attemptCount} lượt làm
-                                      {(ex.testAttemptCount ?? 0) > 0
-                                        ? ` (+${ex.testAttemptCount} test đã tách)`
-                                        : ""}
-                                    </span>
-                                    <span>
-                                      · GV tạo:{" "}
-                                      {masked
-                                        ? maskDisplayName(ex.creator.fullName)
-                                        : ex.creator.fullName}{" "}
-                                      (
-                                      {masked
-                                        ? maskStudentCode(ex.creator.username)
-                                        : ex.creator.username}
-                                      )
-                                    </span>
+                                <div className="flex min-w-0 flex-1 items-center gap-3">
+                                  {ex.coverImageUrl && (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img
+                                      src={ex.coverImageUrl}
+                                      alt={`Ảnh bìa: ${ex.title}`}
+                                      loading="lazy"
+                                      decoding="async"
+                                      className="hidden h-10 w-20 shrink-0 rounded-lg border border-slate-200 bg-slate-100 object-cover sm:block"
+                                    />
+                                  )}
+                                  <div className="min-w-0 flex-1 space-y-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="text-xs font-bold text-slate-400">
+                                        #{eIdx + 1}
+                                      </span>
+                                      <span className="font-mono text-[11px] font-bold text-indigo-700 rounded bg-indigo-50 px-1.5 py-0.5 border border-indigo-200">
+                                        {ex.shareCode}
+                                      </span>
+                                      <span className="text-sm font-bold text-slate-900">
+                                        {ex.title}
+                                      </span>
+                                      <span
+                                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusMeta.cls}`}
+                                      >
+                                        {statusMeta.label}
+                                      </span>
+                                      <span
+                                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                          isPracticeMode
+                                            ? "border-purple-200 bg-purple-50 text-purple-800"
+                                            : "border-blue-200 bg-blue-50 text-blue-800"
+                                        }`}
+                                      >
+                                        {isPracticeMode ? "Ôn tập" : "Kiểm tra"}
+                                      </span>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                                      <span>{ex.questionCount} câu hỏi</span>
+                                      <span>· {ex.durationMinutes} phút</span>
+                                      <span>
+                                        · {ex.attemptCount} lượt làm
+                                        {(ex.testAttemptCount ?? 0) > 0
+                                          ? ` (+${ex.testAttemptCount} test đã tách)`
+                                          : ""}
+                                      </span>
+                                      <span>
+                                        · GV tạo:{" "}
+                                        {masked
+                                          ? maskDisplayName(ex.creator.fullName)
+                                          : ex.creator.fullName}{" "}
+                                        (
+                                        {masked
+                                          ? maskStudentCode(ex.creator.username)
+                                          : ex.creator.username}
+                                        )
+                                      </span>
+                                    </div>
                                   </div>
                                 </div>
 

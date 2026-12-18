@@ -34,7 +34,7 @@ export function AccountDropdownButton({
   const buttonClass =
     variant === "hero"
       ? "ux-sheen-btn inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-950/20 transition-all hover:bg-amber-300 active:scale-[0.97]"
-      : "ux-sheen-btn inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl bg-blue-700 bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-md shadow-blue-700/20 transition-all duration-150 hover:from-blue-800 hover:to-indigo-700 hover:shadow-lg active:scale-[0.97] sm:gap-2 sm:px-4 sm:text-sm";
+      : "ux-sheen-btn inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-xl bg-blue-700 bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-md shadow-blue-700/20 transition-all duration-150 hover:from-blue-800 hover:to-indigo-700 hover:shadow-lg active:scale-[0.97] sm:gap-2 sm:px-4 sm:py-2 sm:text-sm";
 
   return (
     <div className="relative inline-block" ref={rootRef}>

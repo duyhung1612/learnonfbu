@@ -13,6 +13,7 @@ import { TeacherClassesClient } from "@/components/TeacherClassesClient";
 import { TeacherClassesHeader } from "@/components/TeacherClassesHeader";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
+import { resolveExamCoverUrl } from "@/lib/exam-cover";
 import {
   canUserManageClass,
   mapAndSortClassStudents,
@@ -142,6 +143,9 @@ export default async function TeacherClassesPage({
                 id: true,
                 title: true,
                 subject: true,
+                coverImageUrl: true,
+                isMiniTest: true,
+                updatedAt: true,
                 shareCode: true,
                 status: true,
                 revealMode: true,
@@ -270,6 +274,15 @@ export default async function TeacherClassesPage({
         id: exam.id,
         title: exam.title,
         subject: exam.subject,
+        coverImageUrl: resolveExamCoverUrl({
+          examId: exam.id,
+          updatedAt: exam.updatedAt,
+          coverImageUrl: exam.coverImageUrl,
+          title: exam.title,
+          subject: exam.subject,
+          revealMode: exam.revealMode,
+          isMiniTest: exam.isMiniTest,
+        }),
         shareCode: exam.shareCode,
         status: exam.status,
         revealMode: exam.revealMode,

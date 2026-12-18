@@ -411,7 +411,7 @@ export function TeacherUploadWizard({
           language,
           description,
           coverImageUrl:
-            coverImageUrl && coverImageUrl.length <= 350_000
+            coverImageUrl && coverImageUrl.length <= 550_000
               ? coverImageUrl
               : null,
           selectedClassIds,

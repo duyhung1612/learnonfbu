@@ -205,6 +205,8 @@ export default async function StudentExamDetailPage({
   });
   const revealMeta = getRevealModeMeta(exam.revealMode);
   const coverUrl = resolveExamCoverUrl({
+    examId: exam.id,
+    updatedAt: exam.updatedAt,
     coverImageUrl: exam.coverImageUrl,
     title: exam.title,
     subject: exam.subject,

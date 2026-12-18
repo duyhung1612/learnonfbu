@@ -356,13 +356,7 @@ export function AdminSupportHubClient({
             }`}
           >
             <ShoppingBag className="h-4 w-4" />
-            <span>Đơn mua lớp &amp; Duyệt vào lớp ({orders.length})</span>
-            {pendingOrdersCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-                <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
-                <span>{pendingOrdersCount} chờ</span>
-              </span>
-            )}
+            <span>Đơn mua lớp &amp; Duyệt vào lớp</span>
           </button>
 
           <button
@@ -375,13 +369,7 @@ export function AdminSupportHubClient({
             }`}
           >
             <Headset className="h-4 w-4" />
-            <span>Tin nhắn CSKH ({tickets.length})</span>
-            {newTicketsCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-                <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
-                <span>{newTicketsCount} mới</span>
-              </span>
-            )}
+            <span>Tin nhắn CSKH</span>
           </button>
 
           <button
@@ -437,7 +425,7 @@ export function AdminSupportHubClient({
             </div>
 
             <span className="text-xs text-slate-500">
-              Hiển thị <strong>{filteredOrders.length}</strong> đơn · Zalo CSKH:{" "}
+              Zalo CSKH:{" "}
               <strong className="font-mono text-blue-700">{zaloDigits}</strong>
             </span>
           </div>
@@ -726,9 +714,6 @@ export function AdminSupportHubClient({
                 { value: "RESOLVED", label: "Đã xử lý xong" },
               ]}
             />
-            <span className="text-xs text-slate-500">
-              Hiển thị <strong>{filteredTickets.length}</strong> tin nhắn CSKH
-            </span>
           </div>
 
           {filteredTickets.length === 0 ? (

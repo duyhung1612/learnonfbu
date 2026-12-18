@@ -445,62 +445,42 @@ export function NavbarClient({
     <>
     <header
       ref={headerRef}
-      className="sticky top-0 z-40 min-h-[60px] sm:min-h-[64px] border-b border-slate-200/90 bg-white/95 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+      className="sticky top-0 z-40 min-h-[56px] sm:min-h-[62px] border-b border-slate-200/90 bg-white/95 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
     >
-      <div className="mx-auto flex max-w-[1840px] items-center justify-between gap-2 px-3 py-2 sm:px-6 sm:py-2.5 lg:gap-3 xl:gap-4">
-        <div className="flex flex-1 items-center gap-2 lg:gap-3 xl:gap-4 min-w-0">
-          <Link href="/" className="flex items-center gap-2.5 sm:gap-3 shrink-0 pr-1">
+      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-3 py-2 sm:px-5 sm:py-2.5 lg:grid lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:items-center lg:gap-3 xl:gap-4 xl:px-6">
+        {/* Trái: Logo Learn on FBU */}
+        <div className="flex shrink-0 items-center justify-start lg:min-w-[180px] xl:min-w-[220px]">
+          <Link href="/" className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <Image
               src="/images/learn-english-logo.jpg"
               alt="Logo Learn on FBU"
-              width={48}
-              height={48}
+              width={44}
+              height={44}
               priority
-              className="fbu-brand-logo-ring h-10 w-10 sm:h-11 sm:w-11 rounded-full object-cover shrink-0 transition-transform duration-200 hover:scale-105"
+              className="fbu-brand-logo-ring h-9 w-9 sm:h-10 sm:w-10 rounded-full object-cover shrink-0 transition-transform duration-200 hover:scale-105"
             />
-            <span className="fbu-brand-title font-display block text-lg sm:text-xl font-extrabold tracking-tight whitespace-nowrap">
+            <span className="fbu-brand-title font-display block text-base sm:text-lg lg:text-[19px] font-extrabold tracking-tight whitespace-nowrap">
               Learn on FBU
             </span>
           </Link>
+        </div>
 
-          {navLinks.length > 0 && (
+        {/* Giữa: Menu điều hướng căn giữa cân đối trên desktop */}
+        {navLinks.length > 0 ? (
+          <div
+            ref={navAreaRef}
+            className="relative hidden min-w-0 w-full items-center justify-center lg:flex"
+          >
+            {/* Lớp đo ẩn: luôn đo toàn bộ mục để đẩy mục tràn vào nút mở rộng bên phải */}
             <div
-              ref={navAreaRef}
-              className="relative hidden min-w-0 flex-1 items-center lg:flex"
+              aria-hidden="true"
+              className="pointer-events-none invisible absolute left-0 top-0 -z-10 h-0 overflow-hidden opacity-0 select-none"
             >
-              {/* Lớp đo ẩn: luôn đo toàn bộ mục để đẩy mục tràn vào nút mở rộng bên phải */}
               <div
-                aria-hidden="true"
-                className="pointer-events-none invisible absolute left-0 top-0 -z-10 h-0 overflow-hidden opacity-0 select-none"
+                ref={measureRowRef}
+                className="flex w-max items-center gap-0.5 xl:gap-1 2xl:gap-1.5"
               >
-                <div
-                  ref={measureRowRef}
-                  className="flex w-max items-center gap-0.5 xl:gap-1 2xl:gap-1.5"
-                >
-                  {navLinks.map((item) => {
-                    const isActive = item.href === activeHref;
-                    const isPending =
-                      !isActive &&
-                      pendingNav?.fromPath === pathname &&
-                      pendingNav?.href === item.href;
-
-                    return (
-                      <span
-                        key={item.href}
-                        className={getNavItemClasses(isActive, isPending)}
-                      >
-                        {renderDesktopNavContent(item)}
-                      </span>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <nav
-                aria-label="Điều hướng chính"
-                className="flex min-w-0 items-center gap-0.5 overflow-hidden xl:gap-1 2xl:gap-1.5"
-              >
-                {visibleNavLinks.map((item) => {
+                {navLinks.map((item) => {
                   const isActive = item.href === activeHref;
                   const isPending =
                     !isActive &&
@@ -508,28 +488,52 @@ export function NavbarClient({
                     pendingNav?.href === item.href;
 
                   return (
-                    <Link
+                    <span
                       key={item.href}
-                      href={item.href}
-                      onClick={() => {
-                        setToolsOpenForPath(null);
-                        if (pathname !== item.href) {
-                          setPendingNav({ href: item.href, fromPath: pathname });
-                        }
-                      }}
                       className={getNavItemClasses(isActive, isPending)}
                     >
                       {renderDesktopNavContent(item)}
-                    </Link>
+                    </span>
                   );
                 })}
-              </nav>
+              </div>
             </div>
-          )}
-        </div>
 
-        {/* Góc phải trên gọn: Nút mở rộng ở ngoài, thẻ Tài khoản nằm sát góc phải */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pl-1">
+            <nav
+              aria-label="Điều hướng chính"
+              className="flex min-w-0 max-w-full items-center justify-center gap-0.5 overflow-hidden xl:gap-1 2xl:gap-1.5"
+            >
+              {visibleNavLinks.map((item) => {
+                const isActive = item.href === activeHref;
+                const isPending =
+                  !isActive &&
+                  pendingNav?.fromPath === pathname &&
+                  pendingNav?.href === item.href;
+
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => {
+                      setToolsOpenForPath(null);
+                      if (pathname !== item.href) {
+                        setPendingNav({ href: item.href, fromPath: pathname });
+                      }
+                    }}
+                    className={getNavItemClasses(isActive, isPending)}
+                  >
+                    {renderDesktopNavContent(item)}
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
+        ) : (
+          <div className="hidden lg:block" aria-hidden="true" />
+        )}
+
+        {/* Phải: Nút tiện ích & thẻ Tài khoản căn sát phải, cân bằng chiều rộng với logo */}
+        <div className="flex shrink-0 items-center justify-end gap-1.5 sm:gap-2 lg:min-w-[180px] xl:min-w-[220px]">
           {/* Nút mở rộng gọn (Chế độ sáng/tối/bảo vệ mắt, Góp ý, Chuỗi ngày & Menu phụ) */}
           <div className="relative shrink-0" ref={toolsDropdownRef}>
             <button
@@ -838,7 +842,7 @@ export function NavbarClient({
                 }}
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
-                className={`relative flex items-center gap-2 rounded-full border py-1 pl-1 pr-2 xl:gap-2 xl:pl-1.5 xl:pr-2.5 2xl:gap-2.5 2xl:pr-3 shadow-xs transition-all duration-150 active:scale-[0.97] ${
+                className={`relative flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-1.5 sm:gap-2 sm:py-1 sm:pl-1 sm:pr-2 xl:pl-1.5 xl:pr-2.5 2xl:gap-2.5 2xl:pr-3 shadow-xs transition-all duration-150 active:scale-[0.97] ${
                   user.isPremium
                     ? "border-amber-300 bg-gradient-to-r from-amber-50/90 to-white hover:border-amber-400"
                     : "border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50"

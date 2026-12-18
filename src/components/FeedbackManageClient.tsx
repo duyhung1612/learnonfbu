@@ -309,10 +309,6 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
           ]}
         />
 
-        <span className="text-xs text-slate-500">
-          Hiển thị <strong>{filtered.length}</strong> mục
-        </span>
-
         {props.canModerate && !props.hideMaskToggle && (
           <div className="ml-auto">
             <AdminPiiMaskToggle defaultMasked={props.defaultMasked} />

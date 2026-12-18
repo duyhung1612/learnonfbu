@@ -47,6 +47,7 @@ export async function canStudentAccessExam(params: {
     language: string;
     description: string | null;
     coverImageUrl: string | null;
+    updatedAt: Date;
     durationMinutes: number;
     maxAttempts: number;
     displayMode: "ONE_BY_ONE" | "ALL_IN_ONE";
@@ -76,6 +77,7 @@ export async function canStudentAccessExam(params: {
         language: true,
         description: true,
         coverImageUrl: true,
+        updatedAt: true,
         durationMinutes: true,
         maxAttempts: true,
         displayMode: true,

@@ -28,6 +28,7 @@ export interface TeacherExamRowItem {
   title: string;
   subject: string;
   language?: string;
+  coverImageUrl?: string;
   shareCode: string;
   revealMode: string;
   status: "DRAFT" | "PUBLISHED" | "CLOSED";
@@ -353,37 +354,51 @@ export function TeacherExamsClient(props: {
                       className="transition-colors duration-150 hover:bg-blue-50/40"
                     >
                       <td className="py-3 px-1.5 xl:px-2 overflow-hidden">
-                        <RouteActionLink
-                          href={`/teacher/exams/${e.id}/edit`}
-                          title={e.title}
-                          label={e.title}
-                          pendingLabel="Đang mở bài..."
-                          className="inline-flex max-w-full items-center gap-1.5 truncate whitespace-nowrap font-semibold text-slate-900 transition-colors hover:text-blue-700 hover:underline"
-                        />
-                        <div
-                          title={`${e.subject} · Mã: ${e.shareCode}${
-                            e.closeAt
-                              ? ` · Đóng: ${new Date(e.closeAt).toLocaleString(
-                                  "vi-VN",
-                                  { timeZone: "Asia/Ho_Chi_Minh" }
-                                )}`
-                              : ""
-                          }`}
-                          className="mt-0.5 truncate whitespace-nowrap text-xs text-slate-500"
-                        >
-                          {e.subject} · Mã:{" "}
-                          <code className="font-mono">{e.shareCode}</code>
-                          {e.closeAt && (
-                            <>
-                              {" "}
-                              · Đóng:{" "}
-                              <span className="font-medium text-amber-700">
-                                {new Date(e.closeAt).toLocaleString("vi-VN", {
-                                  timeZone: "Asia/Ho_Chi_Minh",
-                                })}
-                              </span>
-                            </>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {e.coverImageUrl && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={e.coverImageUrl}
+                              alt={`Ảnh bìa: ${e.title}`}
+                              loading="lazy"
+                              decoding="async"
+                              className="hidden h-9 w-16 shrink-0 rounded-lg border border-slate-200 bg-slate-100 object-cover sm:block"
+                            />
                           )}
+                          <div className="min-w-0 flex-1">
+                            <RouteActionLink
+                              href={`/teacher/exams/${e.id}/edit`}
+                              title={e.title}
+                              label={e.title}
+                              pendingLabel="Đang mở bài..."
+                              className="inline-flex max-w-full items-center gap-1.5 truncate whitespace-nowrap font-semibold text-slate-900 transition-colors hover:text-blue-700 hover:underline"
+                            />
+                            <div
+                              title={`${e.subject} · Mã: ${e.shareCode}${
+                                e.closeAt
+                                  ? ` · Đóng: ${new Date(e.closeAt).toLocaleString(
+                                      "vi-VN",
+                                      { timeZone: "Asia/Ho_Chi_Minh" }
+                                    )}`
+                                  : ""
+                              }`}
+                              className="mt-0.5 truncate whitespace-nowrap text-xs text-slate-500"
+                            >
+                              {e.subject} · Mã:{" "}
+                              <code className="font-mono">{e.shareCode}</code>
+                              {e.closeAt && (
+                                <>
+                                  {" "}
+                                  · Đóng:{" "}
+                                  <span className="font-medium text-amber-700">
+                                    {new Date(e.closeAt).toLocaleString("vi-VN", {
+                                      timeZone: "Asia/Ho_Chi_Minh",
+                                    })}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
                         </div>
                       </td>
                       <td className="py-3 px-1.5 xl:px-2 text-xs whitespace-nowrap">

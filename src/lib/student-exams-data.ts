@@ -297,6 +297,7 @@ export async function loadStudentClassesAndExams(params: {
       language: true,
       description: true,
       coverImageUrl: true,
+      updatedAt: true,
       shareCode: true,
       durationMinutes: true,
       maxAttempts: true,
@@ -485,6 +486,8 @@ export async function loadStudentClassesAndExams(params: {
         language: exam.language,
         description: exam.description,
         coverImageUrl: resolveExamCoverUrl({
+          examId: exam.id,
+          updatedAt: exam.updatedAt,
           coverImageUrl: exam.coverImageUrl,
           title: exam.title,
           subject: exam.subject,

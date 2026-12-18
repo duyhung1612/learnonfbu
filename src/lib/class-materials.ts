@@ -19,6 +19,7 @@ export interface PublicClassExamPreviewItem {
   subject: string;
   language: string;
   description: string | null;
+  coverImageUrl: string;
   revealMode: "PRACTICE_IMMEDIATE" | "EXAM_AFTER_SUBMIT" | "EXAM_AFTER_CLOSE";
   isMiniTest: boolean;
   durationMinutes: number;

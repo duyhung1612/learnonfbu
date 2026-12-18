@@ -785,14 +785,19 @@ export function HomeClassesSection({
         <div className="mt-4 grid grid-cols-1 items-stretch gap-4 sm:gap-5 md:grid-cols-2 lg:grid-cols-3">
           {readyClasses.map((cls) => {
             const totalItems = cls.materials.length + cls.examPreviews.length;
-            const previewTitles = [
-              ...cls.materials.map((m) => ({
-                id: `m-${m.id}`,
-                title: m.title,
-              })),
+            const previewTitles: Array<{
+              id: string;
+              title: string;
+              coverImageUrl?: string;
+            }> = [
               ...cls.examPreviews.map((ex) => ({
                 id: `e-${ex.id}`,
                 title: ex.title,
+                coverImageUrl: ex.coverImageUrl,
+              })),
+              ...cls.materials.map((m) => ({
+                id: `m-${m.id}`,
+                title: m.title,
               })),
             ];
             const visiblePreviews = previewTitles.slice(0, 2);
@@ -871,13 +876,28 @@ export function HomeClassesSection({
                     </div>
 
                     {visiblePreviews.length > 0 && (
-                      <ul className="mt-3 space-y-1 border-t border-slate-100 pt-2.5">
+                      <ul className="mt-3 space-y-1.5 border-t border-slate-100 pt-2.5">
                         {visiblePreviews.map((item) => (
                           <li
                             key={item.id}
-                            className="truncate text-xs text-slate-500"
+                            className="flex items-center gap-2 text-xs text-slate-600"
                           >
-                            • {item.title}
+                            {item.coverImageUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={item.coverImageUrl}
+                                alt={`Ảnh bìa: ${item.title}`}
+                                loading="lazy"
+                                decoding="async"
+                                className="h-6 w-11 shrink-0 rounded-md border border-slate-200/80 bg-slate-100 object-cover"
+                              />
+                            ) : (
+                              <span
+                                aria-hidden="true"
+                                className="h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400"
+                              />
+                            )}
+                            <span className="min-w-0 truncate">{item.title}</span>
                           </li>
                         ))}
                         {totalItems > visiblePreviews.length && (
@@ -1060,64 +1080,77 @@ export function HomeClassesSection({
                         Chưa có bài ôn tập trong lớp này.
                       </div>
                     ) : (
-                      <div className="space-y-2">
+                      <div className="space-y-2.5">
                         {selectedClass.examPreviews.map((ex) => {
                           const revealMeta = getRevealModeMeta(ex.revealMode);
                           return (
                             <div
                               key={ex.id}
                               data-testid={`class-exam-preview-${ex.id}`}
-                              className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 space-y-1.5"
+                              className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-3 sm:flex-row sm:items-start"
                             >
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div className="text-sm sm:text-base font-bold text-slate-900">
-                                  {ex.title}
-                                </div>
-                                <div className="flex items-center gap-1.5">
-                                  <span
-                                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${revealMeta.badgeTone}`}
-                                  >
-                                    {revealMeta.shortLabel}
-                                  </span>
-                                  {ex.isMiniTest && (
-                                    <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                                      <Zap className="h-2.5 w-2.5" />
-                                      Mini Test
-                                    </span>
-                                  )}
-                                </div>
+                              <div className="relative aspect-[2/1] w-full shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 sm:w-36">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={ex.coverImageUrl}
+                                  alt={`Ảnh bìa: ${ex.title}`}
+                                  loading="lazy"
+                                  decoding="async"
+                                  className="h-full w-full object-cover"
+                                />
                               </div>
 
-                              {ex.description && (
-                                <p className="text-xs leading-relaxed text-slate-500">
-                                  {ex.description}
-                                </p>
-                              )}
-
-                              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                                <span>
-                                  <strong>{ex.questionCount}</strong> câu
-                                </span>
-                                <span>·</span>
-                                <span className="inline-flex items-center gap-1">
-                                  <Clock className="h-3 w-3 text-slate-400" />
-                                  {ex.durationMinutes} phút
-                                </span>
-                                {ex.sections.length > 0 && (
-                                  <>
-                                    <span>·</span>
-                                    <span className="flex flex-wrap items-center gap-1">
-                                      {ex.sections.map((sec, idx) => (
-                                        <span
-                                          key={`${ex.id}-${sec.type}-${idx}`}
-                                          className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700"
-                                        >
-                                          {getSectionTypeViLabel(sec.type)}
-                                        </span>
-                                      ))}
+                              <div className="min-w-0 flex-1 space-y-1.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="text-sm sm:text-base font-bold text-slate-900">
+                                    {ex.title}
+                                  </div>
+                                  <div className="flex items-center gap-1.5">
+                                    <span
+                                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${revealMeta.badgeTone}`}
+                                    >
+                                      {revealMeta.shortLabel}
                                     </span>
-                                  </>
+                                    {ex.isMiniTest && (
+                                      <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                        <Zap className="h-2.5 w-2.5" />
+                                        Mini Test
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {ex.description && (
+                                  <p className="text-xs leading-relaxed text-slate-500">
+                                    {ex.description}
+                                  </p>
                                 )}
+
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                                  <span>
+                                    <strong>{ex.questionCount}</strong> câu
+                                  </span>
+                                  <span>·</span>
+                                  <span className="inline-flex items-center gap-1">
+                                    <Clock className="h-3 w-3 text-slate-400" />
+                                    {ex.durationMinutes} phút
+                                  </span>
+                                  {ex.sections.length > 0 && (
+                                    <>
+                                      <span>·</span>
+                                      <span className="flex flex-wrap items-center gap-1">
+                                        {ex.sections.map((sec, idx) => (
+                                          <span
+                                            key={`${ex.id}-${sec.type}-${idx}`}
+                                            className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700"
+                                          >
+                                            {getSectionTypeViLabel(sec.type)}
+                                          </span>
+                                        ))}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
                               </div>
                             </div>
                           );

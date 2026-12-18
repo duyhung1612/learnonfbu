@@ -8,6 +8,7 @@ import { getExamPurgeDate } from "@/lib/exam-trash";
 import { TeacherExamsClient } from "@/components/TeacherExamsClient";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
+import { resolveExamCoverUrl } from "@/lib/exam-cover";
 
 export const dynamic = "force-dynamic";
 
@@ -101,6 +102,9 @@ export default async function TeacherExamsPage({
     title: true,
     subject: true,
     language: true,
+    coverImageUrl: true,
+    isMiniTest: true,
+    updatedAt: true,
     shareCode: true,
     revealMode: true,
     status: true,
@@ -180,6 +184,15 @@ export default async function TeacherExamsPage({
       title: e.title,
       subject: e.subject,
       language: e.language,
+      coverImageUrl: resolveExamCoverUrl({
+        examId: e.id,
+        updatedAt: e.updatedAt,
+        coverImageUrl: e.coverImageUrl,
+        title: e.title,
+        subject: e.subject,
+        revealMode: e.revealMode,
+        isMiniTest: e.isMiniTest,
+      }),
       shareCode: e.shareCode,
       revealMode: e.revealMode,
       status: e.status,

@@ -35,8 +35,6 @@ export default async function AdminDashboardPage() {
 
   const [
     studentCounts,
-    pendingOrderCount,
-    newSupportCount,
     teacherCount,
     classCount,
     publicClassCount,
@@ -48,12 +46,6 @@ export default async function AdminDashboardPage() {
     testSummary,
   ] = await Promise.all([
     getCachedStudentStatusCounts(),
-    prisma.classMaterialOrder
-      .count({ where: { status: "PENDING" } })
-      .catch(() => 0),
-    prisma.supportMessage
-      .count({ where: { status: "NEW" } })
-      .catch(() => 0),
     prisma.user.count({ where: { role: "TEACHER", status: "ACTIVE" } }),
     prisma.class.count(),
     prisma.class.count({
@@ -163,32 +155,6 @@ export default async function AdminDashboardPage() {
                 className="rounded-xl bg-amber-700 px-4 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-amber-800 active:scale-[0.97]"
               >
                 Xem & Duyệt ngay →
-              </Link>
-            </div>
-          )}
-
-          {(pendingOrderCount > 0 || newSupportCount > 0) && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50/90 p-4 text-sm text-rose-950">
-              <div className="flex items-center gap-2.5">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-600 animate-pulse" />
-                <div>
-                  Hộp thư Góp ý &amp; CSKH đang có{" "}
-                  {pendingOrderCount > 0 && (
-                    <strong>{pendingOrderCount} đơn mua lớp chờ duyệt</strong>
-                  )}
-                  {pendingOrderCount > 0 && newSupportCount > 0 && " · "}
-                  {newSupportCount > 0 && (
-                    <strong>{newSupportCount} tin nhắn CSKH mới</strong>
-                  )}
-                  .
-                </div>
-              </div>
-              <Link
-                href="/admin/feedback"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition-all duration-150 hover:bg-red-700 active:scale-[0.97]"
-              >
-                <span className="h-2 w-2 rounded-full bg-white animate-pulse" />
-                <span>Xem ngay →</span>
               </Link>
             </div>
           )}

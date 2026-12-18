@@ -600,6 +600,7 @@ export async function PATCH(
   }
 
   revalidateTag("home-public", { expire: 0 });
+  revalidateTag("classes", { expire: 0 });
   if (existing.status !== "PUBLISHED" && updated.status === "PUBLISHED") {
     await sendNewExamPublishedEmails({
       examId: updated.id,
@@ -688,6 +689,7 @@ export async function DELETE(
     });
 
     revalidateTag("home-public", { expire: 0 });
+  revalidateTag("classes", { expire: 0 });
     recordAccessLogAsync({
       userId: guard.user.id,
       username: guard.user.username,
@@ -718,6 +720,7 @@ export async function DELETE(
 
   const purgeAt = getExamPurgeDate(now);
   revalidateTag("home-public", { expire: 0 });
+  revalidateTag("classes", { expire: 0 });
   recordAccessLogAsync({
     userId: guard.user.id,
     username: guard.user.username,

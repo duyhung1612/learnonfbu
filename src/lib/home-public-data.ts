@@ -6,6 +6,7 @@ import {
   type PublicClassShowcaseItem,
 } from "@/lib/class-materials";
 import { getActiveSaleBatch, inferModuleTag } from "@/lib/batch-access";
+import { resolveExamCoverUrl } from "@/lib/exam-cover";
 import type { HeroTopThreeItem, HomeLiveStats } from "@/components/HomeClient";
 
 export interface HomeActiveBatchSummary {
@@ -104,6 +105,8 @@ export const getCachedHomePublicData = unstable_cache(
                   subject: true,
                   language: true,
                   description: true,
+                  coverImageUrl: true,
+                  updatedAt: true,
                   revealMode: true,
                   isMiniTest: true,
                   durationMinutes: true,
@@ -177,6 +180,15 @@ export const getCachedHomePublicData = unstable_cache(
           subject: ea.exam.subject,
           language: ea.exam.language,
           description: ea.exam.description,
+          coverImageUrl: resolveExamCoverUrl({
+            examId: ea.exam.id,
+            updatedAt: ea.exam.updatedAt,
+            coverImageUrl: ea.exam.coverImageUrl,
+            title: ea.exam.title,
+            subject: ea.exam.subject,
+            revealMode: ea.exam.revealMode,
+            isMiniTest: ea.exam.isMiniTest,
+          }),
           revealMode: ea.exam.revealMode,
           isMiniTest: ea.exam.isMiniTest,
           durationMinutes: ea.exam.durationMinutes,

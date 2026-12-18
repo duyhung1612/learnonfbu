@@ -139,52 +139,164 @@ function HeroTopThreePodium({
           </span>
         </Link>
 
-        {/* Bục vinh danh Top 3 thật (chỉ hiển thị Hạng + Họ và tên + Nhân vật) */}
-        <div className="rounded-2xl bg-gradient-to-br from-sky-50 via-white to-indigo-50 px-2.5 pt-4 pb-3 shadow-inner sm:px-4 sm:pt-5 sm:pb-3.5">
-          <div className="grid grid-cols-3 items-end gap-2 sm:gap-3">
+        {/* Bục vinh danh Top 3 thật với nền khuôn viên sinh viên sáng đẹp */}
+        <div
+          data-testid="home-podium-stage"
+          className="relative overflow-hidden rounded-2xl border border-sky-200/80 bg-gradient-to-b from-sky-100 via-blue-50 to-amber-50/90 px-2.5 pt-4 pb-3 shadow-inner sm:px-4 sm:pt-5 sm:pb-3.5"
+        >
+          {/* Nền khuôn viên đại học / sinh viên (SVG nhẹ, sắc nét, không rối chữ) */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 480 280"
+            preserveAspectRatio="xMidYMax slice"
+            className="pointer-events-none absolute inset-0 h-full w-full"
+          >
+            <defs>
+              <linearGradient id="fbu-campus-sky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#dbeafe" stopOpacity="0.95" />
+                <stop offset="58%" stopColor="#eff6ff" stopOpacity="0.88" />
+                <stop offset="100%" stopColor="#fef3c7" stopOpacity="0.72" />
+              </linearGradient>
+              <radialGradient id="fbu-rank1-aura" cx="50%" cy="32%" r="42%">
+                <stop offset="0%" stopColor="#fde68a" stopOpacity="0.85" />
+                <stop offset="55%" stopColor="#fef08a" stopOpacity="0.32" />
+                <stop offset="100%" stopColor="#fef08a" stopOpacity="0" />
+              </radialGradient>
+              <linearGradient id="fbu-hall-grad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#60a5fa" stopOpacity="0.26" />
+                <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.12" />
+              </linearGradient>
+            </defs>
+
+            <rect width="480" height="280" fill="url(#fbu-campus-sky)" />
+            <rect width="480" height="280" fill="url(#fbu-rank1-aura)" />
+
+            {/* Mây nhẹ trên bầu trời */}
+            <g fill="#ffffff" fillOpacity="0.78">
+              <ellipse cx="78" cy="36" rx="34" ry="11" />
+              <ellipse cx="98" cy="33" rx="22" ry="9" />
+              <ellipse cx="402" cy="40" rx="36" ry="11" />
+              <ellipse cx="380" cy="36" rx="20" ry="8" />
+            </g>
+
+            {/* Biểu tượng sinh viên tinh tế: mũ tốt nghiệp (trái) & sách mở (phải) */}
+            <g
+              transform="translate(26 20) rotate(-10)"
+              fill="#2563eb"
+              fillOpacity="0.18"
+              stroke="#1d4ed8"
+              strokeOpacity="0.24"
+              strokeWidth="1.5"
+            >
+              <polygon points="18,4 36,12 18,20 0,12" />
+              <path d="M8,16 V24 C8,27 28,27 28,24 V16" />
+              <line x1="34" y1="13" x2="34" y2="25" />
+            </g>
+            <g
+              transform="translate(416 20) rotate(8)"
+              fill="#0284c7"
+              fillOpacity="0.16"
+              stroke="#0369a1"
+              strokeOpacity="0.24"
+              strokeWidth="1.5"
+            >
+              <path d="M2,8 C10,5 16,6 20,10 C24,6 30,5 38,8 V26 C30,23 24,24 20,28 C16,24 10,23 2,26 Z" />
+              <line x1="20" y1="10" x2="20" y2="28" />
+            </g>
+
+            {/* Ngôi sao lấp lánh nhẹ quanh vị trí Quán quân */}
+            <g fill="#f59e0b" fillOpacity="0.45">
+              <path d="M240 16 L242 22 L248 24 L242 26 L240 32 L238 26 L232 24 L238 22 Z" />
+              <path d="M182 32 L183.5 36 L187.5 37.5 L183.5 39 L182 43 L180.5 39 L176.5 37.5 L180.5 36 Z" />
+              <path d="M298 30 L299.5 34 L303.5 35.5 L299.5 37 L298 41 L296.5 37 L292.5 35.5 L296.5 34 Z" />
+            </g>
+
+            {/* Hình bóng giảng đường đại học FBU phía chân trời */}
+            <g fill="url(#fbu-hall-grad)">
+              {/* Dãy nhà cánh trái & phải */}
+              <rect x="28" y="158" width="118" height="82" rx="4" />
+              <rect x="334" y="158" width="118" height="82" rx="4" />
+              {/* Tòa nhà trung tâm có mái tam giác học thuật */}
+              <polygon points="154,142 240,106 326,142" />
+              <rect x="160" y="142" width="160" height="98" rx="4" />
+            </g>
+            {/* Ô cửa sổ & cột sảnh giảng đường */}
+            <g fill="#ffffff" fillOpacity="0.48">
+              <rect x="184" y="154" width="14" height="30" rx="2" />
+              <rect x="210" y="154" width="14" height="30" rx="2" />
+              <rect x="256" y="154" width="14" height="30" rx="2" />
+              <rect x="282" y="154" width="14" height="30" rx="2" />
+              <rect x="46" y="172" width="14" height="18" rx="2" />
+              <rect x="70" y="172" width="14" height="18" rx="2" />
+              <rect x="94" y="172" width="14" height="18" rx="2" />
+              <rect x="372" y="172" width="14" height="18" rx="2" />
+              <rect x="396" y="172" width="14" height="18" rx="2" />
+              <rect x="420" y="172" width="14" height="18" rx="2" />
+            </g>
+            {/* Hàng cây xanh khuôn viên hai bên */}
+            <g fill="#34d399" fillOpacity="0.28">
+              <circle cx="22" cy="212" r="24" />
+              <circle cx="48" cy="222" r="18" />
+              <circle cx="458" cy="212" r="24" />
+              <circle cx="432" cy="222" r="18" />
+            </g>
+            {/* Thảm sân trường cong dịu ở chân bục */}
+            <path
+              d="M0 242 Q240 226 480 242 L480 280 L0 280 Z"
+              fill="#93c5fd"
+              fillOpacity="0.2"
+            />
+          </svg>
+
+          <div className="relative z-10 grid grid-cols-3 items-end gap-2 sm:gap-3">
             {orderedPodium.map((slot) => {
               const isFirst = slot.rank === 1;
               const isSecond = slot.rank === 2;
               const stepHeight = isFirst
-                ? "h-[92px] sm:h-[104px] bg-gradient-to-t from-amber-500 via-yellow-400 to-amber-300 border-t-2 border-amber-200 text-amber-950 rounded-t-2xl shadow-sm"
+                ? "h-[96px] sm:h-[108px] bg-gradient-to-t from-amber-500 via-yellow-400 to-amber-300 border-t-2 border-yellow-100 text-amber-950 rounded-t-2xl shadow-md"
                 : isSecond
-                ? "h-[66px] sm:h-[74px] bg-gradient-to-t from-slate-400 via-slate-300 to-slate-200 border-t-2 border-slate-100 text-slate-900 rounded-t-xl shadow-xs"
-                : "h-[50px] sm:h-[56px] bg-gradient-to-t from-orange-500 via-orange-400 to-orange-300 border-t-2 border-orange-200 text-white rounded-t-xl shadow-xs";
+                ? "h-[68px] sm:h-[76px] bg-gradient-to-t from-slate-400 via-slate-300 to-slate-200 border-t-2 border-white text-slate-900 rounded-t-xl shadow-sm"
+                : "h-[52px] sm:h-[58px] bg-gradient-to-t from-orange-500 via-orange-400 to-orange-300 border-t-2 border-orange-100 text-white rounded-t-xl shadow-sm";
               const badgeCls = isFirst
-                ? "bg-amber-600/95 text-white ring-1 ring-amber-200/70 shadow-sm px-2.5 py-1 text-[11px] sm:text-xs"
+                ? "bg-amber-600/95 text-white ring-1 ring-amber-200/80 shadow-sm px-2.5 py-1 text-[11px] sm:text-xs"
                 : isSecond
-                ? "bg-slate-600/95 text-white ring-1 ring-white/40 shadow-xs px-2 py-0.5 text-[11px]"
-                : "bg-orange-600/95 text-white ring-1 ring-orange-200/50 shadow-xs px-2 py-0.5 text-[11px]";
+                ? "bg-slate-600/95 text-white ring-1 ring-white/50 shadow-xs px-2 py-0.5 text-[11px]"
+                : "bg-orange-600/95 text-white ring-1 ring-orange-200/60 shadow-xs px-2 py-0.5 text-[11px]";
+              const avatarHaloCls = isFirst
+                ? "bg-gradient-to-b from-amber-100/95 via-white/95 to-amber-50/90 ring-2 ring-amber-300/90 shadow-[0_6px_18px_rgba(245,158,11,0.34)]"
+                : isSecond
+                ? "bg-white/92 ring-2 ring-slate-300/90 shadow-[0_4px_12px_rgba(100,116,139,0.2)]"
+                : "bg-orange-50/92 ring-2 ring-orange-300/85 shadow-[0_4px_12px_rgba(249,115,22,0.2)]";
 
               return (
                 <div
                   key={slot.rank}
                   className="flex min-w-0 flex-col items-center text-center"
                 >
-                  <div className="mb-1 flex flex-col items-center justify-end">
+                  <div className="mb-1.5 flex flex-col items-center justify-end">
                     {isFirst && (
                       <Crown
                         aria-hidden="true"
-                        className="mb-0.5 h-5 w-5 fill-amber-400 text-amber-500 drop-shadow-xs"
+                        className="mb-0.5 h-6 w-6 fill-amber-400 text-amber-600 drop-shadow-xs"
                       />
                     )}
                     <div
-                      className={`flex h-16 items-end justify-center ${
-                        isFirst
-                          ? "drop-shadow-[0_4px_10px_rgba(245,158,11,0.3)]"
-                          : ""
-                      }`}
+                      className={`relative flex items-end justify-center rounded-full px-2 pt-1.5 pb-1 ${
+                        isFirst ? "h-[74px] w-[74px]" : "h-[66px] w-[66px]"
+                      } ${avatarHaloCls}`}
                     >
-                      <AvatarCharacter
-                        gender={slot.gender}
-                        equipped={slot.equippedCharacter}
-                        size="sm"
-                        isPremium={slot.isPremium}
-                      />
+                      <div className={isFirst ? "scale-[1.06]" : ""}>
+                        <AvatarCharacter
+                          gender={slot.gender}
+                          equipped={slot.equippedCharacter}
+                          size="sm"
+                          isPremium={slot.isPremium}
+                        />
+                      </div>
                     </div>
                   </div>
                   <div
-                    className="mb-2 flex min-h-[2.6rem] w-full items-end justify-center px-0.5 text-center text-[11px] font-bold leading-snug text-slate-900 sm:min-h-[2.75rem] sm:px-1 sm:text-xs"
+                    className="mb-2 flex min-h-[2.65rem] w-full items-center justify-center rounded-xl border border-white/85 bg-white/88 px-1 py-1 text-center text-[11px] font-bold leading-snug text-slate-900 shadow-2xs backdrop-blur-xs sm:min-h-[2.75rem] sm:px-1.5 sm:text-xs"
                     title={slot.fullName}
                   >
                     <StyledUserName
@@ -218,7 +330,7 @@ function HeroTopThreePodium({
           </div>
           <div
             aria-hidden="true"
-            className="h-1.5 w-full rounded-full bg-slate-200/80"
+            className="relative z-10 h-1.5 w-full rounded-full bg-gradient-to-r from-slate-300/90 via-amber-300/80 to-orange-300/80"
           />
         </div>
       </div>

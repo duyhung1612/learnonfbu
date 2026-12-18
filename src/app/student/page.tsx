@@ -330,20 +330,30 @@ export default async function StudentHomePage({
                       <Link
                         key={`mini-${mt.id}`}
                         href={`/student/exams/${mt.id}`}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-white px-3.5 py-2.5 text-xs shadow-2xs transition hover:border-amber-400 hover:bg-amber-50/50"
+                        className="flex items-center justify-between gap-2.5 rounded-xl border border-amber-200 bg-white p-2.5 text-xs shadow-2xs transition hover:border-amber-400 hover:bg-amber-50/50"
                       >
-                        <div className="min-w-0">
-                          <div className="truncate font-bold text-slate-900">
-                            {mt.isMiniTest ? "⚡ " : ""}
-                            {mt.title}
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            {mt.questionCount} câu · {mt.durationMinutes} phút · Còn{" "}
-                            <strong className="text-slate-700">
-                              {mt.remainingAttemptsToday ?? mt.maxAttempts}/
-                              {mt.dailyMaxAttempts ?? mt.maxAttempts}
-                            </strong>{" "}
-                            lượt hôm nay
+                        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={mt.coverImageUrl}
+                            alt={`Ảnh bìa: ${mt.title}`}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-10 w-16 shrink-0 rounded-lg border border-slate-200 bg-slate-100 object-cover"
+                          />
+                          <div className="min-w-0">
+                            <div className="truncate font-bold text-slate-900">
+                              {mt.isMiniTest ? "⚡ " : ""}
+                              {mt.title}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {mt.questionCount} câu · {mt.durationMinutes} phút · Còn{" "}
+                              <strong className="text-slate-700">
+                                {mt.remainingAttemptsToday ?? mt.maxAttempts}/
+                                {mt.dailyMaxAttempts ?? mt.maxAttempts}
+                              </strong>{" "}
+                              lượt hôm nay
+                            </div>
                           </div>
                         </div>
                         <span className="shrink-0 whitespace-nowrap rounded-lg bg-blue-700 px-2.5 py-1 text-[11px] font-bold text-white">
