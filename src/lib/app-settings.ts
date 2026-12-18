@@ -1,6 +1,10 @@
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
 import { getTodayVietnamDateKey } from "./dashboard-analytics";
+import {
+  sanitizeClassCardThemeConfig,
+  type ClassCardThemeConfig,
+} from "./class-card-theme";
 
 export const SUPPORTED_LANGUAGES = [
   "Tiếng Anh",
@@ -35,6 +39,7 @@ export interface AppSettingValues {
   googleFormAutoCreateEnabled: boolean;
   googleFormAutoPausedAt: string | null;
   googleFormAutoPauseReason: string | null;
+  classCardThemeGlobal: ClassCardThemeConfig | null;
 }
 
 const DEFAULT_APP_SETTINGS: AppSettingValues = {
@@ -55,6 +60,7 @@ const DEFAULT_APP_SETTINGS: AppSettingValues = {
   googleFormAutoCreateEnabled: true,
   googleFormAutoPausedAt: null,
   googleFormAutoPauseReason: null,
+  classCardThemeGlobal: null,
 };
 
 const fetchCachedAppSettings = unstable_cache(
@@ -88,6 +94,9 @@ const fetchCachedAppSettings = unstable_cache(
         ? row.googleFormAutoPausedAt.toISOString()
         : null,
       googleFormAutoPauseReason: row.googleFormAutoPauseReason?.trim() || null,
+      classCardThemeGlobal: sanitizeClassCardThemeConfig(
+        row.classCardThemeGlobal
+      ),
     };
   },
   ["app-settings-default"],

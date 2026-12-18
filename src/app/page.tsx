@@ -45,6 +45,7 @@ export default async function HomePage() {
         liveStats={publicData.liveStats}
         classes={publicData.classes}
         activeBatch={publicData.activeBatch}
+        globalCardTheme={settings.classCardThemeGlobal ?? publicData.globalCardTheme}
         prefillBuyer={prefillBuyer}
         premiumEnabled={settings.premiumEnabled}
         supportContact={{

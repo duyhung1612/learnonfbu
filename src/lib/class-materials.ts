@@ -4,6 +4,7 @@ import type {
   MaterialOrderStatus,
 } from "@prisma/client";
 import { validateRealVietnameseFullName } from "@/lib/auth/password";
+import type { ClassCardThemeConfig } from "@/lib/class-card-theme";
 
 export interface PublicClassMaterialItem {
   id: string;
@@ -41,6 +42,7 @@ export interface PublicClassShowcaseItem {
   materialPurchaseEnabled: boolean;
   materialPrice: number | null;
   materialPaymentNote: string | null;
+  cardTheme?: ClassCardThemeConfig | null;
   materials: PublicClassMaterialItem[];
   examPreviews: PublicClassExamPreviewItem[];
 }

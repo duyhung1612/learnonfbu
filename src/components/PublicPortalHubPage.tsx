@@ -232,6 +232,7 @@ export async function PublicPortalHubPage({ kind }: { kind: PortalHubKind }) {
         <HomeClassesSection
           classes={publicData.classes}
           activeBatch={publicData.activeBatch}
+          globalCardTheme={settings.classCardThemeGlobal ?? publicData.globalCardTheme}
           prefillBuyer={null}
           sectionTitle={copy.sectionTitle}
           sectionSubtitle={copy.sectionSubtitle}

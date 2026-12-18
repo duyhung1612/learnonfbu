@@ -239,6 +239,7 @@ model Class {
   materialPurchaseEnabled Boolean  @default(true)
   materialPrice           Int?
   materialPaymentNote     String?
+  cardTheme               Json?
   moduleGroup             String?
   isCommonModule          Boolean  @default(true)
   createdAt               DateTime @default(now())
@@ -724,6 +725,7 @@ model AppSetting {
   googleFormAutoCreateEnabled Boolean  @default(true)
   googleFormAutoPausedAt      DateTime?
   googleFormAutoPauseReason   String?
+  classCardThemeGlobal        Json?
   updatedAt                   DateTime @updatedAt
 }
 

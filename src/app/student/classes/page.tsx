@@ -78,6 +78,7 @@ export default async function StudentClassesPage() {
               <HomeClassesSection
                 classes={openToPurchaseClasses}
                 activeBatch={publicData.activeBatch}
+                globalCardTheme={settings.classCardThemeGlobal ?? publicData.globalCardTheme}
                 prefillBuyer={{
                   username: user.username,
                   fullName: user.fullName,

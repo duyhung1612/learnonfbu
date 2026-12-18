@@ -7,7 +7,6 @@ import {
   AlertCircle,
   ArrowLeft,
   BookOpenCheck,
-  ChevronRight,
   Clock,
   FileText,
   Film,
@@ -18,7 +17,6 @@ import {
   Presentation,
   Search,
   ShoppingBag,
-  Users,
   X,
   Zap,
 } from "lucide-react";
@@ -52,6 +50,8 @@ import {
 } from "@/lib/daily-attempts";
 import { AnimatedModal } from "./MotionPrimitives";
 import { BatchDeadlineCountdown } from "./BatchDeadlineCountdown";
+import { ThemedClassCard } from "./ThemedClassCard";
+import type { ClassCardThemeConfig } from "@/lib/class-card-theme";
 import {
   CheckoutOrderPayload,
   OrderCheckoutPanel,
@@ -107,6 +107,7 @@ function renderMaterialIcon(kind: MaterialKind, className: string) {
 export function HomeClassesSection({
   classes,
   activeBatch,
+  globalCardTheme = null,
   prefillBuyer = null,
   supportContact,
   sectionTitle = "Các lớp học & Tài liệu bên trong từng lớp",
@@ -114,6 +115,7 @@ export function HomeClassesSection({
 }: {
   classes: PublicClassShowcaseItem[];
   activeBatch?: HomeActiveBatchSummary;
+  globalCardTheme?: ClassCardThemeConfig | null;
   prefillBuyer?: PrefillBuyerInfo | null;
   supportContact?: HomeClassesSupportContact;
   sectionTitle?: string;
@@ -701,60 +703,23 @@ export function HomeClassesSection({
               );
               const isFree = isFreeMaterialPrice(price);
               return (
-                <div
+                <ThemedClassCard
                   key={`module-card-${mod.id}`}
-                  className="flex h-full min-h-[214px] flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-md sm:min-h-[228px] xl:p-6"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-bold sm:text-[13px] ${
-                          isFree
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                            : "border-amber-200 bg-amber-50 text-amber-800"
-                        }`}
-                      >
-                        {formatMaterialPriceVnd(price)}
-                      </span>
-                      <span className="font-mono text-xs font-medium text-slate-400">
-                        {mod.code}
-                      </span>
-                    </div>
-
-                    <h3 className="mt-3 min-h-[2.75rem] font-display text-base font-bold leading-snug text-slate-900 break-words sm:text-[17px]">
-                      {mod.name}
-                    </h3>
-
-                    <div className="mt-3">
-                      <span className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200/80 bg-blue-50 px-3 py-1.5 text-sm font-extrabold text-blue-800">
-                        <BookOpenCheck className="h-4 w-4 shrink-0 text-blue-700" />
-                        <span>{mod.examPreviews.length} bài ôn tập</span>
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="mt-5 flex items-center gap-2 border-t border-slate-100 pt-4 xl:gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => openDirectBuy(mod)}
-                      data-testid={`module-buy-btn-${mod.code}`}
-                      className={`flex-1 min-h-[44px] whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-bold text-white shadow-xs transition active:scale-[0.98] xl:px-4 ${
-                        isFree
-                          ? "bg-emerald-600 hover:bg-emerald-700"
-                          : "bg-blue-700 hover:bg-blue-800"
-                      }`}
-                    >
-                      {isFree ? "Vào lớp miễn phí" : "Mua"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openClassInspect(mod)}
-                      className="shrink-0 min-h-[44px] min-w-[96px] whitespace-nowrap rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold text-slate-800 transition hover:border-slate-400 hover:bg-slate-100 active:scale-[0.98] xl:min-w-[116px] xl:px-4"
-                    >
-                      Xem đề
-                    </button>
-                  </div>
-                </div>
+                  cardTestId={`home-module-card-${mod.code}`}
+                  primaryButtonTestId={`module-buy-btn-${mod.code}`}
+                  classCode={mod.code}
+                  className={mod.name}
+                  isOpen={mod.isOpen}
+                  priceLabel={formatMaterialPriceVnd(price)}
+                  isFree={isFree}
+                  examCount={mod.examPreviews.length}
+                  classTheme={mod.cardTheme}
+                  globalTheme={globalCardTheme}
+                  fallbackEndsAt={activeBatch?.endsAt}
+                  variant="sale_module"
+                  onPrimaryAction={() => openDirectBuy(mod)}
+                  onInspectAction={() => openClassInspect(mod)}
+                />
               );
             })}
           </div>
@@ -807,116 +772,36 @@ export function HomeClassesSection({
             );
             const isFreeCard = isFreeMaterialPrice(resolvedCardPrice);
 
+            const cardPriceLabel =
+              cls.materialPurchaseEnabled && totalItems > 0
+                ? formatMaterialPriceVnd(resolvedCardPrice)
+                : cls.materialPurchaseEnabled
+                ? "Đang cập nhật"
+                : "Chỉ xem";
+
             return (
-              <button
+              <ThemedClassCard
                 key={cls.id}
-                type="button"
-                data-testid={`home-class-card-${cls.code}`}
-                onClick={() => openClassInspect(cls)}
-                className="group relative flex h-full min-h-[244px] w-full flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-xs transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-[258px]"
-              >
-                <div
-                  className={`h-1 w-full ${
-                    cls.isOpen
-                      ? "bg-gradient-to-r from-blue-600 via-indigo-600 to-emerald-500"
-                      : "bg-slate-300"
-                  }`}
-                />
-
-                <div className="flex w-full flex-1 flex-col justify-between p-5 xl:p-6">
-                  <div className="min-w-0 w-full">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      {cls.materialPurchaseEnabled && totalItems > 0 ? (
-                        <span
-                          className={`inline-flex items-center rounded-lg border px-2.5 py-0.5 text-xs font-bold ${
-                            isFreeCard
-                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                              : "border-amber-200 bg-amber-50 text-amber-800"
-                          }`}
-                        >
-                          {formatMaterialPriceVnd(resolvedCardPrice)}
-                        </span>
-                      ) : (
-                        <span className="text-xs font-semibold text-slate-400">
-                          {cls.materialPurchaseEnabled ? "Đang cập nhật" : "Chỉ xem"}
-                        </span>
-                      )}
-
-                      <div className="flex items-center gap-1.5">
-                        {!cls.isOpen && (
-                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
-                            Đã đóng
-                          </span>
-                        )}
-                        <span className="font-mono text-xs text-slate-400">
-                          {cls.code}
-                        </span>
-                      </div>
-                    </div>
-
-                    <h3 className="mt-3 min-h-[2.75rem] font-display text-base font-bold leading-snug text-slate-900 break-words transition-colors group-hover:text-blue-700 sm:text-[17px]">
-                      {cls.name}
-                    </h3>
-
-                    <div className="mt-3 flex flex-wrap items-center gap-2.5">
-                      <span className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200/80 bg-blue-50 px-2.5 py-1 text-xs font-extrabold text-blue-800 sm:text-[13px]">
-                        <BookOpenCheck className="h-3.5 w-3.5 shrink-0 text-blue-700" />
-                        <span>{cls.examPreviews.length} bài ôn tập</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600">
-                        <FileText className="h-3.5 w-3.5 text-slate-400" />
-                        <span>{cls.materials.length} tài liệu</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-xs text-slate-400">
-                        <Users className="h-3.5 w-3.5" />
-                        <span>
-                          {cls.studentCount}/{cls.maxCapacity}
-                        </span>
-                      </span>
-                    </div>
-
-                    {visiblePreviews.length > 0 && (
-                      <ul className="mt-3 space-y-1.5 border-t border-slate-100 pt-2.5">
-                        {visiblePreviews.map((item) => (
-                          <li
-                            key={item.id}
-                            className="flex items-center gap-2 text-xs text-slate-600"
-                          >
-                            {item.coverImageUrl ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={item.coverImageUrl}
-                                alt={`Ảnh bìa: ${item.title}`}
-                                loading="lazy"
-                                decoding="async"
-                                className="h-6 w-11 shrink-0 rounded-md border border-slate-200/80 bg-slate-100 object-cover"
-                              />
-                            ) : (
-                              <span
-                                aria-hidden="true"
-                                className="h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400"
-                              />
-                            )}
-                            <span className="min-w-0 truncate">{item.title}</span>
-                          </li>
-                        ))}
-                        {totalItems > visiblePreviews.length && (
-                          <li className="text-xs font-medium text-blue-700">
-                            +{totalItems - visiblePreviews.length} mục khác
-                          </li>
-                        )}
-                      </ul>
-                    )}
-                  </div>
-
-                  <div className="mt-4 flex items-center justify-end border-t border-slate-100 pt-3.5 text-xs sm:text-[13px]">
-                    <span className="inline-flex items-center gap-1 font-bold text-blue-700">
-                      <span>Xem tài liệu &amp; đề</span>
-                      <ChevronRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" />
-                    </span>
-                  </div>
-                </div>
-              </button>
+                cardTestId={`home-class-card-${cls.code}`}
+                classCode={cls.code}
+                className={cls.name}
+                isOpen={cls.isOpen}
+                priceLabel={cardPriceLabel}
+                isFree={Boolean(
+                  cls.materialPurchaseEnabled && totalItems > 0 && isFreeCard
+                )}
+                examCount={cls.examPreviews.length}
+                materialCount={cls.materials.length}
+                studentCount={cls.studentCount}
+                maxCapacity={cls.maxCapacity}
+                classTheme={cls.cardTheme}
+                globalTheme={globalCardTheme}
+                fallbackEndsAt={activeBatch?.endsAt}
+                variant="class_resource"
+                previewItems={visiblePreviews}
+                extraPreviewCount={Math.max(0, totalItems - visiblePreviews.length)}
+                onInspectAction={() => openClassInspect(cls)}
+              />
             );
           })}
         </div>

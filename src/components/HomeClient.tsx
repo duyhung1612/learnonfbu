@@ -12,6 +12,7 @@ import {
   UploadCloud,
 } from "lucide-react";
 import type { PublicClassShowcaseItem } from "@/lib/class-materials";
+import type { ClassCardThemeConfig } from "@/lib/class-card-theme";
 import type { HomeActiveBatchSummary } from "@/lib/home-public-data";
 import { AvatarCharacter, StyledUserName } from "./AvatarCharacter";
 import { PremiumBenefitsCard } from "./PremiumBenefitsCard";
@@ -344,6 +345,7 @@ export function HomeClient({
   liveStats,
   classes = [],
   activeBatch,
+  globalCardTheme = null,
   prefillBuyer = null,
   premiumEnabled = false,
   supportContact,
@@ -353,6 +355,7 @@ export function HomeClient({
   liveStats?: HomeLiveStats;
   classes?: PublicClassShowcaseItem[];
   activeBatch?: HomeActiveBatchSummary;
+  globalCardTheme?: ClassCardThemeConfig | null;
   prefillBuyer?: PrefillBuyerInfo | null;
   premiumEnabled?: boolean;
   supportContact?: HomeClassesSupportContact;
@@ -452,6 +455,7 @@ export function HomeClient({
       <HomeClassesSection
         classes={classes}
         activeBatch={activeBatch}
+        globalCardTheme={globalCardTheme}
         prefillBuyer={prefillBuyer}
         supportContact={supportContact}
       />

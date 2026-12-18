@@ -7,6 +7,10 @@ import {
 } from "@/lib/class-materials";
 import { getActiveSaleBatch, inferModuleTag } from "@/lib/batch-access";
 import { resolveExamCoverUrl } from "@/lib/exam-cover";
+import {
+  sanitizeClassCardThemeConfig,
+  type ClassCardThemeConfig,
+} from "@/lib/class-card-theme";
 import type { HeroTopThreeItem, HomeLiveStats } from "@/components/HomeClient";
 
 export interface HomeActiveBatchSummary {
@@ -25,6 +29,7 @@ export interface CachedHomePublicData {
   topThreeHero: HeroTopThreeItem[];
   classes: PublicClassShowcaseItem[];
   activeBatch: HomeActiveBatchSummary;
+  globalCardTheme: ClassCardThemeConfig | null;
 }
 
 export const getCachedHomePublicData = unstable_cache(
@@ -37,6 +42,7 @@ export const getCachedHomePublicData = unstable_cache(
       monthBoard,
       classesRaw,
       activeBatch,
+      appSettingRow,
     ] = await Promise.all([
       prisma.user.count({
         where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
@@ -65,6 +71,7 @@ export const getCachedHomePublicData = unstable_cache(
           materialPurchaseEnabled: true,
           materialPrice: true,
           materialPaymentNote: true,
+          cardTheme: true,
           _count: {
             select: {
               enrollments: {
@@ -124,6 +131,10 @@ export const getCachedHomePublicData = unstable_cache(
         },
       }),
       getActiveSaleBatch(),
+      prisma.appSetting.findUnique({
+        where: { id: "default" },
+        select: { classCardThemeGlobal: true },
+      }),
     ]);
 
     const hasMonthActivity = monthBoard.ranked.some(
@@ -168,6 +179,7 @@ export const getCachedHomePublicData = unstable_cache(
         activeBatch.singleModulePrice
       ),
       materialPaymentNote: cls.materialPaymentNote,
+      cardTheme: sanitizeClassCardThemeConfig(cls.cardTheme),
       materials: cls.materials,
       examPreviews: cls.examAssignments
         .filter(
@@ -213,8 +225,11 @@ export const getCachedHomePublicData = unstable_cache(
         extraAttemptsPrice: activeBatch.extraAttemptsPrice,
         extraAttemptsCount: activeBatch.extraAttemptsCount,
       },
+      globalCardTheme: sanitizeClassCardThemeConfig(
+        appSettingRow?.classCardThemeGlobal
+      ),
     };
   },
   ["home-public-data"],
-  { revalidate: 60, tags: ["home-public", "classes"] }
+  { revalidate: 60, tags: ["home-public", "classes", "app-settings"] }
 );

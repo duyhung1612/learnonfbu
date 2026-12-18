@@ -5,6 +5,7 @@ import { Headset, Loader2, Mail, Save, Send, Shield, Sparkles } from "lucide-rea
 import type { AppSettingValues } from "@/lib/app-settings";
 import { useToast } from "./ToastProvider";
 import { GoogleFormProtectionPanel } from "./GoogleFormProtectionPanel";
+import { ClassCardThemeManager } from "./ClassCardThemeManager";
 
 export function AppSettingsClient({
   initialSettings,
@@ -495,6 +496,10 @@ export function AppSettingsClient({
         </div>
       )}
     </section>
+    )}
+
+    {isAdmin && (
+      <ClassCardThemeManager />
     )}
 
     {isAdmin && (

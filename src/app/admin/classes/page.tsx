@@ -4,6 +4,7 @@ import { buildPageMetadata } from "@/lib/seo";
 import { getActiveSaleBatch } from "@/lib/batch-access";
 import { AdminClassesClient } from "@/components/AdminClassesClient";
 import { AdminBatchesPanel } from "@/components/AdminBatchesPanel";
+import { ClassCardThemeManager } from "@/components/ClassCardThemeManager";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
 
@@ -142,6 +143,7 @@ export default async function AdminClassesPage() {
           allStudents={allStudents}
           defaultSingleModulePrice={activeBatch.singleModulePrice}
         />
+        <ClassCardThemeManager />
       </main>
     </div>
   );
