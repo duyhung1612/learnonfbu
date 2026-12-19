@@ -58,7 +58,7 @@ export const getCachedHomePublicData = unstable_cache(
       }),
       getLeaderboardData({
         period: "month",
-        sortBy: "avg",
+        sortBy: "overall",
       }),
       prisma.class.findMany({
         orderBy: { code: "asc" },
@@ -142,7 +142,7 @@ export const getCachedHomePublicData = unstable_cache(
     );
     const activeBoard = hasMonthActivity
       ? monthBoard
-      : await getLeaderboardData({ period: "all", sortBy: "avg" });
+      : await getLeaderboardData({ period: "all", sortBy: "overall" });
 
     const topThreeHero: HeroTopThreeItem[] = activeBoard.ranked
       .slice(0, 3)

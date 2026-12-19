@@ -27,6 +27,7 @@ import { AvatarCharacter, StyledUserName } from "./AvatarCharacter";
 import {
   LeaderboardStageWrapper,
   formatLeaderboardScoreParts,
+  formatScoreVi,
   resolveLeaderboardGearSummary,
 } from "./LeaderboardThemeBackdrop";
 import { StaggerRow, UX_SPRING } from "./MotionPrimitives";
@@ -35,7 +36,7 @@ import { PaginationBar } from "./PaginationBar";
 import { useToast } from "./ToastProvider";
 
 type LeaderboardPeriod = "month" | "week" | "all";
-type LeaderboardSortBy = "avg" | "diligence";
+type LeaderboardSortBy = "overall" | "avg" | "diligence";
 
 export interface LeaderboardEntry {
   userId: string;
@@ -50,6 +51,7 @@ export interface LeaderboardEntry {
   longestStreak: number;
   activeDaysCount: number;
   diligencePoints: number;
+  studyDiligencePoints?: number;
   allTimeDiligencePoints?: number;
   breakdown: {
     total: number;
@@ -62,6 +64,15 @@ export interface LeaderboardEntry {
   };
   examTotalScore: number;
   examAvgScore: number;
+  weightedExamAvg?: number;
+  rankingScore: number;
+  rankingBreakdown?: {
+    examQuality: number;
+    examBreadth: number;
+    practiceEffort: number;
+    diligence: number;
+    consistency: number;
+  };
   bestExamScore: number;
   completedExamsCount: number;
   submittedAttemptsCount: number;
@@ -112,6 +123,7 @@ interface Props {
   page: number;
   totalPages: number;
   totalCount: number;
+  activeCount?: number;
   pageSize: number;
 }
 
@@ -172,6 +184,7 @@ export function LeaderboardClient(props: Props) {
   const [page, setPage] = useState(props.page || 1);
   const [totalPages, setTotalPages] = useState(props.totalPages || 1);
   const [totalCount, setTotalCount] = useState(props.totalCount || 0);
+  const [activeCount, setActiveCount] = useState(props.activeCount ?? 0);
   const [topThree, setTopThree] = useState<LeaderboardEntry[]>(props.topThree);
   const [ranked, setRanked] = useState<LeaderboardEntry[]>(props.ranked);
   const [mine, setMine] = useState<LeaderboardEntry | null>(props.mine);
@@ -199,6 +212,7 @@ export function LeaderboardClient(props: Props) {
     page: props.page,
     totalPages: props.totalPages,
     totalCount: props.totalCount,
+    activeCount: props.activeCount,
     topThree: props.topThree,
     ranked: props.ranked,
     mine: props.mine,
@@ -215,6 +229,7 @@ export function LeaderboardClient(props: Props) {
     syncedProps.page !== props.page ||
     syncedProps.totalPages !== props.totalPages ||
     syncedProps.totalCount !== props.totalCount ||
+    syncedProps.activeCount !== props.activeCount ||
     syncedProps.topThree !== props.topThree ||
     syncedProps.ranked !== props.ranked ||
     syncedProps.mine !== props.mine ||
@@ -230,6 +245,7 @@ export function LeaderboardClient(props: Props) {
       page: props.page,
       totalPages: props.totalPages,
       totalCount: props.totalCount,
+      activeCount: props.activeCount,
       topThree: props.topThree,
       ranked: props.ranked,
       mine: props.mine,
@@ -244,6 +260,7 @@ export function LeaderboardClient(props: Props) {
     setPage(props.page || 1);
     setTotalPages(props.totalPages || 1);
     setTotalCount(props.totalCount || 0);
+    setActiveCount(props.activeCount ?? 0);
     setTopThree(props.topThree);
     setRanked(props.ranked);
     setMine(props.mine);
@@ -291,7 +308,7 @@ export function LeaderboardClient(props: Props) {
   ) {
     const sp = new URLSearchParams();
     if (nextPeriod !== "month") sp.set("period", nextPeriod);
-    if (nextSortBy !== "avg") sp.set("sortBy", nextSortBy);
+    if (nextSortBy !== "overall") sp.set("sortBy", nextSortBy);
     if (nextClassId) sp.set("classId", nextClassId);
     if (nextPage > 1) sp.set("page", String(nextPage));
     const qs = sp.toString();
@@ -329,6 +346,9 @@ export function LeaderboardClient(props: Props) {
         setTopThree(data.topThree || (data.ranked || []).slice(0, 3));
         setRanked(data.ranked || []);
         setTotalCount(data.totalCount ?? (data.ranked || []).length);
+        if (typeof data.activeCount === "number") {
+          setActiveCount(data.activeCount);
+        }
         setTotalPages(data.totalPages ?? 1);
         setPage(data.page ?? nextPage);
         setMine(data.mine || null);
@@ -440,11 +460,15 @@ export function LeaderboardClient(props: Props) {
             <p className="text-xs leading-relaxed text-slate-700 max-w-2xl">
               {sortBy === "diligence" ? (
                 <>
-                  Xếp hạng hiện tại theo <strong>Tổng Điểm Chăm</strong> (tối đa 100đ/ngày từ ôn tập, kiểm tra, ôn thẻ, đúng hạn &amp; báo lỗi); đồng hạng ưu tiên Điểm TB, số lần làm và tỷ lệ đúng. Bằng khen tháng chốt theo Điểm TB Kiểm tra (+<strong>{top1}đ / +{top2}đ / +{top3}đ</strong>).
+                  Xếp hạng hiện tại theo <strong>Tổng Điểm Chăm</strong> (tối đa 100đ/ngày từ ôn tập, kiểm tra, ôn thẻ, đúng hạn &amp; báo lỗi); đồng hạng ưu tiên Điểm Phong Thần, Điểm TB tốt nhất mỗi đề và tỷ lệ đúng. Bằng khen tháng chốt theo Điểm Phong Thần (<strong>+{top1}đ / +{top2}đ / +{top3}đ</strong>).
+                </>
+              ) : sortBy === "avg" ? (
+                <>
+                  Xếp hạng theo <strong>Điểm TB (lấy điểm cao nhất mỗi đề)</strong> có điều chỉnh theo số đề đã làm để người làm nhiều đề không bị thua người chỉ làm 1 đề rồi nghỉ; đồng hạng ưu tiên số đề, tỷ lệ đúng, Điểm Chăm thực học và hoạt động gần nhất.
                 </>
               ) : (
                 <>
-                  Xếp hạng theo <strong>Điểm TB (thang 10)</strong> trên tất cả lần làm đã chốt điểm; đồng hạng ưu tiên số lần làm, tỷ lệ đúng, Điểm Chăm và chuỗi học. Top 3 nhận Bằng khen online + điểm cộng học phần (<strong>+{top1}đ / +{top2}đ / +{top3}đ</strong>).
+                  Xếp hạng theo <strong>Điểm Phong Thần (PT)</strong> tổng hợp từ chất lượng bài kiểm tra (lấy điểm cao nhất mỗi đề — làm lại để cải thiện không bị tụt điểm), độ phủ đề, luyện tập đạt ≥5đ, Điểm Chăm thực học và chuỗi ngày học đều. Top 3 nhận Bằng khen online + điểm cộng học phần (<strong>+{top1}đ / +{top2}đ / +{top3}đ</strong>).
                 </>
               )}
             </p>
@@ -508,11 +532,15 @@ export function LeaderboardClient(props: Props) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="fbu-lb-score-box inline-flex items-baseline gap-1 rounded-lg px-2.5 py-1 font-extrabold text-indigo-700 tabular-nums">
+                    <span className="text-sm">{formatScoreVi(mine.rankingScore)}</span>
+                    <span className="text-[11px] text-indigo-600">điểm PT</span>
+                  </span>
                   {(() => {
                     const sp = formatLeaderboardScoreParts(mine.examAvgScore);
                     return (
-                      <span className="fbu-lb-score-box inline-flex items-baseline gap-1 rounded-lg px-2.5 py-1 font-extrabold text-blue-700 tabular-nums">
-                        <span className="text-sm">{sp.valueText}</span>
+                      <span className="inline-flex items-baseline gap-1 rounded-lg bg-blue-50 px-2 py-1 font-bold text-blue-700 tabular-nums">
+                        <span>{sp.valueText}</span>
                         <span className="text-[11px] text-slate-600">{sp.unitText}</span>
                       </span>
                     );
@@ -529,6 +557,94 @@ export function LeaderboardClient(props: Props) {
             </div>
           )}
         </div>
+
+        {/* Bằng khen Vinh danh gộp gọn ngay trong banner đầu trang */}
+        {awards.length > 0 && (
+          <div className="mt-4 border-t border-amber-200/80 pt-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Award className="h-4 w-4 shrink-0 text-emerald-700" />
+              <h2 className="text-xs font-extrabold text-slate-900 sm:text-sm">
+                {isHonorPreviewOnly
+                  ? `Bằng khen Vinh danh (Tạm tính tháng ${props.monthKey})`
+                  : `Bằng khen Online đã chốt · Tháng ${props.monthKey}`}
+              </h2>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${
+                  isHonorPreviewOnly
+                    ? "bg-amber-200/85 text-amber-950"
+                    : "bg-emerald-100 text-emerald-800"
+                }`}
+              >
+                {isHonorPreviewOnly ? "Tạm tính" : "Chính thức"}
+              </span>
+            </div>
+
+            <div
+              className={
+                awards.length === 3
+                  ? "grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
+                  : "flex flex-wrap gap-2.5"
+              }
+            >
+              {awards.map((aw) => {
+                const rankBadgeCls =
+                  aw.rank === 1
+                    ? "bg-amber-400 text-amber-950 ring-1 ring-amber-500/60"
+                    : aw.rank === 2
+                    ? "bg-slate-200 text-slate-800 ring-1 ring-slate-300"
+                    : "bg-orange-200 text-orange-950 ring-1 ring-orange-300";
+
+                return (
+                  <div
+                    key={aw.id}
+                    className={`flex items-center gap-2.5 rounded-xl border border-amber-300/85 bg-white/92 px-3 py-2 shadow-2xs ${
+                      awards.length === 3 ? "w-full" : "w-full sm:w-auto sm:min-w-[260px]"
+                    } ${aw.user.isPremium ? "fbu-premium-leaderboard-card" : ""}`}
+                  >
+                    <span
+                      className={`inline-flex h-6 min-w-[1.9rem] shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-black tabular-nums ${rankBadgeCls}`}
+                    >
+                      #{aw.rank}
+                    </span>
+                    <AvatarCircle
+                      fullName={aw.user.fullName}
+                      avatarUrl={aw.user.avatarUrl}
+                      size="xs"
+                      isPremium={aw.user.isPremium}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold leading-snug text-blue-800">
+                        <StyledUserName
+                          name={aw.user.fullName}
+                          effectKey={
+                            aw.user.equippedCharacter
+                              ? normalizeEquippedCharacter(
+                                  aw.user.equippedCharacter,
+                                  aw.user.gender
+                                ).nameEffect
+                              : undefined
+                          }
+                          isPremium={aw.user.isPremium}
+                          showPremiumBadge={Boolean(aw.user.isPremium)}
+                          badgeSize="xs"
+                        />
+                        {aw.user.username && (
+                          <span className="font-mono text-[10px] font-medium text-slate-500">
+                            {aw.user.username}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] font-semibold text-emerald-700 tabular-nums">
+                        {aw.diligencePoints.toLocaleString("vi-VN")} Điểm Chăm · +
+                        {aw.bonusPoints}đ học phần
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Điều khiển lọc kỳ, tiêu chí xếp hạng & lớp */}
@@ -607,14 +723,15 @@ export function LeaderboardClient(props: Props) {
             ariaLabel="Tiêu chí xếp hạng"
             value={sortBy}
             options={[
-              { value: "avg", label: "Xếp theo Điểm TB (thang 10)" },
+              { value: "overall", label: "Xếp theo Điểm Phong Thần (Tổng hợp)" },
+              { value: "avg", label: "Xếp theo Điểm TB (tốt nhất mỗi đề)" },
               { value: "diligence", label: "Xếp theo Điểm Chăm" },
             ]}
             onChange={(nextSort) => {
               setSortBy(nextSort);
               void refreshBoard(period, nextSort, classId);
             }}
-            className="w-full sm:w-auto sm:min-w-[215px]"
+            className="w-full sm:w-auto sm:min-w-[260px]"
           />
           <AnimatedSelect<string>
             ariaLabel="Lọc theo lớp"
@@ -709,9 +826,13 @@ export function LeaderboardClient(props: Props) {
 
               const subMetric =
                 sortBy === "diligence"
-                  ? `Điểm TB: ${primaryScore.valueText} ${primaryScore.unitText} · ${item.completedExamsCount} bài (${item.submittedAttemptsCount} lượt)`
+                  ? `Điểm PT: ${formatScoreVi(item.rankingScore)} · TB: ${primaryScore.valueText} ${primaryScore.unitText} · ${item.completedExamsCount} đề`
+                  : sortBy === "avg"
+                  ? item.completedExamsCount > 0
+                    ? `Cao nhất ${bestScore.valueText} ${bestScore.unitText} · ${item.completedExamsCount} đề (${item.submittedAttemptsCount} lượt) · ${item.accuracyPercent}% đúng`
+                    : "Chưa có bài kiểm tra"
                   : item.completedExamsCount > 0
-                  ? `Cao nhất ${bestScore.valueText} ${bestScore.unitText} · ${item.completedExamsCount} bài (${item.submittedAttemptsCount} lượt) · ${item.accuracyPercent}% đúng`
+                  ? `TB tốt nhất ${primaryScore.valueText} ${primaryScore.unitText} · ${item.completedExamsCount} đề (${item.submittedAttemptsCount} lượt) · ${item.accuracyPercent}% đúng`
                   : "Chưa có bài kiểm tra";
 
               const podiumDelay = rank === 3 ? 0.04 : rank === 2 ? 0.12 : 0.2;
@@ -837,11 +958,18 @@ export function LeaderboardClient(props: Props) {
                               Điểm Chăm
                             </span>
                           </>
-                        ) : (
+                        ) : sortBy === "avg" ? (
                           <>
                             <span>{primaryScore.valueText}</span>
                             <span className="text-xs font-bold text-slate-600">
                               {primaryScore.unitText}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span>{formatScoreVi(item.rankingScore)}</span>
+                            <span className="text-xs font-extrabold text-indigo-600">
+                              điểm PT
                             </span>
                           </>
                         )}
@@ -880,74 +1008,6 @@ export function LeaderboardClient(props: Props) {
         </LeaderboardStageWrapper>
       )}
 
-      {/* Bằng khen online đã chốt trong tháng */}
-      {awards.length > 0 && (
-        <section className="rounded-2xl border border-emerald-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
-          <div className="flex flex-wrap items-center justify-center gap-2 text-center">
-            <Award className="h-5 w-5 shrink-0 text-emerald-700" />
-            <h2 className="text-base font-bold text-slate-900 sm:text-lg">
-              {isHonorPreviewOnly
-                ? `Bằng khen Vinh danh (Tạm tính trong tháng ${props.monthKey})`
-                : `Bằng khen Online Bảng Phong Thần — Tháng ${props.monthKey}`}
-            </h2>
-          </div>
-          <div className="mx-auto flex flex-wrap items-stretch justify-center gap-4">
-            {awards.map((aw) => {
-              const cardWidthCls =
-                awards.length === 1
-                  ? "w-full max-w-md"
-                  : awards.length === 2
-                  ? "w-full max-w-md sm:w-[calc(50%-0.5rem)]"
-                  : "w-full max-w-sm sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.333%-0.7rem)]";
-
-              return (
-                <div
-                  key={aw.id}
-                  className={`${cardWidthCls} flex flex-col items-center justify-center rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-amber-50 via-white to-yellow-50 px-5 py-5 text-center shadow-xs space-y-1.5 ${
-                    aw.user.isPremium ? "fbu-premium-leaderboard-card" : ""
-                  }`}
-                >
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
-                    {aw.isHonorPreview
-                      ? `Vinh danh tháng ${aw.monthKey}`
-                      : `Bằng khen Online · Tháng ${aw.monthKey}`}
-                  </div>
-                  <div className="text-sm font-extrabold text-slate-900">
-                    Hạng {aw.rank} Bảng Phong Thần
-                  </div>
-                  <div className="w-full text-base font-bold text-blue-800">
-                    <StyledUserName
-                      name={aw.user.fullName}
-                      effectKey={
-                        aw.user.equippedCharacter
-                          ? normalizeEquippedCharacter(
-                              aw.user.equippedCharacter,
-                              aw.user.gender
-                            ).nameEffect
-                          : undefined
-                      }
-                      isPremium={aw.user.isPremium}
-                      showPremiumBadge={Boolean(aw.user.isPremium)}
-                      badgeSize="xs"
-                      className="justify-center"
-                    />
-                  </div>
-                  {aw.user.username && (
-                    <div className="text-xs font-mono text-slate-500">
-                      MSSV: {aw.user.username}
-                    </div>
-                  )}
-                  <div className="pt-1 text-xs font-bold leading-relaxed text-emerald-700">
-                    {aw.diligencePoints.toLocaleString("vi-VN")} Điểm Chăm · Thưởng +
-                    {aw.bonusPoints} điểm kiểm tra học phần
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
       {/* Bảng cấu hình Điểm cộng Top 1/2/3 & nút chốt tháng dành cho Giáo viên / Admin */}
       {props.canConfigure && (
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
@@ -964,7 +1024,7 @@ export function LeaderboardClient(props: Props) {
                 <strong className="text-slate-800">
                   Toàn trường tháng {props.monthKey}
                 </strong>{" "}
-                theo Điểm TB kiểm tra (mỗi tháng chỉ chốt chính thức 1 lần, không ghi đè).
+                theo Điểm Phong Thần tổng hợp (mỗi tháng chỉ chốt chính thức 1 lần, không ghi đè).
                 {(classId !== "" || period !== "month") && (
                   <span className="ml-1 font-semibold text-amber-700">
                     (Hãy chọn &ldquo;Tháng này&rdquo; &amp; &ldquo;Toàn trường&rdquo; để xem đúng bảng Top 3.)
@@ -1078,13 +1138,22 @@ export function LeaderboardClient(props: Props) {
       {/* Bảng xếp hạng đầy đủ: Hiện đủ đồ trang cá nhân, nhân vật, mũ, tóc, kính, áo, thú cưng, khung Premium, huy hiệu, danh hiệu, chuỗi học, Điểm Chăm */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-slate-900 sm:text-lg">
-            Bảng xếp hạng ({totalCount} sinh viên)
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-bold text-slate-900 sm:text-lg">
+              Bảng xếp hạng ({totalCount} sinh viên)
+            </h2>
+            {activeCount > 0 && (
+              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800 tabular-nums">
+                {activeCount} có hoạt động
+              </span>
+            )}
+          </div>
           <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-600">
             {sortBy === "diligence"
               ? "Xếp theo Điểm Chăm"
-              : "Xếp theo Điểm TB kiểm tra"}
+              : sortBy === "avg"
+              ? "Xếp theo Điểm TB (tốt nhất mỗi đề)"
+              : "Xếp theo Điểm Phong Thần (Tổng hợp)"}
           </span>
         </div>
 
@@ -1174,6 +1243,14 @@ export function LeaderboardClient(props: Props) {
                 >
                   <div>
                     <div className="text-[10px] font-semibold uppercase text-slate-500">
+                      Điểm PT
+                    </div>
+                    <div className="mt-0.5 font-extrabold tabular-nums text-indigo-700">
+                      {formatScoreVi(r.rankingScore)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-semibold uppercase text-slate-500">
                       Điểm TB
                     </div>
                     <div className="mt-0.5 font-extrabold tabular-nums text-blue-700">
@@ -1184,11 +1261,11 @@ export function LeaderboardClient(props: Props) {
                   </div>
                   <div>
                     <div className="text-[10px] font-semibold uppercase text-slate-500">
-                      Cao nhất
+                      Bài đã làm
                     </div>
-                    <div className="mt-0.5 font-bold tabular-nums text-slate-900">
+                    <div className="mt-0.5 font-semibold tabular-nums text-slate-700">
                       {r.completedExamsCount > 0
-                        ? `${bestParts.valueText} ${bestParts.unitText}`
+                        ? `${r.completedExamsCount} đề`
                         : "—"}
                     </div>
                   </div>
@@ -1198,16 +1275,6 @@ export function LeaderboardClient(props: Props) {
                     </div>
                     <div className="mt-0.5 font-bold tabular-nums text-slate-900">
                       {r.submittedAttemptsCount > 0 ? `${r.accuracyPercent}%` : "—"}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] font-semibold uppercase text-slate-500">
-                      Bài đã làm
-                    </div>
-                    <div className="mt-0.5 font-semibold tabular-nums text-slate-700">
-                      {r.completedExamsCount > 0
-                        ? `${r.completedExamsCount} bài`
-                        : "—"}
                     </div>
                   </div>
                   <div>
@@ -1256,10 +1323,13 @@ export function LeaderboardClient(props: Props) {
                   Đúng
                 </th>
                 <th className="px-2 py-3 text-right whitespace-nowrap">
-                  Cao nhất
-                </th>
-                <th className="px-2.5 py-3 text-right whitespace-nowrap">
                   Điểm TB
+                </th>
+                <th
+                  className="px-2.5 py-3 text-right whitespace-nowrap"
+                  title="Điểm Phong Thần = Kiểm tra (TB tốt nhất mỗi đề có điều chỉnh) + Độ phủ đề + Luyện tập đạt ≥5đ + Điểm Chăm thực học + Chuyên cần"
+                >
+                  Điểm PT
                 </th>
                 <th
                   className="px-2.5 py-3 text-right whitespace-nowrap"
@@ -1376,17 +1446,35 @@ export function LeaderboardClient(props: Props) {
                     <td className="px-2 py-3 text-right font-semibold tabular-nums text-slate-700 whitespace-nowrap align-top">
                       {r.submittedAttemptsCount > 0 ? `${r.accuracyPercent}%` : "—"}
                     </td>
-                    <td className="px-2 py-3 text-right font-bold tabular-nums text-slate-900 whitespace-nowrap align-top">
-                      {r.completedExamsCount > 0
-                        ? `${bestParts.valueText} ${bestParts.unitText}`
-                        : "—"}
-                    </td>
-                    <td className="px-2.5 py-3 text-right tabular-nums whitespace-nowrap align-top">
+                    <td className="px-2 py-3 text-right tabular-nums whitespace-nowrap align-top">
                       {r.completedExamsCount > 0 ? (
-                        <span className="fbu-lb-score-box inline-flex items-baseline gap-1 rounded-lg px-2.5 py-1 text-xs font-extrabold text-blue-700">
-                          <span className="text-sm font-black">{avgParts.valueText}</span>
-                          <span className="text-[11px] font-bold text-slate-600">
-                            {avgParts.unitText}
+                        <div>
+                          <span className="font-bold text-blue-700">
+                            {avgParts.valueText} {avgParts.unitText}
+                          </span>
+                          <span className="block text-[10px] font-medium text-slate-500">
+                            Cao nhất {bestParts.valueText} {bestParts.unitText}
+                          </span>
+                        </div>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td
+                      className="px-2.5 py-3 text-right tabular-nums whitespace-nowrap align-top"
+                      title={
+                        r.rankingBreakdown
+                          ? `Chi tiết Điểm PT: Kiểm tra ${formatScoreVi(r.rankingBreakdown.examQuality)} + Độ phủ đề ${formatScoreVi(r.rankingBreakdown.examBreadth)} + Luyện tập ${formatScoreVi(r.rankingBreakdown.practiceEffort)} + Điểm Chăm ${formatScoreVi(r.rankingBreakdown.diligence)} + Chuyên cần ${formatScoreVi(r.rankingBreakdown.consistency)}`
+                          : undefined
+                      }
+                    >
+                      {r.rankingScore > 0 ? (
+                        <span className="fbu-lb-score-box inline-flex items-baseline gap-1 rounded-lg px-2.5 py-1 text-xs font-extrabold text-indigo-700">
+                          <span className="text-sm font-black">
+                            {formatScoreVi(r.rankingScore)}
+                          </span>
+                          <span className="text-[11px] font-bold text-indigo-600">
+                            PT
                           </span>
                         </span>
                       ) : (

@@ -42,7 +42,11 @@ export default async function LeaderboardPage({
       ? resolvedParams.period
       : null;
   const sortBy: LeaderboardSortBy =
-    resolvedParams.sortBy === "diligence" ? "diligence" : "avg";
+    resolvedParams.sortBy === "diligence"
+      ? "diligence"
+      : resolvedParams.sortBy === "avg"
+      ? "avg"
+      : "overall";
   const classId = resolvedParams.classId?.trim() || undefined;
   const rawPage = Number(resolvedParams.page);
   const page =
@@ -112,6 +116,7 @@ export default async function LeaderboardPage({
           page={payload.page}
           totalPages={payload.totalPages}
           totalCount={payload.totalCount}
+          activeCount={payload.activeCount}
           pageSize={payload.pageSize}
         />
       </main>
