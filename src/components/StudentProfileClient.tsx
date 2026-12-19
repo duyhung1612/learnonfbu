@@ -18,17 +18,23 @@ import {
   Crown,
   Eye,
   EyeOff,
+  Film,
   Flame,
+  History,
   KeyRound,
   Loader2,
   Lock,
   Mail,
+  MessageSquare,
+  MessageSquarePlus,
   Phone,
   Save,
+  Settings,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Trophy,
+  UserCircle2,
 } from "lucide-react";
 import {
   getInitials,
@@ -72,6 +78,7 @@ import {
 import { PremiumBadge } from "./PremiumBadge";
 import { AnimatedModal, StaggerCard, UX_SPRING } from "./MotionPrimitives";
 import { AnimatedSelect } from "./AnimatedSelect";
+import { FeedbackComposerModal } from "./FeedbackModal";
 import { useToast } from "./ToastProvider";
 
 interface ShopState {
@@ -284,6 +291,7 @@ export function StudentProfileClient(props: ProfileProps) {
     Partial<EquippedCharacter>
   >({});
   const [shopBusyKey, setShopBusyKey] = useState<string | null>(null);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   useEffect(() => {
     const syncTabFromHash = () => {
@@ -1238,6 +1246,102 @@ export function StudentProfileClient(props: ProfileProps) {
           </div>
         </div>
       )}
+
+      {/* 2B. LỐI TẮT NHANH TRONG TRANG CÁ NHÂN */}
+      <section
+        data-testid="profile-quick-links"
+        className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-2xs"
+      >
+        <div className="mb-2.5 flex items-center justify-between gap-2">
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+            Lối tắt nhanh
+          </h2>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveMainTab("character");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className="flex min-h-[44px] items-center gap-2 rounded-xl border border-indigo-200/80 bg-indigo-50/70 px-3 py-2 text-left text-xs font-bold text-indigo-800 transition hover:bg-indigo-100 active:scale-[0.98]"
+          >
+            <UserCircle2 className="h-4 w-4 shrink-0 text-indigo-600" />
+            <span className="truncate">Hồ sơ</span>
+          </button>
+          <Link
+            href="/leaderboard"
+            className="flex min-h-[44px] items-center gap-2 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-xs font-bold text-amber-800 transition hover:bg-amber-100 active:scale-[0.98]"
+          >
+            <Crown className="h-4 w-4 shrink-0 text-amber-600" />
+            <span className="truncate">Phong Thần</span>
+          </Link>
+          <Link
+            href="/study-method"
+            className="flex min-h-[44px] items-center gap-2 rounded-xl border border-violet-200/80 bg-violet-50/70 px-3 py-2 text-xs font-bold text-violet-800 transition hover:bg-violet-100 active:scale-[0.98]"
+          >
+            <BookOpen className="h-4 w-4 shrink-0 text-violet-600" />
+            <span className="truncate">Cách học</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => setFeedbackOpen(true)}
+            className="flex min-h-[44px] items-center gap-2 rounded-xl border border-blue-200/80 bg-blue-50/70 px-3 py-2 text-left text-xs font-bold text-blue-800 transition hover:bg-blue-100 active:scale-[0.98]"
+          >
+            <MessageSquarePlus className="h-4 w-4 shrink-0 text-blue-600" />
+            <span className="truncate">Góp ý</span>
+          </button>
+          <Link
+            href="/feedback"
+            className="flex min-h-[44px] items-center gap-2 rounded-xl border border-rose-200/80 bg-rose-50/70 px-3 py-2 text-xs font-bold text-rose-800 transition hover:bg-rose-100 active:scale-[0.98]"
+          >
+            <MessageSquare className="h-4 w-4 shrink-0 text-rose-600" />
+            <span className="truncate">Góp ý của bạn</span>
+          </Link>
+          <Link
+            href="/media"
+            className="flex min-h-[44px] items-center gap-2 rounded-xl border border-pink-200/80 bg-pink-50/70 px-3 py-2 text-xs font-bold text-pink-800 transition hover:bg-pink-100 active:scale-[0.98]"
+          >
+            <Film className="h-4 w-4 shrink-0 text-pink-600" />
+            <span className="truncate">Link giải trí</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveMainTab("settings");
+              requestAnimationFrame(() => {
+                mainTabsRef.current?.scrollIntoView({
+                  behavior: "smooth",
+                  block: "start",
+                });
+              });
+            }}
+            className="flex min-h-[44px] items-center gap-2 rounded-xl border border-cyan-200/80 bg-cyan-50/70 px-3 py-2 text-left text-xs font-bold text-cyan-800 transition hover:bg-cyan-100 active:scale-[0.98]"
+          >
+            <Settings className="h-4 w-4 shrink-0 text-cyan-600" />
+            <span className="truncate">Cài đặt</span>
+          </button>
+          <Link
+            href={
+              isStudent
+                ? "/student/history"
+                : props.user.role === "ADMIN"
+                ? "/admin/logs"
+                : "/teacher/results"
+            }
+            className="flex min-h-[44px] items-center gap-2 rounded-xl border border-teal-200/80 bg-teal-50/70 px-3 py-2 text-xs font-bold text-teal-800 transition hover:bg-teal-100 active:scale-[0.98]"
+          >
+            <History className="h-4 w-4 shrink-0 text-teal-600" />
+            <span className="truncate">
+              {isStudent
+                ? "Nhật ký"
+                : props.user.role === "ADMIN"
+                ? "Nhật ký hệ thống"
+                : "Kết quả bài"}
+            </span>
+          </Link>
+        </div>
+      </section>
 
       {/* 3. HUY HIỆU & THÀNH TÍCH (hiển thị rộng toàn khung) */}
       {isStudent && (
@@ -2683,6 +2787,11 @@ export function StudentProfileClient(props: ProfileProps) {
           </div>
         )}
       </AnimatedModal>
+
+      <FeedbackComposerModal
+        open={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+      />
     </div>
   );
 }

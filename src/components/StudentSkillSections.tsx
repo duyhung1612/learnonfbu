@@ -102,7 +102,7 @@ export function StudentSkillSections({
               >
                 <span className="inline-flex min-w-0 items-center gap-1.5">
                   <Icon className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{g.label}</span>
+                  <span className="leading-tight break-words">{g.label}</span>
                 </span>
                 <span className="shrink-0 rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-bold text-slate-700">
                   {g.exams.length} bài

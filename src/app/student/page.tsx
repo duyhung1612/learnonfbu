@@ -157,30 +157,36 @@ export default async function StudentHomePage({
                   </p>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center lg:shrink-0 lg:flex-nowrap lg:justify-end">
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center lg:shrink-0 lg:flex-nowrap lg:justify-end">
                 <Link
                   href="/student/progress"
-                  className="col-span-2 inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3 text-center text-xs font-bold text-orange-800 whitespace-nowrap transition hover:bg-orange-100 sm:order-2 sm:col-span-1 sm:h-9 sm:min-h-0 sm:w-auto"
+                  className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3 py-1.5 text-center text-xs font-bold leading-snug text-orange-800 transition hover:bg-orange-100 sm:order-2 sm:h-9 sm:min-h-0 sm:w-auto sm:whitespace-nowrap"
                 >
                   <Flame className="h-3.5 w-3.5 shrink-0 text-orange-600" />
                   <span>
                     Chuỗi {effectiveStreak} ngày · {todayDiligencePoints}/100đ Chăm
                   </span>
                 </Link>
-                <Link
-                  href="/student/classes"
-                  className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-center text-xs font-bold text-blue-700 whitespace-nowrap transition hover:bg-blue-100 sm:order-1 sm:h-9 sm:min-h-0 sm:w-auto"
-                >
-                  <GraduationCap className="h-3.5 w-3.5 shrink-0" />
-                  <span>Vào không gian Lớp ({classes.length})</span>
-                </Link>
-                <Link
-                  href="/student/history"
-                  className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-center text-xs font-bold text-slate-700 whitespace-nowrap transition hover:bg-slate-100 sm:order-3 sm:h-9 sm:min-h-0 sm:w-auto"
-                >
-                  <History className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-                  <span>Xem lịch sử làm bài</span>
-                </Link>
+                <div className="grid grid-cols-1 gap-2 min-[390px]:grid-cols-2 sm:contents">
+                  <Link
+                    href="/student/classes"
+                    className="inline-flex min-h-[40px] w-full min-w-0 items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-center text-xs font-bold leading-snug text-blue-700 transition hover:bg-blue-100 sm:order-1 sm:h-9 sm:min-h-0 sm:w-auto sm:whitespace-nowrap"
+                  >
+                    <GraduationCap className="h-3.5 w-3.5 shrink-0" />
+                    <span className="whitespace-normal sm:whitespace-nowrap">
+                      Vào không gian Lớp ({classes.length})
+                    </span>
+                  </Link>
+                  <Link
+                    href="/student/history"
+                    className="inline-flex min-h-[40px] w-full min-w-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-center text-xs font-bold leading-snug text-slate-700 transition hover:bg-slate-100 sm:order-3 sm:h-9 sm:min-h-0 sm:w-auto sm:whitespace-nowrap"
+                  >
+                    <History className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                    <span className="whitespace-normal sm:whitespace-nowrap">
+                      Xem lịch sử làm bài
+                    </span>
+                  </Link>
+                </div>
               </div>
             </div>
 

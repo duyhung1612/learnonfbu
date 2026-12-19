@@ -620,22 +620,24 @@ export function StudentPinnedSkillBar({
                       data-testid={`skill-pill-${g.key}`}
                       title={`${g.label} (${g.englishHint}) — ${g.questionCount} câu`}
                       onClick={() => handleClickSkillPill(g)}
-                      className={`flex min-h-[38px] w-full min-w-0 items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-all duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 md:inline-flex md:min-h-[34px] md:w-auto md:justify-start md:gap-1.5 md:rounded-full md:px-3.5 md:py-1 md:text-[13px] ${
+                      className={`flex min-h-[48px] w-full min-w-0 flex-col items-start justify-center gap-1 rounded-xl border px-2.5 py-2 text-xs font-bold transition-all duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 md:inline-flex md:min-h-[34px] md:w-auto md:flex-row md:items-center md:justify-start md:gap-1.5 md:rounded-full md:px-3.5 md:py-1 md:text-[13px] ${
                         isActive
                           ? "border-blue-700 bg-blue-700 text-white shadow-xs shadow-blue-700/20"
                           : "border-slate-200 bg-white text-slate-800 hover:border-blue-400 hover:bg-blue-50/60 hover:text-blue-800"
                       }`}
                     >
-                      <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="flex w-full min-w-0 items-center gap-1.5 md:w-auto">
                         {renderSkillIcon(
                           g.key,
                           `h-3.5 w-3.5 shrink-0 md:h-4 md:w-4 ${
                             isActive ? "text-white" : g.iconColor
                           }`
                         )}
-                        <span className="truncate">{g.label}</span>
+                        <span className="text-left leading-tight whitespace-normal md:whitespace-nowrap">
+                          {g.label}
+                        </span>
                       </span>
-                      <span className="flex shrink-0 items-center gap-1">
+                      <span className="flex shrink-0 items-center gap-1 md:ml-0">
                         <span
                           className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums md:px-2 md:text-[11px] ${
                             isActive
