@@ -2,7 +2,20 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Download, Flame, Sparkles, Users } from "lucide-react";
+import {
+  BookOpen,
+  CheckCircle2,
+  Download,
+  Flame,
+  RotateCcw,
+  Search,
+  Sparkles,
+  TrendingUp,
+  Trophy,
+  UserCheck,
+  Users,
+  X,
+} from "lucide-react";
 import type { ClassSummaryStudentRow } from "@/lib/class-summary";
 import { maskDisplayName, maskStudentCode } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
@@ -35,6 +48,28 @@ export function TeacherClassSummaryClient(props: Props) {
     period: "week" | "month" | "all";
     page: number;
   } | null>(null);
+  const [activityFilter, setActivityFilter] = useState<
+    "ALL" | "ACTIVE" | "INACTIVE" | "HAS_ATTEMPTS" | "NO_ATTEMPTS"
+  >("ALL");
+  const [scoreBandFilter, setScoreBandFilter] = useState<
+    "ALL" | "HIGH" | "MID" | "LOW" | "NONE"
+  >("ALL");
+  const [streakFilter, setStreakFilter] = useState<
+    "ALL" | "STREAK_1" | "STREAK_7" | "STREAK_0"
+  >("ALL");
+  const [studentSearch, setStudentSearch] = useState("");
+  const [pointSourceFilter, setPointSourceFilter] = useState<
+    "ALL" | "PRACTICE" | "EXAM" | "REVIEW" | "ON_TIME" | "BUG" | "BONUS"
+  >("ALL");
+  const [sortBy, setSortBy] = useState<
+    | "DEFAULT"
+    | "POINTS_DESC"
+    | "SCORE_DESC"
+    | "STREAK_DESC"
+    | "COMPLETED_DESC"
+    | "NAME_ASC"
+  >("DEFAULT");
+  const [clientPage, setClientPage] = useState<number>(props.initialPage || 1);
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(
     null
   );
@@ -48,16 +83,149 @@ export function TeacherClassSummaryClient(props: Props) {
     isFiltering && pendingFilter ? pendingFilter.classId : props.selectedClassId;
   const selectedPeriod =
     isFiltering && pendingFilter ? pendingFilter.period : props.selectedPeriod;
-  const page =
-    isFiltering && pendingFilter ? pendingFilter.page : props.initialPage || 1;
+
+  const searchNorm = studentSearch.trim().toLowerCase();
+  const topFilterCount =
+    (activityFilter !== "ALL" ? 1 : 0) +
+    (scoreBandFilter !== "ALL" ? 1 : 0) +
+    (streakFilter !== "ALL" ? 1 : 0);
+  const tableFilterCount =
+    (searchNorm !== "" ? 1 : 0) +
+    (pointSourceFilter !== "ALL" ? 1 : 0) +
+    (sortBy !== "DEFAULT" ? 1 : 0);
+  const totalClientFilterCount = topFilterCount + tableFilterCount;
+
+  function resetTopFilters() {
+    setActivityFilter("ALL");
+    setScoreBandFilter("ALL");
+    setStreakFilter("ALL");
+    setClientPage(1);
+  }
+
+  function resetAllClientFilters() {
+    setActivityFilter("ALL");
+    setScoreBandFilter("ALL");
+    setStreakFilter("ALL");
+    setStudentSearch("");
+    setPointSourceFilter("ALL");
+    setSortBy("DEFAULT");
+    setClientPage(1);
+  }
+
+  const filteredStudents = props.students
+    .filter((s) => {
+      if (activityFilter === "ACTIVE" && s.breakdown.total <= 0) return false;
+      if (activityFilter === "INACTIVE" && s.breakdown.total > 0) return false;
+      if (activityFilter === "HAS_ATTEMPTS" && s.completedExamsCount <= 0) {
+        return false;
+      }
+      if (activityFilter === "NO_ATTEMPTS" && s.completedExamsCount > 0) {
+        return false;
+      }
+
+      if (scoreBandFilter === "HIGH" && (s.examAvgScore === null || s.examAvgScore < 8)) {
+        return false;
+      }
+      if (
+        scoreBandFilter === "MID" &&
+        (s.examAvgScore === null || s.examAvgScore < 5 || s.examAvgScore >= 8)
+      ) {
+        return false;
+      }
+      if (scoreBandFilter === "LOW" && (s.examAvgScore === null || s.examAvgScore >= 5)) {
+        return false;
+      }
+      if (scoreBandFilter === "NONE" && s.examAvgScore !== null) return false;
+
+      if (streakFilter === "STREAK_1" && s.currentStreak < 1) return false;
+      if (streakFilter === "STREAK_7" && s.currentStreak < 7) return false;
+      if (streakFilter === "STREAK_0" && s.currentStreak !== 0) return false;
+
+      if (searchNorm) {
+        const matchUser = s.username.toLowerCase().includes(searchNorm);
+        const matchName = s.fullName.toLowerCase().includes(searchNorm);
+        const matchClass = s.classes.join(" ").toLowerCase().includes(searchNorm);
+        if (!matchUser && !matchName && !matchClass) return false;
+      }
+
+      if (pointSourceFilter === "PRACTICE" && s.breakdown.practice <= 0) return false;
+      if (pointSourceFilter === "EXAM" && s.breakdown.exam <= 0) return false;
+      if (pointSourceFilter === "REVIEW" && s.breakdown.review <= 0) return false;
+      if (pointSourceFilter === "ON_TIME" && s.breakdown.onTime <= 0) return false;
+      if (pointSourceFilter === "BUG" && s.breakdown.bug <= 0) return false;
+      if (pointSourceFilter === "BONUS" && s.breakdown.bonus <= 0) return false;
+
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortBy === "POINTS_DESC") {
+        return b.breakdown.total - a.breakdown.total || a.rank - b.rank;
+      }
+      if (sortBy === "SCORE_DESC") {
+        return (b.examAvgScore ?? -1) - (a.examAvgScore ?? -1) || a.rank - b.rank;
+      }
+      if (sortBy === "STREAK_DESC") {
+        return b.currentStreak - a.currentStreak || a.rank - b.rank;
+      }
+      if (sortBy === "COMPLETED_DESC") {
+        return (
+          b.completedExamsCount - a.completedExamsCount ||
+          b.submittedAttemptsCount - a.submittedAttemptsCount ||
+          a.rank - b.rank
+        );
+      }
+      if (sortBy === "NAME_ASC") {
+        return a.fullName.localeCompare(b.fullName, "vi");
+      }
+      return a.rank - b.rank;
+    });
+
+  const statsSource =
+    totalClientFilterCount > 0 ? filteredStudents : props.students;
+  const displayTotalStudents =
+    totalClientFilterCount > 0 ? statsSource.length : props.totalStudents;
+  const displayTotalPoints =
+    totalClientFilterCount > 0
+      ? statsSource.reduce((sum, s) => sum + s.breakdown.total, 0)
+      : props.totalClassPoints;
+  const displayActiveWithPoints =
+    totalClientFilterCount > 0
+      ? statsSource.filter((s) => s.breakdown.total > 0).length
+      : props.activeWithPoints;
+  const displayAvgPoints =
+    totalClientFilterCount > 0
+      ? statsSource.length > 0
+        ? Math.round((displayTotalPoints / statsSource.length) * 10) / 10
+        : 0
+      : props.avgPoints;
+  const activePct =
+    displayTotalStudents > 0
+      ? Math.round((displayActiveWithPoints / displayTotalStudents) * 1000) / 10
+      : 0;
+  const doneExamCount = statsSource.filter(
+    (s) => s.completedExamsCount > 0
+  ).length;
+  const doneExamPct =
+    displayTotalStudents > 0
+      ? Math.round((doneExamCount / displayTotalStudents) * 1000) / 10
+      : 0;
+  const totalSubmittedAttempts = statsSource.reduce(
+    (sum, s) => sum + s.submittedAttemptsCount,
+    0
+  );
+  const activeStreakCount = statsSource.filter((s) => s.currentStreak > 0).length;
+  const maxStreak = statsSource.reduce(
+    (max, s) => Math.max(max, s.currentStreak),
+    0
+  );
 
   const SUMMARY_PAGE_SIZE = 30;
   const totalSummaryPages = Math.max(
     1,
-    Math.ceil(props.students.length / SUMMARY_PAGE_SIZE)
+    Math.ceil(filteredStudents.length / SUMMARY_PAGE_SIZE)
   );
-  const safeSummaryPage = Math.min(Math.max(1, page), totalSummaryPages);
-  const pagedStudents = props.students.slice(
+  const safeSummaryPage = Math.min(Math.max(1, clientPage), totalSummaryPages);
+  const pagedStudents = filteredStudents.slice(
     (safeSummaryPage - 1) * SUMMARY_PAGE_SIZE,
     safeSummaryPage * SUMMARY_PAGE_SIZE
   );
@@ -67,6 +235,7 @@ export function TeacherClassSummaryClient(props: Props) {
     nextPeriod: "week" | "month" | "all",
     nextPage = 1
   ) {
+    setClientPage(nextPage);
     setPendingFilter({
       classId: nextClass,
       period: nextPeriod,
@@ -102,15 +271,15 @@ export function TeacherClassSummaryClient(props: Props) {
 
   return (
     <PageFadeIn className="space-y-6">
-      {/* Bộ lọc & nút xuất Excel */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+      {/* Bộ lọc tổng hợp & nút xuất Excel */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
           <AnimatedSelect
             ariaLabel="Lọc theo lớp"
             size="sm"
             value={selectedClassId}
             onChange={(v) => applyFilter(v, selectedPeriod)}
-            className="w-full sm:w-auto sm:min-w-[180px]"
+            className="w-full sm:w-auto sm:min-w-[175px]"
             options={[
               { value: "", label: "Tất cả lớp" },
               ...props.classes.map((c) => ({
@@ -125,16 +294,82 @@ export function TeacherClassSummaryClient(props: Props) {
             size="sm"
             value={selectedPeriod}
             onChange={(v) => applyFilter(selectedClassId, v)}
-            className="w-full sm:w-auto sm:min-w-[155px]"
+            className="w-full sm:w-auto sm:min-w-[140px]"
             options={[
               { value: "month", label: "Tháng này" },
               { value: "week", label: "7 ngày qua" },
               { value: "all", label: "Toàn bộ thời gian" },
             ]}
           />
+
+          <AnimatedSelect<
+            "ALL" | "ACTIVE" | "INACTIVE" | "HAS_ATTEMPTS" | "NO_ATTEMPTS"
+          >
+            ariaLabel="Lọc theo mức độ hoạt động"
+            size="sm"
+            value={activityFilter}
+            onChange={(v) => {
+              setActivityFilter(v);
+              setClientPage(1);
+            }}
+            className="w-full sm:w-auto sm:min-w-[155px]"
+            options={[
+              { value: "ALL", label: "Tất cả hoạt động" },
+              { value: "ACTIVE", label: "Có Điểm Chăm (> 0đ)" },
+              { value: "INACTIVE", label: "Chưa có điểm (0đ)" },
+              { value: "HAS_ATTEMPTS", label: "Đã làm bài tập" },
+              { value: "NO_ATTEMPTS", label: "Chưa làm bài nào" },
+            ]}
+          />
+
+          <AnimatedSelect<"ALL" | "HIGH" | "MID" | "LOW" | "NONE">
+            ariaLabel="Lọc theo mức điểm trung bình"
+            size="sm"
+            value={scoreBandFilter}
+            onChange={(v) => {
+              setScoreBandFilter(v);
+              setClientPage(1);
+            }}
+            className="w-full sm:w-auto sm:min-w-[150px]"
+            options={[
+              { value: "ALL", label: "Tất cả điểm TB" },
+              { value: "HIGH", label: "Giỏi / Khá (≥ 8.0)" },
+              { value: "MID", label: "Trung bình (5.0 – <8.0)" },
+              { value: "LOW", label: "Cần cải thiện (< 5.0)" },
+              { value: "NONE", label: "Chưa có điểm TB" },
+            ]}
+          />
+
+          <AnimatedSelect<"ALL" | "STREAK_1" | "STREAK_7" | "STREAK_0">
+            ariaLabel="Lọc theo chuỗi ngày học"
+            size="sm"
+            value={streakFilter}
+            onChange={(v) => {
+              setStreakFilter(v);
+              setClientPage(1);
+            }}
+            className="w-full sm:w-auto sm:min-w-[150px]"
+            options={[
+              { value: "ALL", label: "Tất cả chuỗi" },
+              { value: "STREAK_1", label: "Đang có chuỗi (≥ 1 ngày)" },
+              { value: "STREAK_7", label: "Chuỗi tốt (≥ 7 ngày)" },
+              { value: "STREAK_0", label: "Chưa có chuỗi (0 ngày)" },
+            ]}
+          />
+
+          {topFilterCount > 0 && (
+            <button
+              type="button"
+              onClick={resetTopFilters}
+              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.97]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Xóa lọc ({topFilterCount})</span>
+            </button>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <AdminPiiMaskToggle defaultMasked />
           <a
             href={exportHref}
@@ -152,50 +387,139 @@ export function TeacherClassSummaryClient(props: Props) {
         </div>
       </div>
 
-      {/* 4 thẻ thống kê tổng hợp lớp */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="text-xs font-semibold text-slate-500 uppercase">
-            Bài tập của lớp
+      {/* 6 thẻ thống kê tổng hợp lớp */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div className="group flex flex-col justify-between gap-2 rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+              Bài tập của lớp
+            </div>
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 ring-1 ring-slate-200/80">
+              <BookOpen className="h-4 w-4" />
+            </span>
           </div>
-          <div className="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">
-            {props.totalAssignedExams} bài
+          <div>
+            <div className="text-2xl font-extrabold text-slate-900 tabular-nums">
+              {props.totalAssignedExams.toLocaleString("vi-VN")} bài
+            </div>
+            <div className="mt-0.5 text-[11px] font-medium text-slate-500">
+              Đang mở / Đã giao
+            </div>
           </div>
-          <div className="text-[11px] text-slate-500">Đang mở / Đã giao</div>
         </div>
 
-        <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4 shadow-sm">
-          <div className="text-xs font-semibold text-blue-700 uppercase">
-            Tổng Điểm Chăm lớp
+        <div className="group flex flex-col justify-between gap-2 rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50/90 to-indigo-50/60 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-[11px] font-bold uppercase tracking-wide text-blue-700">
+              Tổng Điểm Chăm lớp
+            </div>
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-100/90 text-blue-700 ring-1 ring-blue-200/80">
+              <Trophy className="h-4 w-4" />
+            </span>
           </div>
-          <div className="mt-1 text-2xl font-extrabold text-blue-900 tabular-nums">
-            {props.totalClassPoints}đ
+          <div>
+            <div className="text-2xl font-extrabold text-blue-900 tabular-nums">
+              {displayTotalPoints.toLocaleString("vi-VN")}đ
+            </div>
+            <div className="mt-0.5 text-[11px] font-medium text-blue-700">
+              Tổng điểm các sinh viên
+            </div>
           </div>
-          <div className="text-[11px] text-blue-700">Tổng điểm các sinh viên</div>
         </div>
 
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-sm">
-          <div className="text-xs font-semibold text-emerald-700 uppercase">
-            Trung bình mỗi bạn
+        <div className="group flex flex-col justify-between gap-2 rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50/90 to-teal-50/60 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-[11px] font-bold uppercase tracking-wide text-emerald-700">
+              Trung bình mỗi bạn
+            </div>
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100/90 text-emerald-700 ring-1 ring-emerald-200/80">
+              <TrendingUp className="h-4 w-4" />
+            </span>
           </div>
-          <div className="mt-1 text-2xl font-extrabold text-emerald-900 tabular-nums">
-            {props.avgPoints.toLocaleString("vi-VN", {
-              minimumFractionDigits: 0,
-              maximumFractionDigits: 1,
-            })}
-            đ
+          <div>
+            <div className="text-2xl font-extrabold text-emerald-900 tabular-nums">
+              {displayAvgPoints.toLocaleString("vi-VN", {
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 1,
+              })}
+              đ
+            </div>
+            <div className="mt-0.5 text-[11px] font-medium text-emerald-700">
+              Điểm Chăm TB / sinh viên
+            </div>
           </div>
-          <div className="text-[11px] text-emerald-700">Điểm Chăm TB / sinh viên</div>
         </div>
 
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 shadow-sm">
-          <div className="text-xs font-semibold text-amber-800 uppercase">
-            Số bạn có điểm
+        <div className="group flex flex-col justify-between gap-2 rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50/90 to-yellow-50/60 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-[11px] font-bold uppercase tracking-wide text-amber-800">
+              Số bạn có điểm
+            </div>
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100/90 text-amber-700 ring-1 ring-amber-200/80">
+              <UserCheck className="h-4 w-4" />
+            </span>
           </div>
-          <div className="mt-1 text-2xl font-extrabold text-amber-950 tabular-nums">
-            {props.activeWithPoints} / {props.totalStudents}
+          <div>
+            <div className="text-2xl font-extrabold text-amber-950 tabular-nums">
+              {displayActiveWithPoints.toLocaleString("vi-VN")} /{" "}
+              {displayTotalStudents.toLocaleString("vi-VN")}
+            </div>
+            <div className="mt-0.5 text-[11px] font-medium text-amber-800">
+              {activePct.toLocaleString("vi-VN")}% sinh viên tích cực
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-amber-200/70">
+              <div
+                className="h-full rounded-full bg-amber-500 transition-all duration-300"
+                style={{ width: `${Math.min(100, activePct)}%` }}
+              />
+            </div>
           </div>
-          <div className="text-[11px] text-amber-800">Sinh viên tích cực</div>
+        </div>
+
+        <div className="group flex flex-col justify-between gap-2 rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50/90 to-purple-50/60 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-[11px] font-bold uppercase tracking-wide text-violet-700">
+              Đã làm bài tập
+            </div>
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-100/90 text-violet-700 ring-1 ring-violet-200/80">
+              <CheckCircle2 className="h-4 w-4" />
+            </span>
+          </div>
+          <div>
+            <div className="text-2xl font-extrabold text-violet-950 tabular-nums">
+              {doneExamCount.toLocaleString("vi-VN")} /{" "}
+              {displayTotalStudents.toLocaleString("vi-VN")}
+            </div>
+            <div className="mt-0.5 text-[11px] font-medium text-violet-700">
+              {doneExamPct.toLocaleString("vi-VN")}% ·{" "}
+              {totalSubmittedAttempts.toLocaleString("vi-VN")} lượt nộp
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-violet-200/70">
+              <div
+                className="h-full rounded-full bg-violet-500 transition-all duration-300"
+                style={{ width: `${Math.min(100, doneExamPct)}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="group flex flex-col justify-between gap-2 rounded-2xl border border-orange-200 bg-gradient-to-br from-orange-50/90 to-rose-50/60 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-[11px] font-bold uppercase tracking-wide text-orange-700">
+              Đang giữ chuỗi
+            </div>
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-100/90 text-orange-600 ring-1 ring-orange-200/80">
+              <Flame className="h-4 w-4" />
+            </span>
+          </div>
+          <div>
+            <div className="text-2xl font-extrabold text-orange-950 tabular-nums">
+              {activeStreakCount.toLocaleString("vi-VN")} bạn
+            </div>
+            <div className="mt-0.5 text-[11px] font-medium text-orange-700">
+              Chuỗi cao nhất: {maxStreak.toLocaleString("vi-VN")} ngày
+            </div>
+          </div>
         </div>
       </div>
 
@@ -243,16 +567,115 @@ export function TeacherClassSummaryClient(props: Props) {
 
       {/* Bảng chi tiết từng sinh viên */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Users className="h-5 w-5 text-blue-700" />
             <h2 className="text-base font-bold text-slate-900">
-              Bảng chi tiết tiến độ &amp; Điểm Chăm ({props.students.length} sinh viên)
+              Bảng chi tiết tiến độ &amp; Điểm Chăm
             </h2>
+            <span
+              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold tabular-nums ${
+                totalClientFilterCount > 0
+                  ? "border-blue-200 bg-blue-50 text-blue-700"
+                  : "border-slate-200 bg-slate-100 text-slate-700"
+              }`}
+            >
+              {totalClientFilterCount > 0
+                ? `Khớp ${filteredStudents.length.toLocaleString("vi-VN")} / ${props.students.length.toLocaleString("vi-VN")} sinh viên`
+                : `${props.students.length.toLocaleString("vi-VN")} sinh viên`}
+            </span>
           </div>
-          <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
-            Bấm vào sinh viên để xem giờ làm, số phút, thời gian từng câu &amp; câu đúng/sai · Thứ tự: Điểm TB → Lượt → Tỷ lệ đúng → Điểm Chăm
-          </span>
+        </div>
+
+        {/* Thanh tìm kiếm & bộ lọc riêng cho bảng sinh viên */}
+        <div className="mb-4 flex flex-wrap items-center gap-2 lg:flex-nowrap">
+          <div className="relative min-w-0 flex-1 basis-full sm:basis-[220px] lg:basis-auto lg:min-w-[240px]">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={studentSearch}
+              onChange={(e) => {
+                setStudentSearch(e.target.value);
+                setClientPage(1);
+              }}
+              placeholder="Tìm MSSV, họ và tên hoặc mã lớp..."
+              className="min-h-[38px] w-full rounded-xl border border-slate-300 bg-white pl-9 pr-8 py-2 text-xs text-slate-900 outline-none focus:border-blue-600"
+            />
+            {studentSearch && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStudentSearch("");
+                  setClientPage(1);
+                }}
+                aria-label="Xóa từ khóa tìm sinh viên"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:w-auto lg:flex-nowrap lg:items-center">
+            <AnimatedSelect<
+              "ALL" | "PRACTICE" | "EXAM" | "REVIEW" | "ON_TIME" | "BUG" | "BONUS"
+            >
+              ariaLabel="Lọc theo nguồn Điểm Chăm"
+              size="sm"
+              value={pointSourceFilter}
+              onChange={(v) => {
+                setPointSourceFilter(v);
+                setClientPage(1);
+              }}
+              className="w-full lg:w-auto lg:min-w-[175px]"
+              options={[
+                { value: "ALL", label: "Tất cả nguồn điểm" },
+                { value: "PRACTICE", label: "Có điểm Ôn tập" },
+                { value: "EXAM", label: "Có điểm Kiểm tra" },
+                { value: "REVIEW", label: "Có điểm Ôn thẻ" },
+                { value: "ON_TIME", label: "Có điểm Đúng hạn" },
+                { value: "BUG", label: "Có điểm Báo lỗi" },
+                { value: "BONUS", label: "Có điểm Thưởng" },
+              ]}
+            />
+
+            <AnimatedSelect<
+              | "DEFAULT"
+              | "POINTS_DESC"
+              | "SCORE_DESC"
+              | "STREAK_DESC"
+              | "COMPLETED_DESC"
+              | "NAME_ASC"
+            >
+              ariaLabel="Sắp xếp bảng sinh viên"
+              size="sm"
+              value={sortBy}
+              onChange={(v) => {
+                setSortBy(v);
+                setClientPage(1);
+              }}
+              className="w-full lg:w-auto lg:min-w-[185px]"
+              options={[
+                { value: "DEFAULT", label: "Sắp xếp: Mặc định (Hạng)" },
+                { value: "POINTS_DESC", label: "Tổng Điểm Chăm cao nhất" },
+                { value: "SCORE_DESC", label: "Điểm TB cao nhất" },
+                { value: "STREAK_DESC", label: "Chuỗi ngày cao nhất" },
+                { value: "COMPLETED_DESC", label: "Số bài đã làm nhiều nhất" },
+                { value: "NAME_ASC", label: "Họ và tên (A → Z)" },
+              ]}
+            />
+          </div>
+
+          {totalClientFilterCount > 0 && (
+            <button
+              type="button"
+              onClick={resetAllClientFilters}
+              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.97]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Xóa lọc ({totalClientFilterCount})</span>
+            </button>
+          )}
         </div>
 
         <div className="overflow-x-auto">
@@ -283,8 +706,24 @@ export function TeacherClassSummaryClient(props: Props) {
             <tbody className="divide-y divide-slate-100">
               {pagedStudents.length === 0 ? (
                 <tr>
-                  <td colSpan={14} className="py-6 text-center text-slate-500">
-                    Chưa có sinh viên nào trong lớp đã chọn.
+                  <td colSpan={14} className="py-8 text-center text-slate-500">
+                    {props.students.length === 0 ? (
+                      "Chưa có sinh viên nào trong lớp đã chọn."
+                    ) : (
+                      <div className="flex flex-col items-center gap-2.5">
+                        <span>
+                          Không tìm thấy sinh viên nào phù hợp với bộ lọc hiện tại.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={resetAllClientFilters}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          <span>Xóa bộ lọc</span>
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -384,12 +823,10 @@ export function TeacherClassSummaryClient(props: Props) {
         <PaginationBar
           page={safeSummaryPage}
           totalPages={totalSummaryPages}
-          totalItems={props.students.length}
+          totalItems={filteredStudents.length}
           pageSize={SUMMARY_PAGE_SIZE}
           itemLabel="sinh viên"
-          onPageChange={(nextPage) =>
-            applyFilter(props.selectedClassId, props.selectedPeriod, nextPage)
-          }
+          onPageChange={(nextPage) => setClientPage(nextPage)}
         />
       </section>
 
