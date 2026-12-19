@@ -48,12 +48,10 @@ import {
   Sprout,
   Sun,
   UserCircle2,
-  UserPlus,
   Users,
   X,
 } from "lucide-react";
 import { FeedbackComposerModal } from "./FeedbackModal";
-import { AccountDropdownButton } from "./AccountDropdownButton";
 import { useColorTheme } from "./ColorThemeProvider";
 import { clearSavedPendingOrderStorage } from "@/lib/pending-order-storage";
 import { PremiumBadge } from "./PremiumBadge";
@@ -178,15 +176,19 @@ export function shouldHidePrimaryNavbar(pathname: string): boolean {
   );
 }
 
-export function MobileBottomNavSpacer() {
+export function MobileBottomNavSpacer({
+  hasUser = false,
+}: {
+  hasUser?: boolean;
+}) {
   const pathname = usePathname() || "";
-  if (shouldHidePrimaryNavbar(pathname)) {
+  if (!hasUser || shouldHidePrimaryNavbar(pathname)) {
     return null;
   }
   return (
     <div
       aria-hidden="true"
-      className="no-print h-[calc(5.6rem+env(safe-area-inset-bottom,0px))] w-full shrink-0 lg:hidden"
+      className="no-print h-[calc(4.75rem+env(safe-area-inset-bottom,0px))] w-full shrink-0 lg:hidden"
     />
   );
 }
@@ -277,7 +279,11 @@ function isMobileBottomTabActive(
     return pathname === "/";
   }
   if (tab.href === "/student") {
-    return pathname === "/student" || pathname.startsWith("/student/exams/");
+    return (
+      pathname === "/student" ||
+      pathname.startsWith("/student/exams/") ||
+      pathname.startsWith("/student/attempts/")
+    );
   }
   if (tab.href === "/admin" || tab.href === "/teacher") {
     return pathname === tab.href;
@@ -293,7 +299,7 @@ function isMobileBottomTabActive(
 }
 
 export function NavbarClient({
-  user,
+  user: initialUser,
   dueReviewCount = 0,
   adminInboxCount = 0,
   teacherOrderCount = 0,
@@ -329,6 +335,10 @@ export function NavbarClient({
   const prevAdminInboxRef = useRef<number>(adminInboxCount);
   const [visibleCount, setVisibleCount] = useState<number | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [loggedOutUserKey, setLoggedOutUserKey] = useState<string | null>(null);
+  const initialUserKey = initialUser?.id ?? initialUser?.username ?? null;
+  const user =
+    initialUser && loggedOutUserKey === initialUserKey ? null : initialUser;
   const [pendingNav, setPendingNav] = useState<{
     href: string;
     fromPath: string;
@@ -467,8 +477,8 @@ export function NavbarClient({
               { href: "/teacher/exams", label: "Bài của tôi", icon: "exams" },
             ]
           : [
-              { href: "/student", label: "Bài kiểm tra", icon: "studentExams" },
               { href: "/student/classes", label: "Lớp", icon: "classes" },
+              { href: "/student", label: "Bài kiểm tra", icon: "studentExams" },
               {
                 href: "/student/review",
                 label: "Ôn tập",
@@ -476,9 +486,6 @@ export function NavbarClient({
                 badge: dueReviewCount > 0 ? dueReviewCount : undefined,
               },
               { href: "/student/progress", label: "Tiến độ", icon: "progress" },
-              { href: "/media", label: "Link giải trí", icon: "media" },
-              { href: "/study-method", label: "Cách học", icon: "study" },
-              { href: "/leaderboard", label: "Phong Thần", icon: "leaderboard" },
             ]
         : [
             { href: "/study-method", label: "Cách học tiếng Anh", icon: "study" },
@@ -675,18 +682,7 @@ export function NavbarClient({
 
   const mobileBottomTabs = useMemo<MobileBottomTabItem[]>(() => {
     if (!user) {
-      return [
-        { key: "home", href: "/", label: "Trang chủ", icon: "home" },
-        { key: "classes", href: "/kho-de", label: "Lớp", icon: "classes" },
-        { key: "lessons", href: "/practice", label: "Bài học", icon: "studentExams" },
-        { key: "study", href: "/study-method", label: "Cách học", icon: "study" },
-        {
-          key: "account",
-          label: "Tài khoản",
-          icon: "account",
-          isAccountTrigger: true,
-        },
-      ];
+      return [];
     }
     if (user.role === "ADMIN") {
       return [
@@ -726,7 +722,6 @@ export function NavbarClient({
       ];
     }
     return [
-      { key: "home", href: "/", label: "Trang chủ", icon: "home" },
       { key: "classes", href: "/student/classes", label: "Lớp", icon: "classes" },
       { key: "lessons", href: "/student", label: "Bài học", icon: "studentExams" },
       {
@@ -736,6 +731,7 @@ export function NavbarClient({
         icon: "review",
         badge: dueReviewCount > 0 ? dueReviewCount : undefined,
       },
+      { key: "progress", href: "/student/progress", label: "Tiến độ", icon: "progress" },
       {
         key: "account",
         label: "Tài khoản",
@@ -1007,6 +1003,12 @@ export function NavbarClient({
         credentials: "same-origin",
         cache: "no-store",
       });
+      if (initialUserKey) {
+        setLoggedOutUserKey(initialUserKey);
+      }
+      setOpenForPath(null);
+      setToolsOpenForPath(null);
+      setMobileAccountForPath(null);
       clearSavedPendingOrderStorage();
       if (typeof document !== "undefined") {
         delete document.documentElement.dataset.reduceMotion;
@@ -1673,7 +1675,7 @@ export function NavbarClient({
                       </div>
                     </div>
 
-                    <div className="p-1.5 space-y-0.5">
+                    <div className="max-h-[min(60vh,28rem)] overflow-y-auto p-1.5 space-y-0.5">
                     {user.role === "STUDENT" && (
                       <>
                         <Link
@@ -1688,16 +1690,52 @@ export function NavbarClient({
                           <span>Hồ sơ &amp; Nhân vật</span>
                         </Link>
                         <Link
-                          href="/student/history"
+                          href="/leaderboard"
+                          role="menuitem"
+                          onClick={() => setOpenForPath(null)}
+                          className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-amber-50 hover:text-amber-800"
+                        >
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                            <Crown className="h-4 w-4" />
+                          </span>
+                          <span>Phong Thần</span>
+                        </Link>
+                        <Link
+                          href="/study-method"
                           role="menuitem"
                           onClick={() => setOpenForPath(null)}
                           className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
                         >
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-teal-100 text-teal-700">
-                            <History className="h-4 w-4" />
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-violet-700">
+                            <BookOpen className="h-4 w-4" />
                           </span>
-                          <span>Nhật ký bài làm</span>
+                          <span>Cách học</span>
                         </Link>
+                        <Link
+                          href="/media"
+                          role="menuitem"
+                          onClick={() => setOpenForPath(null)}
+                          className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                        >
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-pink-100 text-pink-700">
+                            <Film className="h-4 w-4" />
+                          </span>
+                          <span>Link giải trí</span>
+                        </Link>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setOpenForPath(null);
+                            setFeedbackOpen(true);
+                          }}
+                          className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-left text-[13px] font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                        >
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
+                            <MessageSquarePlus className="h-4 w-4" />
+                          </span>
+                          <span>Góp ý</span>
+                        </button>
                         <Link
                           href="/feedback"
                           role="menuitem"
@@ -1726,6 +1764,28 @@ export function NavbarClient({
                               {formatCornerBadgeCount(liveUnreadFeedbackCount)}
                             </span>
                           )}
+                        </Link>
+                        <Link
+                          href="/student/profile#profile-settings"
+                          role="menuitem"
+                          onClick={() => setOpenForPath(null)}
+                          className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                        >
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-cyan-100 text-cyan-700">
+                            <Settings className="h-4 w-4" />
+                          </span>
+                          <span>Cài đặt</span>
+                        </Link>
+                        <Link
+                          href="/student/history"
+                          role="menuitem"
+                          onClick={() => setOpenForPath(null)}
+                          className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                        >
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-teal-100 text-teal-700">
+                            <History className="h-4 w-4" />
+                          </span>
+                          <span>Nhật ký bài làm</span>
                         </Link>
                       </>
                     )}
@@ -1895,7 +1955,15 @@ export function NavbarClient({
               </AnimatePresence>
             </div>
           ) : (
-            <AccountDropdownButton variant="navbar" />
+            <Link
+              href="/login"
+              prefetch={true}
+              data-testid="navbar-login-link"
+              className="ux-sheen-btn inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl bg-blue-700 bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-md shadow-blue-700/20 transition-all duration-150 hover:from-blue-800 hover:to-indigo-700 hover:shadow-lg active:scale-[0.97] sm:gap-2 sm:px-4 sm:py-2 sm:text-sm"
+            >
+              <LogIn className="h-4 w-4 shrink-0" />
+              <span>Đăng nhập</span>
+            </Link>
           )}
         </div>
       </div>
@@ -1903,7 +1971,7 @@ export function NavbarClient({
 
     {/* Trang Tài khoản cá nhân đẹp trên điện thoại (< lg), ẩn hoàn toàn trên laptop */}
     <AnimatePresence>
-      {mobileAccountOpen && (
+      {mobileAccountOpen && user && (
         <>
           <motion.button
             key="mobile-account-backdrop"
@@ -2135,58 +2203,7 @@ export function NavbarClient({
                   </div>
                 </div>
               </div>
-            ) : (
-              <div className="p-3.5 space-y-3">
-                <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
-                  <span className="text-sm font-extrabold text-slate-900">
-                    Tài khoản Learn on FBU
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setMobileAccountForPath(null)}
-                    aria-label="Đóng bảng tài khoản"
-                    className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-                <div className="grid grid-cols-1 gap-2">
-                  <Link
-                    href="/login"
-                    prefetch={true}
-                    onClick={() => setMobileAccountForPath(null)}
-                    className="flex min-h-[44px] items-center gap-2.5 rounded-2xl border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-bold text-blue-700"
-                  >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
-                      <LogIn className="h-4 w-4" />
-                    </span>
-                    <span>Đăng nhập</span>
-                  </Link>
-                  <Link
-                    href="/register"
-                    prefetch={true}
-                    onClick={() => setMobileAccountForPath(null)}
-                    className="flex min-h-[44px] items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-700"
-                  >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-                      <UserPlus className="h-4 w-4" />
-                    </span>
-                    <span>Đăng ký tài khoản</span>
-                  </Link>
-                  <Link
-                    href="/forgot-password"
-                    prefetch={true}
-                    onClick={() => setMobileAccountForPath(null)}
-                    className="flex min-h-[44px] items-center gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-800"
-                  >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
-                      <KeyRound className="h-4 w-4" />
-                    </span>
-                    <span>Quên mật khẩu</span>
-                  </Link>
-                </div>
-              </div>
-            )}
+            ) : null}
 
             <div className="px-3.5 pb-3.5 space-y-3">
             {/* Giao diện Sáng / Tối / Bảo vệ mắt */}
@@ -2279,7 +2296,8 @@ export function NavbarClient({
       )}
     </AnimatePresence>
 
-    {/* Thanh điều hướng cố định phía dưới trên điện thoại (< lg), ẩn trên laptop */}
+    {/* Thanh điều hướng cố định phía dưới trên điện thoại (< lg), chỉ hiện khi đã đăng nhập, ẩn trên laptop */}
+    {user && mobileBottomTabs.length > 0 && (
     <nav
       aria-label="Thanh điều hướng điện thoại"
       data-testid="mobile-bottom-nav"
@@ -2300,7 +2318,7 @@ export function NavbarClient({
             pendingNav?.fromPath === pathname &&
             pendingNav?.href === tab.href;
           const badgeText = formatCornerBadgeCount(tab.badge);
-          const itemClasses = `relative flex min-h-[60px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 transition-colors active:scale-[0.96] overflow-visible focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+          const itemClasses = `relative flex min-h-[62px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 transition-colors active:scale-[0.96] overflow-visible focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
             isActive
               ? "text-blue-700 font-bold"
               : isPending
@@ -2311,7 +2329,7 @@ export function NavbarClient({
           const iconBlock = (
             <span
               className={`relative inline-flex h-7 w-10 items-center justify-center rounded-full overflow-visible transition-colors ${
-                isActive ? "bg-blue-50 text-blue-700" : ""
+                isActive ? "bg-blue-50 text-blue-700 ring-1 ring-blue-200/70" : ""
               }`}
             >
               {renderMobileBottomIcon(tab.icon, "h-[19px] w-[19px] shrink-0")}
@@ -2319,12 +2337,12 @@ export function NavbarClient({
                 <span
                   data-testid={`mobile-bottom-badge-${tab.key}`}
                   aria-label={`${tab.badge} mục cần chú ý`}
-                  className={`fbu-inbox-badge-pop pointer-events-none select-none absolute -top-1.5 z-20 inline-flex h-[18px] min-h-[18px] items-center justify-center rounded-full bg-red-600 text-[11px] font-extrabold leading-none text-white tabular-nums ring-2 ring-[var(--fbu-card-bg,#ffffff)] shadow-sm whitespace-nowrap ${
+                  className={`fbu-inbox-badge-pop pointer-events-none select-none absolute -top-1.5 z-20 inline-flex h-[18px] min-h-[18px] items-center justify-center rounded-full bg-red-600 text-[10.5px] font-extrabold leading-none text-white tabular-nums ring-2 ring-[var(--fbu-card-bg,#ffffff)] shadow-sm whitespace-nowrap ${
                     badgeText.length >= 3
-                      ? "-right-3 min-w-[26px] px-1.5"
+                      ? "-right-2 min-w-[24px] px-1"
                       : badgeText.length === 2
-                      ? "-right-2 min-w-[22px] px-1.5"
-                      : "-right-1 w-[18px] min-w-[18px] px-1"
+                      ? "-right-1.5 min-w-[21px] px-1"
+                      : "-right-1 w-[18px] min-w-[18px] px-0.5"
                   }`}
                 >
                   {badgeText}
@@ -2334,7 +2352,7 @@ export function NavbarClient({
           );
 
           const labelBlock = (
-            <span className="max-w-full px-0.5 text-center text-[11px] leading-[1.2] break-words min-[390px]:text-[11.5px] sm:text-xs">
+            <span className="max-w-full px-0.5 text-center text-[10.5px] leading-[1.15] break-words min-[390px]:text-[11px] sm:text-xs">
               {tab.label}
             </span>
           );
@@ -2386,6 +2404,7 @@ export function NavbarClient({
         })}
       </div>
     </nav>
+    )}
 
     {user && (
       <FeedbackComposerModal

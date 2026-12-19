@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Award, BookOpenCheck, Flame, Layers, RotateCcw } from "lucide-react";
+import { Award, BookOpenCheck, Coins, Flame, Layers, RotateCcw } from "lucide-react";
 import { STREAK_MILESTONES } from "@/lib/gamification";
 import { UX_EASE } from "./MotionPrimitives";
 
@@ -11,6 +11,9 @@ interface ProgressProps {
   longestStreak: number;
   todayDiligencePoints: number;
   totalDiligencePoints: number;
+  availableCoins: number;
+  averageScore: number | null;
+  scoredAttemptsCount: number;
   completedExamsCount: number;
   assignedExamsCount: number;
   completedAttemptsCount: number;
@@ -149,8 +152,25 @@ export function StudentProgressClient(props: ProgressProps) {
         </div>
       </section>
 
-      {/* 4 Thẻ thống kê */}
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
+      {/* 6 Thẻ thống kê: Điểm TB, Chuỗi học, Xu Chăm, Số bài đã làm, Thẻ cần ôn, Điểm Chăm & Thẻ đã học */}
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3">
+        <div className="flex h-full flex-col justify-between rounded-2xl border border-indigo-200 bg-white p-3.5 sm:p-4 shadow-xs">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-700 uppercase sm:gap-2 sm:text-xs">
+            <Award className="h-4 w-4 shrink-0" />
+            <span>Điểm trung bình</span>
+          </div>
+          <div className="mt-1 text-xl font-extrabold tabular-nums text-slate-900 sm:text-2xl">
+            {props.averageScore !== null
+              ? `${props.averageScore.toLocaleString("vi-VN")}/10`
+              : "Chưa có"}
+          </div>
+          <div className="text-[11px] text-slate-500">
+            {props.scoredAttemptsCount > 0
+              ? `Tính trên ${props.scoredAttemptsCount.toLocaleString("vi-VN")} lượt đã có điểm`
+              : "Làm bài để xem điểm trung bình"}
+          </div>
+        </div>
+
         <div className="flex h-full flex-col justify-between rounded-2xl border border-orange-200 bg-white p-3.5 sm:p-4 shadow-xs">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-orange-700 uppercase sm:gap-2 sm:text-xs">
             <Flame className="h-4 w-4 shrink-0" />
@@ -175,31 +195,47 @@ export function StudentProgressClient(props: ProgressProps) {
           </div>
         </div>
 
+        <Link
+          href="/student/profile"
+          className="flex h-full flex-col justify-between rounded-2xl border border-amber-200 bg-amber-50/40 p-3.5 sm:p-4 shadow-xs transition hover:bg-amber-50"
+        >
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-800 uppercase sm:gap-2 sm:text-xs">
+            <Coins className="h-4 w-4 shrink-0" />
+            <span>Xu Chăm</span>
+          </div>
+          <div className="mt-1 text-xl font-extrabold tabular-nums text-amber-900 sm:text-2xl">
+            {props.availableCoins.toLocaleString("vi-VN")}
+          </div>
+          <div className="text-[11px] font-semibold text-amber-800">
+            Vào cửa hàng nhân vật →
+          </div>
+        </Link>
+
         <div className="flex h-full flex-col justify-between rounded-2xl border border-blue-200 bg-white p-3.5 sm:p-4 shadow-xs">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-blue-700 uppercase sm:gap-2 sm:text-xs">
             <BookOpenCheck className="h-4 w-4 shrink-0" />
-            <span>Câu / Thẻ đã học</span>
+            <span>Số bài đã làm</span>
           </div>
           <div className="mt-1 text-xl font-extrabold tabular-nums text-slate-900 sm:text-2xl">
-            {props.learnedItemsCount.toLocaleString("vi-VN")}
+            {props.completedAttemptsCount.toLocaleString("vi-VN")} lượt
           </div>
           <div className="text-[11px] text-slate-500">
-            Đã hoàn thành {props.completedExamsCount}/{props.assignedExamsCount} bài
+            Hoàn thành {props.completedExamsCount}/{props.assignedExamsCount} bài được giao
           </div>
         </div>
 
         <Link
           href="/student/review"
-          className="flex h-full flex-col justify-between rounded-2xl border border-amber-200 bg-amber-50/50 p-3.5 sm:p-4 shadow-xs transition hover:bg-amber-50"
+          className="flex h-full flex-col justify-between rounded-2xl border border-emerald-200 bg-emerald-50/40 p-3.5 sm:p-4 shadow-xs transition hover:bg-emerald-50"
         >
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-800 uppercase sm:gap-2 sm:text-xs">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-800 uppercase sm:gap-2 sm:text-xs">
             <RotateCcw className="h-4 w-4 shrink-0" />
             <span>Thẻ cần ôn hôm nay</span>
           </div>
-          <div className="mt-1 text-xl font-extrabold tabular-nums text-amber-900 sm:text-2xl">
+          <div className="mt-1 text-xl font-extrabold tabular-nums text-emerald-900 sm:text-2xl">
             {props.dueReviewCount.toLocaleString("vi-VN")}
           </div>
-          <div className="text-[11px] font-semibold text-amber-800">
+          <div className="text-[11px] font-semibold text-emerald-800">
             Bấm vào để ôn ngay →
           </div>
         </Link>
@@ -207,16 +243,13 @@ export function StudentProgressClient(props: ProgressProps) {
         <div className="flex h-full flex-col justify-between rounded-2xl border border-purple-200 bg-white p-3.5 sm:p-4 shadow-xs">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-purple-700 uppercase sm:gap-2 sm:text-xs">
             <Layers className="h-4 w-4 shrink-0" />
-            <span>Lượt luyện tập &amp; Điểm Chăm</span>
+            <span>Điểm Chăm &amp; Thẻ học</span>
           </div>
           <div className="mt-1 text-xl font-extrabold tabular-nums text-slate-900 sm:text-2xl">
-            {props.completedAttemptsCount.toLocaleString("vi-VN")} lượt
+            {props.totalDiligencePoints.toLocaleString("vi-VN")}đ
           </div>
           <div className="text-[11px] text-slate-500">
-            Tổng Điểm Chăm:{" "}
-            <strong className="tabular-nums">
-              {props.totalDiligencePoints.toLocaleString("vi-VN")}đ
-            </strong>
+            Đã học {props.learnedItemsCount.toLocaleString("vi-VN")} câu / thẻ
           </div>
         </div>
       </div>

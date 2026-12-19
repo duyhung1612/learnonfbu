@@ -231,7 +231,7 @@ export default async function RootLayout({
               <ScrollProgressBar />
               <Navbar user={user} supportEnabled={Boolean(settings.supportEnabled)} />
               {children}
-              <MobileBottomNavSpacer />
+              <MobileBottomNavSpacer hasUser={Boolean(user)} />
               <SupportFloatingWidget
                 config={{
                   enabled: settings.supportEnabled,

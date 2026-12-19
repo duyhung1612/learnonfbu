@@ -3,6 +3,7 @@ import { DiligenceSource, Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { getAppSettings } from "./app-settings";
 import {
+  calculateAvatarShopCoins,
   resolveDisplayGender,
   resolveEffectiveEquippedCharacter,
 } from "./avatar-shop";
@@ -1212,6 +1213,9 @@ export async function buildStudentProgressSummary(userId: string) {
         currentStreak: true,
         longestStreak: true,
         lastStudyDate: true,
+        spentVirtualCoins: true,
+        premiumBonusCoins: true,
+        adminBonusCoins: true,
       },
     }),
     prisma.classEnrollment.findMany({
@@ -1224,7 +1228,7 @@ export async function buildStudentProgressSummary(userId: string) {
         deletedAt: null,
         status: { not: "IN_PROGRESS" },
       },
-      select: { examId: true, score: true },
+      select: { examId: true, score: true, essayGradingStatus: true },
     }),
     prisma.diligenceLog.findMany({
       where: {
@@ -1351,6 +1355,31 @@ export async function buildStudentProgressSummary(userId: string) {
   const retentionRate7d =
     retentionTotal > 0 ? Math.round((retentionNumerator / retentionTotal) * 100) : null;
 
+  const finalizedScores = attempts
+    .filter(
+      (a) =>
+        typeof a.score === "number" &&
+        Number.isFinite(a.score) &&
+        (!a.essayGradingStatus || a.essayGradingStatus === "TEACHER_FINALIZED")
+    )
+    .map((a) => a.score as number);
+  const averageScore =
+    finalizedScores.length > 0
+      ? Math.round(
+          (finalizedScores.reduce((sum, val) => sum + val, 0) /
+            finalizedScores.length) *
+            100
+        ) / 100
+      : null;
+
+  const totalDiligencePoints = allTimePointsAgg._sum.points ?? 0;
+  const coins = calculateAvatarShopCoins({
+    earnedFromStudyCoins: totalDiligencePoints,
+    premiumBonusCoins: user?.premiumBonusCoins ?? 0,
+    adminBonusCoins: user?.adminBonusCoins ?? 0,
+    spentVirtualCoins: user?.spentVirtualCoins ?? 0,
+  });
+
   return {
     currentStreak: getEffectiveStreak(
       user?.currentStreak ?? 0,
@@ -1359,7 +1388,10 @@ export async function buildStudentProgressSummary(userId: string) {
     ),
     longestStreak: user?.longestStreak ?? 0,
     todayDiligencePoints: todayPointsAgg._sum.points ?? 0,
-    totalDiligencePoints: allTimePointsAgg._sum.points ?? 0,
+    totalDiligencePoints,
+    availableCoins: coins.availableCoins,
+    averageScore,
+    scoredAttemptsCount: finalizedScores.length,
     completedExamsCount: completedUniqueExamIds.size,
     assignedExamsCount,
     completedAttemptsCount: attempts.length,
