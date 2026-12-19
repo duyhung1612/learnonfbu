@@ -28,6 +28,9 @@ export default async function TeacherExamsPage({
     tab?: string;
     filter?: string;
     lang?: string;
+    q?: string;
+    status?: string;
+    mode?: string;
     page?: string;
   }>;
 }) {
@@ -43,6 +46,18 @@ export default async function TeacherExamsPage({
     activeTab === "active" && resolvedParams.filter === "closing72h";
   const langFilter =
     activeTab === "active" ? (resolvedParams.lang || "").trim() : "";
+  const qFilter = (resolvedParams.q || "").trim().slice(0, 100);
+  const rawStatus = (resolvedParams.status || "").trim().toUpperCase();
+  const statusFilter: "" | "PUBLISHED" | "DRAFT" | "CLOSED" =
+    activeTab === "active" &&
+    (rawStatus === "PUBLISHED" || rawStatus === "DRAFT" || rawStatus === "CLOSED")
+      ? rawStatus
+      : "";
+  const rawMode = (resolvedParams.mode || "").trim().toUpperCase();
+  const modeFilter: "" | "PRACTICE" | "EXAM" =
+    activeTab === "active" && (rawMode === "PRACTICE" || rawMode === "EXAM")
+      ? rawMode
+      : "";
   const rawPage = Number(resolvedParams.page);
   const requestedPage =
     Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
@@ -57,10 +72,27 @@ export default async function TeacherExamsPage({
         ],
       };
 
-  const trashWhere: Prisma.ExamWhereInput = {
+  const baseTrashWhere: Prisma.ExamWhereInput = {
     creatorId: user.id,
     deletedAt: { not: null },
   };
+
+  const qWhere: Prisma.ExamWhereInput | null = qFilter
+    ? {
+        OR: [
+          { title: { contains: qFilter, mode: "insensitive" } },
+          { shareCode: { contains: qFilter, mode: "insensitive" } },
+          { subject: { contains: qFilter, mode: "insensitive" } },
+          {
+            allowedClasses: {
+              some: {
+                class: { code: { contains: qFilter, mode: "insensitive" } },
+              },
+            },
+          },
+        ],
+      }
+    : null;
 
   const now = new Date();
   const in72h = new Date(now.getTime() + 1000 * 60 * 60 * 72);
@@ -81,21 +113,43 @@ export default async function TeacherExamsPage({
       closeAt: { gt: now, lte: in72h },
     });
   }
+  if (statusFilter) {
+    activeWhereParts.push({ status: statusFilter });
+  }
+  if (modeFilter === "PRACTICE") {
+    activeWhereParts.push({ revealMode: "PRACTICE_IMMEDIATE" });
+  } else if (modeFilter === "EXAM") {
+    activeWhereParts.push({
+      revealMode: { in: ["EXAM_AFTER_SUBMIT", "EXAM_AFTER_CLOSE"] },
+    });
+  }
   if (langFilter) {
     activeWhereParts.push({
       OR: [{ language: langFilter }, { subject: langFilter }],
     });
+  }
+  if (qWhere) {
+    activeWhereParts.push(qWhere);
   }
   const activeListWhere: Prisma.ExamWhereInput =
     activeWhereParts.length === 1
       ? baseActiveWhere
       : { AND: activeWhereParts };
 
+  const trashListWhere: Prisma.ExamWhereInput = qWhere
+    ? { AND: [baseTrashWhere, qWhere] }
+    : baseTrashWhere;
+
   const currentListWhere: Prisma.ExamWhereInput =
-    activeTab === "trash" ? trashWhere : activeListWhere;
+    activeTab === "trash" ? trashListWhere : activeListWhere;
 
   const isUnfilteredActive =
-    activeTab === "active" && !closing72hFilter && !langFilter;
+    activeTab === "active" &&
+    !closing72hFilter &&
+    !langFilter &&
+    !statusFilter &&
+    !modeFilter &&
+    !qFilter;
 
   const examSelect = {
     id: true,
@@ -148,7 +202,7 @@ export default async function TeacherExamsPage({
       : prisma.exam.count({ where: currentListWhere }),
     prisma.exam.count({ where: baseActiveWhere }),
     canUseTrash
-      ? prisma.exam.count({ where: trashWhere })
+      ? prisma.exam.count({ where: baseTrashWhere })
       : Promise.resolve(0),
     prisma.exam.count({ where: closing72hWhere }),
     getTestAccountStatsSummary(),
@@ -223,7 +277,7 @@ export default async function TeacherExamsPage({
     <div className="flex-1 flex flex-col bg-slate-50">
 
       <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 pt-8 pb-24 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+        <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">
               Danh sách bài kiểm tra của tôi
@@ -234,19 +288,21 @@ export default async function TeacherExamsPage({
           </div>
           <Link
             href="/teacher/upload"
-            className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
+            className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-700 active:scale-[0.98] sm:w-auto"
           >
-            <FileUp className="h-4 w-4" />
+            <FileUp className="h-4 w-4 shrink-0" />
             <span>Upload đề mới</span>
           </Link>
         </div>
 
-        <div className="mb-4">
-          <TestAccountExclusionNotice
-            summary={testSummary}
-            scopeLabel="danh sách Bài của tôi"
-          />
-        </div>
+        {testSummary.testAccountCount > 0 && (
+          <div className="mb-4">
+            <TestAccountExclusionNotice
+              summary={testSummary}
+              scopeLabel="danh sách Bài của tôi"
+            />
+          </div>
+        )}
 
         <TeacherExamsClient
           exams={formatted}
@@ -257,6 +313,9 @@ export default async function TeacherExamsPage({
           closing72hFilter={closing72hFilter}
           closing72hCount={closing72hCount}
           initialLangFilter={langFilter}
+          initialSearch={qFilter}
+          initialStatus={statusFilter}
+          initialMode={modeFilter}
           page={safePage}
           totalPages={totalPages}
           totalCount={totalCount}

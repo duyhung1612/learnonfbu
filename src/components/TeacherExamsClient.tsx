@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -9,12 +9,13 @@ import {
   Clock,
   Download,
   Edit,
-  FilterX,
   FolderArchive,
   Loader2,
   RotateCcw,
+  Search,
   Send,
   Trash2,
+  X,
 } from "lucide-react";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import { AnimatedModal, PageFadeIn, StaggerRow } from "./MotionPrimitives";
@@ -57,6 +58,9 @@ export function TeacherExamsClient(props: {
   closing72hFilter: boolean;
   closing72hCount: number;
   initialLangFilter: string;
+  initialSearch: string;
+  initialStatus: "" | "PUBLISHED" | "DRAFT" | "CLOSED";
+  initialMode: "" | "PRACTICE" | "EXAM";
   page: number;
   totalPages: number;
   totalCount: number;
@@ -64,7 +68,8 @@ export function TeacherExamsClient(props: {
 }) {
   const router = useRouter();
   const { showToast } = useToast();
-  const [langFilter, setLangFilter] = useState(props.initialLangFilter);
+  const [searchQuery, setSearchQuery] = useState(props.initialSearch);
+  const [prevInitialSearch, setPrevInitialSearch] = useState(props.initialSearch);
   const [publishTarget, setPublishTarget] = useState<TeacherExamRowItem | null>(
     null
   );
@@ -73,19 +78,43 @@ export function TeacherExamsClient(props: {
   const [busyExamId, setBusyExamId] = useState<string | null>(null);
 
   const isTrashTab = props.activeTab === "trash";
+  const statusFilter = props.initialStatus;
+  const modeFilter = props.initialMode;
+  const langFilter = props.initialLangFilter;
+
+  if (prevInitialSearch !== props.initialSearch) {
+    setPrevInitialSearch(props.initialSearch);
+    setSearchQuery(props.initialSearch);
+  }
 
   function buildExamUrl(
     nextPage: number,
-    nextLang = langFilter,
-    nextFilter = props.closing72hFilter,
-    nextTab: "active" | "trash" = props.activeTab
+    overrides?: {
+      q?: string;
+      status?: "" | "PUBLISHED" | "DRAFT" | "CLOSED";
+      mode?: "" | "PRACTICE" | "EXAM";
+      lang?: string;
+      closing72h?: boolean;
+      tab?: "active" | "trash";
+    }
   ) {
+    const nextTab = overrides?.tab ?? props.activeTab;
+    const nextQ = (overrides?.q ?? searchQuery).trim();
+    const nextStatus = overrides?.status ?? statusFilter;
+    const nextMode = overrides?.mode ?? modeFilter;
+    const nextLang = (overrides?.lang ?? langFilter).trim();
+    const nextClosing72h = overrides?.closing72h ?? props.closing72hFilter;
+
     const sp = new URLSearchParams();
     if (nextTab === "trash") {
       sp.set("tab", "trash");
+      if (nextQ) sp.set("q", nextQ);
     } else {
-      if (nextFilter) sp.set("filter", "closing72h");
-      if (nextLang.trim()) sp.set("lang", nextLang.trim());
+      if (nextClosing72h) sp.set("filter", "closing72h");
+      if (nextQ) sp.set("q", nextQ);
+      if (nextStatus) sp.set("status", nextStatus);
+      if (nextMode) sp.set("mode", nextMode);
+      if (nextLang) sp.set("lang", nextLang);
     }
     if (nextPage > 1) sp.set("page", String(nextPage));
     const qs = sp.toString();
@@ -94,10 +123,50 @@ export function TeacherExamsClient(props: {
 
   function navigateExams(
     nextPage: number,
-    nextLang = langFilter,
-    nextTab: "active" | "trash" = props.activeTab
+    overrides?: {
+      q?: string;
+      status?: "" | "PUBLISHED" | "DRAFT" | "CLOSED";
+      mode?: "" | "PRACTICE" | "EXAM";
+      lang?: string;
+      closing72h?: boolean;
+      tab?: "active" | "trash";
+    }
   ) {
-    router.push(buildExamUrl(nextPage, nextLang, props.closing72hFilter, nextTab));
+    router.push(buildExamUrl(nextPage, overrides));
+  }
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed === props.initialSearch.trim()) return;
+    const timer = window.setTimeout(() => {
+      router.push(
+        buildExamUrl(1, {
+          q: trimmed,
+          status: props.initialStatus,
+          mode: props.initialMode,
+          lang: props.initialLangFilter,
+          closing72h: props.closing72hFilter,
+          tab: props.activeTab,
+        })
+      );
+    }, 350);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery]);
+
+  const hasActiveFilter = !isTrashTab
+    ? Boolean(
+        searchQuery.trim() ||
+          statusFilter ||
+          modeFilter ||
+          langFilter ||
+          props.closing72hFilter
+      )
+    : Boolean(searchQuery.trim());
+
+  function handleResetFilters() {
+    setSearchQuery("");
+    router.push(isTrashTab ? "/teacher/exams?tab=trash" : "/teacher/exams");
   }
 
   async function handleConfirmPublishExam() {
@@ -205,115 +274,252 @@ export function TeacherExamsClient(props: {
   function renderStatusBadge(status: TeacherExamRowItem["status"]) {
     if (status === "PUBLISHED") {
       return (
-        <span className="inline-flex items-center whitespace-nowrap rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] xl:px-2.5 xl:text-xs text-emerald-800">
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
           Đã xuất bản
         </span>
       );
     }
     if (status === "DRAFT") {
       return (
-        <span className="inline-flex items-center whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[11px] xl:px-2.5 xl:text-xs text-amber-800">
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
           Nháp
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center whitespace-nowrap rounded-full bg-slate-200 px-2 py-0.5 text-[11px] xl:px-2.5 xl:text-xs text-slate-700">
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" />
         Đã đóng
+      </span>
+    );
+  }
+
+  function renderModeBadge(revealMode: string) {
+    if (revealMode === "PRACTICE_IMMEDIATE") {
+      return (
+        <span className="inline-flex items-center whitespace-nowrap rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+          Ôn tập
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center whitespace-nowrap rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
+        Kiểm tra
       </span>
     );
   }
 
   return (
     <PageFadeIn className="space-y-4">
-      {props.canUseTrash && (
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+      {/* Thanh điều khiển & lọc thống nhất */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+        <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between">
+          {props.canUseTrash && (
+            <div
+              role="tablist"
+              aria-label="Chuyển danh sách bài kiểm tra"
+              className="inline-grid h-[38px] w-full shrink-0 grid-cols-2 items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-100 p-[3px] sm:inline-flex sm:w-auto"
+            >
+              <Link
+                href="/teacher/exams"
+                role="tab"
+                aria-selected={!isTrashTab}
+                className={`inline-flex h-[30px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-all duration-150 ${
+                  !isTrashTab
+                    ? "bg-white text-blue-700 shadow-xs ring-1 ring-slate-200/80"
+                    : "text-slate-600 hover:bg-white/60 hover:text-slate-900"
+                }`}
+              >
+                <FolderArchive className="h-3.5 w-3.5 shrink-0" />
+                <span>Bài đang dùng</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${
+                    !isTrashTab
+                      ? "bg-blue-50 text-blue-700"
+                      : "bg-slate-200/80 text-slate-600"
+                  }`}
+                >
+                  {props.activeTotalCount}
+                </span>
+              </Link>
+              <Link
+                href="/teacher/exams?tab=trash"
+                role="tab"
+                aria-selected={isTrashTab}
+                className={`inline-flex h-[30px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-all duration-150 ${
+                  isTrashTab
+                    ? "bg-white text-red-700 shadow-xs ring-1 ring-red-200/80"
+                    : "text-slate-600 hover:bg-white/60 hover:text-red-700"
+                }`}
+              >
+                <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                <span>Thùng rác</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${
+                    isTrashTab || props.trashCount > 0
+                      ? "bg-red-50 text-red-700"
+                      : "bg-slate-200/80 text-slate-600"
+                  }`}
+                >
+                  {props.trashCount}
+                </span>
+              </Link>
+            </div>
+          )}
+
+          <div className="flex flex-1 flex-wrap items-center gap-2 xl:justify-end">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                navigateExams(1, { q: searchQuery });
+              }}
+              className="relative w-full sm:min-w-[220px] sm:flex-1 xl:max-w-[280px]"
+            >
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={
+                  isTrashTab
+                    ? "Tìm bài trong thùng rác..."
+                    : "Tìm tên bài, mã đề, lớp..."
+                }
+                aria-label="Tìm kiếm bài kiểm tra"
+                className="h-[38px] w-full rounded-xl border border-slate-300 bg-white pl-9 pr-8 text-xs font-medium text-slate-900 placeholder:text-slate-400 outline-none transition-colors focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    navigateExams(1, { q: "" });
+                  }}
+                  aria-label="Xóa từ khóa tìm kiếm"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </form>
+
+            {!isTrashTab && (
+              <>
+                <AnimatedSelect
+                  ariaLabel="Lọc theo trạng thái"
+                  size="sm"
+                  value={statusFilter}
+                  onChange={(v) => {
+                    const nextStatus = v as "" | "PUBLISHED" | "DRAFT" | "CLOSED";
+                    navigateExams(1, { status: nextStatus });
+                  }}
+                  className="w-[calc(50%-4px)] sm:w-auto sm:min-w-[148px]"
+                  buttonClassName="h-[38px]"
+                  options={[
+                    { value: "", label: "Tất cả trạng thái" },
+                    { value: "PUBLISHED", label: "Đã xuất bản" },
+                    { value: "DRAFT", label: "Bài nháp" },
+                    { value: "CLOSED", label: "Đã đóng" },
+                  ]}
+                />
+
+                <AnimatedSelect
+                  ariaLabel="Lọc theo chế độ"
+                  size="sm"
+                  value={modeFilter}
+                  onChange={(v) => {
+                    const nextMode = v as "" | "PRACTICE" | "EXAM";
+                    navigateExams(1, { mode: nextMode });
+                  }}
+                  className="w-[calc(50%-4px)] sm:w-auto sm:min-w-[132px]"
+                  buttonClassName="h-[38px]"
+                  options={[
+                    { value: "", label: "Tất cả chế độ" },
+                    { value: "PRACTICE", label: "Ôn tập" },
+                    { value: "EXAM", label: "Kiểm tra" },
+                  ]}
+                />
+
+                <AnimatedSelect
+                  ariaLabel="Lọc theo ngôn ngữ"
+                  size="sm"
+                  value={langFilter}
+                  onChange={(v) => {
+                    navigateExams(1, { lang: v });
+                  }}
+                  className="w-[calc(50%-4px)] sm:w-auto sm:min-w-[146px]"
+                  buttonClassName="h-[38px]"
+                  options={[
+                    { value: "", label: "Tất cả ngôn ngữ" },
+                    ...SUPPORTED_LANGUAGES.map((l) => ({ value: l, label: l })),
+                  ]}
+                />
+
+                <Link
+                  href={buildExamUrl(1, {
+                    closing72h: !props.closing72hFilter,
+                  })}
+                  className={`inline-flex h-[38px] w-[calc(50%-4px)] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all duration-150 sm:w-auto ${
+                    props.closing72hFilter
+                      ? "border-amber-300 bg-amber-100 text-amber-900 shadow-2xs"
+                      : props.closing72hCount > 0
+                      ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                      : "border-slate-300 bg-white text-slate-700 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800"
+                  }`}
+                >
+                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                  <span>Sắp đóng 72h</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${
+                      props.closing72hFilter
+                        ? "bg-amber-200/80 text-amber-950"
+                        : props.closing72hCount > 0
+                        ? "bg-amber-100 text-amber-900"
+                        : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {props.closing72hCount}
+                  </span>
+                </Link>
+              </>
+            )}
+
+            {hasActiveFilter && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="inline-flex h-[38px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
+              >
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                <span>Đặt lại</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Banner ngữ cảnh (chỉ hiện khi cần) */}
+      {!isTrashTab && props.closing72hFilter && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2 text-xs text-amber-950">
+          <div className="flex flex-wrap items-center gap-2">
+            <Clock className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+            <span>
+              Đang lọc <strong>{props.totalCount}</strong> bài sắp đóng trong 72 giờ tới. Bấm vào tên bài để chỉnh sửa hạn đóng bài.
+            </span>
+          </div>
           <Link
-            href="/teacher/exams"
-            className={`inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-center text-xs font-bold transition sm:px-4 ${
-              !isTrashTab
-                ? "bg-blue-700 text-white shadow-xs"
-                : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-            }`}
+            href={buildExamUrl(1, { closing72h: false })}
+            className="font-semibold text-amber-900 underline underline-offset-2 hover:text-amber-950"
           >
-            <FolderArchive className="h-3.5 w-3.5 shrink-0" />
-            <span>Bài đang dùng ({props.activeTotalCount})</span>
-          </Link>
-          <Link
-            href="/teacher/exams?tab=trash"
-            className={`inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-center text-xs font-bold transition sm:px-4 ${
-              isTrashTab
-                ? "bg-red-700 text-white shadow-xs"
-                : "border border-slate-200 bg-white text-slate-700 hover:bg-red-50 hover:text-red-700"
-            }`}
-          >
-            <Trash2 className="h-3.5 w-3.5 shrink-0" />
-            <span>Thùng rác ({props.trashCount})</span>
+            Bỏ lọc
           </Link>
         </div>
       )}
 
-      {!isTrashTab ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            {props.closing72hFilter ? (
-              <>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-900">
-                  <Clock className="h-3.5 w-3.5" />
-                  Đang lọc: Bài sắp đóng trong 72 giờ tới ({props.totalCount})
-                </span>
-                <span className="text-slate-500">
-                  Bấm vào tên bài để mở trang cài đặt / chỉnh sửa hạn đóng bài.
-                </span>
-              </>
-            ) : (
-              <span className="text-slate-600 font-medium">
-                Hiển thị <strong>{props.totalCount}</strong> bài kiểm tra
-              </span>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            <AnimatedSelect
-              ariaLabel="Lọc theo ngôn ngữ"
-              size="sm"
-              value={langFilter}
-              onChange={(v) => {
-                setLangFilter(v);
-                navigateExams(1, v, "active");
-              }}
-              className="w-full sm:w-auto sm:min-w-[165px]"
-              options={[
-                { value: "", label: "Tất cả ngôn ngữ" },
-                ...SUPPORTED_LANGUAGES.map((l) => ({ value: l, label: l })),
-              ]}
-            />
-
-            {props.closing72hFilter ? (
-              <Link
-                href={langFilter ? `/teacher/exams?lang=${encodeURIComponent(langFilter)}` : "/teacher/exams"}
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100"
-              >
-                <FilterX className="h-3.5 w-3.5" />
-                Xem tất cả bài
-              </Link>
-            ) : (
-              <Link
-                href={
-                  langFilter
-                    ? `/teacher/exams?filter=closing72h&lang=${encodeURIComponent(langFilter)}`
-                    : "/teacher/exams?filter=closing72h"
-                }
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100"
-              >
-                <Clock className="h-3.5 w-3.5" />
-                Sắp đóng 72h ({props.closing72hCount})
-              </Link>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950 shadow-sm">
+      {isTrashTab && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950">
           <div>
             <strong>Thùng rác giữ bài trong 30 ngày:</strong> Bài trong thùng rác bị ẩn ngay khỏi học sinh nhưng{" "}
             <strong>điểm số &amp; lượt đã nộp của học sinh vẫn được giữ nguyên</strong> để bạn có thể khôi phục bất kỳ lúc nào. Sau 30 ngày (quét định kỳ lúc 02:00 hằng ngày), bài sẽ tự động xóa vĩnh viễn.
@@ -321,29 +527,45 @@ export function TeacherExamsClient(props: {
         </div>
       )}
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 xl:p-6 shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="overflow-x-auto">
           {!isTrashTab ? (
-            <table className="w-full min-w-[720px] lg:min-w-0 lg:table-fixed text-left text-sm">
-              <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+            <table className="w-full min-w-[780px] lg:min-w-0 lg:table-fixed text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th className="w-[21%] xl:w-[23%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Tên bài</th>
-                  <th className="w-[9%] xl:w-[8%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Chế độ</th>
-                  <th className="w-[11%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Lớp giao</th>
-                  <th className="w-[11%] xl:w-[10%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Câu / Phút</th>
-                  <th className="w-[11%] xl:w-[9%] py-2.5 px-1.5 xl:px-2 lg:whitespace-normal xl:whitespace-nowrap">Tổng điểm</th>
-                  <th className="w-[7%] xl:w-[6%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Lượt làm</th>
-                  <th className="w-[11%] py-2.5 px-1.5 xl:px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Trạng thái</th>
-                  <th className="w-[19%] xl:w-[22%] py-2.5 px-1.5 xl:px-2 text-center whitespace-nowrap">Thao tác</th>
+                  <th className="w-[24%] py-3 pl-4 pr-2 sm:pl-5 lg:whitespace-normal xl:whitespace-nowrap">Tên bài</th>
+                  <th className="w-[8%] py-3 px-2 lg:whitespace-normal xl:whitespace-nowrap">Chế độ</th>
+                  <th className="w-[10%] py-3 px-2 lg:whitespace-normal xl:whitespace-nowrap">Lớp giao</th>
+                  <th className="w-[9%] py-3 px-2 lg:whitespace-normal xl:whitespace-nowrap">Câu / Phút</th>
+                  <th className="w-[9%] py-3 px-2 lg:whitespace-normal xl:whitespace-nowrap">Tổng điểm</th>
+                  <th className="w-[6%] py-3 px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Lượt làm</th>
+                  <th className="w-[10%] py-3 px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Trạng thái</th>
+                  <th className="w-[24%] py-3 pl-2 pr-4 text-center whitespace-nowrap sm:pr-5">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {props.exams.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-8 text-center text-slate-500">
-                      {props.closing72hFilter
-                        ? "Không có bài kiểm tra nào sắp đóng trong 72 giờ tới."
-                        : "Chưa có bài kiểm tra nào."}
+                    <td colSpan={8} className="py-12 text-center">
+                      <div className="flex flex-col items-center gap-3 text-slate-500">
+                        <p className="text-sm">
+                          {props.closing72hFilter
+                            ? "Không có bài kiểm tra nào sắp đóng trong 72 giờ tới."
+                            : hasActiveFilter
+                            ? "Không tìm thấy bài kiểm tra nào khớp với bộ lọc hiện tại."
+                            : "Chưa có bài kiểm tra nào."}
+                        </p>
+                        {hasActiveFilter && (
+                          <button
+                            type="button"
+                            onClick={handleResetFilters}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            <span>Đặt lại bộ lọc</span>
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ) : (
@@ -353,7 +575,7 @@ export function TeacherExamsClient(props: {
                       index={idx}
                       className="transition-colors duration-150 hover:bg-blue-50/40"
                     >
-                      <td className="py-3 px-1.5 xl:px-2 overflow-hidden">
+                      <td className="py-3 pl-4 pr-2 sm:pl-5 overflow-hidden">
                         <div className="flex items-center gap-2.5 min-w-0">
                           {e.coverImageUrl && (
                             // eslint-disable-next-line @next/next/no-img-element
@@ -401,23 +623,21 @@ export function TeacherExamsClient(props: {
                           </div>
                         </div>
                       </td>
-                      <td className="py-3 px-1.5 xl:px-2 text-xs whitespace-nowrap">
-                        {e.revealMode === "PRACTICE_IMMEDIATE"
-                          ? "Ôn tập"
-                          : "Kiểm tra"}
+                      <td className="py-3 px-2 text-xs whitespace-nowrap">
+                        {renderModeBadge(e.revealMode)}
                       </td>
                       <td
-                        className="py-3 px-1.5 xl:px-2 truncate text-xs text-slate-600 overflow-hidden"
+                        className="py-3 px-2 truncate text-xs text-slate-600 overflow-hidden"
                         title={e.allowedClassCodes.join(", ")}
                       >
                         {e.allowedClassCodes.length > 0
                           ? e.allowedClassCodes.join(", ")
                           : "Chưa chọn"}
                       </td>
-                      <td className="py-3 px-1.5 xl:px-2 text-xs lg:whitespace-normal xl:whitespace-nowrap">
+                      <td className="py-3 px-2 text-xs text-slate-700 tabular-nums lg:whitespace-normal xl:whitespace-nowrap">
                         {e.questionCount} câu / {e.durationMinutes}p
                       </td>
-                      <td className="py-3 px-1.5 xl:px-2 text-xs font-bold text-blue-700 lg:whitespace-normal xl:whitespace-nowrap">
+                      <td className="py-3 px-2 text-xs font-bold text-blue-700 tabular-nums lg:whitespace-normal xl:whitespace-nowrap">
                         {e.totalPoints ?? 10}đ
                         {e.sectionCount && e.sectionCount > 1 ? (
                           <span className="ml-1 font-normal text-slate-500">
@@ -425,7 +645,7 @@ export function TeacherExamsClient(props: {
                           </span>
                         ) : null}
                       </td>
-                      <td className="py-3 px-1.5 xl:px-2 text-center text-xs font-semibold whitespace-nowrap">
+                      <td className="py-3 px-2 text-center text-xs font-semibold tabular-nums whitespace-nowrap">
                         <div>{e.attemptCount}</div>
                         {(e.testAttemptCount ?? 0) > 0 && (
                           <div
@@ -436,18 +656,18 @@ export function TeacherExamsClient(props: {
                           </div>
                         )}
                       </td>
-                      <td className="py-3 px-1.5 xl:px-2 text-center text-xs font-semibold whitespace-nowrap">
+                      <td className="py-3 px-2 text-center text-xs font-semibold whitespace-nowrap">
                         {renderStatusBadge(e.status)}
                       </td>
-                      <td className="py-3 px-1.5 xl:px-2 text-center">
-                        <div className="flex flex-wrap xl:flex-nowrap items-center justify-center gap-1">
+                      <td className="py-3 pl-2 pr-4 text-center sm:pr-5">
+                        <div className="flex flex-wrap xl:flex-nowrap items-center justify-center gap-1.5">
                           {e.status === "DRAFT" && e.canEdit !== false && (
                             <button
                               type="button"
                               onClick={() => setPublishTarget(e)}
                               title="Chuyển bài nháp thành bài làm cho học sinh"
                               data-testid={`publish-draft-exam-${e.shareCode}`}
-                              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-emerald-600 px-2 py-1 text-[11px] xl:px-2 xl:text-xs font-bold text-white transition-all duration-150 hover:bg-emerald-700 active:scale-[0.97]"
+                              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-600 px-2.5 text-xs font-semibold text-white shadow-2xs transition-all duration-150 hover:bg-emerald-700 active:scale-[0.97]"
                             >
                               <Send className="h-3.5 w-3.5" />
                               <span>Xuất bản</span>
@@ -456,11 +676,11 @@ export function TeacherExamsClient(props: {
                           {e.sourceFileKey && (
                             <a
                               href={`/api/files/${e.id}`}
-                              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 px-2 py-1 text-[11px] xl:px-2 xl:text-xs font-medium text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97]"
+                              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-all duration-150 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 active:scale-[0.97]"
                               title="Tải lại file tài liệu gốc"
                             >
                               <Download className="h-3.5 w-3.5" />
-                              File gốc
+                              <span>File gốc</span>
                             </a>
                           )}
                           <RouteActionLink
@@ -468,24 +688,24 @@ export function TeacherExamsClient(props: {
                             icon={<Edit className="h-3.5 w-3.5" />}
                             label="Sửa"
                             pendingLabel="Đang mở..."
-                            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 px-2 py-1 text-[11px] xl:px-2 xl:text-xs font-medium text-slate-700 transition-all duration-150 hover:bg-slate-100 active:scale-[0.97]"
+                            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-all duration-150 hover:border-blue-300 hover:bg-blue-50/70 hover:text-blue-700 active:scale-[0.97]"
                           />
                           <RouteActionLink
                             href={`/teacher/exams/${e.id}/results`}
                             icon={<BarChart3 className="h-3.5 w-3.5" />}
                             label="Kết quả"
                             pendingLabel="Đang mở..."
-                            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-blue-50 px-2 py-1 text-[11px] xl:px-2 xl:text-xs font-semibold text-blue-700 transition-all duration-150 hover:bg-blue-100 active:scale-[0.97]"
+                            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-xs font-semibold text-blue-700 transition-all duration-150 hover:border-blue-300 hover:bg-blue-100 active:scale-[0.97]"
                           />
                           {e.canDelete && (
                             <button
                               type="button"
                               onClick={() => setTrashTarget(e)}
                               title={`Chuyển "${e.title}" vào thùng rác`}
-                              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[11px] xl:px-2 xl:text-xs font-semibold text-red-700 transition-all duration-150 hover:bg-red-100 active:scale-[0.97]"
+                              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-red-600 transition-all duration-150 hover:border-red-200 hover:bg-red-50 hover:text-red-700 active:scale-[0.97]"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
-                              Xóa
+                              <span>Xóa</span>
                             </button>
                           )}
                         </div>
@@ -496,22 +716,38 @@ export function TeacherExamsClient(props: {
               </tbody>
             </table>
           ) : (
-            <table className="w-full min-w-[720px] lg:min-w-0 lg:table-fixed text-left text-sm">
-              <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+            <table className="w-full min-w-[760px] lg:min-w-0 lg:table-fixed text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th className="w-[27%] py-2.5 px-1.5 xl:px-2">Tên bài</th>
-                  <th className="w-[13%] py-2.5 px-1.5 xl:px-2 text-center">Trạng thái cũ</th>
-                  <th className="w-[11%] py-2.5 px-1.5 xl:px-2 text-center">Lượt giữ lại</th>
-                  <th className="w-[14%] py-2.5 px-1.5 xl:px-2">Ngày xóa</th>
-                  <th className="w-[15%] py-2.5 px-1.5 xl:px-2">Xóa vĩnh viễn vào</th>
-                  <th className="w-[20%] py-2.5 px-1.5 xl:px-2 text-center">Thao tác</th>
+                  <th className="w-[27%] py-3 pl-4 pr-2 sm:pl-5">Tên bài</th>
+                  <th className="w-[13%] py-3 px-2 text-center">Trạng thái cũ</th>
+                  <th className="w-[11%] py-3 px-2 text-center">Lượt giữ lại</th>
+                  <th className="w-[14%] py-3 px-2">Ngày xóa</th>
+                  <th className="w-[14%] py-3 px-2">Xóa vĩnh viễn vào</th>
+                  <th className="w-[21%] py-3 pl-2 pr-4 text-center sm:pr-5">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {props.exams.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center text-slate-500">
-                      Thùng rác trống. Không có bài kiểm tra nào đang chờ xóa.
+                    <td colSpan={6} className="py-12 text-center">
+                      <div className="flex flex-col items-center gap-3 text-slate-500">
+                        <p className="text-sm">
+                          {hasActiveFilter
+                            ? "Không tìm thấy bài nào trong thùng rác khớp từ khóa."
+                            : "Thùng rác trống. Không có bài kiểm tra nào đang chờ xóa."}
+                        </p>
+                        {hasActiveFilter && (
+                          <button
+                            type="button"
+                            onClick={handleResetFilters}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            <span>Đặt lại bộ lọc</span>
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ) : (
@@ -523,7 +759,7 @@ export function TeacherExamsClient(props: {
                         index={idx}
                         className="transition-colors duration-150 hover:bg-red-50/30"
                       >
-                        <td className="py-3 px-1.5 xl:px-2 overflow-hidden" title={e.title}>
+                        <td className="py-3 pl-4 pr-2 sm:pl-5 overflow-hidden" title={e.title}>
                           <div className="truncate font-semibold text-slate-900">
                             {e.title}
                           </div>
@@ -534,20 +770,20 @@ export function TeacherExamsClient(props: {
                             )}
                           </div>
                         </td>
-                        <td className="py-3 px-1.5 xl:px-2 text-center text-xs font-semibold">
+                        <td className="py-3 px-2 text-center text-xs font-semibold">
                           {renderStatusBadge(e.status)}
                         </td>
-                        <td className="py-3 px-1.5 xl:px-2 text-center text-xs font-semibold text-slate-700">
+                        <td className="py-3 px-2 text-center text-xs font-semibold text-slate-700 tabular-nums">
                           {e.attemptCount} lượt
                         </td>
-                        <td className="py-3 px-1.5 xl:px-2 text-xs text-slate-600">
+                        <td className="py-3 px-2 text-xs text-slate-600 tabular-nums">
                           {e.deletedAt
                             ? new Date(e.deletedAt).toLocaleString("vi-VN", {
                                 timeZone: "Asia/Ho_Chi_Minh",
                               })
                             : "—"}
                         </td>
-                        <td className="py-3 px-1.5 xl:px-2 text-xs font-medium text-red-700">
+                        <td className="py-3 px-2 text-xs font-medium text-red-700 tabular-nums">
                           {e.scheduledPurgeAt
                             ? new Date(e.scheduledPurgeAt).toLocaleDateString(
                                 "vi-VN",
@@ -555,29 +791,29 @@ export function TeacherExamsClient(props: {
                               )
                             : "—"}
                         </td>
-                        <td className="py-3 px-1.5 xl:px-2 text-center">
+                        <td className="py-3 pl-2 pr-4 text-center sm:pr-5">
                           <div className="flex flex-wrap xl:flex-nowrap items-center justify-center gap-1.5">
                             <button
                               type="button"
                               disabled={isBusy}
                               onClick={() => handleRestoreFromTrash(e)}
-                              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50"
+                              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-700 transition-all duration-150 hover:bg-emerald-100 active:scale-[0.97] disabled:opacity-50"
                             >
                               {isBusy ? (
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                               ) : (
                                 <RotateCcw className="h-3.5 w-3.5" />
                               )}
-                              Khôi phục
+                              <span>Khôi phục</span>
                             </button>
                             <button
                               type="button"
                               disabled={isBusy}
                               onClick={() => setPurgeTarget(e)}
-                              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
+                              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-200 bg-red-50 px-2.5 text-xs font-semibold text-red-700 transition-all duration-150 hover:border-red-600 hover:bg-red-600 hover:text-white active:scale-[0.97] disabled:opacity-50"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
-                              Xóa vĩnh viễn
+                              <span>Xóa vĩnh viễn</span>
                             </button>
                           </div>
                         </td>
@@ -590,14 +826,16 @@ export function TeacherExamsClient(props: {
           )}
         </div>
 
-        <PaginationBar
-          page={props.page}
-          totalPages={props.totalPages}
-          totalItems={props.totalCount}
-          pageSize={props.pageSize}
-          itemLabel={isTrashTab ? "bài trong thùng rác" : "bài kiểm tra"}
-          onPageChange={(nextPage) => navigateExams(nextPage, langFilter, props.activeTab)}
-        />
+        <div className="px-4 pb-4 sm:px-5 sm:pb-5">
+          <PaginationBar
+            page={props.page}
+            totalPages={props.totalPages}
+            totalItems={props.totalCount}
+            pageSize={props.pageSize}
+            itemLabel={isTrashTab ? "bài trong thùng rác" : "bài kiểm tra"}
+            onPageChange={(nextPage) => navigateExams(nextPage)}
+          />
+        </div>
       </div>
 
       {/* Hộp xác nhận chuyển bài nháp thành bài làm */}
