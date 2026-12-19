@@ -19,16 +19,13 @@ import {
   Eye,
   EyeOff,
   Flame,
-  GraduationCap,
   KeyRound,
   Loader2,
   Lock,
   Mail,
-  PawPrint,
   Phone,
   Save,
   ShieldCheck,
-  Shirt,
   SlidersHorizontal,
   Sparkles,
   Trophy,
@@ -258,6 +255,17 @@ export function StudentProfileClient(props: ProfileProps) {
   } | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const [quickFieldErrors, setQuickFieldErrors] = useState<{
+    fullName?: string;
+    email?: string;
+    phone?: string;
+  }>({});
+  const [quickSaveFeedback, setQuickSaveFeedback] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
+  const [quickSaving, setQuickSaving] = useState(false);
+
   const resolvedMajorValue =
     majorPreset === "Khác"
       ? customMajor.trim()
@@ -413,6 +421,72 @@ export function StudentProfileClient(props: ProfileProps) {
       showToast("Lỗi kết nối máy chủ.", "err");
     } finally {
       setTogglingEmailNotify(false);
+    }
+  }
+
+  async function handleQuickInfoSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (quickSaving) return;
+    setQuickSaveFeedback(null);
+
+    const nextErrors: typeof quickFieldErrors = {};
+    const nameErr = validateRealVietnameseFullName(fullName);
+    if (nameErr) nextErrors.fullName = nameErr;
+
+    const trimmedEmail = email.trim();
+    if (trimmedEmail) {
+      const emailErr = validateBuyerEmailField(trimmedEmail);
+      if (emailErr) nextErrors.email = emailErr;
+    }
+
+    const phoneRes = validateOptionalVietnamPhone(phone);
+    if (!phoneRes.ok) {
+      nextErrors.phone = phoneRes.error || "Số điện thoại không đúng định dạng.";
+    }
+
+    setQuickFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      const firstErr = Object.values(nextErrors)[0] || "Vui lòng kiểm tra lại thông tin.";
+      setQuickSaveFeedback({ type: "err", text: firstErr });
+      showToast(firstErr, "err");
+      return;
+    }
+
+    setQuickSaving(true);
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName,
+          email: trimmedEmail,
+          phone: phoneRes.value,
+          major: resolvedMajorValue || null,
+          emailNotificationsEnabled,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const errMsg = data.error || "Không thể lưu thông tin.";
+        setQuickSaveFeedback({ type: "err", text: errMsg });
+        showToast(errMsg, "err");
+        return;
+      }
+      if (data.user) {
+        if (typeof data.user.fullName === "string") setFullName(data.user.fullName);
+        setEmail(data.user.email || "");
+        setPhone(data.user.phone || "");
+      }
+      const okMsg = data.message || "Đã lưu thông tin cá nhân thành công!";
+      setQuickSaveFeedback({ type: "ok", text: okMsg });
+      showToast(okMsg, "ok");
+      router.refresh();
+    } catch {
+      const errMsg = "Lỗi kết nối khi lưu thông tin.";
+      setQuickSaveFeedback({ type: "err", text: errMsg });
+      showToast(errMsg, "err");
+    } finally {
+      setQuickSaving(false);
     }
   }
 
@@ -711,29 +785,11 @@ export function StudentProfileClient(props: ProfileProps) {
           expiresAt: null,
           batchName: null,
         }));
-  const englishClassesList = props.user.englishClasses ?? [];
   const joinedDateText = props.user.createdAt
     ? new Date(props.user.createdAt).toLocaleDateString("vi-VN", {
         timeZone: "Asia/Ho_Chi_Minh",
       })
     : "Đang cập nhật";
-
-  const activePetItem =
-    activeEquippedCharacter.pet !== "pet_none"
-      ? AVATAR_ITEM_BY_KEY.get(activeEquippedCharacter.pet) ?? null
-      : null;
-
-  const equippedSlotSummaries = SLOT_ORDER.map((slot) => {
-    const key = activeEquippedCharacter[slot];
-    const item = AVATAR_ITEM_BY_KEY.get(key) ?? null;
-    return {
-      slot,
-      label: SLOT_META[slot].shortLabel,
-      emoji: SLOT_META[slot].emoji,
-      item,
-      isCustomized: Boolean(item && !item.isDefault && !item.key.endsWith("_none")),
-    };
-  });
 
   const unlockedMilestoneEntries = (
     Object.entries(shop.milestones ?? {}) as Array<[MilestoneKey, MilestoneProgress]>
@@ -746,17 +802,6 @@ export function StudentProfileClient(props: ProfileProps) {
   function openSettingsSection() {
     setActiveMainTab("settings");
     requestAnimationFrame(() => {
-      mainTabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-  }
-
-  function jumpToShopSlot(slot: AvatarSlot) {
-    setActiveMainTab("character");
-    setActiveSlot(slot);
-    setOnlyMyItems(false);
-    setOnlyPremiumItems(false);
-    requestAnimationFrame(() => {
-      shopItemsScrollRef.current?.scrollTo({ top: 0 });
       mainTabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   }
@@ -857,95 +902,195 @@ export function StudentProfileClient(props: ProfileProps) {
             </div>
           </div>
 
-          {/* Lưới thông tin liên hệ, ngành và lớp học — không cắt chữ trên điện thoại */}
-          <div className="grid gap-3 border-t border-slate-200/80 pt-4 sm:grid-cols-2 lg:grid-cols-3 text-xs">
-            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 space-y-1">
-              <div className="flex items-center gap-1.5 font-bold text-slate-500 uppercase text-[11px]">
-                <Mail className="h-3.5 w-3.5 text-blue-600 shrink-0" />
-                <span>Gmail &amp; Thông báo</span>
-              </div>
+          {/* Form chỉnh sửa nhanh thông tin sinh viên */}
+          <form
+            onSubmit={handleQuickInfoSubmit}
+            data-testid="student-quick-info-form"
+            className="border-t border-slate-200/80 pt-4 space-y-3"
+          >
+            {quickSaveFeedback && (
               <div
-                data-testid="overview-email-value"
-                className="font-semibold text-slate-900 break-all"
+                data-testid="quick-profile-save-feedback"
+                className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
+                  quickSaveFeedback.type === "ok"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                    : "border-rose-200 bg-rose-50 text-rose-900"
+                }`}
               >
-                {email.trim() || "Chưa cập nhật Gmail"}
+                {quickSaveFeedback.type === "ok" ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                ) : (
+                  <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+                )}
+                <span>{quickSaveFeedback.text}</span>
               </div>
-              <div className="text-[11px]">
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-bold ${
-                    emailNotificationsEnabled
-                      ? "bg-emerald-100 text-emerald-800"
-                      : "bg-slate-200 text-slate-700"
-                  }`}
-                >
-                  <Bell className="h-3 w-3" />
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Họ và tên
+                </label>
+                <input
+                  type="text"
+                  data-testid="quick-input-fullname"
+                  required
+                  minLength={2}
+                  value={fullName}
+                  onChange={(e) => {
+                    setFullName(e.target.value);
+                    if (quickFieldErrors.fullName) {
+                      setQuickFieldErrors((prev) => ({
+                        ...prev,
+                        fullName: undefined,
+                      }));
+                    }
+                  }}
+                  placeholder="Nhập họ và tên"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-blue-600"
+                />
+                {quickFieldErrors.fullName && (
+                  <p className="mt-1 text-[11px] font-medium text-rose-600">
+                    {quickFieldErrors.fullName}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <Mail className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                  <span>Gmail cá nhân</span>
+                </label>
+                <input
+                  type="email"
+                  data-testid="quick-input-email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (quickFieldErrors.email) {
+                      setQuickFieldErrors((prev) => ({
+                        ...prev,
+                        email: undefined,
+                      }));
+                    }
+                  }}
+                  placeholder="sinhvien@gmail.com"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-blue-600"
+                />
+                {quickFieldErrors.email && (
+                  <p className="mt-1 text-[11px] font-medium text-rose-600">
+                    {quickFieldErrors.email}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <Phone className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                  <span>Số điện thoại</span>
+                </label>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  data-testid="quick-input-phone"
+                  value={phone}
+                  onChange={(e) => {
+                    setPhone(e.target.value);
+                    if (quickFieldErrors.phone) {
+                      setQuickFieldErrors((prev) => ({
+                        ...prev,
+                        phone: undefined,
+                      }));
+                    }
+                  }}
+                  placeholder="VD: 0912345678"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-blue-600"
+                />
+                {quickFieldErrors.phone && (
+                  <p className="mt-1 text-[11px] font-medium text-rose-600">
+                    {quickFieldErrors.phone}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Ngành học
+                </label>
+                <AnimatedSelect<string>
+                  ariaLabel="Chọn ngành học"
+                  value={majorPreset}
+                  onChange={(val) => {
+                    setMajorPreset(val);
+                    if (val !== "Khác") {
+                      setCustomMajor("");
+                    }
+                  }}
+                  options={[
+                    { value: "", label: "-- Chọn ngành học --" },
+                    ...FBU_MAJOR_OPTIONS.map((m) => ({
+                      value: m,
+                      label: m,
+                    })),
+                  ]}
+                />
+              </div>
+
+              {majorPreset === "Khác" && (
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Nhập tên ngành học của bạn
+                  </label>
+                  <input
+                    type="text"
+                    data-testid="quick-input-major"
+                    maxLength={100}
+                    value={customMajor}
+                    onChange={(e) => setCustomMajor(e.target.value)}
+                    placeholder="VD: Thương mại điện tử"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-blue-600"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <button
+                type="button"
+                role="switch"
+                data-testid="quick-toggle-email-notify"
+                aria-checked={emailNotificationsEnabled}
+                disabled={togglingEmailNotify}
+                onClick={() => void handleToggleEmailNotifications()}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
+                  emailNotificationsEnabled
+                    ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                    : "bg-slate-200 text-slate-700 hover:bg-slate-300"
+                }`}
+              >
+                <Bell className="h-3.5 w-3.5 shrink-0" />
+                <span>
                   {emailNotificationsEnabled
                     ? "Thông báo Gmail: Đang BẬT"
                     : "Thông báo Gmail: Đang TẮT"}
                 </span>
-              </div>
-            </div>
+              </button>
 
-            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 space-y-1">
-              <div className="flex items-center gap-1.5 font-bold text-slate-500 uppercase text-[11px]">
-                <Phone className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                <span>Số điện thoại &amp; Ngành học</span>
-              </div>
-              <div
-                data-testid="overview-phone-value"
-                className="font-semibold text-slate-900 break-words"
+              <button
+                type="submit"
+                disabled={quickSaving}
+                data-testid="quick-profile-save-btn"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50 sm:text-sm"
               >
-                SĐT: {phone.trim() || "Chưa cập nhật SĐT"}
-              </div>
-              <div
-                data-testid="overview-major-value"
-                className="text-slate-700 break-words"
-              >
-                Ngành: <strong>{resolvedMajorValue || "Chưa cập nhật ngành"}</strong>
-              </div>
+                {quickSaving ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="h-4 w-4" />
+                )}
+                <span>Lưu thông tin</span>
+              </button>
             </div>
-
-            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 space-y-1.5 sm:col-span-2 lg:col-span-1">
-              <div className="flex items-center gap-1.5 font-bold text-slate-500 uppercase text-[11px]">
-                <GraduationCap className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
-                <span>Lớp tiếng Anh &amp; Lớp hiện tại</span>
-              </div>
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-semibold text-slate-700">Lớp tiếng Anh:</span>
-                  {englishClassesList.length > 0 ? (
-                    englishClassesList.map((c) => (
-                      <span
-                        key={`en-${c.id}`}
-                        className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-0.5 font-semibold text-blue-800 break-words"
-                      >
-                        {c.code} — {c.name}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-slate-500">Chưa có lớp tiếng Anh</span>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-semibold text-slate-700">Lớp hiện tại:</span>
-                  {currentClassesList.length > 0 ? (
-                    currentClassesList.map((c) => (
-                      <span
-                        key={`cur-${c.id}`}
-                        className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800 break-words"
-                      >
-                        {c.code}
-                        {c.name && c.name !== c.code ? ` · ${c.name}` : ""}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-slate-500">Chưa xếp lớp hiện tại</span>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
+          </form>
         </section>
       )}
 
@@ -1094,138 +1239,41 @@ export function StudentProfileClient(props: ProfileProps) {
         </div>
       )}
 
-      {/* 3. THÚ CƯNG, ĐỒ ĐANG MẶC & HUY HIỆU */}
+      {/* 3. HUY HIỆU & THÀNH TÍCH (hiển thị rộng toàn khung) */}
       {isStudent && (
-        <div className="grid gap-4 lg:grid-cols-3">
-          {/* Thú cưng đang đồng hành */}
-          <section
-            data-testid="profile-pet-card"
-            className="flex flex-col justify-between rounded-2xl border border-pink-200 bg-white p-4 sm:p-5 shadow-2xs space-y-3"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <PawPrint className="h-4 w-4 text-pink-600 shrink-0" />
-                <h2 className="text-sm font-bold text-slate-900">Thú cưng đồng hành</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => jumpToShopSlot("pet")}
-                className="text-xs font-bold text-pink-700 hover:underline shrink-0"
-              >
-                Đổi thú cưng →
-              </button>
+        <section
+          data-testid="profile-badges-card"
+          className="rounded-2xl border border-emerald-200 bg-white p-4 sm:p-5 shadow-2xs space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-100 pb-3">
+            <div className="flex items-center gap-2">
+              <Award className="h-4 w-4 text-emerald-600 shrink-0" />
+              <h2 className="text-sm font-bold text-slate-900 sm:text-base">
+                Huy hiệu &amp; Thành tích
+              </h2>
             </div>
+            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+              {STREAK_MILESTONES.filter((m) => props.user.longestStreak >= m).length}/
+              {STREAK_MILESTONES.length} mốc chuỗi
+            </span>
+          </div>
 
-            {activePetItem ? (
-              <div className="flex items-center gap-3 rounded-xl border border-pink-100 bg-pink-50/60 p-3">
-                <AvatarItemPreview
-                  item={activePetItem}
-                  gender={effectiveShopGender}
-                  sampleName={fullName || props.user.fullName}
-                />
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-sm font-extrabold text-slate-900 break-words">
-                      {activePetItem.name}
-                    </span>
-                    <span
-                      className={`rounded-full border px-2 py-0.2 text-[10px] font-bold ${
-                        AVATAR_RARITY_META[activePetItem.rarity].badgeClass
-                      }`}
-                    >
-                      {AVATAR_RARITY_META[activePetItem.rarity].label}
-                    </span>
-                  </div>
-                  <p className="text-xs leading-relaxed text-slate-600 break-words">
-                    {activePetItem.description}
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600">
-                Bạn chưa chọn thú cưng đồng hành. Vào Cửa hàng Xu Chăm mục{" "}
-                <strong>Thú cưng</strong> để nhận pet miễn phí hoặc đổi bằng Xu Chăm!
-              </div>
-            )}
-          </section>
-
-          {/* Đồ đang mặc */}
-          <section
-            data-testid="profile-equipped-items-card"
-            className="flex flex-col justify-between rounded-2xl border border-indigo-200 bg-white p-4 sm:p-5 shadow-2xs space-y-3"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Shirt className="h-4 w-4 text-indigo-600 shrink-0" />
-                <h2 className="text-sm font-bold text-slate-900">Đồ đang mặc</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => jumpToShopSlot("outfit")}
-                className="text-xs font-bold text-indigo-700 hover:underline shrink-0"
-              >
-                Tùy chỉnh →
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              {equippedSlotSummaries.map((entry) => (
-                <button
-                  key={entry.slot}
-                  type="button"
-                  onClick={() => jumpToShopSlot(entry.slot)}
-                  className={`flex h-full flex-col items-start justify-between gap-0.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-left transition hover:border-indigo-300 hover:bg-indigo-50/60 ${
-                    equippedSlotSummaries.length % 2 === 1
-                      ? "last:col-span-2 sm:last:col-span-1"
-                      : ""
-                  }`}
-                >
-                  <span className="text-[11px] font-medium text-slate-500">
-                    {entry.emoji} {entry.label}
-                  </span>
-                  <span
-                    className={`w-full font-semibold break-words leading-snug ${
-                      entry.isCustomized ? "text-indigo-800" : "text-slate-800"
-                    }`}
-                  >
-                    {entry.item?.name || "Mặc định"}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </section>
-
-          {/* Huy hiệu & Bằng khen */}
-          <section
-            data-testid="profile-badges-card"
-            className="flex flex-col justify-between rounded-2xl border border-emerald-200 bg-white p-4 sm:p-5 shadow-2xs space-y-3"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Award className="h-4 w-4 text-emerald-600 shrink-0" />
-                <h2 className="text-sm font-bold text-slate-900">Huy hiệu &amp; Thành tích</h2>
-              </div>
-              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
-                {STREAK_MILESTONES.filter((m) => props.user.longestStreak >= m).length}/
-                {STREAK_MILESTONES.length} mốc chuỗi
-              </span>
-            </div>
-
-            <div className="space-y-2.5 text-xs">
-              <div>
-                <div className="mb-1 text-[11px] font-semibold text-slate-500">
+          <div className="space-y-3 text-xs">
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-3.5 space-y-2">
+                <div className="text-[11px] font-semibold text-slate-600">
                   Huy hiệu chuỗi ngày học
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-2">
                   {STREAK_MILESTONES.map((m) => {
                     const unlocked = props.user.longestStreak >= m;
                     return (
                       <span
                         key={m}
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        className={`rounded-full px-3 py-1 text-xs font-bold ${
                           unlocked
                             ? "bg-emerald-600 text-white"
-                            : "border border-slate-200 bg-slate-50 text-slate-400"
+                            : "border border-slate-200 bg-white text-slate-400"
                         }`}
                       >
                         🔥 {m} ngày
@@ -1235,39 +1283,16 @@ export function StudentProfileClient(props: ProfileProps) {
                 </div>
               </div>
 
-              {unlockedMilestoneEntries.length > 0 && (
-                <div>
-                  <div className="mb-1 text-[11px] font-semibold text-slate-500">
-                    Huy hiệu cột mốc học tập
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {unlockedMilestoneEntries.map((m) => (
-                      <span
-                        key={m.key}
-                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                          m.progress.achieved
-                            ? "border-amber-300 bg-amber-50 text-amber-900"
-                            : "border-slate-200 bg-slate-50 text-slate-500"
-                        }`}
-                      >
-                        {m.progress.achieved ? "🏅" : "○"} {m.meta.label} ({m.progress.current}/
-                        {m.meta.target})
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <div className="mb-1 text-[11px] font-semibold text-slate-500">
+              <div className="rounded-xl border border-amber-100 bg-amber-50/40 p-3.5 space-y-2">
+                <div className="text-[11px] font-semibold text-slate-600">
                   Huy hiệu Bảng Phong Thần tháng
                 </div>
                 {props.awards.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-2">
                     {props.awards.slice(0, 3).map((aw) => (
                       <span
                         key={aw.id}
-                        className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-900"
+                        className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-900"
                       >
                         🏆 Top {aw.rank} · {aw.monthKey}
                       </span>
@@ -1280,8 +1305,35 @@ export function StudentProfileClient(props: ProfileProps) {
                 )}
               </div>
             </div>
-          </section>
-        </div>
+
+            {unlockedMilestoneEntries.length > 0 && (
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5 space-y-2">
+                <div className="text-[11px] font-semibold text-slate-600">
+                  Huy hiệu cột mốc học tập
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {unlockedMilestoneEntries.map((m) => (
+                    <div
+                      key={m.key}
+                      className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold ${
+                        m.progress.achieved
+                          ? "border-amber-300 bg-amber-50 text-amber-900"
+                          : "border-slate-200 bg-white text-slate-500"
+                      }`}
+                    >
+                      <span className="min-w-0 break-words">
+                        {m.progress.achieved ? "🏅" : "○"} {m.meta.label}
+                      </span>
+                      <span className="shrink-0 tabular-nums font-bold">
+                        {m.progress.current}/{m.meta.target}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
       )}
 
       {/* Chia 2 mục: Tùy chỉnh nhân vật & Chỉnh sửa thông tin cá nhân / Cài đặt */}

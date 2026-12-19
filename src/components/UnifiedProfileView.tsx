@@ -31,9 +31,6 @@ export async function UnifiedProfileView() {
             </h1>
             {profileData.user.isPremium && <PremiumBadge size="md" />}
           </div>
-          <p className="mt-1 text-sm text-slate-600">
-            Theo dõi toàn bộ hồ sơ học tập, thành tích, thú cưng, trang bị nhân vật và cập nhật thông tin cá nhân của riêng bạn.
-          </p>
         </div>
 
         <StudentProfileClient
