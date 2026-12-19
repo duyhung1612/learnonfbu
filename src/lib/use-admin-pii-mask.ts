@@ -5,6 +5,8 @@ import { useCallback, useSyncExternalStore } from "react";
 const STORAGE_KEY = "fbu_admin_mask_pii";
 const EVENT_NAME = "fbu-admin-pii-mask-change";
 
+let memoryPiiMask: boolean | null = null;
+
 function subscribePiiMask(onStoreChange: () => void): () => void {
   if (typeof window === "undefined") return () => {};
   const handler = () => onStoreChange();
@@ -25,7 +27,7 @@ function readStoredPiiMask(): boolean | null {
   } catch {
     // Ignore storage restrictions
   }
-  return null;
+  return memoryPiiMask;
 }
 
 export function useAdminPiiMask(options?: {
@@ -45,6 +47,7 @@ export function useAdminPiiMask(options?: {
   const masked = stored === null ? defaultMasked : stored;
 
   const setMasked = useCallback((next: boolean) => {
+    memoryPiiMask = next;
     try {
       window.localStorage.setItem(STORAGE_KEY, next ? "1" : "0");
     } catch {

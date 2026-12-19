@@ -1,6 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
+import {
+  ArrowRight,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+} from "lucide-react";
 import { parseBuyerContact } from "@/lib/class-materials";
 import {
   maskContact,
@@ -24,6 +31,13 @@ export interface TeacherDashboardOrderItem {
   amountVnd: number | null;
   paymentConfirmed: boolean;
   hasBill: boolean;
+  createdAtLabel?: string;
+}
+
+function getStudentInitial(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const lastWord = parts[parts.length - 1] || name.trim();
+  return lastWord.charAt(0).toUpperCase() || "?";
 }
 
 export function TeacherDashboardOrdersBanner({
@@ -35,11 +49,17 @@ export function TeacherDashboardOrdersBanner({
   pendingOrders: TeacherDashboardOrderItem[];
   recentConfirmedOrders: TeacherDashboardOrderItem[];
 }) {
-  const { masked } = useAdminPiiMask({ defaultMasked: true });
+  const { masked } = useAdminPiiMask({ defaultMasked: false });
+  const [recentExpanded, setRecentExpanded] = useState(true);
 
   if (pendingOrdersCount === 0 && recentConfirmedOrders.length === 0) {
     return null;
   }
+
+  const recentTotalAmount = recentConfirmedOrders.reduce(
+    (sum, ord) => sum + (ord.amountVnd && ord.amountVnd > 0 ? ord.amountVnd : 0),
+    0
+  );
 
   function formatBuyerLine(ord: TeacherDashboardOrderItem): string {
     const parsedContact = parseBuyerContact(ord.buyerContact);
@@ -83,7 +103,7 @@ export function TeacherDashboardOrdersBanner({
               sinh để mở đúng lớp &amp; đơn đó:
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <AdminPiiMaskToggle defaultMasked />
+              <AdminPiiMaskToggle iconOnly className="h-8 w-8 rounded-lg" />
               <Link
                 href="/teacher/classes"
                 className="rounded-xl bg-amber-700 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-800"
@@ -140,63 +160,128 @@ export function TeacherDashboardOrdersBanner({
       )}
 
       {recentConfirmedOrders.length > 0 && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-emerald-950 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <strong className="text-sm">
-              Học sinh vừa thanh toán &amp; xác nhận gần đây (
-              {recentConfirmedOrders.length})
-            </strong>
-            <div className="flex flex-wrap items-center gap-2">
-              {pendingOrdersCount === 0 && <AdminPiiMaskToggle defaultMasked />}
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+                <CheckCircle2 className="h-4 w-4" />
+              </span>
+              <h2 className="text-sm font-bold text-slate-900">
+                Thanh toán &amp; xác nhận gần đây
+              </h2>
+              <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold tabular-nums text-emerald-700">
+                {recentConfirmedOrders.length}
+              </span>
+              {recentTotalAmount > 0 && (
+                <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700">
+                  {recentTotalAmount.toLocaleString("vi-VN")}đ
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              {pendingOrdersCount === 0 && (
+                <AdminPiiMaskToggle iconOnly className="h-8 w-8 rounded-lg" />
+              )}
+              <button
+                type="button"
+                onClick={() => setRecentExpanded((prev) => !prev)}
+                aria-expanded={recentExpanded}
+                aria-label={
+                  recentExpanded
+                    ? "Thu gọn danh sách thanh toán gần đây"
+                    : "Mở rộng danh sách thanh toán gần đây"
+                }
+                title={recentExpanded ? "Thu gọn" : "Mở rộng"}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+              >
+                {recentExpanded ? (
+                  <ChevronUp className="h-4 w-4" />
+                ) : (
+                  <ChevronDown className="h-4 w-4" />
+                )}
+              </button>
               <Link
                 href="/teacher/classes"
-                className="font-bold text-emerald-800 hover:underline"
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50"
               >
-                Xem trong Quản lý lớp học phần →
+                <span>Quản lý lớp</span>
+                <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {recentConfirmedOrders.map((ord) => (
-              <Link
-                key={ord.id}
-                href={`/teacher/classes?classId=${encodeURIComponent(
-                  ord.targetClassId
-                )}&tab=materials&orderCode=${encodeURIComponent(ord.orderCode)}`}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3 py-1.5 font-medium text-slate-800 hover:border-emerald-500"
-              >
-                <span className="font-mono font-bold text-blue-700">
-                  {ord.orderCode}
-                </span>
-                <span>·</span>
-                <strong>
-                  {masked
-                    ? maskDisplayName(ord.buyerDisplayName)
-                    : ord.buyerDisplayName}
-                </strong>
-                {ord.studentCode ? (
-                  <span>
-                    (
-                    {masked
-                      ? maskStudentCode(ord.studentCode)
-                      : ord.studentCode}
-                    )
-                  </span>
-                ) : null}
-                <span>·</span>
-                <span className="font-bold text-emerald-700">
-                  {ord.classCode}
-                  {ord.extraClassCode ? `+${ord.extraClassCode}` : ""}
-                </span>
-                {ord.hasBill && (
-                  <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
-                    Bill
-                  </span>
-                )}
-              </Link>
-            ))}
-          </div>
-        </div>
+
+          {recentExpanded && (
+            <div className="grid grid-cols-1 gap-2.5 p-3.5 sm:grid-cols-2 lg:grid-cols-3">
+              {recentConfirmedOrders.map((ord) => {
+                const displayName = masked
+                  ? maskDisplayName(ord.buyerDisplayName)
+                  : ord.buyerDisplayName;
+                const displayCode = ord.studentCode
+                  ? masked
+                    ? maskStudentCode(ord.studentCode)
+                    : ord.studentCode
+                  : null;
+                const initial = masked
+                  ? "*"
+                  : getStudentInitial(ord.buyerDisplayName);
+
+                return (
+                  <Link
+                    key={ord.id}
+                    href={`/teacher/classes?classId=${encodeURIComponent(
+                      ord.targetClassId
+                    )}&tab=materials&orderCode=${encodeURIComponent(
+                      ord.orderCode
+                    )}`}
+                    className="group flex items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3 py-2.5 transition-all hover:border-emerald-300 hover:bg-emerald-50/30"
+                  >
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100/80 text-xs font-bold text-emerald-800">
+                      {initial}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-bold text-slate-900">
+                        <span>{displayName}</span>
+                        {displayCode && (
+                          <span className="ml-1 font-medium text-slate-500">
+                            ({displayCode})
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <span className="font-mono font-semibold text-blue-700">
+                          {ord.orderCode}
+                        </span>
+                        {ord.createdAtLabel && (
+                          <span className="text-slate-500">
+                            {ord.createdAtLabel}
+                          </span>
+                        )}
+                        {ord.hasBill && (
+                          <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
+                            Bill
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-700 border border-emerald-200/70">
+                        {ord.classCode}
+                        {ord.extraClassCode ? `+${ord.extraClassCode}` : ""}
+                      </span>
+                      {ord.amountVnd !== null && ord.amountVnd > 0 && (
+                        <span className="text-[11px] font-semibold tabular-nums text-slate-600">
+                          {ord.amountVnd.toLocaleString("vi-VN")}đ
+                        </span>
+                      )}
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </section>
       )}
     </div>
   );
