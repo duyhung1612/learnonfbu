@@ -25,7 +25,7 @@ export function PremiumBenefitsCard({
           : "border-amber-200/90 bg-gradient-to-br from-amber-50/70 via-white to-sky-50/60"
       }`}
     >
-      <div className="flex flex-wrap items-start justify-between gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <PremiumBadge size={isCompact ? "xs" : "sm"} />
@@ -43,11 +43,9 @@ export function PremiumBenefitsCard({
                 : "Quyền lợi Tài khoản Premium & Sinh viên Thường"}
             </h2>
           </div>
-          {!isPublicHome && (
+          {!isPublicHome && isPremium && (
             <p className="text-xs leading-relaxed text-slate-600">
-              {isPremium
-                ? `Bạn được ${PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt làm bài/ngày/bài, nhận diện khung vàng ánh kim và mở khóa vật phẩm Chỉ Premium đổi bằng Xu Chăm.`
-                : `Mọi sinh viên đều học đủ 100% nội dung và chấm điểm công bằng. Nâng cấp Premium giúp tăng gấp 4 lần lượt luyện tập mỗi ngày (${PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} so với ${STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày).`}
+              {`Bạn được ${PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt làm bài/ngày/bài, nhận diện khung vàng ánh kim và mở khóa vật phẩm Chỉ Premium đổi bằng Xu Chăm.`}
             </p>
           )}
         </div>
@@ -185,14 +183,14 @@ export function PremiumBenefitsCard({
         </div>
       </div>
 
-      <div className="mt-2.5 flex items-center gap-1.5 text-[11px] text-slate-500">
-        <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-        <span>
-          {isPublicHome
-            ? "Công bằng học tập: không cộng điểm thi, không khóa nội dung học."
-            : "Cam kết công bằng học tập: không cộng điểm ảo, không ưu tiên điểm số và không khóa bài học của sinh viên thường."}
-        </span>
-      </div>
+      {isPublicHome && (
+        <div className="mt-2.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+          <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+          <span>
+            Công bằng học tập: không cộng điểm thi, không khóa nội dung học.
+          </span>
+        </div>
+      )}
     </section>
   );
 }

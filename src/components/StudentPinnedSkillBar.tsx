@@ -522,10 +522,10 @@ export function StudentPinnedSkillBar({
   return (
     <>
       <div className={wrapperClassName} data-testid="student-pinned-skill-bar">
-        <div className="w-full min-w-0">
+        <div className="w-full min-w-0 divide-y divide-slate-100">
           {classes && classes.length > 1 && onSelectClassId && (
-            <div className="border-b border-slate-100 px-3 py-2.5 text-xs sm:px-4 md:py-2">
-              <div className="mb-2 flex items-center justify-between gap-2 md:hidden">
+            <div className="px-3 py-2 text-xs sm:px-4 md:flex md:items-center md:gap-3 md:py-2">
+              <div className="mb-1.5 flex items-center justify-between gap-2 md:hidden">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
                   Học phần ({classes.length})
                 </span>
@@ -538,7 +538,7 @@ export function StudentPinnedSkillBar({
                     }}
                     className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
                       selectedClassId === "ALL"
-                        ? "bg-slate-900 text-white"
+                        ? "bg-slate-900 text-white shadow-2xs"
                         : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                     }`}
                   >
@@ -546,10 +546,10 @@ export function StudentPinnedSkillBar({
                   </button>
                 )}
               </div>
-              <div className="grid grid-cols-2 gap-1.5 md:flex md:flex-wrap md:items-center md:gap-1.5">
-                <span className="hidden shrink-0 font-bold text-slate-500 md:inline">
-                  Học phần:
-                </span>
+              <span className="hidden md:inline-block md:w-[72px] shrink-0 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                Học phần
+              </span>
+              <div className="grid grid-cols-2 gap-1.5 md:flex md:flex-1 md:flex-wrap md:items-center md:gap-1.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -558,9 +558,9 @@ export function StudentPinnedSkillBar({
                   }}
                   className={`${
                     isEvenClassCount ? "hidden md:inline-flex" : "inline-flex"
-                  } min-h-[36px] w-full items-center justify-center whitespace-nowrap rounded-xl px-2.5 py-1.5 text-center font-bold transition md:min-h-0 md:w-auto md:rounded-full md:px-3 md:py-1 ${
+                  } min-h-[34px] w-full items-center justify-center whitespace-nowrap rounded-xl px-2.5 py-1 text-center text-xs font-semibold transition md:min-h-[28px] md:w-auto md:rounded-full md:px-3 md:py-1 ${
                     selectedClassId === "ALL"
-                      ? "bg-slate-900 text-white"
+                      ? "bg-slate-900 text-white shadow-2xs"
                       : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                   }`}
                 >
@@ -575,9 +575,9 @@ export function StudentPinnedSkillBar({
                       onSelectClassId(cls.classId);
                     }}
                     title={`${cls.code} — ${cls.name}`}
-                    className={`inline-flex min-h-[36px] w-full min-w-0 items-center justify-center rounded-xl px-2.5 py-1.5 text-center font-bold transition md:min-h-0 md:w-auto md:rounded-full md:px-3 md:py-1 ${
+                    className={`inline-flex min-h-[34px] w-full min-w-0 items-center justify-center rounded-xl px-2.5 py-1 text-center text-xs font-semibold transition md:min-h-[28px] md:w-auto md:rounded-full md:px-3 md:py-1 ${
                       selectedClassId === cls.classId
-                        ? "bg-slate-900 text-white"
+                        ? "bg-slate-900 text-white shadow-2xs"
                         : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                     }`}
                   >
@@ -590,148 +590,164 @@ export function StudentPinnedSkillBar({
 
           {/* Hàng 1: Các phần kỹ năng (Trắc nghiệm, Bài đọc, Tự luận, Bài nghe...) */}
           {groups.length > 0 && (
-            <div
-              ref={trackRef}
-              role="tablist"
-              aria-label="Các phần kỹ năng học phần"
-              className={`grid ${
-                groups.length === 1 ? "grid-cols-1" : "grid-cols-2"
-              } w-full min-w-0 gap-2 px-3 py-2.5 sm:px-4 md:flex md:flex-wrap md:items-center md:gap-2.5 md:py-3`}
-            >
-              {groups.map((g) => {
-                const isActive =
-                  activeSkillKey === g.key || trayState?.skillKey === g.key;
-                return (
-                  <button
-                    key={g.key}
-                    ref={(el) => {
-                      pillBtnRefs.current[g.key] = el;
-                    }}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    data-testid={`skill-pill-${g.key}`}
-                    title={`${g.label} (${g.englishHint}) — ${g.questionCount} câu`}
-                    onClick={() => handleClickSkillPill(g)}
-                    className={`flex min-h-[44px] w-full min-w-0 items-center justify-between gap-1.5 rounded-xl border-2 px-2.5 py-1.5 text-xs font-bold transition-all duration-150 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 md:inline-flex md:min-h-[46px] md:w-auto md:justify-start md:gap-2 md:rounded-full md:px-5 md:py-2 md:text-[15px] ${
-                      isActive
-                        ? "border-blue-700 bg-blue-700 text-white shadow-md shadow-blue-700/25 ring-2 ring-blue-300/80"
-                        : "border-slate-200 bg-white text-slate-800 shadow-2xs hover:border-blue-400 hover:bg-blue-50/60 hover:text-blue-800"
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-1.5 md:gap-2">
-                      {renderSkillIcon(
-                        g.key,
-                        `h-4 w-4 shrink-0 md:h-[18px] md:w-[18px] ${
-                          isActive ? "text-white" : g.iconColor
-                        }`
-                      )}
-                      <span className="truncate">{g.label}</span>
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1">
-                      <span
-                        className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-extrabold tabular-nums md:px-2.5 md:text-xs ${
-                          isActive
-                            ? "bg-white/25 text-white"
-                            : "bg-slate-100 text-slate-700"
-                        }`}
-                      >
-                        {g.questionCount} câu
+            <div className="px-3 py-2 sm:px-4 md:flex md:items-center md:gap-3 md:py-2">
+              <div className="mb-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 md:hidden">
+                Kỹ năng
+              </div>
+              <span className="hidden md:inline-block md:w-[72px] shrink-0 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                Kỹ năng
+              </span>
+              <div
+                ref={trackRef}
+                role="tablist"
+                aria-label="Các phần kỹ năng học phần"
+                className={`grid ${
+                  groups.length === 1 ? "grid-cols-1" : "grid-cols-2"
+                } w-full min-w-0 gap-1.5 md:flex md:flex-1 md:flex-wrap md:items-center md:gap-2`}
+              >
+                {groups.map((g) => {
+                  const isActive =
+                    activeSkillKey === g.key || trayState?.skillKey === g.key;
+                  return (
+                    <button
+                      key={g.key}
+                      ref={(el) => {
+                        pillBtnRefs.current[g.key] = el;
+                      }}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      data-testid={`skill-pill-${g.key}`}
+                      title={`${g.label} (${g.englishHint}) — ${g.questionCount} câu`}
+                      onClick={() => handleClickSkillPill(g)}
+                      className={`flex min-h-[38px] w-full min-w-0 items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-all duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 md:inline-flex md:min-h-[34px] md:w-auto md:justify-start md:gap-1.5 md:rounded-full md:px-3.5 md:py-1 md:text-[13px] ${
+                        isActive
+                          ? "border-blue-700 bg-blue-700 text-white shadow-xs shadow-blue-700/20"
+                          : "border-slate-200 bg-white text-slate-800 hover:border-blue-400 hover:bg-blue-50/60 hover:text-blue-800"
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        {renderSkillIcon(
+                          g.key,
+                          `h-3.5 w-3.5 shrink-0 md:h-4 md:w-4 ${
+                            isActive ? "text-white" : g.iconColor
+                          }`
+                        )}
+                        <span className="truncate">{g.label}</span>
                       </span>
-                      {g.hasActiveAttempt && !isActive && (
+                      <span className="flex shrink-0 items-center gap-1">
                         <span
-                          title="Phần này đang có bài làm dở"
-                          className="h-2 w-2 shrink-0 rounded-full bg-amber-500"
-                        />
-                      )}
-                    </span>
-                  </button>
-                );
-              })}
+                          className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums md:px-2 md:text-[11px] ${
+                            isActive
+                              ? "bg-white/25 text-white"
+                              : "bg-slate-100 text-slate-700"
+                          }`}
+                        >
+                          {g.questionCount} câu
+                        </span>
+                        {g.hasActiveAttempt && !isActive && (
+                          <span
+                            title="Phần này đang có bài làm dở"
+                            className="h-2 w-2 shrink-0 rounded-full bg-amber-500"
+                          />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
           {/* Hàng 2: Các nút Unit 1, Unit 2, Unit 3... theo đúng cấu trúc bài */}
           {unitGroups.length > 0 && (
-            <div
-              ref={unitTrackRef}
-              role="tablist"
-              aria-label="Các Unit trong phần"
-              data-testid="student-pinned-unit-bar"
-              className={`grid ${mobileUnitGridCols} w-full min-w-0 gap-1.5 border-t border-slate-100 bg-slate-50/70 px-3 py-2.5 sm:px-4 md:flex md:flex-wrap md:items-center md:gap-2 md:py-2.5 ${
-                totalUnitPills > 9
-                  ? "max-h-[216px] overflow-y-auto md:max-h-none md:overflow-visible"
-                  : ""
-              }`}
-            >
-              {showAllInternalUnitsBtn && (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={!activeUnitKey || activeUnitKey === "ALL"}
-                  data-testid="unit-pill-ALL"
-                  onClick={() => {
-                    setTrayState(null);
-                    runnerContext?.onSelectInternalUnit?.(null);
-                  }}
-                  className={`relative flex min-h-[48px] w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-1.5 text-center text-xs font-bold transition-all duration-150 active:scale-[0.97] md:inline-flex md:min-h-[40px] md:w-auto md:flex-row md:gap-1.5 md:rounded-full md:px-4 md:text-[13px] ${
-                    !activeUnitKey || activeUnitKey === "ALL"
-                      ? "border-indigo-700 bg-indigo-700 text-white shadow-sm shadow-indigo-700/20 ring-2 ring-indigo-300/70"
-                      : "border-slate-200 bg-white text-slate-700 shadow-2xs hover:border-indigo-400 hover:bg-indigo-50/60 hover:text-indigo-800"
-                  }`}
-                >
-                  <Layers className="h-3.5 w-3.5 shrink-0" />
-                  <span className="leading-tight">Tất cả Unit</span>
-                </button>
-              )}
-
-              {unitGroups.map((u) => {
-                const isActive =
-                  activeUnitKey === u.unitKey ||
-                  trayState?.unitKey === u.unitKey ||
-                  (!activeUnitKey &&
-                    !u.isInternalToExam &&
-                    currentExamId !== null &&
-                    u.exams.some((ex) => ex.id === currentExamId));
-                return (
+            <div className="bg-slate-50/70 px-3 py-2 sm:px-4 md:flex md:items-center md:gap-3 md:py-2">
+              <div className="mb-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 md:hidden">
+                Bài / Unit
+              </div>
+              <span className="hidden md:inline-block md:w-[72px] shrink-0 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                Bài / Unit
+              </span>
+              <div
+                ref={unitTrackRef}
+                role="tablist"
+                aria-label="Các Unit trong phần"
+                data-testid="student-pinned-unit-bar"
+                className={`grid ${mobileUnitGridCols} w-full min-w-0 gap-1.5 md:flex md:flex-1 md:flex-wrap md:items-center md:gap-1.5 ${
+                  totalUnitPills > 9
+                    ? "max-h-[204px] overflow-y-auto md:max-h-none md:overflow-visible"
+                    : ""
+                }`}
+              >
+                {showAllInternalUnitsBtn && (
                   <button
-                    key={u.unitKey}
-                    ref={(el) => {
-                      unitBtnRefs.current[u.unitKey] = el;
-                    }}
                     type="button"
                     role="tab"
-                    aria-selected={isActive}
-                    data-testid={`unit-pill-${u.unitKey}`}
-                    title={`${u.label} — ${u.questionCount} câu`}
-                    onClick={() => handleClickUnitPill(u)}
-                    className={`relative flex min-h-[48px] w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-1.5 text-center text-xs font-bold transition-all duration-150 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 md:inline-flex md:min-h-[40px] md:w-auto md:flex-row md:gap-1.5 md:rounded-full md:px-4 md:text-[13px] ${
-                      isActive
-                        ? "border-indigo-700 bg-indigo-700 text-white shadow-sm shadow-indigo-700/20 ring-2 ring-indigo-300/70"
-                        : "border-slate-200 bg-white text-slate-700 shadow-2xs hover:border-indigo-400 hover:bg-indigo-50/60 hover:text-indigo-800"
+                    aria-selected={!activeUnitKey || activeUnitKey === "ALL"}
+                    data-testid="unit-pill-ALL"
+                    onClick={() => {
+                      setTrayState(null);
+                      runnerContext?.onSelectInternalUnit?.(null);
+                    }}
+                    className={`relative flex min-h-[44px] w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-1 text-center text-xs font-bold transition-all duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 md:inline-flex md:min-h-[30px] md:w-auto md:flex-row md:gap-1.5 md:rounded-full md:px-2.5 md:py-1 md:text-xs ${
+                      !activeUnitKey || activeUnitKey === "ALL"
+                        ? "border-indigo-700 bg-indigo-700 text-white shadow-xs"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-indigo-400 hover:bg-indigo-50/60 hover:text-indigo-800"
                     }`}
                   >
-                    <span className="w-full truncate leading-tight md:w-auto">
-                      {u.label}
-                    </span>
-                    <span
-                      className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none tabular-nums md:px-2 md:text-[11px] ${
+                    <Layers className="h-3.5 w-3.5 shrink-0" />
+                    <span className="leading-tight">Tất cả Unit</span>
+                  </button>
+                )}
+
+                {unitGroups.map((u) => {
+                  const isActive =
+                    activeUnitKey === u.unitKey ||
+                    trayState?.unitKey === u.unitKey ||
+                    (!activeUnitKey &&
+                      !u.isInternalToExam &&
+                      currentExamId !== null &&
+                      u.exams.some((ex) => ex.id === currentExamId));
+                  return (
+                    <button
+                      key={u.unitKey}
+                      ref={(el) => {
+                        unitBtnRefs.current[u.unitKey] = el;
+                      }}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      data-testid={`unit-pill-${u.unitKey}`}
+                      title={`${u.label} — ${u.questionCount} câu`}
+                      onClick={() => handleClickUnitPill(u)}
+                      className={`relative flex min-h-[44px] w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-1 text-center text-xs font-bold transition-all duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 md:inline-flex md:min-h-[30px] md:w-auto md:flex-row md:gap-1.5 md:rounded-full md:px-2.5 md:py-1 md:text-xs ${
                         isActive
-                          ? "bg-white/25 text-white"
-                          : "bg-slate-100 text-slate-600"
+                          ? "border-indigo-700 bg-indigo-700 text-white shadow-xs"
+                          : "border-slate-200 bg-white text-slate-700 hover:border-indigo-400 hover:bg-indigo-50/60 hover:text-indigo-800"
                       }`}
                     >
-                      {u.questionCount} câu
-                    </span>
-                    {u.hasActiveAttempt && !isActive && (
+                      <span className="w-full truncate leading-tight md:w-auto">
+                        {u.label}
+                      </span>
                       <span
-                        title="Unit này đang có bài làm dở"
-                        className="absolute top-1.5 right-1.5 h-2 w-2 shrink-0 rounded-full bg-amber-500 md:static"
-                      />
-                    )}
-                  </button>
-                );
-              })}
+                        className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none tabular-nums ${
+                          isActive
+                            ? "bg-white/25 text-white"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {u.questionCount} câu
+                      </span>
+                      {u.hasActiveAttempt && !isActive && (
+                        <span
+                          title="Unit này đang có bài làm dở"
+                          className="absolute top-1.5 right-1.5 h-2 w-2 shrink-0 rounded-full bg-amber-500 md:static"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
