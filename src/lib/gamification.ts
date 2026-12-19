@@ -315,87 +315,7 @@ export async function syncAttemptReviewCards(
 }
 
 export type LeaderboardPeriod = "month" | "week" | "all";
-export type LeaderboardSortBy = "overall" | "avg" | "diligence";
-
-export interface LeaderboardRankingBreakdown {
-  examQuality: number;
-  examBreadth: number;
-  practiceEffort: number;
-  diligence: number;
-  consistency: number;
-}
-
-export function computeLeaderboardRankingMetrics(params: {
-  examAvgScore: number;
-  examTotalScore: number;
-  scoredExamCount: number;
-  completedExamsCount: number;
-  qualifiedAttemptsCount: number;
-  studyDiligencePoints: number;
-  periodActiveDaysCount: number;
-  currentStreak: number;
-}): {
-  weightedExamAvg: number;
-  rankingScore: number;
-  rankingBreakdown: LeaderboardRankingBreakdown;
-} {
-  const {
-    examAvgScore,
-    examTotalScore,
-    scoredExamCount,
-    completedExamsCount,
-    qualifiedAttemptsCount,
-    studyDiligencePoints,
-    periodActiveDaysCount,
-    currentStreak,
-  } = params;
-
-  const isExceptionOver10 = examAvgScore > 10;
-  const weightedExamAvg =
-    scoredExamCount === 0
-      ? 0
-      : isExceptionOver10
-      ? examAvgScore
-      : round2((examTotalScore + 2 * 5) / (scoredExamCount + 2));
-
-  const examQuality =
-    scoredExamCount === 0
-      ? 0
-      : isExceptionOver10
-      ? round2(examAvgScore * 10)
-      : round2(weightedExamAvg * 10);
-
-  const examBreadth = isExceptionOver10
-    ? 0
-    : round2(Math.min(completedExamsCount, 5) * 6);
-
-  const practiceEffort = isExceptionOver10
-    ? 0
-    : round2(Math.min(qualifiedAttemptsCount, 10) * 1.5);
-
-  const diligence = round2(Math.max(0, studyDiligencePoints) * 0.12);
-
-  const consistency =
-    periodActiveDaysCount > 0
-      ? round2(periodActiveDaysCount * 2.5 + Math.min(Math.max(0, currentStreak), 30) * 2)
-      : 0;
-
-  const rankingScore = round2(
-    examQuality + examBreadth + practiceEffort + diligence + consistency
-  );
-
-  return {
-    weightedExamAvg,
-    rankingScore,
-    rankingBreakdown: {
-      examQuality,
-      examBreadth,
-      practiceEffort,
-      diligence,
-      consistency,
-    },
-  };
-}
+export type LeaderboardSortBy = "diligence" | "avg";
 
 export interface LeaderboardBadgeItem {
   key: string;
@@ -924,8 +844,6 @@ const getCachedLeaderboardCore = unstable_cache(
         bug: 0,
         streakBonus: 0,
       };
-      const studyDiligencePoints =
-        stats.practice + stats.exam + stats.onTime + stats.review + stats.bug;
       const es = examStatsByUser.get(s.id);
       const bestScores = es ? Array.from(es.bestScoreByExam.values()) : [];
       const completedExamsCount = es ? es.uniqueExamIds.size : 0;
@@ -952,17 +870,12 @@ const getCachedLeaderboardCore = unstable_cache(
       const periodActiveDaysCount = periodDateSet.size;
       const lastActivityAtMs = lastActivityAtMsByUser.get(s.id) ?? 0;
 
-      const { weightedExamAvg, rankingScore, rankingBreakdown } =
-        computeLeaderboardRankingMetrics({
-          examAvgScore,
-          examTotalScore,
-          scoredExamCount,
-          completedExamsCount,
-          qualifiedAttemptsCount: es?.qualifiedAttemptsCount ?? 0,
-          studyDiligencePoints,
-          periodActiveDaysCount,
-          currentStreak: effectiveStreak,
-        });
+      const weightedExamAvg =
+        scoredExamCount === 0
+          ? 0
+          : examAvgScore > 10
+          ? examAvgScore
+          : round2((examTotalScore + 2 * 5) / (scoredExamCount + 2));
 
       const displayGender = resolveDisplayGender(
         s.gender,
@@ -998,14 +911,11 @@ const getCachedLeaderboardCore = unstable_cache(
         longestStreak: resolvedLongestStreak,
         activeDaysCount: periodActiveDaysCount,
         diligencePoints: stats.total,
-        studyDiligencePoints,
         allTimeDiligencePoints: allTimeDiligence,
         breakdown: stats,
         examTotalScore,
         examAvgScore,
         weightedExamAvg,
-        rankingScore,
-        rankingBreakdown,
         bestExamScore,
         completedExamsCount,
         submittedAttemptsCount: es?.submittedAttemptsCount ?? 0,
@@ -1038,26 +948,7 @@ const getCachedLeaderboardCore = unstable_cache(
           : 0;
       if (bActive !== aActive) return bActive - aActive;
 
-      if (sortBy === "diligence") {
-        if (b.diligencePoints !== a.diligencePoints) {
-          return b.diligencePoints - a.diligencePoints;
-        }
-        if (b.rankingScore !== a.rankingScore) {
-          return b.rankingScore - a.rankingScore;
-        }
-        if (b.examAvgScore !== a.examAvgScore) {
-          return b.examAvgScore - a.examAvgScore;
-        }
-        if (b.accuracyPercent !== a.accuracyPercent) {
-          return b.accuracyPercent - a.accuracyPercent;
-        }
-        if (b.currentStreak !== a.currentStreak) {
-          return b.currentStreak - a.currentStreak;
-        }
-        if (b.lastActivityAtMs !== a.lastActivityAtMs) {
-          return b.lastActivityAtMs - a.lastActivityAtMs;
-        }
-      } else if (sortBy === "avg") {
+      if (sortBy === "avg") {
         const aHasExam = a.completedExamsCount > 0 ? 1 : 0;
         const bHasExam = b.completedExamsCount > 0 ? 1 : 0;
         if (bHasExam !== aHasExam) return bHasExam - aHasExam;
@@ -1073,8 +964,8 @@ const getCachedLeaderboardCore = unstable_cache(
         if (b.accuracyPercent !== a.accuracyPercent) {
           return b.accuracyPercent - a.accuracyPercent;
         }
-        if (b.studyDiligencePoints !== a.studyDiligencePoints) {
-          return b.studyDiligencePoints - a.studyDiligencePoints;
+        if (b.diligencePoints !== a.diligencePoints) {
+          return b.diligencePoints - a.diligencePoints;
         }
         if (b.submittedAttemptsCount !== a.submittedAttemptsCount) {
           return b.submittedAttemptsCount - a.submittedAttemptsCount;
@@ -1086,24 +977,21 @@ const getCachedLeaderboardCore = unstable_cache(
           return b.lastActivityAtMs - a.lastActivityAtMs;
         }
       } else {
-        // Công thức tổng hợp Bảng Phong Thần: Điểm PT -> Điểm TB tốt nhất mỗi đề -> tỷ lệ đúng -> số đề -> Điểm Chăm thực học -> số lượt -> chuỗi -> số ngày học -> hoạt động gần nhất
-        if (b.rankingScore !== a.rankingScore) {
-          return b.rankingScore - a.rankingScore;
+        // Mặc định xếp theo Điểm Chăm -> Điểm TB điều chỉnh -> Điểm TB tốt nhất -> số đề -> tỷ lệ đúng -> chuỗi -> số ngày học -> hoạt động gần nhất
+        if (b.diligencePoints !== a.diligencePoints) {
+          return b.diligencePoints - a.diligencePoints;
+        }
+        if (b.weightedExamAvg !== a.weightedExamAvg) {
+          return b.weightedExamAvg - a.weightedExamAvg;
         }
         if (b.examAvgScore !== a.examAvgScore) {
           return b.examAvgScore - a.examAvgScore;
         }
-        if (b.accuracyPercent !== a.accuracyPercent) {
-          return b.accuracyPercent - a.accuracyPercent;
-        }
         if (b.completedExamsCount !== a.completedExamsCount) {
           return b.completedExamsCount - a.completedExamsCount;
         }
-        if (b.studyDiligencePoints !== a.studyDiligencePoints) {
-          return b.studyDiligencePoints - a.studyDiligencePoints;
-        }
-        if (b.submittedAttemptsCount !== a.submittedAttemptsCount) {
-          return b.submittedAttemptsCount - a.submittedAttemptsCount;
+        if (b.accuracyPercent !== a.accuracyPercent) {
+          return b.accuracyPercent - a.accuracyPercent;
         }
         if (b.currentStreak !== a.currentStreak) {
           return b.currentStreak - a.currentStreak;
@@ -1208,7 +1096,7 @@ const getCachedLeaderboardCore = unstable_cache(
       }),
     };
   },
-  ["leaderboard-core-v2"],
+  ["leaderboard-core-v3"],
   { revalidate: 45, tags: ["leaderboard"] }
 );
 
@@ -1219,11 +1107,7 @@ export async function getLeaderboardData(params: {
   currentUserId?: string;
 }) {
   const sortBy: LeaderboardSortBy =
-    params.sortBy === "diligence"
-      ? "diligence"
-      : params.sortBy === "avg"
-      ? "avg"
-      : "overall";
+    params.sortBy === "avg" ? "avg" : "diligence";
   const core = await getCachedLeaderboardCore(
     params.period,
     sortBy,

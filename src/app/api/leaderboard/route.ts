@@ -19,9 +19,8 @@ function parsePeriod(raw: string | null): LeaderboardPeriod {
 }
 
 function parseSortBy(raw: string | null): LeaderboardSortBy {
-  if (raw === "diligence") return "diligence";
   if (raw === "avg") return "avg";
-  return "overall";
+  return "diligence";
 }
 
 export async function GET(request: Request) {
@@ -76,7 +75,7 @@ export async function POST(request: Request) {
 
   // Khóa kỳ, tiêu chí chính thức và phạm vi ở server để chống thao túng từ client
   const period: LeaderboardPeriod = "month";
-  const sortBy: LeaderboardSortBy = "overall";
+  const sortBy: LeaderboardSortBy = "diligence";
   const classId = undefined;
 
   const data = await getLeaderboardData({ period, sortBy, classId });
@@ -204,6 +203,6 @@ export async function POST(request: Request) {
   }));
   return NextResponse.json({
     awards: sanitizedAwards,
-    message: `Đã chốt Top ${awards.length} Bảng Phong Thần Toàn trường (theo Điểm Phong Thần tổng hợp) và cấp Bằng khen online tháng ${data.monthKey}!`,
+    message: `Đã chốt Top ${awards.length} Bảng Phong Thần Toàn trường (theo Điểm Chăm) và cấp Bằng khen online tháng ${data.monthKey}!`,
   });
 }

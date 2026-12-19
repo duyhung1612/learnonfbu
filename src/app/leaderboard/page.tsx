@@ -42,11 +42,7 @@ export default async function LeaderboardPage({
       ? resolvedParams.period
       : null;
   const sortBy: LeaderboardSortBy =
-    resolvedParams.sortBy === "diligence"
-      ? "diligence"
-      : resolvedParams.sortBy === "avg"
-      ? "avg"
-      : "overall";
+    resolvedParams.sortBy === "avg" ? "avg" : "diligence";
   const classId = resolvedParams.classId?.trim() || undefined;
   const rawPage = Number(resolvedParams.page);
   const page =
