@@ -76,7 +76,7 @@ function SettingToggleSwitch({
       aria-label={ariaLabel}
       data-testid={testId}
       onClick={() => onChange(!checked)}
-      className={`inline-flex shrink-0 cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2 text-xs font-extrabold shadow-2xs transition-all active:scale-[0.98] ${
+      className={`inline-flex h-10 w-[192px] shrink-0 cursor-pointer items-center justify-start gap-2.5 rounded-xl border px-3.5 text-xs font-extrabold shadow-2xs transition-all active:scale-[0.98] ${
         checked
           ? activeStyle.pillOn
           : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-slate-100"
@@ -93,7 +93,7 @@ function SettingToggleSwitch({
           }`}
         />
       </span>
-      <span className="whitespace-nowrap">
+      <span className="flex-1 truncate text-left whitespace-nowrap">
         {checked ? onLabel : offLabel}
       </span>
     </button>
