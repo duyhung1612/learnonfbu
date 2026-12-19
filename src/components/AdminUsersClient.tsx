@@ -1501,7 +1501,7 @@ export function AdminUsersClient(props: {
             <div className="flex flex-wrap items-center gap-2">
               {resetPanelOpen && (
                 <span className="hidden sm:inline text-xs text-blue-800">
-                  Kiểm tra mã đăng nhập để Cấp mật khẩu tạm hoặc Hủy yêu cầu.
+                  Các yêu cầu chưa tự gửi được qua Gmail — kiểm tra để Cấp mật khẩu tạm hoặc Hủy yêu cầu.
                 </span>
               )}
               <button
@@ -1875,13 +1875,7 @@ export function AdminUsersClient(props: {
                 Cách 1: Tạo tài khoản mới (Sinh viên / Giảng viên)
               </h2>
             </div>
-            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-              Vào lớp ngay · Không chờ duyệt
-            </span>
           </div>
-          <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-            Hệ thống tự kiểm tra trùng MSSV/Tên ĐN, SĐT, Gmail trước khi tạo; tự sinh mật khẩu tạm để copy và gửi tự động qua Gmail (nếu có), bắt buộc đổi mật khẩu ở lần đăng nhập đầu tiên.
-          </p>
 
           <form onSubmit={handleCreateUser} className="mt-4 space-y-4">
             {/* Vai trò */}
@@ -2364,14 +2358,14 @@ export function AdminUsersClient(props: {
 
         {/* Cách 2: Import hàng loạt Excel / CSV */}
         <section className="min-w-0 lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-slate-900">
-              <FileSpreadsheet className="h-5 w-5 text-emerald-700" />
+              <FileSpreadsheet className="h-5 w-5 shrink-0 text-emerald-700" />
               <h2 className="text-base font-bold">
                 Cách 2: Nhập hàng loạt từ Excel / CSV
               </h2>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <a
                 href="/templates/mau-import-tai-khoan.xlsx"
                 download
@@ -2391,17 +2385,66 @@ export function AdminUsersClient(props: {
             </div>
           </div>
 
-          <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-            Cột chuẩn: <strong>Họ tên</strong>, <strong>MSSV</strong>,{" "}
-            <strong>Gmail</strong>, <strong>Ngành học</strong>,{" "}
-            <strong>Lớp tiếng Anh muốn chọn</strong>, <strong>Vai trò</strong>.
-            Có thể ghi tên lớp tiếng Việt như <em>Tiếng Anh 1..3</em>,{" "}
-            <em>Tiếng Anh chuyên ngành 1..2</em>,{" "}
-            <em>Tiếng Anh chuyên ngành CNTT</em> (tự khớp{" "}
-            <span className="font-mono">TA1..TA3, CN01, CN02, CN-CNTT1</span>), chọn
-            nhiều lớp ngăn cách bằng dấu phẩy. Hệ thống tự tạo tên đăng nhập = MSSV,
-            sinh mật khẩu tạm và tự gửi qua Gmail.
-          </p>
+          <div className="mt-3 space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 text-xs text-slate-600">
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
+                Cột chuẩn trong file
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  "Họ tên",
+                  "MSSV",
+                  "Gmail",
+                  "Ngành học",
+                  "Lớp tiếng Anh muốn chọn",
+                  "Vai trò",
+                ].map((col) => (
+                  <span
+                    key={col}
+                    className="inline-flex items-center rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700"
+                  >
+                    {col}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
+                Cách điền cột lớp
+              </div>
+              <p className="text-[11px] leading-relaxed text-slate-600">
+                Ghi tên tiếng Việt hoặc mã lớp; chọn nhiều lớp ngăn cách bằng dấu phẩy (<span className="font-mono font-semibold text-slate-700">,</span>).
+              </p>
+              <ul className="space-y-1 text-[11px] text-slate-700">
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <span>• Tiếng Anh 1..3</span>
+                  <span className="text-slate-400">→</span>
+                  <code className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[11px] text-blue-700">
+                    TA1..TA3
+                  </code>
+                </li>
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <span>• Tiếng Anh chuyên ngành 1..2</span>
+                  <span className="text-slate-400">→</span>
+                  <code className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[11px] text-blue-700">
+                    CN01, CN02
+                  </code>
+                </li>
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <span>• Tiếng Anh chuyên ngành CNTT</span>
+                  <span className="text-slate-400">→</span>
+                  <code className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[11px] text-blue-700">
+                    CN-CNTT1
+                  </code>
+                </li>
+              </ul>
+            </div>
+
+            <div className="border-t border-slate-200/80 pt-2.5 text-[11px] text-slate-600">
+              Hệ thống tự tạo tên đăng nhập = MSSV, sinh mật khẩu tạm và tự gửi qua Gmail.
+            </div>
+          </div>
 
           <form onSubmit={handleImportFile} className="mt-4 space-y-3">
             <input
@@ -2580,7 +2623,6 @@ export function AdminUsersClient(props: {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <AdminPiiMaskToggle />
               {activeFilterCount > 0 && (
                 <button
                   type="button"
@@ -2594,13 +2636,13 @@ export function AdminUsersClient(props: {
             </div>
           </div>
 
-          <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
+          <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 void fetchUsersInPlace({ page: 1, q: search });
               }}
-              className="relative w-full md:min-w-[240px] md:flex-1"
+              className="relative order-1 min-w-0 flex-1 basis-[calc(100%-46px)] lg:basis-auto lg:min-w-[200px]"
             >
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -2609,7 +2651,7 @@ export function AdminUsersClient(props: {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Tìm tên, MSSV, Gmail, SĐT, ngành, lớp..."
-                className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-8 py-2 text-xs text-slate-900 outline-none focus:border-blue-600"
+                className="min-h-[38px] w-full rounded-xl border border-slate-300 bg-white pl-9 pr-8 py-2 text-xs text-slate-900 outline-none focus:border-blue-600"
               />
               {search && (
                 <button
@@ -2627,7 +2669,7 @@ export function AdminUsersClient(props: {
               )}
             </form>
 
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:flex md:flex-wrap md:items-center">
+            <div className="order-3 grid w-full grid-cols-2 gap-2 sm:grid-cols-3 lg:order-2 lg:flex lg:w-auto lg:flex-nowrap lg:items-center">
               <AnimatedSelect
                 ariaLabel="Lọc theo vai trò"
                 size="sm"
@@ -2636,7 +2678,7 @@ export function AdminUsersClient(props: {
                   setRoleFilter(v);
                   void fetchUsersInPlace({ page: 1, role: v });
                 }}
-                className="w-full md:w-auto md:min-w-[138px]"
+                className="w-full lg:w-auto lg:min-w-[130px]"
                 options={[
                   { value: "", label: "Tất cả vai trò" },
                   { value: "STUDENT", label: "Sinh viên" },
@@ -2653,7 +2695,7 @@ export function AdminUsersClient(props: {
                   setStatusFilter(v);
                   void fetchUsersInPlace({ page: 1, status: v });
                 }}
-                className="w-full md:w-auto md:min-w-[146px]"
+                className="w-full lg:w-auto lg:min-w-[140px]"
                 options={[
                   { value: "", label: "Tất cả trạng thái" },
                   { value: "ACTIVE", label: "Hoạt động" },
@@ -2670,7 +2712,7 @@ export function AdminUsersClient(props: {
                   setClassFilter(v);
                   void fetchUsersInPlace({ page: 1, classId: v });
                 }}
-                className="w-full md:w-auto md:max-w-[190px] md:min-w-[148px]"
+                className="w-full lg:w-auto lg:min-w-[136px] lg:max-w-[175px]"
                 options={[
                   { value: "", label: "Tất cả lớp" },
                   ...props.classes.map((cls) => ({
@@ -2688,7 +2730,7 @@ export function AdminUsersClient(props: {
                   setTierFilter(v);
                   void fetchUsersInPlace({ page: 1, tier: v });
                 }}
-                className="w-full md:w-auto md:min-w-[118px]"
+                className="w-full lg:w-auto lg:min-w-[108px]"
                 options={[
                   { value: "", label: "Tất cả gói" },
                   { value: "premium", label: "Premium" },
@@ -2704,14 +2746,16 @@ export function AdminUsersClient(props: {
                   setOnlineFilter(v);
                   void fetchUsersInPlace({ page: 1, online: v });
                 }}
-                className="col-span-2 sm:col-span-1 w-full md:w-auto md:min-w-[146px]"
+                className="col-span-2 sm:col-span-1 w-full lg:w-auto lg:min-w-[104px]"
                 options={[
-                  { value: "", label: "Online & Offline" },
+                  { value: "", label: "Tất cả" },
                   { value: "online", label: "Đang online" },
                   { value: "offline", label: "Offline" },
                 ]}
               />
             </div>
+
+            <AdminPiiMaskToggle iconOnly className="order-2 lg:order-3" />
           </div>
         </div>
 

@@ -76,13 +76,7 @@ export default async function AdminUsersPage({
     }),
     prisma.accessLog.findMany({
       where: {
-        action: {
-          in: [
-            "PASSWORD_RESET_REQUEST",
-            "PASSWORD_RESET_REQUEST_DONE",
-            "PASSWORD_RESET_REQUEST_CANCELLED",
-          ],
-        },
+        action: "PASSWORD_RESET_REQUEST",
         createdAt: { gte: sevenDaysAgo },
       },
       orderBy: { createdAt: "desc" },
@@ -148,35 +142,37 @@ export default async function AdminUsersPage({
     serializeAdminUserRow(u, nowMs)
   );
 
-  const serializedResetRequests = recentResetLogs.map((l) => {
-    const logUsernameUpper = (l.username || "").trim().toUpperCase();
-    const matchedUser =
-      (l.userId
-        ? resetMatchedUsers.find((u) => u.id === l.userId)
-        : undefined) ||
-      resetMatchedUsers.find(
-        (u) => u.username.toUpperCase() === logUsernameUpper
-      ) ||
-      null;
-    const isAutoSentDetail = (l.detail || "").startsWith(
-      "Đã tự động sinh mật khẩu tạm"
-    );
-    const requestStatus: "PENDING" | "COMPLETED" | "CANCELLED" =
-      l.action === "PASSWORD_RESET_REQUEST_DONE" || isAutoSentDetail
-        ? "COMPLETED"
-        : l.action === "PASSWORD_RESET_REQUEST_CANCELLED"
-        ? "CANCELLED"
-        : "PENDING";
-    return {
-      id: l.id,
-      userId: l.userId,
-      username: l.username || "—",
-      detail: l.detail || "Yêu cầu cấp lại mật khẩu",
-      createdAt: l.createdAt.toISOString(),
-      requestStatus,
-      matchedUser,
-    };
-  });
+  const serializedResetRequests = recentResetLogs
+    .map((l) => {
+      const logUsernameUpper = (l.username || "").trim().toUpperCase();
+      const matchedUser =
+        (l.userId
+          ? resetMatchedUsers.find((u) => u.id === l.userId)
+          : undefined) ||
+        resetMatchedUsers.find(
+          (u) => u.username.toUpperCase() === logUsernameUpper
+        ) ||
+        null;
+      const isAutoSentDetail = (l.detail || "").startsWith(
+        "Đã tự động sinh mật khẩu tạm"
+      );
+      const requestStatus: "PENDING" | "COMPLETED" | "CANCELLED" =
+        l.action === "PASSWORD_RESET_REQUEST_DONE" || isAutoSentDetail
+          ? "COMPLETED"
+          : l.action === "PASSWORD_RESET_REQUEST_CANCELLED"
+          ? "CANCELLED"
+          : "PENDING";
+      return {
+        id: l.id,
+        userId: l.userId,
+        username: l.username || "—",
+        detail: l.detail || "Yêu cầu cấp lại mật khẩu",
+        createdAt: l.createdAt.toISOString(),
+        requestStatus,
+        matchedUser,
+      };
+    })
+    .filter((r) => r.requestStatus === "PENDING");
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50 overflow-x-hidden">
