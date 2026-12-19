@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Award, Bug, CheckCircle2, Loader2, MessageSquare } from "lucide-react";
+import {
+  Award,
+  Bug,
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
+  MessageSquare,
+  Pencil,
+} from "lucide-react";
 import {
   maskDisplayName,
   maskPiiInText,
@@ -21,6 +29,9 @@ export interface FeedbackItemRow {
   pageUrl: string | null;
   title: string;
   description: string;
+  questionId?: string | null;
+  questionOrder?: number | null;
+  canEditExam?: boolean;
   questionSnapshot: {
     questionOrder?: number;
     questionType?: string;
@@ -71,6 +82,31 @@ export interface FeedbackManageClientProps {
   initialStatusFilter?: string;
   hideMaskToggle?: boolean;
   defaultMasked?: boolean;
+}
+
+function buildQuickEditHref(r: FeedbackItemRow): {
+  href: string;
+  resolvedOrder: number | null;
+} | null {
+  if (!r.exam?.id || r.canEditExam === false) return null;
+  const resolvedOrder =
+    r.questionOrder ?? r.questionSnapshot?.questionOrder ?? null;
+  const params = new URLSearchParams();
+  if (r.questionId) {
+    params.set("questionId", r.questionId);
+  }
+  if (resolvedOrder && resolvedOrder > 0) {
+    params.set("questionOrder", String(resolvedOrder));
+  }
+  const query = params.toString();
+  const hash =
+    resolvedOrder && resolvedOrder > 0 ? `#preview-q-${resolvedOrder}` : "";
+  return {
+    href: `/teacher/exams/${encodeURIComponent(r.exam.id)}/edit${
+      query ? `?${query}` : ""
+    }${hash}`,
+    resolvedOrder,
+  };
 }
 
 export function FeedbackManageClient(props: FeedbackManageClientProps) {
@@ -333,6 +369,7 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
                 recentlyViewedIds.includes(r.id));
             const replierRoleLabel =
               r.replier?.role === "ADMIN" ? "Admin" : "Giáo viên";
+            const quickEdit = props.canModerate ? buildQuickEditHref(r) : null;
 
             return (
               <StaggerCard
@@ -425,6 +462,24 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
                     {r.exam && ` · Bài: ${r.exam.title} (#${r.exam.shareCode})`}
                     {r.pageUrl && ` · Trang: ${r.pageUrl}`}
                   </div>
+                  {quickEdit && !r.questionSnapshot && (
+                    <div className="mt-2">
+                      <a
+                        href={quickEdit.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 transition hover:border-blue-300 hover:bg-blue-100"
+                      >
+                        <Pencil className="h-3.5 w-3.5 shrink-0" />
+                        <span>
+                          {quickEdit.resolvedOrder
+                            ? `Mở bài & sửa Câu ${quickEdit.resolvedOrder}`
+                            : "Mở bài để sửa"}
+                        </span>
+                        <ExternalLink className="h-3 w-3 shrink-0 opacity-80" />
+                      </a>
+                    </div>
+                  )}
                   <p className="mt-2 whitespace-pre-line text-sm text-slate-800">
                     {masked ? maskPiiInText(r.description) : r.description}
                   </p>
@@ -432,9 +487,28 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
 
                 {r.questionSnapshot && (
                   <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-1.5">
-                    <div className="font-bold text-slate-700">
-                      Thông tin câu hỏi tự động đính kèm (Câu{" "}
-                      {r.questionSnapshot.questionOrder || "?"}):
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-bold text-slate-700">
+                        Thông tin câu hỏi tự động đính kèm (Câu{" "}
+                        {r.questionSnapshot.questionOrder || r.questionOrder || "?"}):
+                      </div>
+                      {quickEdit && (
+                        <a
+                          href={quickEdit.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Mở tab mới tới đúng bài kiểm tra và câu hỏi này để sửa, giữ nguyên trang hiện tại để phản hồi sinh viên"
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-[11px] font-bold text-blue-700 shadow-2xs transition hover:border-blue-400 hover:bg-blue-50"
+                        >
+                          <Pencil className="h-3 w-3 shrink-0" />
+                          <span>
+                            {quickEdit.resolvedOrder
+                              ? `Mở bài & sửa Câu ${quickEdit.resolvedOrder}`
+                              : "Mở bài để sửa"}
+                          </span>
+                          <ExternalLink className="h-3 w-3 shrink-0 opacity-80" />
+                        </a>
+                      )}
                     </div>
                     {r.questionSnapshot.content && (
                       <div className="text-slate-800">

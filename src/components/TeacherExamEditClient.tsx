@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, CheckCircle2, Save, Send } from "lucide-react";
@@ -54,15 +54,32 @@ interface EditExamProps {
     attemptCount: number;
   };
   initialQuestions: ParsedQuestion[];
+  questionIds?: string[];
+  focusQuestionIndex?: number | null;
   initialSections: ExamSectionConfig[];
   classes: AudienceClassOption[];
   allStudents: AudienceStudentOption[];
   canEdit: boolean;
 }
 
+function cloneQuestionForBackup(q: ParsedQuestion): ParsedQuestion {
+  return {
+    ...q,
+    choices: q.choices.map((c) => ({ ...c })),
+    essayAcceptableAnswers: q.essayAcceptableAnswers
+      ? [...q.essayAcceptableAnswers]
+      : [],
+    matchingPairs: q.matchingPairs
+      ? q.matchingPairs.map((p) => ({ ...p }))
+      : [],
+  };
+}
+
 export function TeacherExamEditClient({
   exam,
   initialQuestions,
+  questionIds,
+  focusQuestionIndex = null,
   initialSections,
   classes,
   allStudents,
@@ -116,6 +133,140 @@ export function TeacherExamEditClient({
   );
 
   const canEditQuestions = canEdit && exam.attemptCount === 0;
+  const allowInlineQuestionEdit =
+    canEdit && exam.attemptCount > 0 && Boolean(questionIds?.length);
+  const validFocusIndex =
+    focusQuestionIndex !== null &&
+    focusQuestionIndex >= 0 &&
+    focusQuestionIndex < initialQuestions.length
+      ? focusQuestionIndex
+      : null;
+  const [activeInlineEditIndex, setActiveInlineEditIndex] = useState<
+    number | null
+  >(() => (allowInlineQuestionEdit ? validFocusIndex : null));
+  const [savingInlineEditIndex, setSavingInlineEditIndex] = useState<
+    number | null
+  >(null);
+  const [inlineBackups, setInlineBackups] = useState<
+    Record<number, ParsedQuestion>
+  >(() =>
+    allowInlineQuestionEdit && validFocusIndex !== null
+      ? { [validFocusIndex]: cloneQuestionForBackup(initialQuestions[validFocusIndex]) }
+      : {}
+  );
+
+  useEffect(() => {
+    if (validFocusIndex === null) return;
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`preview-q-${validFocusIndex + 1}`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [validFocusIndex]);
+
+  function handleStartInlineEdit(idx: number) {
+    if (!allowInlineQuestionEdit || savingInlineEditIndex !== null) return;
+    const currentQ = questions[idx];
+    if (!currentQ) return;
+    if (activeInlineEditIndex !== null && activeInlineEditIndex !== idx) {
+      const prevBackup = inlineBackups[activeInlineEditIndex];
+      if (prevBackup) {
+        setQuestions((prev) =>
+          prev.map((item, i) =>
+            i === activeInlineEditIndex ? prevBackup : item
+          )
+        );
+      }
+    }
+    setInlineBackups((prev) => ({
+      ...prev,
+      [idx]: cloneQuestionForBackup(currentQ),
+    }));
+    setActiveInlineEditIndex(idx);
+  }
+
+  function handleCancelInlineEdit(idx: number) {
+    if (savingInlineEditIndex !== null) return;
+    const backup = inlineBackups[idx];
+    if (backup) {
+      setQuestions((prev) =>
+        prev.map((item, i) => (i === idx ? backup : item))
+      );
+    }
+    setActiveInlineEditIndex(null);
+  }
+
+  async function handleSaveInlineEdit(idx: number) {
+    if (!allowInlineQuestionEdit || savingInlineEditIndex !== null) return;
+    const questionId = questionIds?.[idx];
+    const q = questions[idx];
+    if (!questionId || !q) {
+      showToast("Không xác định được câu hỏi cần lưu.", "err");
+      return;
+    }
+    if (q.errors.length > 0) {
+      showToast(q.errors[0], "warn", "Dữ liệu câu hỏi chưa hợp lệ");
+      return;
+    }
+
+    setSavingInlineEditIndex(idx);
+    try {
+      const res = await fetch(
+        `/api/teacher/exams/${encodeURIComponent(
+          exam.id
+        )}/questions/${encodeURIComponent(questionId)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            readingPassage:
+              q.questionType === "READING"
+                ? q.readingPassage?.trim() || null
+                : null,
+            content: q.content.trim(),
+            explanation: q.explanation.trim(),
+            correctOption: q.correctOption ?? null,
+            choices: (
+              q.questionType === "LISTENING" && Boolean(q.imageFileKey)
+                ? q.choices
+                : q.choices.filter((c) => c.content.trim().length > 0)
+            ).map((c) => ({ label: c.label, content: c.content.trim() })),
+            essaySubtype: q.essaySubtype ?? null,
+            essayPromptHint: q.essayPromptHint || null,
+            essaySampleAnswer: q.essaySampleAnswer || null,
+            essayAcceptableAnswers: q.essayAcceptableAnswers || [],
+            matchingPairs: q.matchingPairs || [],
+          }),
+        }
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast(data?.error || `Không thể lưu sửa Câu ${idx + 1}.`, "err");
+        return;
+      }
+      if (data?.examUpdatedAt) {
+        setExpectedUpdatedAt(data.examUpdatedAt);
+      }
+      setInlineBackups((prev) => ({
+        ...prev,
+        [idx]: cloneQuestionForBackup(q),
+      }));
+      setActiveInlineEditIndex(null);
+      showToast(
+        data?.message || `Đã lưu sửa Câu ${idx + 1}!`,
+        "ok",
+        "Lưu câu hỏi thành công"
+      );
+      router.refresh();
+    } catch {
+      showToast("Lỗi kết nối máy chủ khi lưu câu hỏi.", "err");
+    } finally {
+      setSavingInlineEditIndex(null);
+    }
+  }
+
   const settingsLockedByAttempts = !canEdit || exam.attemptCount > 0;
   const errorQuestions = questions.filter((q) => q.errors.length > 0);
   const missingAudioQuestions = questions.filter(
@@ -631,7 +782,9 @@ export function TeacherExamEditClient({
             </h2>
             {!canEditQuestions && exam.attemptCount > 0 && (
               <span className="text-xs font-medium text-amber-700">
-                Bài đã có {exam.attemptCount} lượt làm nên khóa sửa thang điểm và câu hỏi.
+                Bài đã có {exam.attemptCount} lượt làm nên khóa sửa thang điểm và
+                xóa/thêm câu — vẫn có thể bấm{" "}
+                <strong>Sửa nhanh câu này</strong> ở từng câu bên dưới.
               </span>
             )}
           </div>
@@ -655,12 +808,23 @@ export function TeacherExamEditClient({
         <QuestionListEditor
           questions={questions}
           onChange={(nextQ) => {
-            setQuestionsDirty(true);
-            setSectionsDirty(true);
-            setQuestions(nextQ);
-            setSections((curSec) => syncSectionsWithQuestions(nextQ, curSec));
+            if (canEditQuestions) {
+              setQuestionsDirty(true);
+              setSectionsDirty(true);
+              setQuestions(nextQ);
+              setSections((curSec) => syncSectionsWithQuestions(nextQ, curSec));
+            } else {
+              setQuestions(nextQ);
+            }
           }}
           disabled={!canEditQuestions}
+          highlightedIndex={validFocusIndex}
+          allowInlineQuestionEdit={allowInlineQuestionEdit}
+          activeInlineEditIndex={activeInlineEditIndex}
+          savingInlineEditIndex={savingInlineEditIndex}
+          onStartInlineEdit={handleStartInlineEdit}
+          onCancelInlineEdit={handleCancelInlineEdit}
+          onSaveInlineEdit={(idx) => void handleSaveInlineEdit(idx)}
         />
       </section>
     </form>

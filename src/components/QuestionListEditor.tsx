@@ -9,7 +9,9 @@ import {
   Check,
   Headphones,
   Loader2,
+  Pencil,
   Plus,
+  Save,
   Sparkles,
   Trash2,
   Upload,
@@ -60,6 +62,13 @@ export function QuestionListEditor(props: {
   questions: ParsedQuestion[];
   onChange: (next: ParsedQuestion[]) => void;
   disabled?: boolean;
+  highlightedIndex?: number | null;
+  allowInlineQuestionEdit?: boolean;
+  activeInlineEditIndex?: number | null;
+  savingInlineEditIndex?: number | null;
+  onStartInlineEdit?: (idx: number) => void;
+  onCancelInlineEdit?: (idx: number) => void;
+  onSaveInlineEdit?: (idx: number) => void;
 }) {
   const { showToast } = useToast();
   const [uploadingAudioIdx, setUploadingAudioIdx] = useState<number | null>(
@@ -1121,6 +1130,13 @@ export function QuestionListEditor(props: {
           const cardKey = `${q.sourceLabel || "question"}-${qIdx}`;
           const isManualNew = (q.sourceLabel || "").includes("thêm mới");
           const typeBadge = TYPE_BADGE[q.questionType];
+          const isHighlighted = props.highlightedIndex === qIdx;
+          const isInlineEditing = Boolean(
+            props.allowInlineQuestionEdit &&
+              props.activeInlineEditIndex === qIdx
+          );
+          const isSavingInline = props.savingInlineEditIndex === qIdx;
+          const fieldsDisabled = Boolean(props.disabled && !isInlineEditing);
 
           return (
             <motion.div
@@ -1136,7 +1152,13 @@ export function QuestionListEditor(props: {
               }}
               id={`preview-q-${qIdx + 1}`}
               className={`scroll-mt-24 rounded-2xl border bg-white p-5 shadow-sm transition-shadow ${
-                hasErr ? "border-red-300 ring-2 ring-red-100" : "border-slate-200"
+                isInlineEditing
+                  ? "border-blue-400 ring-2 ring-blue-200"
+                  : isHighlighted
+                  ? "border-amber-400 ring-2 ring-amber-200"
+                  : hasErr
+                  ? "border-red-300 ring-2 ring-red-100"
+                  : "border-slate-200"
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -1175,9 +1197,33 @@ export function QuestionListEditor(props: {
                       GV xác nhận
                     </span>
                   )}
+                  {isHighlighted && (
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
+                      <AlertTriangle className="h-3 w-3" />
+                      Mở từ báo lỗi
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {props.disabled &&
+                    props.allowInlineQuestionEdit &&
+                    !isInlineEditing && (
+                      <button
+                        type="button"
+                        onClick={() => props.onStartInlineEdit?.(qIdx)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700 transition hover:border-blue-300 hover:bg-blue-100"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>Sửa nhanh câu này</span>
+                      </button>
+                    )}
+                  {props.disabled && isInlineEditing && (
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-blue-100 px-2.5 py-1 text-xs font-bold text-blue-800">
+                      <Pencil className="h-3 w-3" />
+                      <span>Đang sửa nhanh</span>
+                    </span>
+                  )}
                   {!props.disabled && (
                     <>
                       <AnimatedSelect<QuestionKind>
@@ -1389,7 +1435,7 @@ export function QuestionListEditor(props: {
                     </div>
                     <textarea
                       rows={4}
-                      disabled={props.disabled}
+                      disabled={fieldsDisabled}
                       value={q.readingPassage || ""}
                       onChange={(e) =>
                         updateQuestion(qIdx, (cur) => ({
@@ -1409,7 +1455,7 @@ export function QuestionListEditor(props: {
                   </label>
                   <textarea
                     rows={2}
-                    disabled={props.disabled}
+                    disabled={fieldsDisabled}
                     value={q.content}
                     onChange={(e) =>
                       updateQuestion(qIdx, (cur) => ({
@@ -1432,7 +1478,7 @@ export function QuestionListEditor(props: {
                         <AnimatedSelect<EssaySubtypeKind>
                           ariaLabel={`Dạng Tự luận câu ${qIdx + 1}`}
                           size="sm"
-                          disabled={props.disabled}
+                          disabled={fieldsDisabled}
                           value={q.essaySubtype || "EN_TO_VI"}
                           onChange={(nextSub) =>
                             updateQuestion(qIdx, (cur) => ({
@@ -1457,7 +1503,7 @@ export function QuestionListEditor(props: {
                         </label>
                         <input
                           type="text"
-                          disabled={props.disabled}
+                          disabled={fieldsDisabled}
                           value={q.essayPromptHint || ""}
                           onChange={(e) =>
                             updateQuestion(qIdx, (cur) => ({
@@ -1477,7 +1523,7 @@ export function QuestionListEditor(props: {
                       </label>
                       <textarea
                         rows={2}
-                        disabled={props.disabled}
+                        disabled={fieldsDisabled}
                         value={q.essaySampleAnswer || ""}
                         onChange={(e) =>
                           updateQuestion(qIdx, (cur) => ({
@@ -1496,7 +1542,7 @@ export function QuestionListEditor(props: {
                       </label>
                       <textarea
                         rows={2}
-                        disabled={props.disabled}
+                        disabled={fieldsDisabled}
                         value={(q.essayAcceptableAnswers || []).join(" | ")}
                         onChange={(e) => {
                           const list = e.target.value
@@ -1559,7 +1605,7 @@ export function QuestionListEditor(props: {
                         </span>
                         <input
                           type="text"
-                          disabled={props.disabled}
+                          disabled={fieldsDisabled}
                           value={pair.left}
                           placeholder="Vế trái (từ / câu)"
                           onChange={(e) =>
@@ -1580,7 +1626,7 @@ export function QuestionListEditor(props: {
                         </span>
                         <input
                           type="text"
-                          disabled={props.disabled}
+                          disabled={fieldsDisabled}
                           value={pair.right}
                           placeholder="Vế phải tương ứng"
                           onChange={(e) =>
@@ -1640,7 +1686,7 @@ export function QuestionListEditor(props: {
                         >
                           <input
                             type="radio"
-                            disabled={props.disabled}
+                            disabled={fieldsDisabled}
                             name={`correct-${qIdx}`}
                             checked={isSelectedCorrect}
                             onChange={() =>
@@ -1657,7 +1703,7 @@ export function QuestionListEditor(props: {
                           </span>
                           <input
                             type="text"
-                            disabled={props.disabled}
+                            disabled={fieldsDisabled}
                             value={choiceObj?.content ?? ""}
                             placeholder={
                               q.questionType === "LISTENING" && q.imageFileKey
@@ -1697,7 +1743,7 @@ export function QuestionListEditor(props: {
                   </label>
                   <textarea
                     rows={2}
-                    disabled={props.disabled}
+                    disabled={fieldsDisabled}
                     value={q.explanation}
                     onChange={(e) =>
                       updateQuestion(qIdx, (cur) => ({
@@ -1709,6 +1755,43 @@ export function QuestionListEditor(props: {
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600 disabled:bg-slate-50"
                   />
                 </div>
+
+                {props.disabled && isInlineEditing && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs">
+                    <span className="text-blue-900">
+                      Chỉ lưu thay đổi nội dung, đáp án &amp; giải thích của{" "}
+                      <strong>Câu {qIdx + 1}</strong>. Lịch sử làm bài cũ vẫn
+                      được giữ nguyên.
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isSavingInline}
+                        onClick={() => props.onCancelInlineEdit?.(qIdx)}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                      >
+                        Hủy
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSavingInline}
+                        onClick={() => props.onSaveInlineEdit?.(qIdx)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-60"
+                      >
+                        {isSavingInline ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Save className="h-3.5 w-3.5" />
+                        )}
+                        <span>
+                          {isSavingInline
+                            ? "Đang lưu..."
+                            : `Lưu sửa Câu ${qIdx + 1}`}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </motion.div>
           );

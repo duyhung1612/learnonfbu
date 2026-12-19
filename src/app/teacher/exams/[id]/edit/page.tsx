@@ -22,11 +22,16 @@ export const metadata = buildPageMetadata({
 
 export default async function TeacherExamEditPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ questionId?: string; questionOrder?: string }>;
 }) {
-  const user = await requireRole(["TEACHER", "ADMIN"]);
-  const { id } = await params;
+  const [user, { id }, resolvedSearch] = await Promise.all([
+    requireRole(["TEACHER", "ADMIN"]),
+    params,
+    searchParams,
+  ]);
 
   const access = await canTeacherManageExam({
     userId: user.id,
@@ -123,6 +128,30 @@ export default async function TeacherExamEditPage({
           initialQuestions.map((q) => q.questionType)
         );
 
+  const questionIds = exam.questions.map((q) => q.id);
+  const targetQuestionId = (resolvedSearch.questionId || "").trim();
+  const targetOrderRaw = Number(resolvedSearch.questionOrder);
+  const targetOrder =
+    Number.isFinite(targetOrderRaw) && targetOrderRaw > 0
+      ? Math.floor(targetOrderRaw)
+      : null;
+
+  let focusQuestionIndex: number | null = null;
+  if (targetQuestionId) {
+    const idxById = exam.questions.findIndex((q) => q.id === targetQuestionId);
+    if (idxById >= 0) focusQuestionIndex = idxById;
+  }
+  if (focusQuestionIndex === null && targetOrder !== null) {
+    const idxByOrder = exam.questions.findIndex(
+      (q) => q.orderIndex === targetOrder
+    );
+    if (idxByOrder >= 0) {
+      focusQuestionIndex = idxByOrder;
+    } else if (targetOrder - 1 >= 0 && targetOrder - 1 < exam.questions.length) {
+      focusQuestionIndex = targetOrder - 1;
+    }
+  }
+
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 space-y-6">
@@ -164,6 +193,8 @@ export default async function TeacherExamEditPage({
             attemptCount: exam._count.attempts,
           }}
           initialQuestions={initialQuestions}
+          questionIds={questionIds}
+          focusQuestionIndex={focusQuestionIndex}
           initialSections={initialSections}
           classes={classes.map((c) => ({
             id: c.id,

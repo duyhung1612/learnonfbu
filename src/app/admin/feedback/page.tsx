@@ -40,6 +40,7 @@ export default async function AdminFeedbackManagePage({
         user: { select: { id: true, fullName: true, username: true, role: true } },
         replier: { select: { fullName: true, username: true, role: true } },
         exam: { select: { id: true, title: true, shareCode: true } },
+        question: { select: { id: true, orderIndex: true } },
       },
     }),
     prisma.classMaterialOrder.findMany({
@@ -252,6 +253,9 @@ export default async function AdminFeedbackManagePage({
     pageUrl: r.pageUrl,
     title: r.title,
     description: r.description,
+    questionId: r.questionId,
+    questionOrder: r.question?.orderIndex ?? null,
+    canEditExam: true,
     questionSnapshot: r.questionSnapshot as FeedbackItemRow["questionSnapshot"],
     teacherReply: r.teacherReply,
     repliedAt: r.repliedAt?.toISOString() ?? null,

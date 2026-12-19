@@ -16,7 +16,7 @@ export const metadata = buildPageMetadata({
 });
 
 export default async function TeacherFeedbackManagePage() {
-  await requireRole(["TEACHER", "ADMIN"]);
+  const user = await requireRole(["TEACHER", "ADMIN"]);
 
   const rows = await prisma.feedbackReport.findMany({
     orderBy: { createdAt: "desc" },
@@ -24,7 +24,19 @@ export default async function TeacherFeedbackManagePage() {
     include: {
       user: { select: { id: true, fullName: true, username: true, role: true } },
       replier: { select: { fullName: true, username: true, role: true } },
-      exam: { select: { id: true, title: true, shareCode: true } },
+      exam: {
+        select: {
+          id: true,
+          title: true,
+          shareCode: true,
+          creatorId: true,
+          collaborators: {
+            where: { teacherId: user.id },
+            select: { canEdit: true },
+          },
+        },
+      },
+      question: { select: { id: true, orderIndex: true } },
     },
   });
 
@@ -35,6 +47,15 @@ export default async function TeacherFeedbackManagePage() {
     pageUrl: r.pageUrl,
     title: r.title,
     description: r.description,
+    questionId: r.questionId,
+    questionOrder: r.question?.orderIndex ?? null,
+    canEditExam:
+      user.role === "ADMIN" ||
+      Boolean(
+        r.exam &&
+          (r.exam.creatorId === user.id ||
+            r.exam.collaborators.some((c) => c.canEdit))
+      ),
     questionSnapshot: r.questionSnapshot as FeedbackItemRow["questionSnapshot"],
     teacherReply: r.teacherReply,
     repliedAt: r.repliedAt?.toISOString() ?? null,
@@ -42,7 +63,13 @@ export default async function TeacherFeedbackManagePage() {
     createdAt: r.createdAt.toISOString(),
     user: r.user,
     replier: r.replier,
-    exam: r.exam,
+    exam: r.exam
+      ? {
+          id: r.exam.id,
+          title: r.exam.title,
+          shareCode: r.exam.shareCode,
+        }
+      : null,
   }));
 
   return (

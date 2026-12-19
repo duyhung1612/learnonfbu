@@ -134,10 +134,10 @@ export function AdminSupportHubClient({
   const { showToast } = useToast();
   const { masked } = useAdminPiiMask();
 
-  const pendingOrdersCount = initialOrders.filter(
+  const initialPendingOrdersCount = initialOrders.filter(
     (o) => o.status === "PENDING"
   ).length;
-  const newTicketsCount = initialTickets.filter(
+  const initialNewTicketsCount = initialTickets.filter(
     (t) => t.status === "NEW"
   ).length;
   const newReportsCount = initialReports.filter(
@@ -147,9 +147,9 @@ export function AdminSupportHubClient({
   const [activeTab, setActiveTab] = useState<"orders" | "tickets" | "feedback">(
     initialTab
       ? initialTab
-      : pendingOrdersCount > 0
+      : initialPendingOrdersCount > 0
       ? "orders"
-      : newTicketsCount > 0
+      : initialNewTicketsCount > 0
       ? "tickets"
       : newReportsCount > 0
       ? "feedback"
@@ -171,6 +171,13 @@ export function AdminSupportHubClient({
   const [ticketStatusFilter, setTicketStatusFilter] = useState("");
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
+
+  const pendingOrdersCount = orders.filter(
+    (o) => o.status === "PENDING"
+  ).length;
+  const newTicketsCount = tickets.filter(
+    (t) => t.status === "NEW"
+  ).length;
 
   const zaloDigits = resolveZaloChatHref(zaloPhone).digits;
 
@@ -344,49 +351,87 @@ export function AdminSupportHubClient({
   return (
     <div className="space-y-5">
       {/* Thanh chuyển 3 mục tập trung + nút che thông tin cá nhân */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs">
-        <div className="flex flex-wrap gap-2">
+      <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs lg:flex-row lg:items-center">
+        <div className="grid flex-1 grid-cols-1 gap-1.5 sm:grid-cols-3">
           <button
             type="button"
             onClick={() => setActiveTab("orders")}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
               activeTab === "orders"
                 ? "bg-amber-600 text-white shadow-xs"
-                : "text-slate-700 hover:bg-slate-100"
+                : "bg-slate-50 text-slate-700 hover:bg-slate-100"
             }`}
           >
-            <ShoppingBag className="h-4 w-4" />
-            <span>Đơn mua lớp &amp; Duyệt vào lớp</span>
+            <ShoppingBag className="h-4 w-4 shrink-0" />
+            <span className="truncate">Đơn mua lớp &amp; Duyệt vào lớp</span>
+            {pendingOrdersCount > 0 && (
+              <span
+                className={`inline-flex min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
+                  activeTab === "orders"
+                    ? "bg-white/25 text-white"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                {pendingOrdersCount}
+              </span>
+            )}
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("tickets")}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
               activeTab === "tickets"
                 ? "bg-blue-700 text-white shadow-xs"
-                : "text-slate-700 hover:bg-slate-100"
+                : "bg-slate-50 text-slate-700 hover:bg-slate-100"
             }`}
           >
-            <Headset className="h-4 w-4" />
-            <span>Tin nhắn CSKH</span>
+            <Headset className="h-4 w-4 shrink-0" />
+            <span className="truncate">Tin nhắn CSKH</span>
+            {newTicketsCount > 0 && (
+              <span
+                className={`inline-flex min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
+                  activeTab === "tickets"
+                    ? "bg-white/25 text-white"
+                    : "bg-blue-100 text-blue-800"
+                }`}
+              >
+                {newTicketsCount}
+              </span>
+            )}
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("feedback")}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
               activeTab === "feedback"
                 ? "bg-slate-900 text-white shadow-xs"
-                : "text-slate-700 hover:bg-slate-100"
+                : "bg-slate-50 text-slate-700 hover:bg-slate-100"
             }`}
           >
-            <MessageSquare className="h-4 w-4" />
-            <span>Góp ý &amp; Báo lỗi câu hỏi</span>
+            <MessageSquare className="h-4 w-4 shrink-0" />
+            <span className="truncate">Góp ý &amp; Báo lỗi câu hỏi</span>
+            {newReportsCount > 0 && (
+              <span
+                className={`inline-flex min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
+                  activeTab === "feedback"
+                    ? "bg-white/25 text-white"
+                    : "bg-rose-100 text-rose-800"
+                }`}
+              >
+                {newReportsCount}
+              </span>
+            )}
           </button>
         </div>
 
-        <AdminPiiMaskToggle />
+        <span
+          aria-hidden="true"
+          className="hidden h-7 w-px shrink-0 bg-slate-200 lg:block"
+        />
+
+        <AdminPiiMaskToggle className="min-h-[40px] w-full justify-center px-3.5 py-2 lg:w-auto lg:shrink-0" />
       </div>
 
       {/* TAB 1: ĐƠN MUA LỚP & DUYỆT TỰ ĐỘNG VÀO LỚP */}
