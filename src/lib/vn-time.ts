@@ -83,11 +83,12 @@ export function parseVietnamDatetimeLocalToIso(raw: string): string {
  */
 export function formatRemainingCountdownVi(
   endsAtMs: number,
-  nowMs: number
-): { expired: boolean; text: string } {
+  nowMs: number,
+  options?: { hideTimeWhenMoreThanOneDay?: boolean }
+): { expired: boolean; text: string; isUrgent?: boolean } {
   const diffMs = endsAtMs - nowMs;
   if (!Number.isFinite(diffMs) || diffMs <= 0) {
-    return { expired: true, text: "Đã hết hạn" };
+    return { expired: true, text: "Đã hết hạn", isUrgent: false };
   }
   const totalSeconds = Math.floor(diffMs / 1000);
   const days = Math.floor(totalSeconds / 86400);
@@ -97,8 +98,27 @@ export function formatRemainingCountdownVi(
   const hh = String(hours).padStart(2, "0");
   const mm = String(minutes).padStart(2, "0");
   const ss = String(seconds).padStart(2, "0");
-  if (days > 0) {
-    return { expired: false, text: `Còn ${days} ngày ${hh}:${mm}:${ss}` };
+
+  if (options?.hideTimeWhenMoreThanOneDay) {
+    if (days > 1) {
+      return { expired: false, text: `Còn ${days} ngày`, isUrgent: false };
+    }
+    if (days === 1) {
+      return {
+        expired: false,
+        text: `Còn 1 ngày ${hh}:${mm}:${ss}`,
+        isUrgent: true,
+      };
+    }
+    return { expired: false, text: `Còn ${hh}:${mm}:${ss}`, isUrgent: true };
   }
-  return { expired: false, text: `Còn ${hh}:${mm}:${ss}` };
+
+  if (days > 0) {
+    return {
+      expired: false,
+      text: `Còn ${days} ngày ${hh}:${mm}:${ss}`,
+      isUrgent: days <= 1,
+    };
+  }
+  return { expired: false, text: `Còn ${hh}:${mm}:${ss}`, isUrgent: true };
 }

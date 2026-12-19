@@ -951,69 +951,164 @@ body {
   color: #2b2318 !important;
 }
 
-/* Lỗi 4: Hàng nhãn dưới "Các lớp học phần đang mở đợt này" + hạn lớp & đếm ngược */
+/* Lỗi 4: Khối thông tin đợt học dưới "Các lớp học phần đang mở đợt này" + hạn lớp & đếm ngược */
+.fbu-batch-summary-panel {
+  background-color: rgba(255, 255, 255, 0.86);
+  border-color: #dbeafe;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+[data-color-theme="DARK"] .fbu-batch-summary-panel {
+  background-color: #0f172a !important;
+  border-color: #243247 !important;
+  box-shadow: none !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-batch-summary-panel {
+  background-color: #fdf9f0 !important;
+  border-color: #d7c7a7 !important;
+  box-shadow: none !important;
+}
+
+.fbu-batch-tile-label {
+  color: inherit;
+  opacity: 0.82;
+}
+[data-color-theme="DARK"] .fbu-batch-tile-label,
+[data-color-theme="EYE_CARE"] .fbu-batch-tile-label {
+  opacity: 0.88;
+}
+
 .fbu-batch-pill-free {
-  background-color: #dcfce7;
-  border-color: #34d399;
+  background-color: #f0fdf4;
+  border-color: #86efac;
   color: #065f46;
 }
+.fbu-batch-icon-free {
+  background-color: #d1fae5;
+  color: #047857;
+}
 [data-color-theme="DARK"] .fbu-batch-pill-free {
-  background-color: #064e3b !important;
-  border-color: #34d399 !important;
+  background-color: #052e23 !important;
+  border-color: #10b981 !important;
   color: #ecfdf5 !important;
 }
+[data-color-theme="DARK"] .fbu-batch-icon-free {
+  background-color: #065f46 !important;
+  color: #a7f3d0 !important;
+}
 [data-color-theme="EYE_CARE"] .fbu-batch-pill-free {
-  background-color: #d7f2e3 !important;
-  border-color: #059669 !important;
+  background-color: #e2f3e8 !important;
+  border-color: #34a06f !important;
   color: #064e3b !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-batch-icon-free {
+  background-color: #c5ebd4 !important;
+  color: #065f46 !important;
 }
 
 .fbu-batch-pill-std {
-  background-color: #dbeafe;
-  border-color: #60a5fa;
+  background-color: #eff6ff;
+  border-color: #93c5fd;
   color: #1e3a8a;
 }
+.fbu-batch-icon-std {
+  background-color: #dbeafe;
+  color: #1d4ed8;
+}
 [data-color-theme="DARK"] .fbu-batch-pill-std {
-  background-color: #1e3a8a !important;
-  border-color: #60a5fa !important;
+  background-color: #102042 !important;
+  border-color: #3b82f6 !important;
   color: #eff6ff !important;
 }
+[data-color-theme="DARK"] .fbu-batch-icon-std {
+  background-color: #1e3a8a !important;
+  color: #bfdbfe !important;
+}
 [data-color-theme="EYE_CARE"] .fbu-batch-pill-std {
-  background-color: #dbe8fa !important;
-  border-color: #2563eb !important;
+  background-color: #e3ecf9 !important;
+  border-color: #4f7ec9 !important;
   color: #1e3a8a !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-batch-icon-std {
+  background-color: #cdddf5 !important;
+  color: #1d4ed8 !important;
 }
 
 .fbu-batch-pill-premium {
-  background-color: #fef3c7;
-  border-color: #f59e0b;
+  background-color: #fffbeb;
+  border-color: #fcd34d;
   color: #78350f;
 }
+.fbu-batch-icon-premium {
+  background-color: #fef3c7;
+  color: #b45309;
+}
 [data-color-theme="DARK"] .fbu-batch-pill-premium {
-  background-color: #713f12 !important;
-  border-color: #fbbf24 !important;
+  background-color: #362208 !important;
+  border-color: #d97706 !important;
   color: #fef9c3 !important;
 }
+[data-color-theme="DARK"] .fbu-batch-icon-premium {
+  background-color: #713f12 !important;
+  color: #fde68a !important;
+}
 [data-color-theme="EYE_CARE"] .fbu-batch-pill-premium {
-  background-color: #fae4b4 !important;
-  border-color: #b45309 !important;
+  background-color: #fbf0d3 !important;
+  border-color: #c98f22 !important;
   color: #5c2806 !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-batch-icon-premium {
+  background-color: #f3dfb0 !important;
+  color: #92400e !important;
 }
 
 .fbu-batch-pill-nckh {
-  background-color: #ffe4e6;
-  border-color: #fb7185;
+  background-color: #fff1f2;
+  border-color: #fda4af;
   color: #881337;
 }
+.fbu-batch-icon-nckh {
+  background-color: #ffe4e6;
+  color: #be123c;
+}
 [data-color-theme="DARK"] .fbu-batch-pill-nckh {
-  background-color: #881337 !important;
-  border-color: #fb7185 !important;
+  background-color: #3a101d !important;
+  border-color: #e11d48 !important;
   color: #fff1f2 !important;
 }
+[data-color-theme="DARK"] .fbu-batch-icon-nckh {
+  background-color: #881337 !important;
+  color: #fecdd3 !important;
+}
 [data-color-theme="EYE_CARE"] .fbu-batch-pill-nckh {
-  background-color: #fbdce3 !important;
-  border-color: #e11d48 !important;
+  background-color: #f9e3e7 !important;
+  border-color: #cf566f !important;
   color: #881337 !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-batch-icon-nckh {
+  background-color: #f2ccd4 !important;
+  color: #9f1239 !important;
+}
+
+.fbu-batch-deadline-bar {
+  background-color: #f8fafc;
+  border-color: #e2e8f0;
+}
+.fbu-batch-deadline-icon {
+  color: #2563eb;
+}
+[data-color-theme="DARK"] .fbu-batch-deadline-bar {
+  background-color: #162033 !important;
+  border-color: #2a3952 !important;
+}
+[data-color-theme="DARK"] .fbu-batch-deadline-icon {
+  color: #60a5fa !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-batch-deadline-bar {
+  background-color: #f6efe0 !important;
+  border-color: #d7c7a7 !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-batch-deadline-icon {
+  color: #8a5a18 !important;
 }
 
 .fbu-batch-deadline {
@@ -1029,6 +1124,11 @@ body {
   background-color: #d1fae5;
   border-color: #34d399;
   color: #065f46;
+}
+.fbu-batch-countdown-urgent {
+  background-color: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
 }
 .fbu-batch-countdown-expired {
   background-color: #ffe4e6;
@@ -1050,6 +1150,11 @@ body {
   border-color: #34d399 !important;
   color: #ecfdf5 !important;
 }
+[data-color-theme="DARK"] .fbu-batch-countdown-urgent {
+  background-color: #78350f !important;
+  border-color: #fbbf24 !important;
+  color: #fef3c7 !important;
+}
 [data-color-theme="DARK"] .fbu-batch-countdown-expired {
   background-color: #881337 !important;
   border-color: #fb7185 !important;
@@ -1069,6 +1174,11 @@ body {
   background-color: #d7f2e3 !important;
   border-color: #059669 !important;
   color: #064e3b !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-batch-countdown-urgent {
+  background-color: #fae4b4 !important;
+  border-color: #b45309 !important;
+  color: #5c2806 !important;
 }
 [data-color-theme="EYE_CARE"] .fbu-batch-countdown-expired {
   background-color: #fbdce3 !important;
