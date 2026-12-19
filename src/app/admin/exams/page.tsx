@@ -53,17 +53,8 @@ export default async function AdminExamsPage({
       : {}),
   };
 
-  const [overallCount, totalCount, totalSubmittedAttempts, teachers, testSummary] =
-    await Promise.all([
-      prisma.exam.count({ where: { deletedAt: null } }),
-      prisma.exam.count({ where: examWhere }),
-    prisma.attempt.count({
-      where: {
-        deletedAt: null,
-        status: { not: "IN_PROGRESS" },
-        student: { isTestAccount: false },
-      },
-    }),
+  const [totalCount, teachers, testSummary] = await Promise.all([
+    prisma.exam.count({ where: examWhere }),
     prisma.user.findMany({
       where: { role: "TEACHER", status: "ACTIVE" },
       orderBy: { fullName: "asc" },
@@ -107,30 +98,22 @@ export default async function AdminExamsPage({
   }));
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-50">
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-8 sm:px-6">
-        <div className="mb-6">
+    <div className="flex-1 flex flex-col bg-slate-50 overflow-x-hidden">
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-8 pb-24 sm:px-6 sm:pb-8">
+        <div className="mb-5">
           <h1 className="text-2xl font-bold text-slate-900">
             Toàn bộ bài kiểm tra trong hệ thống
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Admin xem toàn bộ bài kiểm tra, kết quả và cấp quyền cho giáo viên
-            khác cùng xem/sửa khi cần ·{" "}
-            <strong className="text-slate-900">{overallCount} bài kiểm tra</strong>{" "}
-            · {totalSubmittedAttempts} lượt thật đã nộp
-            {testSummary.totalTestAttempts > 0
-              ? ` (+${testSummary.totalTestAttempts} test đã tách)`
-              : ""}
-            .
-          </p>
         </div>
 
-        <div className="mb-4">
-          <TestAccountExclusionNotice
-            summary={testSummary}
-            scopeLabel="danh sách bài kiểm tra hệ thống"
-          />
-        </div>
+        {testSummary.testAccountCount > 0 && (
+          <div className="mb-4">
+            <TestAccountExclusionNotice
+              summary={testSummary}
+              scopeLabel="danh sách bài kiểm tra hệ thống"
+            />
+          </div>
+        )}
 
         <AdminExamsClient
           key={`${safePage}|${statusFilter}|${searchQuery}`}
@@ -139,7 +122,6 @@ export default async function AdminExamsPage({
           page={safePage}
           totalPages={totalPages}
           totalCount={totalCount}
-          overallCount={overallCount}
           pageSize={PAGE_SIZE}
           initialSearch={searchQuery}
           initialStatus={statusFilter}
