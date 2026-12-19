@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -107,6 +107,9 @@ export function SupportFloatingWidget({
   const [dockOpen, setDockOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const dockContainerRef = useRef<HTMLDivElement>(null);
+  const mobileOverlayRef = useRef<HTMLDivElement>(null);
+  const prevPathnameRef = useRef(pathname);
 
   // Form state cho hộp thoại "Nhắn tin" CSKH trên web
   const [topic, setTopic] = useState<SupportTopicValue>("CLASS_PURCHASE");
@@ -137,9 +140,44 @@ export function SupportFloatingWidget({
         setDockOpen(false);
       }
     }
+    function handleToggle() {
+      setDockOpen((prev) => !prev);
+    }
+    function handleOutside(e: MouseEvent) {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (
+        (target instanceof Element &&
+          target.closest('[data-testid="cskh-mobile-toggle-btn"]')) ||
+        dockContainerRef.current?.contains(target) ||
+        mobileOverlayRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setDockOpen(false);
+    }
     window.addEventListener("keydown", handleEsc);
-    return () => window.removeEventListener("keydown", handleEsc);
+    window.addEventListener("fbu-cskh-toggle", handleToggle);
+    document.addEventListener("mousedown", handleOutside);
+    return () => {
+      window.removeEventListener("keydown", handleEsc);
+      window.removeEventListener("fbu-cskh-toggle", handleToggle);
+      document.removeEventListener("mousedown", handleOutside);
+    };
   }, []);
+
+  useEffect(() => {
+    if (prevPathnameRef.current !== pathname) {
+      prevPathnameRef.current = pathname;
+      setDockOpen(false);
+    }
+  }, [pathname]);
+
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("fbu-cskh-state", { detail: { open: dockOpen } })
+    );
+  }, [dockOpen]);
 
   if (!config.enabled || !isCskhVisibleOnPath(pathname)) {
     return null;
@@ -341,109 +379,154 @@ export function SupportFloatingWidget({
 
   const hasMobileBottomNav = !shouldHidePrimaryNavbar(pathname);
 
+  const renderSpeedDialPanel = (mobileAuthTopLeft = false) => (
+    <motion.div
+      initial={{ opacity: 0, y: mobileAuthTopLeft || hasMobileBottomNav ? -8 : 10, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: mobileAuthTopLeft || hasMobileBottomNav ? -8 : 10, scale: 0.96 }}
+      transition={{ duration: 0.2, ease: UX_EASE }}
+      className={`pointer-events-auto flex flex-col gap-2 ${
+        mobileAuthTopLeft ? "items-start" : "items-end"
+      }`}
+    >
+      {isStaffPreview && (
+        <div className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[10px] font-bold text-amber-800 shadow-xs">
+          Xem trước nút CSKH của trang công khai
+        </div>
+      )}
+
+      {speedDialItems.map((item, idx) => {
+        const iconNode = item.href ? (
+          <a
+            href={item.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid={`cskh-btn-${item.key}`}
+            aria-label={`${item.label} (${item.sublabel})`}
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-lg transition-transform duration-150 hover:scale-108 active:scale-95 ${item.tone}`}
+          >
+            {item.icon}
+          </a>
+        ) : (
+          <button
+            type="button"
+            data-testid="cskh-btn-message"
+            onClick={() => openMessageDialog("CLASS_PURCHASE")}
+            aria-label="Mở hộp thoại nhắn tin CSKH"
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-lg transition-transform duration-150 hover:scale-108 active:scale-95 ${item.tone}`}
+          >
+            {item.icon}
+          </button>
+        );
+
+        const labelCard = (
+          <div
+            className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 shadow-md ${
+              mobileAuthTopLeft ? "text-left" : "text-right"
+            } ${item.badgeTone}`}
+          >
+            <div>
+              <div className="text-xs font-extrabold leading-tight text-slate-900">
+                {item.label}
+              </div>
+              <div className="fbu-cskh-sublabel text-[11px] font-semibold text-slate-600">
+                {item.sublabel}
+              </div>
+            </div>
+
+            {item.key === "zalo" && (
+              <button
+                type="button"
+                onClick={() =>
+                  void copyText(
+                    "zalo-phone",
+                    zalo.digits,
+                    `Đã sao chép số Zalo ${zalo.digits}`
+                  )
+                }
+                title="Sao chép số Zalo"
+                aria-label="Sao chép số Zalo"
+                className="rounded-lg border border-slate-200 bg-slate-50 p-1 text-slate-600 transition hover:bg-blue-50 hover:text-blue-700"
+              >
+                {copiedKey === "zalo-phone" ? (
+                  <Check className="h-3 w-3 text-emerald-600" />
+                ) : (
+                  <Copy className="h-3 w-3" />
+                )}
+              </button>
+            )}
+          </div>
+        );
+
+        return (
+          <motion.div
+            key={item.key}
+            initial={{ opacity: 0, x: mobileAuthTopLeft ? -14 : 14, scale: 0.9 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
+            exit={{ opacity: 0, x: mobileAuthTopLeft ? -14 : 14, scale: 0.9 }}
+            transition={{
+              duration: 0.22,
+              delay: (speedDialItems.length - 1 - idx) * 0.045,
+              ease: UX_SPRING,
+            }}
+            className="flex items-center gap-2.5"
+          >
+            {mobileAuthTopLeft ? (
+              <>
+                {iconNode}
+                {labelCard}
+              </>
+            ) : (
+              <>
+                {labelCard}
+                {iconNode}
+              </>
+            )}
+          </motion.div>
+        );
+      })}
+    </motion.div>
+  );
+
   return (
     <>
+      {/* Điện thoại trên trang có thanh điều hướng dưới: panel CSKH thả gọn ngay dưới nút CSKH trên header */}
+      {hasMobileBottomNav && (
+        <div
+          ref={mobileOverlayRef}
+          className="no-print pointer-events-none fixed right-3 top-[4.1rem] z-50 flex max-w-[calc(100vw-24px)] flex-col items-end gap-2 lg:hidden"
+        >
+          <AnimatePresence>
+            {dockOpen && renderSpeedDialPanel(false)}
+          </AnimatePresence>
+        </div>
+      )}
+
       <div
+        ref={dockContainerRef}
         data-testid="cskh-floating-widget"
-        className={`no-print pointer-events-none fixed right-3 sm:right-5 z-40 flex max-w-[calc(100vw-24px)] flex-col items-end gap-2.5 ${
+        className={`no-print pointer-events-none fixed z-40 max-w-[calc(100vw-24px)] flex-col gap-2.5 ${
           hasMobileBottomNav
-            ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-5"
-            : "bottom-4 sm:bottom-5"
+            ? "hidden lg:flex lg:right-5 lg:bottom-5 lg:items-end"
+            : "flex top-3.5 left-4 items-start lg:top-auto lg:left-auto lg:bottom-5 lg:right-5 lg:items-end"
         }`}
       >
         <AnimatePresence>
-          {dockOpen && (
-            <motion.div
-              initial={{ opacity: 0, y: 10, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 10, scale: 0.96 }}
-              transition={{ duration: 0.2, ease: UX_EASE }}
-              className="pointer-events-auto flex flex-col items-end gap-2"
-            >
-              {isStaffPreview && (
-                <div className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[10px] font-bold text-amber-800 shadow-xs">
-                  Xem trước nút CSKH của trang công khai
-                </div>
-              )}
-
-              {speedDialItems.map((item, idx) => (
-                <motion.div
-                  key={item.key}
-                  initial={{ opacity: 0, x: 14, scale: 0.9 }}
-                  animate={{ opacity: 1, x: 0, scale: 1 }}
-                  exit={{ opacity: 0, x: 14, scale: 0.9 }}
-                  transition={{
-                    duration: 0.22,
-                    delay: (speedDialItems.length - 1 - idx) * 0.045,
-                    ease: UX_SPRING,
-                  }}
-                  className="flex items-center gap-2.5"
-                >
-                  <div
-                    className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-right shadow-md ${item.badgeTone}`}
-                  >
-                    <div>
-                      <div className="text-xs font-extrabold leading-tight">
-                        {item.label}
-                      </div>
-                      <div className="text-[10px] font-medium text-slate-500">
-                        {item.sublabel}
-                      </div>
-                    </div>
-
-                    {item.key === "zalo" && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void copyText(
-                            "zalo-phone",
-                            zalo.digits,
-                            `Đã sao chép số Zalo ${zalo.digits}`
-                          )
-                        }
-                        title="Sao chép số Zalo"
-                        aria-label="Sao chép số Zalo"
-                        className="rounded-lg border border-slate-200 bg-slate-50 p-1 text-slate-600 transition hover:bg-blue-50 hover:text-blue-700"
-                      >
-                        {copiedKey === "zalo-phone" ? (
-                          <Check className="h-3 w-3 text-emerald-600" />
-                        ) : (
-                          <Copy className="h-3 w-3" />
-                        )}
-                      </button>
-                    )}
-                  </div>
-
-                  {item.href ? (
-                    <a
-                      href={item.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      data-testid={`cskh-btn-${item.key}`}
-                      aria-label={`${item.label} (${item.sublabel})`}
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-lg transition-transform duration-150 hover:scale-108 active:scale-95 ${item.tone}`}
-                    >
-                      {item.icon}
-                    </a>
-                  ) : (
-                    <button
-                      type="button"
-                      data-testid="cskh-btn-message"
-                      onClick={() => openMessageDialog("CLASS_PURCHASE")}
-                      aria-label="Mở hộp thoại nhắn tin CSKH"
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-lg transition-transform duration-150 hover:scale-108 active:scale-95 ${item.tone}`}
-                    >
-                      {item.icon}
-                    </button>
-                  )}
-                </motion.div>
-              ))}
-            </motion.div>
+          {dockOpen && !hasMobileBottomNav && (
+            <div className="order-2 lg:order-1">
+              <div className="lg:hidden">{renderSpeedDialPanel(true)}</div>
+              <div className="hidden lg:block">{renderSpeedDialPanel(false)}</div>
+            </div>
           )}
+          {dockOpen && hasMobileBottomNav && renderSpeedDialPanel(false)}
         </AnimatePresence>
 
         {/* Nút chính CSKH với hiệu ứng nổi & pulse tinh tế */}
-        <div className="pointer-events-auto relative flex items-center gap-2">
+        <div
+          className={`pointer-events-auto relative flex items-center gap-2 ${
+            hasMobileBottomNav ? "" : "order-1 lg:order-2"
+          }`}
+        >
           {!dockOpen && !isMobileResultLite && (
             <span
               aria-hidden="true"
@@ -458,7 +541,11 @@ export function SupportFloatingWidget({
             aria-expanded={dockOpen}
             aria-label={dockOpen ? "Đóng menu CSKH" : "Mở hỗ trợ CSKH: Messenger, Zalo, Nhắn tin"}
             title="Hỗ trợ CSKH · Mua lớp · Messenger & Zalo"
-            className={`relative inline-flex items-center gap-2 rounded-full px-3.5 py-2.5 text-xs font-extrabold text-white ${
+            className={`relative inline-flex items-center gap-1.5 rounded-full text-xs font-extrabold text-white ${
+              hasMobileBottomNav
+                ? "px-3.5 py-2.5"
+                : "h-9 px-2.5 lg:h-auto lg:gap-2 lg:px-3.5 lg:py-2.5"
+            } ${
               isMobileResultLite ? "shadow-sm" : "shadow-xl transition-all duration-200 hover:scale-105 active:scale-95"
             } ${
               dockOpen
@@ -469,11 +556,11 @@ export function SupportFloatingWidget({
             }`}
           >
             {dockOpen ? (
-              <X className="h-5 w-5 shrink-0" />
+              <X className={hasMobileBottomNav ? "h-5 w-5 shrink-0" : "h-4 w-4 shrink-0 lg:h-5 lg:w-5"} />
             ) : (
-              <Headset className="h-5 w-5 shrink-0" />
+              <Headset className={hasMobileBottomNav ? "h-5 w-5 shrink-0" : "h-4 w-4 shrink-0 lg:h-5 lg:w-5"} />
             )}
-            <span className="hidden sm:inline">
+            <span className={hasMobileBottomNav ? "hidden sm:inline" : "inline"}>
               {dockOpen ? "Thu gọn" : "CSKH"}
             </span>
           </button>
@@ -497,7 +584,7 @@ export function SupportFloatingWidget({
               <h3 className="mt-1.5 text-lg font-extrabold text-slate-900">
                 Nhắn tin CSKH &amp; Đăng ký mua lớp
               </h3>
-              <p className="text-xs text-slate-600">
+              <p className="fbu-cskh-sublabel text-xs text-slate-600">
                 Tin nhắn gửi về trực tiếp cho quản trị viên. Hoặc chat nhanh qua Messenger / Zalo ({zalo.digits}).
               </p>
             </div>
@@ -526,7 +613,7 @@ export function SupportFloatingWidget({
                   </span>
                   <span>
                     <strong className="block text-slate-900">Chat Messenger</strong>
-                    <span className="text-[11px] text-slate-600">
+                    <span className="fbu-cskh-sublabel text-[11px] font-medium text-slate-600">
                       fb.com/nguyendhung.1612
                     </span>
                   </span>
@@ -546,7 +633,7 @@ export function SupportFloatingWidget({
                   </span>
                   <span>
                     <strong className="block text-slate-900">Chat Zalo</strong>
-                    <span className="font-mono text-[11px] text-slate-600">
+                    <span className="fbu-cskh-sublabel font-mono text-[11px] font-medium text-slate-600">
                       {zalo.digits}
                     </span>
                   </span>

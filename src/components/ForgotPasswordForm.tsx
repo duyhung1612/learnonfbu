@@ -97,12 +97,12 @@ export function ForgotPasswordForm() {
   }
 
   return (
-    <div className="relative min-h-screen flex flex-col justify-center bg-slate-50 px-4 py-10">
+    <div className="relative min-h-screen flex flex-col justify-center bg-slate-50 px-4 pt-16 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] sm:py-10">
       <Suspense fallback={null}>
         <InitialUsernameSync onInitialUsername={(v) => setUsername((prev) => prev || v)} />
       </Suspense>
 
-      <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
+      <div className="absolute right-4 top-3.5 sm:right-6 sm:top-6">
         <ThemeModeSwitcher />
       </div>
 

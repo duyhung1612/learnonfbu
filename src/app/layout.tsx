@@ -229,7 +229,7 @@ export default async function RootLayout({
               <DevToolsGuard />
               <ScrollToTopOnRouteChange />
               <ScrollProgressBar />
-              <Navbar user={user} />
+              <Navbar user={user} supportEnabled={Boolean(settings.supportEnabled)} />
               {children}
               <MobileBottomNavSpacer />
               <SupportFloatingWidget

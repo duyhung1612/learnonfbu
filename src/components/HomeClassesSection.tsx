@@ -611,22 +611,22 @@ export function HomeClassesSection({
               <h2 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
                 Các lớp học phần đang mở đợt này
               </h2>
-              <div className="grid grid-cols-2 gap-1.5 text-[11px] font-semibold sm:flex sm:flex-wrap sm:items-center sm:text-xs">
-                <span className="inline-flex items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-center text-emerald-800">
+              <div className="grid grid-cols-2 gap-1.5 text-[11px] font-bold sm:flex sm:flex-wrap sm:items-center sm:text-xs">
+                <span className="fbu-batch-pill-free inline-flex items-center justify-center rounded-full border px-2.5 py-0.5 text-center">
                   Miễn phí
                 </span>
-                <span className="inline-flex items-center justify-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-center text-blue-800">
+                <span className="fbu-batch-pill-std inline-flex items-center justify-center rounded-full border px-2.5 py-0.5 text-center">
                   Thường: {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
                 </span>
-                <span className="inline-flex items-center justify-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-center text-amber-900">
+                <span className="fbu-batch-pill-premium inline-flex items-center justify-center rounded-full border px-2.5 py-0.5 text-center">
                   Premium: {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
                 </span>
-                <span className="inline-flex items-center justify-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-center text-rose-800">
+                <span className="fbu-batch-pill-nckh inline-flex items-center justify-center rounded-full border px-2.5 py-0.5 text-center">
                   Riêng NCKH: 20.000đ
                 </span>
               </div>
               {activeBatch?.endsAt && (
-                <div className="text-xs font-medium text-slate-600">
+                <div className="fbu-batch-deadline text-xs font-semibold">
                   <BatchDeadlineCountdown
                     endsAt={activeBatch.endsAt}
                     prefix="Hết hạn: "
@@ -923,7 +923,7 @@ export function HomeClassesSection({
                                 {renderMaterialIcon(mat.kind, "h-4 w-4")}
                               </div>
                               <div className="min-w-0 flex-1 space-y-1">
-                                <div className="text-sm sm:text-base font-bold text-slate-900">
+                                <div className="min-w-0 break-words [overflow-wrap:anywhere] text-sm sm:text-base font-bold text-slate-900">
                                   {mat.title}
                                 </div>
                                 {mat.description && (
@@ -987,17 +987,23 @@ export function HomeClassesSection({
 
                               <div className="min-w-0 flex-1 space-y-1.5">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <div className="text-sm sm:text-base font-bold text-slate-900">
+                                  <div className="min-w-0 break-words [overflow-wrap:anywhere] text-sm sm:text-base font-bold text-slate-900">
                                     {ex.title}
                                   </div>
                                   <div className="flex items-center gap-1.5">
                                     <span
-                                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${revealMeta.badgeTone}`}
+                                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                                        revealMeta.key === "PRACTICE_IMMEDIATE"
+                                          ? "fbu-modal-mode-practice"
+                                          : revealMeta.key === "EXAM_AFTER_CLOSE"
+                                          ? "fbu-modal-mode-strict"
+                                          : "fbu-modal-mode-exam"
+                                      }`}
                                     >
                                       {revealMeta.shortLabel}
                                     </span>
                                     {ex.isMiniTest && (
-                                      <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                      <span className="fbu-modal-minitest-tag inline-flex items-center gap-0.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold">
                                         <Zap className="h-2.5 w-2.5" />
                                         Mini Test
                                       </span>
@@ -1027,7 +1033,7 @@ export function HomeClassesSection({
                                         {ex.sections.map((sec, idx) => (
                                           <span
                                             key={`${ex.id}-${sec.type}-${idx}`}
-                                            className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700"
+                                            className="fbu-modal-section-tag rounded-md border px-2 py-0.5 text-[11px] font-bold"
                                           >
                                             {getSectionTypeViLabel(sec.type)}
                                           </span>

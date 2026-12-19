@@ -100,7 +100,10 @@ body {
 
 [data-color-theme="DARK"] .bg-white,
 [data-color-theme="DARK"] .bg-white\/95,
+[data-color-theme="DARK"] .bg-white\/94,
+[data-color-theme="DARK"] .bg-white\/92,
 [data-color-theme="DARK"] .bg-white\/90,
+[data-color-theme="DARK"] .bg-white\/88,
 [data-color-theme="DARK"] .bg-white\/85,
 [data-color-theme="DARK"] .bg-white\/80 {
   background-color: var(--fbu-card-bg) !important;
@@ -787,7 +790,7 @@ body {
 
 [data-color-theme="DARK"] input::placeholder,
 [data-color-theme="DARK"] textarea::placeholder {
-  color: #64748b !important;
+  color: #94a3b8 !important;
 }
 
 [data-color-theme="DARK"] .fbu-shimmer {
@@ -818,7 +821,10 @@ body {
 
 [data-color-theme="EYE_CARE"] .bg-white,
 [data-color-theme="EYE_CARE"] .bg-white\/95,
+[data-color-theme="EYE_CARE"] .bg-white\/94,
+[data-color-theme="EYE_CARE"] .bg-white\/92,
 [data-color-theme="EYE_CARE"] .bg-white\/90,
+[data-color-theme="EYE_CARE"] .bg-white\/88,
 [data-color-theme="EYE_CARE"] .bg-white\/85,
 [data-color-theme="EYE_CARE"] .bg-white\/80 {
   background-color: var(--fbu-card-bg) !important;
@@ -907,6 +913,349 @@ body {
   background-color: #fdf9ef !important;
   color: var(--fbu-text-primary) !important;
   border-color: var(--fbu-border-strong) !important;
+}
+
+[data-color-theme="EYE_CARE"] input::placeholder,
+[data-color-theme="EYE_CARE"] textarea::placeholder {
+  color: #6e5d44 !important;
+}
+
+/* ============================================================================
+   SỬA ĐỘ TƯƠNG PHẢN CÁC NHÃN, BỤC HERO, MODAL, CSKH & TRANG AUTH (3 CHẾ ĐỘ MÀU)
+   ============================================================================ */
+
+/* Lỗi 1: Khung tên sinh viên Top 1/2/3 ở Bảng Phong Thần hero */
+.fbu-hero-podium-nameplate {
+  background-color: rgba(255, 255, 255, 0.94);
+  border-color: rgba(203, 213, 225, 0.9);
+  color: #0f172a;
+}
+
+[data-color-theme="DARK"] .fbu-hero-podium-nameplate {
+  background-color: rgba(15, 23, 42, 0.92) !important;
+  border-color: rgba(148, 163, 184, 0.52) !important;
+  color: #f8fafc !important;
+}
+
+[data-color-theme="DARK"] .fbu-hero-podium-nameplate .text-slate-900 {
+  color: #f8fafc !important;
+}
+
+[data-color-theme="EYE_CARE"] .fbu-hero-podium-nameplate {
+  background-color: rgba(251, 246, 233, 0.96) !important;
+  border-color: #c8b691 !important;
+  color: #2b2318 !important;
+}
+
+[data-color-theme="EYE_CARE"] .fbu-hero-podium-nameplate .text-slate-900 {
+  color: #2b2318 !important;
+}
+
+/* Lỗi 4: Hàng nhãn dưới "Các lớp học phần đang mở đợt này" + hạn lớp & đếm ngược */
+.fbu-batch-pill-free {
+  background-color: #dcfce7;
+  border-color: #34d399;
+  color: #065f46;
+}
+[data-color-theme="DARK"] .fbu-batch-pill-free {
+  background-color: #064e3b !important;
+  border-color: #34d399 !important;
+  color: #ecfdf5 !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-batch-pill-free {
+  background-color: #d7f2e3 !important;
+  border-color: #059669 !important;
+  color: #064e3b !important;
+}
+
+.fbu-batch-pill-std {
+  background-color: #dbeafe;
+  border-color: #60a5fa;
+  color: #1e3a8a;
+}
+[data-color-theme="DARK"] .fbu-batch-pill-std {
+  background-color: #1e3a8a !important;
+  border-color: #60a5fa !important;
+  color: #eff6ff !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-batch-pill-std {
+  background-color: #dbe8fa !important;
+  border-color: #2563eb !important;
+  color: #1e3a8a !important;
+}
+
+.fbu-batch-pill-premium {
+  background-color: #fef3c7;
+  border-color: #f59e0b;
+  color: #78350f;
+}
+[data-color-theme="DARK"] .fbu-batch-pill-premium {
+  background-color: #713f12 !important;
+  border-color: #fbbf24 !important;
+  color: #fef9c3 !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-batch-pill-premium {
+  background-color: #fae4b4 !important;
+  border-color: #b45309 !important;
+  color: #5c2806 !important;
+}
+
+.fbu-batch-pill-nckh {
+  background-color: #ffe4e6;
+  border-color: #fb7185;
+  color: #881337;
+}
+[data-color-theme="DARK"] .fbu-batch-pill-nckh {
+  background-color: #881337 !important;
+  border-color: #fb7185 !important;
+  color: #fff1f2 !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-batch-pill-nckh {
+  background-color: #fbdce3 !important;
+  border-color: #e11d48 !important;
+  color: #881337 !important;
+}
+
+.fbu-batch-deadline {
+  color: #334155;
+}
+.fbu-batch-deadline-date {
+  color: #0f172a;
+}
+.fbu-batch-deadline-tz {
+  color: #475569;
+}
+.fbu-batch-countdown-active {
+  background-color: #d1fae5;
+  border-color: #34d399;
+  color: #065f46;
+}
+.fbu-batch-countdown-expired {
+  background-color: #ffe4e6;
+  border-color: #fb7185;
+  color: #9f1239;
+}
+
+[data-color-theme="DARK"] .fbu-batch-deadline {
+  color: #e2e8f0 !important;
+}
+[data-color-theme="DARK"] .fbu-batch-deadline-date {
+  color: #ffffff !important;
+}
+[data-color-theme="DARK"] .fbu-batch-deadline-tz {
+  color: #cbd5e1 !important;
+}
+[data-color-theme="DARK"] .fbu-batch-countdown-active {
+  background-color: #064e3b !important;
+  border-color: #34d399 !important;
+  color: #ecfdf5 !important;
+}
+[data-color-theme="DARK"] .fbu-batch-countdown-expired {
+  background-color: #881337 !important;
+  border-color: #fb7185 !important;
+  color: #ffe4e6 !important;
+}
+
+[data-color-theme="EYE_CARE"] .fbu-batch-deadline {
+  color: #3d3121 !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-batch-deadline-date {
+  color: #1f170e !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-batch-deadline-tz {
+  color: #4a3d2b !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-batch-countdown-active {
+  background-color: #d7f2e3 !important;
+  border-color: #059669 !important;
+  color: #064e3b !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-batch-countdown-expired {
+  background-color: #fbdce3 !important;
+  border-color: #e11d48 !important;
+  color: #881337 !important;
+}
+
+/* Lỗi 5: Chữ phụ panel/modal CSKH & nhãn trong modal Xem đề */
+.fbu-cskh-sublabel {
+  color: #475569;
+}
+[data-color-theme="DARK"] .fbu-cskh-sublabel {
+  color: #cbd5e1 !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-cskh-sublabel {
+  color: #4a3d2b !important;
+}
+
+.fbu-modal-mode-practice {
+  background-color: #dcfce7;
+  border-color: #34d399;
+  color: #065f46;
+}
+[data-color-theme="DARK"] .fbu-modal-mode-practice {
+  background-color: #064e3b !important;
+  border-color: #34d399 !important;
+  color: #ecfdf5 !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-modal-mode-practice {
+  background-color: #d7f2e3 !important;
+  border-color: #059669 !important;
+  color: #064e3b !important;
+}
+
+.fbu-modal-mode-exam {
+  background-color: #dbeafe;
+  border-color: #60a5fa;
+  color: #1e3a8a;
+}
+[data-color-theme="DARK"] .fbu-modal-mode-exam {
+  background-color: #1e3a8a !important;
+  border-color: #60a5fa !important;
+  color: #eff6ff !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-modal-mode-exam {
+  background-color: #dbe8fa !important;
+  border-color: #2563eb !important;
+  color: #1e3a8a !important;
+}
+
+.fbu-modal-mode-strict {
+  background-color: #ffe4e6;
+  border-color: #fb7185;
+  color: #881337;
+}
+[data-color-theme="DARK"] .fbu-modal-mode-strict {
+  background-color: #881337 !important;
+  border-color: #fb7185 !important;
+  color: #fff1f2 !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-modal-mode-strict {
+  background-color: #fbdce3 !important;
+  border-color: #e11d48 !important;
+  color: #881337 !important;
+}
+
+.fbu-modal-section-tag {
+  background-color: #e0e7ff;
+  border-color: #818cf8;
+  color: #312e81;
+}
+[data-color-theme="DARK"] .fbu-modal-section-tag {
+  background-color: #312e81 !important;
+  border-color: #818cf8 !important;
+  color: #e0e7ff !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-modal-section-tag {
+  background-color: #dfe5fb !important;
+  border-color: #4f46e5 !important;
+  color: #1e1b4b !important;
+}
+
+.fbu-modal-minitest-tag {
+  background-color: #fef3c7;
+  border-color: #f59e0b;
+  color: #78350f;
+}
+[data-color-theme="DARK"] .fbu-modal-minitest-tag {
+  background-color: #713f12 !important;
+  border-color: #fbbf24 !important;
+  color: #fef9c3 !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-modal-minitest-tag {
+  background-color: #fae4b4 !important;
+  border-color: #b45309 !important;
+  color: #5c2806 !important;
+}
+
+/* Lỗi 6: Liên kết "Quên mật khẩu?" ở Đăng nhập & hàng tiêu chí mật khẩu ở Đăng ký */
+.fbu-forgot-pwd-link {
+  background-color: #fffbeb;
+  border-color: #fcd34d;
+  color: #78350f;
+}
+.fbu-forgot-pwd-link:hover {
+  background-color: #fef3c7;
+  border-color: #f59e0b;
+  color: #451a03;
+}
+[data-color-theme="DARK"] .fbu-forgot-pwd-link {
+  background-color: rgba(217, 119, 6, 0.28) !important;
+  border-color: rgba(251, 191, 36, 0.65) !important;
+  color: #fef3c7 !important;
+}
+[data-color-theme="DARK"] .fbu-forgot-pwd-link:hover {
+  background-color: rgba(217, 119, 6, 0.42) !important;
+  color: #ffffff !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-forgot-pwd-link {
+  background-color: #f3dfb3 !important;
+  border-color: #b45309 !important;
+  color: #5c2806 !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-forgot-pwd-link:hover {
+  background-color: #ebd096 !important;
+  border-color: #92400e !important;
+  color: #3b1803 !important;
+}
+
+.fbu-pwd-rule-chip {
+  background-color: #ffffff;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+.fbu-pwd-rule-chip .fbu-pwd-rule-icon {
+  color: #64748b;
+}
+.fbu-pwd-rule-chip-ok {
+  background-color: #ecfdf5;
+  border-color: #34d399;
+  color: #065f46;
+}
+.fbu-pwd-rule-chip-ok .fbu-pwd-rule-icon {
+  color: #059669;
+}
+.fbu-pwd-rule-helper {
+  color: #475569;
+}
+
+[data-color-theme="DARK"] .fbu-pwd-rule-chip {
+  background-color: #1e293b !important;
+  border-color: #475569 !important;
+  color: #e2e8f0 !important;
+}
+[data-color-theme="DARK"] .fbu-pwd-rule-chip .fbu-pwd-rule-icon {
+  color: #94a3b8 !important;
+}
+[data-color-theme="DARK"] .fbu-pwd-rule-chip-ok {
+  background-color: #064e3b !important;
+  border-color: #34d399 !important;
+  color: #ecfdf5 !important;
+}
+[data-color-theme="DARK"] .fbu-pwd-rule-chip-ok .fbu-pwd-rule-icon {
+  color: #6ee7b7 !important;
+}
+[data-color-theme="DARK"] .fbu-pwd-rule-helper {
+  color: #cbd5e1 !important;
+}
+
+[data-color-theme="EYE_CARE"] .fbu-pwd-rule-chip {
+  background-color: #f3e6c8 !important;
+  border-color: #b59d72 !important;
+  color: #2b2318 !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-pwd-rule-chip .fbu-pwd-rule-icon {
+  color: #5c4a32 !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-pwd-rule-chip-ok {
+  background-color: #d7f2e3 !important;
+  border-color: #059669 !important;
+  color: #064e3b !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-pwd-rule-chip-ok .fbu-pwd-rule-icon {
+  color: #047857 !important;
+}
+[data-color-theme="EYE_CARE"] .fbu-pwd-rule-helper {
+  color: #3d3121 !important;
 }
 
 [data-color-theme="EYE_CARE"] .fbu-shimmer {

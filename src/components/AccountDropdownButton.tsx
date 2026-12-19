@@ -59,19 +59,21 @@ export function AccountDropdownButton({
           <motion.div
             key={`account-menu-${variant}`}
             role="menu"
-            initial={{ opacity: 0, y: -8, scale: 0.94 }}
+            initial={{ opacity: 0, y: -6, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.95 }}
-            transition={{ duration: 0.18, ease: UX_SPRING }}
-            className={`absolute ${
-              variant === "navbar" ? "right-0" : "left-0"
-            } z-50 mt-2 w-56 origin-top rounded-2xl border border-slate-200 bg-white p-1.5 text-slate-800 shadow-xl ring-1 ring-slate-900/5`}
+            exit={{ opacity: 0, y: -4, scale: 0.97, transition: { duration: 0.12 } }}
+            transition={{ duration: 0.16, ease: UX_SPRING }}
+            className={`fbu-popover absolute ${
+              variant === "navbar"
+                ? "right-0 mt-2 w-56 max-w-[calc(100vw-1.5rem)] sm:mt-1.5 sm:flex sm:w-auto sm:flex-row sm:items-center sm:gap-1 sm:whitespace-nowrap"
+                : "left-0 mt-2 w-56"
+            } z-50 origin-top rounded-2xl border border-slate-200 bg-white p-1.5 text-slate-800 shadow-xl ring-1 ring-slate-900/5`}
           >
             <Link
               href="/login"
               role="menuitem"
               onClick={() => setOpen(false)}
-              className="group flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-blue-50 hover:text-blue-700"
+              className="group flex w-full sm:w-auto items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 transition-colors hover:bg-blue-50 hover:text-blue-700"
             >
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700 transition-transform duration-150 group-hover:scale-105">
                 <LogIn className="h-3.5 w-3.5" />
@@ -82,19 +84,25 @@ export function AccountDropdownButton({
               href="/register"
               role="menuitem"
               onClick={() => setOpen(false)}
-              className="group mt-0.5 flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-emerald-50 hover:text-emerald-700"
+              className="group mt-0.5 sm:mt-0 flex w-full sm:w-auto items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 transition-colors hover:bg-emerald-50 hover:text-emerald-700"
             >
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-transform duration-150 group-hover:scale-105">
                 <UserPlus className="h-3.5 w-3.5" />
               </span>
               <span>Đăng ký tài khoản</span>
             </Link>
-            <div className="my-1 border-t border-slate-100" />
+            <div
+              className={`border-slate-100 ${
+                variant === "navbar"
+                  ? "my-1 border-t sm:my-0 sm:mx-0.5 sm:h-5 sm:w-px sm:border-t-0 sm:border-l"
+                  : "my-1 border-t"
+              }`}
+            />
             <Link
               href="/forgot-password"
               role="menuitem"
               onClick={() => setOpen(false)}
-              className="group flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-amber-50 hover:text-amber-800"
+              className="group flex w-full sm:w-auto items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 transition-colors hover:bg-amber-50 hover:text-amber-800"
             >
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 transition-transform duration-150 group-hover:scale-105">
                 <KeyRound className="h-3.5 w-3.5" />

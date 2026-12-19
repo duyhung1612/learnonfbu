@@ -125,8 +125,8 @@ export function LoginFormClient() {
   }
 
   return (
-    <div className="relative min-h-screen flex flex-col justify-center bg-slate-50 px-4 py-10">
-      <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
+    <div className="relative min-h-screen flex flex-col justify-center bg-slate-50 px-4 pt-16 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] sm:py-10">
+      <div className="absolute right-4 top-3.5 sm:right-6 sm:top-6">
         <ThemeModeSwitcher />
       </div>
       <div className="mx-auto w-full max-w-md">
@@ -220,7 +220,7 @@ export function LoginFormClient() {
                       "right"
                     )
                   }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200/90 bg-amber-50/90 px-2.5 py-1 text-xs font-semibold text-amber-800 shadow-2xs transition-all duration-150 hover:-translate-y-0.5 hover:border-amber-300 hover:bg-amber-100 hover:text-amber-900 active:scale-[0.97]"
+                  className="fbu-forgot-pwd-link inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold shadow-2xs transition-all duration-150 hover:-translate-y-0.5 active:scale-[0.97]"
                 >
                   <KeyRound className="h-3.5 w-3.5 shrink-0" />
                   <span>Quên mật khẩu?</span>

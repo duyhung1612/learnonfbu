@@ -29,6 +29,7 @@ import {
   Film,
   Flame,
   GraduationCap,
+  Headset,
   History,
   Home,
   KeyRound,
@@ -57,6 +58,7 @@ import { useColorTheme } from "./ColorThemeProvider";
 import { clearSavedPendingOrderStorage } from "@/lib/pending-order-storage";
 import { PremiumBadge } from "./PremiumBadge";
 import { COLOR_THEME_META, type ColorThemeMode } from "@/lib/color-theme";
+import { isCskhVisibleOnPath } from "@/lib/cskh";
 
 export interface NavbarUser {
   id?: string;
@@ -184,7 +186,7 @@ export function MobileBottomNavSpacer() {
   return (
     <div
       aria-hidden="true"
-      className="no-print h-[calc(5.35rem+env(safe-area-inset-bottom,0px))] w-full shrink-0 lg:hidden"
+      className="no-print h-[calc(5.6rem+env(safe-area-inset-bottom,0px))] w-full shrink-0 lg:hidden"
     />
   );
 }
@@ -296,20 +298,24 @@ export function NavbarClient({
   adminInboxCount = 0,
   teacherOrderCount = 0,
   unreadFeedbackReplyCount = 0,
+  supportEnabled = true,
 }: {
   user: NavbarUser | null;
   dueReviewCount?: number;
   adminInboxCount?: number;
   teacherOrderCount?: number;
   unreadFeedbackReplyCount?: number;
+  supportEnabled?: boolean;
 }) {
   const pathname = usePathname() || "";
   const router = useRouter();
   const hideNavbar = shouldHidePrimaryNavbar(pathname);
+  const showMobileCskhBtn = supportEnabled && isCskhVisibleOnPath(pathname);
   const { theme, colorThemeEnabled, setTheme } = useColorTheme();
   const [openForPath, setOpenForPath] = useState<string | null>(null);
   const [toolsOpenForPath, setToolsOpenForPath] = useState<string | null>(null);
   const [mobileAccountForPath, setMobileAccountForPath] = useState<string | null>(null);
+  const [cskhOpen, setCskhOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [liveUnreadFeedbackCount, setLiveUnreadFeedbackCount] = useState<number>(
     unreadFeedbackReplyCount
@@ -377,8 +383,14 @@ export function NavbarClient({
       }
     };
     window.addEventListener("fbu-notifications-updated", handleNotifUpdate);
+    const handleCskhState = (event: Event) => {
+      const open = Boolean((event as CustomEvent<{ open?: boolean }>)?.detail?.open);
+      setCskhOpen(open);
+    };
+    window.addEventListener("fbu-cskh-state", handleCskhState);
     return () => {
       window.removeEventListener("fbu-notifications-updated", handleNotifUpdate);
+      window.removeEventListener("fbu-cskh-state", handleCskhState);
     };
   }, []);
 
@@ -1112,8 +1124,34 @@ export function NavbarClient({
           <div className="hidden lg:block" aria-hidden="true" />
         )}
 
-        {/* Phải: Nút tiện ích & thẻ Tài khoản căn sát phải, cân bằng chiều rộng với logo */}
+        {/* Phải: Nút tiện ích, CSKH điện thoại & thẻ Tài khoản căn sát phải, cân bằng chiều rộng với logo */}
         <div className="flex shrink-0 items-center justify-end gap-1.5 sm:gap-2 lg:min-w-[180px] xl:min-w-[220px]">
+          {showMobileCskhBtn && (
+            <button
+              type="button"
+              data-testid="cskh-mobile-toggle-btn"
+              onClick={() => {
+                setMobileAccountForPath(null);
+                setOpenForPath(null);
+                setToolsOpenForPath(null);
+                window.dispatchEvent(new CustomEvent("fbu-cskh-toggle"));
+              }}
+              aria-expanded={cskhOpen}
+              aria-label={cskhOpen ? "Đóng menu CSKH" : "Mở hỗ trợ CSKH: Messenger, Zalo, Nhắn tin"}
+              title="Hỗ trợ CSKH"
+              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-white shadow-sm transition active:scale-[0.95] lg:hidden ${
+                cskhOpen
+                  ? "border-slate-700 bg-slate-800 hover:bg-slate-900"
+                  : "border-blue-500/40 bg-gradient-to-br from-blue-700 via-blue-600 to-indigo-600 hover:from-blue-800 hover:to-indigo-700"
+              }`}
+            >
+              {cskhOpen ? (
+                <X className="h-4 w-4 shrink-0" />
+              ) : (
+                <Headset className="h-4 w-4 shrink-0" />
+              )}
+            </button>
+          )}
           {/* Nút mở rộng gọn trên Laptop/Desktop (Chế độ sáng/tối/bảo vệ mắt, Góp ý, Chuỗi ngày & Menu phụ) */}
           <div className="relative hidden shrink-0 lg:block" ref={toolsDropdownRef}>
             <button
@@ -2296,7 +2334,7 @@ export function NavbarClient({
           );
 
           const labelBlock = (
-            <span className="max-w-full px-0.5 text-center text-[9.5px] leading-[1.15] break-words min-[390px]:text-[10.5px] sm:text-xs">
+            <span className="max-w-full px-0.5 text-center text-[11px] leading-[1.2] break-words min-[390px]:text-[11.5px] sm:text-xs">
               {tab.label}
             </span>
           );

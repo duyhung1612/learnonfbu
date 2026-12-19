@@ -266,8 +266,8 @@ function HeroTopThreePodium({
               const avatarHaloCls = isFirst
                 ? "bg-gradient-to-b from-amber-100/95 via-white/95 to-amber-50/90 ring-2 ring-amber-300/90 shadow-[0_6px_18px_rgba(245,158,11,0.34)]"
                 : isSecond
-                ? "bg-white/92 ring-2 ring-slate-300/90 shadow-[0_4px_12px_rgba(100,116,139,0.2)]"
-                : "bg-orange-50/92 ring-2 ring-orange-300/85 shadow-[0_4px_12px_rgba(249,115,22,0.2)]";
+                ? "bg-white/95 ring-2 ring-slate-300/90 shadow-[0_4px_12px_rgba(100,116,139,0.2)]"
+                : "bg-orange-50/95 ring-2 ring-orange-300/85 shadow-[0_4px_12px_rgba(249,115,22,0.2)]";
 
               return (
                 <div
@@ -297,7 +297,7 @@ function HeroTopThreePodium({
                     </div>
                   </div>
                   <div
-                    className="mb-2 flex min-h-[2.65rem] w-full items-center justify-center rounded-xl border border-white/85 bg-white/88 px-1 py-1 text-center text-[11px] font-bold leading-snug text-slate-900 shadow-2xs backdrop-blur-xs sm:min-h-[2.75rem] sm:px-1.5 sm:text-xs"
+                    className="fbu-hero-podium-nameplate mb-2 flex min-h-[2.65rem] w-full items-center justify-center rounded-xl border border-white/85 bg-white/95 px-1 py-1 text-center text-[11px] font-bold leading-snug text-slate-900 shadow-2xs backdrop-blur-xs sm:min-h-[2.75rem] sm:px-1.5 sm:text-xs"
                     title={slot.fullName}
                   >
                     <StyledUserName

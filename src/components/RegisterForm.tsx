@@ -373,8 +373,8 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
   }
 
   return (
-    <div className="relative min-h-screen flex flex-col justify-center bg-slate-50 px-4 py-7 sm:py-9">
-      <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
+    <div className="relative min-h-screen flex flex-col justify-center bg-slate-50 px-4 pt-16 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] sm:py-9">
+      <div className="absolute right-4 top-3.5 sm:right-6 sm:top-6">
         <ThemeModeSwitcher />
       </div>
       <div className="mx-auto w-full max-w-2xl">
@@ -731,7 +731,7 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                         </span>
                       </div>
                     ) : (
-                      <span className="text-[11px] font-medium text-slate-500">
+                      <span className="fbu-pwd-rule-helper text-[11px] font-semibold">
                         Nên nhập đủ 4 tiêu chí bên dưới
                       </span>
                     )}
@@ -846,16 +846,14 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                     ].map((rule) => (
                       <div
                         key={rule.label}
-                        className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-colors ${
+                        className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors ${
                           rule.ok
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                            : "border-slate-200 bg-white text-slate-600"
+                            ? "fbu-pwd-rule-chip-ok"
+                            : "fbu-pwd-rule-chip"
                         }`}
                       >
                         <Check
-                          className={`h-3 w-3 shrink-0 ${
-                            rule.ok ? "text-emerald-600" : "text-slate-400"
-                          }`}
+                          className="fbu-pwd-rule-icon h-3 w-3 shrink-0"
                         />
                         <span className="truncate">{rule.label}</span>
                       </div>

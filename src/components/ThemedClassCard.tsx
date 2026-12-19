@@ -939,7 +939,7 @@ export function ThemedClassCard({
               {previewItems.map((item) => (
                 <li
                   key={item.id}
-                  className="fbu-ct-muted flex items-center gap-2 text-xs"
+                  className="fbu-ct-muted flex items-start gap-2 text-xs"
                 >
                   {item.coverImageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -948,15 +948,21 @@ export function ThemedClassCard({
                       alt={`Ảnh bìa: ${item.title}`}
                       loading="lazy"
                       decoding="async"
-                      className="h-6 w-11 shrink-0 rounded-md border border-slate-200/80 bg-slate-100 object-cover"
+                      className="mt-0.5 h-6 w-11 shrink-0 rounded-md border border-slate-200/80 bg-slate-100 object-cover"
                     />
                   ) : (
                     <span
                       aria-hidden="true"
-                      className="fbu-ct-accent-dot h-1.5 w-1.5 shrink-0 rounded-full"
+                      className="fbu-ct-accent-dot mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
                     />
                   )}
-                  <span className="min-w-0 truncate">{item.title}</span>
+                  <span
+                    title={item.title}
+                    aria-label={item.title}
+                    className="min-w-0 flex-1 line-clamp-2 break-words leading-snug [overflow-wrap:anywhere]"
+                  >
+                    {item.title}
+                  </span>
                 </li>
               ))}
               {extraPreviewCount > 0 && (

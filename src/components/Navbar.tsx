@@ -23,7 +23,13 @@ export interface NavbarUser {
   availableCoins?: number;
 }
 
-export async function Navbar({ user }: { user: NavbarUser | null }) {
+export async function Navbar({
+  user,
+  supportEnabled = true,
+}: {
+  user: NavbarUser | null;
+  supportEnabled?: boolean;
+}) {
   let dueReviewCount = 0;
   let adminInboxCount = 0;
   let teacherOrderCount = 0;
@@ -199,6 +205,7 @@ export async function Navbar({ user }: { user: NavbarUser | null }) {
       adminInboxCount={adminInboxCount}
       teacherOrderCount={teacherOrderCount}
       unreadFeedbackReplyCount={unreadFeedbackReplyCount}
+      supportEnabled={supportEnabled}
     />
   );
 }

@@ -55,24 +55,24 @@ export function BatchDeadlineCountdown({
       : null;
 
   return (
-    <span className={`inline-flex flex-wrap items-center gap-1.5 ${className}`}>
+    <span className={`fbu-batch-deadline inline-flex flex-wrap items-center gap-1.5 ${className}`}>
       <span>
         {prefix ? `${prefix}` : ""}
-        <strong className="font-semibold tabular-nums text-slate-700">
+        <strong className="fbu-batch-deadline-date font-bold tabular-nums">
           {formattedVn}
         </strong>{" "}
         {!compact && (
-          <span className="text-[11px] font-normal text-slate-500">
+          <span className="fbu-batch-deadline-tz text-[11px] font-medium">
             {readableVi ? "(giờ Việt Nam)" : "(Giờ VN)"}
           </span>
         )}
       </span>
       {countdown && (
         <span
-          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${
             countdown.expired
-              ? "bg-rose-100 text-rose-700 border border-rose-200"
-              : "bg-emerald-100 text-emerald-800 border border-emerald-200"
+              ? "fbu-batch-countdown-expired"
+              : "fbu-batch-countdown-active"
           }`}
         >
           {countdown.text}
