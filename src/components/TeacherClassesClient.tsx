@@ -23,13 +23,18 @@ import {
   GraduationCap,
   Loader2,
   Lock,
+  Mail,
+  MessageCircle,
   Pencil,
+  Phone,
   Plus,
   Receipt,
+  RotateCcw,
   Search,
   Send,
   ShoppingBag,
   Trash2,
+  User,
   UserCheck,
   UserMinus,
   UserPlus,
@@ -39,12 +44,18 @@ import {
 import {
   formatMaterialPriceVnd,
   MATERIAL_ORDER_STATUS_META,
+  parseBuyerContact,
 } from "@/lib/class-materials";
-import { maskDisplayName, maskStudentCode } from "@/lib/mask-pii";
+import {
+  maskDisplayName,
+  maskEmail,
+  maskPhone,
+  maskPiiInText,
+  maskStudentCode,
+} from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { BillPreviewModal, type BillPreviewTarget } from "./BillPreviewModal";
-import { BuyerContactBadges } from "./BuyerContactBadges";
 import { InlineStudentOrderCell } from "./InlineStudentOrderCell";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { AnimatedSelect } from "./AnimatedSelect";
@@ -365,7 +376,7 @@ export function TeacherClassesClient(props: {
 }) {
   const router = useRouter();
   const { showToast } = useToast();
-  const { masked } = useAdminPiiMask({ defaultMasked: true });
+  const { masked } = useAdminPiiMask();
 
   const [classes, setClasses] = useState<CourseClassItem[]>(props.initialClasses);
   const [allStudentsList, setAllStudentsList] = useState<AvailableStudentOption[]>(
@@ -378,6 +389,16 @@ export function TeacherClassesClient(props: {
   const [orderFeedFilter, setOrderFeedFilter] = useState<"all" | "pending" | "bill">(
     "all"
   );
+  const [classSearch, setClassSearch] = useState("");
+  const [classStatusFilter, setClassStatusFilter] = useState<
+    "ALL" | "OPEN" | "CLOSED"
+  >("ALL");
+  const [classFocusFilter, setClassFocusFilter] = useState<
+    "ALL" | "NEEDS_ATTENTION" | "HAS_EXAMS" | "NO_EXAMS" | "FULL" | "MINE"
+  >("ALL");
+  const [classSortBy, setClassSortBy] = useState<
+    "CODE_ASC" | "STUDENTS_DESC" | "EXAMS_DESC" | "PENDING_DESC"
+  >("CODE_ASC");
   const [previewBill, setPreviewBill] = useState<BillPreviewTarget | null>(null);
   const [busyTopOrderId, setBusyTopOrderId] = useState<string | null>(null);
 
@@ -1312,7 +1333,107 @@ export function TeacherClassesClient(props: {
       if (orderFeedFilter === "bill") return Boolean(order.hasBill);
       return true;
     })
-    .slice(0, 8);
+    .slice(0, 50);
+
+  function getClassActiveCount(cls: CourseClassItem) {
+    const editable = canManage(cls);
+    return editable
+      ? cls.students.filter((s) => s.status === "ACTIVE").length
+      : cls.activeStudentCount ??
+          cls.students.filter((s) => s.status === "ACTIVE").length;
+  }
+
+  function resetClassFilters() {
+    setClassSearch("");
+    setClassStatusFilter("ALL");
+    setClassFocusFilter("ALL");
+    setClassSortBy("CODE_ASC");
+  }
+
+  const classSearchNorm = classSearch.trim().toLowerCase();
+  const filteredClasses = classes
+    .filter((cls) => {
+      if (classSearchNorm) {
+        const matchCode = cls.code.toLowerCase().includes(classSearchNorm);
+        const matchName = cls.name.toLowerCase().includes(classSearchNorm);
+        const matchTeacherName = (cls.teacher?.fullName ?? "")
+          .toLowerCase()
+          .includes(classSearchNorm);
+        const matchTeacherUser = (cls.teacher?.username ?? "")
+          .toLowerCase()
+          .includes(classSearchNorm);
+        if (
+          !matchCode &&
+          !matchName &&
+          !matchTeacherName &&
+          !matchTeacherUser
+        ) {
+          return false;
+        }
+      }
+      if (classStatusFilter === "OPEN" && !cls.isOpen) return false;
+      if (classStatusFilter === "CLOSED" && cls.isOpen) return false;
+
+      if (classFocusFilter !== "ALL") {
+        const activeCount = getClassActiveCount(cls);
+        const pendingCount = cls.students.filter(
+          (s) => s.status === "PENDING"
+        ).length;
+        const pendingOrdersCount = (cls.materialOrders ?? []).filter(
+          (o) => o.status === "PENDING"
+        ).length;
+        if (
+          classFocusFilter === "NEEDS_ATTENTION" &&
+          pendingCount === 0 &&
+          pendingOrdersCount === 0
+        ) {
+          return false;
+        }
+        if (classFocusFilter === "HAS_EXAMS" && cls.exams.length === 0) {
+          return false;
+        }
+        if (classFocusFilter === "NO_EXAMS" && cls.exams.length > 0) {
+          return false;
+        }
+        if (classFocusFilter === "FULL" && activeCount < cls.maxCapacity) {
+          return false;
+        }
+        if (
+          classFocusFilter === "MINE" &&
+          cls.teacherId !== props.currentUserId
+        ) {
+          return false;
+        }
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (classSortBy === "STUDENTS_DESC") {
+        const diff = getClassActiveCount(b) - getClassActiveCount(a);
+        return diff !== 0 ? diff : a.code.localeCompare(b.code);
+      }
+      if (classSortBy === "EXAMS_DESC") {
+        const diff = b.exams.length - a.exams.length;
+        return diff !== 0 ? diff : a.code.localeCompare(b.code);
+      }
+      if (classSortBy === "PENDING_DESC") {
+        const aPending =
+          a.students.filter((s) => s.status === "PENDING").length +
+          (a.materialOrders ?? []).filter((o) => o.status === "PENDING").length;
+        const bPending =
+          b.students.filter((s) => s.status === "PENDING").length +
+          (b.materialOrders ?? []).filter((o) => o.status === "PENDING").length;
+        const diff = bPending - aPending;
+        return diff !== 0 ? diff : a.code.localeCompare(b.code);
+      }
+      return a.code.localeCompare(b.code);
+    });
+
+  const activeClassFilterCount =
+    (classSearch.trim() !== "" ? 1 : 0) +
+    (classStatusFilter !== "ALL" ? 1 : 0) +
+    (classFocusFilter !== "ALL" ? 1 : 0) +
+    (classSortBy !== "CODE_ASC" ? 1 : 0);
 
   return (
     <div className="space-y-6">
@@ -1398,114 +1519,259 @@ export function TeacherClassesClient(props: {
               Không có đơn nào trong mục lọc này.
             </div>
           ) : (
-            <div className="max-h-72 overflow-y-auto space-y-2 pr-1 fbu-palette-scroll">
-              {visibleTopOrders.map(({ cls, order }) => {
-                const stMeta = MATERIAL_ORDER_STATUS_META[order.status];
-                const busy = busyTopOrderId === order.id;
-                return (
-                  <div
-                    key={`top-feed-${order.id}`}
-                    className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${
-                      order.status === "PENDING"
-                        ? "border-amber-200 bg-amber-50/40"
-                        : "border-slate-200 bg-slate-50/40"
-                    }`}
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono font-extrabold text-blue-700">
-                          {order.orderCode}
-                        </span>
-                        <span className="rounded bg-blue-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-900">
-                          {order.primaryClassCode || cls.code}
-                          {order.extraClassCode ? `+${order.extraClassCode}` : ""}
-                        </span>
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${stMeta.badgeCls}`}
-                        >
-                          {stMeta.label}
-                        </span>
-                        <span className="font-bold text-amber-700">
-                          {formatMaterialPriceVnd(order.amountVnd)}
-                        </span>
-                        {order.paymentConfirmed &&
-                          (order.amountVnd ?? 0) > 0 && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                            <CheckCircle2 className="h-3 w-3" />
-                            Đã báo CK
+            <div>
+              <div className="hidden lg:grid lg:grid-cols-[minmax(150px,1.05fr)_minmax(175px,1.2fr)_minmax(240px,1.8fr)_minmax(200px,1.35fr)_minmax(150px,auto)] gap-3 px-3.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                <span>Mã đơn &amp; Lớp</span>
+                <span>Học sinh</span>
+                <span>Liên hệ</span>
+                <span>Trạng thái &amp; Học phí</span>
+                <span className="text-right">Thao tác</span>
+              </div>
+              <div className="max-h-80 overflow-y-auto space-y-2 pr-1 fbu-palette-scroll">
+                {visibleTopOrders.map(({ cls, order }) => {
+                  const stMeta = MATERIAL_ORDER_STATUS_META[order.status];
+                  const busy = busyTopOrderId === order.id;
+                  const parsed = parseBuyerContact(order.buyerContact);
+                  const rawPhone = parsed.phone || null;
+                  const rawEmail = parsed.email?.trim() || null;
+                  const displayBuyerName = masked
+                    ? maskDisplayName(order.buyerName)
+                    : order.buyerName;
+                  const displayStudentCode = order.studentCode
+                    ? masked
+                      ? maskStudentCode(order.studentCode)
+                      : order.studentCode
+                    : null;
+                  const displayPhone = rawPhone
+                    ? masked
+                      ? maskPhone(rawPhone)
+                      : rawPhone
+                    : null;
+                  const displayEmail = rawEmail
+                    ? masked
+                      ? maskEmail(rawEmail)
+                      : rawEmail
+                    : null;
+                  const rawFallback =
+                    parsed.legacyText ||
+                    order.buyerContact ||
+                    "Chưa có thông tin";
+                  const displayFallback = masked
+                    ? maskPiiInText(rawFallback)
+                    : rawFallback;
+                  const createdAtText = new Date(
+                    order.createdAt
+                  ).toLocaleString("vi-VN", {
+                    timeZone: "Asia/Ho_Chi_Minh",
+                  });
+
+                  return (
+                    <div
+                      key={`top-feed-${order.id}`}
+                      className={`grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-[minmax(150px,1.05fr)_minmax(175px,1.2fr)_minmax(240px,1.8fr)_minmax(200px,1.35fr)_minmax(150px,auto)] lg:items-center rounded-xl border px-3.5 py-2.5 text-xs ${
+                        order.status === "PENDING"
+                          ? "border-amber-200 bg-amber-50/40"
+                          : "border-slate-200 bg-slate-50/40"
+                      }`}
+                    >
+                      {/* Col 1: Mã đơn & Lớp */}
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono font-extrabold text-blue-700">
+                            {order.orderCode}
                           </span>
-                        )}
-                        {order.enrolledAt && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
-                            <UserCheck className="h-3 w-3" />
-                            Đã vào lớp
+                          <span className="rounded bg-blue-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-900">
+                            {order.primaryClassCode || cls.code}
+                            {order.extraClassCode
+                              ? `+${order.extraClassCode}`
+                              : ""}
                           </span>
-                        )}
-                      </div>
-                      <div className="space-y-1">
-                        <BuyerContactBadges
-                          buyerName={order.buyerName}
-                          buyerContact={order.buyerContact}
-                          studentCode={order.studentCode}
-                          compact
-                          maskPii={masked}
-                        />
-                        <div className="text-[11px] text-slate-500">
-                          Tạo lúc:{" "}
-                          {new Date(order.createdAt).toLocaleString("vi-VN", {
-                            timeZone: "Asia/Ho_Chi_Minh",
-                          })}
+                        </div>
+                        <div className="flex items-center gap-1 text-[11px] tabular-nums text-slate-500">
+                          <Clock className="h-3 w-3 shrink-0 text-slate-400" />
+                          <span className="truncate">{createdAtText}</span>
                         </div>
                       </div>
-                    </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      {order.hasBill && order.billUrl && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPreviewBill({
-                              orderCode: order.orderCode,
-                              buyerName: masked
-                                ? maskDisplayName(order.buyerName)
-                                : order.buyerName,
-                              billUrl: order.billUrl!,
-                            })
-                          }
-                          className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100"
+                      {/* Col 2: Học sinh */}
+                      <div className="min-w-0 space-y-1">
+                        <div
+                          className="flex items-center gap-1.5 min-w-0"
+                          title={displayBuyerName}
                         >
-                          <Receipt className="h-3.5 w-3.5" />
-                          <span>Xem bill</span>
-                        </button>
-                      )}
-                      {(order.status === "PENDING" ||
-                        (order.status === "CONFIRMED" && !order.enrolledAt)) && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleTopFeedApprove(cls, order)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
-                        >
-                          {busy ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <User className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                          <span className="truncate font-bold text-slate-900">
+                            {displayBuyerName}
+                          </span>
+                        </div>
+                        <div className="font-mono text-[11px] text-slate-500 truncate">
+                          {displayStudentCode ? (
+                            <span>MSSV: {displayStudentCode}</span>
                           ) : (
-                            <UserCheck className="h-3.5 w-3.5" />
+                            <span className="text-slate-400">—</span>
                           )}
-                          <span>Duyệt 1 chạm</span>
+                        </div>
+                      </div>
+
+                      {/* Col 3: Liên hệ */}
+                      <div className="min-w-0 space-y-1">
+                        {rawPhone || rawEmail ? (
+                          <>
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                              <Phone className="h-3 w-3 shrink-0 text-emerald-600" />
+                              {displayPhone && rawPhone ? (
+                                masked ? (
+                                  <span className="font-mono font-bold text-slate-900">
+                                    {displayPhone}
+                                  </span>
+                                ) : (
+                                  <>
+                                    <a
+                                      href={`tel:${rawPhone}`}
+                                      className="font-mono font-bold text-slate-900 hover:text-blue-700 hover:underline"
+                                    >
+                                      {displayPhone}
+                                    </a>
+                                    <a
+                                      href={`https://zalo.me/${rawPhone}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-0.5 rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 hover:bg-sky-100"
+                                    >
+                                      <MessageCircle className="h-2.5 w-2.5" />
+                                      <span>Mở Zalo</span>
+                                    </a>
+                                  </>
+                                )
+                              ) : (
+                                <span className="italic text-slate-400">
+                                  Chưa có SĐT
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <Mail className="h-3 w-3 shrink-0 text-blue-600" />
+                              {displayEmail && rawEmail ? (
+                                masked ? (
+                                  <span
+                                    className="truncate font-semibold text-blue-800"
+                                    title={displayEmail}
+                                  >
+                                    {displayEmail}
+                                  </span>
+                                ) : (
+                                  <a
+                                    href={`mailto:${rawEmail}`}
+                                    title={displayEmail}
+                                    className="truncate font-semibold text-blue-800 hover:underline"
+                                  >
+                                    {displayEmail}
+                                  </a>
+                                )
+                              ) : (
+                                <span className="italic text-slate-400">
+                                  Chưa có Gmail
+                                </span>
+                              )}
+                            </div>
+                          </>
+                        ) : (
+                          <div className="text-xs text-slate-600 truncate">
+                            Liên hệ:{" "}
+                            <strong
+                              className={
+                                parsed.isMissingLegacy
+                                  ? "font-normal italic text-slate-400"
+                                  : ""
+                              }
+                            >
+                              {displayFallback}
+                            </strong>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Col 4: Trạng thái & Học phí */}
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${stMeta.badgeCls}`}
+                          >
+                            {stMeta.label}
+                          </span>
+                          <span className="font-bold text-amber-700 whitespace-nowrap">
+                            {formatMaterialPriceVnd(order.amountVnd)}
+                          </span>
+                        </div>
+                        {(order.enrolledAt ||
+                          (order.paymentConfirmed &&
+                            (order.amountVnd ?? 0) > 0)) && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {order.enrolledAt && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 whitespace-nowrap">
+                                <UserCheck className="h-3 w-3" />
+                                Đã vào lớp
+                              </span>
+                            )}
+                            {order.paymentConfirmed &&
+                              (order.amountVnd ?? 0) > 0 && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 whitespace-nowrap">
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  Đã báo CK
+                                </span>
+                              )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Col 5: Thao tác */}
+                      <div className="flex flex-wrap items-center gap-1.5 md:col-span-2 lg:col-span-1 lg:justify-end">
+                        {order.hasBill && order.billUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewBill({
+                                orderCode: order.orderCode,
+                                buyerName: displayBuyerName,
+                                billUrl: order.billUrl!,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100"
+                          >
+                            <Receipt className="h-3.5 w-3.5" />
+                            <span>Xem bill</span>
+                          </button>
+                        )}
+                        {(order.status === "PENDING" ||
+                          (order.status === "CONFIRMED" &&
+                            !order.enrolledAt)) && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleTopFeedApprove(cls, order)}
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            {busy ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <UserCheck className="h-3.5 w-3.5" />
+                            )}
+                            <span>Duyệt 1 chạm</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openClassWorkspace(cls, "materials")}
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                        >
+                          <span>Mở lớp {cls.code}</span>
+                          <ChevronRight className="h-3.5 w-3.5" />
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => openClassWorkspace(cls, "materials")}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
-                      >
-                        <span>Mở lớp {cls.code}</span>
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
         </motion.section>
@@ -1667,57 +1933,174 @@ export function TeacherClassesClient(props: {
           <div>
             <div className="flex items-center gap-2 text-slate-900">
               <GraduationCap className="h-5 w-5 text-blue-700" />
-              <h2 className="text-base font-bold">
-                Danh sách lớp học phần (Tổng số lớp: {classes.length})
-              </h2>
+              <h2 className="text-base font-bold">Danh sách lớp học phần</h2>
             </div>
             <p className="mt-0.5 text-xs text-slate-500">
               Nhấn trực tiếp vào lớp bất kỳ để xem sinh viên xin vào lớp &amp; các bài tập tiếng Anh đã giao.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <AdminPiiMaskToggle defaultMasked />
-            <Link
-              href="/teacher/students"
-              className="group inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline"
+          <Link
+            href="/teacher/students"
+            className="group inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline"
+          >
+            <span>Xem danh sách học sinh theo lớp</span>
+            <span
+              aria-hidden="true"
+              className="inline-block transition-transform duration-150 group-hover:translate-x-1"
             >
-              <span>Xem danh sách học sinh theo lớp</span>
-              <span
-                aria-hidden="true"
-                className="inline-block transition-transform duration-150 group-hover:translate-x-1"
+              →
+            </span>
+          </Link>
+        </div>
+
+        {/* Thanh bộ lọc hiện đại + thẻ số lượng lớp + icon mắt ẩn/hiện PII */}
+        <div className="mb-4 flex flex-wrap items-center gap-2 lg:flex-nowrap">
+          <span
+            className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold tabular-nums ${
+              activeClassFilterCount > 0
+                ? "border-blue-200 bg-blue-50 text-blue-700"
+                : "border-slate-200 bg-slate-50 text-slate-700"
+            }`}
+          >
+            <GraduationCap
+              className={`h-3.5 w-3.5 shrink-0 ${
+                activeClassFilterCount > 0 ? "text-blue-600" : "text-blue-600"
+              }`}
+            />
+            <span>
+              {activeClassFilterCount > 0
+                ? `Khớp ${filteredClasses.length} / ${classes.length} lớp`
+                : `${classes.length} lớp`}
+            </span>
+          </span>
+
+          <div className="relative min-w-0 flex-1 basis-full sm:basis-[220px] lg:basis-auto lg:min-w-[220px]">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={classSearch}
+              onChange={(e) => setClassSearch(e.target.value)}
+              placeholder="Tìm mã lớp, tên lớp học phần, giảng viên..."
+              className="min-h-[38px] w-full rounded-xl border border-slate-300 bg-white pl-9 pr-8 py-2 text-xs text-slate-900 outline-none focus:border-blue-600"
+            />
+            {classSearch && (
+              <button
+                type="button"
+                onClick={() => setClassSearch("")}
+                aria-label="Xóa từ khóa tìm kiếm lớp"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
-                →
-              </span>
-            </Link>
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
+
+          <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-3 lg:flex lg:w-auto lg:flex-nowrap lg:items-center">
+            <AnimatedSelect<"ALL" | "OPEN" | "CLOSED">
+              ariaLabel="Lọc trạng thái lớp"
+              size="sm"
+              value={classStatusFilter}
+              onChange={setClassStatusFilter}
+              className="w-full lg:w-auto lg:min-w-[140px]"
+              options={[
+                { value: "ALL", label: "Tất cả trạng thái" },
+                { value: "OPEN", label: "Đang mở" },
+                { value: "CLOSED", label: "Đã đóng" },
+              ]}
+            />
+            <AnimatedSelect<
+              | "ALL"
+              | "NEEDS_ATTENTION"
+              | "HAS_EXAMS"
+              | "NO_EXAMS"
+              | "FULL"
+              | "MINE"
+            >
+              ariaLabel="Lọc tình trạng lớp"
+              size="sm"
+              value={classFocusFilter}
+              onChange={setClassFocusFilter}
+              className="w-full lg:w-auto lg:min-w-[165px]"
+              options={[
+                { value: "ALL", label: "Tất cả tình trạng" },
+                {
+                  value: "NEEDS_ATTENTION",
+                  label: "Cần xử lý (chờ duyệt / đơn)",
+                },
+                { value: "HAS_EXAMS", label: "Đã giao bài tập" },
+                { value: "NO_EXAMS", label: "Chưa giao bài tập" },
+                { value: "FULL", label: "Đã đủ sĩ số" },
+                { value: "MINE", label: "Lớp tôi phụ trách" },
+              ]}
+            />
+            <AnimatedSelect<
+              "CODE_ASC" | "STUDENTS_DESC" | "EXAMS_DESC" | "PENDING_DESC"
+            >
+              ariaLabel="Sắp xếp danh sách lớp"
+              size="sm"
+              value={classSortBy}
+              onChange={setClassSortBy}
+              className="w-full lg:w-auto lg:min-w-[155px]"
+              options={[
+                { value: "CODE_ASC", label: "Mã lớp (A → Z)" },
+                { value: "STUDENTS_DESC", label: "Sĩ số nhiều nhất" },
+                { value: "EXAMS_DESC", label: "Nhiều bài giao nhất" },
+                { value: "PENDING_DESC", label: "Ưu tiên cần duyệt" },
+              ]}
+            />
+          </div>
+
+          {activeClassFilterCount > 0 && (
+            <button
+              type="button"
+              onClick={resetClassFilters}
+              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.97]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Xóa lọc ({activeClassFilterCount})</span>
+            </button>
+          )}
+
+          <AdminPiiMaskToggle iconOnly />
         </div>
 
         {classes.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
             Chưa có lớp học phần nào.
           </div>
+        ) : filteredClasses.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-8 text-center space-y-3">
+            <p className="text-sm text-slate-600">
+              Không tìm thấy lớp học phần nào phù hợp với bộ lọc hiện tại.
+            </p>
+            <button
+              type="button"
+              onClick={resetClassFilters}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Xóa bộ lọc</span>
+            </button>
+          </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto rounded-xl border border-slate-200/80">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+              <thead className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-bold uppercase tracking-wide text-slate-600">
                 <tr>
-                  <th className="py-2.5 pr-4 whitespace-nowrap">STT</th>
-                  <th className="py-2.5 pr-4 whitespace-nowrap">Mã lớp</th>
-                  <th className="py-2.5 pr-4 whitespace-nowrap">Tên lớp học phần</th>
-                  <th className="py-2.5 pr-4 whitespace-nowrap">Sĩ số</th>
-                  <th className="py-2.5 pr-4 whitespace-nowrap">Trạng thái</th>
-                  <th className="py-2.5 pr-4 whitespace-nowrap">Bài giao</th>
-                  <th className="py-2.5 text-center whitespace-nowrap">Thao tác</th>
+                  <th className="px-3 py-3 whitespace-nowrap">STT</th>
+                  <th className="px-3 py-3 whitespace-nowrap">Mã lớp</th>
+                  <th className="px-3 py-3 whitespace-nowrap">Tên lớp học phần</th>
+                  <th className="px-3 py-3 whitespace-nowrap">Sĩ số</th>
+                  <th className="px-3 py-3 whitespace-nowrap">Trạng thái</th>
+                  <th className="px-3 py-3 whitespace-nowrap">Bài giao</th>
+                  <th className="px-3 py-3 text-center whitespace-nowrap">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 <AnimatePresence initial={false}>
-                  {classes.map((cls, idx) => {
+                  {filteredClasses.map((cls, idx) => {
                     const editable = canManage(cls);
-                    const activeCount = editable
-                      ? cls.students.filter((s) => s.status === "ACTIVE").length
-                      : cls.activeStudentCount ??
-                        cls.students.filter((s) => s.status === "ACTIVE").length;
+                    const activeCount = getClassActiveCount(cls);
                     const isFull = activeCount >= cls.maxCapacity;
                     const pendingCount = cls.students.filter(
                       (s) => s.status === "PENDING"
@@ -1760,10 +2143,10 @@ export function TeacherClassesClient(props: {
                             : "hover:bg-slate-50/70"
                         }`}
                       >
-                        <td className="py-3 pr-4 text-xs font-semibold text-slate-500 whitespace-nowrap">
+                        <td className="px-3 py-3 text-xs font-semibold tabular-nums text-slate-500 whitespace-nowrap">
                           {idx + 1}
                         </td>
-                        <td className="py-3 pr-4 font-mono text-xs font-bold text-blue-700 whitespace-nowrap">
+                        <td className="px-3 py-3 font-mono text-xs font-bold text-blue-700 whitespace-nowrap">
                           {editable ? (
                             <button
                               type="button"
@@ -1780,7 +2163,7 @@ export function TeacherClassesClient(props: {
                             </span>
                           )}
                         </td>
-                        <td className="py-3 pr-4 min-w-[200px]">
+                        <td className="px-3 py-3 min-w-[220px]">
                           {editable ? (
                             <button
                               type="button"
@@ -1801,7 +2184,7 @@ export function TeacherClassesClient(props: {
                               : "Chưa gán"}
                           </div>
                         </td>
-                        <td className="py-3 pr-4 text-xs font-semibold whitespace-nowrap">
+                        <td className="px-3 py-3 text-xs font-semibold tabular-nums whitespace-nowrap">
                           <span
                             className={
                               isFull ? "text-red-700" : "text-slate-800"
@@ -1825,7 +2208,7 @@ export function TeacherClassesClient(props: {
                             </span>
                           )}
                         </td>
-                        <td className="py-3 pr-4 text-xs font-semibold whitespace-nowrap">
+                        <td className="px-3 py-3 text-xs font-semibold whitespace-nowrap">
                           <span
                             className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 transition-colors duration-200 ${
                               cls.isOpen
@@ -1836,7 +2219,7 @@ export function TeacherClassesClient(props: {
                             {cls.isOpen ? "Đang mở" : "Đã đóng"}
                           </span>
                         </td>
-                        <td className="py-3 pr-4 text-xs text-slate-600 whitespace-nowrap">
+                        <td className="px-3 py-3 text-xs text-slate-600 whitespace-nowrap">
                           {editable ? (
                             <button
                               type="button"
@@ -1854,13 +2237,13 @@ export function TeacherClassesClient(props: {
                             <span>{cls.exams.length} bài</span>
                           )}
                         </td>
-                        <td className="py-3 text-center">
+                        <td className="px-3 py-3 text-center">
                           {!editable ? (
                             <span className="text-xs text-slate-400">
                               Chỉ GV phụ trách
                             </span>
                           ) : (
-                            <div className="inline-flex flex-wrap xl:flex-nowrap items-center justify-center gap-1">
+                            <div className="inline-flex flex-wrap lg:flex-nowrap items-center justify-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={(e) => {
