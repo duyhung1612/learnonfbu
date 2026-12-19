@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Gender, Role } from "@prisma/client";
@@ -29,6 +29,7 @@ import {
   Save,
   ShieldCheck,
   Shirt,
+  SlidersHorizontal,
   Sparkles,
   Trophy,
 } from "lucide-react";
@@ -150,6 +151,7 @@ interface ProfileProps {
 }
 
 type SlotFilter = "ALL" | AvatarSlot;
+type ProfileMainTab = "character" | "settings";
 
 const SLOT_ORDER: AvatarSlot[] = [
   "hat",
@@ -208,8 +210,11 @@ export function StudentProfileClient(props: ProfileProps) {
   const router = useRouter();
   const { showToast } = useToast();
   const isStudent = props.user.role === "STUDENT";
+  const mainTabsRef = useRef<HTMLDivElement | null>(null);
   const shopSectionRef = useRef<HTMLElement | null>(null);
+  const shopItemsScrollRef = useRef<HTMLDivElement | null>(null);
   const editFormRef = useRef<HTMLFormElement | null>(null);
+  const [activeMainTab, setActiveMainTab] = useState<ProfileMainTab>("character");
 
   const initialMajor = props.user.major?.trim() || "";
   const isKnownMajorPreset = FBU_MAJOR_OPTIONS.some(
@@ -271,6 +276,33 @@ export function StudentProfileClient(props: ProfileProps) {
     Partial<EquippedCharacter>
   >({});
   const [shopBusyKey, setShopBusyKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    const syncTabFromHash = () => {
+      if (typeof window === "undefined") return;
+      const hash = window.location.hash;
+      if (hash === "#profile-settings") {
+        setActiveMainTab("settings");
+        requestAnimationFrame(() => {
+          mainTabsRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+          });
+        });
+      } else if (hash === "#avatar-shop-section") {
+        setActiveMainTab("character");
+      }
+    };
+    syncTabFromHash();
+    window.addEventListener("hashchange", syncTabFromHash);
+    return () => {
+      window.removeEventListener("hashchange", syncTabFromHash);
+    };
+  }, []);
+
+  useEffect(() => {
+    shopItemsScrollRef.current?.scrollTo({ top: 0 });
+  }, [activeSlot, rarityFilter, seasonFilter, onlyMyItems, onlyPremiumItems]);
 
   async function handleAvatarUpload(file: File | null) {
     if (!file) return;
@@ -711,11 +743,22 @@ export function StudentProfileClient(props: ProfileProps) {
     progress: progressState,
   }));
 
+  function openSettingsSection() {
+    setActiveMainTab("settings");
+    requestAnimationFrame(() => {
+      mainTabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
   function jumpToShopSlot(slot: AvatarSlot) {
+    setActiveMainTab("character");
     setActiveSlot(slot);
     setOnlyMyItems(false);
     setOnlyPremiumItems(false);
-    shopSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    requestAnimationFrame(() => {
+      shopItemsScrollRef.current?.scrollTo({ top: 0 });
+      mainTabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   }
 
   return (
@@ -805,12 +848,7 @@ export function StudentProfileClient(props: ProfileProps) {
               ) : (
                 <button
                   type="button"
-                  onClick={() =>
-                    editFormRef.current?.scrollIntoView({
-                      behavior: "smooth",
-                      block: "start",
-                    })
-                  }
+                  onClick={openSettingsSection}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-bold text-blue-800 hover:bg-blue-100"
                 >
                   <span>Chỉnh sửa hồ sơ &amp; mật khẩu</span>
@@ -1246,7 +1284,53 @@ export function StudentProfileClient(props: ProfileProps) {
         </div>
       )}
 
+      {/* Chia 2 mục: Tùy chỉnh nhân vật & Chỉnh sửa thông tin cá nhân / Cài đặt */}
+      <div ref={mainTabsRef} className="scroll-mt-20 space-y-4">
+        <div
+          role="tablist"
+          aria-label="Chuyển mục trang cá nhân"
+          data-testid="profile-main-tabs"
+          className="grid grid-cols-1 gap-1.5 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-2xs sm:grid-cols-2"
+        >
+          <button
+            type="button"
+            role="tab"
+            data-testid="profile-tab-character"
+            aria-selected={activeMainTab === "character"}
+            onClick={() => setActiveMainTab("character")}
+            className={`flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+              activeMainTab === "character"
+                ? "bg-indigo-600 text-white shadow-sm"
+                : "text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <Sparkles className="h-4 w-4 shrink-0" />
+            <span className="truncate">
+              Tùy chỉnh nhân vật {effectiveShopGender === "FEMALE" ? "Nữ" : "Nam"} &amp; Đổi phụ kiện
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            data-testid="profile-tab-settings"
+            aria-selected={activeMainTab === "settings"}
+            onClick={() => setActiveMainTab("settings")}
+            className={`flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+              activeMainTab === "settings"
+                ? "bg-blue-700 text-white shadow-sm"
+                : "text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <SlidersHorizontal className="h-4 w-4 shrink-0" />
+            <span className="truncate">
+              Chỉnh sửa thông tin cá nhân &amp; Cài đặt
+            </span>
+          </button>
+        </div>
+
       {/* Nhân vật hoạt họa & Cửa hàng Xu Chăm (KHÔNG TIỀN THẬT) */}
+      {activeMainTab === "character" && (
       <section
         ref={shopSectionRef}
         id="avatar-shop-section"
@@ -1638,7 +1722,27 @@ export function StudentProfileClient(props: ProfileProps) {
                 )}
               </div>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                  <span>
+                    Đang hiển thị{" "}
+                    <strong className="tabular-nums text-slate-700">
+                      {filteredItems.length}
+                    </strong>{" "}
+                    phụ kiện
+                  </span>
+                  {filteredItems.length > 4 && (
+                    <span className="font-medium text-indigo-700">
+                      Cuộn trong khung bên dưới để xem thêm ↕
+                    </span>
+                  )}
+                </div>
+                <div
+                  ref={shopItemsScrollRef}
+                  data-testid="shop-items-scroll-area"
+                  className="max-h-[440px] sm:max-h-[500px] lg:max-h-[540px] overflow-y-auto overscroll-contain p-0.5 pr-1.5 [scrollbar-width:thin]"
+                >
+                  <div className="grid gap-3 sm:grid-cols-2 pb-1">
                 {filteredItems.map((item, idx) => {
                   const isEquipped = activeEquippedCharacter[item.slot] === item.key;
                   const isPreviewing = previewOverrides[item.slot] === item.key;
@@ -1916,13 +2020,17 @@ export function StudentProfileClient(props: ProfileProps) {
                     </StaggerCard>
                   );
                 })}
+                  </div>
+                </div>
               </div>
             )}
           </div>
         </div>
       </section>
+      )}
 
       {/* Form chỉnh sửa thông tin cá nhân */}
+      {activeMainTab === "settings" && (
       <form
         id="profile-settings"
         ref={editFormRef}
@@ -2329,6 +2437,8 @@ export function StudentProfileClient(props: ProfileProps) {
           </button>
         </div>
       </form>
+      )}
+      </div>
 
       {/* Bằng khen cá nhân & Lịch sử bài làm (chỉ Học sinh) */}
       {isStudent && props.awards.length > 0 && (
