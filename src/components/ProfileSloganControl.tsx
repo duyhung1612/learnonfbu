@@ -12,7 +12,6 @@ import {
   Loader2,
   RotateCcw,
   Save,
-  SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
 import {
@@ -370,68 +369,101 @@ export function ProfileSloganControl({
     <div
       id="my-slogan-section"
       data-testid="profile-slogan-section"
-      className={`scroll-mt-24 w-full min-w-0 max-w-full space-y-3 ${
+      className={`scroll-mt-24 w-full min-w-0 max-w-full space-y-2.5 ${
         embedded ? "" : "border-t border-slate-200/80 pt-4"
       }`}
     >
-      <div className="flex flex-col gap-3 rounded-xl border border-blue-200/80 bg-blue-50/50 p-3.5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
-              <Sparkles className="h-4 w-4 text-blue-600 shrink-0" />
-              <span>Slogan chạy của tôi</span>
-            </span>
-            <span
-              data-testid="profile-slogan-status-badge"
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                !globalEnabled
-                  ? "bg-amber-100 text-amber-900 border border-amber-300"
+      <div
+        className={`flex w-full min-w-0 items-center justify-between gap-3 rounded-xl border transition-colors ${
+          editorOpen
+            ? "border-blue-300 bg-blue-50/70"
+            : "border-blue-200/80 bg-blue-50/50 hover:border-blue-300 hover:bg-blue-50/70"
+        }`}
+      >
+        <button
+          type="button"
+          data-testid="profile-slogan-row-trigger"
+          aria-expanded={editorOpen}
+          aria-controls="profile-slogan-editor-panel"
+          onClick={() => {
+            setEditorOpen((prev) => {
+              const next = !prev;
+              if (next) {
+                syncDraftFromBundle(bundle);
+              }
+              return next;
+            });
+          }}
+          className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-1.5 sm:gap-2.5 py-3 pl-3 sm:pl-3.5 pr-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 rounded-l-xl scroll-mb-40"
+        >
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-slate-900">
+                <Sparkles className="h-4 w-4 text-blue-600 shrink-0" />
+                <span>Slogan chạy của tôi</span>
+              </span>
+              <span
+                data-testid="profile-slogan-status-badge"
+                className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${
+                  !globalEnabled
+                    ? "bg-amber-100 text-amber-900 border border-amber-300"
+                    : isEffectivelyOn
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-slate-200 text-slate-700"
+                }`}
+              >
+                {!globalEnabled
+                  ? "Admin đã tắt"
                   : isEffectivelyOn
-                  ? "bg-emerald-100 text-emerald-800"
-                  : "bg-slate-200 text-slate-700"
-              }`}
-            >
-              {!globalEnabled
-                ? "Admin đã tắt toàn web"
-                : isEffectivelyOn
-                ? "Đang BẬT"
-                : "Đang TẮT"}
-            </span>
-            <span
-              data-testid="profile-slogan-toggle-save-state"
-              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                toggleSaveState === "saving"
-                  ? "bg-blue-100 text-blue-800"
-                  : toggleSaveState === "error"
-                  ? "bg-rose-100 text-rose-800"
-                  : toggleSaveState === "saved"
-                  ? "bg-emerald-100 text-emerald-800"
-                  : "bg-slate-100 text-slate-600"
-              }`}
-            >
-              {toggleSaveState === "saving" ? (
-                <>
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  <span>Đang lưu...</span>
-                </>
-              ) : toggleSaveState === "error" ? (
-                <span>Chưa lưu được</span>
-              ) : toggleSaveState === "saved" ? (
-                <>
-                  <Check className="h-3 w-3" />
-                  <span>Đã lưu</span>
-                </>
-              ) : (
-                <span>Công tắc: lưu ngay</span>
-              )}
-            </span>
+                  ? "Đang BẬT"
+                  : "Đang TẮT"}
+              </span>
+              <span
+                data-testid="profile-slogan-toggle-save-state"
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                  toggleSaveState === "saving"
+                    ? "bg-blue-100 text-blue-800"
+                    : toggleSaveState === "error"
+                    ? "bg-rose-100 text-rose-800"
+                    : toggleSaveState === "saved"
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {toggleSaveState === "saving" ? (
+                  <>
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    <span>Đang lưu...</span>
+                  </>
+                ) : toggleSaveState === "error" ? (
+                  <span>Chưa lưu được</span>
+                ) : toggleSaveState === "saved" ? (
+                  <>
+                    <Check className="h-3 w-3" />
+                    <span>Đã lưu</span>
+                  </>
+                ) : (
+                  <span>Lưu ngay</span>
+                )}
+              </span>
+            </div>
+            <p className="text-[11px] leading-snug text-slate-600 break-words">
+              {modeSummary}
+            </p>
           </div>
-          <p className="text-xs leading-relaxed text-slate-600 break-words">
-            {modeSummary}
-          </p>
-        </div>
+          <span
+            aria-hidden="true"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-blue-700"
+          >
+            {editorOpen ? (
+              <ChevronUp className="h-4 w-4" />
+            ) : (
+              <ChevronDown className="h-4 w-4" />
+            )}
+          </span>
+        </button>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="shrink-0 pr-3 sm:pr-3.5 pl-1">
           <button
             type="button"
             role="switch"
@@ -439,7 +471,10 @@ export function ProfileSloganControl({
             aria-checked={isEffectivelyOn}
             aria-busy={busyAction === "TOGGLE"}
             disabled={!globalEnabled || busyAction !== null}
-            onClick={() => void handleToggleSwitch()}
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleToggleSwitch();
+            }}
             title={
               !globalEnabled
                 ? "Admin đang tắt thanh slogan toàn web"
@@ -447,7 +482,7 @@ export function ProfileSloganControl({
                 ? "Nhấn để tắt slogan chạy riêng cho tài khoản này (lưu ngay)"
                 : "Nhấn để bật lại slogan chạy cho tài khoản này (lưu ngay)"
             }
-            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60 scroll-mb-40 ${
+            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-60 scroll-mb-40 ${
               !globalEnabled
                 ? "border border-amber-300 bg-amber-50 text-amber-900"
                 : isEffectivelyOn
@@ -471,35 +506,11 @@ export function ProfileSloganControl({
             )}
             <span>
               {!globalEnabled
-                ? "Tạm khóa bởi Admin"
+                ? "Tạm khóa"
                 : isEffectivelyOn
-                ? "Bật slogan"
-                : "Đã tắt slogan"}
+                ? "Đang BẬT"
+                : "Đã TẮT"}
             </span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="profile-open-slogan-editor"
-            aria-expanded={editorOpen}
-            onClick={() => {
-              setEditorOpen((prev) => {
-                const next = !prev;
-                if (next) {
-                  syncDraftFromBundle(bundle);
-                }
-                return next;
-              });
-            }}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-blue-300 bg-white px-3.5 py-1.5 text-xs font-bold text-blue-800 shadow-2xs transition hover:bg-blue-50 scroll-mb-40"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
-            <span>Điều chỉnh slogan</span>
-            {editorOpen ? (
-              <ChevronUp className="h-3.5 w-3.5 shrink-0" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5 shrink-0" />
-            )}
           </button>
         </div>
       </div>
@@ -525,6 +536,7 @@ export function ProfileSloganControl({
 
       {editorOpen && (
         <div
+          id="profile-slogan-editor-panel"
           data-testid="profile-slogan-editor"
           className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white p-4 shadow-xs space-y-4"
         >
