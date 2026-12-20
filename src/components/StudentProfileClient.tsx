@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Gender, Role } from "@prisma/client";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
   ArrowLeft,
@@ -15,7 +15,9 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  ChevronDown,
   Coins,
+  Crown,
   Eye,
   EyeOff,
   Flame,
@@ -28,6 +30,8 @@ import {
   ShieldCheck,
   Sparkles,
   Trophy,
+  X,
+  Zap,
 } from "lucide-react";
 import {
   getInitials,
@@ -42,6 +46,10 @@ import {
   validateOptionalZaloPhone,
 } from "@/lib/admin-user-shared";
 import type { ProfileClassMembershipItem } from "@/lib/student-profile-summary";
+import {
+  PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
+  STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
+} from "@/lib/daily-attempts";
 import { STREAK_MILESTONES } from "@/lib/gamification";
 import { dispatchPetEquippedChange } from "@/lib/pet-events";
 import {
@@ -59,6 +67,7 @@ import {
   MilestoneKey,
   MilestoneProgress,
   PREMIUM_DEFAULT_PROFILE_BG,
+  PREMIUM_WELCOME_BONUS_COINS,
   SeasonKey,
   getSeasonalPremiumFrameMeta,
   isSeasonActive,
@@ -222,6 +231,7 @@ export function StudentProfileClient(props: ProfileProps) {
   const shopItemsScrollRef = useRef<HTMLDivElement | null>(null);
   const mssvWrapRef = useRef<HTMLDivElement | null>(null);
   const [isPasswordFlipped, setIsPasswordFlipped] = useState(false);
+  const [showPremiumInfo, setShowPremiumInfo] = useState(false);
   const [mssvHover, setMssvHover] = useState(false);
   const [mssvTooltipOpen, setMssvTooltipOpen] = useState(false);
 
@@ -1011,7 +1021,6 @@ export function StudentProfileClient(props: ProfileProps) {
     progress: progressState,
   }));
 
-  const dailyLimitText = props.progress.dailyLimitPerExam ?? (isPremium ? 20 : 5);
   const seasonalFrameLabel = getSeasonalPremiumFrameMeta().seasonLabel;
   const mssvTooltipVisible = mssvHover || mssvTooltipOpen;
   const profileCardSurfaceClass =
@@ -1175,24 +1184,45 @@ export function StudentProfileClient(props: ProfileProps) {
                 name={fullName || props.user.fullName}
                 effectKey={activeEquippedCharacter.nameEffect}
                 isPremium={isPremium}
-                showPremiumBadge={isPremium}
+                showPremiumBadge={isPremium && !isStudent}
+                suppressLeadingCrown={isPremium && isStudent}
                 badgeSize="sm"
                 className="text-lg font-extrabold break-words sm:text-xl"
               />
+              {isStudent && (
+                <button
+                  type="button"
+                  data-testid="profile-premium-toggle-btn"
+                  aria-expanded={showPremiumInfo}
+                  aria-controls="profile-premium-info-panel"
+                  title={
+                    showPremiumInfo
+                      ? "Thu gọn giải thích về Premium"
+                      : "Bấm để xem giải thích & quyền lợi Premium"
+                  }
+                  onClick={() => setShowPremiumInfo((v) => !v)}
+                  className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-extrabold whitespace-nowrap leading-none transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-1 ${
+                    isPremium
+                      ? "fbu-premium-badge hover:brightness-105"
+                      : "border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                  }`}
+                >
+                  <Crown
+                    className={`h-3 w-3 shrink-0 ${
+                      isPremium ? "" : "text-amber-600"
+                    }`}
+                  />
+                  <span>{isPremium ? "Premium" : "Premium là gì?"}</span>
+                  <ChevronDown
+                    className={`h-3 w-3 shrink-0 transition-transform duration-200 ${
+                      showPremiumInfo ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+              )}
             </div>
 
-            {isStudent ? (
-              <p
-                data-testid="profile-plan-summary"
-                className={`text-xs font-semibold break-words ${
-                  isPremium ? "text-amber-800" : "text-slate-600"
-                }`}
-              >
-                {isPremium
-                  ? `Gói Premium · ${dailyLimitText} lượt/ngày/bài · Khung Premium (${seasonalFrameLabel})`
-                  : `Gói Thường · ${dailyLimitText} lượt/ngày/bài`}
-              </p>
-            ) : (
+            {!isStudent && (
               <p className="text-xs font-medium text-slate-600 break-words">
                 Tài khoản{" "}
                 <strong className="text-slate-800">
@@ -1204,14 +1234,20 @@ export function StudentProfileClient(props: ProfileProps) {
           </div>
 
           <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-slate-200/70 pt-3 text-xs text-slate-600 md:flex md:flex-col md:items-end md:gap-1 md:border-t-0 md:border-l md:border-slate-200/70 md:pl-6 md:pt-0">
-            <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
-              <ShieldCheck className="h-3.5 w-3.5 text-blue-600 shrink-0" />
-              <span>{isStudent ? "MSSV" : "Mã TK"}:</span>
-              <strong className="font-mono font-bold text-slate-900">
-                {username}
-              </strong>
-            </div>
-            <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            {!isStudent && (
+              <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <ShieldCheck className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                <span>Mã TK:</span>
+                <strong className="font-mono font-bold text-slate-900">
+                  {username}
+                </strong>
+              </div>
+            )}
+            <div
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap ${
+                isStudent ? "col-span-2" : ""
+              }`}
+            >
               <CalendarDays className="h-3.5 w-3.5 text-slate-400 shrink-0" />
               <span>Tham gia:</span>
               <strong className="text-slate-900">{joinedDateText}</strong>
@@ -1230,6 +1266,178 @@ export function StudentProfileClient(props: ProfileProps) {
             )}
           </div>
         </div>
+
+        {/* Khung giải thích Premium (bấm nút Premium cạnh tên để mở/thu gọn) */}
+        {isStudent && (
+          <AnimatePresence initial={false}>
+            {showPremiumInfo && (
+              <motion.div
+                id="profile-premium-info-panel"
+                data-testid="profile-premium-info-panel"
+                key="profile-premium-info-panel"
+                initial={reduceMotion ? false : { opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={reduceMotion ? undefined : { opacity: 0, height: 0 }}
+                transition={{ duration: reduceMotion ? 0 : 0.22, ease: UX_EASE }}
+                className="overflow-hidden"
+              >
+                <div
+                  className={`rounded-2xl border p-3.5 sm:p-4 space-y-3 ${
+                    isPremium
+                      ? "border-amber-300 bg-amber-50/70"
+                      : "border-amber-200 bg-gradient-to-br from-amber-50/70 via-white to-sky-50/60"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <PremiumBadge size="xs" />
+                        <h3 className="text-sm font-extrabold text-slate-900">
+                          Premium là gì?
+                        </h3>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap ${
+                            isPremium
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-blue-100 text-blue-800"
+                          }`}
+                        >
+                          {isPremium
+                            ? "Bạn đang dùng gói Premium"
+                            : "Bạn đang dùng gói Thường"}
+                        </span>
+                      </div>
+                      <p className="text-xs leading-relaxed text-slate-600">
+                        Premium là gói nâng cấp tài khoản sinh viên trên Learn
+                        on FBU giúp tăng lượt làm bài mỗi ngày, nổi bật hơn trên
+                        Bảng Phong Thần và mở khóa phụ kiện nhân vật riêng.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Đóng giải thích Premium"
+                      onClick={() => setShowPremiumInfo(false)}
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <div
+                      className={`rounded-xl border p-3 ${
+                        !isPremium
+                          ? "border-blue-300 bg-white ring-1 ring-blue-100"
+                          : "border-slate-200 bg-white/95"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                          <span>Sinh viên Thường</span>
+                        </span>
+                        <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10.5px] font-bold text-blue-800 whitespace-nowrap">
+                          {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
+                        </span>
+                      </div>
+                      <ul className="mt-1.5 space-y-1 text-[11.5px] leading-relaxed text-slate-600">
+                        <li>
+                          •{" "}
+                          <strong className="text-slate-900">
+                            {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày cho
+                            mỗi bài
+                          </strong>{" "}
+                          (tự reset 00:00 giờ VN).
+                        </li>
+                        <li>
+                          • Học đủ 100% tài liệu, bài ôn &amp; đề kiểm tra, chấm
+                          điểm chuẩn 10/10.
+                        </li>
+                        <li>
+                          • Xem &amp; mặc thử vật phẩm{" "}
+                          <strong className="text-amber-800">Chỉ Premium</strong>{" "}
+                          trong Cửa hàng nhân vật.
+                        </li>
+                      </ul>
+                    </div>
+
+                    <div
+                      className={`rounded-xl border p-3 ${
+                        isPremium
+                          ? "border-amber-400 bg-white ring-1 ring-amber-200/80"
+                          : "border-amber-300/90 bg-white/95"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                          <Crown className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                          <span>Tài khoản Premium</span>
+                        </span>
+                        <span className="fbu-premium-badge inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap">
+                          <Zap className="h-2.5 w-2.5 shrink-0" />
+                          <span>
+                            {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
+                          </span>
+                        </span>
+                      </div>
+                      <ul className="mt-1.5 space-y-1 text-[11.5px] leading-relaxed text-slate-700">
+                        <li>
+                          •{" "}
+                          <strong className="text-amber-900">
+                            {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày cho
+                            mỗi bài
+                          </strong>{" "}
+                          (gấp 4 lần thường, tự reset 00:00 giờ VN).
+                        </li>
+                        <li>
+                          • Khung vàng ({seasonalFrameLabel}), huy hiệu trên Bảng
+                          Phong Thần, tên ánh kim, vòng sáng avatar &amp; nền hồ
+                          sơ riêng.
+                        </li>
+                        <li>
+                          • Tặng ngay{" "}
+                          <strong>
+                            {PREMIUM_WELCOME_BONUS_COINS.toLocaleString("vi-VN")}{" "}
+                            Xu Chăm
+                          </strong>{" "}
+                          (1 lần khi lên Premium) để đổi phụ kiện{" "}
+                          <strong className="text-amber-900">Chỉ Premium</strong>.
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                    <span className="inline-flex items-center gap-1.5">
+                      <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                      <span>
+                        Công bằng học tập: không cộng điểm thi, không cộng Điểm
+                        Chăm, không khóa nội dung học.
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        shopSectionRef.current?.scrollIntoView({
+                          behavior: reduceMotion ? "auto" : "smooth",
+                          block: "start",
+                        });
+                      }}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 transition hover:bg-amber-100"
+                    >
+                      <Sparkles className="h-3 w-3 shrink-0" />
+                      <span>
+                        {isPremium
+                          ? "Xem Cửa hàng Chỉ Premium →"
+                          : "Xem vật phẩm Chỉ Premium →"}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        )}
 
         {/* Form Thông tin cá nhân DUY NHẤT */}
         <form

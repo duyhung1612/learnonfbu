@@ -770,6 +770,7 @@ export function StyledUserName(props: {
   isPremium?: boolean;
   allowPremiumItems?: boolean;
   showPremiumBadge?: boolean;
+  suppressLeadingCrown?: boolean;
   badgeSize?: "xs" | "sm";
   onDark?: boolean;
 }) {
@@ -789,7 +790,11 @@ export function StyledUserName(props: {
 
   const showLeadingIcon =
     Boolean(style.icon) &&
-    !(props.isPremium && props.showPremiumBadge && style.icon === "👑");
+    !(
+      props.isPremium &&
+      (props.showPremiumBadge || props.suppressLeadingCrown) &&
+      style.icon === "👑"
+    );
 
   return (
     <span
