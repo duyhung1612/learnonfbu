@@ -212,7 +212,8 @@ body {
 
 /* === NHÓM 1: BLUE (Xanh dương Hải quân) === */
 [data-color-theme="DARK"] .from-blue-50,
-[data-color-theme="DARK"] .from-blue-50\/70 {
+[data-color-theme="DARK"] .from-blue-50\/70,
+[data-color-theme="DARK"] .from-blue-50\/90 {
   --tw-gradient-from: #10203d !important;
 }
 [data-color-theme="DARK"] .via-blue-50,
@@ -232,6 +233,7 @@ body {
 [data-color-theme="DARK"] .bg-blue-50\/70,
 [data-color-theme="DARK"] .bg-blue-50\/60,
 [data-color-theme="DARK"] .bg-blue-50\/50,
+[data-color-theme="DARK"] .bg-blue-50\/45,
 [data-color-theme="DARK"] .bg-blue-50\/40 {
   background-color: rgba(37, 99, 235, 0.16) !important;
 }
@@ -252,6 +254,7 @@ body {
 }
 [data-color-theme="DARK"] .border-blue-100,
 [data-color-theme="DARK"] .border-blue-200,
+[data-color-theme="DARK"] .border-blue-200\/70,
 [data-color-theme="DARK"] .border-blue-200\/80,
 [data-color-theme="DARK"] .border-blue-300,
 [data-color-theme="DARK"] .border-blue-400 {
@@ -279,7 +282,8 @@ body {
 [data-color-theme="DARK"] .bg-sky-50\/60,
 [data-color-theme="DARK"] .bg-sky-50\/70,
 [data-color-theme="DARK"] .bg-cyan-50,
-[data-color-theme="DARK"] .bg-cyan-50\/60 {
+[data-color-theme="DARK"] .bg-cyan-50\/60,
+[data-color-theme="DARK"] .bg-cyan-50\/70 {
   background-color: rgba(14, 165, 233, 0.17) !important;
 }
 [data-color-theme="DARK"] .bg-sky-100,
@@ -304,7 +308,9 @@ body {
   color: #e0f2fe !important;
 }
 [data-color-theme="DARK"] .border-sky-200,
-[data-color-theme="DARK"] .border-sky-300 {
+[data-color-theme="DARK"] .border-sky-300,
+[data-color-theme="DARK"] .border-cyan-200,
+[data-color-theme="DARK"] .border-cyan-200\/80 {
   border-color: rgba(56, 189, 248, 0.45) !important;
 }
 
@@ -313,6 +319,10 @@ body {
 [data-color-theme="DARK"] .from-indigo-50\/70,
 [data-color-theme="DARK"] .from-indigo-50\/80 {
   --tw-gradient-from: #181b3e !important;
+}
+[data-color-theme="DARK"] .via-indigo-50,
+[data-color-theme="DARK"] .via-indigo-50\/50 {
+  --tw-gradient-via: #181b3e !important;
 }
 [data-color-theme="DARK"] .to-indigo-50 {
   --tw-gradient-to: #1b1e47 !important;
@@ -368,7 +378,8 @@ body {
 [data-color-theme="DARK"] .bg-purple-50\/50,
 [data-color-theme="DARK"] .bg-purple-50\/40,
 [data-color-theme="DARK"] .bg-violet-50,
-[data-color-theme="DARK"] .bg-violet-50\/60 {
+[data-color-theme="DARK"] .bg-violet-50\/60,
+[data-color-theme="DARK"] .bg-violet-50\/70 {
   background-color: rgba(168, 85, 247, 0.18) !important;
 }
 [data-color-theme="DARK"] .bg-purple-100,
@@ -394,7 +405,9 @@ body {
 [data-color-theme="DARK"] .border-purple-100,
 [data-color-theme="DARK"] .border-purple-200,
 [data-color-theme="DARK"] .border-purple-200\/80,
-[data-color-theme="DARK"] .border-purple-300 {
+[data-color-theme="DARK"] .border-purple-300,
+[data-color-theme="DARK"] .border-violet-200,
+[data-color-theme="DARK"] .border-violet-200\/80 {
   border-color: rgba(192, 132, 252, 0.45) !important;
 }
 [data-color-theme="DARK"] .focus\:ring-purple-100:focus {
@@ -428,11 +441,18 @@ body {
 [data-color-theme="DARK"] .bg-emerald-50\/30 {
   background-color: rgba(16, 185, 129, 0.17) !important;
 }
+[data-color-theme="DARK"] .bg-teal-50,
+[data-color-theme="DARK"] .bg-teal-50\/70 {
+  background-color: rgba(20, 184, 166, 0.17) !important;
+}
 [data-color-theme="DARK"] .bg-emerald-100,
 [data-color-theme="DARK"] .bg-emerald-100\/80,
 [data-color-theme="DARK"] .bg-emerald-100\/70,
 [data-color-theme="DARK"] .bg-emerald-200 {
   background-color: rgba(16, 185, 129, 0.28) !important;
+}
+[data-color-theme="DARK"] .bg-teal-100 {
+  background-color: rgba(20, 184, 166, 0.28) !important;
 }
 [data-color-theme="DARK"] .text-emerald-600,
 [data-color-theme="DARK"] .text-emerald-700,
@@ -447,11 +467,15 @@ body {
 [data-color-theme="DARK"] .text-teal-900 {
   color: #5eead4 !important;
 }
+[data-color-theme="DARK"] .text-teal-950 {
+  color: #ccfbf1 !important;
+}
 [data-color-theme="DARK"] .text-emerald-900,
 [data-color-theme="DARK"] .text-emerald-900\/90,
 [data-color-theme="DARK"] .text-emerald-950 {
   color: #d1fae5 !important;
 }
+[data-color-theme="DARK"] .border-emerald-100,
 [data-color-theme="DARK"] .border-emerald-200,
 [data-color-theme="DARK"] .border-emerald-200\/70,
 [data-color-theme="DARK"] .border-emerald-200\/80,
@@ -459,6 +483,10 @@ body {
 [data-color-theme="DARK"] .border-emerald-300\/40,
 [data-color-theme="DARK"] .border-emerald-400 {
   border-color: rgba(52, 211, 153, 0.5) !important;
+}
+[data-color-theme="DARK"] .border-teal-200,
+[data-color-theme="DARK"] .border-teal-200\/80 {
+  border-color: rgba(45, 212, 191, 0.45) !important;
 }
 
 /* === NHÓM 6: AMBER & YELLOW (Vàng Đồng Ấm) === */
@@ -472,6 +500,7 @@ body {
 [data-color-theme="DARK"] .via-amber-50,
 [data-color-theme="DARK"] .via-yellow-50,
 [data-color-theme="DARK"] .via-yellow-50\/40,
+[data-color-theme="DARK"] .via-yellow-50\/70,
 [data-color-theme="DARK"] .via-yellow-50\/85,
 [data-color-theme="DARK"] .via-yellow-100\/90 {
   --tw-gradient-via: #261b0c !important;
@@ -571,6 +600,7 @@ body {
   color: #ffedd5 !important;
 }
 [data-color-theme="DARK"] .border-orange-200,
+[data-color-theme="DARK"] .border-orange-200\/70,
 [data-color-theme="DARK"] .border-orange-200\/80,
 [data-color-theme="DARK"] .border-orange-300 {
   border-color: rgba(251, 146, 60, 0.45) !important;
@@ -589,6 +619,7 @@ body {
 }
 [data-color-theme="DARK"] .bg-rose-50,
 [data-color-theme="DARK"] .bg-rose-50\/80,
+[data-color-theme="DARK"] .bg-rose-50\/70,
 [data-color-theme="DARK"] .bg-rose-50\/60,
 [data-color-theme="DARK"] .bg-rose-50\/50,
 [data-color-theme="DARK"] .bg-red-50,
@@ -596,7 +627,8 @@ body {
 [data-color-theme="DARK"] .bg-red-50\/60,
 [data-color-theme="DARK"] .bg-red-50\/40,
 [data-color-theme="DARK"] .bg-red-50\/30,
-[data-color-theme="DARK"] .bg-pink-50 {
+[data-color-theme="DARK"] .bg-pink-50,
+[data-color-theme="DARK"] .bg-pink-50\/70 {
   background-color: rgba(225, 29, 72, 0.18) !important;
 }
 [data-color-theme="DARK"] .bg-rose-100,
@@ -638,7 +670,8 @@ body {
 [data-color-theme="DARK"] .text-pink-900 {
   color: #f9a8d4 !important;
 }
-[data-color-theme="DARK"] .border-pink-200 {
+[data-color-theme="DARK"] .border-pink-200,
+[data-color-theme="DARK"] .border-pink-200\/80 {
   border-color: rgba(244, 114, 182, 0.45) !important;
 }
 
@@ -704,7 +737,9 @@ body {
 }
 [data-color-theme="DARK"] .hover\:bg-sky-50:hover,
 [data-color-theme="DARK"] .hover\:bg-sky-100:hover,
-[data-color-theme="DARK"] .hover\:bg-sky-100\/70:hover {
+[data-color-theme="DARK"] .hover\:bg-sky-100\/70:hover,
+[data-color-theme="DARK"] .hover\:bg-cyan-50:hover,
+[data-color-theme="DARK"] .hover\:bg-cyan-100:hover {
   background-color: rgba(14, 165, 233, 0.32) !important;
 }
 [data-color-theme="DARK"] .hover\:bg-indigo-50:hover,
@@ -713,13 +748,19 @@ body {
 [data-color-theme="DARK"] .hover\:bg-indigo-200\/70:hover {
   background-color: rgba(99, 102, 241, 0.34) !important;
 }
-[data-color-theme="DARK"] .hover\:bg-purple-100:hover {
+[data-color-theme="DARK"] .hover\:bg-purple-100:hover,
+[data-color-theme="DARK"] .hover\:bg-violet-50:hover,
+[data-color-theme="DARK"] .hover\:bg-violet-100:hover {
   background-color: rgba(168, 85, 247, 0.34) !important;
 }
 [data-color-theme="DARK"] .hover\:bg-emerald-50:hover,
 [data-color-theme="DARK"] .hover\:bg-emerald-100:hover,
 [data-color-theme="DARK"] .hover\:bg-emerald-100\/70:hover {
   background-color: rgba(16, 185, 129, 0.32) !important;
+}
+[data-color-theme="DARK"] .hover\:bg-teal-50:hover,
+[data-color-theme="DARK"] .hover\:bg-teal-100:hover {
+  background-color: rgba(20, 184, 166, 0.32) !important;
 }
 [data-color-theme="DARK"] .hover\:bg-amber-50:hover,
 [data-color-theme="DARK"] .hover\:bg-amber-50\/40:hover,
@@ -736,7 +777,9 @@ body {
 [data-color-theme="DARK"] .hover\:bg-red-100:hover,
 [data-color-theme="DARK"] .hover\:bg-red-100\/70:hover,
 [data-color-theme="DARK"] .hover\:bg-rose-50:hover,
-[data-color-theme="DARK"] .hover\:bg-rose-100:hover {
+[data-color-theme="DARK"] .hover\:bg-rose-100:hover,
+[data-color-theme="DARK"] .hover\:bg-pink-50:hover,
+[data-color-theme="DARK"] .hover\:bg-pink-100:hover {
   background-color: rgba(225, 29, 72, 0.32) !important;
 }
 [data-color-theme="DARK"] .hover\:text-slate-900:hover,
