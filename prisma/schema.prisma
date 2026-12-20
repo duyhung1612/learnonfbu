@@ -188,6 +188,11 @@ model User {
   profileVerifiedAt         DateTime?
   reduceMotion              Boolean    @default(false)
   emailNotificationsEnabled Boolean    @default(true)
+  sloganEnabled             Boolean              @default(true)
+  sloganMode                SloganPreferenceMode @default(DEFAULT)
+  sloganTemplateId          String?
+  sloganCustomText          String?
+  sloganSpeedMode           SloganSpeedMode      @default(DEFAULT)
   lastActiveAt      DateTime?
   lastActivePath    String?
   lastOfflineAt     DateTime?
@@ -227,10 +232,12 @@ model User {
   sentNotifications      UserNotification[]        @relation("NotificationSender")
   createdAnnouncements   Announcement[]            @relation("AnnouncementCreator")
   announcementReceipts   AnnouncementReceipt[]
+  sloganTemplate         SloganTemplate?           @relation("UserSelectedSlogan", fields: [sloganTemplateId], references: [id], onDelete: SetNull)
 
   @@index([role, status, isTestAccount])
   @@index([role, status, lastActiveAt])
   @@index([role, status, profileVerifiedVersion])
+  @@index([sloganTemplateId])
   @@index([email])
   @@index([phone])
 }
@@ -968,6 +975,19 @@ enum SloganAudience {
   GUEST
 }
 
+enum SloganPreferenceMode {
+  DEFAULT
+  TEMPLATE
+  CUSTOM
+}
+
+enum SloganSpeedMode {
+  DEFAULT
+  SLOW
+  NORMAL
+  FAST
+}
+
 model Announcement {
   id              String                  @id @default(cuid())
   title           String
@@ -1031,6 +1051,8 @@ model SloganTemplate {
   sortOrder  Int            @default(0)
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
+
+  selectedByUsers User[] @relation("UserSelectedSlogan")
 
   @@index([isActive, category, audience])
   @@index([startsAt, endsAt])

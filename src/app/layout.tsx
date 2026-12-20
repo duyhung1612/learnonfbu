@@ -225,8 +225,15 @@ export default async function RootLayout({
             role: user.role,
             fullName: user.fullName,
             username: user.username,
+            email: user.email,
+            phone: user.phone,
             currentStreak: user.currentStreak ?? 0,
             lastStudyDate: user.lastStudyDate ?? null,
+            sloganEnabled: user.sloganEnabled,
+            sloganMode: user.sloganMode,
+            sloganTemplateId: user.sloganTemplateId,
+            sloganCustomText: user.sloganCustomText,
+            sloganSpeedMode: user.sloganSpeedMode,
           }
         : null
     ),
@@ -292,7 +299,9 @@ export default async function RootLayout({
               >
                 <Navbar user={user} supportEnabled={Boolean(settings.supportEnabled)} />
                 <PersonalizedSloganBar
+                  userId={user?.id ?? null}
                   enabled={sloganPayload.enabled}
+                  globalEnabled={sloganPayload.globalEnabled ?? true}
                   speedSeconds={sloganPayload.speedSeconds}
                   messages={sloganPayload.messages}
                   isAuthenticated={Boolean(user)}

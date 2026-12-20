@@ -6,13 +6,24 @@ import { Sparkles } from "lucide-react";
 import { DEFAULT_GUEST_SLOGANS } from "@/lib/slogans";
 import { shouldHidePrimaryNavbar } from "./NavbarClient";
 
+export interface SloganChangeEventDetail {
+  userId?: string | null;
+  enabled: boolean;
+  speedSeconds?: number;
+  messages?: string[];
+}
+
 export function PersonalizedSloganBar({
+  userId = null,
   enabled,
+  globalEnabled = true,
   speedSeconds = 34,
   messages,
   isAuthenticated = false,
 }: {
+  userId?: string | null;
   enabled: boolean;
+  globalEnabled?: boolean;
   speedSeconds?: number;
   messages: string[];
   isAuthenticated?: boolean;
@@ -20,6 +31,18 @@ export function PersonalizedSloganBar({
   const pathname = usePathname() || "";
   const [paused, setPaused] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
+
+  const serverKey = `${userId ?? "guest"}|${globalEnabled ? 1 : 0}|${
+    enabled ? 1 : 0
+  }|${speedSeconds}|${messages.join("\u0001")}`;
+
+  const [override, setOverride] = useState<{
+    forServerKey: string;
+    forUserId: string | null;
+    enabled: boolean;
+    speedSeconds: number;
+    messages: string[];
+  } | null>(null);
 
   useEffect(() => {
     const syncMotion = () => {
@@ -57,12 +80,51 @@ export function PersonalizedSloganBar({
     };
   }, []);
 
-  if (!enabled || shouldHidePrimaryNavbar(pathname)) {
+  useEffect(() => {
+    const onSloganChange = (event: Event) => {
+      const detail = (event as CustomEvent<SloganChangeEventDetail>)?.detail;
+      if (!detail || typeof detail.enabled !== "boolean") return;
+      if (detail.userId && userId && detail.userId !== userId) return;
+      if (!userId && detail.userId) return;
+      setOverride({
+        forServerKey: serverKey,
+        forUserId: userId,
+        enabled: globalEnabled ? detail.enabled : false,
+        speedSeconds:
+          typeof detail.speedSeconds === "number"
+            ? detail.speedSeconds
+            : speedSeconds,
+        messages: Array.isArray(detail.messages) ? detail.messages : messages,
+      });
+    };
+
+    window.addEventListener("fbu-slogan-change", onSloganChange);
+    return () => {
+      window.removeEventListener("fbu-slogan-change", onSloganChange);
+    };
+  }, [globalEnabled, messages, serverKey, speedSeconds, userId]);
+
+  const activeOverride =
+    override &&
+    override.forServerKey === serverKey &&
+    override.forUserId === userId
+      ? override
+      : null;
+
+  const effectiveEnabled = globalEnabled
+    ? activeOverride
+      ? activeOverride.enabled
+      : enabled
+    : false;
+  const effectiveSpeed = activeOverride ? activeOverride.speedSeconds : speedSeconds;
+  const effectiveMessages = activeOverride ? activeOverride.messages : messages;
+
+  if (!effectiveEnabled || shouldHidePrimaryNavbar(pathname)) {
     return null;
   }
 
-  const safeSpeed = Math.min(90, Math.max(12, Math.round(speedSeconds || 34)));
-  const cleanedMessages = messages.map((m) => m.trim()).filter(Boolean);
+  const safeSpeed = Math.min(90, Math.max(12, Math.round(effectiveSpeed || 34)));
+  const cleanedMessages = effectiveMessages.map((m) => m.trim()).filter(Boolean);
   const joinedMessages =
     cleanedMessages.length > 0
       ? cleanedMessages

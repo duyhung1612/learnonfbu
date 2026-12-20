@@ -3634,13 +3634,15 @@ body {
   will-change: auto;
 }
 
-[data-color-theme="DARK"] [data-testid="personalized-slogan-bar"] {
+[data-color-theme="DARK"] [data-testid="personalized-slogan-bar"],
+[data-color-theme="DARK"] [data-testid="slogan-preview-bar"] {
   background: linear-gradient(90deg, #0f1d36 0%, #162140 50%, #0e2238 100%) !important;
   border-color: rgba(96, 165, 250, 0.28) !important;
   color: #dbeafe !important;
 }
 
-[data-color-theme="EYE_CARE"] [data-testid="personalized-slogan-bar"] {
+[data-color-theme="EYE_CARE"] [data-testid="personalized-slogan-bar"],
+[data-color-theme="EYE_CARE"] [data-testid="slogan-preview-bar"] {
   background: linear-gradient(90deg, #f3ead4 0%, #efe4c8 50%, #f5ecd6 100%) !important;
   border-color: #d8c8a0 !important;
   color: #3d311c !important;

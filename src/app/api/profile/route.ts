@@ -278,14 +278,17 @@ export async function PATCH(request: Request) {
   if (d.newPassword && d.newPassword.trim().length > 0) {
     if (!d.currentPassword) {
       return NextResponse.json(
-        { error: "Vui lòng nhập mật khẩu hiện tại để đổi mật khẩu mới." },
+        {
+          error: "Vui lòng nhập mật khẩu hiện tại để đổi mật khẩu mới.",
+          field: "currentPassword",
+        },
         { status: 400 }
       );
     }
     const trimmedNew = d.newPassword.trim();
     if (!isStrongPassword(trimmedNew)) {
       return NextResponse.json(
-        { error: STRONG_PASSWORD_MESSAGE },
+        { error: STRONG_PASSWORD_MESSAGE, field: "newPassword" },
         { status: 400 }
       );
     }
@@ -303,6 +306,7 @@ export async function PATCH(request: Request) {
         {
           error:
             "Bạn đã nhập sai mật khẩu hiện tại quá nhiều lần. Vui lòng thử lại sau 10 phút.",
+          field: "currentPassword",
         },
         { status: 429 }
       );
@@ -318,7 +322,7 @@ export async function PATCH(request: Request) {
         ...extractClientIpInfo(request),
       });
       return NextResponse.json(
-        { error: "Mật khẩu hiện tại không đúng." },
+        { error: "Mật khẩu hiện tại không đúng.", field: "currentPassword" },
         { status: 400 }
       );
     }
@@ -328,7 +332,10 @@ export async function PATCH(request: Request) {
     );
     if (sameAsCurrent) {
       return NextResponse.json(
-        { error: "Mật khẩu mới phải khác mật khẩu hiện tại." },
+        {
+          error: "Mật khẩu mới phải khác mật khẩu hiện tại.",
+          field: "newPassword",
+        },
         { status: 400 }
       );
     }

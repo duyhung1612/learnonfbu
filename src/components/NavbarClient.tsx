@@ -1022,7 +1022,7 @@ export function NavbarClient({
       {
         key: "settings",
         label: "Cài đặt",
-        href: "/student/profile#profile-settings",
+        href: "/student/profile#personal-info-section",
         icon: "settings",
         iconTone: "cyan",
       },
@@ -1816,7 +1816,7 @@ export function NavbarClient({
                           )}
                         </Link>
                         <Link
-                          href="/student/profile#profile-settings"
+                          href="/student/profile#personal-info-section"
                           role="menuitem"
                           onClick={() => setOpenForPath(null)}
                           className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"

@@ -44,6 +44,7 @@ export async function UnifiedProfileView() {
           <StudentProfileClient
             user={profileData.user}
             initialShop={profileData.shop}
+            initialSloganSettings={profileData.sloganSettings}
             managedExamsCount={profileData.managedExamsCount}
             progress={profileData.progress}
             myRank={profileData.myRank}

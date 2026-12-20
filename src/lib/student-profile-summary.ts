@@ -4,6 +4,7 @@ import { getAppSettings } from "@/lib/app-settings";
 import { buildAvatarShopState } from "@/lib/avatar-shop-server";
 import { resolveStudentDailyMaxAttempts, getVietnamDayBoundsUtc } from "@/lib/daily-attempts";
 import { isEnglishClass } from "@/lib/exam-meta";
+import { loadUserSloganSettingsBundle } from "@/lib/slogans-server";
 import {
   buildStudentProgressSummary,
   getEffectiveStreak,
@@ -51,6 +52,11 @@ export async function loadPersonalProfileViewData(params: {
         profileVerifiedAt: true,
         reduceMotion: true,
         emailNotificationsEnabled: true,
+        sloganEnabled: true,
+        sloganMode: true,
+        sloganTemplateId: true,
+        sloganCustomText: true,
+        sloganSpeedMode: true,
         role: true,
         isPremium: true,
         gender: true,
@@ -185,8 +191,24 @@ export async function loadPersonalProfileViewData(params: {
     (sum, row) => sum + row._count._all,
     0
   );
+  const sloganSettings = await loadUserSloganSettingsBundle({
+    id: dbUser.id,
+    role: dbUser.role,
+    fullName: dbUser.fullName,
+    username: dbUser.username,
+    email: dbUser.email,
+    phone: dbUser.phone,
+    currentStreak: dbUser.currentStreak,
+    lastStudyDate: dbUser.lastStudyDate,
+    sloganEnabled: dbUser.sloganEnabled,
+    sloganMode: dbUser.sloganMode,
+    sloganTemplateId: dbUser.sloganTemplateId,
+    sloganCustomText: dbUser.sloganCustomText,
+    sloganSpeedMode: dbUser.sloganSpeedMode,
+  });
 
   return {
+    sloganSettings,
     user: {
       id: dbUser.id,
       fullName: dbUser.fullName,

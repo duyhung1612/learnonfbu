@@ -16,6 +16,7 @@ const ACTION_LABELS: Record<string, string> = {
   COMPLETE_PROFILE: "Hoàn thiện hồ sơ",
   CONFIRM_PROFILE_INFO: "Xác nhận thông tin cá nhân",
   UPDATE_PROFILE: "Cập nhật hồ sơ",
+  UPDATE_SLOGAN_PREFERENCE: "Cập nhật slogan cá nhân",
   PROFILE_PASSWORD_FAILED: "Đổi mật khẩu hồ sơ lỗi",
   BUY_AVATAR_ITEM: "Mua phụ kiện nhân vật",
   ADMIN_CREATE_USER: "Admin tạo tài khoản",
