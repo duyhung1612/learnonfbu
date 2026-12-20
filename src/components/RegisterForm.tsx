@@ -451,11 +451,13 @@ export function RegisterForm({
                   <div>
                     <div className="font-bold">Đăng ký thành công — Chờ duyệt</div>
                     <p className="mt-1 text-xs leading-relaxed">
-                      {successMessage}
+                      {successMessage.includes("Không phải thư rác")
+                        ? "Đăng ký tài khoản thành công. Tài khoản của bạn đang ở trạng thái chờ Quản trị viên phê duyệt."
+                        : successMessage}
                     </p>
                     <p className="mt-1.5 text-[11px] leading-relaxed text-emerald-900">
-                      Thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy, kiểm tra{" "}
-                      <strong>Spam/Thư rác</strong>. Không nhận được thư, nhắn Zalo hỗ trợ:{" "}
+                      Sau khi đăng ký, thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy thư trong Hộp thư đến, hãy kiểm tra mục{" "}
+                      <strong>Spam/Thư rác</strong> và bấm ‘Không phải thư rác’ để lần sau thư vào đúng hộp thư đến. Không nhận được thư, nhắn Zalo hỗ trợ:{" "}
                       <a
                         href={zaloSupport.zaloHref}
                         target="_blank"

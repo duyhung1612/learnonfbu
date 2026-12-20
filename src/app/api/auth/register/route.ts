@@ -294,7 +294,7 @@ export async function POST(request: Request) {
       {
         user: created,
         message:
-          "Đăng ký tài khoản thành công. Thông tin tài khoản sẽ được gửi qua Gmail sau khi Quản trị viên phê duyệt. Nếu chưa thấy, kiểm tra Spam/Thư rác.",
+          "Đăng ký tài khoản thành công. Tài khoản của bạn đang ở trạng thái chờ Quản trị viên phê duyệt. Sau khi đăng ký, thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy thư trong Hộp thư đến, hãy kiểm tra mục Spam/Thư rác và bấm ‘Không phải thư rác’ để lần sau thư vào đúng hộp thư đến.",
       },
       { status: 201 }
     );

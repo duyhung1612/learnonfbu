@@ -1308,13 +1308,13 @@ export function HomeClassesSection({
                       <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-xs leading-relaxed text-emerald-950">
                         <strong>Vào lớp miễn phí ngay:</strong> Điền đủ{" "}
                         <strong>Họ tên, Số điện thoại, Gmail</strong> rồi bấm{" "}
-                        <strong>Vào lớp miễn phí</strong> — không hiện mã QR, không qua bước thanh toán. Hệ thống tự tạo tài khoản vào lớp (Thường {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài · Premium {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài). Thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy, kiểm tra <strong>Spam/Thư rác</strong>.
+                        <strong>Vào lớp miễn phí</strong> — không hiện mã QR, không qua bước thanh toán. Hệ thống tự tạo tài khoản vào lớp (Thường {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài · Premium {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài). Sau khi đăng ký, thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy thư trong Hộp thư đến, hãy kiểm tra mục <strong>Spam/Thư rác</strong> và bấm ‘Không phải thư rác’ để lần sau thư vào đúng hộp thư đến.
                       </div>
                     ) : (
                       <div className="rounded-xl border border-blue-200 bg-blue-50/80 px-4 py-3 text-xs leading-relaxed text-blue-950">
                         <strong>Bước 1 — Nhập thông tin liên hệ:</strong> Điền đủ{" "}
                         <strong>Họ tên, Số điện thoại, Gmail</strong> rồi bấm{" "}
-                        <strong>Tiếp tục</strong> để lưu đơn và nhận mã QR VietQR. Sau khi chuyển khoản đúng nội dung, hệ thống tự duyệt và mở lớp. Thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy, kiểm tra <strong>Spam/Thư rác</strong>.
+                        <strong>Tiếp tục</strong> để lưu đơn và nhận mã QR VietQR. Sau khi chuyển khoản đúng nội dung, hệ thống tự duyệt và mở lớp. Sau khi đăng ký, thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy thư trong Hộp thư đến, hãy kiểm tra mục <strong>Spam/Thư rác</strong> và bấm ‘Không phải thư rác’ để lần sau thư vào đúng hộp thư đến.
                       </div>
                     )}
 

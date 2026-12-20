@@ -692,10 +692,12 @@ export function OrderCheckoutPanel(props: {
                     </>
                   ) : (
                     <>
-                      Thông tin tài khoản sẽ được gửi qua Gmail{" "}
-                      <strong>{displayBuyerEmail || "bạn đã nhập"}</strong>. Nếu
-                      chưa thấy, kiểm tra <strong>Spam/Thư rác</strong>. Không
-                      nhận được thư, nhắn Zalo hỗ trợ:{" "}
+                      Sau khi đăng ký, thông tin tài khoản sẽ được gửi qua Gmail{" "}
+                      (<strong>{displayBuyerEmail || "bạn đã nhập"}</strong>). Nếu
+                      chưa thấy thư trong Hộp thư đến, hãy kiểm tra mục{" "}
+                      <strong>Spam/Thư rác</strong> và bấm ‘Không phải thư rác’
+                      để lần sau thư vào đúng hộp thư đến. Không nhận được thư,
+                      nhắn Zalo hỗ trợ:{" "}
                       <a
                         href={zalo.zaloHref}
                         target="_blank"
@@ -728,9 +730,12 @@ export function OrderCheckoutPanel(props: {
                 ) : (
                   "của bạn"
                 )}{" "}
-                đã được mở quyền vào lớp {props.order.classCode}. Thông tin tài
-                khoản sẽ được gửi qua Gmail. Nếu chưa thấy, kiểm tra{" "}
-                <strong>Spam/Thư rác</strong> hoặc nhắn Zalo hỗ trợ:{" "}
+                đã được mở quyền vào lớp {props.order.classCode}. Sau khi đăng
+                ký, thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy thư
+                trong Hộp thư đến, hãy kiểm tra mục{" "}
+                <strong>Spam/Thư rác</strong> và bấm ‘Không phải thư rác’ để lần
+                sau thư vào đúng hộp thư đến. Không nhận được thư, nhắn Zalo hỗ
+                trợ:{" "}
                 <a
                   href={zalo.zaloHref}
                   target="_blank"
@@ -758,9 +763,12 @@ export function OrderCheckoutPanel(props: {
                     (<strong className="font-mono">{linkedUsername}</strong>)
                   </>
                 ) : null}{" "}
-                đã được mở lớp {props.order.classCode} miễn phí. Thông tin tài
-                khoản sẽ được gửi qua Gmail. Nếu chưa thấy, kiểm tra{" "}
-                <strong>Spam/Thư rác</strong> hoặc nhắn Zalo hỗ trợ:{" "}
+                đã được mở lớp {props.order.classCode} miễn phí. Sau khi đăng
+                ký, thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy thư
+                trong Hộp thư đến, hãy kiểm tra mục{" "}
+                <strong>Spam/Thư rác</strong> và bấm ‘Không phải thư rác’ để lần
+                sau thư vào đúng hộp thư đến. Không nhận được thư, nhắn Zalo hỗ
+                trợ:{" "}
                 <a
                   href={zalo.zaloHref}
                   target="_blank"
@@ -865,8 +873,11 @@ export function OrderCheckoutPanel(props: {
               <strong>{claimSuccess.enrolledClassCodes.join(", ")}</strong>
             </div>
             <p className="border-t border-slate-100 pt-2 text-[11px] leading-relaxed text-slate-600">
-              Thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy, kiểm tra{" "}
-              <strong>Spam/Thư rác</strong> hoặc nhắn Zalo hỗ trợ:{" "}
+              Sau khi đăng ký, thông tin tài khoản sẽ được gửi qua Gmail. Nếu
+              chưa thấy thư trong Hộp thư đến, hãy kiểm tra mục{" "}
+              <strong>Spam/Thư rác</strong> và bấm ‘Không phải thư rác’ để lần
+              sau thư vào đúng hộp thư đến. Không nhận được thư, nhắn Zalo hỗ
+              trợ:{" "}
               <a
                 href={zalo.zaloHref}
                 target="_blank"
@@ -931,8 +942,10 @@ export function OrderCheckoutPanel(props: {
                 } (Thường 5 lượt/ngày/bài · Premium 20 lượt/ngày/bài).`}
           </p>
           <p className="text-[11px] leading-relaxed text-emerald-900/90">
-            Thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy, kiểm tra{" "}
-            <strong>Spam/Thư rác</strong> hoặc nhắn Zalo hỗ trợ:{" "}
+            Sau khi đăng ký, thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa
+            thấy thư trong Hộp thư đến, hãy kiểm tra mục{" "}
+            <strong>Spam/Thư rác</strong> và bấm ‘Không phải thư rác’ để lần sau
+            thư vào đúng hộp thư đến. Không nhận được thư, nhắn Zalo hỗ trợ:{" "}
             <a
               href={zalo.zaloHref}
               target="_blank"
@@ -1419,7 +1432,7 @@ export function OrderCheckoutPanel(props: {
               </button>
             </div>
             <p className="text-[11px] leading-relaxed text-slate-500">
-              Nhập đúng mã đơn &amp; đúng số tiền — hệ thống tự mở khóa sau ~5 giây và cho phép tạo/nhận tài khoản ngay tại đây. Thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy, kiểm tra <strong>Spam/Thư rác</strong> hoặc nhắn Zalo hỗ trợ:{" "}
+              Nhập đúng mã đơn &amp; đúng số tiền — hệ thống tự mở khóa sau ~5 giây và cho phép tạo/nhận tài khoản ngay tại đây. Sau khi đăng ký, thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy thư trong Hộp thư đến, hãy kiểm tra mục <strong>Spam/Thư rác</strong> và bấm ‘Không phải thư rác’ để lần sau thư vào đúng hộp thư đến. Không nhận được thư, nhắn Zalo hỗ trợ:{" "}
               <a
                 href={zalo.zaloHref}
                 target="_blank"
