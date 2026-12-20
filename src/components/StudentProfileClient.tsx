@@ -237,6 +237,7 @@ export function StudentProfileClient(props: ProfileProps) {
   const shopItemsScrollRef = useRef<HTMLDivElement | null>(null);
   const mssvWrapRef = useRef<HTMLDivElement | null>(null);
   const [isPasswordFlipped, setIsPasswordFlipped] = useState(false);
+  const [hasFlippedOnce, setHasFlippedOnce] = useState(false);
   const [showPremiumInfo, setShowPremiumInfo] = useState(false);
   const [selectedHistoryClassKey, setSelectedHistoryClassKey] = useState<
     string | null
@@ -1087,24 +1088,51 @@ export function StudentProfileClient(props: ProfileProps) {
       ? "fbu-premium-card border-2 shadow-sm"
       : "border border-slate-200 bg-white shadow-sm";
 
+  const flipDir = isPasswordFlipped ? 1 : -1;
+  const profileFlipVariants = {
+    enter: (dir: number) =>
+      reduceMotion
+        ? { opacity: 1, rotateY: 0, scale: 1 }
+        : { opacity: 0.2, rotateY: dir * -90, scale: 0.94 },
+    center: {
+      opacity: 1,
+      rotateY: 0,
+      scale: 1,
+      transition: reduceMotion
+        ? { duration: 0 }
+        : { duration: 0.28, ease: UX_EASE },
+    },
+    exit: (dir: number) =>
+      reduceMotion
+        ? { opacity: 1, rotateY: 0, scale: 1, transition: { duration: 0 } }
+        : {
+            opacity: 0.2,
+            rotateY: dir * 90,
+            scale: 0.94,
+            transition: { duration: 0.22, ease: [0.4, 0, 1, 1] as const },
+          },
+  };
+
   return (
     <div className="w-full min-w-0 max-w-full space-y-6 pb-6 lg:pb-2">
-      {/* 1. THẺ TRANG CÁ NHÂN CHUYỂN ĐỔI 2 MẶT (Thông tin cá nhân <-> Đổi mật khẩu, chỉ hiển thị 1 mặt để không bao giờ chồng/lồng thẻ) */}
+      {/* 1. THẺ TRANG CÁ NHÂN LẬT 2 MẶT (Thông tin cá nhân <-> Đổi mật khẩu, lật 3D 2 pha qua AnimatePresence mode="wait" để không bao giờ chồng/lồng thẻ) */}
       <div
         id="personal-info-section"
         ref={personalInfoRef}
-        className="scroll-mt-24 w-full min-w-0 max-w-full"
+        className="scroll-mt-24 w-full min-w-0 max-w-full [perspective:1200px] sm:[perspective:1800px]"
       >
-        <AnimatePresence mode="wait" initial={false}>
+        <AnimatePresence mode="wait" initial={false} custom={flipDir}>
           {!isPasswordFlipped ? (
           <motion.section
             key="profile-front"
-            initial={reduceMotion ? false : { opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
-            transition={{ duration: reduceMotion ? 0 : 0.18, ease: UX_EASE }}
+            custom={flipDir}
+            variants={profileFlipVariants}
+            initial={reduceMotion ? false : "enter"}
+            animate="center"
+            exit="exit"
+            style={{ transformOrigin: "center center" }}
             data-testid={isStudent ? "student-identity-card" : "staff-identity-card"}
-            className={`relative w-full min-w-0 max-w-full box-border rounded-2xl p-4 sm:p-6 transition-shadow duration-300 space-y-5 ${profileCardSurfaceClass}`}
+            className={`relative flex flex-col gap-5 w-full min-w-0 max-w-full box-border rounded-2xl p-4 sm:p-6 transition-shadow duration-300 ${profileCardSurfaceClass}`}
           >
         {needsProfileCheck && (
           <div
@@ -1521,6 +1549,7 @@ export function StudentProfileClient(props: ProfileProps) {
               data-testid="profile-flip-to-password-btn"
               onClick={() => {
                 setPasswordFeedback(null);
+                setHasFlippedOnce(true);
                 setIsPasswordFlipped(true);
               }}
               className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-1.5 text-xs font-bold text-blue-800 transition hover:bg-blue-100 scroll-mb-40"
@@ -1823,17 +1852,34 @@ export function StudentProfileClient(props: ProfileProps) {
             </div>
           </div>
         </form>
+        {hasFlippedOnce && !reduceMotion && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+          >
+            <motion.span
+              initial={{ x: "160%", opacity: 0.55 }}
+              animate={{ x: "-120%", opacity: 0 }}
+              transition={{ duration: 0.5, delay: 0.06, ease: UX_EASE }}
+              className={`absolute inset-y-0 left-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent ${
+                isPremium ? "via-amber-200/30" : "via-blue-200/35"
+              } to-transparent`}
+            />
+          </div>
+        )}
       </motion.section>
       ) : (
       <motion.section
         key="profile-password"
         id="security-section"
-        initial={reduceMotion ? false : { opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
-        transition={{ duration: reduceMotion ? 0 : 0.18, ease: UX_EASE }}
+        custom={flipDir}
+        variants={profileFlipVariants}
+        initial={reduceMotion ? false : "enter"}
+        animate="center"
+        exit="exit"
+        style={{ transformOrigin: "center center" }}
         data-testid="profile-password-section"
-        className={`relative w-full min-w-0 max-w-full box-border rounded-2xl p-4 sm:p-6 space-y-5 ${profileCardSurfaceClass}`}
+        className={`relative flex flex-col gap-5 w-full min-w-0 max-w-full box-border rounded-2xl p-4 sm:p-6 ${profileCardSurfaceClass}`}
       >
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200/80 pb-4">
           <div className="min-w-0 space-y-1">
@@ -1867,7 +1913,10 @@ export function StudentProfileClient(props: ProfileProps) {
             <button
               type="button"
               data-testid="profile-flip-back-btn"
-              onClick={() => setIsPasswordFlipped(false)}
+              onClick={() => {
+                setHasFlippedOnce(true);
+                setIsPasswordFlipped(false);
+              }}
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 scroll-mb-40"
             >
               <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
@@ -1903,7 +1952,10 @@ export function StudentProfileClient(props: ProfileProps) {
               {passwordFeedback.type === "ok" && (
                 <button
                   type="button"
-                  onClick={() => setIsPasswordFlipped(false)}
+                  onClick={() => {
+                    setHasFlippedOnce(true);
+                    setIsPasswordFlipped(false);
+                  }}
                   className="inline-flex shrink-0 self-start items-center justify-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 sm:self-center"
                 >
                   <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
@@ -2065,6 +2117,21 @@ export function StudentProfileClient(props: ProfileProps) {
             </button>
           </div>
         </form>
+        {hasFlippedOnce && !reduceMotion && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+          >
+            <motion.span
+              initial={{ x: "-120%", opacity: 0.55 }}
+              animate={{ x: "160%", opacity: 0 }}
+              transition={{ duration: 0.5, delay: 0.06, ease: UX_EASE }}
+              className={`absolute inset-y-0 left-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent ${
+                isPremium ? "via-amber-200/30" : "via-blue-200/35"
+              } to-transparent`}
+            />
+          </div>
+        )}
       </motion.section>
           )}
         </AnimatePresence>
