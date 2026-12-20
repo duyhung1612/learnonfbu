@@ -22,7 +22,6 @@ import {
 import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
 import { StudentHomeClient } from "@/components/StudentHomeClient";
 import { AvatarCharacter, StyledUserName } from "@/components/AvatarCharacter";
-import { PremiumBenefitsCard } from "@/components/PremiumBenefitsCard";
 import { resolveEffectiveEquippedCharacter } from "@/lib/avatar-shop";
 
 export const dynamic = "force-dynamic";
@@ -189,11 +188,6 @@ export default async function StudentHomePage({
                 </div>
               </div>
             </div>
-
-            <PremiumBenefitsCard
-              variant="student-home"
-              isPremium={user.isPremium}
-            />
 
             {classes.some((c) => c.isExpired) && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900 shadow-xs">
