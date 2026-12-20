@@ -46,6 +46,7 @@ export async function UnifiedProfileView() {
             myRank={profileData.myRank}
             awards={profileData.awards}
             recentAttempts={profileData.recentAttempts}
+            recentAttemptsByClass={profileData.recentAttemptsByClass}
           />
         </Suspense>
       </main>

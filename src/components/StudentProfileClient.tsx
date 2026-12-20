@@ -45,7 +45,11 @@ import {
   normalizeAdminMajorInput,
   validateOptionalZaloPhone,
 } from "@/lib/admin-user-shared";
-import type { ProfileClassMembershipItem } from "@/lib/student-profile-summary";
+import type {
+  ProfileClassMembershipItem,
+  ProfileClassRecentAttemptsGroup,
+  ProfileRecentAttemptItem,
+} from "@/lib/student-profile-summary";
 import {
   PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
   STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
@@ -161,7 +165,9 @@ interface ProfileProps {
     submittedAt: string | null;
     score: number | null;
     waitingEssayFinalization: boolean;
+    classIds?: string[];
   }>;
+  recentAttemptsByClass?: ProfileClassRecentAttemptsGroup[];
 }
 
 type SlotFilter = "ALL" | AvatarSlot;
@@ -232,6 +238,9 @@ export function StudentProfileClient(props: ProfileProps) {
   const mssvWrapRef = useRef<HTMLDivElement | null>(null);
   const [isPasswordFlipped, setIsPasswordFlipped] = useState(false);
   const [showPremiumInfo, setShowPremiumInfo] = useState(false);
+  const [selectedHistoryClassKey, setSelectedHistoryClassKey] = useState<
+    string | null
+  >(null);
   const [mssvHover, setMssvHover] = useState(false);
   const [mssvTooltipOpen, setMssvTooltipOpen] = useState(false);
 
@@ -997,16 +1006,64 @@ export function StudentProfileClient(props: ProfileProps) {
       : AVATAR_PROFILE_BG_STYLES[activeEquippedCharacter.profileBg] ||
         AVATAR_PROFILE_BG_STYLES.bg_none;
 
-  const currentClassesList =
-    props.user.currentClasses && props.user.currentClasses.length > 0
-      ? props.user.currentClasses
-      : props.user.classes.map((code) => ({
-          id: code,
-          code,
-          name: code,
-          expiresAt: null,
-          batchName: null,
-        }));
+  const currentClassesList = useMemo(
+    () =>
+      props.user.currentClasses && props.user.currentClasses.length > 0
+        ? props.user.currentClasses
+        : props.user.classes.map((code) => ({
+            id: code,
+            code,
+            name: code,
+            expiresAt: null,
+            batchName: null,
+          })),
+    [props.user.classes, props.user.currentClasses]
+  );
+
+  const historyGroups = useMemo<ProfileClassRecentAttemptsGroup[]>(() => {
+    if (props.recentAttemptsByClass) {
+      return props.recentAttemptsByClass;
+    }
+    const activeIds = new Set(currentClassesList.map((c) => c.id));
+    const groups: ProfileClassRecentAttemptsGroup[] = currentClassesList.map(
+      (cls) => {
+        const items: ProfileRecentAttemptItem[] = props.recentAttempts
+          .filter((a) => (a.classIds ?? []).includes(cls.id))
+          .map((a) => ({ ...a, classIds: a.classIds ?? [] }));
+        return {
+          key: cls.id,
+          classId: cls.id,
+          code: cls.code,
+          name: cls.name,
+          isOther: false,
+          totalCount: items.length,
+          attempts: items,
+        };
+      }
+    );
+    const otherItems: ProfileRecentAttemptItem[] = props.recentAttempts
+      .filter((a) => !(a.classIds ?? []).some((cid) => activeIds.has(cid)))
+      .map((a) => ({ ...a, classIds: a.classIds ?? [] }));
+    if (otherItems.length > 0) {
+      groups.push({
+        key: "__OTHER__",
+        classId: null,
+        code: "Khác",
+        name: "Bài chung / lớp cũ / giao trực tiếp",
+        isOther: true,
+        totalCount: otherItems.length,
+        attempts: otherItems,
+      });
+    }
+    return groups;
+  }, [currentClassesList, props.recentAttempts, props.recentAttemptsByClass]);
+
+  const defaultHistoryGroup =
+    historyGroups.find((g) => g.totalCount > 0) ?? historyGroups[0] ?? null;
+  const activeHistoryGroup =
+    (selectedHistoryClassKey
+      ? historyGroups.find((g) => g.key === selectedHistoryClassKey)
+      : undefined) ?? defaultHistoryGroup;
   const joinedDateText = props.user.createdAt
     ? new Date(props.user.createdAt).toLocaleDateString("vi-VN", {
         timeZone: "Asia/Ho_Chi_Minh",
@@ -1252,18 +1309,6 @@ export function StudentProfileClient(props: ProfileProps) {
               <span>Tham gia:</span>
               <strong className="text-slate-900">{joinedDateText}</strong>
             </div>
-            {isStudent && (
-              <p
-                data-testid="profile-current-classes"
-                className="col-span-2 text-xs font-medium text-slate-600 break-words md:text-right"
-              >
-                Lớp:{" "}
-                <strong className="text-slate-900">
-                  {currentClassesList.map((c) => c.code).join(", ") ||
-                    "Chưa xếp lớp"}
-                </strong>
-              </p>
-            )}
           </div>
         </div>
 
@@ -3156,8 +3201,8 @@ export function StudentProfileClient(props: ProfileProps) {
             </div>
           )}
 
-          {/* Lịch sử làm bài gần đây */}
-          <div className="border-t border-slate-200/80 pt-4 space-y-2.5">
+          {/* Lịch sử làm bài gần đây (chia riêng theo từng lớp học) */}
+          <div className="border-t border-slate-200/80 pt-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-900 sm:text-base">
                 Lịch sử làm bài gần đây
@@ -3169,47 +3214,138 @@ export function StudentProfileClient(props: ProfileProps) {
                 Xem đầy đủ →
               </Link>
             </div>
-            {props.recentAttempts.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                Bạn chưa nộp bài kiểm tra nào.
-              </p>
-            ) : (
-              <div className="divide-y divide-slate-100 text-xs sm:text-sm">
-                {props.recentAttempts.map((a) => (
-                  <div
-                    key={a.id}
-                    className="flex flex-wrap items-center justify-between gap-2 py-2.5"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-slate-900 break-words">
-                        {a.examTitle}
-                      </div>
-                      <div className="text-[11px] text-slate-500">
-                        {a.language} ·{" "}
-                        {a.submittedAt
-                          ? new Date(a.submittedAt).toLocaleString("vi-VN", {
-                              timeZone: "Asia/Ho_Chi_Minh",
-                            })
-                          : ""}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-3">
-                      <span className="whitespace-nowrap font-bold text-blue-700">
-                        {a.waitingEssayFinalization
-                          ? "Chờ chốt Tự luận"
-                          : a.score !== null
-                          ? `${a.score}/10`
-                          : "—"}
-                      </span>
-                      <Link
-                        href={`/student/attempts/${a.id}/result`}
-                        className="whitespace-nowrap rounded-lg bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+
+            {historyGroups.length > 0 ? (
+              <div className="space-y-2.5">
+                <div
+                  data-testid="profile-current-classes"
+                  role="tablist"
+                  aria-label="Chọn lớp để xem lịch sử làm bài"
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <span className="text-xs font-semibold text-slate-600">
+                    Lớp:
+                  </span>
+                  {historyGroups.map((group) => {
+                    const isActive = activeHistoryGroup?.key === group.key;
+                    return (
+                      <button
+                        key={group.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        aria-controls={`profile-history-panel-${group.key}`}
+                        data-testid={`profile-history-tab-${group.code}`}
+                        onClick={() => setSelectedHistoryClassKey(group.key)}
+                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                          isActive
+                            ? "border-blue-700 bg-blue-700 text-white shadow-2xs"
+                            : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-slate-100"
+                        }`}
                       >
-                        Kết quả
-                      </Link>
+                        <span>{group.code}</span>
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none ${
+                            isActive
+                              ? "bg-white/20 text-white"
+                              : "bg-slate-200/80 text-slate-600"
+                          }`}
+                        >
+                          {group.totalCount}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {activeHistoryGroup && (
+                  <div
+                    id={`profile-history-panel-${activeHistoryGroup.key}`}
+                    role="tabpanel"
+                    data-testid="profile-history-panel"
+                    className="rounded-xl border border-slate-200/80 bg-slate-50/40 px-3.5 py-3 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 pb-2 text-xs">
+                      <span className="min-w-0 break-words font-semibold text-slate-700">
+                        {activeHistoryGroup.isOther
+                          ? activeHistoryGroup.name
+                          : activeHistoryGroup.name &&
+                            activeHistoryGroup.name !== activeHistoryGroup.code
+                          ? `${activeHistoryGroup.code} — ${activeHistoryGroup.name}`
+                          : activeHistoryGroup.code}
+                      </span>
+                      <span className="shrink-0 whitespace-nowrap text-[11px] text-slate-500">
+                        {activeHistoryGroup.totalCount === 0
+                          ? "Chưa có lượt nộp"
+                          : activeHistoryGroup.totalCount >
+                            activeHistoryGroup.attempts.length
+                          ? `${activeHistoryGroup.attempts.length}/${activeHistoryGroup.totalCount} lượt gần nhất`
+                          : `${activeHistoryGroup.totalCount} lượt nộp`}
+                      </span>
                     </div>
+
+                    {activeHistoryGroup.attempts.length === 0 ? (
+                      <p className="py-2 text-xs text-slate-500">
+                        {activeHistoryGroup.isOther
+                          ? "Bạn chưa nộp bài kiểm tra nào trong mục này."
+                          : `Bạn chưa nộp bài kiểm tra nào trong lớp ${activeHistoryGroup.code}.`}
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-slate-200/70 text-xs sm:text-sm">
+                        {activeHistoryGroup.attempts.map((a) => (
+                          <div
+                            key={a.id}
+                            className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-1 last:pb-1"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="font-semibold text-slate-900 break-words">
+                                {a.examTitle}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                {a.language} ·{" "}
+                                {a.submittedAt
+                                  ? new Date(a.submittedAt).toLocaleString(
+                                      "vi-VN",
+                                      {
+                                        timeZone: "Asia/Ho_Chi_Minh",
+                                      }
+                                    )
+                                  : ""}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-3">
+                              <span className="whitespace-nowrap font-bold text-blue-700">
+                                {a.waitingEssayFinalization
+                                  ? "Chờ chốt Tự luận"
+                                  : a.score !== null
+                                  ? `${a.score}/10`
+                                  : "—"}
+                              </span>
+                              <Link
+                                href={`/student/attempts/${a.id}/result`}
+                                className="whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                              >
+                                Kết quả
+                              </Link>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                ))}
+                )}
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <p
+                  data-testid="profile-current-classes"
+                  className="text-xs font-medium text-slate-600"
+                >
+                  Lớp: <strong className="text-slate-900">Chưa xếp lớp</strong>
+                </p>
+                <p className="text-xs text-slate-500">
+                  Bạn chưa nộp bài kiểm tra nào.
+                </p>
               </div>
             )}
           </div>
