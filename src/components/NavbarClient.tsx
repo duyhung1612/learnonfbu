@@ -1407,38 +1407,40 @@ export function NavbarClient({
                         </div>
                       </div>
 
-                      {/* 3 chỉ số nhanh: Điểm TB, Chuỗi học, Xu Chăm */}
-                      <div className="mt-2.5 grid grid-cols-3 gap-1.5 text-center">
-                        <div className="min-w-0 rounded-xl border border-blue-200/70 bg-white/90 px-1.5 py-1.5">
-                          <div className="whitespace-nowrap text-[10px] font-semibold text-slate-500">
-                            {user.role === "STUDENT" ? "Điểm TB" : "Điểm Chăm"}
+                      {/* 3 chỉ số nhanh: Điểm TB, Chuỗi học, Xu Chăm (ẩn với Quản trị viên) */}
+                      {user.role !== "ADMIN" && (
+                        <div className="mt-2.5 grid grid-cols-3 gap-1.5 text-center">
+                          <div className="min-w-0 rounded-xl border border-blue-200/70 bg-white/90 px-1.5 py-1.5">
+                            <div className="whitespace-nowrap text-[10px] font-semibold text-slate-500">
+                              {user.role === "STUDENT" ? "Điểm TB" : "Điểm Chăm"}
+                            </div>
+                            <div className="mt-0.5 whitespace-nowrap text-xs font-extrabold tabular-nums text-blue-700">
+                              {user.role === "STUDENT"
+                                ? user.averageScore !== null &&
+                                  user.averageScore !== undefined
+                                  ? `${user.averageScore.toLocaleString("vi-VN")}/10`
+                                  : "—"
+                                : (user.diligencePoints ?? 0).toLocaleString("vi-VN")}
+                            </div>
                           </div>
-                          <div className="mt-0.5 whitespace-nowrap text-xs font-extrabold tabular-nums text-blue-700">
-                            {user.role === "STUDENT"
-                              ? user.averageScore !== null &&
-                                user.averageScore !== undefined
-                                ? `${user.averageScore.toLocaleString("vi-VN")}/10`
-                                : "—"
-                              : (user.diligencePoints ?? 0).toLocaleString("vi-VN")}
+                          <div className="min-w-0 rounded-xl border border-orange-200/70 bg-white/90 px-1.5 py-1.5">
+                            <div className="whitespace-nowrap text-[10px] font-semibold text-slate-500">
+                              Chuỗi học
+                            </div>
+                            <div className="mt-0.5 whitespace-nowrap text-xs font-extrabold tabular-nums text-orange-700">
+                              {(user.currentStreak ?? 0).toLocaleString("vi-VN")} ngày
+                            </div>
+                          </div>
+                          <div className="min-w-0 rounded-xl border border-amber-200/70 bg-white/90 px-1.5 py-1.5">
+                            <div className="whitespace-nowrap text-[10px] font-semibold text-slate-500">
+                              Xu Chăm
+                            </div>
+                            <div className="mt-0.5 whitespace-nowrap text-xs font-extrabold tabular-nums text-amber-700">
+                              {(user.availableCoins ?? 0).toLocaleString("vi-VN")}
+                            </div>
                           </div>
                         </div>
-                        <div className="min-w-0 rounded-xl border border-orange-200/70 bg-white/90 px-1.5 py-1.5">
-                          <div className="whitespace-nowrap text-[10px] font-semibold text-slate-500">
-                            Chuỗi học
-                          </div>
-                          <div className="mt-0.5 whitespace-nowrap text-xs font-extrabold tabular-nums text-orange-700">
-                            {(user.currentStreak ?? 0).toLocaleString("vi-VN")} ngày
-                          </div>
-                        </div>
-                        <div className="min-w-0 rounded-xl border border-amber-200/70 bg-white/90 px-1.5 py-1.5">
-                          <div className="whitespace-nowrap text-[10px] font-semibold text-slate-500">
-                            Xu Chăm
-                          </div>
-                          <div className="mt-0.5 whitespace-nowrap text-xs font-extrabold tabular-nums text-amber-700">
-                            {(user.availableCoins ?? 0).toLocaleString("vi-VN")}
-                          </div>
-                        </div>
-                      </div>
+                      )}
                     </div>
 
                     <div className="p-1.5 space-y-0.5">
@@ -1997,46 +1999,48 @@ export function NavbarClient({
                     </div>
                   </Link>
 
-                  {/* 3 ô chỉ số nổi bật: Điểm · Chuỗi · Xu Chăm */}
-                  <div
-                    data-testid="mobile-account-stats"
-                    className="relative z-10 mt-3.5 grid grid-cols-3 gap-2"
-                  >
-                    <div className="rounded-2xl border border-white/25 bg-white/15 px-2 py-2 text-center backdrop-blur-xs">
-                      <div className="inline-flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wide text-white/90">
-                        <Award className="h-3 w-3 shrink-0 text-sky-200" />
-                        <span>{user.role === "STUDENT" ? "Điểm TB" : "Điểm"}</span>
+                  {/* 3 ô chỉ số nổi bật: Điểm · Chuỗi · Xu Chăm (ẩn với Quản trị viên) */}
+                  {user.role !== "ADMIN" && (
+                    <div
+                      data-testid="mobile-account-stats"
+                      className="relative z-10 mt-3.5 grid grid-cols-3 gap-2"
+                    >
+                      <div className="rounded-2xl border border-white/25 bg-white/15 px-2 py-2 text-center backdrop-blur-xs">
+                        <div className="inline-flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wide text-white/90">
+                          <Award className="h-3 w-3 shrink-0 text-sky-200" />
+                          <span>{user.role === "STUDENT" ? "Điểm TB" : "Điểm"}</span>
+                        </div>
+                        <div className="mt-0.5 text-sm font-black tabular-nums text-white">
+                          {user.role === "STUDENT"
+                            ? user.averageScore !== null &&
+                              user.averageScore !== undefined
+                              ? `${user.averageScore.toLocaleString("vi-VN")}/10`
+                              : "—"
+                            : (user.diligencePoints ?? 0).toLocaleString("vi-VN")}
+                        </div>
                       </div>
-                      <div className="mt-0.5 text-sm font-black tabular-nums text-white">
-                        {user.role === "STUDENT"
-                          ? user.averageScore !== null &&
-                            user.averageScore !== undefined
-                            ? `${user.averageScore.toLocaleString("vi-VN")}/10`
-                            : "—"
-                          : (user.diligencePoints ?? 0).toLocaleString("vi-VN")}
-                      </div>
-                    </div>
 
-                    <div className="min-w-0 rounded-2xl border border-white/25 bg-white/15 px-1.5 py-2 text-center backdrop-blur-xs">
-                      <div className="inline-flex items-center justify-center gap-1 whitespace-nowrap text-[10px] font-bold uppercase tracking-wide text-white/90">
-                        <Flame className="h-3 w-3 shrink-0 text-amber-200" />
-                        <span>Chuỗi học</span>
+                      <div className="min-w-0 rounded-2xl border border-white/25 bg-white/15 px-1.5 py-2 text-center backdrop-blur-xs">
+                        <div className="inline-flex items-center justify-center gap-1 whitespace-nowrap text-[10px] font-bold uppercase tracking-wide text-white/90">
+                          <Flame className="h-3 w-3 shrink-0 text-amber-200" />
+                          <span>Chuỗi học</span>
+                        </div>
+                        <div className="mt-0.5 whitespace-nowrap text-xs font-black tabular-nums text-white sm:text-sm">
+                          {(user.currentStreak ?? 0).toLocaleString("vi-VN")} ngày
+                        </div>
                       </div>
-                      <div className="mt-0.5 whitespace-nowrap text-xs font-black tabular-nums text-white sm:text-sm">
-                        {(user.currentStreak ?? 0).toLocaleString("vi-VN")} ngày
-                      </div>
-                    </div>
 
-                    <div className="rounded-2xl border border-white/25 bg-white/15 px-2 py-2 text-center backdrop-blur-xs">
-                      <div className="inline-flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wide text-white/90">
-                        <Coins className="h-3 w-3 shrink-0 text-yellow-200" />
-                        <span>Xu Chăm</span>
-                      </div>
-                      <div className="mt-0.5 text-sm font-black tabular-nums text-white">
-                        {(user.availableCoins ?? 0).toLocaleString("vi-VN")}
+                      <div className="rounded-2xl border border-white/25 bg-white/15 px-2 py-2 text-center backdrop-blur-xs">
+                        <div className="inline-flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wide text-white/90">
+                          <Coins className="h-3 w-3 shrink-0 text-yellow-200" />
+                          <span>Xu Chăm</span>
+                        </div>
+                        <div className="mt-0.5 text-sm font-black tabular-nums text-white">
+                          {(user.availableCoins ?? 0).toLocaleString("vi-VN")}
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  )}
                 </div>
 
                 {/* 2. Danh sách mục chức năng */}
