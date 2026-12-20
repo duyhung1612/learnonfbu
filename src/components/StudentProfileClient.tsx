@@ -1089,33 +1089,22 @@ export function StudentProfileClient(props: ProfileProps) {
 
   return (
     <div className="w-full min-w-0 max-w-full space-y-6 pb-6 lg:pb-2">
-      {/* 1. THẺ TRANG CÁ NHÂN LẬT 2 MẶT (Mặt trước: Đầu trang & Thông tin cá nhân · Mặt sau: Đổi mật khẩu) */}
+      {/* 1. THẺ TRANG CÁ NHÂN CHUYỂN ĐỔI 2 MẶT (Thông tin cá nhân <-> Đổi mật khẩu, chỉ hiển thị 1 mặt để không bao giờ chồng/lồng thẻ) */}
       <div
         id="personal-info-section"
         ref={personalInfoRef}
         className="scroll-mt-24 w-full min-w-0 max-w-full"
-        style={{ perspective: 1400 }}
       >
-        <motion.div
-          animate={{ rotateY: isPasswordFlipped ? 180 : 0 }}
-          transition={{ duration: reduceMotion ? 0 : 0.45, ease: UX_EASE }}
-          style={{ transformStyle: "preserve-3d" }}
-          className="relative w-full min-w-0"
-        >
-          {/* MẶT TRƯỚC: Đầu trang + Thông tin cá nhân */}
-          <section
-            aria-hidden={isPasswordFlipped}
-            inert={isPasswordFlipped}
+        <AnimatePresence mode="wait" initial={false}>
+          {!isPasswordFlipped ? (
+          <motion.section
+            key="profile-front"
+            initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
+            transition={{ duration: reduceMotion ? 0 : 0.18, ease: UX_EASE }}
             data-testid={isStudent ? "student-identity-card" : "staff-identity-card"}
-            style={{
-              backfaceVisibility: "hidden",
-              WebkitBackfaceVisibility: "hidden",
-            }}
-            className={`w-full min-w-0 max-w-full box-border rounded-2xl p-4 sm:p-6 transition-shadow duration-300 space-y-5 ${profileCardSurfaceClass} ${
-              isPasswordFlipped
-                ? "pointer-events-none absolute inset-x-0 top-0 max-h-full overflow-hidden"
-                : "relative"
-            }`}
+            className={`relative w-full min-w-0 max-w-full box-border rounded-2xl p-4 sm:p-6 transition-shadow duration-300 space-y-5 ${profileCardSurfaceClass}`}
           >
         {needsProfileCheck && (
           <div
@@ -1834,24 +1823,17 @@ export function StudentProfileClient(props: ProfileProps) {
             </div>
           </div>
         </form>
-      </section>
-
-      {/* MẶT SAU: ĐỔI MẬT KHẨU */}
-      <section
+      </motion.section>
+      ) : (
+      <motion.section
+        key="profile-password"
         id="security-section"
-        aria-hidden={!isPasswordFlipped}
-        inert={!isPasswordFlipped}
+        initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
+        transition={{ duration: reduceMotion ? 0 : 0.18, ease: UX_EASE }}
         data-testid="profile-password-section"
-        style={{
-          transform: "rotateY(180deg)",
-          backfaceVisibility: "hidden",
-          WebkitBackfaceVisibility: "hidden",
-        }}
-        className={`w-full min-w-0 max-w-full box-border rounded-2xl p-4 sm:p-6 space-y-5 ${profileCardSurfaceClass} ${
-          isPasswordFlipped
-            ? "relative"
-            : "pointer-events-none absolute inset-x-0 top-0 max-h-full overflow-hidden"
-        }`}
+        className={`relative w-full min-w-0 max-w-full box-border rounded-2xl p-4 sm:p-6 space-y-5 ${profileCardSurfaceClass}`}
       >
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200/80 pb-4">
           <div className="min-w-0 space-y-1">
@@ -2083,8 +2065,9 @@ export function StudentProfileClient(props: ProfileProps) {
             </button>
           </div>
         </form>
-      </section>
-      </motion.div>
+      </motion.section>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* 2. SLOGAN & HIỂN THỊ (mỗi mục 1 dòng: Hiệu ứng -> Gmail -> Slogan xổ xuống) */}
@@ -2273,27 +2256,46 @@ export function StudentProfileClient(props: ProfileProps) {
               : "border-indigo-100"
           }`}
         >
-          <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-0.5 text-xs font-bold text-indigo-900">
-              <Sparkles className="h-3.5 w-3.5" />
-              Nhân vật hoạt họa &amp; Cửa hàng Xu Chăm (100% từ học tập · Không thu tiền)
+          <div className="flex min-w-0 flex-1 items-start gap-3">
+            <div
+              aria-hidden="true"
+              className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
+                equippedProfileBg.isDark
+                  ? "border-white/20 bg-white/10 text-amber-300"
+                  : "border-indigo-200 bg-indigo-100 text-indigo-700"
+              }`}
+            >
+              <Sparkles className="h-5 w-5" />
             </div>
-            <h2
-              className={`mt-1.5 text-lg font-bold ${
-                equippedProfileBg.isDark ? "text-white" : "text-slate-900"
-              }`}
-            >
-              Tùy chỉnh nhân vật {effectiveShopGender === "FEMALE" ? "Nữ" : "Nam"} &amp; Đổi phụ kiện
-            </h2>
-            <p
-              className={`text-xs ${
-                equippedProfileBg.isDark ? "text-slate-200" : "text-slate-600"
-              }`}
-            >
-              {isStudent
-                ? "Nhân vật cùng phụ kiện, khung và hiệu ứng tên của bạn sẽ hiện trực tiếp trên Bảng Phong Thần. Tuyệt đối chỉ dùng Xu Chăm tích từ học tập."
-                : "Giảng viên và Quản trị viên được mở khóa miễn phí toàn bộ phụ kiện nhân vật để hiển thị trên hồ sơ cá nhân."}
-            </p>
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2
+                  className={`text-lg font-extrabold tracking-tight leading-snug ${
+                    equippedProfileBg.isDark ? "text-white" : "text-slate-900"
+                  }`}
+                >
+                  Tủ đồ nhân vật &amp; Cửa hàng Xu Chăm
+                </h2>
+                <span
+                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${
+                    equippedProfileBg.isDark
+                      ? "bg-white/15 text-white"
+                      : "bg-indigo-100 text-indigo-800"
+                  }`}
+                >
+                  {effectiveShopGender === "FEMALE" ? "Mẫu Nữ" : "Mẫu Nam"}
+                </span>
+              </div>
+              <p
+                className={`max-w-2xl text-xs leading-relaxed ${
+                  equippedProfileBg.isDark ? "text-slate-200" : "text-slate-600"
+                }`}
+              >
+                {isStudent
+                  ? "Tự do phối phụ kiện, khung & hiệu ứng tên bằng 100% Xu Chăm từ học tập (không thu tiền) — hiển thị trực tiếp trên Bảng Phong Thần."
+                  : "Giảng viên và Quản trị viên được mở khóa miễn phí toàn bộ phụ kiện, khung và hiệu ứng tên để hiển thị trên hồ sơ cá nhân."}
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 shadow-2xs">
@@ -2438,134 +2440,148 @@ export function StudentProfileClient(props: ProfileProps) {
 
           {/* Cửa hàng theo từng danh mục, độ hiếm, mùa & Đồ của tôi */}
           <div className="min-w-0 space-y-3.5 rounded-2xl border border-slate-200 bg-white/95 p-4 sm:p-5 shadow-2xs">
-            {/* Bộ lọc thoáng, tự xuống dòng gọn để không cắt chữ Độ hiếm / Mùa */}
+            {/* Bộ lọc 2 hàng cân đối: hàng trên 3 danh mục bằng nhau, hàng dưới 2 nút lọc nhanh + số lượng */}
             <div
               data-testid="shop-filter-bar"
-              className="grid grid-cols-2 items-center gap-2 border-b border-slate-100 pb-3 sm:flex sm:flex-wrap"
+              className="space-y-2.5 border-b border-slate-100 pb-3"
             >
-              <AnimatedSelect<SlotFilter>
-                ariaLabel="Lọc theo mục"
-                size="sm"
-                value={activeSlot}
-                onChange={setActiveSlot}
-                className="col-span-2 w-full sm:col-span-1 sm:w-auto sm:min-w-[205px]"
-                options={[
-                  {
-                    value: "ALL",
-                    label: `🛍️ Mục: Tất cả (${fullCatalog.length})`,
-                  },
-                  ...SLOT_ORDER.map((slot) => {
-                    const count = fullCatalog.filter((i) => i.slot === slot).length;
-                    const meta = SLOT_META[slot];
-                    return {
-                      value: slot,
-                      label: `${meta.emoji} ${meta.shortLabel} (${count})`,
-                    };
-                  }),
-                ]}
-              />
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <AnimatedSelect<SlotFilter>
+                  ariaLabel="Lọc theo mục"
+                  size="sm"
+                  value={activeSlot}
+                  onChange={setActiveSlot}
+                  className="col-span-2 w-full sm:col-span-1"
+                  options={[
+                    {
+                      value: "ALL",
+                      label: `🛍️ Mục: Tất cả (${fullCatalog.length})`,
+                    },
+                    ...SLOT_ORDER.map((slot) => {
+                      const count = fullCatalog.filter((i) => i.slot === slot).length;
+                      const meta = SLOT_META[slot];
+                      return {
+                        value: slot,
+                        label: `${meta.emoji} ${meta.shortLabel} (${count})`,
+                      };
+                    }),
+                  ]}
+                />
 
-              <AnimatedSelect<"ALL" | ItemRarity>
-                ariaLabel="Lọc theo độ hiếm"
-                size="sm"
-                value={rarityFilter}
-                onChange={setRarityFilter}
-                className="w-full sm:w-auto sm:min-w-[180px]"
-                options={RARITY_FILTER_OPTIONS.map((opt) => ({
-                  value: opt.key,
-                  label: opt.label,
-                }))}
-              />
+                <AnimatedSelect<"ALL" | ItemRarity>
+                  ariaLabel="Lọc theo độ hiếm"
+                  size="sm"
+                  value={rarityFilter}
+                  onChange={setRarityFilter}
+                  className="w-full"
+                  options={RARITY_FILTER_OPTIONS.map((opt) => ({
+                    value: opt.key,
+                    label: opt.label,
+                  }))}
+                />
 
-              <AnimatedSelect<"ALL" | SeasonKey>
-                ariaLabel="Lọc theo mùa"
-                size="sm"
-                value={seasonFilter}
-                onChange={(nextSeason) => {
-                  setSeasonFilter(nextSeason);
-                  if (
-                    nextSeason !== "ALL" &&
-                    activeSlot !== "ALL" &&
-                    !fullCatalog.some(
-                      (i) => i.season === nextSeason && i.slot === activeSlot
-                    )
-                  ) {
-                    setActiveSlot("ALL");
-                  }
-                }}
-                className="w-full sm:w-auto sm:min-w-[172px]"
-                options={[
-                  { value: "ALL", label: "🎉 Mùa: Tất cả" },
-                  ...SEASON_ORDER.map((sKey) => {
-                    const sMeta = AVATAR_SEASON_META[sKey];
-                    const isOpen = activeSeasonSet.has(sKey);
-                    return {
-                      value: sKey,
-                      label: `${sMeta.emoji} ${sMeta.label.replace("Mùa ", "")} (${
-                        isOpen ? "Đang mở" : "Đã khóa"
-                      })`,
-                    };
-                  }),
-                ]}
-              />
+                <AnimatedSelect<"ALL" | SeasonKey>
+                  ariaLabel="Lọc theo mùa"
+                  size="sm"
+                  value={seasonFilter}
+                  onChange={(nextSeason) => {
+                    setSeasonFilter(nextSeason);
+                    if (
+                      nextSeason !== "ALL" &&
+                      activeSlot !== "ALL" &&
+                      !fullCatalog.some(
+                        (i) => i.season === nextSeason && i.slot === activeSlot
+                      )
+                    ) {
+                      setActiveSlot("ALL");
+                    }
+                  }}
+                  className="w-full"
+                  options={[
+                    { value: "ALL", label: "🎉 Mùa: Tất cả" },
+                    ...SEASON_ORDER.map((sKey) => {
+                      const sMeta = AVATAR_SEASON_META[sKey];
+                      const isOpen = activeSeasonSet.has(sKey);
+                      return {
+                        value: sKey,
+                        label: `${sMeta.emoji} ${sMeta.label.replace("Mùa ", "")} (${
+                          isOpen ? "Đang mở" : "Đã khóa"
+                        })`,
+                      };
+                    }),
+                  ]}
+                />
+              </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !onlyPremiumItems;
-                  setOnlyPremiumItems(next);
-                  if (next) {
-                    setOnlyMyItems(false);
-                    setActiveSlot("ALL");
-                    setSeasonFilter("ALL");
-                  }
-                }}
-                className={`inline-flex min-w-0 w-full shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-3 py-2 text-xs font-bold transition sm:w-auto ${
-                  onlyPremiumItems
-                    ? "border-amber-500 bg-gradient-to-r from-amber-500 to-yellow-400 text-amber-950 shadow-sm"
-                    : "border-amber-300 bg-amber-50/80 text-amber-900 hover:border-amber-400 hover:bg-amber-100"
-                }`}
-              >
-                <span>👑 Chỉ Premium</span>
-                <span
-                  className={`rounded-full px-1.5 py-0.2 text-[10px] tabular-nums ${
-                    onlyPremiumItems
-                      ? "bg-amber-950/15 text-amber-950"
-                      : "bg-amber-200/80 text-amber-950"
-                  }`}
-                >
-                  {premiumItemsCount}
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !onlyPremiumItems;
+                      setOnlyPremiumItems(next);
+                      if (next) {
+                        setOnlyMyItems(false);
+                        setActiveSlot("ALL");
+                        setSeasonFilter("ALL");
+                      }
+                    }}
+                    className={`inline-flex min-h-[38px] min-w-0 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-2 text-xs font-bold transition sm:w-auto ${
+                      onlyPremiumItems
+                        ? "border-amber-500 bg-gradient-to-r from-amber-500 to-yellow-400 text-amber-950 shadow-sm"
+                        : "border-amber-300 bg-amber-50/80 text-amber-900 hover:border-amber-400 hover:bg-amber-100"
+                    }`}
+                  >
+                    <span>👑 Chỉ Premium</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums ${
+                        onlyPremiumItems
+                          ? "bg-amber-950/15 text-amber-950"
+                          : "bg-amber-200/80 text-amber-950"
+                      }`}
+                    >
+                      {premiumItemsCount}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !onlyMyItems;
+                      setOnlyMyItems(next);
+                      if (next) {
+                        setOnlyPremiumItems(false);
+                        setActiveSlot("ALL");
+                        setSeasonFilter("ALL");
+                      }
+                    }}
+                    className={`inline-flex min-h-[38px] min-w-0 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-2 text-xs font-bold transition sm:w-auto ${
+                      onlyMyItems
+                        ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
+                        : "border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50"
+                    }`}
+                  >
+                    <span>🎒 Đồ của tôi</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums ${
+                        onlyMyItems
+                          ? "bg-white/20 text-white"
+                          : "bg-slate-200/80 text-slate-700"
+                      }`}
+                    >
+                      {myItemsCount}
+                    </span>
+                  </button>
+                </div>
+
+                <span className="text-[11px] text-slate-500 sm:whitespace-nowrap">
+                  Đang hiển thị{" "}
+                  <strong className="tabular-nums text-slate-700">
+                    {filteredItems.length}
+                  </strong>{" "}
+                  phụ kiện
                 </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !onlyMyItems;
-                  setOnlyMyItems(next);
-                  if (next) {
-                    setOnlyPremiumItems(false);
-                    setActiveSlot("ALL");
-                    setSeasonFilter("ALL");
-                  }
-                }}
-                className={`inline-flex min-w-0 w-full shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-3 py-2 text-xs font-bold transition sm:w-auto ${
-                  onlyMyItems
-                    ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
-                    : "border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50"
-                }`}
-              >
-                <span>🎒 Đồ của tôi</span>
-                <span
-                  className={`rounded-full px-1.5 py-0.2 text-[10px] tabular-nums ${
-                    onlyMyItems
-                      ? "bg-white/20 text-white"
-                      : "bg-slate-200/80 text-slate-700"
-                  }`}
-                >
-                  {myItemsCount}
-                </span>
-              </button>
+              </div>
             </div>
 
             {/* Banner ngữ cảnh gọn chỉ hiện khi lọc theo mùa / Đồ của tôi / có lọc phụ */}
@@ -2649,20 +2665,13 @@ export function StudentProfileClient(props: ProfileProps) {
               </div>
             ) : (
               <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-                  <span>
-                    Đang hiển thị{" "}
-                    <strong className="tabular-nums text-slate-700">
-                      {filteredItems.length}
-                    </strong>{" "}
-                    phụ kiện
-                  </span>
-                  {filteredItems.length > 4 && (
+                {filteredItems.length > 4 && (
+                  <div className="flex justify-end text-[11px]">
                     <span className="font-medium text-indigo-700">
                       Cuộn trong khung bên dưới để xem thêm ↕
                     </span>
-                  )}
-                </div>
+                  </div>
+                )}
                 <div
                   ref={shopItemsScrollRef}
                   data-testid="shop-items-scroll-area"
