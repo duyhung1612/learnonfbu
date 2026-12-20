@@ -1749,7 +1749,9 @@ function buildAdminCreatedAccountEmailContent(
     subject,
     greeting: `Chào bạn ${params.fullName},`,
     paragraphs: [
-      `Tài khoản Learn on FBU (${roleLabel}) của bạn đã được tạo và sẵn sàng sử dụng.`,
+      params.role === "STUDENT" && classesText
+        ? "Đăng ký thành công! Tài khoản Learn on FBU của bạn đã được tạo, duyệt và xếp vào lớp — bạn có thể đăng nhập vào học ngay."
+        : `Tài khoản Learn on FBU (${roleLabel}) của bạn đã được tạo và sẵn sàng sử dụng.`,
       "Dưới đây là thông tin đăng nhập lần đầu của bạn:",
     ],
     details,

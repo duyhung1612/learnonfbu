@@ -447,8 +447,8 @@ export function RegisterForm({
             <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/90 p-3 text-xs leading-relaxed text-amber-950">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
               <span>
-                <strong>Lưu ý quan trọng:</strong> Sau khi đăng ký, tài khoản và yêu cầu vào lớp (<strong>kể cả lớp miễn phí</strong>) đều ở trạng thái{" "}
-                <strong>Đang chờ Admin/giáo viên duyệt</strong>. Được duyệt xong bạn mới vào lớp và làm bài được. Cần hỗ trợ nhắn Zalo:{" "}
+                <strong>Lưu ý quan trọng:</strong> Đăng ký <strong>trực tiếp trên web</strong> (và mọi yêu cầu vào lớp trên web, <strong>kể cả lớp miễn phí</strong>) đều ở trạng thái{" "}
+                <strong>Đang chờ Admin/giáo viên duyệt</strong> — được duyệt xong bạn mới vào lớp và làm bài được. (Sinh viên đăng ký qua Google Form hợp lệ sẽ được tự duyệt và nhận Gmail vào học ngay.) Cần hỗ trợ nhắn Zalo:{" "}
                 <a
                   href={zaloSupport.zaloHref}
                   target="_blank"

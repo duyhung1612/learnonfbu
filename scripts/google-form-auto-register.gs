@@ -1,10 +1,13 @@
 /**
  * ============================================================================
- * LEARN ON FBU — GOOGLE APPS SCRIPT NHẬN ĐĂNG KÝ TỪ GOOGLE FORM (CHỜ DUYỆT)
+ * LEARN ON FBU — GOOGLE APPS SCRIPT TỰ ĐỘNG DUYỆT & TẠO TÀI KHOẢN TỪ GOOGLE FORM
  * ============================================================================
- * LUẬT MỚI: Dữ liệu gửi lên tạo tài khoản/lớp ở trạng thái CHỜ DUYỆT (PENDING).
- * Thư đầu tiên chỉ xác nhận đã nhận đăng ký & đang chờ Admin/giáo viên duyệt;
- * KHÔNG tự mở lớp và KHÔNG gửi mật khẩu cho đến khi được duyệt.
+ * LUẬT HIỆN HÀNH:
+ * - Đăng ký Google Form hợp lệ -> TỰ ĐỘNG duyệt tài khoản, vào đúng lớp đã chọn
+ *   và gửi Gmail thông tin tài khoản/mật khẩu tạm (kèm lưu ý Spam/Thư rác).
+ * - Chỉ đưa vào "Cần Admin kiểm tra" / "Chờ Admin duyệt" khi có lỗi/trùng/mâu thuẫn
+ *   thật sự (trùng MSSV khác Gmail, Gmail sai, lớp không tồn tại, >2 MSSV chung Gmail).
+ * - Đăng ký trực tiếp qua web vẫn phải chờ Admin/giáo viên duyệt.
  *
  * Dán toàn bộ nội dung file này vào:
  *   Google Sheet câu trả lời Form -> Tiện ích mở rộng (Extensions) -> Apps Script
@@ -178,7 +181,7 @@ function backfillPendingRows() {
 
     var lines = [
       "Kết quả chạy bù dữ liệu:",
-      "• Đã đưa vào hàng chờ duyệt / ghi nhận: " + createdCount + " dòng",
+      "• Đã tạo mới (duyệt & vào lớp ngay): " + createdCount + " dòng",
       "• Đã tồn tại (không tạo lại): " + existsCount + " dòng",
       "• Đưa vào hàng đợi thử lại (HTTP 402 / lỗi tạm): " + queuedCount + " dòng",
       "• Lỗi dữ liệu (xem chi tiết ở cột Trạng thái): " + errorCount + " dòng",
@@ -1091,7 +1094,7 @@ function processGroupedRowsCore_(config, options) {
       if (code === 202 || (data && data.status === "PENDING_ADMIN")) {
         var pendingStatus =
           (data && data.sheetStatus) ||
-          "Chờ duyệt";
+          "Chờ Admin duyệt (Gmail đã dùng cho quá 2 MSSV)";
         writeGroupStatuses_(sheet, cols.statusCol, group, pendingStatus, "CREATED");
         createdCount++;
         SpreadsheetApp.flush();
@@ -1404,7 +1407,6 @@ function isRowAlreadyDone_(statusText) {
     s.indexOf("Đã tồn tại") === 0 ||
     s.indexOf("Cần Admin kiểm tra") === 0 ||
     s.indexOf("Chờ Admin duyệt") === 0 ||
-    s.indexOf("Chờ duyệt") === 0 ||
     s.indexOf("Đã từ chối") === 0
   );
 }
@@ -1505,7 +1507,7 @@ function processSingleRow_(sheet, rowNum, cols, config, forceRetry) {
     if (code === 202 || (data && data.status === "PENDING_ADMIN")) {
       var pendingStatus =
         (data && data.sheetStatus) ||
-        "Chờ duyệt";
+        "Chờ Admin duyệt (Gmail đã dùng cho quá 2 MSSV)";
       writeStatusCell_(sheet, rowNum, cols.statusCol, pendingStatus);
       return { outcome: "PENDING_ADMIN", sheetStatus: pendingStatus };
     }
