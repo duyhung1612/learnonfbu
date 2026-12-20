@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { Award } from "lucide-react";
 import { PageFadeIn, StaggerRow } from "./MotionPrimitives";
+import { PaginationBar } from "./PaginationBar";
 
 export interface StudentHistoryRow {
   id: string;
@@ -18,11 +20,21 @@ export interface StudentHistoryRow {
   status: string;
 }
 
+const HISTORY_PAGE_SIZE = 20;
+
 export function StudentHistoryTable({
   attempts,
 }: {
   attempts: StudentHistoryRow[];
 }) {
+  const [page, setPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(attempts.length / HISTORY_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const visibleAttempts = attempts.slice(
+    (safePage - 1) * HISTORY_PAGE_SIZE,
+    safePage * HISTORY_PAGE_SIZE
+  );
+
   return (
     <PageFadeIn>
       <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
@@ -33,7 +45,7 @@ export function StudentHistoryTable({
               Bạn chưa làm bài kiểm tra nào.
             </div>
           ) : (
-            attempts.map((a) => {
+            visibleAttempts.map((a) => {
               const isHighScore = a.score !== null && a.score >= 8;
               return (
                 <article
@@ -142,7 +154,7 @@ export function StudentHistoryTable({
                 </td>
               </tr>
             ) : (
-              attempts.map((a, idx) => {
+              visibleAttempts.map((a, idx) => {
                 const isHighScore = a.score !== null && a.score >= 8;
                 return (
                   <StaggerRow
@@ -220,6 +232,19 @@ export function StudentHistoryTable({
           </tbody>
         </table>
         </div>
+        {attempts.length > HISTORY_PAGE_SIZE && (
+          <PaginationBar
+            page={safePage}
+            totalPages={totalPages}
+            totalItems={attempts.length}
+            pageSize={HISTORY_PAGE_SIZE}
+            itemLabel="lượt làm bài"
+            onPageChange={(next) => {
+              setPage(next);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          />
+        )}
       </div>
     </PageFadeIn>
   );

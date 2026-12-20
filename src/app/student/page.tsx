@@ -16,8 +16,8 @@ import { buildPageMetadata } from "@/lib/seo";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import { getTodayVietnamDateKey } from "@/lib/dashboard-analytics";
 import {
-  buildVisibleReviewCardWhere,
   getEffectiveStreak,
+  getReqDueReviewCount,
 } from "@/lib/gamification";
 import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
 import { StudentHomeClient } from "@/components/StudentHomeClient";
@@ -45,7 +45,7 @@ export default async function StudentHomePage({
   const selectedLang = resolvedSearch.lang?.trim() || "";
   const todayKey = getTodayVietnamDateKey();
 
-  const [catalogData, todayPtsAgg, dueReviewCount, streakUser] =
+  const [catalogData, todayPtsAgg, dueReviewCount] =
     await Promise.all([
       loadStudentClassesAndExams({
         studentId: user.id,
@@ -56,27 +56,14 @@ export default async function StudentHomePage({
         where: { userId: user.id, dateKey: todayKey },
         _sum: { points: true },
       }),
-      prisma.reviewCard.count({
-        where: {
-          ...buildVisibleReviewCardWhere(user.id),
-          nextReviewAt: { lte: new Date() },
-        },
-      }),
-      prisma.user.findUnique({
-        where: { id: user.id },
-        select: {
-          currentStreak: true,
-          lastStudyDate: true,
-          equippedCharacter: true,
-        },
-      }),
+      getReqDueReviewCount(user.id),
     ]);
 
   const { classes, exams, enrollmentRequests } = catalogData;
   const todayDiligencePoints = todayPtsAgg._sum.points ?? 0;
   const effectiveStreak = getEffectiveStreak(
-    streakUser?.currentStreak ?? user.currentStreak,
-    streakUser?.lastStudyDate ?? null,
+    user.currentStreak,
+    user.lastStudyDate ?? null,
     todayKey
   );
 
@@ -89,7 +76,7 @@ export default async function StudentHomePage({
   );
 
   const equippedChar = resolveEffectiveEquippedCharacter(
-    streakUser?.equippedCharacter,
+    user.equippedCharacter,
     user.gender,
     { allowPremiumItems: user.isPremium }
   );

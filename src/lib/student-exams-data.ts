@@ -225,6 +225,85 @@ const getCachedClassExamPeerStats = unstable_cache(
   }
 );
 
+interface CachedExamSkillUnitMeta {
+  countsByType: Partial<Record<QuestionKind, number>>;
+  realTypes: QuestionKind[];
+  unitSummaries: StudentExamUnitInfo[];
+}
+
+const getCachedExamsSkillAndUnitMeta = unstable_cache(
+  async (
+    sortedExamIds: string[]
+  ): Promise<Record<string, CachedExamSkillUnitMeta>> => {
+    if (sortedExamIds.length === 0) return {};
+
+    const questionMetaRows = await prisma.question.findMany({
+      where: { examId: { in: sortedExamIds } },
+      orderBy: [{ examId: "asc" }, { orderIndex: "asc" }],
+      select: {
+        id: true,
+        examId: true,
+        questionType: true,
+        essaySubtype: true,
+        readingPassage: true,
+        content: true,
+        essayPromptHint: true,
+        explanation: true,
+        audioFileKey: true,
+        audioFileName: true,
+        imageFileName: true,
+      },
+    });
+
+    const countsByExam = new Map<string, Partial<Record<QuestionKind, number>>>();
+    const realTypesByExam = new Map<string, QuestionKind[]>();
+    const questionsByExam = new Map<string, UnitAssignableQuestionInput[]>();
+
+    for (const row of questionMetaRows) {
+      const qType = row.questionType as QuestionKind;
+      const cur = countsByExam.get(row.examId) ?? {};
+      cur[qType] = (cur[qType] ?? 0) + 1;
+      countsByExam.set(row.examId, cur);
+      const arr = realTypesByExam.get(row.examId) ?? [];
+      if (!arr.includes(qType)) {
+        arr.push(qType);
+      }
+      realTypesByExam.set(row.examId, arr);
+
+      const qList = questionsByExam.get(row.examId) ?? [];
+      qList.push({
+        id: row.id,
+        questionType: qType,
+        essaySubtype: row.essaySubtype,
+        readingPassage: row.readingPassage,
+        content: row.content,
+        essayPromptHint: row.essayPromptHint,
+        explanation: row.explanation,
+        audioFileKey: row.audioFileKey,
+        audioFileName: row.audioFileName,
+        imageFileName: row.imageFileName,
+      });
+      questionsByExam.set(row.examId, qList);
+    }
+
+    const result: Record<string, CachedExamSkillUnitMeta> = {};
+    for (const eId of sortedExamIds) {
+      const qList = questionsByExam.get(eId) ?? [];
+      result[eId] = {
+        countsByType: countsByExam.get(eId) ?? {},
+        realTypes: realTypesByExam.get(eId) ?? [],
+        unitSummaries: qList.length > 0 ? summarizeExamUnits(qList) : [],
+      };
+    }
+    return result;
+  },
+  ["student-exams-skill-unit-meta-v1"],
+  {
+    revalidate: CACHE_TTL_SECONDS.examMeta,
+    tags: [CACHE_TAGS.examMeta],
+  }
+);
+
 export async function loadStudentClassesAndExams(params: {
   studentId: string;
   language?: string;
@@ -418,64 +497,11 @@ export async function loadStudentClassesAndExams(params: {
   const sortedClassIds = Array.from(new Set(classIds)).sort();
   const sortedExamIds = Array.from(new Set(examIds)).sort();
 
-  const [peerStats, extraAttemptsMap, questionMetaRows] = await Promise.all([
+  const [peerStats, extraAttemptsMap, examMetaById] = await Promise.all([
     getCachedClassExamPeerStats(sortedClassIds, sortedExamIds),
     getStudentExtraAttemptsMap(studentId, examIds, prisma, now),
-    examIds.length > 0
-      ? prisma.question.findMany({
-          where: { examId: { in: examIds } },
-          orderBy: [{ examId: "asc" }, { orderIndex: "asc" }],
-          select: {
-            id: true,
-            examId: true,
-            questionType: true,
-            essaySubtype: true,
-            readingPassage: true,
-            content: true,
-            essayPromptHint: true,
-            explanation: true,
-            audioFileKey: true,
-            audioFileName: true,
-            imageFileName: true,
-          },
-        })
-      : Promise.resolve([]),
+    getCachedExamsSkillAndUnitMeta(sortedExamIds),
   ]);
-
-  const countsByExam = new Map<string, Partial<Record<QuestionKind, number>>>();
-  const realTypesByExam = new Map<string, QuestionKind[]>();
-  const questionsByExam = new Map<string, UnitAssignableQuestionInput[]>();
-  for (const row of questionMetaRows) {
-    const qType = row.questionType as QuestionKind;
-    const cur = countsByExam.get(row.examId) ?? {};
-    cur[qType] = (cur[qType] ?? 0) + 1;
-    countsByExam.set(row.examId, cur);
-    const arr = realTypesByExam.get(row.examId) ?? [];
-    if (!arr.includes(qType)) {
-      arr.push(qType);
-    }
-    realTypesByExam.set(row.examId, arr);
-
-    const qList = questionsByExam.get(row.examId) ?? [];
-    qList.push({
-      id: row.id,
-      questionType: qType,
-      essaySubtype: row.essaySubtype,
-      readingPassage: row.readingPassage,
-      content: row.content,
-      essayPromptHint: row.essayPromptHint,
-      explanation: row.explanation,
-      audioFileKey: row.audioFileKey,
-      audioFileName: row.audioFileName,
-      imageFileName: row.imageFileName,
-    });
-    questionsByExam.set(row.examId, qList);
-  }
-
-  const unitSummariesByExam = new Map<string, StudentExamUnitInfo[]>();
-  for (const [eId, qList] of questionsByExam.entries()) {
-    unitSummariesByExam.set(eId, summarizeExamUnits(qList));
-  }
 
   const exams = await Promise.all(
     rawExams.map(async (exam): Promise<NormalizedStudentExamItem> => {
@@ -609,11 +635,11 @@ export async function loadStudentClassesAndExams(params: {
         }),
         shareCode: exam.shareCode,
         creatorName: "",
-        questionCountsByType: countsByExam.get(exam.id) ?? {},
-        unitSummaries: unitSummariesByExam.get(exam.id) ?? [],
+        questionCountsByType: examMetaById[exam.id]?.countsByType ?? {},
+        unitSummaries: examMetaById[exam.id]?.unitSummaries ?? [],
         sectionTypes:
-          (realTypesByExam.get(exam.id)?.length ?? 0) > 0
-            ? (realTypesByExam.get(exam.id) as string[])
+          (examMetaById[exam.id]?.realTypes?.length ?? 0) > 0
+            ? (examMetaById[exam.id]!.realTypes as string[])
             : Array.from(new Set(exam.sections.map((sec) => sec.type))),
         durationMinutes: exam.durationMinutes,
         maxAttempts: effectiveMaxAttempts,

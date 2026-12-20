@@ -1,10 +1,13 @@
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { calculateAvatarShopCoins } from "@/lib/avatar-shop";
-import { buildUnreadFeedbackReplyWhere } from "@/lib/feedback-notifications";
 import {
-  buildVisibleReviewCardWhere,
+  getReqUnreadFeedbackReplyCount,
+  getReqUserDiligenceSum,
+} from "@/lib/layout-request-cache";
+import {
   getEffectiveStreak,
+  getReqDueReviewCount,
 } from "@/lib/gamification";
 import { NavbarClient } from "./NavbarClient";
 
@@ -60,9 +63,7 @@ export async function Navbar({
     typeof user?.adminBonusCoins === "number";
 
   const unreadFeedbackPromise = user?.id
-    ? prisma.feedbackReport
-        .count({ where: buildUnreadFeedbackReplyWhere(user.id) })
-        .catch(() => 0)
+    ? getReqUnreadFeedbackReplyCount(user.id)
     : Promise.resolve(0);
 
   // Chỉ truy vấn lại bảng User nếu caller không truyền dữ liệu Xu từ getCurrentUser()
@@ -95,25 +96,13 @@ export async function Navbar({
         );
 
   const diligenceSumPromise = user?.id
-    ? prisma.diligenceLog
-        .aggregate({
-          where: { userId: user.id },
-          _sum: { points: true },
-        })
-        .catch(() => ({ _sum: { points: 0 } }))
-    : Promise.resolve({ _sum: { points: 0 } });
+    ? getReqUserDiligenceSum(user.id)
+    : Promise.resolve(0);
 
   if (user?.role === "STUDENT" && user.id && baseUser) {
-    const [count, userStatsRow, diligenceAgg, scoreAgg, unreadFeedbackCount] =
+    const [count, userStatsRow, earnedStudyCoins, scoreAgg, unreadFeedbackCount] =
       await Promise.all([
-        prisma.reviewCard
-          .count({
-            where: {
-              ...buildVisibleReviewCardWhere(user.id),
-              nextReviewAt: { lte: new Date() },
-            },
-          })
-          .catch(() => 0),
+        getReqDueReviewCount(user.id),
         coinUserPromise,
         diligenceSumPromise,
         prisma.attempt
@@ -135,7 +124,6 @@ export async function Navbar({
       ]);
     dueReviewCount = count;
     unreadFeedbackReplyCount = unreadFeedbackCount;
-    const earnedStudyCoins = diligenceAgg._sum.points ?? 0;
     const coins = calculateAvatarShopCoins({
       earnedFromStudyCoins: earnedStudyCoins,
       premiumBonusCoins: userStatsRow?.premiumBonusCoins ?? 0,
@@ -160,7 +148,7 @@ export async function Navbar({
     };
   } else if (user?.role === "ADMIN" && user.id && baseUser) {
     // Gộp 3 câu đếm huy hiệu Góp ý & CSKH Admin thành 1 câu SQL duy nhất
-    const [inboxRows, unreadFeedbackCount, userStatsRow, diligenceAgg] =
+    const [inboxRows, unreadFeedbackCount, userStatsRow, earnedStudyCoins] =
       await Promise.all([
         prisma
           .$queryRaw<Array<{ total: number }>>`
@@ -178,7 +166,7 @@ export async function Navbar({
     adminInboxCount = Number(inboxRows[0]?.total) || 0;
     unreadFeedbackReplyCount = unreadFeedbackCount;
     const coins = calculateAvatarShopCoins({
-      earnedFromStudyCoins: diligenceAgg._sum.points ?? 0,
+      earnedFromStudyCoins: earnedStudyCoins,
       premiumBonusCoins: userStatsRow?.premiumBonusCoins ?? 0,
       adminBonusCoins: userStatsRow?.adminBonusCoins ?? 0,
       spentVirtualCoins: userStatsRow?.spentVirtualCoins ?? 0,
@@ -193,7 +181,7 @@ export async function Navbar({
       availableCoins: coins.availableCoins,
     };
   } else if (user?.role === "TEACHER" && user.id && baseUser) {
-    const [orderCount, unreadFeedbackCount, userStatsRow, diligenceAgg] =
+    const [orderCount, unreadFeedbackCount, userStatsRow, earnedStudyCoins] =
       await Promise.all([
         prisma.classMaterialOrder
           .count({
@@ -214,7 +202,7 @@ export async function Navbar({
     teacherOrderCount = orderCount;
     unreadFeedbackReplyCount = unreadFeedbackCount;
     const coins = calculateAvatarShopCoins({
-      earnedFromStudyCoins: diligenceAgg._sum.points ?? 0,
+      earnedFromStudyCoins: earnedStudyCoins,
       premiumBonusCoins: userStatsRow?.premiumBonusCoins ?? 0,
       adminBonusCoins: userStatsRow?.adminBonusCoins ?? 0,
       spentVirtualCoins: userStatsRow?.spentVirtualCoins ?? 0,

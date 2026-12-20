@@ -1,8 +1,10 @@
+import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { DiligenceSource, Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { getAppSettings } from "./app-settings";
 import { CACHE_TAGS, CACHE_TTL_SECONDS } from "./cache-tags";
+import { getReqUserDiligenceSum } from "./layout-request-cache";
 import {
   calculateAvatarShopCoins,
   resolveDisplayGender,
@@ -49,6 +51,19 @@ export function buildVisibleReviewCardWhere(
     },
   };
 }
+
+export const getReqDueReviewCount = cache(
+  async (userId: string): Promise<number> => {
+    return prisma.reviewCard
+      .count({
+        where: {
+          ...buildVisibleReviewCardWhere(userId),
+          nextReviewAt: { lte: new Date() },
+        },
+      })
+      .catch(() => 0);
+  }
+);
 
 export const DILIGENCE_SOURCE_LABELS: Record<DiligenceSource, string> = {
   PRACTICE: "Ôn tập",
@@ -1213,9 +1228,9 @@ export async function buildStudentProgressSummary(userId: string) {
     diligence16Weeks,
     reviewCards,
     dueReviewCount,
-    recentAnswers7d,
+    recentAnswers7dAgg,
     todayPointsAgg,
-    allTimePointsAgg,
+    totalDiligencePoints,
   ] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
@@ -1251,28 +1266,23 @@ export async function buildStudentProgressSummary(userId: string) {
       where: buildVisibleReviewCardWhere(userId, now),
       select: { id: true, lastResultCorrect: true, lastReviewedAt: true },
     }),
-    prisma.reviewCard.count({
-      where: {
-        ...buildVisibleReviewCardWhere(userId, now),
-        nextReviewAt: { lte: now },
-      },
-    }),
-    prisma.attemptAnswer.findMany({
-      where: {
-        attempt: { studentId: userId, deletedAt: null },
-        answeredAt: { gte: sevenDaysAgoDate },
-        isCorrect: { not: null },
-      },
-      select: { isCorrect: true },
-    }),
+    getReqDueReviewCount(userId),
+    prisma.$queryRaw<Array<{ total: number; correct: number }>>(Prisma.sql`
+      SELECT
+        COUNT(*)::int AS "total",
+        COUNT(*) FILTER (WHERE aa."isCorrect" = true)::int AS "correct"
+      FROM "AttemptAnswer" aa
+      INNER JOIN "Attempt" a ON a."id" = aa."attemptId"
+      WHERE a."studentId" = ${userId}
+        AND a."deletedAt" IS NULL
+        AND aa."answeredAt" >= ${sevenDaysAgoDate}
+        AND aa."isCorrect" IS NOT NULL
+    `),
     prisma.diligenceLog.aggregate({
       where: { userId, dateKey: todayKey },
       _sum: { points: true },
     }),
-    prisma.diligenceLog.aggregate({
-      where: { userId },
-      _sum: { points: true },
-    }),
+    getReqUserDiligenceSum(userId),
   ]);
 
   const classIds = enrollments.map((e) => e.classId);
@@ -1358,10 +1368,13 @@ export async function buildStudentProgressSummary(userId: string) {
   const recentReviewed7d = reviewCards.filter(
     (c) => c.lastReviewedAt && c.lastReviewedAt >= sevenDaysAgoDate
   );
+  const ansAgg = recentAnswers7dAgg[0];
+  const ansTotal7d = Number(ansAgg?.total) || 0;
+  const ansCorrect7d = Number(ansAgg?.correct) || 0;
   const retentionNumerator =
-    recentAnswers7d.filter((a) => a.isCorrect === true).length +
+    ansCorrect7d +
     recentReviewed7d.filter((c) => c.lastResultCorrect === true).length;
-  const retentionTotal = recentAnswers7d.length + recentReviewed7d.length;
+  const retentionTotal = ansTotal7d + recentReviewed7d.length;
   const retentionRate7d =
     retentionTotal > 0 ? Math.round((retentionNumerator / retentionTotal) * 100) : null;
 
@@ -1382,7 +1395,6 @@ export async function buildStudentProgressSummary(userId: string) {
         ) / 100
       : null;
 
-  const totalDiligencePoints = allTimePointsAgg._sum.points ?? 0;
   const coins = calculateAvatarShopCoins({
     earnedFromStudyCoins: totalDiligencePoints,
     premiumBonusCoins: user?.premiumBonusCoins ?? 0,

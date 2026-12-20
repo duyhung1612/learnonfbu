@@ -50,6 +50,7 @@ export default async function AdminClassesPage() {
               status: { in: ["PUBLISHED", "CLOSED"] },
             },
           },
+          take: 1,
           select: { id: true },
         },
       },

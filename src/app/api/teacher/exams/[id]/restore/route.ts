@@ -70,7 +70,8 @@ export async function POST(
     revalidateCacheTagsNow(
       CACHE_TAGS.homePublic,
       CACHE_TAGS.classes,
-      CACHE_TAGS.peerStats
+      CACHE_TAGS.peerStats,
+      CACHE_TAGS.examMeta
     );
   }
   recordAccessLogAsync({

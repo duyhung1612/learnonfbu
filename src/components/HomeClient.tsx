@@ -461,7 +461,7 @@ export function HomeClient({
       />
 
       {/* 3. 4 THẺ TÍNH NĂNG CHÍNH — MỖI THẺ MỘT MÀU & ICON RIÊNG */}
-      <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+      <section className="fbu-below-fold mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
         <div>
           <h2 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
             Điểm nổi bật trên Learn on FBU
@@ -496,13 +496,13 @@ export function HomeClient({
 
       {/* 3B. QUYỀN LỢI TÀI KHOẢN PREMIUM VS SINH VIÊN THƯỜNG (chỉ hiển thị khi admin bật chế độ Premium) */}
       {premiumEnabled && (
-        <section className="mx-auto w-full max-w-7xl px-4 pb-6 sm:px-6 sm:pb-8">
+        <section className="fbu-below-fold mx-auto w-full max-w-7xl px-4 pb-6 sm:px-6 sm:pb-8">
           <PremiumBenefitsCard variant="public-home" />
         </section>
       )}
 
       {/* 3. QUY TRÌNH 3 BƯỚC RÕ RÀNG */}
-      <section className="border-y border-slate-200/80 bg-gradient-to-r from-slate-100/80 via-blue-50/40 to-emerald-50/40 py-6 sm:py-8">
+      <section className="fbu-below-fold border-y border-slate-200/80 bg-gradient-to-r from-slate-100/80 via-blue-50/40 to-emerald-50/40 py-6 sm:py-8">
         <div className="mx-auto w-full max-w-7xl px-4 sm:px-6">
           <div>
             <h2 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl">

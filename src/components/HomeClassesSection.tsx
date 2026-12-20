@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import type { MaterialKind } from "@prisma/client";
 import {
@@ -55,14 +56,32 @@ import { AnimatedModal } from "./MotionPrimitives";
 import { BatchDeadlineCountdown } from "./BatchDeadlineCountdown";
 import { ThemedClassCard } from "./ThemedClassCard";
 import type { ClassCardThemeConfig } from "@/lib/class-card-theme";
-import {
-  CheckoutOrderPayload,
-  OrderCheckoutPanel,
-} from "./OrderCheckoutPanel";
-import {
-  IS_TURNSTILE_CLIENT_ENABLED,
-  TurnstileWidget,
-} from "./TurnstileWidget";
+import type { CheckoutOrderPayload } from "./OrderCheckoutPanel";
+import { IS_TURNSTILE_CLIENT_ENABLED } from "./TurnstileWidget";
+
+const LazyOrderCheckoutPanel = dynamic(
+  () =>
+    import("./OrderCheckoutPanel").then((mod) => ({
+      default: mod.OrderCheckoutPanel,
+    })),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-8 text-xs font-semibold text-slate-500">
+        <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+        <span>Đang mở khung thanh toán...</span>
+      </div>
+    ),
+  }
+);
+
+const LazyTurnstileWidget = dynamic(
+  () =>
+    import("./TurnstileWidget").then((mod) => ({
+      default: mod.TurnstileWidget,
+    })),
+  { ssr: false }
+);
 import { useToast } from "./ToastProvider";
 import {
   clearOpenCheckoutSessionOrder,
@@ -552,7 +571,6 @@ export function HomeClassesSection({
   const readyClasses = classes.filter(
     (c) => c.materials.length > 0 || c.examPreviews.length > 0
   );
-  const saleModules = readyClasses.filter((c) => c.materialPurchaseEnabled);
 
   return (
     <section
@@ -611,261 +629,235 @@ export function HomeClassesSection({
         </div>
       )}
 
-      {/* MỤC HỌC PHẦN ĐANG MỞ BÁN TRỰC TIẾP NGAY DƯỚI TRANG CHỦ */}
-      {saleModules.length > 0 && (
-        <div
-          data-testid="home-modules-catalog"
-          className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-blue-50/60 via-white to-amber-50/40 p-4 sm:p-6 shadow-xs space-y-5"
-        >
-          <div className="space-y-3.5">
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+      {/* MỤC DUY NHẤT GỘP LỚP HỌC PHẦN, TÀI LIỆU & ĐĂNG KÝ (không tải/vẽ trùng 2 lần) */}
+      <div
+        data-testid="home-modules-catalog"
+        className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-blue-50/60 via-white to-amber-50/40 p-4 sm:p-6 shadow-xs space-y-5"
+      >
+        <div className="space-y-3.5">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
               <h2 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
-                Các lớp học phần đang mở đợt này
+                {sectionTitle}
               </h2>
+              <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-500">
+                {sectionSubtitle}
+              </p>
+            </div>
 
+            <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+              <span className="rounded-xl border border-slate-200 bg-white/90 px-3 py-1.5 text-xs font-semibold text-slate-600">
+                {readyClasses.length} lớp công khai
+              </span>
+              {readyClasses.some((c) => c.materialPurchaseEnabled) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRecoverBox((v) => !v);
+                    setRecoverErr("");
+                  }}
+                  className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-white px-3.5 py-2 text-xs font-semibold text-blue-700 shadow-2xs transition hover:bg-blue-50 sm:w-auto sm:py-1.5"
+                >
+                  <Search className="h-3.5 w-3.5" />
+                  <span>Tra cứu mã đơn FBU</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="fbu-batch-summary-panel space-y-2.5 rounded-2xl border p-3 sm:p-3.5">
+            <div className="grid grid-cols-2 gap-2 sm:gap-2.5 lg:grid-cols-4">
+              <div className="fbu-batch-pill-free flex items-center gap-2.5 rounded-xl border px-3 py-2.5">
+                <span className="fbu-batch-icon-free flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
+                  <BadgeCheck className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 leading-tight">
+                  <div className="fbu-batch-tile-label text-[11px] font-semibold">
+                    Học phí
+                  </div>
+                  <div className="truncate text-xs font-extrabold sm:text-[13px]">
+                    Miễn phí
+                  </div>
+                </div>
+              </div>
+
+              <div className="fbu-batch-pill-std flex items-center gap-2.5 rounded-xl border px-3 py-2.5">
+                <span className="fbu-batch-icon-std flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
+                  <BookOpenCheck className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 leading-tight">
+                  <div className="fbu-batch-tile-label text-[11px] font-semibold">
+                    Thường
+                  </div>
+                  <div className="truncate text-xs font-extrabold sm:text-[13px]">
+                    {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
+                  </div>
+                </div>
+              </div>
+
+              <div className="fbu-batch-pill-premium flex items-center gap-2.5 rounded-xl border px-3 py-2.5">
+                <span className="fbu-batch-icon-premium flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
+                  <Crown className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 leading-tight">
+                  <div className="fbu-batch-tile-label text-[11px] font-semibold">
+                    Premium
+                  </div>
+                  <div className="truncate text-xs font-extrabold sm:text-[13px]">
+                    {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
+                  </div>
+                </div>
+              </div>
+
+              <div className="fbu-batch-pill-nckh flex items-center gap-2.5 rounded-xl border px-3 py-2.5">
+                <span className="fbu-batch-icon-nckh flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
+                  <GraduationCap className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 leading-tight">
+                  <div className="fbu-batch-tile-label text-[11px] font-semibold">
+                    Riêng NCKH
+                  </div>
+                  <div className="truncate text-xs font-extrabold sm:text-[13px]">
+                    20.000đ
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {activeBatch?.endsAt && (
+              <div className="fbu-batch-deadline-bar rounded-xl border px-3 py-2 text-xs font-semibold">
+                <BatchDeadlineCountdown
+                  endsAt={activeBatch.endsAt}
+                  prefix="Hết hạn: "
+                  readableVi
+                  hideTimeWhenMoreThanOneDay
+                  layout="bar"
+                />
+              </div>
+            )}
+          </div>
+        </div>
+
+        {showRecoverBox && (
+          <form
+            onSubmit={handleRecoverOrderSubmit}
+            className="rounded-2xl border border-blue-200 bg-white p-4 space-y-3"
+          >
+            <div className="text-xs font-bold text-slate-900">
+              Mở lại đơn hàng đã tạo / đã thanh toán (trên thiết bị khác)
+            </div>
+            {recoverErr && (
+              <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900">
+                {recoverErr}
+              </div>
+            )}
+            <div className="grid gap-2.5 sm:grid-cols-3">
+              <input
+                type="text"
+                required
+                value={recoverOrderCode}
+                onChange={(e) => setRecoverOrderCode(e.target.value)}
+                placeholder="Mã đơn (VD: FBU3A9F12)"
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-mono uppercase outline-none focus:border-blue-600"
+              />
+              <input
+                type="text"
+                required
+                value={recoverContact}
+                onChange={(e) => setRecoverContact(e.target.value)}
+                placeholder="Email hoặc SĐT/Zalo đã điền"
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
+              />
               <button
-                type="button"
-                onClick={() => {
-                  setShowRecoverBox((v) => !v);
-                  setRecoverErr("");
-                }}
-                className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-white px-3.5 py-2 text-xs font-semibold text-blue-700 shadow-2xs transition hover:bg-blue-50 sm:w-auto sm:py-1.5"
+                type="submit"
+                disabled={recoverBusy}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-60"
               >
-                <Search className="h-3.5 w-3.5" />
-                <span>Tra cứu mã đơn FBU</span>
+                {recoverBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Search className="h-3.5 w-3.5" />
+                )}
+                <span>Mở đơn &amp; Nhận tài khoản</span>
               </button>
             </div>
+          </form>
+        )}
 
-            <div className="fbu-batch-summary-panel space-y-2.5 rounded-2xl border p-3 sm:p-3.5">
-              <div className="grid grid-cols-2 gap-2 sm:gap-2.5 lg:grid-cols-4">
-                <div className="fbu-batch-pill-free flex items-center gap-2.5 rounded-xl border px-3 py-2.5">
-                  <span className="fbu-batch-icon-free flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
-                    <BadgeCheck className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0 leading-tight">
-                    <div className="fbu-batch-tile-label text-[11px] font-semibold">
-                      Học phí
-                    </div>
-                    <div className="truncate text-xs font-extrabold sm:text-[13px]">
-                      Miễn phí
-                    </div>
-                  </div>
-                </div>
-
-                <div className="fbu-batch-pill-std flex items-center gap-2.5 rounded-xl border px-3 py-2.5">
-                  <span className="fbu-batch-icon-std flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
-                    <BookOpenCheck className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0 leading-tight">
-                    <div className="fbu-batch-tile-label text-[11px] font-semibold">
-                      Thường
-                    </div>
-                    <div className="truncate text-xs font-extrabold sm:text-[13px]">
-                      {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
-                    </div>
-                  </div>
-                </div>
-
-                <div className="fbu-batch-pill-premium flex items-center gap-2.5 rounded-xl border px-3 py-2.5">
-                  <span className="fbu-batch-icon-premium flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
-                    <Crown className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0 leading-tight">
-                    <div className="fbu-batch-tile-label text-[11px] font-semibold">
-                      Premium
-                    </div>
-                    <div className="truncate text-xs font-extrabold sm:text-[13px]">
-                      {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
-                    </div>
-                  </div>
-                </div>
-
-                <div className="fbu-batch-pill-nckh flex items-center gap-2.5 rounded-xl border px-3 py-2.5">
-                  <span className="fbu-batch-icon-nckh flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
-                    <GraduationCap className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0 leading-tight">
-                    <div className="fbu-batch-tile-label text-[11px] font-semibold">
-                      Riêng NCKH
-                    </div>
-                    <div className="truncate text-xs font-extrabold sm:text-[13px]">
-                      20.000đ
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {activeBatch?.endsAt && (
-                <div className="fbu-batch-deadline-bar rounded-xl border px-3 py-2 text-xs font-semibold">
-                  <BatchDeadlineCountdown
-                    endsAt={activeBatch.endsAt}
-                    prefix="Hết hạn: "
-                    readableVi
-                    hideTimeWhenMoreThanOneDay
-                    layout="bar"
-                  />
-                </div>
-              )}
-            </div>
+        {readyClasses.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
+            Hiện chưa có lớp học phần nào mở bán tài liệu và bài ôn tập.
           </div>
-
-          {showRecoverBox && (
-            <form
-              onSubmit={handleRecoverOrderSubmit}
-              className="rounded-2xl border border-blue-200 bg-white p-4 space-y-3"
-            >
-              <div className="text-xs font-bold text-slate-900">
-                Mở lại đơn hàng đã tạo / đã thanh toán (trên thiết bị khác)
-              </div>
-              {recoverErr && (
-                <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900">
-                  {recoverErr}
-                </div>
-              )}
-              <div className="grid gap-2.5 sm:grid-cols-3">
-                <input
-                  type="text"
-                  required
-                  value={recoverOrderCode}
-                  onChange={(e) => setRecoverOrderCode(e.target.value)}
-                  placeholder="Mã đơn (VD: FBU3A9F12)"
-                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-mono uppercase outline-none focus:border-blue-600"
-                />
-                <input
-                  type="text"
-                  required
-                  value={recoverContact}
-                  onChange={(e) => setRecoverContact(e.target.value)}
-                  placeholder="Email hoặc SĐT/Zalo đã điền"
-                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
-                />
-                <button
-                  type="submit"
-                  disabled={recoverBusy}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-60"
-                >
-                  {recoverBusy ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Search className="h-3.5 w-3.5" />
-                  )}
-                  <span>Mở đơn &amp; Nhận tài khoản</span>
-                </button>
-              </div>
-            </form>
-          )}
-
+        ) : (
           <div className="grid grid-cols-1 items-stretch gap-4 sm:gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {saleModules.map((mod) => {
-              const price = resolveClassMaterialPrice(
-                mod.materialPrice,
+            {readyClasses.map((cls) => {
+              const totalItems = cls.materials.length + cls.examPreviews.length;
+              const previewTitles: Array<{
+                id: string;
+                title: string;
+                coverImageUrl?: string;
+              }> = [
+                ...cls.examPreviews.map((ex) => ({
+                  id: `e-${ex.id}`,
+                  title: ex.title,
+                  coverImageUrl: ex.coverImageUrl,
+                })),
+                ...cls.materials.map((m) => ({
+                  id: `m-${m.id}`,
+                  title: m.title,
+                })),
+              ];
+              const visiblePreviews = previewTitles.slice(0, 2);
+              const resolvedCardPrice = resolveClassMaterialPrice(
+                cls.materialPrice,
                 singleDefaultPrice
               );
-              const isFree = isFreeMaterialPrice(price);
-              return (
-                <ThemedClassCard
-                  key={`module-card-${mod.id}`}
-                  cardTestId={`home-module-card-${mod.code}`}
-                  primaryButtonTestId={`module-buy-btn-${mod.code}`}
-                  classCode={mod.code}
-                  className={mod.name}
-                  isOpen={mod.isOpen}
-                  priceLabel={formatMaterialPriceVnd(price)}
-                  isFree={isFree}
-                  examCount={mod.examPreviews.length}
-                  classTheme={mod.cardTheme}
-                  globalTheme={globalCardTheme}
-                  fallbackEndsAt={activeBatch?.endsAt}
-                  variant="sale_module"
-                  onPrimaryAction={() => openDirectBuy(mod)}
-                  onInspectAction={() => openClassInspect(mod)}
-                />
-              );
-            })}
-          </div>
-        </div>
-      )}
+              const isFreeCard = isFreeMaterialPrice(resolvedCardPrice);
+              const canRegister = cls.materialPurchaseEnabled && totalItems > 0;
 
-      <div>
-        <div className="flex flex-wrap items-end justify-between gap-2.5">
-          <div>
-            <h2 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
-              {sectionTitle}
-            </h2>
-            <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-500">
-              {sectionSubtitle}
-            </p>
-          </div>
-
-          <span className="text-xs font-medium text-slate-500">
-            {readyClasses.length} lớp công khai
-          </span>
-        </div>
-
-      {readyClasses.length === 0 ? (
-        <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
-          Hiện chưa có lớp học phần nào mở bán tài liệu và bài ôn tập.
-        </div>
-      ) : (
-        <div className="mt-4 grid grid-cols-1 items-stretch gap-4 sm:gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {readyClasses.map((cls) => {
-            const totalItems = cls.materials.length + cls.examPreviews.length;
-            const previewTitles: Array<{
-              id: string;
-              title: string;
-              coverImageUrl?: string;
-            }> = [
-              ...cls.examPreviews.map((ex) => ({
-                id: `e-${ex.id}`,
-                title: ex.title,
-                coverImageUrl: ex.coverImageUrl,
-              })),
-              ...cls.materials.map((m) => ({
-                id: `m-${m.id}`,
-                title: m.title,
-              })),
-            ];
-            const visiblePreviews = previewTitles.slice(0, 2);
-            const resolvedCardPrice = resolveClassMaterialPrice(
-              cls.materialPrice,
-              singleDefaultPrice
-            );
-            const isFreeCard = isFreeMaterialPrice(resolvedCardPrice);
-
-            const cardPriceLabel =
-              cls.materialPurchaseEnabled && totalItems > 0
+              const cardPriceLabel = canRegister
                 ? formatMaterialPriceVnd(resolvedCardPrice)
                 : cls.materialPurchaseEnabled
                 ? "Đang cập nhật"
                 : "Chỉ xem";
 
-            return (
-              <ThemedClassCard
-                key={cls.id}
-                cardTestId={`home-class-card-${cls.code}`}
-                classCode={cls.code}
-                className={cls.name}
-                isOpen={cls.isOpen}
-                priceLabel={cardPriceLabel}
-                isFree={Boolean(
-                  cls.materialPurchaseEnabled && totalItems > 0 && isFreeCard
-                )}
-                examCount={cls.examPreviews.length}
-                materialCount={cls.materials.length}
-                studentCount={cls.studentCount}
-                maxCapacity={cls.maxCapacity}
-                classTheme={cls.cardTheme}
-                globalTheme={globalCardTheme}
-                fallbackEndsAt={activeBatch?.endsAt}
-                variant="class_resource"
-                previewItems={visiblePreviews}
-                extraPreviewCount={Math.max(0, totalItems - visiblePreviews.length)}
-                onInspectAction={() => openClassInspect(cls)}
-              />
-            );
-          })}
-        </div>
-      )}
+              return (
+                <ThemedClassCard
+                  key={cls.id}
+                  cardTestId={`home-class-card-${cls.code}`}
+                  primaryButtonTestId={
+                    canRegister ? `module-buy-btn-${cls.code}` : undefined
+                  }
+                  classCode={cls.code}
+                  className={cls.name}
+                  isOpen={cls.isOpen}
+                  priceLabel={cardPriceLabel}
+                  isFree={Boolean(canRegister && isFreeCard)}
+                  examCount={cls.examPreviews.length}
+                  materialCount={cls.materials.length}
+                  studentCount={cls.studentCount}
+                  maxCapacity={cls.maxCapacity}
+                  classTheme={cls.cardTheme}
+                  globalTheme={globalCardTheme}
+                  fallbackEndsAt={activeBatch?.endsAt}
+                  variant={canRegister ? "sale_module" : "class_resource"}
+                  previewItems={visiblePreviews}
+                  extraPreviewCount={Math.max(
+                    0,
+                    totalItems - visiblePreviews.length
+                  )}
+                  onPrimaryAction={
+                    canRegister ? () => openDirectBuy(cls) : undefined
+                  }
+                  onInspectAction={() => openClassInspect(cls)}
+                />
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div>
 
       {/* Modal xem bên trong lớp (chỉ xem) & Mua tài liệu của lớp này */}
       <AnimatedModal
@@ -1458,7 +1450,7 @@ export function HomeClassesSection({
                     </div>
                   </div>
 
-                  <TurnstileWidget
+                  <LazyTurnstileWidget
                     onTokenChange={setTurnstileToken}
                     resetSignal={turnstileReset}
                   />
@@ -1467,7 +1459,7 @@ export function HomeClassesSection({
 
               {modalView === "success" && createdOrder && (
                 <div data-testid="material-order-success" className="space-y-4">
-                  <OrderCheckoutPanel
+                  <LazyOrderCheckoutPanel
                     key={createdOrder.orderCode}
                     order={createdOrder}
                     messengerUrl={supportContact?.messengerUrl}

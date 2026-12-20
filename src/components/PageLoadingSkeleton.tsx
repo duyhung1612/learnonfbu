@@ -43,7 +43,7 @@ export function PageLoadingSkeleton({
       )}
 
       {mode === "public" ? (
-        <main className={`mx-auto w-full ${maxWidthClass} px-4 py-6 sm:px-6 sm:py-8 space-y-6`}>
+        <main className={`fbu-skeleton-reveal mx-auto w-full ${maxWidthClass} px-4 py-6 sm:px-6 sm:py-8 space-y-6`}>
           <div className="h-44 sm:h-52 fbu-shimmer rounded-3xl border border-slate-200/70" />
           <div className="space-y-3">
             <div className="h-6 w-52 max-w-full fbu-shimmer rounded-lg" />
@@ -58,7 +58,7 @@ export function PageLoadingSkeleton({
           </div>
         </main>
       ) : (
-        <main className={`mx-auto w-full ${maxWidthClass} px-4 py-6 sm:px-6 sm:py-8 space-y-5`}>
+        <main className={`fbu-skeleton-reveal mx-auto w-full ${maxWidthClass} px-4 py-6 sm:px-6 sm:py-8 space-y-5`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-2 max-w-full">
               <div className="h-6 w-52 max-w-full fbu-shimmer rounded-lg" />

@@ -5,7 +5,7 @@ import { extractClientIp } from "@/lib/client-ip";
 import { buildContentSecurityPolicy } from "@/lib/security-csp";
 import {
   burstRateLimitResponse,
-  consumeDistributedRateLimit,
+  consumeLocalMemoryRateLimit,
 } from "@/lib/rate-limit";
 
 const MUTATING_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
@@ -132,8 +132,8 @@ export async function proxy(request: NextRequest) {
 
     const clientIp = extractClientIp(request);
     if (clientIp && clientIp !== "unknown") {
-      // Trần bảo vệ tổng mức độ IP (1200 req/phút/IP ≈ 20 req/giây) đủ rộng cho phòng thi chung Wi-Fi FBU nhưng chặn flood
-      const ipShield = await consumeDistributedRateLimit({
+      // Trần bảo vệ flood IP thô trong bộ nhớ cục bộ (1200 req/phút/IP ≈ 20 req/giây): không gọi Redis ở mọi API thường để tránh chậm & hết hạn mức; các API nhạy cảm tự gọi consumeDistributedRateLimit riêng.
+      const ipShield = consumeLocalMemoryRateLimit({
         key: `api_ip_flood:${clientIp}`,
         maxRequests: 1200,
         windowMs: 60_000,

@@ -10,6 +10,12 @@ const MAX_TRACKED_BUCKETS = 4000;
 const emergencyBuckets = new Map<string, RateBucket>();
 let warnedMissingRedis = false;
 
+const globalRateLimitState = globalThis as unknown as {
+  __fbuRedisCooldownUntil?: number;
+  __fbuLastRedisCooldownReason?: "quota" | "error" | null;
+  __fbuWarnedDisabledRedis?: boolean;
+};
+
 function pruneExpiredBuckets(now: number, maxWindowMs: number): void {
   if (emergencyBuckets.size <= MAX_TRACKED_BUCKETS) return;
   for (const [k, bucket] of emergencyBuckets.entries()) {
@@ -56,11 +62,36 @@ function consumeEmergencyMemoryFallback(params: {
 
 let cachedRedis: Redis | null | undefined;
 const sharedLimiters = new Map<string, Ratelimit>();
-let redisCooldownUntil = 0;
-let lastRedisCooldownReason: "quota" | "error" | null = null;
 
-const REDIS_QUOTA_COOLDOWN_MS = 10 * 60 * 1000; // 10 phút khi hết hạn mức tháng Upstash
-const REDIS_TRANSIENT_COOLDOWN_MS = 30 * 1000; // 30 giây khi lỗi mạng/timeout tạm thời
+const REDIS_TIMEOUT_MS = 350; // Upstash REST hnd1 thường phản hồi <50ms; không chờ quá lâu khi lỗi/hết hạn mức
+const REDIS_QUOTA_COOLDOWN_MS = 60 * 60 * 1000; // 60 phút khi hết hạn mức tháng Upstash
+const REDIS_TRANSIENT_COOLDOWN_MS = 2 * 60 * 1000; // 2 phút khi lỗi mạng/timeout tạm thời
+
+function isRedisExplicitlyDisabled(): boolean {
+  const flag = process.env.RATE_LIMIT_DISABLE_REDIS?.trim().toLowerCase();
+  return flag === "1" || flag === "true" || flag === "yes";
+}
+
+function getRedisCooldownUntil(): number {
+  return globalRateLimitState.__fbuRedisCooldownUntil ?? 0;
+}
+
+function getLastRedisCooldownReason(): "quota" | "error" | null {
+  return globalRateLimitState.__fbuLastRedisCooldownReason ?? null;
+}
+
+/**
+ * Giới hạn tốc độ đồng bộ trong bộ nhớ cục bộ từng isolate (không chờ mạng/Redis).
+ * Dùng cho tầng chặn flood IP thô trong proxy.ts để mọi API thường không tốn 1 vòng gọi Redis.
+ */
+export function consumeLocalMemoryRateLimit(params: {
+  key: string;
+  maxRequests: number;
+  windowMs: number;
+}): { allowed: boolean; retryAfterSeconds: number; backend: "memory" } {
+  const mem = consumeEmergencyMemoryFallback(params);
+  return { ...mem, backend: "memory" };
+}
 
 function isRedisQuotaError(err: unknown): boolean {
   const msg =
@@ -89,19 +120,31 @@ function openRedisCooldown(kind: "quota" | "error", detail: string): void {
   const durationMs =
     kind === "quota" ? REDIS_QUOTA_COOLDOWN_MS : REDIS_TRANSIENT_COOLDOWN_MS;
   const shouldLog =
-    now >= redisCooldownUntil || lastRedisCooldownReason !== kind;
-  redisCooldownUntil = Math.max(redisCooldownUntil, now + durationMs);
-  lastRedisCooldownReason = kind;
+    now >= getRedisCooldownUntil() || getLastRedisCooldownReason() !== kind;
+  globalRateLimitState.__fbuRedisCooldownUntil = Math.max(
+    getRedisCooldownUntil(),
+    now + durationMs
+  );
+  globalRateLimitState.__fbuLastRedisCooldownReason = kind;
   if (shouldLog) {
     console.warn(
       kind === "quota"
-        ? `[RateLimit] Upstash Redis đã hết hạn mức request (${detail}). Tạm chuyển về bộ nhớ cục bộ trong 10 phút để tránh lỗi/chậm.`
-        : `[RateLimit] Redis tạm lỗi (${detail}). Tạm chuyển về bộ nhớ cục bộ trong 30 giây.`
+        ? `[RateLimit] Upstash Redis đã hết hạn mức request (${detail}). Tạm chuyển về bộ nhớ cục bộ trong 60 phút để tránh lỗi/chậm.`
+        : `[RateLimit] Redis tạm lỗi (${detail}). Tạm chuyển về bộ nhớ cục bộ trong 2 phút.`
     );
   }
 }
 
 function getSharedRedisClient(): Redis | null {
+  if (isRedisExplicitlyDisabled()) {
+    if (!globalRateLimitState.__fbuWarnedDisabledRedis) {
+      globalRateLimitState.__fbuWarnedDisabledRedis = true;
+      console.warn(
+        "[RateLimit] RATE_LIMIT_DISABLE_REDIS đang bật — dùng bộ đếm cục bộ trong máy, không gọi Redis."
+      );
+    }
+    return null;
+  }
   if (cachedRedis !== undefined) return cachedRedis;
 
   const url =
@@ -152,15 +195,13 @@ export async function consumeDistributedRateLimit(params: {
   maxRequests: number;
   windowMs: number;
 }): Promise<{ allowed: boolean; retryAfterSeconds: number; backend: "redis" | "memory" }> {
-  if (Date.now() < redisCooldownUntil) {
-    const mem = consumeEmergencyMemoryFallback(params);
-    return { ...mem, backend: "memory" };
+  if (isRedisExplicitlyDisabled() || Date.now() < getRedisCooldownUntil()) {
+    return consumeLocalMemoryRateLimit(params);
   }
 
   const limiter = getSharedLimiter(params.maxRequests, params.windowMs);
   if (!limiter) {
-    const mem = consumeEmergencyMemoryFallback(params);
-    return { ...mem, backend: "memory" };
+    return consumeLocalMemoryRateLimit(params);
   }
 
   try {
@@ -168,20 +209,19 @@ export async function consumeDistributedRateLimit(params: {
     const result = await Promise.race([
       limiter.limit(params.key),
       new Promise<null>((resolve) => {
-        timerId = setTimeout(() => resolve(null), 1200);
+        timerId = setTimeout(() => resolve(null), REDIS_TIMEOUT_MS);
       }),
     ]);
     if (timerId !== undefined) clearTimeout(timerId);
 
     if (!result) {
-      openRedisCooldown("error", "timeout >1200ms");
-      const mem = consumeEmergencyMemoryFallback(params);
-      return { ...mem, backend: "memory" };
+      openRedisCooldown("error", `timeout >${REDIS_TIMEOUT_MS}ms`);
+      return consumeLocalMemoryRateLimit(params);
     }
 
-    if (lastRedisCooldownReason !== null) {
-      lastRedisCooldownReason = null;
-      redisCooldownUntil = 0;
+    if (getLastRedisCooldownReason() !== null) {
+      globalRateLimitState.__fbuLastRedisCooldownReason = null;
+      globalRateLimitState.__fbuRedisCooldownUntil = 0;
     }
 
     if (!result.success) {
@@ -197,8 +237,7 @@ export async function consumeDistributedRateLimit(params: {
       isRedisQuotaError(err) ? "quota" : "error",
       summarizeRedisError(err)
     );
-    const mem = consumeEmergencyMemoryFallback(params);
-    return { ...mem, backend: "memory" };
+    return consumeLocalMemoryRateLimit(params);
   }
 }
 

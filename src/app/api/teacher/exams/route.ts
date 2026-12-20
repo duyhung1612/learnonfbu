@@ -397,7 +397,11 @@ export async function POST(request: Request) {
     });
 
   if (d.status !== "DRAFT") {
-    revalidateCacheTagsNow(CACHE_TAGS.homePublic, CACHE_TAGS.classes);
+    revalidateCacheTagsNow(
+      CACHE_TAGS.homePublic,
+      CACHE_TAGS.classes,
+      CACHE_TAGS.examMeta
+    );
   }
     if (d.status === "PUBLISHED") {
       const classIdsForEmail = Array.from(new Set(d.allowedClassIds));

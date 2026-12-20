@@ -603,7 +603,8 @@ export async function PATCH(
     revalidateCacheTagsNow(
       CACHE_TAGS.homePublic,
       CACHE_TAGS.classes,
-      CACHE_TAGS.peerStats
+      CACHE_TAGS.peerStats,
+      CACHE_TAGS.examMeta
     );
   }
   if (existing.status !== "PUBLISHED" && updated.status === "PUBLISHED") {
@@ -732,7 +733,8 @@ export async function DELETE(
   revalidateCacheTagsNow(
     CACHE_TAGS.homePublic,
     CACHE_TAGS.classes,
-    CACHE_TAGS.peerStats
+    CACHE_TAGS.peerStats,
+    CACHE_TAGS.examMeta
   );
   recordAccessLogAsync({
     userId: guard.user.id,

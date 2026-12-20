@@ -31,6 +31,7 @@ import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { AnimatedSelect } from "./AnimatedSelect";
 import { BillPreviewModal, type BillPreviewTarget } from "./BillPreviewModal";
 import { BuyerContactBadges } from "./BuyerContactBadges";
+import { PaginationBar } from "./PaginationBar";
 import {
   FeedbackItemRow,
   FeedbackManageClient,
@@ -160,6 +161,7 @@ export function AdminSupportHubClient({
   const [orders, setOrders] = useState<AdminMaterialOrderRow[]>(initialOrders);
   const [orderClassFilter, setOrderClassFilter] = useState("");
   const [orderStatusFilter, setOrderStatusFilter] = useState("");
+  const [orderPage, setOrderPage] = useState(1);
   const [previewBill, setPreviewBill] = useState<BillPreviewTarget | null>(null);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [contactDrafts, setContactDrafts] = useState<
@@ -169,8 +171,11 @@ export function AdminSupportHubClient({
   // Tickets state
   const [tickets, setTickets] = useState<AdminSupportTicketRow[]>(initialTickets);
   const [ticketStatusFilter, setTicketStatusFilter] = useState("");
+  const [ticketPage, setTicketPage] = useState(1);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
+
+  const HUB_PAGE_SIZE = 20;
 
   const pendingOrdersCount = orders.filter(
     (o) => o.status === "PENDING"
@@ -204,6 +209,26 @@ export function AdminSupportHubClient({
         return true;
       }),
     [tickets, ticketStatusFilter]
+  );
+
+  const orderTotalPages = Math.max(
+    1,
+    Math.ceil(filteredOrders.length / HUB_PAGE_SIZE)
+  );
+  const safeOrderPage = Math.min(orderPage, orderTotalPages);
+  const visibleOrders = filteredOrders.slice(
+    (safeOrderPage - 1) * HUB_PAGE_SIZE,
+    safeOrderPage * HUB_PAGE_SIZE
+  );
+
+  const ticketTotalPages = Math.max(
+    1,
+    Math.ceil(filteredTickets.length / HUB_PAGE_SIZE)
+  );
+  const safeTicketPage = Math.min(ticketPage, ticketTotalPages);
+  const visibleTickets = filteredTickets.slice(
+    (safeTicketPage - 1) * HUB_PAGE_SIZE,
+    safeTicketPage * HUB_PAGE_SIZE
   );
 
   async function handleOrderAction(
@@ -443,7 +468,10 @@ export function AdminSupportHubClient({
                 ariaLabel="Lọc đơn theo lớp học phần"
                 size="sm"
                 value={orderClassFilter}
-                onChange={setOrderClassFilter}
+                onChange={(v) => {
+                  setOrderClassFilter(v);
+                  setOrderPage(1);
+                }}
                 className="min-w-[175px] max-w-full"
                 options={[
                   { value: "", label: "Tất cả lớp học phần" },
@@ -458,7 +486,10 @@ export function AdminSupportHubClient({
                 ariaLabel="Lọc đơn theo trạng thái"
                 size="sm"
                 value={orderStatusFilter}
-                onChange={setOrderStatusFilter}
+                onChange={(v) => {
+                  setOrderStatusFilter(v);
+                  setOrderPage(1);
+                }}
                 className="min-w-[175px]"
                 options={[
                   { value: "", label: "Tất cả trạng thái" },
@@ -481,7 +512,7 @@ export function AdminSupportHubClient({
             </div>
           ) : (
             <div className="space-y-3">
-              {filteredOrders.map((order) => {
+              {visibleOrders.map((order) => {
                 const stMeta = MATERIAL_ORDER_STATUS_META[order.status];
                 const busy = busyOrderId === order.id;
 
@@ -737,6 +768,17 @@ export function AdminSupportHubClient({
                   </div>
                 );
               })}
+              <PaginationBar
+                page={safeOrderPage}
+                totalPages={orderTotalPages}
+                totalItems={filteredOrders.length}
+                pageSize={HUB_PAGE_SIZE}
+                itemLabel="đơn hàng"
+                onPageChange={(next) => {
+                  setOrderPage(next);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              />
             </div>
           )}
         </section>
@@ -750,7 +792,10 @@ export function AdminSupportHubClient({
               ariaLabel="Lọc tin nhắn CSKH theo trạng thái"
               size="sm"
               value={ticketStatusFilter}
-              onChange={setTicketStatusFilter}
+              onChange={(v) => {
+                setTicketStatusFilter(v);
+                setTicketPage(1);
+              }}
               className="min-w-[175px]"
               options={[
                 { value: "", label: "Tất cả trạng thái" },
@@ -772,7 +817,7 @@ export function AdminSupportHubClient({
             </div>
           ) : (
             <div className="space-y-3">
-              {filteredTickets.map((t) => {
+              {visibleTickets.map((t) => {
                 const topicMeta = TOPIC_META[t.topic];
                 const stMeta = SUPPORT_STATUS_META[t.status];
                 const busy = busyTicketId === t.id;
@@ -866,6 +911,17 @@ export function AdminSupportHubClient({
                   </div>
                 );
               })}
+              <PaginationBar
+                page={safeTicketPage}
+                totalPages={ticketTotalPages}
+                totalItems={filteredTickets.length}
+                pageSize={HUB_PAGE_SIZE}
+                itemLabel="tin nhắn CSKH"
+                onPageChange={(next) => {
+                  setTicketPage(next);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              />
             </div>
           )}
         </section>

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { EssaySubtype, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
@@ -240,7 +240,7 @@ export async function PATCH(
     });
   });
 
-  revalidateTag("home-public", "max");
+  revalidateCacheTagsNow(CACHE_TAGS.homePublic, CACHE_TAGS.examMeta);
   const { ipAddress, xffChain } = extractClientIpInfo(request);
   recordAccessLogAsync({
     userId: guard.user.id,

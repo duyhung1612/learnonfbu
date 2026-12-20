@@ -24,6 +24,7 @@ export default async function StudentHistoryPage() {
   const rawAttempts = await prisma.attempt.findMany({
     where: { studentId: user.id, deletedAt: null },
     orderBy: { startedAt: "desc" },
+    take: 200,
     include: {
       exam: { select: { id: true, title: true, subject: true } },
     },

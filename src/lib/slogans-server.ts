@@ -126,145 +126,157 @@ function normalizePreference(user: SloganUserInput): UserSloganPreferenceDTO {
   };
 }
 
+interface CachedSloganDynamicStats {
+  courses: string[];
+  completedExamsCount: number;
+  assignedExamsCount: number;
+  pendingExamsCount: number;
+  dueReviewCount: number;
+  weakAreaLabel: string | null;
+}
+
+const fetchCachedUserSloganDynamicStats = unstable_cache(
+  async (userId: string, role: Role): Promise<CachedSloganDynamicStats> => {
+    const now = new Date();
+    if (role === "ADMIN") {
+      return {
+        courses: [],
+        completedExamsCount: 0,
+        assignedExamsCount: 0,
+        pendingExamsCount: 0,
+        dueReviewCount: 0,
+        weakAreaLabel: null,
+      };
+    }
+
+    if (role === "TEACHER") {
+      const managedClasses = await prisma.class.findMany({
+        where: { teacherId: userId },
+        orderBy: { code: "asc" },
+        take: 6,
+        select: { name: true, moduleGroup: true },
+      });
+      const courses = Array.from(
+        new Set(
+          managedClasses
+            .map((c) => (c.moduleGroup || c.name || "").trim())
+            .filter(Boolean)
+        )
+      );
+      return {
+        courses,
+        completedExamsCount: 0,
+        assignedExamsCount: 0,
+        pendingExamsCount: 0,
+        dueReviewCount: 0,
+        weakAreaLabel: null,
+      };
+    }
+
+    const [enrollments, submittedExamRows, dueReviewCount, weakAreaLabel] =
+      await Promise.all([
+        prisma.classEnrollment.findMany({
+          where: { studentId: userId },
+          orderBy: { class: { code: "asc" } },
+          select: {
+            classId: true,
+            expiresAt: true,
+            batch: { select: { endsAt: true, isActive: true } },
+            class: { select: { name: true, moduleGroup: true } },
+          },
+        }),
+        prisma.attempt.findMany({
+          where: {
+            studentId: userId,
+            deletedAt: null,
+            status: { not: "IN_PROGRESS" },
+          },
+          select: { examId: true },
+          distinct: ["examId"],
+        }),
+        prisma.reviewCard
+          .count({
+            where: {
+              userId,
+              nextReviewAt: { lte: now },
+              exam: {
+                deletedAt: null,
+                status: { in: ["PUBLISHED", "CLOSED"] },
+              },
+            },
+          })
+          .catch(() => 0),
+        resolveWeakAreaLabelForStudent(userId),
+      ]);
+
+    const activeEnrollments = enrollments.filter(
+      (e) => !isEnrollmentExpired(e, now)
+    );
+    const activeClassIds = activeEnrollments.map((e) => e.classId);
+    const courses = Array.from(
+      new Set(
+        activeEnrollments
+          .map((e) => (e.class.moduleGroup || e.class.name || "").trim())
+          .filter(Boolean)
+      )
+    );
+
+    const assignedExamsCount =
+      activeClassIds.length > 0
+        ? await prisma.exam.count({
+            where: {
+              deletedAt: null,
+              status: "PUBLISHED",
+              OR: [
+                { allowedClasses: { some: { classId: { in: activeClassIds } } } },
+                { allowedStudents: { some: { studentId: userId } } },
+              ],
+            },
+          })
+        : await prisma.exam.count({
+            where: {
+              deletedAt: null,
+              status: "PUBLISHED",
+              allowedStudents: { some: { studentId: userId } },
+            },
+          });
+
+    const submittedExamIdSet = new Set(submittedExamRows.map((r) => r.examId));
+    const completedExamsCount = Math.min(assignedExamsCount, submittedExamIdSet.size);
+    const pendingExamsCount = Math.max(0, assignedExamsCount - completedExamsCount);
+
+    return {
+      courses,
+      completedExamsCount:
+        assignedExamsCount > 0 ? completedExamsCount : submittedExamIdSet.size,
+      assignedExamsCount,
+      pendingExamsCount,
+      dueReviewCount,
+      weakAreaLabel,
+    };
+  },
+  ["user-slogan-dynamic-stats-v1"],
+  {
+    revalidate: 5 * 60, // 5 phút để không quét AttemptAnswer 110k+ dòng trên mỗi lần chuyển trang
+    tags: [CACHE_TAGS.slogans],
+  }
+);
+
 async function buildAuthenticatedSloganContext(
-  user: SloganUserInput,
-  now: Date
+  user: SloganUserInput
 ): Promise<PersonalizedSloganContext> {
   const effectiveStreak = getEffectiveStreak(
     user.currentStreak,
     user.lastStudyDate
   );
-
-  if (user.role === "ADMIN") {
-    return {
-      isAuthenticated: true,
-      role: "ADMIN",
-      fullName: user.fullName,
-      username: user.username,
-      courses: [],
-      currentStreak: effectiveStreak,
-      completedExamsCount: 0,
-      assignedExamsCount: 0,
-      pendingExamsCount: 0,
-      dueReviewCount: 0,
-      weakAreaLabel: null,
-    };
-  }
-
-  if (user.role === "TEACHER") {
-    const managedClasses = await prisma.class.findMany({
-      where: { teacherId: user.id },
-      orderBy: { code: "asc" },
-      take: 6,
-      select: { name: true, moduleGroup: true },
-    });
-    const courses = Array.from(
-      new Set(
-        managedClasses
-          .map((c) => (c.moduleGroup || c.name || "").trim())
-          .filter(Boolean)
-      )
-    );
-    return {
-      isAuthenticated: true,
-      role: "TEACHER",
-      fullName: user.fullName,
-      username: user.username,
-      courses,
-      currentStreak: effectiveStreak,
-      completedExamsCount: 0,
-      assignedExamsCount: 0,
-      pendingExamsCount: 0,
-      dueReviewCount: 0,
-      weakAreaLabel: null,
-    };
-  }
-
-  const [enrollments, submittedExamRows, dueReviewCount, weakAreaLabel] =
-    await Promise.all([
-      prisma.classEnrollment.findMany({
-        where: { studentId: user.id },
-        orderBy: { class: { code: "asc" } },
-        select: {
-          classId: true,
-          expiresAt: true,
-          batch: { select: { endsAt: true, isActive: true } },
-          class: { select: { name: true, moduleGroup: true } },
-        },
-      }),
-      prisma.attempt.findMany({
-        where: {
-          studentId: user.id,
-          deletedAt: null,
-          status: { not: "IN_PROGRESS" },
-        },
-        select: { examId: true },
-        distinct: ["examId"],
-      }),
-      prisma.reviewCard
-        .count({
-          where: {
-            userId: user.id,
-            nextReviewAt: { lte: now },
-            exam: {
-              deletedAt: null,
-              status: { in: ["PUBLISHED", "CLOSED"] },
-            },
-          },
-        })
-        .catch(() => 0),
-      resolveWeakAreaLabelForStudent(user.id),
-    ]);
-
-  const activeEnrollments = enrollments.filter(
-    (e) => !isEnrollmentExpired(e, now)
-  );
-  const activeClassIds = activeEnrollments.map((e) => e.classId);
-  const courses = Array.from(
-    new Set(
-      activeEnrollments
-        .map((e) => (e.class.moduleGroup || e.class.name || "").trim())
-        .filter(Boolean)
-    )
-  );
-
-  const assignedExamsCount =
-    activeClassIds.length > 0
-      ? await prisma.exam.count({
-          where: {
-            deletedAt: null,
-            status: "PUBLISHED",
-            OR: [
-              { allowedClasses: { some: { classId: { in: activeClassIds } } } },
-              { allowedStudents: { some: { studentId: user.id } } },
-            ],
-          },
-        })
-      : await prisma.exam.count({
-          where: {
-            deletedAt: null,
-            status: "PUBLISHED",
-            allowedStudents: { some: { studentId: user.id } },
-          },
-        });
-
-  const submittedExamIdSet = new Set(submittedExamRows.map((r) => r.examId));
-  const completedExamsCount = Math.min(assignedExamsCount, submittedExamIdSet.size);
-  const pendingExamsCount = Math.max(0, assignedExamsCount - completedExamsCount);
-
+  const stats = await fetchCachedUserSloganDynamicStats(user.id, user.role);
   return {
     isAuthenticated: true,
-    role: "STUDENT",
+    role: user.role,
     fullName: user.fullName,
     username: user.username,
-    courses,
     currentStreak: effectiveStreak,
-    completedExamsCount:
-      assignedExamsCount > 0 ? completedExamsCount : submittedExamIdSet.size,
-    assignedExamsCount,
-    pendingExamsCount,
-    dueReviewCount,
-    weakAreaLabel,
+    ...stats,
   };
 }
 
@@ -304,7 +316,7 @@ export async function loadUserSloganSettingsBundle(
   const [settings, templates, ctx] = await Promise.all([
     getAppSettings(),
     fetchCachedSloganTemplates(),
-    buildAuthenticatedSloganContext(user, now),
+    buildAuthenticatedSloganContext(user),
   ]);
 
   const globalEnabled = settings.sloganEnabled !== false;
@@ -418,7 +430,7 @@ export async function loadPersonalizedSloganPayload(
     }
 
     const now = new Date();
-    const ctx = await buildAuthenticatedSloganContext(user, now);
+    const ctx = await buildAuthenticatedSloganContext(user);
     const defaultMessages = buildPersonalizedSlogans(templates, ctx, now.getTime());
     const availableTemplates =
       pref.mode === "TEMPLATE"

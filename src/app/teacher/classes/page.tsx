@@ -42,7 +42,6 @@ export default async function TeacherClassesPage({
     classes,
     allStudents,
     availableExamsRaw,
-    classExamAttemptCountsRaw,
     testSummary,
   ] =
     await Promise.all([
@@ -232,27 +231,34 @@ export default async function TeacherClassesPage({
         _count: { select: { questions: true } },
       },
     }),
-    prisma.$queryRaw<
-      Array<{
-        classId: string;
-        examId: string;
-        isTestAccount: boolean;
-        cnt: number;
-      }>
-    >(Prisma.sql`
-      SELECT
-        ec."classId" AS "classId",
-        a."examId" AS "examId",
-        u."isTestAccount" AS "isTestAccount",
-        COUNT(a.id)::int AS "cnt"
-      FROM "ExamClass" ec
-      JOIN "ClassEnrollment" ce ON ce."classId" = ec."classId" AND ce."approvalStatus" = 'APPROVED'
-      JOIN "User" u ON u."id" = ce."studentId"
-      JOIN "Attempt" a ON a."examId" = ec."examId" AND a."studentId" = ce."studentId"
-      GROUP BY ec."classId", a."examId", u."isTestAccount"
-    `),
     getTestAccountStatsSummary(),
   ]);
+
+  const managedClasses = classes.filter((c) => canUserManageClass(user, c));
+  const managedClassIds = managedClasses.map((c) => c.id);
+  const classExamAttemptCountsRaw =
+    managedClassIds.length > 0
+      ? await prisma.$queryRaw<
+          Array<{
+            classId: string;
+            examId: string;
+            isTestAccount: boolean;
+            cnt: number;
+          }>
+        >(Prisma.sql`
+          SELECT
+            ec."classId" AS "classId",
+            a."examId" AS "examId",
+            u."isTestAccount" AS "isTestAccount",
+            COUNT(a.id)::int AS "cnt"
+          FROM "ExamClass" ec
+          JOIN "ClassEnrollment" ce ON ce."classId" = ec."classId" AND ce."approvalStatus" = 'APPROVED'
+          JOIN "User" u ON u."id" = ce."studentId"
+          JOIN "Attempt" a ON a."examId" = ec."examId" AND a."studentId" = ce."studentId"
+          ${user.role === "ADMIN" ? Prisma.empty : Prisma.sql`WHERE ec."classId" IN (${Prisma.join(managedClassIds)})`}
+          GROUP BY ec."classId", a."examId", u."isTestAccount"
+        `)
+      : [];
 
   const classExamRealCounts = new Map<string, number>();
   const classExamTestCounts = new Map<string, number>();
@@ -265,8 +271,6 @@ export default async function TeacherClassesPage({
       classExamRealCounts.set(key, (classExamRealCounts.get(key) ?? 0) + cnt);
     }
   }
-
-  const managedClasses = classes.filter((c) => canUserManageClass(user, c));
   const allMaterialOrders = managedClasses.flatMap((c) => [
     ...c.materialOrders,
     ...c.bundleExtraOrders,

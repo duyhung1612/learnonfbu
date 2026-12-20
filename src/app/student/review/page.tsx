@@ -1,7 +1,10 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
-import { buildVisibleReviewCardWhere } from "@/lib/gamification";
+import {
+  buildVisibleReviewCardWhere,
+  getReqDueReviewCount,
+} from "@/lib/gamification";
 import {
   ReviewCardItem,
   StudentReviewClient,
@@ -27,7 +30,7 @@ export default async function StudentReviewPage() {
   const visibleWhere = buildVisibleReviewCardWhere(user.id, now);
   const dueWhere = { ...visibleWhere, nextReviewAt: { lte: now } };
 
-  const [dueCards, dueCount, totalCount, studentProfile] = await Promise.all([
+  const [dueCards, dueCount, totalCount] = await Promise.all([
     prisma.reviewCard.findMany({
       where: dueWhere,
       orderBy: { nextReviewAt: "asc" },
@@ -39,18 +42,14 @@ export default async function StudentReviewPage() {
         },
       },
     }),
-    prisma.reviewCard.count({ where: dueWhere }),
+    getReqDueReviewCount(user.id),
     prisma.reviewCard.count({ where: visibleWhere }),
-    prisma.user.findUnique({
-      where: { id: user.id },
-      select: { equippedCharacter: true, gender: true, isPremium: true },
-    }),
   ]);
 
   const effectiveCharacter = resolveEffectiveEquippedCharacter(
-    studentProfile?.equippedCharacter,
-    studentProfile?.gender ?? "MALE",
-    { allowPremiumItems: Boolean(studentProfile?.isPremium) }
+    user.equippedCharacter,
+    user.gender ?? "MALE",
+    { allowPremiumItems: Boolean(user.isPremium) }
   );
   const petItem = AVATAR_ITEM_BY_KEY.get(effectiveCharacter.pet);
 

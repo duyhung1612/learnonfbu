@@ -35,7 +35,7 @@ import {
 import { PersonalizedSloganBar } from "@/components/PersonalizedSloganBar";
 import { getActiveAnnouncementsForUser } from "@/lib/announcements-server";
 import { loadPersonalizedSloganPayload } from "@/lib/slogans-server";
-import { buildUnreadFeedbackReplyWhere } from "@/lib/feedback-notifications";
+import { getReqUnreadFeedbackReplyCount } from "@/lib/layout-request-cache";
 import {
   AVATAR_ITEM_BY_KEY,
   resolveEffectiveEquippedCharacter,
@@ -61,14 +61,16 @@ const beVietnam = Be_Vietnam_Pro({
 const plusJakarta = Plus_Jakarta_Sans({
   variable: "--font-plus-jakarta",
   subsets: ["latin", "vietnamese"],
-  weight: ["500", "600", "700", "800"],
+  weight: ["600", "700", "800"],
   display: "swap",
+  preload: false,
 });
 
 const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
   subsets: ["latin", "vietnamese"],
   display: "swap",
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -238,9 +240,7 @@ export default async function RootLayout({
         : null
     ),
     user
-      ? prisma.feedbackReport
-          .count({ where: buildUnreadFeedbackReplyWhere(user.id) })
-          .catch(() => 0)
+      ? getReqUnreadFeedbackReplyCount(user.id)
       : Promise.resolve(0),
   ]);
 

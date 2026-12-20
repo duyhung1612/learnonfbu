@@ -20,6 +20,7 @@ import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { PageFadeIn, StaggerCard } from "./MotionPrimitives";
 import { AnimatedSelect } from "./AnimatedSelect";
+import { PaginationBar } from "./PaginationBar";
 import { useToast } from "./ToastProvider";
 
 export interface FeedbackItemRow {
@@ -119,6 +120,8 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
   const [reports, setReports] = useState(props.initialReports);
   const [statusFilter, setStatusFilter] = useState(props.initialStatusFilter || "");
   const [catFilter, setCatFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const FEEDBACK_PAGE_SIZE = 20;
   const [savingId, setSavingId] = useState<string | null>(null);
   const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>(() =>
     props.initialReports
@@ -261,6 +264,12 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
     if (catFilter && r.category !== catFilter) return false;
     return true;
   });
+  const totalPages = Math.max(1, Math.ceil(filtered.length / FEEDBACK_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const visibleReports = filtered.slice(
+    (safePage - 1) * FEEDBACK_PAGE_SIZE,
+    safePage * FEEDBACK_PAGE_SIZE
+  );
 
   function getDraft(r: FeedbackItemRow) {
     return (
@@ -320,7 +329,10 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
           ariaLabel="Lọc theo loại góp ý"
           size="sm"
           value={catFilter}
-          onChange={setCatFilter}
+          onChange={(v) => {
+            setCatFilter(v);
+            setPage(1);
+          }}
           className="w-full sm:w-auto sm:min-w-[145px]"
           options={[
             { value: "", label: "Tất cả loại" },
@@ -333,7 +345,10 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
           ariaLabel="Lọc theo trạng thái góp ý"
           size="sm"
           value={statusFilter}
-          onChange={setStatusFilter}
+          onChange={(v) => {
+            setStatusFilter(v);
+            setPage(1);
+          }}
           className="w-full sm:w-auto sm:min-w-[160px]"
           options={[
             { value: "", label: "Tất cả trạng thái" },
@@ -358,7 +373,7 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
         </div>
       ) : (
         <div className="space-y-4">
-          {filtered.map((r, idx) => {
+          {visibleReports.map((r, idx) => {
             const meta = STATUS_META[r.status];
             const draft = getDraft(r);
             const isUnreadReply = !props.canModerate && Boolean(r.isUnreadReply);
@@ -699,6 +714,17 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
               </StaggerCard>
             );
           })}
+          <PaginationBar
+            page={safePage}
+            totalPages={totalPages}
+            totalItems={filtered.length}
+            pageSize={FEEDBACK_PAGE_SIZE}
+            itemLabel="phản hồi"
+            onPageChange={(next) => {
+              setPage(next);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          />
         </div>
       )}
     </PageFadeIn>

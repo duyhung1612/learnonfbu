@@ -17,6 +17,7 @@ export const CACHE_TAGS = {
   accessLogActions: "access-log-actions",
   announcements: "announcements",
   slogans: "slogans",
+  examMeta: "exam-meta",
 } as const;
 
 export type CacheTagName = (typeof CACHE_TAGS)[keyof typeof CACHE_TAGS];
@@ -35,4 +36,5 @@ export const CACHE_TTL_SECONDS = {
   registerClasses: 5 * 60, // 5 phút
   announcements: 5 * 60, // 5 phút (tự làm mới ngay khi Admin tạo/sửa/xóa)
   slogans: 15 * 60, // 15 phút (tự làm mới ngay khi Admin sửa mẫu slogan)
+  examMeta: 6 * 60 * 60, // 6 giờ (tự làm mới ngay khi GV tạo/sửa/xóa đề hoặc câu hỏi)
 } as const;
