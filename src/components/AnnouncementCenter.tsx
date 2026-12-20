@@ -1,0 +1,1027 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Bell,
+  Check,
+  CheckCircle2,
+  ExternalLink,
+  Megaphone,
+  MessageSquare,
+  Pin,
+  ShieldAlert,
+  ShieldCheck,
+  X,
+} from "lucide-react";
+import {
+  getAnnouncementPriorityLabel,
+  getAnnouncementTargetBadgeLabel,
+  LOGIN_EPOCH_COOKIE,
+  shouldAutoDisplayAnnouncement,
+  type UserAnnouncementItem,
+} from "@/lib/announcements";
+import { shouldHidePrimaryNavbar } from "./NavbarClient";
+
+interface AnnouncementContextValue {
+  userId: string | null;
+  items: UserAnnouncementItem[];
+  unreadCount: number;
+  unreadFeedbackReplyCount: number;
+  needsProfileCheck: boolean;
+  userRole: string | null;
+  bellOpen: boolean;
+  setBellOpen: (open: boolean) => void;
+  openAnnouncement: (item: UserAnnouncementItem) => void;
+  markAsRead: (id: string, ack?: boolean) => Promise<void>;
+  dismissSessionItem: (id: string) => void;
+  dismissedSessionIds: Set<string>;
+}
+
+const AnnouncementContext = createContext<AnnouncementContextValue | null>(null);
+
+function readCookieValue(name: string): string {
+  if (typeof document === "undefined") return "default";
+  const parts = document.cookie.split(";");
+  for (const part of parts) {
+    const [k, ...rest] = part.trim().split("=");
+    if (k === name) return decodeURIComponent(rest.join("=")) || "default";
+  }
+  return "default";
+}
+
+function getSessionDismissKey(userId: string, epoch: string): string {
+  return `fbu_ann_dismissed:${userId}:${epoch}`;
+}
+
+function isActiveExamPath(pathname: string): boolean {
+  return /^\/student\/attempts\/[^/]+$/.test(pathname);
+}
+
+function isAttemptResultPath(pathname: string): boolean {
+  return /^\/student\/attempts\/[^/]+\/result\/?$/.test(pathname);
+}
+
+function isBypassModalPath(pathname: string): boolean {
+  return (
+    pathname === "/login" ||
+    pathname === "/register" ||
+    pathname === "/forgot-password" ||
+    pathname === "/account/password" ||
+    pathname === "/forbidden"
+  );
+}
+
+function formatShortTimeVi(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat("vi-VN", {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Asia/Ho_Chi_Minh",
+    }).format(new Date(iso));
+  } catch {
+    return "";
+  }
+}
+
+function isExternalUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url);
+}
+
+function AnnouncementCtaLink({
+  label,
+  url,
+  onClick,
+  className,
+}: {
+  label: string;
+  url: string;
+  onClick?: () => void;
+  className: string;
+}) {
+  if (isExternalUrl(url)) {
+    return (
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={onClick}
+        className={className}
+      >
+        <span>{label}</span>
+        <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+      </a>
+    );
+  }
+  return (
+    <Link href={url} onClick={onClick} className={className}>
+      <span>{label}</span>
+      <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+    </Link>
+  );
+}
+
+export function AnnouncementProvider({
+  userId,
+  userRole,
+  initialItems,
+  initialUnreadFeedbackCount = 0,
+  needsProfileCheck = false,
+  hasInProgressAttempt = false,
+  children,
+}: {
+  userId: string | null;
+  userRole: string | null;
+  initialItems: UserAnnouncementItem[];
+  initialUnreadFeedbackCount?: number;
+  needsProfileCheck?: boolean;
+  hasInProgressAttempt?: boolean;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname() || "";
+  const [syncedUserId, setSyncedUserId] = useState<string | null>(userId);
+  const [syncedInitialItems, setSyncedInitialItems] =
+    useState<UserAnnouncementItem[]>(initialItems);
+  const [syncedFeedbackProp, setSyncedFeedbackProp] = useState(
+    initialUnreadFeedbackCount
+  );
+  const [items, setItems] = useState<UserAnnouncementItem[]>(initialItems);
+  const [unreadFeedbackCount, setUnreadFeedbackCount] = useState(
+    initialUnreadFeedbackCount
+  );
+  const [bellOpenForPath, setBellOpenForPath] = useState<string | null>(null);
+  const [manualModalItem, setManualModalItem] =
+    useState<UserAnnouncementItem | null>(null);
+  const [closedAutoModalIds, setClosedAutoModalIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [dismissedSessionIds, setDismissedSessionIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [attemptClearedForUser, setAttemptClearedForUser] = useState<
+    string | null
+  >(null);
+  const [profileCheckCleared, setProfileCheckCleared] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const readingInFlightRef = useRef<Set<string>>(new Set());
+  const autoMarkedReadRef = useRef<Set<string>>(new Set());
+
+  const bellOpen = bellOpenForPath === pathname;
+  const setBellOpen = useCallback(
+    (open: boolean) => {
+      setBellOpenForPath(open ? pathname : null);
+    },
+    [pathname]
+  );
+
+  // Đồng bộ prop từ SSR khi đổi tài khoản hoặc tải lại trang (không dùng setState trong effect)
+  if (syncedFeedbackProp !== initialUnreadFeedbackCount) {
+    setSyncedFeedbackProp(initialUnreadFeedbackCount);
+    setUnreadFeedbackCount(initialUnreadFeedbackCount);
+  }
+  if (syncedUserId !== userId) {
+    setSyncedUserId(userId);
+    setSyncedInitialItems(initialItems);
+    setItems(initialItems);
+    setBellOpenForPath(null);
+    setManualModalItem(null);
+    setClosedAutoModalIds(new Set());
+    setDismissedSessionIds(new Set());
+    setProfileCheckCleared(false);
+  } else if (syncedInitialItems !== initialItems) {
+    setSyncedInitialItems(initialItems);
+    setItems(initialItems);
+  }
+
+  // Nạp danh sách thông báo đã tạm ẩn trong phiên đăng nhập hiện tại
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      if (!userId || typeof window === "undefined") {
+        setDismissedSessionIds(new Set());
+        return;
+      }
+      try {
+        const epoch = readCookieValue(LOGIN_EPOCH_COOKIE);
+        const raw = window.sessionStorage.getItem(
+          getSessionDismissKey(userId, epoch)
+        );
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) {
+            setDismissedSessionIds(
+              new Set(arr.filter((v): v is string => typeof v === "string"))
+            );
+            return;
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+      setDismissedSessionIds(new Set());
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  const dismissSessionItem = useCallback(
+    (id: string) => {
+      setDismissedSessionIds((prev) => {
+        const next = new Set(prev);
+        next.add(id);
+        if (userId && typeof window !== "undefined") {
+          try {
+            const epoch = readCookieValue(LOGIN_EPOCH_COOKIE);
+            window.sessionStorage.setItem(
+              getSessionDismissKey(userId, epoch),
+              JSON.stringify(Array.from(next))
+            );
+          } catch {
+            // ignore storage errors
+          }
+        }
+        return next;
+      });
+    },
+    [userId]
+  );
+
+  // Nhận cập nhật thụ động từ lần gọi /api/notifications sẵn có (không tạo thêm bộ đếm polling)
+  useEffect(() => {
+    const onNotifUpdated = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{
+          announcements?: UserAnnouncementItem[];
+          unreadFeedbackReplyCount?: number;
+        }>
+      )?.detail;
+      if (typeof detail?.unreadFeedbackReplyCount === "number") {
+        setUnreadFeedbackCount(detail.unreadFeedbackReplyCount);
+      }
+      if (Array.isArray(detail?.announcements)) {
+        setItems(detail.announcements);
+      }
+    };
+    const onAttemptSubmitted = () => {
+      if (userId) setAttemptClearedForUser(userId);
+    };
+    const onProfileCompleted = () => {
+      setProfileCheckCleared(true);
+    };
+    window.addEventListener("fbu-notifications-updated", onNotifUpdated);
+    window.addEventListener("fbu-attempt-submitted", onAttemptSubmitted);
+    window.addEventListener("fbu-profile-review-completed", onProfileCompleted);
+    return () => {
+      window.removeEventListener("fbu-notifications-updated", onNotifUpdated);
+      window.removeEventListener("fbu-attempt-submitted", onAttemptSubmitted);
+      window.removeEventListener(
+        "fbu-profile-review-completed",
+        onProfileCompleted
+      );
+    };
+  }, [userId]);
+
+  const markAsRead = useCallback(
+    async (id: string, ack = false) => {
+      if (!userId) return;
+      const key = `${id}:${ack ? "ack" : "read"}`;
+      if (readingInFlightRef.current.has(key)) return;
+      readingInFlightRef.current.add(key);
+      if (ack) setBusyId(id);
+
+      try {
+        const res = await fetch(
+          `/api/announcements/${encodeURIComponent(id)}/read`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify({ ack }),
+          }
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          readAt?: string | null;
+          ackedAt?: string | null;
+        };
+        setItems((prev) =>
+          prev.map((item) => {
+            if (item.id !== id) return item;
+            const nextReadAt = data.readAt ?? item.readAt ?? new Date().toISOString();
+            const nextAckedAt = ack
+              ? data.ackedAt ?? item.ackedAt ?? new Date().toISOString()
+              : item.ackedAt;
+            return {
+              ...item,
+              readAt: nextReadAt,
+              ackedAt: nextAckedAt,
+              isUnread: item.requireAck ? !nextAckedAt : !nextReadAt,
+            };
+          })
+        );
+        setManualModalItem((prev) => {
+          if (!prev || prev.id !== id) return prev;
+          const nextReadAt = data.readAt ?? prev.readAt ?? new Date().toISOString();
+          const nextAckedAt = ack
+            ? data.ackedAt ?? prev.ackedAt ?? new Date().toISOString()
+            : prev.ackedAt;
+          return {
+            ...prev,
+            readAt: nextReadAt,
+            ackedAt: nextAckedAt,
+            isUnread: prev.requireAck ? !nextAckedAt : !nextReadAt,
+          };
+        });
+      } catch {
+        // giữ nguyên trạng thái nếu mạng chập chờn
+      } finally {
+        readingInFlightRef.current.delete(key);
+        if (ack) setBusyId(null);
+      }
+    },
+    [userId]
+  );
+
+  const openAnnouncement = useCallback(
+    (item: UserAnnouncementItem) => {
+      setBellOpenForPath(null);
+      setManualModalItem(item);
+      if (!item.readAt) {
+        void markAsRead(item.id, false);
+      }
+    },
+    [markAsRead]
+  );
+
+  const effectiveNeedsProfileCheck =
+    needsProfileCheck && !profileCheckCleared;
+  const isStudentBlockingProfileCheck =
+    userRole === "STUDENT" && effectiveNeedsProfileCheck;
+
+  const isInProgressBlocked =
+    isActiveExamPath(pathname) ||
+    (userRole === "STUDENT" &&
+      hasInProgressAttempt &&
+      attemptClearedForUser !== userId &&
+      !isAttemptResultPath(pathname));
+
+  // Tự mở hộp nổi bật cho thông báo displayMode = MODAL (tránh chồng lên lúc làm bài hoặc kiểm tra thông tin bắt buộc)
+  const autoModalCandidate = useMemo(() => {
+    if (!userId || isInProgressBlocked || isBypassModalPath(pathname)) {
+      return null;
+    }
+    if (isStudentBlockingProfileCheck) return null;
+    return (
+      items.find(
+        (item) =>
+          item.displayMode === "MODAL" &&
+          !closedAutoModalIds.has(item.id) &&
+          shouldAutoDisplayAnnouncement(item, dismissedSessionIds, item.id)
+      ) ?? null
+    );
+  }, [
+    userId,
+    isInProgressBlocked,
+    pathname,
+    isStudentBlockingProfileCheck,
+    items,
+    closedAutoModalIds,
+    dismissedSessionIds,
+  ]);
+
+  const activeModalItem = manualModalItem ?? autoModalCandidate;
+
+  useEffect(() => {
+    if (!autoModalCandidate || autoModalCandidate.readAt) return;
+    if (autoMarkedReadRef.current.has(autoModalCandidate.id)) return;
+    autoMarkedReadRef.current.add(autoModalCandidate.id);
+    void markAsRead(autoModalCandidate.id, false);
+  }, [autoModalCandidate, markAsRead]);
+
+  const unreadCount = useMemo(() => {
+    return (
+      items.filter((i) => i.isUnread).length +
+      (effectiveNeedsProfileCheck ? 1 : 0)
+    );
+  }, [items, effectiveNeedsProfileCheck]);
+
+  const closeModal = useCallback(() => {
+    if (!activeModalItem) return;
+    // Bắt buộc bấm "Đã hiểu" mới tắt đối với thông báo requireAck chưa xác nhận
+    if (activeModalItem.requireAck && !activeModalItem.ackedAt) {
+      return;
+    }
+    setClosedAutoModalIds((prev) => {
+      const next = new Set(prev);
+      next.add(activeModalItem.id);
+      return next;
+    });
+    if (activeModalItem.frequency !== "ONCE") {
+      dismissSessionItem(activeModalItem.id);
+    }
+    setManualModalItem(null);
+  }, [activeModalItem, dismissSessionItem]);
+
+  useEffect(() => {
+    if (!activeModalItem) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (!activeModalItem.requireAck || activeModalItem.ackedAt) {
+          closeModal();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeModalItem, closeModal]);
+
+  const handleAckModal = useCallback(async () => {
+    if (!activeModalItem) return;
+    const targetId = activeModalItem.id;
+    await markAsRead(targetId, true);
+    setClosedAutoModalIds((prev) => {
+      const next = new Set(prev);
+      next.add(targetId);
+      return next;
+    });
+    dismissSessionItem(targetId);
+    setManualModalItem(null);
+  }, [activeModalItem, markAsRead, dismissSessionItem]);
+
+  const ctxValue = useMemo<AnnouncementContextValue>(
+    () => ({
+      userId,
+      items,
+      unreadCount,
+      unreadFeedbackReplyCount: unreadFeedbackCount,
+      needsProfileCheck: effectiveNeedsProfileCheck,
+      userRole,
+      bellOpen,
+      setBellOpen,
+      openAnnouncement,
+      markAsRead,
+      dismissSessionItem,
+      dismissedSessionIds,
+    }),
+    [
+      userId,
+      items,
+      unreadCount,
+      unreadFeedbackCount,
+      effectiveNeedsProfileCheck,
+      userRole,
+      bellOpen,
+      setBellOpen,
+      openAnnouncement,
+      markAsRead,
+      dismissSessionItem,
+      dismissedSessionIds,
+    ]
+  );
+
+  const modalLocked = Boolean(
+    activeModalItem && activeModalItem.requireAck && !activeModalItem.ackedAt
+  );
+
+  return (
+    <AnnouncementContext.Provider value={ctxValue}>
+      {children}
+
+      {activeModalItem && !isInProgressBlocked && (
+        <div
+          data-testid="announcement-modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="announcement-modal-title"
+          onClick={() => {
+            if (!modalLocked) closeModal();
+          }}
+          className="no-print fixed inset-0 z-[78] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+        >
+          <div
+            data-testid="announcement-modal-card"
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border-2 bg-white p-5 sm:p-6 shadow-2xl space-y-4 ${
+              activeModalItem.priority === "URGENT"
+                ? "border-rose-300"
+                : activeModalItem.priority === "IMPORTANT"
+                ? "border-amber-300"
+                : "border-blue-200"
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 items-start gap-3">
+                <span
+                  className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                    activeModalItem.priority === "URGENT"
+                      ? "bg-rose-600 text-white"
+                      : activeModalItem.priority === "IMPORTANT"
+                      ? "bg-amber-500 text-white"
+                      : "bg-blue-700 text-white"
+                  }`}
+                >
+                  {activeModalItem.priority === "URGENT" ? (
+                    <ShieldAlert className="h-5 w-5" />
+                  ) : activeModalItem.priority === "IMPORTANT" ? (
+                    <AlertTriangle className="h-5 w-5" />
+                  ) : (
+                    <Megaphone className="h-5 w-5" />
+                  )}
+                </span>
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${
+                        activeModalItem.priority === "URGENT"
+                          ? "border-rose-300 bg-rose-50 text-rose-800"
+                          : activeModalItem.priority === "IMPORTANT"
+                          ? "border-amber-300 bg-amber-50 text-amber-800"
+                          : "border-blue-200 bg-blue-50 text-blue-800"
+                      }`}
+                    >
+                      {getAnnouncementPriorityLabel(activeModalItem.priority)}
+                    </span>
+                    {activeModalItem.isPinned && (
+                      <span className="inline-flex items-center gap-0.5 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10.5px] font-bold text-indigo-700">
+                        <Pin className="h-2.5 w-2.5" />
+                        Ghim
+                      </span>
+                    )}
+                    <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] font-semibold text-slate-600">
+                      {getAnnouncementTargetBadgeLabel(activeModalItem)}
+                    </span>
+                  </div>
+                  <h2
+                    id="announcement-modal-title"
+                    className="text-base font-extrabold leading-snug text-slate-900 break-words sm:text-lg"
+                  >
+                    {activeModalItem.title}
+                  </h2>
+                </div>
+              </div>
+
+              {!modalLocked && (
+                <button
+                  type="button"
+                  data-testid="announcement-modal-close-btn"
+                  onClick={closeModal}
+                  aria-label="Đóng thông báo"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            <div className="max-h-[45dvh] overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm leading-relaxed text-slate-800 whitespace-pre-line break-words">
+              {activeModalItem.content}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+              <span>Đăng lúc: {formatShortTimeVi(activeModalItem.createdAt)}</span>
+              {modalLocked && (
+                <span className="font-semibold text-amber-800">
+                  Vui lòng bấm “Đã hiểu” để đóng thông báo này
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              {activeModalItem.ctaUrl && activeModalItem.ctaLabel && (
+                <AnnouncementCtaLink
+                  label={activeModalItem.ctaLabel}
+                  url={activeModalItem.ctaUrl}
+                  onClick={() => {
+                    void markAsRead(activeModalItem.id, activeModalItem.requireAck);
+                    dismissSessionItem(activeModalItem.id);
+                    setClosedAutoModalIds((prev) => {
+                      const next = new Set(prev);
+                      next.add(activeModalItem.id);
+                      return next;
+                    });
+                    if (!modalLocked) closeModal();
+                    else setManualModalItem(null);
+                  }}
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-blue-800 sm:text-sm"
+                />
+              )}
+
+              {(activeModalItem.requireAck ||
+                (activeModalItem.frequency === "EVERY_LOGIN_UNTIL_ACK" &&
+                  !activeModalItem.ackedAt)) && (
+                <button
+                  type="button"
+                  disabled={busyId === activeModalItem.id}
+                  data-testid="announcement-ack-btn"
+                  onClick={() => void handleAckModal()}
+                  className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition disabled:opacity-60 sm:text-sm ${
+                    activeModalItem.ctaUrl && activeModalItem.ctaLabel
+                      ? "border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                      : "bg-emerald-600 text-white hover:bg-emerald-700"
+                  }`}
+                >
+                  <Check className="h-4 w-4 shrink-0" />
+                  <span>
+                    {busyId === activeModalItem.id ? "Đang lưu..." : "Đã hiểu"}
+                  </span>
+                </button>
+              )}
+
+              {!modalLocked &&
+                activeModalItem.frequency !== "EVERY_LOGIN_UNTIL_ACK" && (
+                  <button
+                    type="button"
+                    onClick={closeModal}
+                    className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 sm:text-sm"
+                  >
+                    Đóng
+                  </button>
+                )}
+            </div>
+          </div>
+        </div>
+      )}
+    </AnnouncementContext.Provider>
+  );
+}
+
+export function AnnouncementBannerStrip({
+  hasInProgressAttempt = false,
+  userRole = null,
+}: {
+  hasInProgressAttempt?: boolean;
+  userRole?: string | null;
+}) {
+  const ctx = useContext(AnnouncementContext);
+  const pathname = usePathname() || "";
+  const [attemptCleared, setAttemptCleared] = useState(false);
+
+  useEffect(() => {
+    const onSubmitted = () => setAttemptCleared(true);
+    window.addEventListener("fbu-attempt-submitted", onSubmitted);
+    return () => window.removeEventListener("fbu-attempt-submitted", onSubmitted);
+  }, []);
+
+  if (!ctx || !ctx.userId || shouldHidePrimaryNavbar(pathname)) return null;
+  if (
+    isActiveExamPath(pathname) ||
+    (userRole === "STUDENT" &&
+      hasInProgressAttempt &&
+      !attemptCleared &&
+      !isAttemptResultPath(pathname))
+  ) {
+    return null;
+  }
+
+  const banners = ctx.items.filter(
+    (item) =>
+      item.displayMode === "BANNER" &&
+      shouldAutoDisplayAnnouncement(item, ctx.dismissedSessionIds, item.id)
+  );
+  if (banners.length === 0) return null;
+
+  const topBanner = banners[0];
+  const canDismiss = !topBanner.requireAck || Boolean(topBanner.ackedAt);
+  const toneCls =
+    topBanner.priority === "URGENT"
+      ? "border-rose-200 bg-rose-50 text-rose-950"
+      : topBanner.priority === "IMPORTANT"
+      ? "border-amber-200 bg-amber-50 text-amber-950"
+      : "border-blue-200 bg-white text-slate-900";
+
+  return (
+    <div
+      data-testid="announcement-banner-strip"
+      role="status"
+      className={`no-print border-b px-3 py-2 sm:px-5 ${toneCls}`}
+    >
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => ctx.openAnnouncement(topBanner)}
+          className="flex min-w-0 flex-1 items-start gap-2 text-left sm:items-center"
+        >
+          <span
+            className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full sm:mt-0 ${
+              topBanner.priority === "URGENT"
+                ? "bg-rose-600 text-white"
+                : topBanner.priority === "IMPORTANT"
+                ? "bg-amber-500 text-white"
+                : "bg-blue-600 text-white"
+            }`}
+          >
+            {topBanner.isPinned ? (
+              <Pin className="h-3 w-3" />
+            ) : (
+              <Megaphone className="h-3 w-3" />
+            )}
+          </span>
+          <span className="min-w-0 flex-1 text-xs leading-snug break-words sm:text-[13px]">
+            <strong className="font-extrabold">{topBanner.title}: </strong>
+            <span className="opacity-90">
+              {topBanner.content.length > 140
+                ? `${topBanner.content.slice(0, 140).trim()}…`
+                : topBanner.content}
+            </span>
+            {banners.length > 1 && (
+              <span className="ml-1.5 inline-flex rounded-full bg-black/5 px-1.5 py-0.5 text-[10px] font-bold">
+                +{banners.length - 1} thông báo
+              </span>
+            )}
+          </span>
+        </button>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {topBanner.ctaUrl && topBanner.ctaLabel ? (
+            <AnnouncementCtaLink
+              label={topBanner.ctaLabel}
+              url={topBanner.ctaUrl}
+              onClick={() =>
+                void ctx.markAsRead(topBanner.id, topBanner.requireAck)
+              }
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] font-bold text-white transition ${
+                topBanner.priority === "URGENT"
+                  ? "bg-rose-600 hover:bg-rose-700"
+                  : topBanner.priority === "IMPORTANT"
+                  ? "bg-amber-600 hover:bg-amber-700"
+                  : "bg-blue-700 hover:bg-blue-800"
+              }`}
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => ctx.openAnnouncement(topBanner)}
+              className="rounded-lg border border-current/20 bg-white/80 px-2.5 py-1 text-[11.5px] font-bold transition hover:bg-white"
+            >
+              Xem chi tiết
+            </button>
+          )}
+
+          {canDismiss ? (
+            <button
+              type="button"
+              data-testid="announcement-banner-dismiss"
+              onClick={() => {
+                ctx.dismissSessionItem(topBanner.id);
+                if (topBanner.frequency === "ONCE") {
+                  void ctx.markAsRead(topBanner.id, false);
+                }
+              }}
+              aria-label="Ẩn banner thông báo"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-current/15 bg-white/75 transition hover:bg-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void ctx.markAsRead(topBanner.id, true)}
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11.5px] font-bold text-white hover:bg-emerald-700"
+            >
+              <Check className="h-3 w-3" />
+              <span>Đã hiểu</span>
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function NotificationBellButton() {
+  const ctx = useContext(AnnouncementContext);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const pathname = usePathname() || "";
+
+  useEffect(() => {
+    if (!ctx?.bellOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(e.target as Node)
+      ) {
+        ctx.setBellOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") ctx.setBellOpen(false);
+    };
+    document.addEventListener("mousedown", onOutside);
+    document.addEventListener("keydown", onEsc);
+    return () => {
+      document.removeEventListener("mousedown", onOutside);
+      document.removeEventListener("keydown", onEsc);
+    };
+  }, [ctx]);
+
+  if (!ctx || !ctx.userId || shouldHidePrimaryNavbar(pathname)) {
+    return null;
+  }
+
+  const totalBadge = ctx.unreadCount + ctx.unreadFeedbackReplyCount;
+  const badgeText = totalBadge > 99 ? "99+" : String(totalBadge);
+
+  return (
+    <div ref={containerRef} className="relative shrink-0">
+      <button
+        type="button"
+        data-testid="notification-bell-btn"
+        onClick={() => ctx.setBellOpen(!ctx.bellOpen)}
+        aria-expanded={ctx.bellOpen}
+        aria-haspopup="dialog"
+        aria-label={
+          totalBadge > 0
+            ? `Thông báo (${totalBadge} chưa đọc)`
+            : "Mở hộp thông báo"
+        }
+        title="Thông báo"
+        className={`relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-all duration-150 active:scale-[0.95] ${
+          ctx.bellOpen
+            ? "border-blue-300 bg-blue-50 text-blue-700 shadow-2xs"
+            : totalBadge > 0
+            ? "border-amber-300 bg-amber-50/70 text-amber-800 hover:bg-amber-100/70"
+            : "border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-slate-50"
+        }`}
+      >
+        <Bell className="h-4.5 w-4.5" />
+        {totalBadge > 0 && (
+          <span
+            data-testid="notification-bell-badge"
+            className={`pointer-events-none select-none absolute -top-1.5 -right-1.5 inline-flex h-[18px] items-center justify-center rounded-full bg-red-600 text-[10px] font-extrabold leading-none text-white tabular-nums ring-2 ring-[var(--fbu-card-bg,#ffffff)] shadow-xs ${
+              badgeText.length >= 2 ? "min-w-[20px] px-1" : "w-[18px]"
+            }`}
+          >
+            {badgeText}
+          </span>
+        )}
+      </button>
+
+      {ctx.bellOpen && (
+        <div
+          data-testid="notification-bell-panel"
+          role="dialog"
+          aria-label="Danh sách thông báo"
+          className="fbu-popover fixed left-3 right-3 top-[4.15rem] z-[72] max-h-[min(75dvh,32rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[23rem]"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <Bell className="h-4 w-4 shrink-0 text-blue-700" />
+              <span className="truncate text-sm font-extrabold text-slate-900">
+                Thông báo
+              </span>
+              {totalBadge > 0 && (
+                <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700 ring-1 ring-red-200">
+                  {totalBadge} chưa đọc
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => ctx.setBellOpen(false)}
+              aria-label="Đóng danh sách thông báo"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="max-h-[calc(min(75dvh,32rem)-3.5rem)] overflow-y-auto divide-y divide-slate-100">
+            {ctx.needsProfileCheck && (
+              <Link
+                href={
+                  ctx.userRole === "STUDENT"
+                    ? "/student/profile?review=1#personal-info-section"
+                    : "/profile?review=1#personal-info-section"
+                }
+                onClick={() => ctx.setBellOpen(false)}
+                className="flex items-start gap-2.5 bg-blue-50/70 px-4 py-3 transition hover:bg-blue-100/70"
+              >
+                <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-700 text-white">
+                  <ShieldCheck className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-extrabold text-blue-950">
+                      Kiểm tra thông tin cá nhân
+                    </span>
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-red-600" />
+                  </div>
+                  <p className="text-[11.5px] leading-snug text-blue-900/90">
+                    Vui lòng vào trang cá nhân để xác nhận họ tên, Gmail, ngành
+                    học và SĐT Zalo.
+                  </p>
+                </div>
+              </Link>
+            )}
+
+            {ctx.unreadFeedbackReplyCount > 0 && (
+              <Link
+                href="/feedback"
+                onClick={() => ctx.setBellOpen(false)}
+                className="flex items-start gap-2.5 bg-rose-50/60 px-4 py-3 transition hover:bg-rose-100/60"
+              >
+                <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-600 text-white">
+                  <MessageSquare className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-extrabold text-rose-900">
+                    Có {ctx.unreadFeedbackReplyCount} phản hồi góp ý mới
+                  </div>
+                  <div className="text-[11.5px] text-rose-800/90">
+                    Bấm để xem trả lời từ Giáo viên / Quản trị viên.
+                  </div>
+                </div>
+              </Link>
+            )}
+
+            {ctx.items.length === 0 &&
+            !ctx.needsProfileCheck &&
+            ctx.unreadFeedbackReplyCount === 0 ? (
+              <div className="px-4 py-10 text-center space-y-1.5">
+                <CheckCircle2 className="mx-auto h-7 w-7 text-emerald-500" />
+                <p className="text-xs font-semibold text-slate-600">
+                  Hiện chưa có thông báo mới.
+                </p>
+              </div>
+            ) : (
+              ctx.items.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`notification-bell-item-${item.id}`}
+                  onClick={() => ctx.openAnnouncement(item)}
+                  className={`flex w-full items-start gap-2.5 px-4 py-3 text-left transition hover:bg-slate-50 ${
+                    item.isUnread ? "bg-blue-50/35" : "bg-white"
+                  }`}
+                >
+                  <span
+                    className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                      item.priority === "URGENT"
+                        ? "bg-rose-100 text-rose-700"
+                        : item.priority === "IMPORTANT"
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-slate-100 text-blue-700"
+                    }`}
+                  >
+                    {item.isPinned ? (
+                      <Pin className="h-3.5 w-3.5" />
+                    ) : (
+                      <Megaphone className="h-3.5 w-3.5" />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <span
+                        className={`text-xs leading-snug break-words ${
+                          item.isUnread
+                            ? "font-extrabold text-slate-900"
+                            : "font-semibold text-slate-700"
+                        }`}
+                      >
+                        {item.title}
+                      </span>
+                      {item.isUnread && (
+                        <span
+                          aria-label="Chưa đọc"
+                          className="mt-1 h-2 w-2 shrink-0 rounded-full bg-red-600"
+                        />
+                      )}
+                    </div>
+                    <p className="line-clamp-2 text-[11.5px] leading-snug text-slate-600 break-words">
+                      {item.content}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-slate-500">
+                      <span>{formatShortTimeVi(item.createdAt)}</span>
+                      <span>·</span>
+                      <span>{getAnnouncementTargetBadgeLabel(item)}</span>
+                      {item.requireAck && !item.ackedAt && (
+                        <span className="rounded bg-amber-100 px-1.5 py-0.5 font-bold text-amber-800">
+                          Cần xác nhận
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -15,6 +15,8 @@ export const CACHE_TAGS = {
   testAccountStats: "test-account-stats",
   peerStats: "peer-stats",
   accessLogActions: "access-log-actions",
+  announcements: "announcements",
+  slogans: "slogans",
 } as const;
 
 export type CacheTagName = (typeof CACHE_TAGS)[keyof typeof CACHE_TAGS];
@@ -31,4 +33,6 @@ export const CACHE_TTL_SECONDS = {
   studentStatusCounts: 30 * 60, // 30 phút
   peerStats: 30 * 60, // 30 phút
   registerClasses: 5 * 60, // 5 phút
+  announcements: 5 * 60, // 5 phút (tự làm mới ngay khi Admin tạo/sửa/xóa)
+  slogans: 15 * 60, // 15 phút (tự làm mới ngay khi Admin sửa mẫu slogan)
 } as const;

@@ -29,6 +29,14 @@ import { Navbar } from "@/components/Navbar";
 import { PresenceHeartbeat } from "@/components/PresenceHeartbeat";
 import { ProfileCheckNotice } from "@/components/ProfileCheckNotice";
 import {
+  AnnouncementBannerStrip,
+  AnnouncementProvider,
+} from "@/components/AnnouncementCenter";
+import { PersonalizedSloganBar } from "@/components/PersonalizedSloganBar";
+import { getActiveAnnouncementsForUser } from "@/lib/announcements-server";
+import { loadPersonalizedSloganPayload } from "@/lib/slogans-server";
+import { buildUnreadFeedbackReplyWhere } from "@/lib/feedback-notifications";
+import {
   AVATAR_ITEM_BY_KEY,
   resolveEffectiveEquippedCharacter,
 } from "@/lib/avatar-shop";
@@ -124,6 +132,8 @@ export default async function RootLayout({
       supportBankInfo: "",
       profileCheckEnabled: true,
       profileCheckVersion: 1,
+      sloganEnabled: true,
+      sloganSpeedSeconds: 34,
     })),
     getCurrentUser().catch(() => null),
     getCachedSupportClassOptions(),
@@ -152,7 +162,13 @@ export default async function RootLayout({
       (user.profileVerifiedVersion ?? 0) < activeProfileCheckVersion
   );
 
-  const [initialNotifications, hasInProgressAttempt] = await Promise.all([
+  const [
+    initialNotifications,
+    hasInProgressAttempt,
+    announcementPayload,
+    sloganPayload,
+    unreadFeedbackReplyCount,
+  ] = await Promise.all([
     user
       ? prisma.userNotification
           .findMany({
@@ -182,9 +198,7 @@ export default async function RootLayout({
           )
           .catch(() => [] as ActiveGiftNotification[])
       : Promise.resolve([] as ActiveGiftNotification[]),
-    user &&
-    user.role === "STUDENT" &&
-    (equippedPetKey !== "pet_none" || needsProfileCheck)
+    user && user.role === "STUDENT"
       ? prisma.attempt
           .findFirst({
             where: {
@@ -198,6 +212,29 @@ export default async function RootLayout({
           .then((row) => Boolean(row))
           .catch(() => false)
       : Promise.resolve(false),
+    user
+      ? getActiveAnnouncementsForUser({
+          userId: user.id,
+          role: user.role,
+        })
+      : Promise.resolve({ items: [], unreadCount: 0, urgentUnreadIds: [] }),
+    loadPersonalizedSloganPayload(
+      user
+        ? {
+            id: user.id,
+            role: user.role,
+            fullName: user.fullName,
+            username: user.username,
+            currentStreak: user.currentStreak ?? 0,
+            lastStudyDate: user.lastStudyDate ?? null,
+          }
+        : null
+    ),
+    user
+      ? prisma.feedbackReport
+          .count({ where: buildUnreadFeedbackReplyWhere(user.id) })
+          .catch(() => 0)
+      : Promise.resolve(0),
   ]);
 
   const colorThemeEnabled = settings.colorThemeEnabled !== false;
@@ -245,7 +282,25 @@ export default async function RootLayout({
               <DevToolsGuard />
               <ScrollToTopOnRouteChange />
               <ScrollProgressBar />
-              <Navbar user={user} supportEnabled={Boolean(settings.supportEnabled)} />
+              <AnnouncementProvider
+                userId={user?.id ?? null}
+                userRole={user?.role ?? null}
+                initialItems={announcementPayload.items}
+                initialUnreadFeedbackCount={unreadFeedbackReplyCount}
+                needsProfileCheck={needsProfileCheck}
+                hasInProgressAttempt={hasInProgressAttempt}
+              >
+                <Navbar user={user} supportEnabled={Boolean(settings.supportEnabled)} />
+                <PersonalizedSloganBar
+                  enabled={sloganPayload.enabled}
+                  speedSeconds={sloganPayload.speedSeconds}
+                  messages={sloganPayload.messages}
+                />
+                <AnnouncementBannerStrip
+                  hasInProgressAttempt={hasInProgressAttempt}
+                  userRole={user?.role ?? null}
+                />
+              </AnnouncementProvider>
               <ProfileCheckNotice
                 user={
                   user

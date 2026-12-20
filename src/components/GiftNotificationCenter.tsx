@@ -141,17 +141,22 @@ export function GiftNotificationCenter({
         notifications?: ActiveGiftNotification[];
         unreadFeedbackReplyCount?: number;
         adminInboxCount?: number;
+        announcements?: unknown[];
       };
       if (
         typeof window !== "undefined" &&
         (typeof data.unreadFeedbackReplyCount === "number" ||
-          typeof data.adminInboxCount === "number")
+          typeof data.adminInboxCount === "number" ||
+          Array.isArray(data.announcements))
       ) {
         window.dispatchEvent(
           new CustomEvent("fbu-notifications-updated", {
             detail: {
               unreadFeedbackReplyCount: data.unreadFeedbackReplyCount,
               adminInboxCount: data.adminInboxCount,
+              ...(Array.isArray(data.announcements)
+                ? { announcements: data.announcements }
+                : {}),
             },
           })
         );
@@ -294,7 +299,9 @@ export function GiftNotificationCenter({
     [pathname, router]
   );
 
-  if (!userId || items.length === 0) return null;
+  // Không hiện thông báo nổi giữa lúc đang làm bài kiểm tra
+  const isExamAttemptRoute = /^\/student\/attempts\/[^/]+$/.test(pathname);
+  if (!userId || items.length === 0 || isExamAttemptRoute) return null;
 
   return (
     <div

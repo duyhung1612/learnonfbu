@@ -49,6 +49,8 @@ export interface AppSettingValues {
   profileCheckEnabled: boolean;
   profileCheckVersion: number;
   profileCheckStartedAt: string | null;
+  sloganEnabled: boolean;
+  sloganSpeedSeconds: number;
 }
 
 const DEFAULT_APP_SETTINGS: AppSettingValues = {
@@ -74,6 +76,8 @@ const DEFAULT_APP_SETTINGS: AppSettingValues = {
   profileCheckEnabled: true,
   profileCheckVersion: 1,
   profileCheckStartedAt: null,
+  sloganEnabled: true,
+  sloganSpeedSeconds: 34,
 };
 
 const fetchCachedAppSettings = unstable_cache(
@@ -118,9 +122,11 @@ const fetchCachedAppSettings = unstable_cache(
       profileCheckStartedAt: row.profileCheckStartedAt
         ? row.profileCheckStartedAt.toISOString()
         : null,
+      sloganEnabled: row.sloganEnabled ?? true,
+      sloganSpeedSeconds: Math.min(90, Math.max(12, row.sloganSpeedSeconds ?? 34)),
     };
   },
-  ["app-settings-default-v3"],
+  ["app-settings-default-v4"],
   {
     revalidate: CACHE_TTL_SECONDS.appSettings,
     tags: [CACHE_TAGS.appSettings],

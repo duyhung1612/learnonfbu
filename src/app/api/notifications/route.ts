@@ -5,6 +5,7 @@ import {
   buildUnreadFeedbackReplyWhere,
   dedupeActiveNotifications,
 } from "@/lib/feedback-notifications";
+import { getActiveAnnouncementsForUser } from "@/lib/announcements-server";
 
 export async function GET() {
   const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"], {
@@ -12,7 +13,8 @@ export async function GET() {
   });
   if (!guard.ok) return guard.response;
 
-  const [rows, unreadFeedbackReplyCount, adminInboxCount] = await Promise.all([
+  const [rows, unreadFeedbackReplyCount, adminInboxCount, announcementPayload] =
+    await Promise.all([
     prisma.userNotification.findMany({
       where: {
         userId: guard.user.id,
@@ -47,6 +49,10 @@ export async function GET() {
           .then((r) => Number(r[0]?.total) || 0)
           .catch(() => 0)
       : Promise.resolve<number | undefined>(undefined),
+    getActiveAnnouncementsForUser({
+      userId: guard.user.id,
+      role: guard.user.role,
+    }),
   ]);
 
   const notifications = dedupeActiveNotifications(rows).map((row) => ({
@@ -58,6 +64,8 @@ export async function GET() {
     {
       notifications,
       unreadFeedbackReplyCount,
+      announcements: announcementPayload.items,
+      unreadAnnouncementCount: announcementPayload.unreadCount,
       ...(typeof adminInboxCount === "number" ? { adminInboxCount } : {}),
     },
     { headers: { "Cache-Control": "private, no-store" } }

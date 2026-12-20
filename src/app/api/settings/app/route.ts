@@ -38,6 +38,8 @@ const updateSettingsSchema = z.object({
   supportBankInfo: z.string().trim().max(1000).optional(),
   googleFormAutoCreateEnabled: z.boolean().optional(),
   profileCheckEnabled: z.boolean().optional(),
+  sloganEnabled: z.boolean().optional(),
+  sloganSpeedSeconds: z.number().int().min(12).max(90).optional(),
 });
 
 export async function GET() {
@@ -73,7 +75,9 @@ export async function PATCH(request: Request) {
     d.freeStudentMaxScore !== undefined ||
     d.freeTeacherMaxUploadsPerDay !== undefined ||
     d.googleFormAutoCreateEnabled !== undefined ||
-    d.profileCheckEnabled !== undefined;
+    d.profileCheckEnabled !== undefined ||
+    d.sloganEnabled !== undefined ||
+    d.sloganSpeedSeconds !== undefined;
   if (guard.user.role !== "ADMIN" && adminOnlyChanged) {
     return NextResponse.json(
       { error: "Chỉ Quản trị viên mới được chỉnh cấu hình hệ thống & CSKH." },
@@ -120,6 +124,12 @@ export async function PATCH(request: Request) {
       ...(d.profileCheckEnabled !== undefined
         ? { profileCheckEnabled: d.profileCheckEnabled }
         : {}),
+      ...(d.sloganEnabled !== undefined
+        ? { sloganEnabled: d.sloganEnabled }
+        : {}),
+      ...(d.sloganSpeedSeconds !== undefined
+        ? { sloganSpeedSeconds: d.sloganSpeedSeconds }
+        : {}),
       ...(d.googleFormAutoCreateEnabled !== undefined
         ? d.googleFormAutoCreateEnabled
           ? {
@@ -155,6 +165,8 @@ export async function PATCH(request: Request) {
       supportBankInfo: d.supportBankInfo ?? (cur.supportBankInfo || null),
       profileCheckEnabled: d.profileCheckEnabled ?? cur.profileCheckEnabled,
       profileCheckVersion: cur.profileCheckVersion,
+      sloganEnabled: d.sloganEnabled ?? cur.sloganEnabled,
+      sloganSpeedSeconds: d.sloganSpeedSeconds ?? cur.sloganSpeedSeconds,
       googleFormAutoCreateEnabled:
         d.googleFormAutoCreateEnabled ?? cur.googleFormAutoCreateEnabled,
       googleFormAutoPausedAt:
@@ -186,6 +198,9 @@ export async function PATCH(request: Request) {
     d.premiumEnabled !== undefined;
   if (leaderboardChanged) {
     tagsToInvalidate.push(CACHE_TAGS.leaderboard);
+  }
+  if (d.sloganEnabled !== undefined || d.sloganSpeedSeconds !== undefined) {
+    tagsToInvalidate.push(CACHE_TAGS.slogans);
   }
   revalidateCacheTagsNow(...tagsToInvalidate);
   await recordAccessLog({

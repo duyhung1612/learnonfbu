@@ -39,6 +39,7 @@ import {
   Loader2,
   LogIn,
   LogOut,
+  Megaphone,
   MessageSquare,
   MessageSquarePlus,
   Moon,
@@ -52,6 +53,7 @@ import {
   X,
 } from "lucide-react";
 import { FeedbackComposerModal } from "./FeedbackModal";
+import { NotificationBellButton } from "./AnnouncementCenter";
 import { useColorTheme } from "./ColorThemeProvider";
 import { clearSavedPendingOrderStorage } from "@/lib/pending-order-storage";
 import { PremiumBadge } from "./PremiumBadge";
@@ -96,6 +98,7 @@ type NavIconName =
   | "study"
   | "leaderboard"
   | "feedback"
+  | "announcements"
   | "settings";
 
 function renderNavIcon(name: NavIconName, className: string) {
@@ -132,6 +135,8 @@ function renderNavIcon(name: NavIconName, className: string) {
       return <Crown className={className} />;
     case "feedback":
       return <MessageSquare className={className} />;
+    case "announcements":
+      return <Megaphone className={className} />;
     case "settings":
       return <Settings className={className} />;
   }
@@ -466,6 +471,11 @@ export function NavbarClient({
                 icon: "feedback",
                 badge: liveAdminInboxCount > 0 ? liveAdminInboxCount : undefined,
                 cornerBadge: true,
+              },
+              {
+                href: "/admin/announcements",
+                label: "Thông báo",
+                icon: "announcements",
               },
               { href: "/admin/settings", label: "Cài đặt", icon: "settings" },
               { href: "/admin/logs", label: "Nhật ký", icon: "logs" },
@@ -819,6 +829,13 @@ export function NavbarClient({
           iconTone: "blue",
         },
         {
+          key: "announcements",
+          label: "Thông báo",
+          href: "/admin/announcements",
+          icon: "announcements",
+          iconTone: "blue",
+        },
+        {
           key: "settings",
           label: "Cài đặt",
           href: "/admin/settings",
@@ -1151,8 +1168,9 @@ export function NavbarClient({
           <div className="hidden lg:block" aria-hidden="true" />
         )}
 
-        {/* Phải: Nút tiện ích, CSKH điện thoại & thẻ Tài khoản căn sát phải, cân bằng chiều rộng với logo */}
+        {/* Phải: Nút tiện ích, CSKH điện thoại, Chuông thông báo & thẻ Tài khoản căn sát phải */}
         <div className="flex shrink-0 items-center justify-end gap-1.5 sm:gap-2 lg:min-w-[180px] xl:min-w-[220px]">
+          {user && <NotificationBellButton />}
           {showMobileCskhBtn && (
             <button
               type="button"

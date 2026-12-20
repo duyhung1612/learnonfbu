@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { clearSessionCookie, getCurrentUser } from "@/lib/auth/session";
+import { LOGIN_EPOCH_COOKIE } from "@/lib/announcements";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 
 export async function POST(request: Request) {
@@ -26,6 +27,14 @@ export async function POST(request: Request) {
   await clearSessionCookie();
   const response = NextResponse.json({ ok: true });
   response.cookies.set("fbu_reduce_motion", "", {
+    httpOnly: false,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 0,
+    expires: new Date(0),
+  });
+  response.cookies.set(LOGIN_EPOCH_COOKIE, "", {
     httpOnly: false,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",

@@ -225,6 +225,8 @@ model User {
   emailNotificationLogs  EmailNotificationLog[]
   notifications          UserNotification[]        @relation("UserNotifications")
   sentNotifications      UserNotification[]        @relation("NotificationSender")
+  createdAnnouncements   Announcement[]            @relation("AnnouncementCreator")
+  announcementReceipts   AnnouncementReceipt[]
 
   @@index([role, status, isTestAccount])
   @@index([role, status, lastActiveAt])
@@ -257,6 +259,7 @@ model Class {
   materialOrders     ClassMaterialOrder[]
   bundleExtraOrders  ClassMaterialOrder[] @relation("ExtraOrderClass")
   supportMessages    SupportMessage[]
+  targetAnnouncements Announcement[]      @relation("AnnouncementTargetClass")
 
   @@index([teacherId])
 }
@@ -740,6 +743,8 @@ model AppSetting {
   profileCheckEnabled         Boolean   @default(true)
   profileCheckVersion         Int       @default(1)
   profileCheckStartedAt       DateTime?
+  sloganEnabled               Boolean   @default(true)
+  sloganSpeedSeconds          Int       @default(34)
   updatedAt                   DateTime  @updatedAt
 }
 
@@ -917,4 +922,116 @@ model GoogleFormSubmissionLog {
   @@index([outcome, createdAt])
   @@index([createdAt])
   @@index([username])
+}
+
+enum AnnouncementPriority {
+  NORMAL
+  IMPORTANT
+  URGENT
+}
+
+enum AnnouncementTargetType {
+  ALL
+  STUDENTS
+  TEACHERS
+  CLASS
+  SUBJECT
+}
+
+enum AnnouncementDisplayMode {
+  BANNER
+  MODAL
+  BELL_ONLY
+}
+
+enum AnnouncementFrequency {
+  ONCE
+  EVERY_LOGIN_UNTIL_ACK
+  UNTIL_END
+}
+
+enum SloganCategory {
+  WELCOME
+  GUEST
+  STUDY
+  STREAK
+  PROGRESS
+  PENDING
+  WEAK_AREA
+  EVENT
+}
+
+enum SloganAudience {
+  ALL
+  STUDENT
+  TEACHER
+  GUEST
+}
+
+model Announcement {
+  id              String                  @id @default(cuid())
+  title           String
+  content         String
+  ctaLabel        String?
+  ctaUrl          String?
+  priority        AnnouncementPriority    @default(NORMAL)
+  targetType      AnnouncementTargetType  @default(ALL)
+  targetClassId   String?
+  targetSubject   String?
+  displayMode     AnnouncementDisplayMode @default(BANNER)
+  frequency       AnnouncementFrequency   @default(ONCE)
+  requireAck      Boolean                 @default(false)
+  isPinned        Boolean                 @default(false)
+  isActive        Boolean                 @default(true)
+  showImmediately Boolean                 @default(false)
+  startsAt        DateTime?
+  endsAt          DateTime?
+  contentVersion  Int                     @default(1)
+  createdById     String?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  targetClass Class?                @relation("AnnouncementTargetClass", fields: [targetClassId], references: [id], onDelete: SetNull)
+  createdBy   User?                 @relation("AnnouncementCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  receipts    AnnouncementReceipt[]
+
+  @@index([isActive, isPinned, createdAt])
+  @@index([targetType, targetClassId])
+  @@index([startsAt, endsAt])
+}
+
+model AnnouncementReceipt {
+  id              String    @id @default(cuid())
+  announcementId  String
+  userId          String
+  readAt          DateTime?
+  ackedAt         DateTime?
+  lastSeenVersion Int       @default(1)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+  @@index([userId, readAt])
+  @@index([announcementId, readAt])
+  @@index([announcementId, ackedAt])
+}
+
+model SloganTemplate {
+  id         String         @id @default(cuid())
+  text       String
+  category   SloganCategory @default(STUDY)
+  audience   SloganAudience @default(ALL)
+  eventLabel String?
+  startsAt   DateTime?
+  endsAt     DateTime?
+  isActive   Boolean        @default(true)
+  sortOrder  Int            @default(0)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@index([isActive, category, audience])
+  @@index([startsAt, endsAt])
 }

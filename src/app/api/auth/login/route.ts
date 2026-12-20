@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { normalizeUsername, verifyPassword } from "@/lib/auth/password";
 import { getHomePathForRole, setSessionCookie } from "@/lib/auth/session";
+import { LOGIN_EPOCH_COOKIE } from "@/lib/announcements";
 import { sanitizePresencePath } from "@/lib/presence";
 import {
   extractClientIp,
@@ -252,6 +253,14 @@ export async function POST(request: Request) {
       path: "/",
       maxAge: 0,
       expires: new Date(0),
+    });
+    // Đánh dấu phiên đăng nhập mới để thông báo "mỗi lần đăng nhập đến khi bấm Đã hiểu" hiện đúng một lần mỗi phiên
+    response.cookies.set(LOGIN_EPOCH_COOKIE, String(Date.now()), {
+      httpOnly: false,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 7 * 24 * 60 * 60,
     });
     return response;
   } catch (err) {
