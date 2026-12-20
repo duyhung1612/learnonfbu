@@ -1702,3 +1702,239 @@ export async function sendGoogleFormResendCredentialsEmail(params: {
     error: rawError || undefined,
   };
 }
+
+/**
+ * Gửi email xin lỗi & thông báo tạo/cấp lại tài khoản cho các đăng ký bị ảnh hưởng
+ * khi web tạm dừng (HTTP 402) hoặc lỗi máy chủ tạm thời.
+ * Chống gửi trùng tuyệt đối theo userId qua EmailNotificationLog.
+ */
+export async function sendGoogleFormRecoveryAccountEmail(params: {
+  userId: string;
+  toEmail: string;
+  fullName: string;
+  username: string;
+  tempPassword: string;
+  classLabels: string[];
+}): Promise<{
+  ok: boolean;
+  status: string;
+  provider?: "GMAIL" | "RESEND" | "NONE";
+  messageId?: string;
+  isQuotaExceeded: boolean;
+  skippedDuplicate?: boolean;
+  error?: string;
+}> {
+  const cleanEmail = normalizeOptionalEmail(params.toEmail);
+  if (!cleanEmail) {
+    return {
+      ok: false,
+      status: "INVALID_EMAIL",
+      isQuotaExceeded: false,
+      error: "Địa chỉ Gmail không hợp lệ.",
+    };
+  }
+
+  const existingSent = await prisma.emailNotificationLog
+    .findFirst({
+      where: {
+        userId: params.userId,
+        status: "SENT",
+        eventType: {
+          in: [
+            "ADMIN_ACCOUNT_CREATED",
+            "GOOGLE_FORM_RESEND_CREDENTIALS",
+            "GOOGLE_FORM_RECOVERY_402",
+          ],
+        },
+      },
+      select: { id: true },
+    })
+    .catch(() => null);
+
+  if (existingSent) {
+    return {
+      ok: true,
+      status: "ALREADY_SENT",
+      isQuotaExceeded: false,
+      skippedDuplicate: true,
+    };
+  }
+
+  const baseUrl = getAppBaseUrl();
+  const loginUrl = `${baseUrl}/login`;
+  const classSummary =
+    params.classLabels.filter((c) => c.trim().length > 0).join(", ") ||
+    "Theo lớp đã đăng ký trên Google Form";
+
+  const subject =
+    "[Learn on FBU] Xin lỗi sự cố tạm dừng web & thông tin tài khoản của bạn";
+  const greeting = `Chào bạn ${params.fullName},`;
+
+  const introParagraphs = [
+    "Learn on FBU thành thật xin lỗi bạn vì trước đó website tạm thời bị gián đoạn hoạt động do vượt hạn mức vận hành (lỗi HTTP 402), khiến lượt đăng ký của bạn chưa được xử lý ngay lúc đó.",
+    "Hiện website đã hoạt động trở lại bình thường và tài khoản Learn on FBU của bạn đã được tạo lại đầy đủ, xếp đúng lớp bạn đã chọn trên Google Form.",
+  ];
+
+  const guideParagraphs = [
+    `Hướng dẫn đổi mật khẩu lần đầu: Bạn truy cập ${baseUrl} (hoặc bấm nút Đăng nhập bên dưới), nhập Tên đăng nhập và Mật khẩu tạm ở khung trên. Hệ thống sẽ yêu cầu bạn đổi sang mật khẩu cá nhân mới (tối thiểu 8 ký tự gồm chữ hoa, chữ thường và số) ngay sau lần đăng nhập đầu tiên để bảo mật tài khoản.`,
+    "Lưu ý: Bạn không cần điền lại Google Form nữa. Nếu tìm lại thư sau này, hãy kiểm tra thêm mục Thư rác (Spam) hoặc Quảng cáo (Promotions). Cần hỗ trợ thêm, bạn có thể nhắn Zalo CSKH: 0356458178.",
+    "Cảm ơn bạn đã thông cảm và đồng hành cùng Learn on FBU. Chúc bạn ôn tập thật tốt!",
+  ];
+
+  const renderParagraphs = (list: string[]) =>
+    list
+      .map(
+        (p) =>
+          `<p style="margin:0 0 12px;color:#334155;font-size:14px;line-height:1.65;">${escapeHtml(
+            p
+          )}</p>`
+      )
+      .join("");
+
+  const credentialsBoxHtml = `
+    <div style="margin:18px 0;padding:16px 18px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;">
+      <div style="font-size:14px;font-weight:800;color:#1e3a8a;margin-bottom:10px;">
+        Thông tin đăng nhập Learn on FBU của bạn
+      </div>
+      <table role="presentation" style="width:100%;border-collapse:collapse;font-size:13.5px;color:#0f172a;">
+        <tr>
+          <td style="padding:5px 8px 5px 0;color:#475569;width:145px;">Tên đăng nhập:</td>
+          <td style="padding:5px 0;font-weight:800;font-family:monospace;font-size:14.5px;color:#1e3a8a;">${escapeHtml(
+            params.username
+          )}</td>
+        </tr>
+        <tr>
+          <td style="padding:5px 8px 5px 0;color:#475569;">Mật khẩu tạm:</td>
+          <td style="padding:5px 0;font-weight:800;font-family:monospace;font-size:14.5px;color:#0f172a;">${escapeHtml(
+            params.tempPassword
+          )}</td>
+        </tr>
+        <tr>
+          <td style="padding:5px 8px 5px 0;color:#475569;">Lớp đã vào:</td>
+          <td style="padding:5px 0;font-weight:700;color:#0f172a;">${escapeHtml(
+            classSummary
+          )}</td>
+        </tr>
+        <tr>
+          <td style="padding:5px 8px 5px 0;color:#475569;">Link web:</td>
+          <td style="padding:5px 0;font-weight:700;"><a href="${escapeHtml(
+            baseUrl
+          )}" style="color:#1d4ed8;text-decoration:none;">${escapeHtml(
+    baseUrl
+  )}</a></td>
+        </tr>
+      </table>
+    </div>
+  `;
+
+  const html = `<!DOCTYPE html>
+<html lang="vi">
+<body style="margin:0;padding:24px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+  <div style="max-width:580px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
+    <div style="background:linear-gradient(135deg,#1e3a8a,#1d4ed8);color:#ffffff;padding:20px 24px;">
+      <div style="font-size:12px;font-weight:700;opacity:0.88;letter-spacing:0.06em;">LEARN ON FBU</div>
+      <div style="font-size:18px;font-weight:800;margin-top:4px;">Xin lỗi sự cố tạm dừng &amp; thông tin tài khoản của bạn</div>
+    </div>
+    <div style="padding:24px;">
+      <p style="margin:0 0 14px;color:#0f172a;font-size:15px;font-weight:700;">${escapeHtml(
+        greeting
+      )}</p>
+      ${renderParagraphs(introParagraphs)}
+      ${credentialsBoxHtml}
+      ${renderParagraphs(guideParagraphs)}
+      <div style="margin:20px 0 16px;">
+        <a href="${escapeHtml(
+          loginUrl
+        )}" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 22px;border-radius:10px;">
+          Đăng nhập &amp; đổi mật khẩu ngay
+        </a>
+      </div>
+      <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0 12px;" />
+      <p style="margin:0;color:#64748b;font-size:12px;line-height:1.5;">
+        Email gửi tự động từ Learn on FBU. Vui lòng không chia sẻ mật khẩu cho người khác. Hỗ trợ nhanh qua Zalo CSKH: 0356458178.
+      </p>
+    </div>
+  </div>
+</body>
+</html>`;
+
+  const text = [
+    greeting,
+    "",
+    ...introParagraphs,
+    "",
+    "--- THÔNG TIN ĐĂNG NHẬP CỦA BẠN ---",
+    `- Tên đăng nhập: ${params.username}`,
+    `- Mật khẩu tạm: ${params.tempPassword}`,
+    `- Lớp đã vào: ${classSummary}`,
+    `- Link web: ${baseUrl}`,
+    `- Link đăng nhập trực tiếp: ${loginUrl}`,
+    "",
+    ...guideParagraphs,
+    "",
+    "Trân trọng,",
+    "Ban Quản Trị Learn on FBU",
+  ].join("\n");
+
+  const delivery = await deliverRawEmail({
+    to: cleanEmail,
+    subject,
+    html,
+    text,
+  });
+
+  const rawError = delivery.gmailError || delivery.error || "";
+  const isQuotaExceeded =
+    /550[- ]5\.4\.5|Daily user sending limit exceeded|sending limit/i.test(
+      rawError
+    );
+  const errorDetail = rawError ? rawError.slice(0, 500) : null;
+
+  if (delivery.ok) {
+    await prisma.emailNotificationLog
+      .upsert({
+        where: { dedupKey: `gf_recovery_402:${params.userId}` },
+        create: {
+          dedupKey: `gf_recovery_402:${params.userId}`,
+          eventType: "GOOGLE_FORM_RECOVERY_402",
+          userId: params.userId,
+          toEmail: cleanEmail,
+          subject,
+          status: "SENT",
+          errorDetail: null,
+        },
+        update: {
+          toEmail: cleanEmail,
+          subject,
+          status: "SENT",
+          errorDetail: null,
+        },
+      })
+      .catch(() => null);
+  } else {
+    await prisma.emailNotificationLog
+      .create({
+        data: {
+          dedupKey: `gf_recovery_402_fail:${params.userId}:${Date.now()}:${crypto
+            .randomBytes(3)
+            .toString("hex")}`,
+          eventType: "GOOGLE_FORM_RECOVERY_402",
+          userId: params.userId,
+          toEmail: cleanEmail,
+          subject,
+          status: "FAILED",
+          errorDetail: errorDetail || `Provider=${delivery.provider || "NONE"}`,
+        },
+      })
+      .catch(() => null);
+  }
+
+  return {
+    ok: delivery.ok,
+    status: delivery.ok ? "SENT" : "FAILED",
+    provider: delivery.provider,
+    messageId: delivery.messageId,
+    isQuotaExceeded,
+    error: rawError || undefined,
+  };
+}

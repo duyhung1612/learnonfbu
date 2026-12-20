@@ -61,6 +61,14 @@ Khi sinh viên điền Google Form đăng ký, dữ liệu tự động chạy v
 
 Từ lúc này, mỗi khi có sinh viên mới gửi Google Form, hệ thống sẽ tự chạy trong vài giây, tạo tài khoản, xếp lớp, gửi Gmail mật khẩu tạm và điền chữ **`Đã tạo`** vào cột **`Trạng thái tạo tài khoản`** trên Sheet.
 
+### Bước 4b — Bật hàng đợi tự thử lại khi web tạm dừng (HTTP 402 / lỗi 5xx / mất mạng)
+
+1. Sau khi dán phiên bản mới của [`scripts/google-form-auto-register.gs`](../scripts/google-form-auto-register.gs) vào Apps Script và lưu lại, tải lại Google Sheet (`F5`).
+2. Trên thanh menu bấm **Learn on FBU → Bật tự động thử lại hàng đợi (mỗi 15 phút)**.
+   - Khi máy chủ trả `HTTP 402`, `429`, `500/502/503/504` hoặc mất kết nối tạm thời, script sẽ ghi **`Chờ thử lại (HTTP 402)`** (hoặc mã lỗi tương ứng) thay vì bỏ quên ở **`Lỗi:`**.
+   - Cứ 15 phút, trigger Google kiểm tra cột trạng thái: nếu **không** có dòng chờ thì tự thoát ngay (không gọi Vercel, không tốn CPU); nếu có dòng chờ thì tự gộp trùng `MSSV + Gmail`, gọi lại theo thứ tự cũ nhất trước, không tạo trùng tài khoản và không gửi trùng Gmail.
+   - Khi cần xử lý ngay các dòng cũ từng ghi **`Lỗi: Lỗi HTTP 402`** kèm thư xin lỗi sự cố tạm dừng web, bấm **Learn on FBU → Xử lý lại dòng lỗi HTTP 402 (gửi thư xin lỗi)**.
+
 ---
 
 ## Bước 5 — Chạy bù các dòng cũ chưa tạo (nếu trước đó đã có người điền Form)

@@ -11,7 +11,10 @@ import {
 } from "@/lib/app-settings";
 import { resolveImportClassTokens } from "@/lib/admin-user-import";
 import { checkClassJoinError } from "@/lib/class-service";
-import { sendAdminCreatedAccountEmail } from "@/lib/email";
+import {
+  sendAdminCreatedAccountEmail,
+  sendGoogleFormRecoveryAccountEmail,
+} from "@/lib/email";
 import {
   buildGoogleFormIdempotencyKey,
   extractWebhookSecretFromHeaders,
@@ -328,6 +331,13 @@ export async function POST(request: Request) {
   }
 
   const parsed = parseGoogleFormRegisterPayload(rawBody);
+  const rawBodyObj =
+    rawBody && typeof rawBody === "object" && !Array.isArray(rawBody)
+      ? (rawBody as Record<string, unknown>)
+      : {};
+  const recoveryMode = rawBodyObj.recoveryMode === true;
+  const retryMode = rawBodyObj.retryMode === true || recoveryMode;
+
   if (!parsed.ok) {
     const msg = parsed.errors.join(" | ");
     await recordSubmissionLog({
@@ -381,26 +391,30 @@ export async function POST(request: Request) {
       },
     });
     if (priorLog && FINALIZED_OUTCOMES.has(priorLog.outcome)) {
-      const statusCode =
-        priorLog.outcome === "EXISTS" || priorLog.outcome === "NEEDS_ADMIN_REVIEW"
-          ? 409
-          : priorLog.outcome === "PENDING_ADMIN"
-          ? 202
-          : 200;
-      return NextResponse.json(
-        {
-          ok: priorLog.outcome !== "NEEDS_ADMIN_REVIEW",
-          status: priorLog.outcome,
-          sheetStatus: priorLog.sheetStatus,
-          message:
-            priorLog.reason ||
-            `Dòng này đã được xử lý trước đó (${priorLog.sheetStatus}), không tạo lại và không gửi trùng Gmail.`,
-          username: priorLog.username || data.username,
-          emailSent: priorLog.emailSent,
-          deduplicated: true,
-        },
-        { status: statusCode }
-      );
+      const canResumeUnsentRecovery =
+        retryMode && priorLog.outcome === "CREATED" && !priorLog.emailSent;
+      if (!canResumeUnsentRecovery) {
+        const statusCode =
+          priorLog.outcome === "EXISTS" || priorLog.outcome === "NEEDS_ADMIN_REVIEW"
+            ? 409
+            : priorLog.outcome === "PENDING_ADMIN"
+            ? 202
+            : 200;
+        return NextResponse.json(
+          {
+            ok: priorLog.outcome !== "NEEDS_ADMIN_REVIEW",
+            status: priorLog.outcome,
+            sheetStatus: priorLog.sheetStatus,
+            message:
+              priorLog.reason ||
+              `Dòng này đã được xử lý trước đó (${priorLog.sheetStatus}), không tạo lại và không gửi trùng Gmail.`,
+            username: priorLog.username || data.username,
+            emailSent: priorLog.emailSent,
+            deduplicated: true,
+          },
+          { status: statusCode }
+        );
+      }
     }
 
     const dbClasses = await prisma.class.findMany({
@@ -493,6 +507,16 @@ export async function POST(request: Request) {
         username: true,
         fullName: true,
         email: true,
+        role: true,
+        status: true,
+        isDefaultPassword: true,
+        mustChangePassword: true,
+        enrollments: {
+          select: {
+            classId: true,
+            class: { select: { code: true, name: true } },
+          },
+        },
       },
     });
 
@@ -503,7 +527,308 @@ export async function POST(request: Request) {
       const submittedEmailNorm = data.email.trim().toLowerCase();
 
       if (existingEmailNorm && existingEmailNorm === submittedEmailNorm) {
-        const msg = `Tài khoản với MSSV "${existingByUsername.username}" đã tồn tại (${existingByUsername.fullName}), không tạo lại và không gửi lại mật khẩu.`;
+        const enrolledClassIds = new Set(
+          existingByUsername.enrollments.map((e) => e.classId)
+        );
+        const missingClasses = classResolution.classes.filter(
+          (c) => !enrolledClassIds.has(c.id)
+        );
+        const addedClassCodes: string[] = [];
+        const classAddErrors: string[] = [];
+
+        if (
+          retryMode &&
+          existingByUsername.role === Role.STUDENT &&
+          existingByUsername.status === "ACTIVE" &&
+          missingClasses.length > 0
+        ) {
+          for (const targetCls of missingClasses) {
+            try {
+              await prisma.$transaction(async (tx) => {
+                await tx.$queryRaw`SELECT id FROM "Class" WHERE id = ${targetCls.id} FOR UPDATE`;
+                const freshCls = await tx.class.findUnique({
+                  where: { id: targetCls.id },
+                  include: {
+                    _count: {
+                      select: {
+                        enrollments: {
+                          where: { student: { isTestAccount: false } },
+                        },
+                      },
+                    },
+                  },
+                });
+                if (!freshCls) {
+                  throw new Error(
+                    `CLASS_NOT_FOUND:Lớp ${targetCls.code} không còn tồn tại.`
+                  );
+                }
+                const alreadyEnrolled = await tx.classEnrollment.findFirst({
+                  where: {
+                    classId: freshCls.id,
+                    studentId: existingByUsername.id,
+                  },
+                  select: { id: true },
+                });
+                if (alreadyEnrolled) return;
+                const joinErr = checkClassJoinError({
+                  code: freshCls.code,
+                  isOpen: freshCls.isOpen,
+                  maxCapacity: freshCls.maxCapacity,
+                  currentCount: freshCls._count.enrollments,
+                });
+                if (joinErr) {
+                  throw new Error(`CLASS_CAPACITY:${joinErr}`);
+                }
+                await tx.classEnrollment.create({
+                  data: {
+                    classId: freshCls.id,
+                    studentId: existingByUsername.id,
+                    batchId: null,
+                    expiresAt: null,
+                  },
+                });
+                addedClassCodes.push(freshCls.code);
+              });
+            } catch (addErr) {
+              const rawMsg =
+                addErr instanceof Error ? addErr.message : "Không thêm được lớp.";
+              classAddErrors.push(rawMsg.replace(/^CLASS_(CAPACITY|NOT_FOUND):/, ""));
+            }
+          }
+
+          if (addedClassCodes.length > 0) {
+            revalidateCacheTagsNow(
+              CACHE_TAGS.classes,
+              CACHE_TAGS.registerClasses,
+              CACHE_TAGS.studentStatusCounts
+            );
+          }
+        }
+
+        const currentClassLabels = [
+          ...existingByUsername.enrollments.map(
+            (e) => `${e.class.code} — ${e.class.name}`
+          ),
+          ...missingClasses
+            .filter((c) => addedClassCodes.includes(c.code))
+            .map((c) => `${c.code} — ${c.name}`),
+        ];
+
+        const [sentEmailLog, sentSubmissionLog] = await Promise.all([
+          prisma.emailNotificationLog.findFirst({
+            where: {
+              userId: existingByUsername.id,
+              status: "SENT",
+              eventType: {
+                in: [
+                  "ADMIN_ACCOUNT_CREATED",
+                  "GOOGLE_FORM_RESEND_CREDENTIALS",
+                  "GOOGLE_FORM_RECOVERY_402",
+                ],
+              },
+            },
+            select: { id: true },
+          }),
+          prisma.googleFormSubmissionLog.findFirst({
+            where: {
+              OR: [
+                { createdUserId: existingByUsername.id },
+                { username: existingByUsername.username },
+              ],
+              outcome: "CREATED",
+              emailSent: true,
+            },
+            select: { id: true },
+          }),
+        ]);
+
+        const alreadyReceivedEmail = Boolean(sentEmailLog || sentSubmissionLog);
+        const alreadyChangedPassword =
+          !existingByUsername.isDefaultPassword ||
+          !existingByUsername.mustChangePassword;
+
+        // Tài khoản đã có nhưng chưa từng nhận mật khẩu & chưa tự đổi mật khẩu -> cấp mật khẩu tạm và gửi 1 lần khi retryMode/recoveryMode
+        if (
+          retryMode &&
+          existingByUsername.role === Role.STUDENT &&
+          existingByUsername.status === "ACTIVE" &&
+          !alreadyReceivedEmail &&
+          !alreadyChangedPassword
+        ) {
+          const freshTempPassword = generateRandomTempPassword(10);
+          const delivery = await sendGoogleFormRecoveryAccountEmail({
+            userId: existingByUsername.id,
+            toEmail: data.email,
+            fullName: existingByUsername.fullName,
+            username: existingByUsername.username,
+            tempPassword: freshTempPassword,
+            classLabels: currentClassLabels,
+          });
+
+          if (!delivery.ok) {
+            if (delivery.isQuotaExceeded) {
+              const quotaStatus = "Đã tạo (chờ hạn mức Gmail)";
+              await recordSubmissionLog({
+                idempotencyKey: data.idempotencyKey,
+                sheetRow: data.sheetRow,
+                submittedAt: data.submittedAt,
+                username: existingByUsername.username,
+                fullName: existingByUsername.fullName,
+                email: data.email,
+                major: data.major,
+                classesRaw: data.rawClassesText,
+                outcome: "CREATED",
+                sheetStatus: quotaStatus,
+                reason: delivery.error || "Gmail chạm giới hạn gửi trong ngày.",
+                emailSent: false,
+                createdUserId: existingByUsername.id,
+                ipAddress: ip,
+              });
+              return NextResponse.json(
+                {
+                  ok: false,
+                  status: "QUOTA_EXCEEDED",
+                  sheetStatus: quotaStatus,
+                  message:
+                    delivery.error || "Gmail chạm giới hạn gửi trong ngày.",
+                  username: existingByUsername.username,
+                  addedClasses: addedClassCodes,
+                },
+                { status: 429 }
+              );
+            }
+
+            const friendlyErr = formatGoogleFormErrorVi(
+              delivery.error,
+              delivery.status
+            );
+            const failStatus = `Đã tạo (chưa gửi được Gmail: ${friendlyErr})`;
+            await recordSubmissionLog({
+              idempotencyKey: data.idempotencyKey,
+              sheetRow: data.sheetRow,
+              submittedAt: data.submittedAt,
+              username: existingByUsername.username,
+              fullName: existingByUsername.fullName,
+              email: data.email,
+              major: data.major,
+              classesRaw: data.rawClassesText,
+              outcome: "CREATED",
+              sheetStatus: failStatus,
+              reason: friendlyErr,
+              emailSent: false,
+              createdUserId: existingByUsername.id,
+              ipAddress: ip,
+            });
+            return NextResponse.json(
+              {
+                ok: false,
+                status: "RETRY_WAIT_TEMP",
+                sheetStatus: failStatus,
+                message: friendlyErr,
+                username: existingByUsername.username,
+                addedClasses: addedClassCodes,
+              },
+              { status: 500 }
+            );
+          }
+
+          if (!delivery.skippedDuplicate) {
+            const newPasswordHash = await hashPassword(freshTempPassword);
+            await prisma.user.update({
+              where: { id: existingByUsername.id },
+              data: {
+                passwordHash: newPasswordHash,
+                isDefaultPassword: true,
+                mustChangePassword: true,
+              },
+            });
+          }
+
+          const recoveredStatus =
+            addedClassCodes.length > 0
+              ? "Đã tạo lại - đã gửi Gmail (đã bổ sung lớp)"
+              : "Đã tạo lại - đã gửi Gmail";
+          const recoveredMsg = delivery.skippedDuplicate
+            ? `Tài khoản ${existingByUsername.username} đã được gửi email trước đó, không gửi trùng.`
+            : `Tài khoản ${existingByUsername.username} đã tồn tại nhưng chưa nhận mật khẩu; đã cấp mật khẩu tạm mới${
+                addedClassCodes.length > 0
+                  ? `, bổ sung lớp ${addedClassCodes.join(", ")}`
+                  : ""
+              } và gửi Gmail thành công.`;
+
+          await recordSubmissionLog({
+            idempotencyKey: data.idempotencyKey,
+            sheetRow: data.sheetRow,
+            submittedAt: data.submittedAt,
+            username: existingByUsername.username,
+            fullName: existingByUsername.fullName,
+            email: data.email,
+            major: data.major,
+            classesRaw: data.rawClassesText,
+            outcome: "CREATED",
+            sheetStatus: delivery.skippedDuplicate
+              ? addedClassCodes.length > 0
+                ? "Đã tồn tại - đã bổ sung lớp"
+                : "Đã tồn tại - không gửi lại mật khẩu"
+              : recoveredStatus,
+            reason: recoveredMsg,
+            emailSent: true,
+            createdUserId: existingByUsername.id,
+            ipAddress: ip,
+          });
+
+          recordAccessLogAsync({
+            username: "GOOGLE_FORM_WEBHOOK",
+            action: "GOOGLE_FORM_RECOVERY_SEND_CREDENTIALS",
+            detail: `${recoveredMsg}${data.sheetRow ? ` · Dòng Sheet #${data.sheetRow}` : ""}`,
+            ipAddress: ip,
+            xffChain,
+          });
+
+          return NextResponse.json(
+            {
+              ok: true,
+              status: delivery.skippedDuplicate ? "EXISTS" : "RECOVERED_SENT",
+              sheetStatus: delivery.skippedDuplicate
+                ? addedClassCodes.length > 0
+                  ? "Đã tồn tại - đã bổ sung lớp"
+                  : "Đã tồn tại - không gửi lại mật khẩu"
+                : recoveredStatus,
+              message: recoveredMsg,
+              username: existingByUsername.username,
+              emailSent: true,
+              addedClasses: addedClassCodes,
+            },
+            { status: 200 }
+          );
+        }
+
+        const existsSheetStatus =
+          addedClassCodes.length > 0
+            ? "Đã tồn tại - đã bổ sung lớp"
+            : recoveryMode || retryMode
+            ? "Đã tồn tại - không gửi lại mật khẩu"
+            : "Đã tồn tại";
+
+        const existsParts = [
+          `Tài khoản với MSSV "${existingByUsername.username}" đã tồn tại (${existingByUsername.fullName})`,
+        ];
+        if (addedClassCodes.length > 0) {
+          existsParts.push(`đã bổ sung lớp: ${addedClassCodes.join(", ")}`);
+        }
+        if (classAddErrors.length > 0) {
+          existsParts.push(`chưa thêm được lớp: ${classAddErrors.join("; ")}`);
+        }
+        existsParts.push(
+          alreadyChangedPassword
+            ? "sinh viên đã đăng nhập/đổi mật khẩu nên không đổi mật khẩu và không gửi lại"
+            : alreadyReceivedEmail
+            ? "email mật khẩu đã gửi trước đó nên không gửi lại"
+            : "không tạo lại và không gửi lại mật khẩu"
+        );
+        const msg = `${existsParts.join(", ")}.`;
+
         await recordSubmissionLog({
           idempotencyKey: data.idempotencyKey,
           sheetRow: data.sheetRow,
@@ -514,8 +839,9 @@ export async function POST(request: Request) {
           major: data.major,
           classesRaw: data.rawClassesText,
           outcome: "EXISTS",
-          sheetStatus: "Đã tồn tại",
+          sheetStatus: existsSheetStatus,
           reason: msg,
+          emailSent: alreadyReceivedEmail,
           createdUserId: existingByUsername.id,
           ipAddress: ip,
         });
@@ -523,9 +849,11 @@ export async function POST(request: Request) {
           {
             ok: true,
             status: "EXISTS",
-            sheetStatus: "Đã tồn tại",
+            sheetStatus: existsSheetStatus,
             message: msg,
             username: existingByUsername.username,
+            addedClasses: addedClassCodes,
+            emailSent: alreadyReceivedEmail,
           },
           { status: 409 }
         );
@@ -790,23 +1118,54 @@ export async function POST(request: Request) {
       );
     }
 
-    const emailRes = await sendAdminCreatedAccountEmail({
-      userId: createdUserId,
-      email: data.email,
-      fullName: data.fullName,
-      username: data.username,
-      tempPassword,
-      role: Role.STUDENT,
-      major: data.major,
-      classLabels: assignedClassLabels,
-    });
+    let emailDelivered = false;
+    let emailStatus = "SENT";
+    let emailErrorText: string | undefined;
+    let isQuotaExceeded = false;
 
-    const friendlyEmailError = emailRes.delivered
+    if (recoveryMode) {
+      const recoveryRes = await sendGoogleFormRecoveryAccountEmail({
+        userId: createdUserId,
+        toEmail: data.email,
+        fullName: data.fullName,
+        username: data.username,
+        tempPassword,
+        classLabels: assignedClassLabels,
+      });
+      emailDelivered = recoveryRes.ok;
+      emailStatus = recoveryRes.status;
+      emailErrorText = recoveryRes.error;
+      isQuotaExceeded = recoveryRes.isQuotaExceeded;
+    } else {
+      const emailRes = await sendAdminCreatedAccountEmail({
+        userId: createdUserId,
+        email: data.email,
+        fullName: data.fullName,
+        username: data.username,
+        tempPassword,
+        role: Role.STUDENT,
+        major: data.major,
+        classLabels: assignedClassLabels,
+      });
+      emailDelivered = emailRes.delivered;
+      emailStatus = emailRes.status;
+      emailErrorText = emailRes.error;
+      isQuotaExceeded =
+        /550[- ]5\.4\.5|Daily user sending limit exceeded|sending limit/i.test(
+          emailRes.error || ""
+        );
+    }
+
+    const friendlyEmailError = emailDelivered
       ? null
-      : formatGoogleFormErrorVi(emailRes.error, emailRes.status);
-    const sheetStatus = emailRes.delivered
-      ? "Đã tạo"
-      : `Đã tạo (chưa gửi được Gmail: ${friendlyEmailError || emailRes.status})`;
+      : formatGoogleFormErrorVi(emailErrorText, emailStatus);
+    const sheetStatus = emailDelivered
+      ? recoveryMode
+        ? "Đã tạo lại - đã gửi Gmail"
+        : "Đã tạo"
+      : isQuotaExceeded
+      ? "Đã tạo (chờ hạn mức Gmail)"
+      : `Đã tạo (chưa gửi được Gmail: ${friendlyEmailError || emailStatus})`;
 
     await recordSubmissionLog({
       idempotencyKey: data.idempotencyKey,
@@ -819,30 +1178,56 @@ export async function POST(request: Request) {
       classesRaw: data.rawClassesText,
       outcome: "CREATED",
       sheetStatus,
-      reason: emailRes.delivered
-        ? "Tạo tài khoản và gửi mật khẩu tạm qua Gmail thành công"
-        : friendlyEmailError || emailRes.error || emailRes.status,
-      emailSent: emailRes.delivered,
+      reason: emailDelivered
+        ? recoveryMode
+          ? "Tạo lại tài khoản và gửi Gmail xin lỗi thành công"
+          : "Tạo tài khoản và gửi mật khẩu tạm qua Gmail thành công"
+        : friendlyEmailError || emailErrorText || emailStatus,
+      emailSent: emailDelivered,
       createdUserId,
       ipAddress: ip,
     });
 
     recordAccessLogAsync({
       username: "GOOGLE_FORM_WEBHOOK",
-      action: "GOOGLE_FORM_AUTO_CREATE_USER",
-      detail: `Tự động tạo TK sinh viên ${data.fullName} (${data.username}) · Lớp: ${classCodes.join(", ")} · Gmail: ${data.email} (${emailRes.delivered ? "Đã gửi mật khẩu tạm" : `Lỗi gửi mail: ${emailRes.status}`})${sheetRowNote}`,
+      action: recoveryMode
+        ? "GOOGLE_FORM_RECOVERY_CREATE_USER"
+        : "GOOGLE_FORM_AUTO_CREATE_USER",
+      detail: `${recoveryMode ? "Khôi phục HTTP 402 & " : ""}Tự động tạo TK sinh viên ${data.fullName} (${data.username}) · Lớp: ${classCodes.join(", ")} · Gmail: ${data.email} (${emailDelivered ? "Đã gửi mật khẩu tạm" : `Lỗi gửi mail: ${emailStatus}`})${sheetRowNote}`,
       ipAddress: ip,
       xffChain,
     });
+
+    if (!emailDelivered && isQuotaExceeded) {
+      return NextResponse.json(
+        {
+          ok: false,
+          status: "QUOTA_EXCEEDED",
+          sheetStatus,
+          message: `Đã tạo tài khoản ${data.username} vào lớp ${classCodes.join(", ")}, nhưng Gmail chạm giới hạn gửi trong ngày.`,
+          account: {
+            userId: createdUserId,
+            username: data.username,
+            fullName: data.fullName,
+            email: data.email,
+            major: data.major,
+            classes: classCodes,
+          },
+          emailSent: false,
+          emailStatus,
+        },
+        { status: 429 }
+      );
+    }
 
     return NextResponse.json(
       {
         ok: true,
         status: "CREATED",
         sheetStatus,
-        message: emailRes.delivered
+        message: emailDelivered
           ? `Đã tạo tài khoản ${data.username} vào lớp ${classCodes.join(", ")} và gửi mật khẩu tạm tới ${data.email}.`
-          : `Đã tạo tài khoản ${data.username} vào lớp ${classCodes.join(", ")}, nhưng chưa gửi được Gmail (${emailRes.error || emailRes.status}).`,
+          : `Đã tạo tài khoản ${data.username} vào lớp ${classCodes.join(", ")}, nhưng chưa gửi được Gmail (${emailErrorText || emailStatus}).`,
         account: {
           userId: createdUserId,
           username: data.username,
@@ -851,8 +1236,8 @@ export async function POST(request: Request) {
           major: data.major,
           classes: classCodes,
         },
-        emailSent: emailRes.delivered,
-        emailStatus: emailRes.status,
+        emailSent: emailDelivered,
+        emailStatus,
       },
       { status: 201 }
     );

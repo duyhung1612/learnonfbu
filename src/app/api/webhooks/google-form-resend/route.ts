@@ -196,7 +196,11 @@ export async function POST(request: Request) {
       userId: user.id,
       status: "SENT",
       eventType: {
-        in: ["ADMIN_ACCOUNT_CREATED", "GOOGLE_FORM_RESEND_CREDENTIALS"],
+        in: [
+          "ADMIN_ACCOUNT_CREATED",
+          "GOOGLE_FORM_RESEND_CREDENTIALS",
+          "GOOGLE_FORM_RECOVERY_402",
+        ],
       },
     },
     select: { id: true },

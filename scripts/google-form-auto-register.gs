@@ -16,6 +16,8 @@ var DEFAULT_WEBHOOK_SECRET = ""; // Dán khóa bí mật trùng với GOOGLE_FOR
 var STATUS_COLUMN_HEADER = "Trạng thái tạo tài khoản";
 var MAX_BACKFILL_MS = 270000; // 4 phút 30 giây (tránh vượt giới hạn 6 phút của Apps Script)
 var RESEND_BATCH_SIZE = 15; // Gửi rải từng đợt nhỏ để tránh chạm giới hạn Gmail
+var RETRY_QUEUE_BATCH_SIZE = 20; // Số sinh viên tối đa mỗi lượt thử lại tự động
+var RETRY_TRIGGER_MINUTES = 15; // Chu kỳ kiểm tra hàng đợi trên Google (0 CPU Vercel khi trống)
 
 /**
  * Tạo menu "Learn on FBU" trên thanh công cụ Google Sheet mỗi khi mở bảng tính.
@@ -24,6 +26,9 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu("Learn on FBU")
     .addItem("Chạy bù các dòng cũ chưa tạo", "backfillPendingRows")
+    .addItem("Xử lý lại dòng lỗi HTTP 402 (gửi thư xin lỗi)", "recoverHttp402Rows")
+    .addItem("Thử lại hàng đợi (HTTP 402 / lỗi tạm)", "retryQueuedRows")
+    .addItem("Bật tự động thử lại hàng đợi (mỗi 15 phút)", "installRetryTrigger")
     .addItem("Gửi lại Gmail chưa nhận (đợt 15 dòng)", "resendFailedEmailsBatch")
     .addItem("Chạy lại dòng đang chọn", "processActiveRow")
     .addSeparator()
@@ -112,9 +117,11 @@ function backfillPendingRows() {
     var startedMs = Date.now();
     var createdCount = 0;
     var existsCount = 0;
+    var queuedCount = 0;
     var errorCount = 0;
     var skippedCount = 0;
     var stoppedEarly = false;
+    var stopNotice = "";
 
     for (var rowNum = 2; rowNum <= lastRow; rowNum++) {
       if (Date.now() - startedMs > MAX_BACKFILL_MS) {
@@ -132,6 +139,21 @@ function backfillPendingRows() {
           ui.ButtonSet.OK
         );
         return;
+      } else if (result.outcome === "QUOTA_EXCEEDED") {
+        queuedCount++;
+        stoppedEarly = true;
+        stopNotice = "Gmail chạm giới hạn gửi trong ngày. Đã dừng an toàn để không gửi lỗi thêm.";
+        SpreadsheetApp.flush();
+        break;
+      } else if (result.outcome === "RETRY_QUEUED") {
+        queuedCount++;
+        SpreadsheetApp.flush();
+        if (result.httpCode === 402) {
+          stoppedEarly = true;
+          stopNotice = "Máy chủ vẫn đang trả HTTP 402 (tạm dừng). Các dòng này sẽ ở hàng đợi 'Chờ thử lại (HTTP 402)' để trigger tự thử lại sau khi web mở.";
+          break;
+        }
+        Utilities.sleep(250);
       } else if (result.outcome === "CREATED" || result.outcome === "PENDING_ADMIN") {
         createdCount++;
         SpreadsheetApp.flush();
@@ -153,10 +175,14 @@ function backfillPendingRows() {
       "Kết quả chạy bù dữ liệu:",
       "• Đã tạo mới: " + createdCount + " dòng",
       "• Đã tồn tại (không tạo lại): " + existsCount + " dòng",
-      "• Lỗi (xem chi tiết ở cột Trạng thái): " + errorCount + " dòng",
+      "• Đưa vào hàng đợi thử lại (HTTP 402 / lỗi tạm): " + queuedCount + " dòng",
+      "• Lỗi dữ liệu (xem chi tiết ở cột Trạng thái): " + errorCount + " dòng",
       "• Bỏ qua (đã xử lý trước đó hoặc dòng trống): " + skippedCount + " dòng"
     ];
-    if (stoppedEarly) {
+    if (stopNotice) {
+      lines.push("");
+      lines.push("Lưu ý: " + stopNotice);
+    } else if (stoppedEarly) {
       lines.push("");
       lines.push(
         "Lưu ý: Đã tạm dừng an toàn gần ngưỡng thời gian Google (4.5 phút). Hãy bấm chạy bù thêm 1 lần nữa để xử lý tiếp các dòng còn lại."
@@ -663,6 +689,623 @@ function formatMissingColumnsMessage_(cols) {
   );
 }
 
+function isRetryableHttpCode_(code) {
+  return (
+    code === 402 ||
+    code === 429 ||
+    code === 500 ||
+    code === 502 ||
+    code === 503 ||
+    code === 504
+  );
+}
+
+function isRowHttp402RecoveryCandidate_(statusText) {
+  var s = String(statusText || "").trim();
+  if (!s) return false;
+  return (
+    s === "Lỗi: Lỗi HTTP 402" ||
+    s.indexOf("Chờ hạn mức Gmail (khôi phục 402)") === 0 ||
+    s.indexOf("Đã tạo (chờ hạn mức Gmail)") === 0 ||
+    s.indexOf("Chờ thử lại (HTTP 402)") === 0
+  );
+}
+
+function isRowQueuedForRetry_(statusText) {
+  var s = String(statusText || "").trim();
+  if (!s) return false;
+  return (
+    s.indexOf("Chờ thử lại") === 0 ||
+    s.indexOf("Chờ hạn mức Gmail (tự động)") === 0 ||
+    s.indexOf("Đã tạo (chờ hạn mức Gmail)") === 0 ||
+    s.indexOf("Tạm dừng tự động") === 0
+  );
+}
+
+function findTargetSheet_(ss) {
+  var sheets = ss.getSheets();
+  var fallback = sheets[0];
+  for (var sIdx = 0; sIdx < sheets.length; sIdx++) {
+    var candidate = sheets[sIdx];
+    var cCols = detectColumns_(candidate);
+    if (cCols.colMssv > 0 && cCols.statusCol > 0) {
+      return candidate;
+    }
+  }
+  return fallback;
+}
+
+function pickBestFullName_(rows) {
+  var best = "";
+  var bestWords = -1;
+  var bestLen = -1;
+  for (var i = 0; i < rows.length; i++) {
+    var name = String(rows[i].fullName || "").trim().replace(/\s+/g, " ");
+    if (!name) continue;
+    var wordCount = name.split(" ").filter(Boolean).length;
+    if (wordCount > bestWords || (wordCount === bestWords && name.length > bestLen)) {
+      best = name;
+      bestWords = wordCount;
+      bestLen = name.length;
+    }
+  }
+  return best;
+}
+
+function mergeDistinctClasses_(rows) {
+  var seen = {};
+  var merged = [];
+  for (var i = 0; i < rows.length; i++) {
+    var raw = String(rows[i].classes || "").trim();
+    if (!raw) continue;
+    var parts = raw.split(",");
+    for (var j = 0; j < parts.length; j++) {
+      var token = parts[j].trim();
+      if (!token) continue;
+      var norm = token.toLowerCase().replace(/\s+/g, " ");
+      if (!seen[norm]) {
+        seen[norm] = true;
+        merged.push(token);
+      }
+    }
+  }
+  return merged.join(", ");
+}
+
+function groupRowsByMssv_(rows) {
+  var groups = [];
+  var keyToIndex = {};
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    var mssvNorm = String(r.mssv || "").trim().replace(/\s+/g, "").toUpperCase();
+    var emailNorm = String(r.email || "").trim().toLowerCase();
+    var key = mssvNorm && emailNorm ? mssvNorm + "|" + emailNorm : "row:" + r.rowNum;
+    if (Object.prototype.hasOwnProperty.call(keyToIndex, key)) {
+      groups[keyToIndex[key]].rows.push(r);
+    } else {
+      keyToIndex[key] = groups.length;
+      groups.push({
+        key: key,
+        rows: [r]
+      });
+    }
+  }
+  return groups;
+}
+
+function buildDuplicateStatus_(primaryStatus, primaryRowNum, outcome) {
+  if (outcome === "CREATED" || outcome === "RECOVERED_SENT") {
+    return "Đã tạo lại - gộp với dòng " + primaryRowNum + " (không gửi trùng Gmail)";
+  }
+  if (outcome === "EXISTS") {
+    return "Đã tồn tại - gộp với dòng " + primaryRowNum + " (không gửi lại mật khẩu)";
+  }
+  if (outcome === "QUOTA_EXCEEDED") {
+    return primaryStatus + " - gộp với dòng " + primaryRowNum;
+  }
+  if (outcome === "RETRY_QUEUED") {
+    return primaryStatus;
+  }
+  return primaryStatus + " (gộp với dòng " + primaryRowNum + ")";
+}
+
+function writeGroupStatuses_(sheet, statusCol, group, primaryStatus, outcome) {
+  var primary = group.rows[0];
+  if (group.rows.length === 1) {
+    writeStatusCell_(sheet, primary.rowNum, statusCol, primaryStatus);
+    return;
+  }
+
+  var dupNums = [];
+  for (var i = 1; i < group.rows.length; i++) {
+    dupNums.push(group.rows[i].rowNum);
+  }
+  var primaryLabel =
+    outcome === "RETRY_QUEUED"
+      ? primaryStatus
+      : primaryStatus + " (gộp dòng " + dupNums.join(", ") + ")";
+  writeStatusCell_(sheet, primary.rowNum, statusCol, primaryLabel);
+
+  var dupLabel = buildDuplicateStatus_(primaryStatus, primary.rowNum, outcome);
+  for (var j = 1; j < group.rows.length; j++) {
+    writeStatusCell_(sheet, group.rows[j].rowNum, statusCol, dupLabel);
+  }
+}
+
+function processGroupedRowsCore_(config, options) {
+  var opts = options || {};
+  var recoveryMode = opts.recoveryMode === true;
+  var matcher = opts.matcher;
+  var batchLimit = opts.batchLimit || RETRY_QUEUE_BATCH_SIZE;
+  var quotaWaitLabel = recoveryMode
+    ? "Chờ hạn mức Gmail (khôi phục 402)"
+    : "Chờ hạn mức Gmail (tự động)";
+
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = findTargetSheet_(ss);
+  var cols = ensureColumns_(sheet);
+  if (cols.colName === -1 || cols.colMssv === -1 || cols.colEmail === -1 || cols.colClass === -1) {
+    return {
+      ok: false,
+      error: formatMissingColumnsMessage_(cols),
+      scannedRows: 0,
+      uniqueGroups: 0,
+      createdCount: 0,
+      existsCount: 0,
+      emailSentCount: 0,
+      errorCount: 0,
+      remainingPending: 0,
+      stoppedEarly: false,
+      stopReason: "",
+      details: []
+    };
+  }
+
+  var lastRow = sheet.getLastRow();
+  var candidateRows = [];
+  if (lastRow >= 2) {
+    var lastCol = Math.max(sheet.getLastColumn(), cols.statusCol);
+    var values = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+    var getCell = function (rowArr, colIdx) {
+      if (colIdx <= 0) return "";
+      var v = rowArr[colIdx - 1];
+      if (v === null || v === undefined) return "";
+      if (v instanceof Date) return v.toISOString();
+      return String(v).trim();
+    };
+
+    for (var i = 0; i < values.length; i++) {
+      var rowNum = i + 2;
+      var rowArr = values[i];
+      var statusVal = getCell(rowArr, cols.statusCol);
+      if (!matcher(statusVal)) continue;
+      var rowObj = {
+        rowNum: rowNum,
+        submittedAt: getCell(rowArr, cols.colTimestamp),
+        fullName: getCell(rowArr, cols.colName),
+        mssv: getCell(rowArr, cols.colMssv),
+        email: getCell(rowArr, cols.colEmail),
+        major: getCell(rowArr, cols.colMajor),
+        classes: getCell(rowArr, cols.colClass),
+        currentStatus: statusVal
+      };
+      if (!rowObj.fullName && !rowObj.mssv && !rowObj.email && !rowObj.classes) continue;
+      candidateRows.push(rowObj);
+    }
+  }
+
+  var groups = groupRowsByMssv_(candidateRows);
+  var limit = Math.min(groups.length, batchLimit);
+  var startedMs = Date.now();
+  var createdCount = 0;
+  var existsCount = 0;
+  var emailSentCount = 0;
+  var errorCount = 0;
+  var queuedCount = 0;
+  var stoppedEarly = false;
+  var stopReason = "";
+  var processedGroups = 0;
+  var details = [];
+
+  for (var gIdx = 0; gIdx < limit; gIdx++) {
+    if (Date.now() - startedMs > MAX_BACKFILL_MS) {
+      stoppedEarly = true;
+      stopReason = "Gần ngưỡng thời gian chạy của Google (4.5 phút).";
+      break;
+    }
+
+    var group = groups[gIdx];
+    var primary = group.rows[0];
+    var canonicalName = pickBestFullName_(group.rows) || primary.fullName;
+    var mergedClasses = mergeDistinctClasses_(group.rows) || primary.classes;
+    var rowNums = [];
+    for (var rn = 0; rn < group.rows.length; rn++) {
+      rowNums.push(group.rows[rn].rowNum);
+    }
+
+    var payload = {
+      fullName: canonicalName,
+      mssv: primary.mssv,
+      email: primary.email,
+      major: primary.major,
+      classes: mergedClasses,
+      sheetRow: primary.rowNum,
+      spreadsheetId: ss ? ss.getId() : "",
+      sheetName: sheet.getName(),
+      submittedAt: primary.submittedAt,
+      retryMode: true,
+      recoveryMode: recoveryMode
+    };
+
+    processedGroups++;
+    try {
+      var res = UrlFetchApp.fetch(config.apiUrl, {
+        method: "post",
+        contentType: "application/json",
+        headers: {
+          Authorization: "Bearer " + config.secret
+        },
+        payload: JSON.stringify(payload),
+        muteHttpExceptions: true
+      });
+
+      var code = res.getResponseCode();
+      var data = null;
+      try {
+        data = JSON.parse(res.getContentText() || "");
+      } catch (e) {
+        data = null;
+      }
+
+      if (data && data.status === "PAUSED") {
+        var pausedStatus = data.sheetStatus || "Tạm dừng tự động (Chờ Admin bật lại)";
+        writeGroupStatuses_(sheet, cols.statusCol, group, pausedStatus, "RETRY_QUEUED");
+        queuedCount++;
+        stoppedEarly = true;
+        stopReason = pausedStatus;
+        SpreadsheetApp.flush();
+        details.push({ rows: rowNums, mssv: primary.mssv, outcome: "PAUSED" });
+        break;
+      }
+
+      if (code === 429 && data && data.status === "QUOTA_EXCEEDED") {
+        var currentQuotaLabel =
+          (data && data.sheetStatus) || quotaWaitLabel;
+        writeGroupStatuses_(sheet, cols.statusCol, group, currentQuotaLabel, "QUOTA_EXCEEDED");
+        for (var q = gIdx + 1; q < groups.length; q++) {
+          writeGroupStatuses_(sheet, cols.statusCol, groups[q], quotaWaitLabel, "QUOTA_EXCEEDED");
+        }
+        queuedCount++;
+        stoppedEarly = true;
+        stopReason = "Gmail chạm giới hạn gửi trong ngày — đã dừng đúng chỗ để không gửi trùng.";
+        SpreadsheetApp.flush();
+        details.push({ rows: rowNums, mssv: primary.mssv, outcome: "QUOTA_EXCEEDED" });
+        break;
+      }
+
+      if (isRetryableHttpCode_(code)) {
+        var retryStatus = "Chờ thử lại (HTTP " + code + ")";
+        writeGroupStatuses_(sheet, cols.statusCol, group, retryStatus, "RETRY_QUEUED");
+        queuedCount++;
+        SpreadsheetApp.flush();
+        details.push({ rows: rowNums, mssv: primary.mssv, outcome: "RETRY_QUEUED", httpCode: code });
+        if (code === 402 || code === 429) {
+          stoppedEarly = true;
+          stopReason = "Máy chủ trả HTTP " + code + " — giữ nguyên trong hàng đợi để tự thử lại sau.";
+          break;
+        }
+        continue;
+      }
+
+      if (code === 202 || (data && data.status === "PENDING_ADMIN")) {
+        var pendingStatus =
+          (data && data.sheetStatus) ||
+          "Chờ Admin duyệt (Gmail đã dùng cho quá 2 MSSV)";
+        writeGroupStatuses_(sheet, cols.statusCol, group, pendingStatus, "CREATED");
+        createdCount++;
+        SpreadsheetApp.flush();
+        details.push({ rows: rowNums, mssv: primary.mssv, outcome: "PENDING_ADMIN" });
+        Utilities.sleep(400);
+        continue;
+      }
+
+      if (data && data.status === "NEEDS_ADMIN_REVIEW") {
+        var reviewStatus =
+          data.sheetStatus || "Cần Admin kiểm tra (MSSV đã có tài khoản với Gmail khác)";
+        writeGroupStatuses_(sheet, cols.statusCol, group, reviewStatus, "EXISTS");
+        existsCount++;
+        SpreadsheetApp.flush();
+        details.push({ rows: rowNums, mssv: primary.mssv, outcome: "NEEDS_ADMIN_REVIEW" });
+        Utilities.sleep(300);
+        continue;
+      }
+
+      if (code === 409 || (data && data.status === "EXISTS")) {
+        var existsStatus =
+          (data && data.sheetStatus) ||
+          (recoveryMode ? "Đã tồn tại - không gửi lại mật khẩu" : "Đã tồn tại");
+        writeGroupStatuses_(sheet, cols.statusCol, group, existsStatus, "EXISTS");
+        existsCount++;
+        SpreadsheetApp.flush();
+        details.push({ rows: rowNums, mssv: primary.mssv, outcome: "EXISTS", sheetStatus: existsStatus });
+        Utilities.sleep(350);
+        continue;
+      }
+
+      if (
+        code === 200 ||
+        code === 201 ||
+        (data && (data.status === "CREATED" || data.status === "RECOVERED_SENT"))
+      ) {
+        var createdStatus =
+          (data && data.sheetStatus) ||
+          (recoveryMode ? "Đã tạo lại - đã gửi Gmail" : "Đã tạo");
+        writeGroupStatuses_(
+          sheet,
+          cols.statusCol,
+          group,
+          createdStatus,
+          data && data.status === "RECOVERED_SENT" ? "RECOVERED_SENT" : "CREATED"
+        );
+        if (data && data.status !== "RECOVERED_SENT") {
+          createdCount++;
+        } else {
+          existsCount++;
+        }
+        if (data && data.emailSent) {
+          emailSentCount++;
+        }
+        SpreadsheetApp.flush();
+        details.push({
+          rows: rowNums,
+          mssv: primary.mssv,
+          outcome: (data && data.status) || "CREATED",
+          emailSent: Boolean(data && data.emailSent),
+          sheetStatus: createdStatus
+        });
+        Utilities.sleep(2400);
+        continue;
+      }
+
+      errorCount++;
+      var errMsg =
+        (data && (data.sheetStatus || data.message || data.error)) ||
+        "Lỗi HTTP " + code;
+      if (String(errMsg).indexOf("Lỗi:") !== 0) {
+        errMsg = "Lỗi: " + errMsg;
+      }
+      writeGroupStatuses_(sheet, cols.statusCol, group, errMsg, "ERROR");
+      SpreadsheetApp.flush();
+      details.push({ rows: rowNums, mssv: primary.mssv, outcome: "ERROR", message: errMsg });
+      Utilities.sleep(300);
+    } catch (networkErr) {
+      var netStatus = "Chờ thử lại (lỗi kết nối tạm thời)";
+      writeGroupStatuses_(sheet, cols.statusCol, group, netStatus, "RETRY_QUEUED");
+      queuedCount++;
+      SpreadsheetApp.flush();
+      details.push({
+        rows: rowNums,
+        mssv: primary.mssv,
+        outcome: "RETRY_QUEUED",
+        message: String(networkErr)
+      });
+      stoppedEarly = true;
+      stopReason = "Lỗi kết nối mạng tạm thời — giữ lại hàng đợi để thử lại sau.";
+      break;
+    }
+  }
+
+  var remainingPending = Math.max(0, groups.length - processedGroups + (stoppedEarly ? queuedCount : 0));
+  return {
+    ok: true,
+    sheetName: sheet.getName(),
+    scannedRows: candidateRows.length,
+    uniqueGroups: groups.length,
+    processedGroups: processedGroups,
+    createdCount: createdCount,
+    existsCount: existsCount,
+    emailSentCount: emailSentCount,
+    queuedCount: queuedCount,
+    errorCount: errorCount,
+    remainingPending: remainingPending,
+    stoppedEarly: stoppedEarly,
+    stopReason: stopReason,
+    details: details
+  };
+}
+
+/**
+ * Menu Sheet: Xử lý lại CHỈ các dòng đang có trạng thái "Lỗi: Lỗi HTTP 402"
+ * (cũ nhất trước, tự gộp trùng MSSV + Gmail, gửi thư xin lỗi kèm mật khẩu tạm).
+ * Không bao giờ chạm vào dòng "Đã tồn tại" (như dòng 868) hoặc dòng đã tạo.
+ */
+function recoverHttp402Rows() {
+  var ui = SpreadsheetApp.getUi();
+  var config = getConfig_();
+  if (!config.secret) {
+    ui.alert(
+      "Thiếu khóa bí mật",
+      "Vui lòng cài đặt WEBHOOK_SECRET trong Project Settings -> Script Properties trước khi chạy.",
+      ui.ButtonSet.OK
+    );
+    return;
+  }
+
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(5000)) {
+    ui.alert(
+      "Đang có tiến trình khác chạy",
+      "Hệ thống đang xử lý dòng khác, vui lòng đợi vài giây rồi thử lại.",
+      ui.ButtonSet.OK
+    );
+    return;
+  }
+
+  try {
+    var summary = processGroupedRowsCore_(config, {
+      recoveryMode: true,
+      matcher: isRowHttp402RecoveryCandidate_,
+      batchLimit: 50
+    });
+    if (!summary.ok) {
+      ui.alert("Thiếu cột bắt buộc", summary.error, ui.ButtonSet.OK);
+      return;
+    }
+    var lines = [
+      "Kết quả xử lý lại dòng lỗi HTTP 402 (cũ nhất trước):",
+      "• Tổng dòng quét: " + summary.scannedRows + " dòng",
+      "• Sinh viên duy nhất (sau gộp trùng): " + summary.uniqueGroups,
+      "• Tài khoản tạo mới: " + summary.createdCount,
+      "• Tài khoản đã tồn tại / đã xử lý trước đó: " + summary.existsCount,
+      "• Gmail xin lỗi gửi thành công: " + summary.emailSentCount,
+      "• Lỗi dữ liệu cần kiểm tra: " + summary.errorCount,
+      "• Còn chờ thử lại / chờ hạn mức: " + summary.queuedCount
+    ];
+    if (summary.stopReason) {
+      lines.push("");
+      lines.push("Lưu ý dừng sớm: " + summary.stopReason);
+    }
+    ui.alert("Hoàn tất khôi phục HTTP 402", lines.join("\n"), ui.ButtonSet.OK);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function recoverHttp402RowsHeadless() {
+  var config = getConfig_();
+  if (!config.secret) {
+    throw new Error("Thiếu WEBHOOK_SECRET trong Script Properties.");
+  }
+  var lock = LockService.getDocumentLock();
+  lock.waitLock(30000);
+  try {
+    var summary = processGroupedRowsCore_(config, {
+      recoveryMode: true,
+      matcher: isRowHttp402RecoveryCandidate_,
+      batchLimit: 50
+    });
+    Logger.log("RECOVER_402_SUMMARY=" + JSON.stringify(summary));
+    return summary;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Menu Sheet: Chạy lại ngay các dòng đang nằm trong hàng đợi thử lại
+ * (HTTP 402, 429, 5xx hoặc lỗi mạng tạm thời).
+ */
+function retryQueuedRows() {
+  var ui = SpreadsheetApp.getUi();
+  var config = getConfig_();
+  if (!config.secret) {
+    ui.alert(
+      "Thiếu khóa bí mật",
+      "Vui lòng cài đặt WEBHOOK_SECRET trong Project Settings -> Script Properties trước khi chạy.",
+      ui.ButtonSet.OK
+    );
+    return;
+  }
+
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(5000)) {
+    ui.alert(
+      "Đang có tiến trình khác chạy",
+      "Hệ thống đang xử lý dòng khác, vui lòng đợi vài giây rồi thử lại.",
+      ui.ButtonSet.OK
+    );
+    return;
+  }
+
+  try {
+    var summary = processGroupedRowsCore_(config, {
+      recoveryMode: false,
+      matcher: isRowQueuedForRetry_,
+      batchLimit: RETRY_QUEUE_BATCH_SIZE
+    });
+    if (!summary.ok) {
+      ui.alert("Thiếu cột bắt buộc", summary.error, ui.ButtonSet.OK);
+      return;
+    }
+    var lines = [
+      "Kết quả thử lại hàng đợi:",
+      "• Dòng đang chờ được quét: " + summary.scannedRows,
+      "• Sinh viên duy nhất: " + summary.uniqueGroups,
+      "• Đã tạo mới: " + summary.createdCount,
+      "• Đã tồn tại / đã bổ sung lớp: " + summary.existsCount,
+      "• Gmail gửi thành công: " + summary.emailSentCount,
+      "• Lỗi dữ liệu: " + summary.errorCount,
+      "• Vẫn còn chờ thử lại: " + summary.remainingPending
+    ];
+    if (summary.stopReason) {
+      lines.push("");
+      lines.push("Lưu ý: " + summary.stopReason);
+    }
+    ui.alert("Thử lại hàng đợi Learn on FBU", lines.join("\n"), ui.ButtonSet.OK);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Trigger chạy nền mỗi 15 phút trên Google Apps Script.
+ * Khi Sheet KHÔNG có dòng chờ thử lại thì thoát ngay lập tức (0 yêu cầu gửi lên Vercel).
+ */
+function retryQueuedRowsHeadless() {
+  var config = getConfig_();
+  if (!config.secret) return;
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(5000)) return;
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = findTargetSheet_(ss);
+    var cols = detectColumns_(sheet);
+    if (cols.statusCol <= 0 || sheet.getLastRow() < 2) return;
+    var statuses = sheet.getRange(2, cols.statusCol, sheet.getLastRow() - 1, 1).getValues();
+    var hasQueued = false;
+    for (var i = 0; i < statuses.length; i++) {
+      if (isRowQueuedForRetry_(statuses[i][0])) {
+        hasQueued = true;
+        break;
+      }
+    }
+    if (!hasQueued) return;
+
+    var summary = processGroupedRowsCore_(config, {
+      recoveryMode: false,
+      matcher: isRowQueuedForRetry_,
+      batchLimit: RETRY_QUEUE_BATCH_SIZE
+    });
+    Logger.log("RETRY_QUEUE_SUMMARY=" + JSON.stringify(summary));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Menu Sheet: Cài trigger tự động kiểm tra hàng đợi mỗi 15 phút (xóa trigger trùng cũ).
+ */
+function installRetryTrigger() {
+  var triggers = ScriptApp.getProjectTriggers();
+  for (var i = 0; i < triggers.length; i++) {
+    if (triggers[i].getHandlerFunction() === "retryQueuedRowsHeadless") {
+      ScriptApp.deleteTrigger(triggers[i]);
+    }
+  }
+  ScriptApp.newTrigger("retryQueuedRowsHeadless")
+    .timeBased()
+    .everyMinutes(RETRY_TRIGGER_MINUTES)
+    .create();
+
+  SpreadsheetApp.getUi().alert(
+    "Đã bật hàng đợi tự thử lại",
+    "Hệ thống sẽ tự kiểm tra các dòng 'Chờ thử lại (HTTP 402 / lỗi tạm)' mỗi " +
+      RETRY_TRIGGER_MINUTES +
+      " phút.\nKhi không có dòng chờ, script tự thoát ngay và không tốn CPU Vercel.",
+    SpreadsheetApp.getUi().ButtonSet.OK
+  );
+}
+
 function isRowAlreadyDone_(statusText) {
   var s = String(statusText || "").trim();
   return (
@@ -763,6 +1406,19 @@ function processSingleRow_(sheet, rowNum, cols, config, forceRetry) {
       return { outcome: "PENDING_ADMIN", sheetStatus: pendingStatus };
     }
 
+    if (code === 429 && data && data.status === "QUOTA_EXCEEDED") {
+      var quotaStatus =
+        data.sheetStatus || "Đã tạo (chờ hạn mức Gmail)";
+      writeStatusCell_(sheet, rowNum, cols.statusCol, quotaStatus);
+      return { outcome: "QUOTA_EXCEEDED", sheetStatus: quotaStatus, httpCode: 429 };
+    }
+
+    if (isRetryableHttpCode_(code)) {
+      var retryStatus = "Chờ thử lại (HTTP " + code + ")";
+      writeStatusCell_(sheet, rowNum, cols.statusCol, retryStatus);
+      return { outcome: "RETRY_QUEUED", sheetStatus: retryStatus, httpCode: code };
+    }
+
     if (code === 200 || code === 201 || (data && data.status === "CREATED")) {
       var createdStatus = (data && data.sheetStatus) || "Đã tạo";
       writeStatusCell_(sheet, rowNum, cols.statusCol, createdStatus);
@@ -791,8 +1447,8 @@ function processSingleRow_(sheet, rowNum, cols, config, forceRetry) {
     writeStatusCell_(sheet, rowNum, cols.statusCol, errMsg);
     return { outcome: "ERROR", sheetStatus: errMsg };
   } catch (networkErr) {
-    var netStatus = "Lỗi: Không kết nối được API (" + networkErr + ")";
+    var netStatus = "Chờ thử lại (lỗi kết nối tạm thời)";
     writeStatusCell_(sheet, rowNum, cols.statusCol, netStatus);
-    return { outcome: "ERROR", sheetStatus: netStatus };
+    return { outcome: "RETRY_QUEUED", sheetStatus: netStatus, httpCode: 0 };
   }
 }
