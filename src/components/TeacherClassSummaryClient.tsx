@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Download,
   Flame,
+  Loader2,
   RotateCcw,
   Search,
   Sparkles,
@@ -99,6 +100,13 @@ export function TeacherClassSummaryClient(props: Props) {
     setActivityFilter("ALL");
     setScoreBandFilter("ALL");
     setStreakFilter("ALL");
+    setClientPage(1);
+  }
+
+  function resetTableFilters() {
+    setStudentSearch("");
+    setPointSourceFilter("ALL");
+    setSortBy("DEFAULT");
     setClientPage(1);
   }
 
@@ -272,118 +280,126 @@ export function TeacherClassSummaryClient(props: Props) {
   return (
     <PageFadeIn className="space-y-6">
       {/* Bộ lọc tổng hợp & nút xuất Excel */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
-          <AnimatedSelect
-            ariaLabel="Lọc theo lớp"
-            size="sm"
-            value={selectedClassId}
-            onChange={(v) => applyFilter(v, selectedPeriod)}
-            className="w-full sm:w-auto sm:min-w-[175px]"
-            options={[
-              { value: "", label: "Tất cả lớp" },
-              ...props.classes.map((c) => ({
-                value: c.id,
-                label: `Lớp ${c.code} — ${c.name}`,
-              })),
-            ]}
-          />
+      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-xs">
+        <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center xl:gap-2">
+          <div className="grid w-full min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 xl:flex xl:flex-1 xl:flex-nowrap xl:items-center xl:gap-2">
+            <AnimatedSelect
+              ariaLabel="Lọc theo lớp"
+              size="sm"
+              value={selectedClassId}
+              onChange={(v) => applyFilter(v, selectedPeriod)}
+              className="col-span-2 w-full sm:col-span-2 lg:col-span-1 xl:min-w-0 xl:flex-[1.35] xl:basis-0"
+              options={[
+                { value: "", label: "Tất cả lớp" },
+                ...props.classes.map((c) => ({
+                  value: c.id,
+                  label: `Lớp ${c.code} — ${c.name}`,
+                })),
+              ]}
+            />
 
-          <AnimatedSelect<"week" | "month" | "all">
-            ariaLabel="Lọc theo thời gian"
-            size="sm"
-            value={selectedPeriod}
-            onChange={(v) => applyFilter(selectedClassId, v)}
-            className="w-full sm:w-auto sm:min-w-[140px]"
-            options={[
-              { value: "month", label: "Tháng này" },
-              { value: "week", label: "7 ngày qua" },
-              { value: "all", label: "Toàn bộ thời gian" },
-            ]}
-          />
+            <AnimatedSelect<"week" | "month" | "all">
+              ariaLabel="Lọc theo thời gian"
+              size="sm"
+              value={selectedPeriod}
+              onChange={(v) => applyFilter(selectedClassId, v)}
+              className="w-full xl:min-w-0 xl:flex-[0.95] xl:basis-0"
+              options={[
+                { value: "month", label: "Tháng này" },
+                { value: "week", label: "7 ngày qua" },
+                { value: "all", label: "Toàn bộ thời gian" },
+              ]}
+            />
 
-          <AnimatedSelect<
-            "ALL" | "ACTIVE" | "INACTIVE" | "HAS_ATTEMPTS" | "NO_ATTEMPTS"
-          >
-            ariaLabel="Lọc theo mức độ hoạt động"
-            size="sm"
-            value={activityFilter}
-            onChange={(v) => {
-              setActivityFilter(v);
-              setClientPage(1);
-            }}
-            className="w-full sm:w-auto sm:min-w-[155px]"
-            options={[
-              { value: "ALL", label: "Tất cả hoạt động" },
-              { value: "ACTIVE", label: "Có Điểm Chăm (> 0đ)" },
-              { value: "INACTIVE", label: "Chưa có điểm (0đ)" },
-              { value: "HAS_ATTEMPTS", label: "Đã làm bài tập" },
-              { value: "NO_ATTEMPTS", label: "Chưa làm bài nào" },
-            ]}
-          />
-
-          <AnimatedSelect<"ALL" | "HIGH" | "MID" | "LOW" | "NONE">
-            ariaLabel="Lọc theo mức điểm trung bình"
-            size="sm"
-            value={scoreBandFilter}
-            onChange={(v) => {
-              setScoreBandFilter(v);
-              setClientPage(1);
-            }}
-            className="w-full sm:w-auto sm:min-w-[150px]"
-            options={[
-              { value: "ALL", label: "Tất cả điểm TB" },
-              { value: "HIGH", label: "Giỏi / Khá (≥ 8.0)" },
-              { value: "MID", label: "Trung bình (5.0 – <8.0)" },
-              { value: "LOW", label: "Cần cải thiện (< 5.0)" },
-              { value: "NONE", label: "Chưa có điểm TB" },
-            ]}
-          />
-
-          <AnimatedSelect<"ALL" | "STREAK_1" | "STREAK_7" | "STREAK_0">
-            ariaLabel="Lọc theo chuỗi ngày học"
-            size="sm"
-            value={streakFilter}
-            onChange={(v) => {
-              setStreakFilter(v);
-              setClientPage(1);
-            }}
-            className="w-full sm:w-auto sm:min-w-[150px]"
-            options={[
-              { value: "ALL", label: "Tất cả chuỗi" },
-              { value: "STREAK_1", label: "Đang có chuỗi (≥ 1 ngày)" },
-              { value: "STREAK_7", label: "Chuỗi tốt (≥ 7 ngày)" },
-              { value: "STREAK_0", label: "Chưa có chuỗi (0 ngày)" },
-            ]}
-          />
-
-          {topFilterCount > 0 && (
-            <button
-              type="button"
-              onClick={resetTopFilters}
-              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.97]"
+            <AnimatedSelect<
+              "ALL" | "ACTIVE" | "INACTIVE" | "HAS_ATTEMPTS" | "NO_ATTEMPTS"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Xóa lọc ({topFilterCount})</span>
-            </button>
-          )}
-        </div>
+              ariaLabel="Lọc theo mức độ hoạt động"
+              size="sm"
+              value={activityFilter}
+              onChange={(v) => {
+                setActivityFilter(v);
+                setClientPage(1);
+              }}
+              className="w-full xl:min-w-0 xl:flex-[1.1] xl:basis-0"
+              options={[
+                { value: "ALL", label: "Tất cả hoạt động" },
+                { value: "ACTIVE", label: "Có Điểm Chăm (> 0đ)" },
+                { value: "INACTIVE", label: "Chưa có điểm (0đ)" },
+                { value: "HAS_ATTEMPTS", label: "Đã làm bài tập" },
+                { value: "NO_ATTEMPTS", label: "Chưa làm bài nào" },
+              ]}
+            />
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <AdminPiiMaskToggle defaultMasked />
-          <a
-            href={exportHref}
-            aria-disabled={isFiltering}
-            onClick={(e) => {
-              if (isFiltering) e.preventDefault();
-            }}
-            className={`inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 ${
-              isFiltering ? "opacity-60 pointer-events-none" : ""
-            }`}
-          >
-            <Download className="h-4 w-4" />
-            <span>{isFiltering ? "Đang lọc lớp..." : "Xuất Excel (.xlsx)"}</span>
-          </a>
+            <AnimatedSelect<"ALL" | "HIGH" | "MID" | "LOW" | "NONE">
+              ariaLabel="Lọc theo mức điểm trung bình"
+              size="sm"
+              value={scoreBandFilter}
+              onChange={(v) => {
+                setScoreBandFilter(v);
+                setClientPage(1);
+              }}
+              className="w-full xl:min-w-0 xl:flex-[1.05] xl:basis-0"
+              options={[
+                { value: "ALL", label: "Tất cả điểm TB" },
+                { value: "HIGH", label: "Giỏi / Khá (≥ 8.0)" },
+                { value: "MID", label: "Trung bình (5.0 – <8.0)" },
+                { value: "LOW", label: "Cần cải thiện (< 5.0)" },
+                { value: "NONE", label: "Chưa có điểm TB" },
+              ]}
+            />
+
+            <AnimatedSelect<"ALL" | "STREAK_1" | "STREAK_7" | "STREAK_0">
+              ariaLabel="Lọc theo chuỗi ngày học"
+              size="sm"
+              value={streakFilter}
+              onChange={(v) => {
+                setStreakFilter(v);
+                setClientPage(1);
+              }}
+              className="w-full xl:min-w-0 xl:flex-1 xl:basis-0"
+              options={[
+                { value: "ALL", label: "Tất cả chuỗi" },
+                { value: "STREAK_1", label: "Đang có chuỗi (≥ 1 ngày)" },
+                { value: "STREAK_7", label: "Chuỗi tốt (≥ 7 ngày)" },
+                { value: "STREAK_0", label: "Chưa có chuỗi (0 ngày)" },
+              ]}
+            />
+          </div>
+
+          <div className="flex w-full items-center justify-end gap-2 border-t border-slate-100 pt-2.5 xl:w-auto xl:shrink-0 xl:border-t-0 xl:pt-0">
+            {topFilterCount > 0 && (
+              <button
+                type="button"
+                onClick={resetTopFilters}
+                className="mr-auto inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.97] xl:mr-0"
+              >
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                <span>Xóa lọc ({topFilterCount})</span>
+              </button>
+            )}
+
+            <AdminPiiMaskToggle iconOnly defaultMasked />
+
+            <a
+              href={exportHref}
+              aria-disabled={isFiltering}
+              title="Xuất báo cáo Excel theo lớp và thời gian đang chọn"
+              onClick={(e) => {
+                if (isFiltering) e.preventDefault();
+              }}
+              className={`inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-700 px-3.5 text-xs font-bold text-white transition hover:bg-emerald-800 active:scale-[0.97] ${
+                isFiltering ? "opacity-60 pointer-events-none" : ""
+              }`}
+            >
+              {isFiltering ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4 shrink-0" />
+              )}
+              <span>{isFiltering ? "Đang lọc..." : "Xuất Excel (.xlsx)"}</span>
+            </a>
+          </div>
         </div>
       </div>
 
@@ -589,7 +605,7 @@ export function TeacherClassSummaryClient(props: Props) {
 
         {/* Thanh tìm kiếm & bộ lọc riêng cho bảng sinh viên */}
         <div className="mb-4 flex flex-wrap items-center gap-2 lg:flex-nowrap">
-          <div className="relative min-w-0 flex-1 basis-full sm:basis-[220px] lg:basis-auto lg:min-w-[240px]">
+          <div className="relative min-w-0 flex-1 basis-full lg:basis-auto lg:min-w-[240px]">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
@@ -666,14 +682,14 @@ export function TeacherClassSummaryClient(props: Props) {
             />
           </div>
 
-          {totalClientFilterCount > 0 && (
+          {tableFilterCount > 0 && (
             <button
               type="button"
-              onClick={resetAllClientFilters}
+              onClick={resetTableFilters}
               className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.97]"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Xóa lọc ({totalClientFilterCount})</span>
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+              <span>Xóa lọc ({tableFilterCount})</span>
             </button>
           )}
         </div>
