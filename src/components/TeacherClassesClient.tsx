@@ -44,6 +44,7 @@ import {
 } from "lucide-react";
 import {
   formatMaterialPriceVnd,
+  formatStudentOrAccountCodeLabel,
   MATERIAL_ORDER_STATUS_META,
   parseBuyerContact,
 } from "@/lib/class-materials";
@@ -1323,6 +1324,10 @@ export function TeacherClassesClient(props: {
   for (const cls of classes) {
     if (!canManage(cls)) continue;
     for (const order of cls.materialOrders ?? []) {
+      // Loại bỏ hoàn toàn đơn miễn phí tự bấm qua web đã hủy khỏi danh sách mới nhất
+      if ((order.amountVnd ?? 0) === 0 && order.status === "CANCELLED") {
+        continue;
+      }
       const existing = manageableOrderMap.get(order.id);
       if (
         !existing ||
@@ -1333,10 +1338,16 @@ export function TeacherClassesClient(props: {
     }
   }
 
+  const isOrderPendingApproval = (order: TeacherClassMaterialOrderItem) =>
+    order.status === "PENDING" ||
+    (order.status === "CONFIRMED" && order.approvalStatus === "PENDING");
+
   const allManageableOrders = Array.from(manageableOrderMap.values()).sort(
     (a, b) => {
-      if (a.order.status === "PENDING" && b.order.status !== "PENDING") return -1;
-      if (a.order.status !== "PENDING" && b.order.status === "PENDING") return 1;
+      const aPending = isOrderPendingApproval(a.order);
+      const bPending = isOrderPendingApproval(b.order);
+      if (aPending && !bPending) return -1;
+      if (!aPending && bPending) return 1;
       return (
         new Date(b.order.createdAt).getTime() -
         new Date(a.order.createdAt).getTime()
@@ -1344,8 +1355,8 @@ export function TeacherClassesClient(props: {
     }
   );
 
-  const pendingOrdersTotal = allManageableOrders.filter(
-    ({ order }) => order.status === "PENDING"
+  const pendingOrdersTotal = allManageableOrders.filter(({ order }) =>
+    isOrderPendingApproval(order)
   ).length;
   const billOrdersTotal = allManageableOrders.filter(
     ({ order }) => Boolean(order.hasBill)
@@ -1353,7 +1364,7 @@ export function TeacherClassesClient(props: {
 
   const visibleTopOrders = allManageableOrders
     .filter(({ order }) => {
-      if (orderFeedFilter === "pending") return order.status === "PENDING";
+      if (orderFeedFilter === "pending") return isOrderPendingApproval(order);
       if (orderFeedFilter === "bill") return Boolean(order.hasBill);
       return true;
     })
@@ -1630,11 +1641,29 @@ export function TeacherClassesClient(props: {
                         </div>
                         <div className="font-mono text-[11px] text-slate-500 truncate">
                           {displayStudentCode ? (
-                            <span>MSSV: {displayStudentCode}</span>
+                            <span>
+                              {formatStudentOrAccountCodeLabel(order.studentCode)}:{" "}
+                              {displayStudentCode}
+                            </span>
                           ) : (
                             <span className="text-slate-400">—</span>
                           )}
                         </div>
+                        {order.sourceLabel && (
+                          <span
+                            className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${
+                              order.sourceKind === "PAYMENT"
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                : order.sourceKind === "GOOGLE_FORM"
+                                ? "border-blue-200 bg-blue-50 text-blue-800"
+                                : order.sourceKind === "ADMIN"
+                                ? "border-violet-200 bg-violet-50 text-violet-800"
+                                : "border-amber-200 bg-amber-50 text-amber-900"
+                            }`}
+                          >
+                            {order.sourceLabel}
+                          </span>
+                        )}
                       </div>
 
                       {/* Col 3: Liên hệ */}
@@ -1727,16 +1756,29 @@ export function TeacherClassesClient(props: {
                             {formatMaterialPriceVnd(order.amountVnd)}
                           </span>
                         </div>
-                        {(order.enrolledAt ||
+                        {((order.enrolledAt &&
+                          order.status === "CONFIRMED" &&
+                          order.approvalStatus !== "PENDING" &&
+                          order.approvalStatus !== "REJECTED") ||
+                          isOrderPendingApproval(order) ||
                           (order.paymentConfirmed &&
                             (order.amountVnd ?? 0) > 0)) && (
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {order.enrolledAt && (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 whitespace-nowrap">
-                                <UserCheck className="h-3 w-3" />
-                                Đã vào lớp
-                              </span>
-                            )}
+                            {order.enrolledAt &&
+                              order.status === "CONFIRMED" &&
+                              order.approvalStatus !== "PENDING" &&
+                              order.approvalStatus !== "REJECTED" && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 whitespace-nowrap">
+                                  <UserCheck className="h-3 w-3" />
+                                  Đã vào lớp
+                                </span>
+                              )}
+                            {order.status === "CONFIRMED" &&
+                              order.approvalStatus === "PENDING" && (
+                                <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900 whitespace-nowrap">
+                                  Chờ duyệt mở lớp
+                                </span>
+                              )}
                             {order.paymentConfirmed &&
                               (order.amountVnd ?? 0) > 0 && (
                                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 whitespace-nowrap">
@@ -1766,9 +1808,7 @@ export function TeacherClassesClient(props: {
                             <span>Xem bill</span>
                           </button>
                         )}
-                        {(order.status === "PENDING" ||
-                          (order.status === "CONFIRMED" &&
-                            !order.enrolledAt)) && (
+                        {isOrderPendingApproval(order) && (
                           <button
                             type="button"
                             disabled={busy}
@@ -1810,7 +1850,7 @@ export function TeacherClassesClient(props: {
           delay: 0.06,
           ease: "easeOut",
         }}
-        className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+        className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm"
       >
         <div className="flex items-center gap-2 text-slate-900">
           <Plus className="h-5 w-5 text-blue-700" />

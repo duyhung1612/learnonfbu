@@ -300,6 +300,17 @@ export function getSectionTypeViLabel(type: ExamSectionType): string {
   }
 }
 
+export function isGeneratedAccountCode(code: string | null | undefined): boolean {
+  if (!code) return false;
+  return /^FBU[A-Z0-9]{4,}$/i.test(code.trim());
+}
+
+export function formatStudentOrAccountCodeLabel(
+  code: string | null | undefined
+): "Mã tài khoản" | "MSSV" {
+  return isGeneratedAccountCode(code) ? "Mã tài khoản" : "MSSV";
+}
+
 export function getSourceFormatLabel(
   sourceFileType: string | null | undefined
 ): string | null {

@@ -1847,18 +1847,23 @@ export function GlobalFloatingPet({
       <button
         type="button"
         data-testid="floating-pet-restore-btn"
+        aria-label={`Hiện pet ${equippedPet.petName}`}
         onClick={handleRestorePet}
         title={`Hiện thú cưng ${equippedPet.petName}`}
-        className={`no-print fixed left-3 sm:left-4 z-[30] inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-white/95 px-3 py-1.5 text-xs font-bold text-slate-800 shadow-lg backdrop-blur-xs transition hover:scale-105 ${
+        className={`group no-print fixed left-2 sm:left-2.5 z-[25] inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-full border border-amber-300/90 bg-white/90 px-2 text-xs font-bold text-slate-800 opacity-80 shadow-md backdrop-blur-xs transition-all hover:opacity-100 hover:scale-105 focus-visible:opacity-100 ${
           isModalOpen ? "pointer-events-none opacity-0" : ""
         } ${
           allowBottomNav
-            ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-4"
-            : "bottom-4"
+            ? "bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] lg:bottom-2.5"
+            : "bottom-2.5"
         }`}
       >
-        <span aria-hidden="true">🐾</span>
-        <span>Hiện pet</span>
+        <span aria-hidden="true" className="text-sm leading-none">
+          🐾
+        </span>
+        <span className="sr-only group-hover:not-sr-only group-focus-visible:not-sr-only whitespace-nowrap pr-0.5 text-[11px]">
+          Hiện pet
+        </span>
       </button>
     );
   }

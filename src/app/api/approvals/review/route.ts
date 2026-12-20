@@ -913,6 +913,78 @@ export async function POST(request: Request) {
             data: { restoredAt: now, restoredById: guard.user.id },
           });
         });
+      } else if (rec.entityType === "MATERIAL_ORDER") {
+        const orderCode = String(snap.orderCode || "");
+        const classId = String(snap.classId || "");
+        if (!orderCode || !classId) {
+          return NextResponse.json(
+            { error: "Dữ liệu lưu trữ đơn hàng thiếu mã đơn hoặc lớp." },
+            { status: 400 }
+          );
+        }
+        const existsOrder = await prisma.classMaterialOrder.findUnique({
+          where: { orderCode },
+          select: { id: true },
+        });
+        if (existsOrder) {
+          return NextResponse.json(
+            { error: `Mã đơn ${orderCode} hiện đã tồn tại trên hệ thống.` },
+            { status: 409 }
+          );
+        }
+        const clsExists = await prisma.class.findUnique({
+          where: { id: classId },
+          select: { id: true },
+        });
+        if (!clsExists) {
+          return NextResponse.json(
+            { error: "Lớp học phần gốc của đơn không còn tồn tại." },
+            { status: 409 }
+          );
+        }
+        const userIdCandidate =
+          typeof snap.userId === "string" && snap.userId ? snap.userId : null;
+        const userStillExists = userIdCandidate
+          ? Boolean(
+              await prisma.user.findUnique({
+                where: { id: userIdCandidate },
+                select: { id: true },
+              })
+            )
+          : false;
+        await prisma.$transaction(async (tx) => {
+          await tx.classMaterialOrder.create({
+            data: {
+              orderCode,
+              orderType:
+                snap.orderType === "BUNDLE_2_MODULES" ||
+                snap.orderType === "EXTRA_ATTEMPTS"
+                  ? snap.orderType
+                  : "SINGLE_MODULE",
+              paymentProvider:
+                snap.paymentProvider === "SEPAY_VIETQR" ||
+                snap.paymentProvider === "MOMO"
+                  ? snap.paymentProvider
+                  : PaymentProvider.MANUAL,
+              classId,
+              userId: userStillExists ? userIdCandidate : null,
+              buyerName: String(snap.buyerName || orderCode),
+              buyerContact: String(snap.buyerContact || ""),
+              studentCode:
+                typeof snap.studentCode === "string" ? snap.studentCode : null,
+              note: typeof snap.note === "string" ? snap.note : null,
+              amountVnd:
+                typeof snap.amountVnd === "number" ? snap.amountVnd : 0,
+              paymentConfirmed: false,
+              status: "PENDING",
+              approvalStatus: "PENDING",
+            },
+          });
+          await tx.deletedRecordArchive.update({
+            where: { id: rec.id },
+            data: { restoredAt: now, restoredById: guard.user.id },
+          });
+        });
       }
 
       revalidateCacheTagsNow(

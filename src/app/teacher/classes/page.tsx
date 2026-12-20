@@ -114,8 +114,18 @@ export default async function TeacherClassesPage({
             status: true,
             approvalStatus: true,
             rejectionReason: true,
+            gatewayTxId: true,
+            reviewedById: true,
             createdAt: true,
             extraClass: { select: { code: true } },
+            user: {
+              select: {
+                username: true,
+                role: true,
+                status: true,
+                registrationSource: true,
+              },
+            },
           },
         },
         bundleExtraOrders: {
@@ -137,8 +147,18 @@ export default async function TeacherClassesPage({
             status: true,
             approvalStatus: true,
             rejectionReason: true,
+            gatewayTxId: true,
+            reviewedById: true,
             createdAt: true,
             class: { select: { id: true, code: true } },
+            user: {
+              select: {
+                username: true,
+                role: true,
+                status: true,
+                registrationSource: true,
+              },
+            },
           },
         },
         examAssignments: {
@@ -266,6 +286,47 @@ export default async function TeacherClassesPage({
     return (email ? buyerNameLookup.get(email) : null) || ord.buyerName;
   };
 
+  const resolveOrderSourceMeta = (o: {
+    amountVnd: number | null;
+    paymentConfirmed: boolean;
+    gatewayTxId: string | null;
+    status: string;
+    approvalStatus: string;
+    user: {
+      role: string;
+      status: string;
+      registrationSource: string | null;
+    } | null;
+  }): {
+    sourceKind: "PAYMENT" | "GOOGLE_FORM" | "ADMIN" | "WEB_PENDING" | "WEB_REVIEW";
+    sourceLabel: string;
+  } => {
+    if ((o.amountVnd ?? 0) > 0) {
+      return { sourceKind: "PAYMENT", sourceLabel: "Thanh toán" };
+    }
+    if (o.user?.registrationSource === "GOOGLE_FORM") {
+      return { sourceKind: "GOOGLE_FORM", sourceLabel: "Google Form" };
+    }
+    if (
+      o.user?.registrationSource === "ADMIN_CREATED" ||
+      o.user?.role === "TEACHER" ||
+      o.user?.role === "ADMIN"
+    ) {
+      return { sourceKind: "ADMIN", sourceLabel: "Admin/giáo viên cấp" };
+    }
+    if (
+      o.status === "PENDING" ||
+      o.approvalStatus === "PENDING" ||
+      o.user?.status === "PENDING"
+    ) {
+      return { sourceKind: "WEB_PENDING", sourceLabel: "Web chờ duyệt" };
+    }
+    return {
+      sourceKind: "WEB_REVIEW",
+      sourceLabel: "Web (chờ kiểm tra nguồn)",
+    };
+  };
+
   const formattedClasses = classes.map((cls) => {
     const canManageCls = canUserManageClass(user, cls);
     const students = canManageCls ? mapAndSortClassStudents(cls.enrollments) : [];
@@ -357,6 +418,7 @@ export default async function TeacherClassesPage({
               status: o.status,
               approvalStatus: o.approvalStatus,
               rejectionReason: o.rejectionReason ?? null,
+              ...resolveOrderSourceMeta(o),
               createdAt: o.createdAt.toISOString(),
             })),
             ...cls.bundleExtraOrders
@@ -388,6 +450,7 @@ export default async function TeacherClassesPage({
                 status: o.status,
                 approvalStatus: o.approvalStatus,
                 rejectionReason: o.rejectionReason ?? null,
+                ...resolveOrderSourceMeta(o),
                 createdAt: o.createdAt.toISOString(),
               })),
           ].sort(
@@ -436,7 +499,7 @@ export default async function TeacherClassesPage({
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50 overflow-x-hidden">
-      <main className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-4 pt-8 pb-24 sm:px-6 sm:pb-8 space-y-6">
+      <main className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-4 pt-8 pb-28 sm:px-6 sm:pb-14 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <TeacherClassesHeader />
           <Link

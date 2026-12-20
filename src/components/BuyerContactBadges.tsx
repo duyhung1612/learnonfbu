@@ -1,5 +1,8 @@
 import { Mail, MessageCircle, Phone, User } from "lucide-react";
-import { parseBuyerContact } from "@/lib/class-materials";
+import {
+  formatStudentOrAccountCodeLabel,
+  parseBuyerContact,
+} from "@/lib/class-materials";
 import {
   maskDisplayName,
   maskEmail,
@@ -55,7 +58,7 @@ export function BuyerContactBadges({
         </span>
         {displayStudentCode && (
           <span className="font-mono text-[11px] text-slate-600">
-            (MSSV: {displayStudentCode})
+            ({formatStudentOrAccountCodeLabel(studentCode)}: {displayStudentCode})
           </span>
         )}
       </div>

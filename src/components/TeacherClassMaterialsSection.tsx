@@ -67,6 +67,8 @@ export interface TeacherClassMaterialOrderItem {
   status: MaterialOrderStatus;
   approvalStatus?: "PENDING" | "APPROVED" | "REJECTED";
   rejectionReason?: string | null;
+  sourceKind?: "PAYMENT" | "GOOGLE_FORM" | "ADMIN" | "WEB_PENDING" | "WEB_REVIEW";
+  sourceLabel?: string;
   attachedStaffAccount?: {
     username: string;
     fullName: string;
@@ -684,12 +686,30 @@ export function TeacherClassMaterialsSection({
                           <span>Xem ảnh bill</span>
                         </button>
                       )}
-                      {order.enrolledAt && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
-                          <UserCheck className="h-3 w-3" />
-                          Đã vào lớp
+                      {order.sourceLabel && (
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                            order.sourceKind === "PAYMENT"
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                              : order.sourceKind === "GOOGLE_FORM"
+                              ? "border-blue-200 bg-blue-50 text-blue-800"
+                              : order.sourceKind === "ADMIN"
+                              ? "border-violet-200 bg-violet-50 text-violet-800"
+                              : "border-amber-200 bg-amber-50 text-amber-900"
+                          }`}
+                        >
+                          {order.sourceLabel}
                         </span>
                       )}
+                      {order.enrolledAt &&
+                        order.status === "CONFIRMED" &&
+                        order.approvalStatus !== "PENDING" &&
+                        order.approvalStatus !== "REJECTED" && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                            <UserCheck className="h-3 w-3" />
+                            Đã vào lớp
+                          </span>
+                        )}
                     </div>
                     <BuyerContactBadges
                       buyerName={order.buyerName}
