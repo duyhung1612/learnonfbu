@@ -546,29 +546,33 @@ export async function POST(request: Request) {
       extractEmailFromContact(outcome.orderRecord?.buyerContact);
     if (!outcome.alreadyLinked && outcome.orderRecord && notifyEmail) {
       const classesLabel = outcome.enrolledClassCodes.join(", ");
-      await sendOrderConfirmedEmail({
-        orderId: outcome.orderRecord.id,
-        orderCode: outcome.orderRecord.orderCode,
-        orderType: outcome.orderRecord.orderType,
-        userId: outcome.user.id,
-        email: notifyEmail,
-        recipientName: outcome.user.fullName,
-        username: outcome.user.username,
-        classNameOrCode: classesLabel,
-        amountVnd: outcome.orderRecord.amountVnd,
-        expiresAt: outcome.expiresAt,
-      }).catch(() => null);
-
-      await sendAccountApprovedEmail({
-        userId: outcome.user.id,
-        email: notifyEmail,
-        fullName: outcome.user.fullName,
-        username: outcome.user.username,
-        classNameOrCode: classesLabel,
-        expiresAt: outcome.expiresAt,
-        isAutoIssuedTempPassword: Boolean(outcome.tempPassword),
-        tempPassword: outcome.tempPassword,
-      }).catch(() => null);
+      if (outcome.tempPassword) {
+        // Chỉ gửi 1 email đầy đủ (mã đơn + lớp + tên đăng nhập + mật khẩu tạm) để tránh gửi trùng 2 thư liên tiếp
+        await sendAccountApprovedEmail({
+          userId: outcome.user.id,
+          email: notifyEmail,
+          fullName: outcome.user.fullName,
+          username: outcome.user.username,
+          classNameOrCode: classesLabel,
+          orderCode: outcome.orderRecord.orderCode,
+          expiresAt: outcome.expiresAt,
+          isAutoIssuedTempPassword: true,
+          tempPassword: outcome.tempPassword,
+        }).catch(() => null);
+      } else {
+        await sendOrderConfirmedEmail({
+          orderId: outcome.orderRecord.id,
+          orderCode: outcome.orderRecord.orderCode,
+          orderType: outcome.orderRecord.orderType,
+          userId: outcome.user.id,
+          email: notifyEmail,
+          recipientName: outcome.user.fullName,
+          username: outcome.user.username,
+          classNameOrCode: classesLabel,
+          amountVnd: outcome.orderRecord.amountVnd,
+          expiresAt: outcome.expiresAt,
+        }).catch(() => null);
+      }
     }
 
     recordAccessLogAsync({

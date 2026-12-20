@@ -15,6 +15,7 @@ import {
   MailCheck,
   UserPlus,
 } from "lucide-react";
+import { resolveZaloChatHref } from "@/lib/cskh";
 import { AuthFlipCard, useCardFlipNav } from "./AuthFlipCard";
 import { ThemeModeSwitcher } from "./ColorThemeProvider";
 
@@ -35,8 +36,13 @@ function InitialUsernameSync({
   return null;
 }
 
-export function ForgotPasswordForm() {
+export function ForgotPasswordForm({
+  supportZaloPhone = "0356458178",
+}: {
+  supportZaloPhone?: string;
+} = {}) {
   const { isFlippingOut, exitRotateY, flipNavigate } = useCardFlipNav();
+  const zaloSupport = resolveZaloChatHref(supportZaloPhone);
 
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -165,7 +171,17 @@ export function ForgotPasswordForm() {
                     {successMessage}
                   </p>
                   <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-900">
-                    Lưu ý: Nếu sau 1–2 phút chưa thấy email mật khẩu tạm ở Hộp thư đến, vui lòng kiểm tra cả mục <strong>Thư rác (Spam)</strong> hoặc <strong>Quảng cáo</strong> trong Gmail và đánh dấu &quot;Không phải thư rác&quot;.
+                    Thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy, kiểm tra{" "}
+                    <strong>Spam/Thư rác</strong> và bấm &quot;Không phải thư rác&quot; để lần sau nhận thư đúng hộp thư đến. Chưa nhận được thư, nhắn Zalo hỗ trợ:{" "}
+                    <a
+                      href={zaloSupport.zaloHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold underline"
+                    >
+                      {zaloSupport.digits}
+                    </a>
+                    .
                   </p>
                 </div>
               </div>
@@ -254,8 +270,17 @@ export function ForgotPasswordForm() {
 
           <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-600">
             • Nếu khớp hồ sơ, mật khẩu tạm sẽ gửi tới Gmail và <strong>bắt buộc đổi ngay</strong> khi đăng nhập.<br />
-            • Nếu chưa thấy thư ở Hộp thư đến, vui lòng kiểm tra thêm mục <strong>Thư rác (Spam)</strong> trong Gmail.<br />
-            • Nếu tài khoản chưa lưu Gmail, yêu cầu được ghi nhận để <strong>Quản trị viên</strong> hỗ trợ tay.
+            • Nếu chưa thấy, kiểm tra <strong>Spam/Thư rác</strong> trong Gmail.<br />
+            • Không nhận được thư hoặc chưa lưu Gmail? Liên hệ Zalo hỗ trợ:{" "}
+            <a
+              href={zaloSupport.zaloHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-blue-700 hover:underline"
+            >
+              {zaloSupport.digits}
+            </a>
+            .
           </div>
 
           <div className="mt-4 text-center text-sm text-slate-600">

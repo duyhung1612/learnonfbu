@@ -105,15 +105,38 @@ export async function POST(request: Request) {
     CACHE_TAGS.studentStatusCounts
   );
 
+  let approvalEmailsSent = 0;
+  let approvalEmailsFailed = 0;
+  let approvalQuotaExceeded = false;
   if (action === "APPROVE") {
-    for (const cand of candidates) {
-      if (cand.email) {
-        await sendAccountApprovedEmail({
-          userId: cand.id,
-          email: cand.email,
-          fullName: cand.fullName,
-          username: cand.username,
-        }).catch(() => null);
+    const withEmail = candidates.filter((c) => Boolean(c.email));
+    for (let idx = 0; idx < withEmail.length; idx++) {
+      const cand = withEmail[idx];
+      if (!cand.email) continue;
+      if (approvalQuotaExceeded) {
+        approvalEmailsFailed++;
+        continue;
+      }
+      const mailRes = await sendAccountApprovedEmail({
+        userId: cand.id,
+        email: cand.email,
+        fullName: cand.fullName,
+        username: cand.username,
+      }).catch(() => ({
+        delivered: false,
+        status: "FAILED",
+        isQuotaExceeded: false,
+      }));
+      if (mailRes.delivered) {
+        approvalEmailsSent++;
+      } else {
+        approvalEmailsFailed++;
+        if (mailRes.isQuotaExceeded || mailRes.status === "QUOTA_EXCEEDED") {
+          approvalQuotaExceeded = true;
+        }
+      }
+      if (idx < withEmail.length - 1 && !approvalQuotaExceeded) {
+        await new Promise((resolve) => setTimeout(resolve, 1200));
       }
     }
   }
@@ -141,9 +164,22 @@ export async function POST(request: Request) {
     action,
     count: processedIds.length,
     processedIds,
+    ...(action === "APPROVE"
+      ? {
+          emailSentCount: approvalEmailsSent,
+          emailFailedCount: approvalEmailsFailed,
+          emailQuotaExceeded: approvalQuotaExceeded,
+        }
+      : {}),
     message:
       action === "APPROVE"
-        ? `Đã duyệt thành công ${processedIds.length} tài khoản chờ duyệt.`
+        ? approvalEmailsFailed > 0
+          ? `Đã duyệt ${processedIds.length} tài khoản (gửi Gmail: ${approvalEmailsSent}, chưa gửi được: ${approvalEmailsFailed}${
+              approvalQuotaExceeded
+                ? " — Gmail tạm chạm giới hạn trong ngày, xem danh sách cần gửi lại ở Cài đặt > Email & Google Form"
+                : ""
+            }).`
+          : `Đã duyệt thành công ${processedIds.length} tài khoản chờ duyệt.`
         : `Đã từ chối ${processedIds.length} yêu cầu đăng ký chờ duyệt.`,
   });
 }

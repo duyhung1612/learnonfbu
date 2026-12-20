@@ -12,6 +12,8 @@ import {
 import { resolveImportClassTokens } from "@/lib/admin-user-import";
 import { checkClassJoinError } from "@/lib/class-service";
 import {
+  checkGlobalEmailBurstPacing,
+  isGmailQuotaExceededError,
   sendAdminCreatedAccountEmail,
   sendGoogleFormRecoveryAccountEmail,
 } from "@/lib/email";
@@ -683,6 +685,44 @@ export async function POST(request: Request) {
           !alreadyReceivedEmail &&
           !alreadyChangedPassword
         ) {
+          const emailPacing = await checkGlobalEmailBurstPacing({
+            maxPerMinute: 12,
+          });
+          if (!emailPacing.allowed) {
+            const queuedStatus = "Đã tạo (chờ xếp hàng gửi Gmail)";
+            const queuedMsg =
+              "Tài khoản đã tồn tại nhưng đang tạm xếp hàng gửi đều qua Gmail để tránh dồn thư.";
+            await recordSubmissionLog({
+              idempotencyKey: data.idempotencyKey,
+              sheetRow: data.sheetRow,
+              submittedAt: data.submittedAt,
+              username: existingByUsername.username,
+              fullName: existingByUsername.fullName,
+              email: data.email,
+              major: data.major,
+              classesRaw: data.rawClassesText,
+              outcome: "CREATED",
+              sheetStatus: queuedStatus,
+              reason: queuedMsg,
+              emailSent: false,
+              createdUserId: existingByUsername.id,
+              ipAddress: ip,
+            });
+            return NextResponse.json(
+              {
+                ok: true,
+                status: "CREATED",
+                sheetStatus: queuedStatus,
+                message: queuedMsg,
+                username: existingByUsername.username,
+                emailSent: false,
+                emailStatus: "QUEUED",
+                addedClasses: addedClassCodes,
+              },
+              { status: 202 }
+            );
+          }
+
           const freshTempPassword = generateRandomTempPassword(10);
           const delivery = await sendGoogleFormRecoveryAccountEmail({
             userId: existingByUsername.id,
@@ -694,6 +734,19 @@ export async function POST(request: Request) {
           });
 
           if (!delivery.ok) {
+            if (delivery.status === "IN_PROGRESS") {
+              return NextResponse.json(
+                {
+                  ok: true,
+                  status: "IN_PROGRESS",
+                  sheetStatus: "Đang gửi Gmail (vui lòng không bấm lặp)",
+                  message:
+                    "Thư thông tin tài khoản đang được gửi, hệ thống chặn gửi trùng.",
+                  username: existingByUsername.username,
+                },
+                { status: 202 }
+              );
+            }
             if (delivery.isQuotaExceeded) {
               const quotaStatus = "Đã tạo (chờ hạn mức Gmail)";
               await recordSubmissionLog({
@@ -768,6 +821,7 @@ export async function POST(request: Request) {
                 passwordHash: newPasswordHash,
                 isDefaultPassword: true,
                 mustChangePassword: true,
+                tokenVersion: { increment: 1 },
               },
             });
           }
@@ -1173,8 +1227,34 @@ export async function POST(request: Request) {
     let emailStatus = "SENT";
     let emailErrorText: string | undefined;
     let isQuotaExceeded = false;
+    let isQueuedForPacing = false;
 
-    if (recoveryMode) {
+    const emailPacing = await checkGlobalEmailBurstPacing({ maxPerMinute: 12 });
+    if (!emailPacing.allowed) {
+      isQueuedForPacing = true;
+      emailStatus = "QUEUED";
+      emailErrorText =
+        "Chờ xếp hàng gửi đều qua Gmail để tránh dồn thư khi nhiều đăng ký cùng lúc.";
+      await prisma.emailNotificationLog
+        .upsert({
+          where: { dedupKey: `admin_user_created:${createdUserId}` },
+          create: {
+            dedupKey: `admin_user_created:${createdUserId}`,
+            eventType: "ADMIN_ACCOUNT_CREATED",
+            userId: createdUserId,
+            toEmail: data.email,
+            subject: "Thông tin tài khoản Learn on FBU của bạn",
+            status: "SKIPPED",
+            errorDetail: emailErrorText,
+          },
+          update: {
+            toEmail: data.email,
+            status: "SKIPPED",
+            errorDetail: emailErrorText,
+          },
+        })
+        .catch(() => null);
+    } else if (recoveryMode) {
       const recoveryRes = await sendGoogleFormRecoveryAccountEmail({
         userId: createdUserId,
         toEmail: data.email,
@@ -1186,7 +1266,10 @@ export async function POST(request: Request) {
       emailDelivered = recoveryRes.ok;
       emailStatus = recoveryRes.status;
       emailErrorText = recoveryRes.error;
-      isQuotaExceeded = recoveryRes.isQuotaExceeded;
+      isQuotaExceeded =
+        recoveryRes.isQuotaExceeded ||
+        recoveryRes.status === "QUOTA_EXCEEDED" ||
+        isGmailQuotaExceededError(recoveryRes.error);
     } else {
       const emailRes = await sendAdminCreatedAccountEmail({
         userId: createdUserId,
@@ -1202,9 +1285,9 @@ export async function POST(request: Request) {
       emailStatus = emailRes.status;
       emailErrorText = emailRes.error;
       isQuotaExceeded =
-        /550[- ]5\.4\.5|Daily user sending limit exceeded|sending limit/i.test(
-          emailRes.error || ""
-        );
+        emailRes.isQuotaExceeded ||
+        emailRes.status === "QUOTA_EXCEEDED" ||
+        isGmailQuotaExceededError(emailRes.error);
     }
 
     const friendlyEmailError = emailDelivered
@@ -1214,6 +1297,8 @@ export async function POST(request: Request) {
       ? recoveryMode
         ? "Đã tạo lại - đã gửi Gmail"
         : "Đã tạo"
+      : isQueuedForPacing
+      ? "Đã tạo (chờ xếp hàng gửi Gmail)"
       : isQuotaExceeded
       ? "Đã tạo (chờ hạn mức Gmail)"
       : `Đã tạo (chưa gửi được Gmail: ${friendlyEmailError || emailStatus})`;

@@ -15,6 +15,7 @@ import {
 } from "@/lib/auth/password";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 import {
+  checkCredentialEmailRateLimit,
   isValidEmailFormat,
   normalizeOptionalEmail,
   resolveUserSavedGmail,
@@ -421,16 +422,30 @@ export async function PATCH(
       const savedGmail = await resolveUserSavedGmail(updated.id, updated.email);
       if (savedGmail) {
         resetEmailTargetMasked = maskContact(savedGmail);
-        const mailRes = await sendPasswordResetTempEmail({
-          userId: updated.id,
-          email: savedGmail,
-          fullName: updated.fullName,
+        const credRate = await checkCredentialEmailRateLimit({
           username: updated.username,
-          tempPassword: newPlainPassword,
-          source: "ADMIN_RESET",
-        }).catch(() => ({ delivered: false, status: "FAILED" }));
-        resetEmailSent = mailRes.delivered;
-        resetEmailStatus = mailRes.status;
+          email: savedGmail,
+          flow: "ADMIN_RESET",
+        });
+        if (!credRate.allowed) {
+          resetEmailSent = false;
+          resetEmailStatus = "RATE_LIMITED";
+        } else {
+          const mailRes = await sendPasswordResetTempEmail({
+            userId: updated.id,
+            email: savedGmail,
+            fullName: updated.fullName,
+            username: updated.username,
+            tempPassword: newPlainPassword,
+            source: "ADMIN_RESET",
+          }).catch(() => ({
+            delivered: false,
+            status: "FAILED",
+            isQuotaExceeded: false,
+          }));
+          resetEmailSent = mailRes.delivered;
+          resetEmailStatus = mailRes.status;
+        }
       } else {
         resetEmailStatus = "NO_EMAIL";
       }

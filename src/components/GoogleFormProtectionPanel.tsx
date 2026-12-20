@@ -63,6 +63,18 @@ function resolveLogBadge(log: GoogleFormLogRow): { label: string; cls: string } 
         cls: "bg-sky-100 text-sky-800",
       };
     }
+    if ((log.sheetStatus || "").includes("chờ hạn mức")) {
+      return {
+        label: "Chờ hạn mức Gmail",
+        cls: "bg-rose-100 text-rose-800 border border-rose-200",
+      };
+    }
+    if ((log.sheetStatus || "").includes("chờ xếp hàng")) {
+      return {
+        label: "Chờ xếp hàng gửi",
+        cls: "bg-amber-100 text-amber-900 border border-amber-200",
+      };
+    }
     return {
       label: "Đã tạo · Chưa gửi email",
       cls: "bg-rose-100 text-rose-800 border border-rose-200",
@@ -590,7 +602,7 @@ export function GoogleFormProtectionPanel(props: {
                       {canResend ? (
                         <button
                           type="button"
-                          disabled={resendingId === log.id}
+                          disabled={resendingId !== null}
                           onClick={() => void handleResendRowEmail(log)}
                           className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-blue-800 disabled:opacity-50"
                         >
@@ -710,7 +722,7 @@ export function GoogleFormProtectionPanel(props: {
                   <div className="pt-1">
                     <button
                       type="button"
-                      disabled={resendingId === log.id}
+                      disabled={resendingId !== null}
                       onClick={() => void handleResendRowEmail(log)}
                       className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-3 py-1.5 text-[11px] font-bold text-white"
                     >

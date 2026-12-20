@@ -21,6 +21,7 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
+import { resolveZaloChatHref } from "@/lib/cskh";
 import { AuthFlipCard, useCardFlipNav } from "./AuthFlipCard";
 import { AnimatedModal, UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { AnimatedSelect } from "./AnimatedSelect";
@@ -193,8 +194,15 @@ function NarrowSectionHint({
   );
 }
 
-export function RegisterForm({ classes }: { classes: ClassOption[] }) {
+export function RegisterForm({
+  classes,
+  supportZaloPhone = "0356458178",
+}: {
+  classes: ClassOption[];
+  supportZaloPhone?: string;
+}) {
   const { isFlippingOut, exitRotateY, flipNavigate } = useCardFlipNav();
+  const zaloSupport = resolveZaloChatHref(supportZaloPhone);
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -445,8 +453,18 @@ export function RegisterForm({ classes }: { classes: ClassOption[] }) {
                     <p className="mt-1 text-xs leading-relaxed">
                       {successMessage}
                     </p>
-                    <p className="mt-1.5 text-[11px] text-emerald-800">
-                      Khi Quản trị viên duyệt, hệ thống sẽ gửi thông báo về Gmail của bạn (nhớ kiểm tra cả mục <strong>Thư rác / Spam</strong> nếu chưa thấy ở Hộp thư đến).
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-emerald-900">
+                      Thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy, kiểm tra{" "}
+                      <strong>Spam/Thư rác</strong>. Không nhận được thư, nhắn Zalo hỗ trợ:{" "}
+                      <a
+                        href={zaloSupport.zaloHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-bold underline"
+                      >
+                        {zaloSupport.digits}
+                      </a>
+                      .
                     </p>
                   </div>
                 </div>

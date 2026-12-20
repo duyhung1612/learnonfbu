@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { getAppSettings } from "@/lib/app-settings";
 import { getCurrentUser, getHomePathForRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { ForgotPasswordForm } from "@/components/ForgotPasswordForm";
@@ -15,10 +16,13 @@ export const metadata = buildPageMetadata({
 });
 
 export default async function ForgotPasswordPage() {
-  const user = await getCurrentUser();
+  const [user, settings] = await Promise.all([
+    getCurrentUser(),
+    getAppSettings(),
+  ]);
   if (user) {
     redirect(getHomePathForRole(user.role));
   }
 
-  return <ForgotPasswordForm />;
+  return <ForgotPasswordForm supportZaloPhone={settings.supportZaloPhone} />;
 }

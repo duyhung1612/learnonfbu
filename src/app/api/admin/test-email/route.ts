@@ -3,6 +3,10 @@ import { z } from "zod";
 import { guardApi } from "@/lib/auth/api-guard";
 import { testEmailDelivery } from "@/lib/email";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
 
 const testEmailSchema = z.object({
   toEmail: z
@@ -15,6 +19,18 @@ const testEmailSchema = z.object({
 export async function POST(request: Request) {
   const guard = await guardApi(["ADMIN"]);
   if (!guard.ok) return guard.response;
+
+  const testBurst = await consumeDistributedRateLimit({
+    key: `admin_test_email:${guard.user.id}`,
+    maxRequests: 5,
+    windowMs: 10 * 60_000,
+  });
+  if (!testBurst.allowed) {
+    return burstRateLimitResponse(
+      "Bạn đã gửi tối đa 5 thư kiểm tra trong 10 phút. Vui lòng đợi ít phút trước khi thử lại.",
+      testBurst.retryAfterSeconds
+    );
+  }
 
   const body = await request.json().catch(() => null);
   const parsed = testEmailSchema.safeParse(body);
@@ -43,9 +59,9 @@ export async function POST(request: Request) {
         ...result,
         error:
           result.error ||
-          "Không thể gửi email kiểm tra. Vui lòng kiểm tra GMAIL_USER / GMAIL_APP_PASSWORD hoặc RESEND_API_KEY.",
+          "Không thể gửi email kiểm tra. Vui lòng kiểm tra GMAIL_USER / GMAIL_APP_PASSWORD trên máy chủ.",
       },
-      { status: 500 }
+      { status: result.isQuotaExceeded ? 429 : 500 }
     );
   }
 

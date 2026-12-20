@@ -2,6 +2,7 @@ import { unstable_cache } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db/prisma";
 import { CACHE_TAGS, CACHE_TTL_SECONDS } from "@/lib/cache-tags";
+import { getAppSettings } from "@/lib/app-settings";
 import { getCurrentUser, getHomePathForRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { RegisterForm } from "@/components/RegisterForm";
@@ -65,13 +66,19 @@ const getCachedClasses = unstable_cache(
 );
 
 export default async function RegisterPage() {
-  const [user, classes] = await Promise.all([
+  const [user, classes, settings] = await Promise.all([
     getCurrentUser(),
     getCachedClasses(),
+    getAppSettings(),
   ]);
   if (user) {
     redirect(getHomePathForRole(user.role));
   }
 
-  return <RegisterForm classes={classes} />;
+  return (
+    <RegisterForm
+      classes={classes}
+      supportZaloPhone={settings.supportZaloPhone}
+    />
+  );
 }

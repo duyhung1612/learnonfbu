@@ -15,9 +15,10 @@ var DEFAULT_RESEND_API_URL = "https://learnonfbu.vercel.app/api/webhooks/google-
 var DEFAULT_WEBHOOK_SECRET = ""; // Dán khóa bí mật trùng với GOOGLE_FORM_WEBHOOK_SECRET trên Vercel (hoặc đặt trong Script Properties)
 var STATUS_COLUMN_HEADER = "Trạng thái tạo tài khoản";
 var MAX_BACKFILL_MS = 270000; // 4 phút 30 giây (tránh vượt giới hạn 6 phút của Apps Script)
-var RESEND_BATCH_SIZE = 15; // Gửi rải từng đợt nhỏ để tránh chạm giới hạn Gmail
-var RETRY_QUEUE_BATCH_SIZE = 20; // Số sinh viên tối đa mỗi lượt thử lại tự động
+var RESEND_BATCH_SIZE = 10; // Gửi rải từng đợt nhỏ để tránh chạm giới hạn Gmail
+var RETRY_QUEUE_BATCH_SIZE = 10; // Số sinh viên tối đa mỗi lượt thử lại tự động
 var RETRY_TRIGGER_MINUTES = 15; // Chu kỳ kiểm tra hàng đợi trên Google (0 CPU Vercel khi trống)
+var EMAIL_SEND_DELAY_MS = 3000; // Khoảng nghỉ giữa mỗi thư gửi ra để tránh dồn thư Gmail
 
 /**
  * Tạo menu "Learn on FBU" trên thanh công cụ Google Sheet mỗi khi mở bảng tính.
@@ -29,7 +30,7 @@ function onOpen() {
     .addItem("Xử lý lại dòng lỗi HTTP 402 (gửi thư xin lỗi)", "recoverHttp402Rows")
     .addItem("Thử lại hàng đợi (HTTP 402 / lỗi tạm)", "retryQueuedRows")
     .addItem("Bật tự động thử lại hàng đợi (mỗi 15 phút)", "installRetryTrigger")
-    .addItem("Gửi lại Gmail chưa nhận (đợt 15 dòng)", "resendFailedEmailsBatch")
+    .addItem("Gửi lại Gmail chưa nhận (đợt 10 dòng)", "resendFailedEmailsBatch")
     .addItem("Chạy lại dòng đang chọn", "processActiveRow")
     .addSeparator()
     .addItem("Kiểm tra cấu hình kết nối", "checkConfigStatus")
@@ -157,7 +158,7 @@ function backfillPendingRows() {
       } else if (result.outcome === "CREATED" || result.outcome === "PENDING_ADMIN") {
         createdCount++;
         SpreadsheetApp.flush();
-        Utilities.sleep(350);
+        Utilities.sleep(EMAIL_SEND_DELAY_MS);
       } else if (result.outcome === "EXISTS" || result.outcome === "NEEDS_ADMIN_REVIEW") {
         existsCount++;
         SpreadsheetApp.flush();
@@ -284,6 +285,8 @@ function isRowNeedsEmailResend_(statusText) {
   }
   return (
     s.indexOf("Chờ hạn mức") === 0 ||
+    s.indexOf("Đã tạo (chờ xếp hàng gửi Gmail)") === 0 ||
+    s.indexOf("Đã tạo (chờ hạn mức Gmail)") === 0 ||
     (s.indexOf("Đã tạo") === 0 && lower.indexOf("chưa gửi được") !== -1) ||
     lower.indexOf("lỗi: chạm giới hạn") === 0
   );
@@ -533,7 +536,7 @@ function resendFailedEmailsBatchCore_(batchLimit, config, options) {
     }
 
     if (j < limit - 1) {
-      Utilities.sleep(1500);
+      Utilities.sleep(EMAIL_SEND_DELAY_MS);
     }
   }
 
@@ -785,8 +788,10 @@ function isRowQueuedForRetry_(statusText) {
   if (!s) return false;
   return (
     s.indexOf("Chờ thử lại") === 0 ||
+    s.indexOf("Chờ xếp hàng gửi Gmail") === 0 ||
     s.indexOf("Chờ hạn mức Gmail (tự động)") === 0 ||
     s.indexOf("Đã tạo (chờ hạn mức Gmail)") === 0 ||
+    s.indexOf("Đã tạo (chờ xếp hàng gửi Gmail)") === 0 ||
     s.indexOf("Tạm dừng tự động") === 0
   );
 }
@@ -1145,7 +1150,7 @@ function processGroupedRowsCore_(config, options) {
           emailSent: Boolean(data && data.emailSent),
           sheetStatus: createdStatus
         });
-        Utilities.sleep(2400);
+        Utilities.sleep(EMAIL_SEND_DELAY_MS);
         continue;
       }
 

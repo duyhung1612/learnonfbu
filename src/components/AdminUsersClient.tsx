@@ -1132,6 +1132,10 @@ export function AdminUsersClient(props: {
       );
       const emailNote = data.emailSent
         ? ` Đã tự động gửi mật khẩu tạm tới Gmail ${data.emailTargetMasked || "đã lưu"}.`
+        : data.emailStatus === "QUOTA_EXCEEDED"
+        ? ` Cảnh báo: Gmail tạm chạm giới hạn gửi trong ngày nên CHƯA gửi được tới ${data.emailTargetMasked || "Gmail đã lưu"} — vui lòng gửi tay hoặc gửi lại sau.`
+        : data.emailStatus === "RATE_LIMITED"
+        ? ` Cảnh báo: Vừa gửi email mật khẩu tới ${data.emailTargetMasked || "Gmail đã lưu"} nên hệ thống tạm bỏ qua gửi lặp — vui lòng gửi tay nếu cần ngay.`
         : data.emailTargetMasked
         ? ` Cảnh báo: Gửi tự động tới Gmail ${data.emailTargetMasked} chưa thành công, vui lòng gửi tay cho người dùng.`
         : " Tài khoản chưa lưu Gmail trong hồ sơ nên hệ thống chưa gửi email tự động — vui lòng nhắn trực tiếp cho người dùng.";

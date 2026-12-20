@@ -1,13 +1,19 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
+import { DEFAULT_SUPPORT_ZALO_PHONE } from "@/lib/app-settings";
 import {
   generateRandomTempPassword,
   hashPassword,
   normalizeUsername,
 } from "@/lib/auth/password";
-import { extractClientIp, extractXffChain, recordAccessLog } from "@/lib/access-log";
 import {
+  extractClientIp,
+  extractXffChain,
+  recordAccessLog,
+} from "@/lib/access-log";
+import {
+  checkCredentialEmailRateLimit,
   normalizeOptionalEmail,
   resolveUserSavedGmail,
   sendPasswordResetTempEmail,
@@ -27,48 +33,53 @@ const forgotPasswordSchema = z.object({
   note: z.string().trim().max(240).optional(),
 });
 
-const GENERIC_FORGOT_PASSWORD_MESSAGE =
-  "Yêu cầu cấp lại mật khẩu đã được tiếp nhận. Nếu mã đăng nhập và Gmail khớp với hồ sơ đã lưu, hệ thống đã gửi mật khẩu tạm mới vào Gmail của bạn (bắt buộc đổi ngay khi đăng nhập — vui lòng kiểm tra cả mục Thư rác / Spam nếu chưa thấy ở Hộp thư đến). Nếu tài khoản chưa lưu Gmail trong hồ sơ hoặc thông tin chưa khớp, yêu cầu đã được ghi nhận để Quản trị viên (ADMIN) hỗ trợ — vui lòng liên hệ Quản trị viên.";
+async function getSupportZaloPhone(): Promise<string> {
+  try {
+    const row = await prisma.appSetting.findUnique({
+      where: { id: "default" },
+      select: { supportZaloPhone: true },
+    });
+    return row?.supportZaloPhone?.trim() || DEFAULT_SUPPORT_ZALO_PHONE;
+  } catch {
+    return DEFAULT_SUPPORT_ZALO_PHONE;
+  }
+}
 
-// Giới hạn theo (username + IP) và trần IP tổng rộng hơn để tránh khóa nhầm Wi-Fi trường
+function buildGenericMessage(zaloPhone: string): string {
+  return `Yêu cầu cấp lại mật khẩu đã được tiếp nhận. Nếu mã đăng nhập và Gmail khớp với hồ sơ đã lưu, thông tin mật khẩu tạm sẽ được gửi qua Gmail. Nếu chưa thấy, kiểm tra Spam/Thư rác. Trường hợp tài khoản chưa lưu Gmail hoặc chưa nhận được thư, vui lòng liên hệ Zalo hỗ trợ ${zaloPhone}.`;
+}
+
+// Giới hạn dự phòng theo DB (tránh khóa nhầm Wi-Fi trường nhờ trần IP rộng hơn)
 const WINDOW_MS = 10 * 60 * 1000;
-const MAX_ATTEMPTS_PER_USER_IP = 5;
-const MAX_ATTEMPTS_PER_IP = 30;
+const MAX_ATTEMPTS_PER_USER = 3;
+const MAX_ATTEMPTS_PER_IP = 25;
 
 async function isRateLimitedByDb(ip: string, username: string): Promise<boolean> {
   const since = new Date(Date.now() - WINDOW_MS);
   const perUserCount = await prisma.accessLog.count({
     where: {
-      action: "PASSWORD_RESET_REQUEST",
+      action: {
+        in: ["PASSWORD_RESET_REQUEST", "PASSWORD_RESET_REQUEST_DONE"],
+      },
       username,
       createdAt: { gte: since },
     },
   });
-  if (perUserCount >= MAX_ATTEMPTS_PER_USER_IP) {
+  if (perUserCount >= MAX_ATTEMPTS_PER_USER) {
     return true;
   }
 
   if (ip && ip !== "unknown") {
-    const [perUserIpCount, perIpCount] = await Promise.all([
-      prisma.accessLog.count({
-        where: {
-          action: "PASSWORD_RESET_REQUEST",
-          ipAddress: ip,
-          username,
-          createdAt: { gte: since },
+    const perIpCount = await prisma.accessLog.count({
+      where: {
+        action: {
+          in: ["PASSWORD_RESET_REQUEST", "PASSWORD_RESET_REQUEST_DONE"],
         },
-      }),
-      prisma.accessLog.count({
-        where: {
-          action: "PASSWORD_RESET_REQUEST",
-          ipAddress: ip,
-          createdAt: { gte: since },
-        },
-      }),
-    ]);
-    return (
-      perUserIpCount >= MAX_ATTEMPTS_PER_USER_IP || perIpCount >= MAX_ATTEMPTS_PER_IP
-    );
+        ipAddress: ip,
+        createdAt: { gte: since },
+      },
+    });
+    return perIpCount >= MAX_ATTEMPTS_PER_IP;
   }
   return false;
 }
@@ -87,6 +98,7 @@ export async function POST(request: Request) {
       ipBurst.retryAfterSeconds
     );
   }
+
   const body = await request.json().catch(() => null);
   const parsed = forgotPasswordSchema.safeParse(body);
   if (!parsed.success) {
@@ -109,26 +121,32 @@ export async function POST(request: Request) {
     );
   }
 
-  const userBurst = await consumeDistributedRateLimit({
-    key: `forgot_user:${normalized}`,
-    maxRequests: 5,
-    windowMs: 60_000,
+  // Giới hạn tần suất theo tài khoản + Gmail trước khi tra cứu User (chống spam & chống dò tài khoản)
+  const credRate = await checkCredentialEmailRateLimit({
+    username: normalized,
+    email: inputEmail,
+    flow: "FORGOT_PASSWORD",
   });
-  if (!userBurst.allowed) {
+  if (!credRate.allowed) {
     return burstRateLimitResponse(
-      "Bạn đã gửi quá nhiều yêu cầu cho tài khoản này. Vui lòng thử lại sau.",
-      userBurst.retryAfterSeconds
+      credRate.reason ||
+        "Bạn đã gửi yêu cầu cấp lại mật khẩu quá nhanh. Vui lòng thử lại sau ít phút.",
+      credRate.retryAfterSeconds
     );
   }
+
   if (await isRateLimitedByDb(ip, normalized)) {
     return NextResponse.json(
       {
         error:
-          "Bạn đã gửi quá nhiều yêu cầu trong thời gian ngắn (tối đa 5 lần / 10 phút cho 1 tài khoản). Vui lòng thử lại sau ít phút.",
+          "Bạn đã gửi quá nhiều yêu cầu trong thời gian ngắn (tối đa 3 lần / 10 phút cho 1 tài khoản). Vui lòng thử lại sau ít phút.",
       },
       { status: 429 }
     );
   }
+
+  const zaloPhone = await getSupportZaloPhone();
+  const genericMessage = buildGenericMessage(zaloPhone);
   const note = parsed.data.note?.trim();
 
   const user = await prisma.user.findUnique({
@@ -164,66 +182,84 @@ export async function POST(request: Request) {
         }`;
       } else {
         const tempPassword = generateRandomTempPassword(10);
-        const passwordHash = await hashPassword(tempPassword);
-        let autoDelivered = false;
-        let mailStatus = "SKIPPED";
 
-        try {
-          await prisma.$transaction(async (tx) => {
-            await tx.user.update({
-              where: { id: user.id },
-              data: {
-                passwordHash,
-                isDefaultPassword: true,
-                mustChangePassword: true,
-                tokenVersion: { increment: 1 },
-              },
-            });
+        // Gửi email NGOÀI transaction để không giữ kết nối DB và không đổi mật khẩu nếu Gmail lỗi
+        const mailRes = await sendPasswordResetTempEmail({
+          userId: user.id,
+          email: savedGmail,
+          fullName: user.fullName,
+          username: user.username,
+          tempPassword,
+          source: "SELF_SERVICE",
+        });
 
-            const mailRes = await sendPasswordResetTempEmail({
-              userId: user.id,
-              email: savedGmail,
-              fullName: user.fullName,
-              username: user.username,
-              tempPassword,
-              source: "SELF_SERVICE",
-            });
-            mailStatus = mailRes.status;
-            if (!mailRes.delivered) {
-              throw new Error("EMAIL_DELIVERY_FAILED");
-            }
-            autoDelivered = true;
+        if (mailRes.delivered) {
+          const passwordHash = await hashPassword(tempPassword);
+          await prisma.user.update({
+            where: { id: user.id },
+            data: {
+              passwordHash,
+              isDefaultPassword: true,
+              mustChangePassword: true,
+              tokenVersion: { increment: 1 },
+            },
           });
-        } catch (err) {
-          if (!(err instanceof Error && err.message === "EMAIL_DELIVERY_FAILED")) {
-            throw err;
-          }
-        }
 
-        if (autoDelivered) {
           logDetail = `Đã tự động sinh mật khẩu tạm, đặt cờ bắt buộc đổi mật khẩu và gửi qua Gmail đã lưu (${user.fullName})${
             note ? ` — Ghi chú: ${note}` : ""
           }`;
-        } else {
-          logDetail = `Gmail khớp hồ sơ nhưng gửi thư tự động không thành công (${mailStatus}) — chuyển ADMIN cấp tay (${user.fullName})${
-            note ? ` — Ghi chú: ${note}` : ""
-          }`;
+
+          await recordAccessLog({
+            userId: user.id,
+            username: user.username,
+            action: "PASSWORD_RESET_REQUEST_DONE",
+            detail: logDetail,
+            ipAddress: ip,
+            xffChain,
+          });
+          return NextResponse.json({
+            ok: true,
+            message: genericMessage,
+          });
         }
 
+        if (mailRes.isQuotaExceeded) {
+          logDetail = `QUOTA_EXCEEDED: Gmail chạm giới hạn gửi trong ngày, CHƯA đổi mật khẩu và CHƯA gửi thư (${user.fullName})${
+            note ? ` — Ghi chú: ${note}` : ""
+          }`;
+          await recordAccessLog({
+            userId: user.id,
+            username: user.username,
+            action: "PASSWORD_RESET_REQUEST",
+            detail: logDetail,
+            ipAddress: ip,
+            xffChain,
+          });
+          return NextResponse.json(
+            {
+              error: `Hệ thống gửi Gmail tạm thời chạm giới hạn trong ngày nên chưa thể gửi mật khẩu tạm lúc này (mật khẩu cũ của bạn vẫn giữ nguyên). Vui lòng thử lại sau hoặc nhắn Zalo hỗ trợ: ${zaloPhone}.`,
+            },
+            { status: 429 }
+          );
+        }
+
+        logDetail = `Gmail khớp hồ sơ nhưng gửi thư tự động không thành công (${mailRes.status}) — CHƯA đổi mật khẩu, chuyển ADMIN cấp tay (${user.fullName})${
+          note ? ` — Ghi chú: ${note}` : ""
+        }`;
         await recordAccessLog({
           userId: user.id,
           username: user.username,
-          action: autoDelivered
-            ? "PASSWORD_RESET_REQUEST_DONE"
-            : "PASSWORD_RESET_REQUEST",
+          action: "PASSWORD_RESET_REQUEST",
           detail: logDetail,
           ipAddress: ip,
           xffChain,
         });
-        return NextResponse.json({
-          ok: true,
-          message: GENERIC_FORGOT_PASSWORD_MESSAGE,
-        });
+        return NextResponse.json(
+          {
+            error: `Chưa gửi được thư qua Gmail lúc này (mật khẩu cũ của bạn vẫn giữ nguyên). Vui lòng thử lại sau hoặc liên hệ Zalo hỗ trợ: ${zaloPhone}.`,
+          },
+          { status: 503 }
+        );
       }
     }
 
@@ -247,6 +283,6 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     ok: true,
-    message: GENERIC_FORGOT_PASSWORD_MESSAGE,
+    message: genericMessage,
   });
 }

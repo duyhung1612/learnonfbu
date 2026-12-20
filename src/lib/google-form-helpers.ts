@@ -36,10 +36,17 @@ export function formatGoogleFormErrorVi(
   const notes: string[] = [];
 
   if (
-    /550[- ]5\.4\.5|daily user sending limit|sending limit exceeded/i.test(raw)
+    /550[- ]5\.4\.5|daily (?:user )?sending limit|sending limit exceeded|quota_exceeded|quota exceeded|chờ hạn mức/i.test(
+      raw
+    )
   ) {
     notes.push(
       "Gmail tạm chạm giới hạn gửi trong ngày (550-5.4.5), cần bấm Gửi lại khi mở hạn mức."
+    );
+  }
+  if (/chờ xếp hàng gửi|rate_paced|queued/i.test(raw)) {
+    notes.push(
+      "Đang chờ xếp hàng gửi đều qua Gmail để tránh dồn thư cùng lúc."
     );
   }
   if (/resend http 403|testing emails|verify a domain/i.test(raw)) {

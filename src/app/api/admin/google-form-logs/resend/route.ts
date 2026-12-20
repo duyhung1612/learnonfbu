@@ -7,6 +7,8 @@ import {
   hashPassword,
 } from "@/lib/auth/password";
 import {
+  checkCredentialEmailRateLimit,
+  checkGlobalEmailBurstPacing,
   normalizeOptionalEmail,
   sendGoogleFormResendCredentialsEmail,
 } from "@/lib/email";
@@ -113,6 +115,76 @@ export async function POST(request: Request) {
     });
   }
 
+  const [existingSentEmail, existingSentSub] = await Promise.all([
+    prisma.emailNotificationLog.findFirst({
+      where: {
+        userId: user.id,
+        status: "SENT",
+        eventType: {
+          in: [
+            "ADMIN_ACCOUNT_CREATED",
+            "GOOGLE_FORM_RESEND_CREDENTIALS",
+            "GOOGLE_FORM_RECOVERY_402",
+          ],
+        },
+      },
+      select: { id: true },
+    }),
+    prisma.googleFormSubmissionLog.findFirst({
+      where: {
+        outcome: "CREATED",
+        emailSent: true,
+        OR: [{ createdUserId: user.id }, { username: user.username }],
+      },
+      select: { id: true },
+    }),
+  ]);
+
+  if (existingSentEmail || existingSentSub) {
+    return NextResponse.json({
+      ok: true,
+      status: "ALREADY_SENT",
+      skipped: true,
+      message:
+        "Sinh viên này đã được gửi thư thông tin tài khoản trước đó, hệ thống không gửi trùng.",
+    });
+  }
+
+  const credRate = await checkCredentialEmailRateLimit({
+    username: user.username,
+    email: targetEmail,
+    flow: "RESEND_CREDENTIALS",
+  });
+  if (!credRate.allowed) {
+    return NextResponse.json(
+      {
+        error:
+          credRate.reason ||
+          "Vừa gửi thư cho tài khoản này. Vui lòng đợi 2 phút trước khi bấm gửi lại.",
+        status: "RATE_LIMITED",
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(credRate.retryAfterSeconds) },
+      }
+    );
+  }
+
+  const globalPacing = await checkGlobalEmailBurstPacing({ maxPerMinute: 12 });
+  if (!globalPacing.allowed) {
+    return NextResponse.json(
+      {
+        error:
+          "Hệ thống đang xếp hàng gửi đều qua Gmail để tránh dồn thư. Vui lòng thử lại sau ít giây.",
+        status: "RATE_PACED",
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(globalPacing.retryAfterSeconds) },
+      }
+    );
+  }
+
   const tempPassword = generateRandomTempPassword(10);
   const classLabels = user.enrollments.map((e) => e.class.code);
 
@@ -125,6 +197,18 @@ export async function POST(request: Request) {
     classLabels,
   });
 
+  if (delivery.skippedDuplicate) {
+    return NextResponse.json({
+      ok: true,
+      status: delivery.status,
+      skipped: true,
+      message:
+        delivery.status === "ALREADY_SENT"
+          ? "Sinh viên này đã được gửi thư thông tin tài khoản trước đó, hệ thống không gửi trùng."
+          : "Thư thông tin tài khoản đang được gửi, vui lòng không bấm lặp lại.",
+    });
+  }
+
   if (!delivery.ok) {
     const friendlyErr = formatGoogleFormErrorVi(delivery.error);
     await prisma.googleFormSubmissionLog
@@ -134,6 +218,7 @@ export async function POST(request: Request) {
           OR: [{ createdUserId: user.id }, { username: user.username }],
         },
         data: {
+          emailSent: false,
           sheetStatus: delivery.isQuotaExceeded
             ? "Đã tạo (chưa gửi được Gmail: Đang chờ mở lại hạn mức)"
             : `Đã tạo (chưa gửi được Gmail: ${friendlyErr.slice(0, 140)})`,
@@ -146,6 +231,7 @@ export async function POST(request: Request) {
       {
         error: friendlyErr,
         isQuotaExceeded: delivery.isQuotaExceeded,
+        status: delivery.status,
       },
       { status: delivery.isQuotaExceeded ? 429 : 500 }
     );
@@ -158,6 +244,7 @@ export async function POST(request: Request) {
       passwordHash,
       isDefaultPassword: true,
       mustChangePassword: true,
+      tokenVersion: { increment: 1 },
     },
   });
 

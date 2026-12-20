@@ -673,12 +673,41 @@ export function OrderCheckoutPanel(props: {
                     <span>Copy</span>
                   </button>
                 </div>
-                <p className="border-t border-slate-100 pt-2 text-[11px] text-slate-600">
-                  Mật khẩu tạm đã được gửi qua Gmail{" "}
-                  <strong>{displayBuyerEmail || "bạn đã nhập"}</strong> (kiểm
-                  tra thêm mục <strong>Thư rác / Spam</strong> nếu chưa thấy).
-                  Hệ thống đã tự đăng nhập sẵn — ở bước tiếp theo bạn chỉ cần
-                  đổi mật khẩu cá nhân mới là vào làm bài ngay.
+                <p className="border-t border-slate-100 pt-2 text-[11px] leading-relaxed text-slate-600">
+                  {props.order.credentialsEmailed === false ? (
+                    <>
+                      Hệ thống chưa gửi được thư mật khẩu tạm tới Gmail{" "}
+                      <strong>{displayBuyerEmail || "bạn đã nhập"}</strong> do
+                      giới hạn gửi thư tạm thời. Bạn đã được đăng nhập sẵn ở bước
+                      kế tiếp để đổi mật khẩu ngay; nếu cần hỗ trợ, nhắn Zalo:{" "}
+                      <a
+                        href={zalo.zaloHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-blue-700 hover:underline"
+                      >
+                        {zalo.digits}
+                      </a>
+                      .
+                    </>
+                  ) : (
+                    <>
+                      Thông tin tài khoản sẽ được gửi qua Gmail{" "}
+                      <strong>{displayBuyerEmail || "bạn đã nhập"}</strong>. Nếu
+                      chưa thấy, kiểm tra <strong>Spam/Thư rác</strong>. Không
+                      nhận được thư, nhắn Zalo hỗ trợ:{" "}
+                      <a
+                        href={zalo.zaloHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-blue-700 hover:underline"
+                      >
+                        {zalo.digits}
+                      </a>
+                      . Hệ thống đã tự đăng nhập sẵn — ở bước tiếp theo bạn chỉ
+                      cần đổi mật khẩu cá nhân mới là vào làm bài ngay.
+                    </>
+                  )}
                 </p>
               </div>
 
@@ -692,15 +721,25 @@ export function OrderCheckoutPanel(props: {
             </div>
           ) : props.order.autoSignedIn ? (
             <div className="space-y-2.5">
-              <p className="text-[11px] text-emerald-900/90">
+              <p className="text-[11px] leading-relaxed text-emerald-900/90">
                 Tài khoản{" "}
                 {linkedUsername ? (
                   <strong className="font-mono">{linkedUsername}</strong>
                 ) : (
                   "của bạn"
                 )}{" "}
-                đã được mở quyền vào lớp {props.order.classCode} và gửi email xác
-                nhận tới Gmail liên hệ.
+                đã được mở quyền vào lớp {props.order.classCode}. Thông tin tài
+                khoản sẽ được gửi qua Gmail. Nếu chưa thấy, kiểm tra{" "}
+                <strong>Spam/Thư rác</strong> hoặc nhắn Zalo hỗ trợ:{" "}
+                <a
+                  href={zalo.zaloHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold underline"
+                >
+                  {zalo.digits}
+                </a>
+                .
               </p>
               <a
                 href="/student"
@@ -711,7 +750,7 @@ export function OrderCheckoutPanel(props: {
             </div>
           ) : (
             <div className="space-y-2.5">
-              <p className="text-[11px] text-emerald-900/90">
+              <p className="text-[11px] leading-relaxed text-emerald-900/90">
                 Tài khoản sẵn có
                 {linkedUsername ? (
                   <>
@@ -719,8 +758,18 @@ export function OrderCheckoutPanel(props: {
                     (<strong className="font-mono">{linkedUsername}</strong>)
                   </>
                 ) : null}{" "}
-                đã được mở lớp {props.order.classCode} miễn phí. Email xác nhận
-                đã gửi tới Gmail liên hệ — hãy đăng nhập để vào học ngay.
+                đã được mở lớp {props.order.classCode} miễn phí. Thông tin tài
+                khoản sẽ được gửi qua Gmail. Nếu chưa thấy, kiểm tra{" "}
+                <strong>Spam/Thư rác</strong> hoặc nhắn Zalo hỗ trợ:{" "}
+                <a
+                  href={zalo.zaloHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold underline"
+                >
+                  {zalo.digits}
+                </a>
+                .
               </p>
               <a
                 href="/login"
@@ -815,6 +864,19 @@ export function OrderCheckoutPanel(props: {
               Học phần đã mở:{" "}
               <strong>{claimSuccess.enrolledClassCodes.join(", ")}</strong>
             </div>
+            <p className="border-t border-slate-100 pt-2 text-[11px] leading-relaxed text-slate-600">
+              Thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy, kiểm tra{" "}
+              <strong>Spam/Thư rác</strong> hoặc nhắn Zalo hỗ trợ:{" "}
+              <a
+                href={zalo.zaloHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-blue-700 hover:underline"
+              >
+                {zalo.digits}
+              </a>
+              .
+            </p>
           </div>
 
           {claimSuccess.mustChangePassword && (
@@ -868,8 +930,18 @@ export function OrderCheckoutPanel(props: {
                   props.order.extraClassCode ? ` & ${props.order.extraClassCode}` : ""
                 } (Thường 5 lượt/ngày/bài · Premium 20 lượt/ngày/bài).`}
           </p>
-          <p className="text-[11px] text-emerald-900/90">
-            Email xác nhận đơn đã được gửi tới Gmail liên hệ (nếu chưa thấy ở Hộp thư đến, vui lòng kiểm tra cả mục <strong>Thư rác / Spam</strong>).
+          <p className="text-[11px] leading-relaxed text-emerald-900/90">
+            Thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy, kiểm tra{" "}
+            <strong>Spam/Thư rác</strong> hoặc nhắn Zalo hỗ trợ:{" "}
+            <a
+              href={zalo.zaloHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold underline"
+            >
+              {zalo.digits}
+            </a>
+            .
           </p>
           {props.order.orderType !== "EXTRA_ATTEMPTS" && (
             <div className="flex flex-wrap gap-2 pt-1">
@@ -1346,8 +1418,17 @@ export function OrderCheckoutPanel(props: {
                 <span>Copy</span>
               </button>
             </div>
-            <p className="text-[11px] text-slate-500">
-              Nhập đúng mã đơn &amp; đúng số tiền — hệ thống tự mở khóa sau ~5 giây và cho phép tạo/nhận tài khoản ngay tại đây. Nếu đã nhập Gmail, mã đơn &amp; email xác nhận có thể nằm trong mục <strong>Thư rác (Spam)</strong> — hãy kiểm tra thêm nếu chưa thấy ở Hộp thư đến.
+            <p className="text-[11px] leading-relaxed text-slate-500">
+              Nhập đúng mã đơn &amp; đúng số tiền — hệ thống tự mở khóa sau ~5 giây và cho phép tạo/nhận tài khoản ngay tại đây. Thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy, kiểm tra <strong>Spam/Thư rác</strong> hoặc nhắn Zalo hỗ trợ:{" "}
+              <a
+                href={zalo.zaloHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-blue-700 hover:underline"
+              >
+                {zalo.digits}
+              </a>
+              .
             </p>
           </div>
 

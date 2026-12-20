@@ -24,6 +24,7 @@ import type { AppSettingValues } from "@/lib/app-settings";
 import { AnimatedModal } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 import { GoogleFormProtectionPanel } from "./GoogleFormProtectionPanel";
+import { EmailDeliveryQueuePanel } from "./EmailDeliveryQueuePanel";
 import { ClassCardThemeManager } from "./ClassCardThemeManager";
 import { LeaderboardThemeManager } from "./LeaderboardThemeManager";
 
@@ -1082,7 +1083,13 @@ export function AppSettingsClient({
                 {testEmailResult.message}
               </div>
             )}
+
+            <p className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-950">
+              <strong>Lưu ý về giới hạn Gmail thường:</strong> Hệ thống đang gửi qua Gmail SMTP cá nhân (tối đa khoảng 500 thư/ngày, dễ bị chậm/lọc Spam khi gửi dồn và không cấu hình được SPF/DKIM/DMARC riêng cho tên miền web). Khi cần mở rộng ổn định hơn, đề xuất sử dụng tên miền riêng kết hợp SPF, DKIM và DMARC (chỉ chuyển nhà cung cấp gửi thư khi được chủ web phê duyệt).
+            </p>
           </section>
+
+          <EmailDeliveryQueuePanel />
 
           <GoogleFormProtectionPanel
             initialEnabled={initialSettings.googleFormAutoCreateEnabled}

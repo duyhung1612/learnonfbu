@@ -21,6 +21,7 @@ import {
 import { AuthFlipCard, useCardFlipNav } from "@/components/AuthFlipCard";
 import { UX_SPRING } from "@/components/MotionPrimitives";
 import { ThemeModeSwitcher } from "@/components/ColorThemeProvider";
+import { resolveZaloChatHref } from "@/lib/cskh";
 import {
   IS_TURNSTILE_CLIENT_ENABLED,
   TurnstileWidget,
@@ -43,8 +44,13 @@ function AuthRequiredNotice() {
   );
 }
 
-export function LoginFormClient() {
+export function LoginFormClient({
+  supportZaloPhone = "0356458178",
+}: {
+  supportZaloPhone?: string;
+} = {}) {
   const { isFlippingOut, exitRotateY, flipNavigate } = useCardFlipNav();
+  const zaloSupport = resolveZaloChatHref(supportZaloPhone);
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -294,6 +300,20 @@ export function LoginFormClient() {
               </span>
             </button>
           </form>
+
+          <p className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-2.5 text-[11px] leading-relaxed text-slate-600">
+            Chưa nhận được thư thông tin tài khoản hoặc mật khẩu tạm? Nếu chưa thấy, kiểm tra{" "}
+            <strong>Spam/Thư rác</strong> trong Gmail hoặc nhắn Zalo hỗ trợ:{" "}
+            <a
+              href={zaloSupport.zaloHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-blue-700 hover:underline"
+            >
+              {zaloSupport.digits}
+            </a>
+            .
+          </p>
         </AuthFlipCard>
 
         <motion.div

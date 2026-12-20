@@ -4,6 +4,10 @@ import { z } from "zod";
 import { guardApi } from "@/lib/auth/api-guard";
 import { sendAdminNoticeEmail } from "@/lib/email";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -51,6 +55,18 @@ export async function POST(request: Request) {
     actorUsername = guard.user.username;
   }
 
+  const noticeBurst = await consumeDistributedRateLimit({
+    key: "admin_notice_email_global",
+    maxRequests: 15,
+    windowMs: 60_000,
+  });
+  if (!noticeBurst.allowed) {
+    return burstRateLimitResponse(
+      "Đang gửi nhiều email thông báo liên tiếp. Vui lòng đợi ít giây để tránh dồn thư Gmail.",
+      noticeBurst.retryAfterSeconds
+    );
+  }
+
   const body = await request.json().catch(() => null);
   const parsed = sendNoticeEmailSchema.safeParse(body);
   if (!parsed.success) {
@@ -80,7 +96,7 @@ export async function POST(request: Request) {
           result.error ||
           "Không thể gửi email thông báo. Vui lòng kiểm tra cấu hình GMAIL_USER / GMAIL_APP_PASSWORD.",
       },
-      { status: 500 }
+      { status: result.isQuotaExceeded ? 429 : 500 }
     );
   }
 

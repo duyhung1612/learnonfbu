@@ -2,13 +2,17 @@
 
 import { FormEvent, useState } from "react";
 import { CheckCircle2, HelpCircle, Loader2, Send, X } from "lucide-react";
+import { resolveZaloChatHref } from "@/lib/cskh";
 import { AnimatedModal } from "./MotionPrimitives";
 
 export function ForgotPasswordTrigger({
   initialUsername,
+  supportZaloPhone = "0356458178",
 }: {
   initialUsername: string;
+  supportZaloPhone?: string;
 }) {
+  const zaloSupport = resolveZaloChatHref(supportZaloPhone);
   const [open, setOpen] = useState(false);
   const [username, setUsername] = useState(initialUsername);
   const [email, setEmail] = useState("");
@@ -113,7 +117,17 @@ export function ForgotPasswordTrigger({
               <div className="space-y-1.5">
                 <span>{successMessage}</span>
                 <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-900">
-                  Mẹo: Nếu chưa thấy email mật khẩu tạm ở Hộp thư đến, hãy kiểm tra thêm mục <strong>Thư rác (Spam)</strong> trong Gmail của bạn.
+                  Thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy, kiểm tra{" "}
+                  <strong>Spam/Thư rác</strong>. Không nhận được thư, nhắn Zalo hỗ trợ:{" "}
+                  <a
+                    href={zaloSupport.zaloHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold underline"
+                  >
+                    {zaloSupport.digits}
+                  </a>
+                  .
                 </p>
               </div>
             </div>

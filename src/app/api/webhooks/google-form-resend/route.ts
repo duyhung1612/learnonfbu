@@ -7,6 +7,8 @@ import {
   hashPassword,
 } from "@/lib/auth/password";
 import {
+  checkCredentialEmailRateLimit,
+  checkGlobalEmailBurstPacing,
   normalizeOptionalEmail,
   sendGoogleFormResendCredentialsEmail,
 } from "@/lib/email";
@@ -240,6 +242,44 @@ export async function POST(request: Request) {
     });
   }
 
+  const credRate = await checkCredentialEmailRateLimit({
+    username: user.username,
+    email: targetEmail,
+    flow: "RESEND_CREDENTIALS",
+  });
+  if (!credRate.allowed) {
+    return NextResponse.json(
+      {
+        ok: false,
+        status: "RATE_LIMITED",
+        sheetStatus: "Chờ xếp hàng gửi Gmail (giới hạn tần suất)",
+        error:
+          credRate.reason ||
+          "Vừa gửi thư cho tài khoản này, vui lòng thử lại sau.",
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(credRate.retryAfterSeconds) },
+      }
+    );
+  }
+
+  const globalPacing = await checkGlobalEmailBurstPacing({ maxPerMinute: 12 });
+  if (!globalPacing.allowed) {
+    return NextResponse.json(
+      {
+        ok: false,
+        status: "RATE_PACED",
+        sheetStatus: "Đã tạo (chờ xếp hàng gửi Gmail)",
+        error: "Đang xếp hàng gửi đều qua Gmail để tránh dồn thư.",
+      },
+      {
+        status: 202,
+        headers: { "Retry-After": String(globalPacing.retryAfterSeconds) },
+      }
+    );
+  }
+
   const tempPassword = generateRandomTempPassword(10);
   const classLabels = user.enrollments.map((e) => e.class.code);
 
@@ -252,8 +292,47 @@ export async function POST(request: Request) {
     classLabels,
   });
 
+  if (delivery.skippedDuplicate) {
+    if (delivery.status === "ALREADY_SENT") {
+      return NextResponse.json({
+        ok: true,
+        status: "ALREADY_SENT",
+        sheetStatus: "Đã gửi lại (trước đó đã nhận)",
+        skipped: true,
+        username: user.username,
+      });
+    }
+    return NextResponse.json(
+      {
+        ok: true,
+        status: "IN_PROGRESS",
+        sheetStatus: "Đang gửi Gmail (vui lòng không bấm lặp)",
+        skipped: true,
+        username: user.username,
+      },
+      { status: 202 }
+    );
+  }
+
   if (!delivery.ok) {
     if (delivery.isQuotaExceeded) {
+      await prisma.googleFormSubmissionLog
+        .updateMany({
+          where: {
+            outcome: "CREATED",
+            OR: [{ createdUserId: user.id }, { username: user.username }],
+          },
+          data: {
+            emailSent: false,
+            sheetStatus:
+              "Đã tạo (chưa gửi được Gmail: Đang chờ mở lại hạn mức)",
+            reason:
+              delivery.error?.slice(0, 500) ||
+              "Gmail chạm giới hạn gửi trong ngày.",
+          },
+        })
+        .catch(() => null);
+
       return NextResponse.json(
         {
           ok: false,
@@ -301,6 +380,7 @@ export async function POST(request: Request) {
       passwordHash,
       isDefaultPassword: true,
       mustChangePassword: true,
+      tokenVersion: { increment: 1 },
     },
   });
 

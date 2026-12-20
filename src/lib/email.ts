@@ -1,9 +1,26 @@
 import crypto from "crypto";
 import nodemailer from "nodemailer";
+import type Mail from "nodemailer/lib/mailer";
 import { prisma } from "@/lib/db/prisma";
+import { DEFAULT_SUPPORT_ZALO_PHONE } from "@/lib/app-settings";
+import { consumeDistributedRateLimit } from "@/lib/rate-limit";
 import { formatVietnamDateTime } from "@/lib/vn-time";
 
 const DEFAULT_BATCH_DAYS = 20;
+const SENDING_LOCK_STALE_MS = 2 * 60 * 1000;
+const DEFAULT_BULK_EMAIL_DELAY_MS = 1200;
+const DEFAULT_MAX_INLINE_BULK_EMAILS = 20;
+
+export const EMAIL_SENDER_NAME = "Learn on FBU";
+export const SPAM_NOTICE_TEXT =
+  "Nếu thư này nằm trong Spam/Thư rác, hãy bấm ‘Không phải thư rác’ để lần sau nhận thư đúng hộp thư đến.";
+
+export type EmailDeliveryStatus =
+  | "SENT"
+  | "SENDING"
+  | "SKIPPED"
+  | "FAILED"
+  | "QUOTA_EXCEEDED";
 
 export function isValidEmailFormat(email: string | null | undefined): boolean {
   if (!email) return false;
@@ -29,11 +46,28 @@ export function extractEmailFromContact(
   return normalizeOptionalEmail(match[0]);
 }
 
+export function isGmailQuotaExceededError(
+  errorText: string | null | undefined
+): boolean {
+  if (!errorText) return false;
+  return /550[- ]5\.4\.5|daily (?:user )?sending limit|sending limit exceeded|user[- ]rate limit exceeded|quota exceeded|too many emails per second/i.test(
+    errorText
+  );
+}
+
 export function isEmailTransportConfigured(): boolean {
-  const gmailUser = process.env.GMAIL_USER?.trim();
-  const gmailPass = process.env.GMAIL_APP_PASSWORD?.trim();
+  const gmailUser = normalizeOptionalEmail(process.env.GMAIL_USER?.trim());
+  const gmailPass = process.env.GMAIL_APP_PASSWORD?.trim().replace(/\s+/g, "");
   const resendKey = process.env.RESEND_API_KEY?.trim();
   return Boolean((gmailUser && gmailPass) || resendKey);
+}
+
+function getGmailCredentials(): { user: string; pass: string } | null {
+  const rawUser = process.env.GMAIL_USER?.trim();
+  const user = normalizeOptionalEmail(rawUser);
+  const pass = process.env.GMAIL_APP_PASSWORD?.trim().replace(/\s+/g, "");
+  if (!user || !pass) return null;
+  return { user, pass };
 }
 
 function getAppBaseUrl(): string {
@@ -56,56 +90,279 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function wrapEmailHtml(params: {
-  title: string;
+function sanitizeHeaderText(value: string): string {
+  return value.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function buildMessageId(senderAddress: string): string {
+  const atIdx = senderAddress.lastIndexOf("@");
+  const rawDomain =
+    atIdx >= 0 ? senderAddress.slice(atIdx + 1).toLowerCase() : "gmail.com";
+  const domain = /^[a-z0-9.-]+\.[a-z]{2,}$/.test(rawDomain)
+    ? rawDomain
+    : "gmail.com";
+  return `<${crypto.randomUUID()}@${domain}>`;
+}
+
+async function getSupportContactLine(): Promise<{
+  zaloPhone: string;
+  senderEmail: string | null;
+}> {
+  let zaloPhone = DEFAULT_SUPPORT_ZALO_PHONE;
+  try {
+    const row = await prisma.appSetting.findUnique({
+      where: { id: "default" },
+      select: { supportZaloPhone: true },
+    });
+    const digits = row?.supportZaloPhone?.trim();
+    if (digits) zaloPhone = digits;
+  } catch {
+    // Giữ số Zalo mặc định khi không đọc được DB
+  }
+  const senderEmail = normalizeOptionalEmail(process.env.GMAIL_USER?.trim());
+  return { zaloPhone, senderEmail };
+}
+
+function sleep(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export function buildSupportEmailHtml(params: {
+  subject: string;
   greeting: string;
   paragraphs: string[];
-  extraHtml?: string;
-  ctaLabel?: string;
-  ctaUrl?: string;
+  details?: Array<{ label: string; value: string }>;
+  linkLabel?: string;
+  linkUrl?: string;
+  afterParagraphs?: string[];
+  supportZaloPhone?: string;
+  senderEmail?: string | null;
   footerNote?: string;
 }): string {
-  const paragraphsHtml = params.paragraphs
-    .map(
-      (p) =>
-        `<p style="margin:0 0 12px;color:#334155;font-size:14px;line-height:1.6;">${escapeHtml(
-          p
-        )}</p>`
-    )
-    .join("");
-  const ctaHtml =
-    params.ctaLabel && params.ctaUrl
-      ? `<div style="margin:20px 0 16px;">
-          <a href="${escapeHtml(params.ctaUrl)}" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 20px;border-radius:10px;">
-            ${escapeHtml(params.ctaLabel)}
-          </a>
+  const zaloPhone = params.supportZaloPhone || DEFAULT_SUPPORT_ZALO_PHONE;
+  const senderLine = params.senderEmail
+    ? `Email hỗ trợ: ${params.senderEmail}`
+    : "";
+
+  const renderParagraphs = (list: string[]) =>
+    list
+      .map(
+        (p) =>
+          `<p style="margin:0 0 12px;color:#1f2937;font-size:14px;line-height:1.65;">${escapeHtml(
+            p
+          )}</p>`
+      )
+      .join("");
+
+  const detailsHtml =
+    params.details && params.details.length > 0
+      ? `<div style="margin:14px 0 16px;padding:12px 14px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;">
+          <table role="presentation" style="width:100%;border-collapse:collapse;font-size:14px;color:#0f172a;">
+            ${params.details
+              .map(
+                (item) =>
+                  `<tr>
+                    <td style="padding:4px 10px 4px 0;color:#475569;white-space:nowrap;vertical-align:top;">${escapeHtml(
+                      item.label
+                    )}:</td>
+                    <td style="padding:4px 0;color:#0f172a;font-weight:600;word-break:break-word;">${escapeHtml(
+                      item.value
+                    )}</td>
+                  </tr>`
+              )
+              .join("")}
+          </table>
         </div>`
       : "";
 
+  const linkHtml = params.linkUrl
+    ? `<p style="margin:14px 0 16px;color:#1f2937;font-size:14px;line-height:1.65;">
+        ${escapeHtml(params.linkLabel || "Đường dẫn truy cập")}:<br />
+        <a href="${escapeHtml(
+          params.linkUrl
+        )}" style="color:#1d4ed8;text-decoration:underline;word-break:break-all;">${escapeHtml(
+        params.linkUrl
+      )}</a>
+      </p>`
+    : "";
+
+  const supportParts = [
+    `Nếu cần hỗ trợ, bạn vui lòng liên hệ Zalo: ${zaloPhone}.`,
+    senderLine,
+  ].filter(Boolean);
+
   return `<!DOCTYPE html>
 <html lang="vi">
-<body style="margin:0;padding:24px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
-  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
-    <div style="background:linear-gradient(135deg,#1e3a8a,#1d4ed8);color:#ffffff;padding:18px 24px;">
-      <div style="font-size:12px;font-weight:700;opacity:0.85;letter-spacing:0.06em;">LEARN ON FBU</div>
-      <div style="font-size:18px;font-weight:800;margin-top:4px;">${escapeHtml(params.title)}</div>
-    </div>
-    <div style="padding:22px 24px;">
-      <p style="margin:0 0 12px;color:#0f172a;font-size:15px;font-weight:700;">${escapeHtml(params.greeting)}</p>
-      ${paragraphsHtml}
-      ${params.extraHtml || ""}
-      ${ctaHtml}
-      <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0 12px;" />
-      <p style="margin:0;color:#64748b;font-size:12px;line-height:1.5;">
-        ${escapeHtml(
-          params.footerNote ||
-            "Đây là email thông báo tự động từ hệ thống Learn on FBU. Vui lòng không chia sẻ thông tin đăng nhập cho người khác."
-        )}
-      </p>
-    </div>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(sanitizeHeaderText(params.subject))}</title>
+</head>
+<body style="margin:0;padding:16px;background:#ffffff;font-family:Arial,'Segoe UI',Roboto,Helvetica,sans-serif;color:#1f2937;">
+  <div style="max-width:580px;margin:0 auto;border:1px solid #e2e8f0;border-radius:8px;padding:20px 22px;background:#ffffff;">
+    <p style="margin:0 0 14px;font-size:14px;color:#1e3a8a;font-weight:700;border-bottom:1px solid #e2e8f0;padding-bottom:10px;">
+      Learn on FBU
+    </p>
+    <p style="margin:0 0 12px;color:#0f172a;font-size:14px;line-height:1.65;">${escapeHtml(
+      params.greeting
+    )}</p>
+    ${renderParagraphs(params.paragraphs)}
+    ${detailsHtml}
+    ${linkHtml}
+    ${params.afterParagraphs ? renderParagraphs(params.afterParagraphs) : ""}
+    <p style="margin:16px 0 0;color:#1f2937;font-size:14px;line-height:1.65;">
+      Trân trọng,<br />
+      Nhóm hỗ trợ Learn on FBU
+    </p>
+    <hr style="border:none;border-top:1px solid #e2e8f0;margin:18px 0 12px;" />
+    <p style="margin:0 0 6px;color:#475569;font-size:12px;line-height:1.55;">
+      ${escapeHtml(supportParts.join(" "))}
+    </p>
+    ${
+      params.footerNote
+        ? `<p style="margin:0 0 6px;color:#475569;font-size:12px;line-height:1.55;">${escapeHtml(
+            params.footerNote
+          )}</p>`
+        : ""
+    }
+    <p style="margin:0;color:#475569;font-size:12px;line-height:1.55;">
+      ${escapeHtml(SPAM_NOTICE_TEXT)}
+    </p>
   </div>
 </body>
 </html>`;
+}
+
+export function buildSupportEmailText(params: {
+  greeting: string;
+  paragraphs: string[];
+  details?: Array<{ label: string; value: string }>;
+  linkLabel?: string;
+  linkUrl?: string;
+  afterParagraphs?: string[];
+  supportZaloPhone?: string;
+  senderEmail?: string | null;
+  footerNote?: string;
+}): string {
+  const zaloPhone = params.supportZaloPhone || DEFAULT_SUPPORT_ZALO_PHONE;
+  const lines: string[] = [params.greeting, "", ...params.paragraphs];
+
+  if (params.details && params.details.length > 0) {
+    lines.push("");
+    for (const item of params.details) {
+      lines.push(`- ${item.label}: ${item.value}`);
+    }
+  }
+
+  if (params.linkUrl) {
+    lines.push("");
+    lines.push(`${params.linkLabel || "Đường dẫn truy cập"}: ${params.linkUrl}`);
+  }
+
+  if (params.afterParagraphs && params.afterParagraphs.length > 0) {
+    lines.push("");
+    lines.push(...params.afterParagraphs);
+  }
+
+  lines.push("");
+  lines.push("Trân trọng,");
+  lines.push("Nhóm hỗ trợ Learn on FBU");
+  lines.push(`Zalo hỗ trợ: ${zaloPhone}`);
+  if (params.senderEmail) {
+    lines.push(`Email hỗ trợ: ${params.senderEmail}`);
+  }
+  if (params.footerNote) {
+    lines.push(params.footerNote);
+  }
+  lines.push(SPAM_NOTICE_TEXT);
+
+  return lines.join("\n");
+}
+
+function buildSupportEmailPair(params: {
+  subject: string;
+  greeting: string;
+  paragraphs: string[];
+  details?: Array<{ label: string; value: string }>;
+  linkLabel?: string;
+  linkUrl?: string;
+  afterParagraphs?: string[];
+  supportZaloPhone: string;
+  senderEmail: string | null;
+  footerNote?: string;
+}): { subject: string; html: string; text: string } {
+  const cleanSubject = sanitizeHeaderText(params.subject);
+  return {
+    subject: cleanSubject,
+    html: buildSupportEmailHtml({ ...params, subject: cleanSubject }),
+    text: buildSupportEmailText(params),
+  };
+}
+
+export function buildGmailMessageOptions(params: {
+  fromAddress: string;
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}): Mail.Options & { messageId: string } {
+  const messageId = buildMessageId(params.fromAddress);
+  return {
+    from: { name: EMAIL_SENDER_NAME, address: params.fromAddress },
+    replyTo: params.fromAddress,
+    to: params.to,
+    subject: sanitizeHeaderText(params.subject),
+    text: params.text,
+    html: params.html,
+    messageId,
+    date: new Date(),
+    textEncoding: "quoted-printable",
+    headers: {
+      "Auto-Submitted": "auto-generated",
+      "X-Auto-Response-Suppress": "OOF, AutoReply",
+      "Content-Language": "vi",
+    },
+  };
+}
+
+function createGmailTransporter(options?: { pooled?: boolean }) {
+  const creds = getGmailCredentials();
+  if (!creds) return null;
+  const pooled = Boolean(options?.pooled);
+  return {
+    user: creds.user,
+    transporter: nodemailer.createTransport({
+      service: "gmail",
+      auth: {
+        user: creds.user,
+        pass: creds.pass,
+      },
+      connectionTimeout: 15_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
+      ...(pooled
+        ? {
+            pool: true,
+            maxConnections: 1,
+            maxMessages: 50,
+            rateDelta: 1500,
+            rateLimit: 1,
+          }
+        : {}),
+    }),
+  };
+}
+
+interface RawDeliveryResult {
+  ok: boolean;
+  status: Exclude<EmailDeliveryStatus, "SENDING">;
+  provider?: "GMAIL" | "RESEND" | "NONE";
+  isQuotaExceeded: boolean;
+  error?: string;
+  gmailError?: string;
+  resendError?: string;
+  messageId?: string;
 }
 
 async function deliverRawEmail(params: {
@@ -113,66 +370,50 @@ async function deliverRawEmail(params: {
   subject: string;
   html: string;
   text: string;
-}): Promise<{
-  ok: boolean;
-  status: "SENT" | "SKIPPED" | "FAILED";
-  provider?: "GMAIL" | "RESEND" | "NONE";
-  error?: string;
-  gmailError?: string;
-  resendError?: string;
-  messageId?: string;
-}> {
-  const gmailUser = process.env.GMAIL_USER?.trim();
-  const gmailPass = process.env.GMAIL_APP_PASSWORD?.trim().replace(/\s+/g, "");
+}): Promise<RawDeliveryResult> {
+  const gmail = createGmailTransporter({ pooled: false });
   const resendKey = process.env.RESEND_API_KEY?.trim();
-  let gmailError: string | undefined;
 
-  if (gmailUser && gmailPass) {
+  if (gmail) {
     try {
-      const transporter = nodemailer.createTransport({
-        service: "gmail",
-        auth: {
-          user: gmailUser,
-          pass: gmailPass,
-        },
-      });
-      const info = await transporter.sendMail({
-        from: `"Learn on FBU" <${gmailUser}>`,
-        replyTo: gmailUser,
+      const mailOptions = buildGmailMessageOptions({
+        fromAddress: gmail.user,
         to: params.to,
         subject: params.subject,
         text: params.text,
         html: params.html,
-        headers: {
-          "Auto-Submitted": "auto-generated",
-          "X-Auto-Response-Suppress": "OOF, AutoReply",
-        },
       });
+      const info = await gmail.transporter.sendMail(mailOptions);
       return {
         ok: true,
         status: "SENT",
         provider: "GMAIL",
-        messageId: info.messageId,
+        isQuotaExceeded: false,
+        messageId: info.messageId || mailOptions.messageId,
       };
     } catch (err) {
-      gmailError =
+      const gmailError =
         err instanceof Error ? err.message : "Gmail SMTP send failed";
-      if (!resendKey) {
-        return {
-          ok: false,
-          status: "FAILED",
-          provider: "GMAIL",
-          error: gmailError,
-          gmailError,
-        };
-      }
+      const quotaExceeded = isGmailQuotaExceededError(gmailError);
+      // Không tự chuyển sang nhà cung cấp Resend chưa được duyệt khi Gmail đang được cấu hình.
+      return {
+        ok: false,
+        status: quotaExceeded ? "QUOTA_EXCEEDED" : "FAILED",
+        provider: "GMAIL",
+        isQuotaExceeded: quotaExceeded,
+        error: gmailError,
+        gmailError,
+      };
+    } finally {
+      gmail.transporter.close();
     }
   }
 
   if (resendKey) {
     try {
       const fromAddress =
-        process.env.RESEND_FROM_EMAIL?.trim() || "Learn on FBU <onboarding@resend.dev>";
+        process.env.RESEND_FROM_EMAIL?.trim() ||
+        "Learn on FBU <onboarding@resend.dev>";
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
@@ -182,7 +423,7 @@ async function deliverRawEmail(params: {
         body: JSON.stringify({
           from: fromAddress,
           to: [params.to],
-          subject: params.subject,
+          subject: sanitizeHeaderText(params.subject),
           html: params.html,
           text: params.text,
           headers: {
@@ -193,12 +434,14 @@ async function deliverRawEmail(params: {
       if (!res.ok) {
         const bodyText = await res.text().catch(() => "");
         const resendError = `Resend HTTP ${res.status}: ${bodyText.slice(0, 180)}`;
+        const quotaExceeded =
+          res.status === 429 || isGmailQuotaExceededError(resendError);
         return {
           ok: false,
-          status: "FAILED",
+          status: quotaExceeded ? "QUOTA_EXCEEDED" : "FAILED",
           provider: "RESEND",
-          error: gmailError ? `${gmailError} | ${resendError}` : resendError,
-          gmailError,
+          isQuotaExceeded: quotaExceeded,
+          error: resendError,
           resendError,
         };
       }
@@ -206,7 +449,7 @@ async function deliverRawEmail(params: {
         ok: true,
         status: "SENT",
         provider: "RESEND",
-        gmailError,
+        isQuotaExceeded: false,
       };
     } catch (err) {
       const resendError =
@@ -215,8 +458,8 @@ async function deliverRawEmail(params: {
         ok: false,
         status: "FAILED",
         provider: "RESEND",
-        error: gmailError ? `${gmailError} | ${resendError}` : resendError,
-        gmailError,
+        isQuotaExceeded: false,
+        error: resendError,
         resendError,
       };
     }
@@ -226,8 +469,317 @@ async function deliverRawEmail(params: {
     ok: false,
     status: "SKIPPED",
     provider: "NONE",
-    error: "Chưa cấu hình GMAIL_USER/GMAIL_APP_PASSWORD hoặc RESEND_API_KEY",
+    isQuotaExceeded: false,
+    error: "Chưa cấu hình GMAIL_USER/GMAIL_APP_PASSWORD trên máy chủ.",
   };
+}
+
+/**
+ * Xếp hàng chống dồn gửi: giới hạn số thư tự động gửi ra trên toàn hệ thống trong 1 phút.
+ */
+export async function checkGlobalEmailBurstPacing(params?: {
+  maxPerMinute?: number;
+}): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
+  const maxRequests = Math.max(1, params?.maxPerMinute ?? 12);
+  const res = await consumeDistributedRateLimit({
+    key: "email_global_min_pacing",
+    maxRequests,
+    windowMs: 60_000,
+  });
+  return {
+    allowed: res.allowed,
+    retryAfterSeconds: res.retryAfterSeconds,
+  };
+}
+
+/**
+ * Giới hạn tần suất gửi lại mật khẩu / thông tin đăng nhập theo từng tài khoản và từng Gmail
+ * để tránh spam hộp thư sinh viên và tránh bị Gmail khóa tạm thời.
+ */
+export async function checkCredentialEmailRateLimit(params: {
+  username: string;
+  email?: string | null;
+  flow: "FORGOT_PASSWORD" | "RESEND_CREDENTIALS" | "ADMIN_RESET";
+}): Promise<{
+  allowed: boolean;
+  retryAfterSeconds: number;
+  reason?: string;
+}> {
+  const cleanUser = params.username.trim().toUpperCase();
+  const cleanEmail = normalizeOptionalEmail(params.email);
+  const flowKey = params.flow.toLowerCase();
+
+  const checks: Array<{
+    key: string;
+    maxRequests: number;
+    windowMs: number;
+    reason: string;
+  }> = [
+    {
+      key: `cred_mail_cd_u:${flowKey}:${cleanUser}`,
+      maxRequests: 1,
+      windowMs: 120_000,
+      reason:
+        "Vừa có yêu cầu gửi email cho tài khoản này. Vui lòng đợi 2 phút trước khi gửi lại.",
+    },
+    {
+      key: `cred_mail_hr_u:${flowKey}:${cleanUser}`,
+      maxRequests: 3,
+      windowMs: 3_600_000,
+      reason:
+        "Tài khoản này đã đạt giới hạn 3 lần gửi email trong 1 giờ. Vui lòng thử lại sau.",
+    },
+  ];
+
+  if (cleanEmail) {
+    checks.push(
+      {
+        key: `cred_mail_cd_e:${flowKey}:${cleanEmail}`,
+        maxRequests: 1,
+        windowMs: 120_000,
+        reason:
+          "Vừa có yêu cầu gửi email tới địa chỉ Gmail này. Vui lòng đợi 2 phút trước khi gửi lại.",
+      },
+      {
+        key: `cred_mail_hr_e:${flowKey}:${cleanEmail}`,
+        maxRequests: 3,
+        windowMs: 3_600_000,
+        reason:
+          "Địa chỉ Gmail này đã đạt giới hạn 3 lần gửi email trong 1 giờ. Vui lòng thử lại sau.",
+      }
+    );
+  }
+
+  for (const check of checks) {
+    const res = await consumeDistributedRateLimit({
+      key: check.key,
+      maxRequests: check.maxRequests,
+      windowMs: check.windowMs,
+    });
+    if (!res.allowed) {
+      return {
+        allowed: false,
+        retryAfterSeconds: res.retryAfterSeconds,
+        reason: check.reason,
+      };
+    }
+  }
+
+  // Lớp bảo vệ bổ sung theo DB (hoạt động cả khi không cấu hình Redis trên serverless)
+  const twoMinutesAgo = new Date(Date.now() - 120_000);
+  const oneHourAgo = new Date(Date.now() - 3_600_000);
+  const oneDayAgo = new Date(Date.now() - 24 * 3_600_000);
+
+  if (cleanEmail) {
+    const eventTypes =
+      params.flow === "RESEND_CREDENTIALS"
+        ? ["GOOGLE_FORM_RESEND_CREDENTIALS", "GOOGLE_FORM_RECOVERY_402"]
+        : ["PASSWORD_RESET_TEMP"];
+
+    try {
+      const [recent2m, recent1h, recent24h] = await Promise.all([
+        prisma.emailNotificationLog.count({
+          where: {
+            toEmail: cleanEmail,
+            eventType: { in: eventTypes },
+            status: { in: ["SENT", "SENDING"] },
+            createdAt: { gte: twoMinutesAgo },
+          },
+        }),
+        prisma.emailNotificationLog.count({
+          where: {
+            toEmail: cleanEmail,
+            eventType: { in: eventTypes },
+            status: { in: ["SENT", "SENDING"] },
+            createdAt: { gte: oneHourAgo },
+          },
+        }),
+        prisma.emailNotificationLog.count({
+          where: {
+            toEmail: cleanEmail,
+            eventType: { in: eventTypes },
+            status: { in: ["SENT", "SENDING"] },
+            createdAt: { gte: oneDayAgo },
+          },
+        }),
+      ]);
+
+      if (recent2m >= 1) {
+        return {
+          allowed: false,
+          retryAfterSeconds: 120,
+          reason:
+            "Vừa có email mật khẩu gửi tới Gmail này. Vui lòng đợi 2 phút rồi thử lại.",
+        };
+      }
+      if (recent1h >= 3) {
+        return {
+          allowed: false,
+          retryAfterSeconds: 900,
+          reason:
+            "Gmail này đã nhận tối đa 3 email mật khẩu trong 1 giờ. Vui lòng thử lại sau.",
+        };
+      }
+      if (recent24h >= 5) {
+        return {
+          allowed: false,
+          retryAfterSeconds: 3600,
+          reason:
+            "Gmail này đã đạt giới hạn 5 email mật khẩu trong 24 giờ. Vui lòng liên hệ Zalo hỗ trợ.",
+        };
+      }
+    } catch {
+      // Không chặn luồng khi lỗi đọc DB tạm thời; distributed rate limit vẫn áp dụng phía trên
+    }
+  }
+
+  return { allowed: true, retryAfterSeconds: 0 };
+}
+
+/**
+ * Giành quyền gửi nguyên tử theo dedupKey trên Postgres:
+ * - Chặn gửi trùng khi bấm gửi lại liên tục hoặc nhiều serverless instance chạy song song.
+ * - Cho phép thử lại nếu lần trước bị FAILED, QUOTA_EXCEEDED, SKIPPED hoặc khóa SENDING bị treo > 2 phút.
+ */
+async function claimEmailDedupSlot(params: {
+  dedupKey: string;
+  eventType: string;
+  userId?: string | null;
+  toEmail: string;
+  subject: string;
+}): Promise<"CLAIMED" | "ALREADY_SENT" | "IN_PROGRESS"> {
+  const now = new Date();
+  const staleBefore = new Date(now.getTime() - SENDING_LOCK_STALE_MS);
+
+  try {
+    await prisma.emailNotificationLog.create({
+      data: {
+        dedupKey: params.dedupKey,
+        eventType: params.eventType,
+        userId: params.userId || null,
+        toEmail: params.toEmail,
+        subject: sanitizeHeaderText(params.subject),
+        status: "SENDING",
+        errorDetail: null,
+        createdAt: now,
+      },
+    });
+    return "CLAIMED";
+  } catch {
+    // Bản ghi dedupKey đã tồn tại -> kiểm tra trạng thái để tránh gửi trùng
+  }
+
+  const existing = await prisma.emailNotificationLog
+    .findUnique({
+      where: { dedupKey: params.dedupKey },
+      select: { status: true, createdAt: true },
+    })
+    .catch(() => null);
+
+  if (!existing) {
+    return "CLAIMED";
+  }
+  if (existing.status === "SENT") {
+    return "ALREADY_SENT";
+  }
+  if (existing.status === "SENDING" && existing.createdAt > staleBefore) {
+    return "IN_PROGRESS";
+  }
+
+  const reclaimed = await prisma.emailNotificationLog
+    .updateMany({
+      where: {
+        dedupKey: params.dedupKey,
+        OR: [
+          { status: { in: ["FAILED", "QUOTA_EXCEEDED", "SKIPPED"] } },
+          { status: "SENDING", createdAt: { lte: staleBefore } },
+        ],
+      },
+      data: {
+        eventType: params.eventType,
+        userId: params.userId || null,
+        toEmail: params.toEmail,
+        subject: sanitizeHeaderText(params.subject),
+        status: "SENDING",
+        errorDetail: null,
+        createdAt: now,
+      },
+    })
+    .catch(() => ({ count: 0 }));
+
+  if (reclaimed.count === 1) {
+    return "CLAIMED";
+  }
+
+  const latest = await prisma.emailNotificationLog
+    .findUnique({
+      where: { dedupKey: params.dedupKey },
+      select: { status: true },
+    })
+    .catch(() => null);
+
+  return latest?.status === "SENT" ? "ALREADY_SENT" : "IN_PROGRESS";
+}
+
+async function finalizeEmailDedupSlot(params: {
+  dedupKey: string;
+  eventType: string;
+  userId?: string | null;
+  toEmail: string;
+  subject: string;
+  status: Exclude<EmailDeliveryStatus, "SENDING">;
+  errorDetail?: string | null;
+}): Promise<void> {
+  const cleanError = params.errorDetail ? params.errorDetail.slice(0, 500) : null;
+  await prisma.emailNotificationLog
+    .upsert({
+      where: { dedupKey: params.dedupKey },
+      create: {
+        dedupKey: params.dedupKey,
+        eventType: params.eventType,
+        userId: params.userId || null,
+        toEmail: params.toEmail,
+        subject: sanitizeHeaderText(params.subject),
+        status: params.status,
+        errorDetail: cleanError,
+      },
+      update: {
+        toEmail: params.toEmail,
+        subject: sanitizeHeaderText(params.subject),
+        status: params.status,
+        errorDetail: cleanError,
+      },
+    })
+    .catch(() => null);
+}
+
+async function hasExistingAccountCredentialEmail(
+  userId: string
+): Promise<"SENT" | "IN_PROGRESS" | null> {
+  const staleBefore = new Date(Date.now() - SENDING_LOCK_STALE_MS);
+  const existing = await prisma.emailNotificationLog
+    .findFirst({
+      where: {
+        userId,
+        eventType: {
+          in: [
+            "ADMIN_ACCOUNT_CREATED",
+            "GOOGLE_FORM_RESEND_CREDENTIALS",
+            "GOOGLE_FORM_RECOVERY_402",
+          ],
+        },
+        OR: [
+          { status: "SENT" },
+          { status: "SENDING", createdAt: { gt: staleBefore } },
+        ],
+      },
+      select: { status: true },
+      orderBy: { createdAt: "desc" },
+    })
+    .catch(() => null);
+
+  if (!existing) return null;
+  return existing.status === "SENT" ? "SENT" : "IN_PROGRESS";
 }
 
 export async function dispatchDeduplicatedEmail(params: {
@@ -244,18 +796,30 @@ export async function dispatchDeduplicatedEmail(params: {
   subject: string;
   html: string;
   text: string;
-}): Promise<{ delivered: boolean; status: string }> {
+}): Promise<{
+  delivered: boolean;
+  status: string;
+  isQuotaExceeded?: boolean;
+  error?: string;
+}> {
   const cleanEmail = normalizeOptionalEmail(params.toEmail);
   if (!cleanEmail) {
     return { delivered: false, status: "NO_EMAIL" };
   }
 
-  const existingLog = await prisma.emailNotificationLog.findUnique({
-    where: { dedupKey: params.dedupKey },
-    select: { id: true, status: true },
+  const claim = await claimEmailDedupSlot({
+    dedupKey: params.dedupKey,
+    eventType: params.eventType,
+    userId: params.userId,
+    toEmail: cleanEmail,
+    subject: params.subject,
   });
-  if (existingLog) {
-    return { delivered: false, status: `DEDUP_${existingLog.status}` };
+
+  if (claim === "ALREADY_SENT") {
+    return { delivered: false, status: "DEDUP_SENT" };
+  }
+  if (claim === "IN_PROGRESS") {
+    return { delivered: false, status: "IN_PROGRESS" };
   }
 
   const delivery = await deliverRawEmail({
@@ -265,21 +829,22 @@ export async function dispatchDeduplicatedEmail(params: {
     text: params.text,
   });
 
-  await prisma.emailNotificationLog
-    .create({
-      data: {
-        dedupKey: params.dedupKey,
-        eventType: params.eventType,
-        userId: params.userId || null,
-        toEmail: cleanEmail,
-        subject: params.subject,
-        status: delivery.status,
-        errorDetail: delivery.error ? delivery.error.slice(0, 500) : null,
-      },
-    })
-    .catch(() => null);
+  await finalizeEmailDedupSlot({
+    dedupKey: params.dedupKey,
+    eventType: params.eventType,
+    userId: params.userId,
+    toEmail: cleanEmail,
+    subject: params.subject,
+    status: delivery.status,
+    errorDetail: delivery.error,
+  });
 
-  return { delivered: delivery.ok, status: delivery.status };
+  return {
+    delivered: delivery.ok,
+    status: delivery.status,
+    isQuotaExceeded: delivery.isQuotaExceeded,
+    error: delivery.error,
+  };
 }
 
 export async function sendAccountApprovedEmail(params: {
@@ -288,84 +853,96 @@ export async function sendAccountApprovedEmail(params: {
   fullName: string;
   username: string;
   classNameOrCode?: string | null;
+  orderCode?: string | null;
   expiresAt?: Date | null;
   isAutoIssuedTempPassword?: boolean;
   tempPassword?: string | null;
-}): Promise<{ delivered: boolean; status: string }> {
+}): Promise<{
+  delivered: boolean;
+  status: string;
+  isQuotaExceeded?: boolean;
+  error?: string;
+}> {
   const baseUrl = getAppBaseUrl();
+  const loginUrl = `${baseUrl}/login`;
+  const studentUrl = `${baseUrl}/student`;
   const todayKey = new Date().toISOString().slice(0, 10);
+  const support = await getSupportContactLine();
+
   const expiryText = params.expiresAt
-    ? `Thời hạn ôn tập đợt hiện tại đến hết ngày ${params.expiresAt.toLocaleDateString(
+    ? `Thời hạn học tập của đợt hiện tại đến hết ngày ${params.expiresAt.toLocaleDateString(
         "vi-VN",
         { timeZone: "Asia/Ho_Chi_Minh" }
       )}.`
-    : `Gói học phần có hiệu lực trong đợt hiện tại (~${DEFAULT_BATCH_DAYS} ngày).`;
+    : `Tài khoản có hiệu lực trong đợt học hiện tại (khoảng ${DEFAULT_BATCH_DAYS} ngày).`;
 
   const hasIssuedPass = Boolean(params.tempPassword && params.tempPassword.trim());
   const isTempPass = hasIssuedPass || Boolean(params.isAutoIssuedTempPassword);
 
-  const lines = [
-    `Tài khoản Learn on FBU của bạn đã được kích hoạt thành công.`,
-    `Tên đăng nhập: ${params.username}`,
-    ...(hasIssuedPass ? [`MẬT KHẨU TẠM: ${params.tempPassword}`] : []),
+  const paragraphs = [
+    params.orderCode
+      ? `Tài khoản Learn on FBU của bạn theo đơn ${params.orderCode} đã được kích hoạt.`
+      : "Tài khoản Learn on FBU của bạn đã được kích hoạt.",
     params.classNameOrCode
-      ? `Lớp / học phần đã mở: ${params.classNameOrCode}.`
-      : "Bạn đã có thể đăng nhập để làm các bài kiểm tra và xem tài liệu học phần đã đăng ký.",
+      ? `Lớp học phần đã mở: ${params.classNameOrCode}.`
+      : "Bạn có thể đăng nhập để làm bài tập và xem tài liệu học phần.",
     expiryText,
-    ...(isTempPass
-      ? [
-          "Lưu ý bảo mật bắt buộc: Hệ thống yêu cầu bạn đổi sang mật khẩu cá nhân mới ngay khi đăng nhập lần đầu trước khi vào làm bài.",
-        ]
-      : []),
-    `Link vào học: ${baseUrl}/student`,
   ];
 
-  const credentialsHtml = hasIssuedPass
-    ? `<div style="margin:14px 0 16px;padding:14px 16px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;">
-        <div style="font-size:12px;font-weight:700;color:#166534;margin-bottom:8px;text-transform:uppercase;letter-spacing:0.04em;">Thông tin đăng nhập của bạn (dễ sao chép)</div>
-        <div style="font-size:13px;color:#0f172a;margin-bottom:6px;">Tên đăng nhập: <code style="background:#ffffff;border:1px solid #cbd5e1;padding:3px 8px;border-radius:6px;font-weight:800;font-size:14px;color:#1d4ed8;">${escapeHtml(
-          params.username
-        )}</code></div>
-        <div style="font-size:13px;color:#0f172a;">MẬT KHẨU TẠM: <code style="background:#ffffff;border:1px solid #fecdd3;padding:3px 8px;border-radius:6px;font-weight:800;font-size:14px;color:#be123c;">${escapeHtml(
-          params.tempPassword || ""
-        )}</code></div>
-      </div>`
-    : undefined;
+  const details: Array<{ label: string; value: string }> = [
+    { label: "Tên đăng nhập", value: params.username },
+    ...(hasIssuedPass
+      ? [{ label: "Mật khẩu tạm", value: (params.tempPassword || "").trim() }]
+      : []),
+  ];
+
+  const afterParagraphs = isTempPass
+    ? [
+        "Hướng dẫn đổi mật khẩu lần đầu: Sau khi đăng nhập bằng mật khẩu tạm, hệ thống sẽ mở màn hình đổi mật khẩu. Bạn đặt mật khẩu mới tối thiểu 8 ký tự (gồm chữ hoa, chữ thường và số) trước khi vào học.",
+        "Vui lòng không chia sẻ mật khẩu cho người khác.",
+      ]
+    : ["Vui lòng không chia sẻ thông tin đăng nhập cho người khác."];
+
+  const built = buildSupportEmailPair({
+    subject: hasIssuedPass
+      ? "Thông tin tài khoản Learn on FBU của bạn"
+      : "Tài khoản Learn on FBU của bạn đã được kích hoạt",
+    greeting: `Chào bạn ${params.fullName},`,
+    paragraphs,
+    details,
+    linkLabel: hasIssuedPass ? "Link đăng nhập" : "Link vào học",
+    linkUrl: hasIssuedPass ? loginUrl : studentUrl,
+    afterParagraphs,
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
 
   return dispatchDeduplicatedEmail({
     dedupKey: `approved:${params.userId}:${todayKey}`,
     eventType: "ACCOUNT_APPROVED",
     userId: params.userId,
     toEmail: params.email,
-    subject: hasIssuedPass
-      ? `[Learn on FBU] Thông tin tài khoản ${params.username} & mật khẩu tạm`
-      : `[Learn on FBU] Tài khoản ${params.username} đã được duyệt hoạt động`,
-    html: wrapEmailHtml({
-      title: hasIssuedPass ? "Tài khoản học tập đã sẵn sàng" : "Tài khoản đã được duyệt",
-      greeting: `Xin chào ${params.fullName} (${params.username}),`,
-      paragraphs: lines.filter((l) => !hasIssuedPass || (!l.startsWith("Tên đăng nhập:") && !l.startsWith("MẬT KHẨU TẠM:"))),
-      extraHtml: credentialsHtml,
-      ctaLabel: hasIssuedPass ? "Đăng nhập & đổi mật khẩu ngay" : "Vào học & làm bài ngay",
-      ctaUrl: hasIssuedPass ? `${baseUrl}/login` : `${baseUrl}/student`,
-    }),
-    text: `Xin chào ${params.fullName} (${params.username}),\n\n${lines.join(
-      "\n"
-    )}\n\nĐăng nhập: ${baseUrl}/login`,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
   });
 }
 
-export async function sendNewExamPublishedEmails(params: {
-  examId: string;
-  examTitle: string;
-  classIds: string[];
-  studentIds: string[];
-  maxAttempts: number;
-}): Promise<{ attempted: number; sent: number }> {
+export async function sendNewExamPublishedEmails(
+  params: {
+    examId: string;
+    examTitle: string;
+    classIds: string[];
+    studentIds: string[];
+    maxAttempts: number;
+  },
+  options?: { delayMs?: number; maxInline?: number }
+): Promise<{ attempted: number; sent: number; quotaExceeded: boolean; queued: number }> {
   if (
     !isEmailTransportConfigured() ||
     (params.classIds.length === 0 && params.studentIds.length === 0)
   ) {
-    return { attempted: 0, sent: 0 };
+    return { attempted: 0, sent: 0, quotaExceeded: false, queued: 0 };
   }
 
   const now = new Date();
@@ -405,7 +982,7 @@ export async function sendNewExamPublishedEmails(params: {
   });
 
   if (recipients.length === 0) {
-    return { attempted: 0, sent: 0 };
+    return { attempted: 0, sent: 0, quotaExceeded: false, queued: 0 };
   }
 
   const eligible = recipients
@@ -414,120 +991,173 @@ export async function sendNewExamPublishedEmails(params: {
       cleanEmail: normalizeOptionalEmail(r.email),
       dedupKey: `new_exam:${params.examId}:${r.id}`,
     }))
-    .filter(
-      (
-        r
-      ): r is typeof r & {
-        cleanEmail: string;
-      } => Boolean(r.cleanEmail)
-    );
+    .filter((r): r is typeof r & { cleanEmail: string } => Boolean(r.cleanEmail));
 
   if (eligible.length === 0) {
-    return { attempted: 0, sent: 0 };
+    return { attempted: 0, sent: 0, quotaExceeded: false, queued: 0 };
   }
 
+  const staleBefore = new Date(Date.now() - SENDING_LOCK_STALE_MS);
   const existingLogs = await prisma.emailNotificationLog.findMany({
-    where: { dedupKey: { in: eligible.map((r) => r.dedupKey) } },
+    where: {
+      dedupKey: { in: eligible.map((r) => r.dedupKey) },
+      OR: [
+        { status: "SENT" },
+        { status: "SENDING", createdAt: { gt: staleBefore } },
+      ],
+    },
     select: { dedupKey: true },
   });
   const alreadyHandled = new Set(existingLogs.map((l) => l.dedupKey));
   const pending = eligible.filter((r) => !alreadyHandled.has(r.dedupKey));
 
   if (pending.length === 0) {
-    return { attempted: eligible.length, sent: 0 };
+    return { attempted: eligible.length, sent: 0, quotaExceeded: false, queued: 0 };
   }
 
   const baseUrl = getAppBaseUrl();
-  const subject = `[Learn on FBU] Có bài kiểm tra mới: ${params.examTitle}`;
-  const gmailUser = process.env.GMAIL_USER?.trim();
-  const gmailPass = process.env.GMAIL_APP_PASSWORD?.trim().replace(/\s+/g, "");
-  const pooledTransporter =
-    gmailUser && gmailPass
-      ? nodemailer.createTransport({
-          pool: true,
-          maxConnections: 3,
-          maxMessages: 100,
-          service: "gmail",
-          auth: { user: gmailUser, pass: gmailPass },
-        })
-      : null;
+  const examUrl = `${baseUrl}/student/exams/${params.examId}`;
+  const support = await getSupportContactLine();
+  const subject = sanitizeHeaderText(
+    `Bài kiểm tra mới trên Learn on FBU: ${params.examTitle}`
+  );
+  const delayMs = options?.delayMs ?? DEFAULT_BULK_EMAIL_DELAY_MS;
+  const maxInline = options?.maxInline ?? DEFAULT_MAX_INLINE_BULK_EMAILS;
+  const pooledGmail = createGmailTransporter({ pooled: true });
 
   let sent = 0;
-  const CHUNK_SIZE = 5;
+  let queued = 0;
+  let quotaExceeded = false;
+  let quotaErrorMessage = "";
+
   try {
-    for (let i = 0; i < pending.length; i += CHUNK_SIZE) {
-      const slice = pending.slice(i, i + CHUNK_SIZE);
-      const results = await Promise.all(
-        slice.map(async (r) => {
-          const lines = [
-            `Học phần bạn đang theo học vừa có bài kiểm tra mới: "${params.examTitle}".`,
-            `Số lượt làm bài mặc định cho đề này là ${params.maxAttempts} lượt.`,
-            "Hãy đăng nhập vào hệ thống để làm bài đúng thời gian quy định.",
-          ];
-          const html = wrapEmailHtml({
-            title: "Bài kiểm tra mới đã mở",
-            greeting: `Xin chào ${r.fullName} (${r.username}),`,
-            paragraphs: lines,
-            ctaLabel: "Mở bài kiểm tra",
-            ctaUrl: `${baseUrl}/student/exams/${params.examId}`,
+    for (let i = 0; i < pending.length; i++) {
+      const r = pending[i];
+
+      if (quotaExceeded) {
+        await finalizeEmailDedupSlot({
+          dedupKey: r.dedupKey,
+          eventType: "NEW_EXAM",
+          userId: r.id,
+          toEmail: r.cleanEmail,
+          subject,
+          status: "QUOTA_EXCEEDED",
+          errorDetail:
+            quotaErrorMessage ||
+            "Gmail tạm chạm giới hạn gửi trong ngày, chưa gửi thông báo.",
+        });
+        queued++;
+        continue;
+      }
+
+      if (i >= maxInline) {
+        await finalizeEmailDedupSlot({
+          dedupKey: r.dedupKey,
+          eventType: "NEW_EXAM",
+          userId: r.id,
+          toEmail: r.cleanEmail,
+          subject,
+          status: "SKIPPED",
+          errorDetail:
+            "Chờ xếp hàng gửi đều (giới hạn gửi mỗi đợt để tránh dồn thư).",
+        });
+        queued++;
+        continue;
+      }
+
+      const claim = await claimEmailDedupSlot({
+        dedupKey: r.dedupKey,
+        eventType: "NEW_EXAM",
+        userId: r.id,
+        toEmail: r.cleanEmail,
+        subject,
+      });
+      if (claim !== "CLAIMED") {
+        continue;
+      }
+
+      const built = buildSupportEmailPair({
+        subject,
+        greeting: `Chào bạn ${r.fullName},`,
+        paragraphs: [
+          `Học phần bạn đang theo học vừa có bài kiểm tra mới: "${params.examTitle}".`,
+          `Số lượt làm bài mặc định cho đề này là ${params.maxAttempts} lượt.`,
+          "Bạn vui lòng đăng nhập Learn on FBU để xem và hoàn thành bài đúng thời gian.",
+        ],
+        details: [{ label: "Tên đăng nhập", value: r.username }],
+        linkLabel: "Đường dẫn bài kiểm tra",
+        linkUrl: examUrl,
+        supportZaloPhone: support.zaloPhone,
+        senderEmail: support.senderEmail,
+      });
+
+      let delivery: RawDeliveryResult;
+      if (pooledGmail) {
+        try {
+          const mailOptions = buildGmailMessageOptions({
+            fromAddress: pooledGmail.user,
+            to: r.cleanEmail,
+            subject: built.subject,
+            text: built.text,
+            html: built.html,
           });
-          const text = `Xin chào ${r.fullName},\n\n${lines.join(
-            "\n"
-          )}\n\nVào làm bài tại: ${baseUrl}/student/exams/${params.examId}`;
+          const info = await pooledGmail.transporter.sendMail(mailOptions);
+          delivery = {
+            ok: true,
+            status: "SENT",
+            provider: "GMAIL",
+            isQuotaExceeded: false,
+            messageId: info.messageId || mailOptions.messageId,
+          };
+        } catch (err) {
+          const msg =
+            err instanceof Error ? err.message : "Gmail SMTP send failed";
+          const isQuota = isGmailQuotaExceededError(msg);
+          delivery = {
+            ok: false,
+            status: isQuota ? "QUOTA_EXCEEDED" : "FAILED",
+            provider: "GMAIL",
+            isQuotaExceeded: isQuota,
+            error: msg,
+            gmailError: msg,
+          };
+        }
+      } else {
+        delivery = await deliverRawEmail({
+          to: r.cleanEmail,
+          subject: built.subject,
+          html: built.html,
+          text: built.text,
+        });
+      }
 
-          let delivery: { ok: boolean; status: string; error?: string };
-          if (pooledTransporter && gmailUser) {
-            try {
-              await pooledTransporter.sendMail({
-                from: `"Learn on FBU" <${gmailUser}>`,
-                to: r.cleanEmail,
-                subject,
-                text,
-                html,
-              });
-              delivery = { ok: true, status: "SENT" };
-            } catch {
-              const fallback = await deliverRawEmail({
-                to: r.cleanEmail,
-                subject,
-                html,
-                text,
-              });
-              delivery = fallback;
-            }
-          } else {
-            delivery = await deliverRawEmail({
-              to: r.cleanEmail,
-              subject,
-              html,
-              text,
-            });
-          }
+      await finalizeEmailDedupSlot({
+        dedupKey: r.dedupKey,
+        eventType: "NEW_EXAM",
+        userId: r.id,
+        toEmail: r.cleanEmail,
+        subject: built.subject,
+        status: delivery.status,
+        errorDetail: delivery.error,
+      });
 
-          await prisma.emailNotificationLog
-            .create({
-              data: {
-                dedupKey: r.dedupKey,
-                eventType: "NEW_EXAM",
-                userId: r.id,
-                toEmail: r.cleanEmail,
-                subject,
-                status: delivery.status,
-                errorDetail: delivery.error ? delivery.error.slice(0, 500) : null,
-              },
-            })
-            .catch(() => null);
+      if (delivery.ok) {
+        sent++;
+      } else if (delivery.isQuotaExceeded) {
+        quotaExceeded = true;
+        quotaErrorMessage =
+          delivery.error || "Gmail tạm chạm giới hạn gửi trong ngày.";
+      }
 
-          return delivery.ok;
-        })
-      );
-      sent += results.filter(Boolean).length;
+      if (i < pending.length - 1 && !quotaExceeded && i + 1 < maxInline) {
+        await sleep(delayMs);
+      }
     }
   } finally {
-    pooledTransporter?.close();
+    pooledGmail?.transporter.close();
   }
 
-  return { attempted: eligible.length, sent };
+  return { attempted: eligible.length, sent, quotaExceeded, queued };
 }
 
 export async function sendLowAttemptRemainingEmail(params: {
@@ -561,36 +1191,46 @@ export async function sendLowAttemptRemainingEmail(params: {
   }
 
   const baseUrl = getAppBaseUrl();
-  const limitLabel = params.dailyLimit ? `/${params.dailyLimit} lượt hôm nay` : " trong hôm nay";
-  const lines = [
-    `Bạn vừa hoàn thành một lượt làm bài "${params.examTitle}".`,
-    `Hiện tại bạn chỉ còn ĐÚNG 1 LƯỢT làm bài cuối cùng${limitLabel} cho đề này.`,
-    "Hãy ôn tập kỹ lại các câu đã sai trước khi dùng lượt cuối hôm nay. Sang 00:00 ngày mai, số lượt làm bài sẽ tự động làm mới lại từ đầu (không cộng dồn lượt thừa).",
-  ];
+  const examUrl = `${baseUrl}/student/exams/${params.examId}`;
+  const support = await getSupportContactLine();
+  const limitLabel = params.dailyLimit
+    ? `/${params.dailyLimit} lượt hôm nay`
+    : " trong hôm nay";
+
+  const built = buildSupportEmailPair({
+    subject: `Nhắc nhở lượt làm bài: ${params.examTitle}`,
+    greeting: `Chào bạn ${student.fullName},`,
+    paragraphs: [
+      `Bạn vừa hoàn thành một lượt làm bài "${params.examTitle}".`,
+      `Hiện tại bạn còn 1 lượt làm bài${limitLabel} cho đề này.`,
+      "Bạn nên xem lại các câu chưa đúng trước khi dùng lượt cuối hôm nay. Sang 00:00 ngày mai, số lượt làm bài sẽ được làm mới lại (không cộng dồn).",
+    ],
+    details: [{ label: "Tên đăng nhập", value: student.username }],
+    linkLabel: "Xem lại đề và kết quả",
+    linkUrl: examUrl,
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
 
   return dispatchDeduplicatedEmail({
     dedupKey: `low_attempt:${params.attemptId}`,
     eventType: "ONE_ATTEMPT_LEFT",
     userId: student.id,
     toEmail: student.email,
-    subject: `[Learn on FBU] Nhắc nhở: Bạn chỉ còn 1 lượt làm bài hôm nay "${params.examTitle}"`,
-    html: wrapEmailHtml({
-      title: "Nhắc nhở còn 1 lượt làm bài",
-      greeting: `Xin chào ${student.fullName} (${student.username}),`,
-      paragraphs: lines,
-      ctaLabel: "Xem lại đề & kết quả",
-      ctaUrl: `${baseUrl}/student/exams/${params.examId}`,
-    }),
-    text: `Xin chào ${student.fullName},\n\n${lines.join(
-      "\n"
-    )}\n\nChi tiết: ${baseUrl}/student/exams/${params.examId}`,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
   });
 }
 
 export async function sendBatchExpiringSoonEmails(params?: {
   now?: Date;
-}): Promise<{ checked: number; sent: number }> {
+  delayMs?: number;
+  maxInline?: number;
+}): Promise<{ checked: number; sent: number; quotaExceeded: boolean }> {
   const now = params?.now ?? new Date();
+  const delayMs = params?.delayMs ?? DEFAULT_BULK_EMAIL_DELAY_MS;
+  const maxInline = params?.maxInline ?? DEFAULT_MAX_INLINE_BULK_EMAILS;
   const threeDaysLater = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
 
   const expiringEnrollments = await prisma.classEnrollment.findMany({
@@ -617,15 +1257,24 @@ export async function sendBatchExpiringSoonEmails(params?: {
         select: { id: true, fullName: true, username: true, email: true },
       },
     },
-    take: 100,
+    take: Math.min(maxInline, 50),
     orderBy: { expiresAt: "asc" },
   });
 
   const baseUrl = getAppBaseUrl();
+  const studentUrl = `${baseUrl}/student`;
+  const support = await getSupportContactLine();
   let sent = 0;
+  let quotaExceeded = false;
 
-  for (const enr of expiringEnrollments) {
+  for (let i = 0; i < expiringEnrollments.length; i++) {
+    const enr = expiringEnrollments[i];
     if (!enr.expiresAt) continue;
+
+    if (quotaExceeded) {
+      break;
+    }
+
     const expiryDateStr = enr.expiresAt.toLocaleDateString("vi-VN", {
       timeZone: "Asia/Ho_Chi_Minh",
     });
@@ -638,39 +1287,49 @@ export async function sendBatchExpiringSoonEmails(params?: {
         ? `${Math.ceil(hoursLeft / 24)} ngày`
         : `${hoursLeft} giờ`;
 
-    const lines = [
-      `Gói ôn tập học phần ${enr.class.code} (${enr.class.name}) của bạn sẽ hết hạn vào ngày ${expiryDateStr} (còn khoảng ${daysText}).`,
-      "Sau thời điểm hết hạn, hệ thống sẽ khóa quyền làm bài mới của đợt này nhưng vẫn giữ nguyên toàn bộ điểm số và lịch sử bạn đã làm (trước khi Admin dọn đợt cũ).",
-      "Hãy tranh thủ hoàn thành các bài kiểm tra còn lại trước khi hết hạn nhé!",
-    ];
+    const built = buildSupportEmailPair({
+      subject: `Thông báo thời hạn học phần ${enr.class.code}`,
+      greeting: `Chào bạn ${enr.student.fullName},`,
+      paragraphs: [
+        `Đợt ôn tập học phần ${enr.class.code} (${enr.class.name}) của bạn sẽ hết hạn vào ngày ${expiryDateStr} (còn khoảng ${daysText}).`,
+        "Sau ngày hết hạn, hệ thống sẽ đóng quyền làm bài mới của đợt này nhưng vẫn giữ điểm số và lịch sử bạn đã làm trước khi dọn đợt cũ.",
+        "Bạn vui lòng sắp xếp hoàn thành các bài còn lại trước ngày hết hạn.",
+      ],
+      details: [{ label: "Tên đăng nhập", value: enr.student.username }],
+      linkLabel: "Link vào học",
+      linkUrl: studentUrl,
+      supportZaloPhone: support.zaloPhone,
+      senderEmail: support.senderEmail,
+    });
 
     const res = await dispatchDeduplicatedEmail({
       dedupKey: `expiry_3d:${enr.id}:${enr.batchId || enr.expiresAt.toISOString().slice(0, 10)}`,
       eventType: "EXPIRING_3_DAYS",
       userId: enr.student.id,
       toEmail: enr.student.email,
-      subject: `[Learn on FBU] Gói học phần ${enr.class.code} sắp hết hạn (còn ${daysText})`,
-      html: wrapEmailHtml({
-        title: "Thông báo gói học phần sắp hết hạn",
-        greeting: `Xin chào ${enr.student.fullName} (${enr.student.username}),`,
-        paragraphs: lines,
-        ctaLabel: "Vào ôn tập trước khi hết hạn",
-        ctaUrl: `${baseUrl}/student`,
-      }),
-      text: `Xin chào ${enr.student.fullName},\n\n${lines.join(
-        "\n"
-      )}\n\nVào học ngay: ${baseUrl}/student`,
+      subject: built.subject,
+      html: built.html,
+      text: built.text,
     });
 
-    await prisma.classEnrollment.update({
-      where: { id: enr.id },
-      data: { expiryReminderSentAt: now },
-    });
+    // Chỉ đánh dấu đã nhắc khi thư thật sự được gửi thành công
+    if (res.delivered) {
+      await prisma.classEnrollment.update({
+        where: { id: enr.id },
+        data: { expiryReminderSentAt: now },
+      });
+      sent += 1;
+    } else if (res.isQuotaExceeded) {
+      quotaExceeded = true;
+      break;
+    }
 
-    if (res.delivered) sent += 1;
+    if (i < expiringEnrollments.length - 1) {
+      await sleep(delayMs);
+    }
   }
 
-  return { checked: expiringEnrollments.length, sent };
+  return { checked: expiringEnrollments.length, sent, quotaExceeded };
 }
 
 export async function sendOrderCreatedEmail(params: {
@@ -683,43 +1342,54 @@ export async function sendOrderCreatedEmail(params: {
   amountVnd: number | null;
   bankInfoText?: string | null;
   userId?: string | null;
-}): Promise<{ delivered: boolean; status: string }> {
+}): Promise<{ delivered: boolean; status: string; isQuotaExceeded?: boolean }> {
   const baseUrl = getAppBaseUrl();
+  const support = await getSupportContactLine();
   const amountText =
     typeof params.amountVnd === "number" && params.amountVnd > 0
       ? `${params.amountVnd.toLocaleString("vi-VN")}đ`
       : "Theo hướng dẫn lớp";
   const packageLabel =
     params.orderType === "EXTRA_ATTEMPTS"
-      ? `Mua thêm lượt làm bài (${params.classNameOrCode})`
+      ? `Thêm lượt làm bài (${params.classNameOrCode})`
       : params.orderType === "BUNDLE_2_MODULES"
-      ? `Combo 2 học phần (${params.classNameOrCode})`
-      : `Gói học phần ${params.classNameOrCode}`;
+      ? `2 học phần (${params.classNameOrCode})`
+      : `Học phần ${params.classNameOrCode}`;
 
-  const lines = [
-    `Hệ thống đã ghi nhận đơn đăng ký ${params.orderCode} cho ${packageLabel}.`,
-    `Số tiền thanh toán: ${amountText}.`,
-    `Nội dung chuyển khoản bắt buộc: ${params.orderCode}`,
-    ...(params.bankInfoText ? [`Thông tin nhận chuyển khoản: ${params.bankInfoText}`] : []),
-    "Nếu đã chuyển khoản qua QR SePay, hệ thống sẽ tự xác nhận sau vài giây; bạn cũng có thể dùng nút 'Đã từng tạo đơn / Nhập mã đơn' ở trang chủ để mở lại đơn bất cứ lúc nào.",
+  const details: Array<{ label: string; value: string }> = [
+    { label: "Mã đơn", value: params.orderCode },
+    { label: "Gói đăng ký", value: packageLabel },
+    { label: "Số tiền", value: amountText },
+    { label: "Nội dung chuyển khoản", value: params.orderCode },
+    ...(params.bankInfoText
+      ? [{ label: "Thông tin nhận", value: params.bankInfoText }]
+      : []),
   ];
+
+  const built = buildSupportEmailPair({
+    subject: `Xác nhận tạo đơn ${params.orderCode} trên Learn on FBU`,
+    greeting: `Chào bạn ${params.recipientName},`,
+    paragraphs: [
+      `Hệ thống đã ghi nhận đơn đăng ký ${params.orderCode} của bạn trên Learn on FBU.`,
+      "Sau khi hoàn tất chuyển khoản đúng nội dung mã đơn, hệ thống sẽ xác nhận và mở lớp cho bạn. Bạn cũng có thể mở lại đơn trên trang chủ bằng mã đơn này.",
+    ],
+    details,
+    linkLabel: "Trang chủ Learn on FBU",
+    linkUrl: baseUrl,
+    footerNote:
+      "Lưu lại mã đơn và dùng đúng email này nếu cần tra cứu lại đơn trên thiết bị khác.",
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
 
   return dispatchDeduplicatedEmail({
     dedupKey: `order_created:${params.orderId}`,
     eventType: "ORDER_CREATED",
     userId: params.userId ?? null,
     toEmail: params.email,
-    subject: `[Learn on FBU] Mã đơn ${params.orderCode} (${amountText}) — ${params.classNameOrCode}`,
-    html: wrapEmailHtml({
-      title: `Đã tạo mã đơn ${params.orderCode}`,
-      greeting: `Xin chào ${params.recipientName},`,
-      paragraphs: lines,
-      ctaLabel: "Mở trang chủ kiểm tra đơn",
-      ctaUrl: baseUrl,
-      footerNote:
-        "Lưu lại mã đơn và dùng đúng Email này nếu cần khôi phục đơn trên thiết bị khác.",
-    }),
-    text: `Xin chào ${params.recipientName},\n\n${lines.join("\n")}\n\nTrang chủ: ${baseUrl}`,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
   });
 }
 
@@ -735,76 +1405,72 @@ export async function sendOrderConfirmedEmail(params: {
   amountVnd?: number | null;
   extraAttemptsGranted?: number;
   expiresAt?: Date | null;
-}): Promise<{ delivered: boolean; status: string }> {
+}): Promise<{ delivered: boolean; status: string; isQuotaExceeded?: boolean }> {
   const baseUrl = getAppBaseUrl();
+  const support = await getSupportContactLine();
   const isFree = params.amountVnd === 0;
-  const amountText = isFree
-    ? " (Miễn phí)"
-    : typeof params.amountVnd === "number" && params.amountVnd > 0
-    ? ` (${params.amountVnd.toLocaleString("vi-VN")}đ)`
-    : "";
   const expiryText = params.expiresAt
     ? `Hạn đợt học tập hiện tại đến hết ngày ${params.expiresAt.toLocaleDateString(
         "vi-VN",
         { timeZone: "Asia/Ho_Chi_Minh" }
       )}.`
-    : `Hiệu lực theo đợt học (~${DEFAULT_BATCH_DAYS} ngày).`;
+    : `Hiệu lực theo đợt học hiện tại (khoảng ${DEFAULT_BATCH_DAYS} ngày).`;
 
   const displayRecipientName =
     params.recipientName && params.recipientName !== "Khách chờ thanh toán"
       ? params.recipientName
       : params.username || "bạn";
 
-  const lines =
+  const paragraphs =
     params.orderType === "EXTRA_ATTEMPTS"
       ? [
-          `Đơn mua thêm lượt ${params.orderCode}${amountText} — Trạng thái: Đã thanh toán thành công.`,
-          `Học phần áp dụng: ${params.classNameOrCode}${
-            params.username ? ` · Tài khoản: ${params.username}` : ""
-          }.`,
-          `Hệ thống đã cộng thêm +${params.extraAttemptsGranted || 3} lượt làm bài vào bài kiểm tra này.`,
+          `Đơn ${params.orderCode} đã được xác nhận. Hệ thống đã cộng thêm ${
+            params.extraAttemptsGranted || 3
+          } lượt làm bài cho bạn.`,
           expiryText,
         ]
       : params.username
       ? [
           isFree
-            ? `Đăng ký vào lớp miễn phí ${params.orderCode}${amountText} — Trạng thái: Đã mở lớp thành công (Thường 5 lượt/ngày/bài · Premium 20 lượt/ngày/bài).`
-            : `Đơn đăng ký ${params.orderCode}${amountText} — Trạng thái: Đã thanh toán & mở lớp thành công.`,
-          `Tên đăng nhập: ${params.username} · Lớp đã mở: ${params.classNameOrCode}.`,
+            ? `Đăng ký ${params.orderCode} đã được xác nhận và mở lớp ${params.classNameOrCode}.`
+            : `Đơn ${params.orderCode} đã được xác nhận và mở lớp ${params.classNameOrCode}.`,
           expiryText,
         ]
       : [
-          isFree
-            ? `Đăng ký ${params.orderCode}${amountText} (${params.classNameOrCode}) — Trạng thái: Đã mở lớp miễn phí thành công.`
-            : `Đơn đăng ký ${params.orderCode}${amountText} (${params.classNameOrCode}) — Trạng thái: Đã thanh toán thành công.`,
-          "Hướng dẫn nhận tài khoản: Nếu bạn chưa nhận tài khoản vào lớp, hãy mở lại đơn trên trang chủ (hoặc bấm 'Đã từng tạo đơn / Nhập mã đơn') rồi chọn 'Tạo tài khoản ngẫu nhiên' hoặc 'Tự tạo / Gắn tài khoản' để vào học ngay.",
+          `Đơn ${params.orderCode} cho lớp ${params.classNameOrCode} đã được xác nhận.`,
+          "Nếu chưa nhận tài khoản vào lớp, bạn mở lại đơn trên trang chủ bằng mã đơn để tạo hoặc gắn tài khoản học tập.",
           expiryText,
         ];
+
+  const details: Array<{ label: string; value: string }> = [
+    { label: "Mã đơn", value: params.orderCode },
+    { label: "Học phần", value: params.classNameOrCode },
+    ...(params.username
+      ? [{ label: "Tên đăng nhập", value: params.username }]
+      : []),
+  ];
+
+  const built = buildSupportEmailPair({
+    subject: isFree
+      ? `Xác nhận vào lớp ${params.classNameOrCode} trên Learn on FBU`
+      : `Xác nhận đơn ${params.orderCode} trên Learn on FBU`,
+    greeting: `Chào bạn ${displayRecipientName},`,
+    paragraphs,
+    details,
+    linkLabel: params.username ? "Link vào học" : "Trang chủ Learn on FBU",
+    linkUrl: params.username ? `${baseUrl}/student` : baseUrl,
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
 
   return dispatchDeduplicatedEmail({
     dedupKey: `order_confirmed:${params.orderId}`,
     eventType: "ORDER_CONFIRMED",
     userId: params.userId ?? null,
     toEmail: params.email,
-    subject: isFree
-      ? `[Learn on FBU] Vào lớp miễn phí thành công — ${params.classNameOrCode}`
-      : `[Learn on FBU] Thanh toán thành công đơn ${params.orderCode} — ${params.classNameOrCode}`,
-    html: wrapEmailHtml({
-      title: isFree
-        ? `Xác nhận vào lớp miễn phí ${params.classNameOrCode}`
-        : `Xác nhận thanh toán đơn ${params.orderCode}`,
-      greeting: `Xin chào ${displayRecipientName}${
-        params.username && displayRecipientName !== params.username
-          ? ` (${params.username})`
-          : ""
-      },`,
-      paragraphs: lines,
-      ctaLabel: params.username ? "Vào học ngay" : "Hoàn tất nhận tài khoản & vào lớp",
-      ctaUrl: params.username ? `${baseUrl}/student` : baseUrl,
-    }),
-    text: `Xin chào ${displayRecipientName},\n\n${lines.join(
-      "\n"
-    )}\n\nTruy cập: ${params.username ? `${baseUrl}/student` : baseUrl}`,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
   });
 }
 
@@ -825,7 +1491,11 @@ export async function resolveUserSavedGmail(
       status: { not: "CANCELLED" },
       OR: [{ paymentConfirmed: true }, { status: "CONFIRMED" }],
     },
-    orderBy: [{ reviewedAt: "desc" }, { fulfilledAt: "desc" }, { createdAt: "desc" }],
+    orderBy: [
+      { reviewedAt: "desc" },
+      { fulfilledAt: "desc" },
+      { createdAt: "desc" },
+    ],
     select: { buyerContact: true },
     take: 10,
   });
@@ -839,7 +1509,7 @@ export async function resolveUserSavedGmail(
 
 /**
  * Gửi email cấp mật khẩu tạm thời (khi sinh viên quên mật khẩu hoặc Admin đặt lại).
- * Không đưa mật khẩu tạm vào subject hay bản ghi EmailNotificationLog; gửi trực tiếp không bị deduplicate theo ngày.
+ * Không đưa mật khẩu tạm vào subject hay bản ghi EmailNotificationLog.
  */
 export async function sendPasswordResetTempEmail(params: {
   userId: string;
@@ -848,82 +1518,87 @@ export async function sendPasswordResetTempEmail(params: {
   username: string;
   tempPassword: string;
   source: "SELF_SERVICE" | "ADMIN_RESET";
-}): Promise<{ delivered: boolean; status: string }> {
+}): Promise<{
+  delivered: boolean;
+  status: string;
+  isQuotaExceeded: boolean;
+  error?: string;
+}> {
   const cleanEmail = normalizeOptionalEmail(params.email);
   if (!cleanEmail) {
-    return { delivered: false, status: "NO_EMAIL" };
+    return {
+      delivered: false,
+      status: "NO_EMAIL",
+      isQuotaExceeded: false,
+      error: "Địa chỉ email không hợp lệ.",
+    };
   }
 
   const baseUrl = getAppBaseUrl();
+  const loginUrl = `${baseUrl}/login`;
+  const support = await getSupportContactLine();
   const issuedAtVn = formatVietnamDateTime(new Date());
   const sourceLabel =
     params.source === "ADMIN_RESET"
-      ? "Quản trị viên (ADMIN) đã đặt lại mật khẩu tạm mới cho tài khoản của bạn."
-      : "Hệ thống đã tiếp nhận yêu cầu tự cấp lại mật khẩu qua Gmail khớp với hồ sơ tài khoản của bạn.";
+      ? "Quản trị viên Learn on FBU đã cấp lại mật khẩu tạm mới cho tài khoản của bạn."
+      : "Hệ thống đã nhận yêu cầu đặt lại mật khẩu cho tài khoản Learn on FBU của bạn.";
 
-  const subject = `[Learn on FBU] Mật khẩu tạm thời cho tài khoản ${params.username}`;
-  const paragraphs = [
-    sourceLabel,
-    `Thời điểm cấp (giờ Việt Nam): ${issuedAtVn}.`,
-    "Mật khẩu này chỉ là mật khẩu tạm dùng 1 lần. Các phiên đăng nhập cũ trên thiết bị khác đã được tự động đăng xuất.",
-    "Quy định bảo mật bắt buộc: Ngay sau khi đăng nhập bằng mật khẩu tạm dưới đây, hệ thống sẽ chuyển bạn tới trang đổi sang mật khẩu cá nhân mới trước khi vào học.",
-  ];
-
-  const credentialsHtml = `<div style="margin:14px 0 16px;padding:14px 16px;background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;">
-    <div style="font-size:12px;font-weight:700;color:#9a3412;margin-bottom:8px;text-transform:uppercase;letter-spacing:0.04em;">Thông tin đăng nhập tạm thời</div>
-    <div style="font-size:13px;color:#0f172a;margin-bottom:6px;">Tên đăng nhập: <code style="background:#ffffff;border:1px solid #cbd5e1;padding:3px 8px;border-radius:6px;font-weight:800;font-size:14px;color:#1d4ed8;">${escapeHtml(
-      params.username
-    )}</code></div>
-    <div style="font-size:13px;color:#0f172a;">MẬT KHẨU TẠM: <code style="background:#ffffff;border:1px solid #fecdd3;padding:3px 8px;border-radius:6px;font-weight:800;font-size:14px;color:#be123c;">${escapeHtml(
-      params.tempPassword
-    )}</code></div>
-  </div>`;
-
-  const textLines = [
-    `Xin chào ${params.fullName} (${params.username}),`,
-    "",
-    ...paragraphs,
-    `Tên đăng nhập: ${params.username}`,
-    `MẬT KHẨU TẠM: ${params.tempPassword}`,
-    "",
-    `Đăng nhập tại: ${baseUrl}/login`,
-  ];
+  const built = buildSupportEmailPair({
+    subject: "Mật khẩu tạm tài khoản Learn on FBU của bạn",
+    greeting: `Chào bạn ${params.fullName},`,
+    paragraphs: [
+      sourceLabel,
+      `Thời điểm cấp (giờ Việt Nam): ${issuedAtVn}.`,
+      "Dưới đây là thông tin đăng nhập tạm thời. Các phiên đăng nhập cũ trên thiết bị khác đã được đăng xuất.",
+    ],
+    details: [
+      { label: "Tên đăng nhập", value: params.username },
+      { label: "Mật khẩu tạm", value: params.tempPassword },
+    ],
+    linkLabel: "Link đăng nhập",
+    linkUrl: loginUrl,
+    afterParagraphs: [
+      "Hướng dẫn đổi mật khẩu lần đầu: Sau khi đăng nhập bằng mật khẩu tạm, hệ thống sẽ chuyển bạn tới màn hình đổi mật khẩu. Vui lòng đặt mật khẩu mới tối thiểu 8 ký tự (gồm chữ hoa, chữ thường và số).",
+      "Nếu bạn không gửi yêu cầu này, vui lòng liên hệ hỗ trợ để được kiểm tra tài khoản.",
+    ],
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
 
   const delivery = await deliverRawEmail({
     to: cleanEmail,
-    subject,
-    html: wrapEmailHtml({
-      title: "Cấp mật khẩu tạm thời",
-      greeting: `Xin chào ${params.fullName} (${params.username}),`,
-      paragraphs,
-      extraHtml: credentialsHtml,
-      ctaLabel: "Đăng nhập & đổi mật khẩu ngay",
-      ctaUrl: `${baseUrl}/login`,
-    }),
-    text: textLines.join("\n"),
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
   });
 
   await prisma.emailNotificationLog
     .create({
       data: {
-        dedupKey: `pw_reset:${params.source}:${params.userId}:${Date.now()}:${crypto.randomUUID().slice(0, 8)}`,
+        dedupKey: `pw_reset:${params.source}:${params.userId}:${Date.now()}:${crypto
+          .randomUUID()
+          .slice(0, 8)}`,
         eventType: "PASSWORD_RESET_TEMP",
         userId: params.userId,
         toEmail: cleanEmail,
-        subject,
+        subject: built.subject,
         status: delivery.status,
         errorDetail: delivery.error ? delivery.error.slice(0, 500) : null,
       },
     })
     .catch(() => null);
 
-  return { delivered: delivery.ok, status: delivery.status };
+  return {
+    delivered: delivery.ok,
+    status: delivery.status,
+    isQuotaExceeded: delivery.isQuotaExceeded,
+    error: delivery.error,
+  };
 }
 
 /**
- * Gửi email cấp tài khoản tự động cho khách mua học phần (đơn khách được xác nhận
- * thanh toán qua SePay hoặc duyệt tay mà khách chưa có tài khoản).
- * Mật khẩu tạm chỉ nằm trong nội dung email, không ghi vào EmailNotificationLog.
+ * Gửi email cấp tài khoản tự động cho khách đăng ký học phần.
+ * Chống gửi trùng theo (orderCode + userId) và không lưu mật khẩu tạm vào log.
  */
 export async function sendGuestAccountIssuedEmail(params: {
   userId: string;
@@ -935,89 +1610,93 @@ export async function sendGuestAccountIssuedEmail(params: {
   classNameOrCode: string;
   amountVnd?: number | null;
   expiresAt?: Date | null;
-}): Promise<{ delivered: boolean; status: string }> {
+}): Promise<{
+  delivered: boolean;
+  status: string;
+  isQuotaExceeded: boolean;
+  error?: string;
+}> {
   const cleanEmail = normalizeOptionalEmail(params.email);
   if (!cleanEmail) {
-    return { delivered: false, status: "NO_EMAIL" };
+    return {
+      delivered: false,
+      status: "NO_EMAIL",
+      isQuotaExceeded: false,
+      error: "Địa chỉ email không hợp lệ.",
+    };
   }
 
   const baseUrl = getAppBaseUrl();
-  const isFree = params.amountVnd === 0;
-  const amountText = isFree
-    ? " (Miễn phí)"
-    : typeof params.amountVnd === "number" && params.amountVnd > 0
-    ? ` (${params.amountVnd.toLocaleString("vi-VN")}đ)`
-    : "";
+  const loginUrl = `${baseUrl}/login`;
+  const support = await getSupportContactLine();
   const expiryText = params.expiresAt
-    ? `Hạn đợt học tập hiện tại đến hết ngày ${params.expiresAt.toLocaleDateString(
+    ? `Thời hạn học tập đợt hiện tại đến hết ngày ${params.expiresAt.toLocaleDateString(
         "vi-VN",
         { timeZone: "Asia/Ho_Chi_Minh" }
       )}.`
-    : `Hiệu lực theo đợt học (~${DEFAULT_BATCH_DAYS} ngày).`;
+    : `Hiệu lực theo đợt học hiện tại (khoảng ${DEFAULT_BATCH_DAYS} ngày).`;
 
-  const subject = isFree
-    ? `[Learn on FBU] Tài khoản học của bạn — Đã vào lớp miễn phí ${params.classNameOrCode}`
-    : `[Learn on FBU] Tài khoản học của bạn — Đơn ${params.orderCode} đã mở lớp`;
-  const paragraphs = [
-    isFree
-      ? `Đăng ký vào lớp miễn phí (${params.orderCode}) thành công! Hệ thống đã tự tạo tài khoản học cho bạn và mở lớp: ${params.classNameOrCode} (Thường 5 lượt/ngày/bài · Premium 20 lượt/ngày/bài).`
-      : `Đơn đăng ký ${params.orderCode}${amountText} — Trạng thái: Đã thanh toán thành công. Hệ thống đã tự tạo tài khoản học cho bạn và mở lớp: ${params.classNameOrCode}.`,
-    expiryText,
-    "Mật khẩu dưới đây là mật khẩu tạm. Ngay sau khi đăng nhập lần đầu, hệ thống sẽ yêu cầu bạn đổi sang mật khẩu cá nhân mới và bổ sung số điện thoại/Gmail nếu còn thiếu, trước khi vào học.",
-    "Vui lòng không chia sẻ thông tin đăng nhập cho người khác.",
-  ];
+  const built = buildSupportEmailPair({
+    subject: "Thông tin tài khoản Learn on FBU của bạn",
+    greeting: `Chào bạn ${params.fullName},`,
+    paragraphs: [
+      `Hệ thống đã tạo tài khoản học tập Learn on FBU cho bạn từ đăng ký ${params.orderCode} và mở lớp ${params.classNameOrCode}.`,
+      expiryText,
+    ],
+    details: [
+      { label: "Tên đăng nhập", value: params.username },
+      { label: "Mật khẩu tạm", value: params.tempPassword },
+      { label: "Lớp đã mở", value: params.classNameOrCode },
+    ],
+    linkLabel: "Link đăng nhập",
+    linkUrl: loginUrl,
+    afterParagraphs: [
+      "Hướng dẫn đổi mật khẩu lần đầu: Sau khi đăng nhập bằng mật khẩu tạm, hệ thống sẽ yêu cầu bạn đổi sang mật khẩu cá nhân mới (tối thiểu 8 ký tự gồm chữ hoa, chữ thường và số) trước khi vào học.",
+      "Vui lòng không chia sẻ thông tin đăng nhập cho người khác.",
+    ],
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
 
-  const credentialsHtml = `<div style="margin:14px 0 16px;padding:14px 16px;background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;">
-    <div style="font-size:12px;font-weight:700;color:#9a3412;margin-bottom:8px;text-transform:uppercase;letter-spacing:0.04em;">Thông tin đăng nhập của bạn</div>
-    <div style="font-size:13px;color:#0f172a;margin-bottom:6px;">Tên đăng nhập: <code style="background:#ffffff;border:1px solid #cbd5e1;padding:3px 8px;border-radius:6px;font-weight:800;font-size:14px;color:#1d4ed8;">${escapeHtml(
-      params.username
-    )}</code></div>
-    <div style="font-size:13px;color:#0f172a;">MẬT KHẨU TẠM: <code style="background:#ffffff;border:1px solid #fecdd3;padding:3px 8px;border-radius:6px;font-weight:800;font-size:14px;color:#be123c;">${escapeHtml(
-      params.tempPassword
-    )}</code></div>
-  </div>`;
+  const dedupKey = `guest_account_issued:${params.orderCode}:${params.userId}`;
+  const claim = await claimEmailDedupSlot({
+    dedupKey,
+    eventType: "ORDER_CONFIRMED",
+    userId: params.userId,
+    toEmail: cleanEmail,
+    subject: built.subject,
+  });
 
-  const textLines = [
-    `Xin chào ${params.fullName},`,
-    "",
-    ...paragraphs,
-    `Tên đăng nhập: ${params.username}`,
-    `MẬT KHẨU TẠM: ${params.tempPassword}`,
-    "",
-    `Đăng nhập tại: ${baseUrl}/login`,
-  ];
+  if (claim === "ALREADY_SENT") {
+    return { delivered: true, status: "ALREADY_SENT", isQuotaExceeded: false };
+  }
+  if (claim === "IN_PROGRESS") {
+    return { delivered: false, status: "IN_PROGRESS", isQuotaExceeded: false };
+  }
 
   const delivery = await deliverRawEmail({
     to: cleanEmail,
-    subject,
-    html: wrapEmailHtml({
-      title: isFree
-        ? `Tài khoản học — Vào lớp miễn phí ${params.classNameOrCode}`
-        : `Tài khoản học — Đơn ${params.orderCode}`,
-      greeting: `Xin chào ${params.fullName},`,
-      paragraphs,
-      extraHtml: credentialsHtml,
-      ctaLabel: "Đăng nhập & vào học ngay",
-      ctaUrl: `${baseUrl}/login`,
-    }),
-    text: textLines.join("\n"),
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
   });
 
-  await prisma.emailNotificationLog
-    .create({
-      data: {
-        dedupKey: `guest_account_issued:${params.orderCode}:${params.userId}:${Date.now()}`,
-        eventType: "ORDER_CONFIRMED",
-        userId: params.userId,
-        toEmail: cleanEmail,
-        subject,
-        status: delivery.status,
-        errorDetail: delivery.error ? delivery.error.slice(0, 500) : null,
-      },
-    })
-    .catch(() => null);
+  await finalizeEmailDedupSlot({
+    dedupKey,
+    eventType: "ORDER_CONFIRMED",
+    userId: params.userId,
+    toEmail: cleanEmail,
+    subject: built.subject,
+    status: delivery.status,
+    errorDetail: delivery.error,
+  });
 
-  return { delivered: delivery.ok, status: delivery.status };
+  return {
+    delivered: delivery.ok,
+    status: delivery.status,
+    isQuotaExceeded: delivery.isQuotaExceeded,
+    error: delivery.error,
+  };
 }
 
 export interface AdminCreatedAccountEmailInput {
@@ -1031,12 +1710,12 @@ export interface AdminCreatedAccountEmailInput {
   classLabels?: string[];
 }
 
-function buildAdminCreatedAccountEmailContent(params: AdminCreatedAccountEmailInput): {
-  subject: string;
-  html: string;
-  text: string;
-} {
+function buildAdminCreatedAccountEmailContent(
+  params: AdminCreatedAccountEmailInput,
+  support: { zaloPhone: string; senderEmail: string | null }
+): { subject: string; html: string; text: string } {
   const baseUrl = getAppBaseUrl();
+  const loginUrl = `${baseUrl}/login`;
   const roleLabel =
     params.role === "TEACHER"
       ? "Giảng viên"
@@ -1048,69 +1727,90 @@ function buildAdminCreatedAccountEmailContent(params: AdminCreatedAccountEmailIn
       ? params.classLabels.join(", ")
       : null;
 
-  const subject = `[Learn on FBU] Tài khoản ${roleLabel} đã được tạo — ${params.username}`;
-  const paragraphs = [
-    `Quản trị viên đã tạo tài khoản ${roleLabel} cho bạn trên hệ thống học và kiểm tra Learn on FBU (tài khoản đã kích hoạt sẵn, không phải chờ duyệt).`,
-    ...(params.major ? [`Ngành học: ${params.major}.`] : []),
-    ...(classesText
-      ? [
-          params.role === "TEACHER"
-            ? `Lớp học phần gắn với tài khoản: ${classesText}.`
-            : `Bạn đã được thêm trực tiếp vào lớp học phần: ${classesText}.`,
-        ]
-      : []),
-    "Dưới đây là mật khẩu tạm được cấp tự động. Khi đăng nhập lần đầu, hệ thống sẽ bắt buộc bạn đổi sang mật khẩu cá nhân mới trước khi sử dụng.",
+  const subject =
+    params.role === "STUDENT"
+      ? "Thông tin tài khoản Learn on FBU của bạn"
+      : `Thông tin tài khoản ${roleLabel} Learn on FBU của bạn`;
+
+  const details: Array<{ label: string; value: string }> = [
+    { label: "Tên đăng nhập", value: params.username },
+    { label: "Mật khẩu tạm", value: params.tempPassword },
+    ...(params.major ? [{ label: "Ngành học", value: params.major }] : []),
+    ...(classesText ? [{ label: "Lớp học phần", value: classesText }] : []),
   ];
 
-  const credentialsHtml = `<div style="margin:14px 0 16px;padding:14px 16px;background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;">
-    <div style="font-size:12px;font-weight:700;color:#9a3412;margin-bottom:8px;text-transform:uppercase;letter-spacing:0.04em;">Thông tin đăng nhập lần đầu (${escapeHtml(
-      roleLabel
-    )})</div>
-    <div style="font-size:13px;color:#0f172a;margin-bottom:6px;">Tên đăng nhập: <code style="background:#ffffff;border:1px solid #cbd5e1;padding:3px 8px;border-radius:6px;font-weight:800;font-size:14px;color:#1d4ed8;">${escapeHtml(
-      params.username
-    )}</code></div>
-    <div style="font-size:13px;color:#0f172a;">MẬT KHẨU TẠM: <code style="background:#ffffff;border:1px solid #fecdd3;padding:3px 8px;border-radius:6px;font-weight:800;font-size:14px;color:#be123c;">${escapeHtml(
-      params.tempPassword
-    )}</code></div>
-  </div>`;
-
-  const textLines = [
-    `Xin chào ${params.fullName} (${params.username}),`,
-    "",
-    ...paragraphs,
-    `Tên đăng nhập: ${params.username}`,
-    `MẬT KHẨU TẠM: ${params.tempPassword}`,
-    "",
-    `Đăng nhập tại: ${baseUrl}/login`,
-  ];
-
-  return {
+  return buildSupportEmailPair({
     subject,
-    html: wrapEmailHtml({
-      title: `Cấp tài khoản ${roleLabel}`,
-      greeting: `Xin chào ${params.fullName},`,
-      paragraphs,
-      extraHtml: credentialsHtml,
-      ctaLabel: "Đăng nhập & đổi mật khẩu ngay",
-      ctaUrl: `${baseUrl}/login`,
-    }),
-    text: textLines.join("\n"),
-  };
+    greeting: `Chào bạn ${params.fullName},`,
+    paragraphs: [
+      `Tài khoản Learn on FBU (${roleLabel}) của bạn đã được tạo và sẵn sàng sử dụng.`,
+      "Dưới đây là thông tin đăng nhập lần đầu của bạn:",
+    ],
+    details,
+    linkLabel: "Link đăng nhập",
+    linkUrl: loginUrl,
+    afterParagraphs: [
+      "Hướng dẫn đổi mật khẩu lần đầu: Khi đăng nhập bằng mật khẩu tạm, hệ thống sẽ chuyển bạn tới màn hình đổi mật khẩu mới (tối thiểu 8 ký tự gồm chữ hoa, chữ thường và số) để bảo vệ tài khoản.",
+      "Vui lòng không chia sẻ mật khẩu cho người khác.",
+    ],
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
 }
 
 /**
- * Gửi email cấp tài khoản khi Quản trị viên (ADMIN) tạo tài khoản mới cho Sinh viên hoặc Giảng viên.
- * Mật khẩu tạm chỉ gửi trong email, tuyệt đối không lưu plaintext vào EmailNotificationLog.
+ * Gửi email cấp tài khoản khi tạo tài khoản mới (từ Admin hoặc Google Form).
+ * Có khóa chống gửi trùng theo userId và không lưu mật khẩu tạm vào log.
  */
 export async function sendAdminCreatedAccountEmail(
   params: AdminCreatedAccountEmailInput
-): Promise<{ delivered: boolean; status: string; error?: string }> {
+): Promise<{
+  delivered: boolean;
+  status: string;
+  isQuotaExceeded: boolean;
+  skippedDuplicate?: boolean;
+  error?: string;
+}> {
   const cleanEmail = normalizeOptionalEmail(params.email);
   if (!cleanEmail) {
-    return { delivered: false, status: "NO_EMAIL" };
+    return {
+      delivered: false,
+      status: "NO_EMAIL",
+      isQuotaExceeded: false,
+    };
   }
 
-  const { subject, html, text } = buildAdminCreatedAccountEmailContent(params);
+  const dedupKey = `admin_user_created:${params.userId}`;
+  const support = await getSupportContactLine();
+  const { subject, html, text } = buildAdminCreatedAccountEmailContent(
+    params,
+    support
+  );
+
+  const claim = await claimEmailDedupSlot({
+    dedupKey,
+    eventType: "ADMIN_ACCOUNT_CREATED",
+    userId: params.userId,
+    toEmail: cleanEmail,
+    subject,
+  });
+
+  if (claim === "ALREADY_SENT") {
+    return {
+      delivered: true,
+      status: "ALREADY_SENT",
+      isQuotaExceeded: false,
+      skippedDuplicate: true,
+    };
+  }
+  if (claim === "IN_PROGRESS") {
+    return {
+      delivered: false,
+      status: "IN_PROGRESS",
+      isQuotaExceeded: false,
+      skippedDuplicate: true,
+    };
+  }
 
   const delivery = await deliverRawEmail({
     to: cleanEmail,
@@ -1119,142 +1819,230 @@ export async function sendAdminCreatedAccountEmail(
     text,
   });
 
-  await prisma.emailNotificationLog
-    .create({
-      data: {
-        dedupKey: `admin_user_created:${params.userId}:${Date.now()}:${crypto
-          .randomUUID()
-          .slice(0, 8)}`,
-        eventType: "ADMIN_ACCOUNT_CREATED",
-        userId: params.userId,
-        toEmail: cleanEmail,
-        subject,
-        status: delivery.status,
-        errorDetail: delivery.error ? delivery.error.slice(0, 500) : null,
-      },
-    })
-    .catch(() => null);
+  await finalizeEmailDedupSlot({
+    dedupKey,
+    eventType: "ADMIN_ACCOUNT_CREATED",
+    userId: params.userId,
+    toEmail: cleanEmail,
+    subject,
+    status: delivery.status,
+    errorDetail: delivery.error,
+  });
 
-  return { delivered: delivery.ok, status: delivery.status, error: delivery.error };
+  return {
+    delivered: delivery.ok,
+    status: delivery.status,
+    isQuotaExceeded: delivery.isQuotaExceeded,
+    error: delivery.error,
+  };
 }
 
 /**
  * Gửi email cấp tài khoản hàng loạt khi Admin import từ Excel/CSV.
- * Dùng pooled Gmail SMTP transporter (kèm fallback qua deliverRawEmail/Resend nếu cần),
- * chia nhóm 5 email song song để tối ưu thời gian và giới hạn kết nối.
+ * Gửi tuần tự từng thư kèm khoảng nghỉ đều (tránh dồn thư) và dừng ngay nếu Gmail chạm giới hạn ngày.
  */
 export async function sendBulkAdminCreatedAccountEmails(
-  items: AdminCreatedAccountEmailInput[]
-): Promise<Map<string, { delivered: boolean; status: string; error?: string }>> {
+  items: AdminCreatedAccountEmailInput[],
+  options?: { delayMs?: number; maxInline?: number }
+): Promise<
+  Map<
+    string,
+    {
+      delivered: boolean;
+      status: string;
+      isQuotaExceeded?: boolean;
+      error?: string;
+    }
+  >
+> {
   const results = new Map<
     string,
-    { delivered: boolean; status: string; error?: string }
+    {
+      delivered: boolean;
+      status: string;
+      isQuotaExceeded?: boolean;
+      error?: string;
+    }
   >();
   if (items.length === 0) return results;
 
-  if (!isEmailTransportConfigured()) {
+  const support = await getSupportContactLine();
+  const configured = isEmailTransportConfigured();
+  if (!configured) {
     for (const item of items) {
       const cleanEmail = normalizeOptionalEmail(item.email);
-      results.set(
-        item.userId,
-        cleanEmail
-          ? {
-              delivered: false,
-              status: "SKIPPED",
-              error: "Chưa cấu hình GMAIL_USER/GMAIL_APP_PASSWORD hoặc RESEND_API_KEY",
-            }
-          : { delivered: false, status: "NO_EMAIL" }
-      );
+      if (!cleanEmail) {
+        results.set(item.userId, { delivered: false, status: "NO_EMAIL" });
+        continue;
+      }
+      const { subject } = buildAdminCreatedAccountEmailContent(item, support);
+      await finalizeEmailDedupSlot({
+        dedupKey: `admin_user_created:${item.userId}`,
+        eventType: "ADMIN_ACCOUNT_CREATED",
+        userId: item.userId,
+        toEmail: cleanEmail,
+        subject,
+        status: "SKIPPED",
+        errorDetail: "Chưa cấu hình GMAIL_USER/GMAIL_APP_PASSWORD trên máy chủ.",
+      });
+      results.set(item.userId, {
+        delivered: false,
+        status: "SKIPPED",
+        error: "Chưa cấu hình GMAIL_USER/GMAIL_APP_PASSWORD trên máy chủ.",
+      });
     }
     return results;
   }
 
-  const gmailUser = process.env.GMAIL_USER?.trim();
-  const gmailPass = process.env.GMAIL_APP_PASSWORD?.trim().replace(/\s+/g, "");
-  const pooledTransporter =
-    gmailUser && gmailPass
-      ? nodemailer.createTransport({
-          pool: true,
-          maxConnections: 3,
-          maxMessages: 100,
-          service: "gmail",
-          auth: { user: gmailUser, pass: gmailPass },
-        })
-      : null;
+  const delayMs = options?.delayMs ?? DEFAULT_BULK_EMAIL_DELAY_MS;
+  const maxInline = options?.maxInline ?? DEFAULT_MAX_INLINE_BULK_EMAILS;
+  const pooledGmail = createGmailTransporter({ pooled: true });
 
-  const CHUNK_SIZE = 5;
+  let quotaExceeded = false;
+  let quotaError = "";
+  let sentAttemptIndex = 0;
+
   try {
-    for (let i = 0; i < items.length; i += CHUNK_SIZE) {
-      const slice = items.slice(i, i + CHUNK_SIZE);
-      await Promise.all(
-        slice.map(async (item) => {
-          const cleanEmail = normalizeOptionalEmail(item.email);
-          if (!cleanEmail) {
-            results.set(item.userId, { delivered: false, status: "NO_EMAIL" });
-            return;
-          }
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const cleanEmail = normalizeOptionalEmail(item.email);
+      if (!cleanEmail) {
+        results.set(item.userId, { delivered: false, status: "NO_EMAIL" });
+        continue;
+      }
 
-          const { subject, html, text } = buildAdminCreatedAccountEmailContent(item);
-          let delivery: { ok: boolean; status: string; error?: string };
-
-          if (pooledTransporter && gmailUser) {
-            try {
-              await pooledTransporter.sendMail({
-                from: `"Learn on FBU" <${gmailUser}>`,
-                replyTo: gmailUser,
-                to: cleanEmail,
-                subject,
-                text,
-                html,
-                headers: {
-                  "Auto-Submitted": "auto-generated",
-                  "X-Auto-Response-Suppress": "OOF, AutoReply",
-                },
-              });
-              delivery = { ok: true, status: "SENT" };
-            } catch {
-              delivery = await deliverRawEmail({
-                to: cleanEmail,
-                subject,
-                html,
-                text,
-              });
-            }
-          } else {
-            delivery = await deliverRawEmail({
-              to: cleanEmail,
-              subject,
-              html,
-              text,
-            });
-          }
-
-          await prisma.emailNotificationLog
-            .create({
-              data: {
-                dedupKey: `admin_user_created:${item.userId}:${Date.now()}:${crypto
-                  .randomUUID()
-                  .slice(0, 8)}`,
-                eventType: "ADMIN_ACCOUNT_CREATED",
-                userId: item.userId,
-                toEmail: cleanEmail,
-                subject,
-                status: delivery.status,
-                errorDetail: delivery.error ? delivery.error.slice(0, 500) : null,
-              },
-            })
-            .catch(() => null);
-
-          results.set(item.userId, {
-            delivered: delivery.ok,
-            status: delivery.status,
-            error: delivery.error,
-          });
-        })
+      const dedupKey = `admin_user_created:${item.userId}`;
+      const { subject, html, text } = buildAdminCreatedAccountEmailContent(
+        item,
+        support
       );
+
+      if (quotaExceeded) {
+        const msg =
+          quotaError ||
+          "Gmail tạm chạm giới hạn gửi trong ngày, cần gửi lại sau.";
+        await finalizeEmailDedupSlot({
+          dedupKey,
+          eventType: "ADMIN_ACCOUNT_CREATED",
+          userId: item.userId,
+          toEmail: cleanEmail,
+          subject,
+          status: "QUOTA_EXCEEDED",
+          errorDetail: msg,
+        });
+        results.set(item.userId, {
+          delivered: false,
+          status: "QUOTA_EXCEEDED",
+          isQuotaExceeded: true,
+          error: msg,
+        });
+        continue;
+      }
+
+      if (sentAttemptIndex >= maxInline) {
+        const msg =
+          "Chờ xếp hàng gửi đều (giới hạn mỗi lượt để tránh dồn thư Gmail).";
+        await finalizeEmailDedupSlot({
+          dedupKey,
+          eventType: "ADMIN_ACCOUNT_CREATED",
+          userId: item.userId,
+          toEmail: cleanEmail,
+          subject,
+          status: "SKIPPED",
+          errorDetail: msg,
+        });
+        results.set(item.userId, {
+          delivered: false,
+          status: "SKIPPED",
+          error: msg,
+        });
+        continue;
+      }
+
+      const claim = await claimEmailDedupSlot({
+        dedupKey,
+        eventType: "ADMIN_ACCOUNT_CREATED",
+        userId: item.userId,
+        toEmail: cleanEmail,
+        subject,
+      });
+      if (claim === "ALREADY_SENT") {
+        results.set(item.userId, { delivered: true, status: "ALREADY_SENT" });
+        continue;
+      }
+      if (claim === "IN_PROGRESS") {
+        results.set(item.userId, { delivered: false, status: "IN_PROGRESS" });
+        continue;
+      }
+
+      sentAttemptIndex++;
+      let delivery: RawDeliveryResult;
+      if (pooledGmail) {
+        try {
+          const mailOptions = buildGmailMessageOptions({
+            fromAddress: pooledGmail.user,
+            to: cleanEmail,
+            subject,
+            text,
+            html,
+          });
+          const info = await pooledGmail.transporter.sendMail(mailOptions);
+          delivery = {
+            ok: true,
+            status: "SENT",
+            provider: "GMAIL",
+            isQuotaExceeded: false,
+            messageId: info.messageId || mailOptions.messageId,
+          };
+        } catch (err) {
+          const msg =
+            err instanceof Error ? err.message : "Gmail SMTP send failed";
+          const isQuota = isGmailQuotaExceededError(msg);
+          delivery = {
+            ok: false,
+            status: isQuota ? "QUOTA_EXCEEDED" : "FAILED",
+            provider: "GMAIL",
+            isQuotaExceeded: isQuota,
+            error: msg,
+            gmailError: msg,
+          };
+        }
+      } else {
+        delivery = await deliverRawEmail({
+          to: cleanEmail,
+          subject,
+          html,
+          text,
+        });
+      }
+
+      await finalizeEmailDedupSlot({
+        dedupKey,
+        eventType: "ADMIN_ACCOUNT_CREATED",
+        userId: item.userId,
+        toEmail: cleanEmail,
+        subject,
+        status: delivery.status,
+        errorDetail: delivery.error,
+      });
+
+      results.set(item.userId, {
+        delivered: delivery.ok,
+        status: delivery.status,
+        isQuotaExceeded: delivery.isQuotaExceeded,
+        error: delivery.error,
+      });
+
+      if (delivery.isQuotaExceeded) {
+        quotaExceeded = true;
+        quotaError =
+          delivery.error || "Gmail tạm chạm giới hạn gửi trong ngày.";
+      } else if (i < items.length - 1 && sentAttemptIndex < maxInline) {
+        await sleep(delayMs);
+      }
     }
   } finally {
-    pooledTransporter?.close();
+    pooledGmail?.transporter.close();
   }
 
   return results;
@@ -1266,16 +2054,14 @@ export async function testEmailDelivery(toEmail: string): Promise<{
   provider?: "GMAIL" | "RESEND" | "NONE";
   gmailConfigured: boolean;
   resendConfigured: boolean;
+  isQuotaExceeded?: boolean;
   error?: string;
   gmailError?: string;
   resendError?: string;
   messageId?: string;
 }> {
   const cleanEmail = normalizeOptionalEmail(toEmail);
-  const gmailConfigured = Boolean(
-    process.env.GMAIL_USER?.trim() &&
-      process.env.GMAIL_APP_PASSWORD?.trim().replace(/\s+/g, "")
-  );
+  const gmailConfigured = Boolean(getGmailCredentials());
   const resendConfigured = Boolean(process.env.RESEND_API_KEY?.trim());
 
   if (!cleanEmail) {
@@ -1288,38 +2074,41 @@ export async function testEmailDelivery(toEmail: string): Promise<{
     };
   }
 
-  const nowStr = new Date().toLocaleString("vi-VN", {
-    timeZone: "Asia/Ho_Chi_Minh",
-  });
+  const nowStr = formatVietnamDateTime(new Date());
   const baseUrl = getAppBaseUrl();
-  const subject = "[Learn on FBU] Kiểm tra gửi Email tự động thành công";
-  const paragraphs = [
-    `Đây là thư kiểm tra kết nối gửi Email từ hệ thống Learn on FBU (${baseUrl}).`,
-    `Thời điểm gửi (giờ Việt Nam): ${nowStr}.`,
-    "Nếu bạn nhận được email này, cấu hình gửi thư tự động khi tạo đơn, xác nhận thanh toán, duyệt tài khoản, thông báo đề mới và nhắc sắp hết hạn đã hoạt động bình thường.",
-  ];
+  const support = await getSupportContactLine();
+
+  const built = buildSupportEmailPair({
+    subject: "Thư kiểm tra gửi email Learn on FBU",
+    greeting: "Chào Quản trị viên Learn on FBU,",
+    paragraphs: [
+      "Đây là thư kiểm tra kết nối gửi email từ hệ thống Learn on FBU.",
+      `Thời điểm gửi (giờ Việt Nam): ${nowStr}.`,
+      "Nếu bạn thấy thư này hiển thị đúng dấu tiếng Việt và có đầy đủ thông tin người gửi, cấu hình gửi email đang hoạt động bình thường.",
+    ],
+    linkLabel: "Link đăng nhập",
+    linkUrl: `${baseUrl}/login`,
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
 
   const delivery = await deliverRawEmail({
     to: cleanEmail,
-    subject,
-    html: wrapEmailHtml({
-      title: "Kiểm tra kết nối gửi Email thành công",
-      greeting: "Xin chào Quản trị viên / Học viên Learn on FBU,",
-      paragraphs,
-      ctaLabel: "Mở Learn on FBU",
-      ctaUrl: baseUrl,
-    }),
-    text: `${subject}\n\n${paragraphs.join("\n")}`,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
   });
 
   await prisma.emailNotificationLog
     .create({
       data: {
-        dedupKey: `test_email:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
+        dedupKey: `test_email:${Date.now()}:${crypto
+          .randomBytes(3)
+          .toString("hex")}`,
         eventType: "SYSTEM_TEST",
         userId: null,
         toEmail: cleanEmail,
-        subject,
+        subject: built.subject,
         status: delivery.status,
         errorDetail: delivery.error ? delivery.error.slice(0, 500) : null,
       },
@@ -1332,9 +2121,11 @@ export async function testEmailDelivery(toEmail: string): Promise<{
     provider: delivery.provider,
     gmailConfigured,
     resendConfigured,
+    isQuotaExceeded: delivery.isQuotaExceeded,
     error: delivery.error,
     gmailError: delivery.gmailError,
     resendError: delivery.resendError,
+    messageId: delivery.messageId,
   };
 }
 
@@ -1359,6 +2150,7 @@ export async function sendAdminNoticeEmail(params: {
   status: string;
   provider?: "GMAIL" | "RESEND" | "NONE";
   messageId?: string;
+  isQuotaExceeded?: boolean;
   error?: string;
   skippedDuplicate: boolean;
 }> {
@@ -1372,12 +2164,44 @@ export async function sendAdminNoticeEmail(params: {
     };
   }
 
+  const support = await getSupportContactLine();
+  const extraItems = (params.extraItems || []).filter(
+    (item) => item.trim().length > 0
+  );
+  const details = extraItems.map((item, idx) => ({
+    label: params.extraTitle?.trim()
+      ? idx === 0
+        ? params.extraTitle.trim()
+        : `Mục ${idx + 1}`
+      : `Chi tiết ${idx + 1}`,
+    value: item.trim(),
+  }));
+
+  const built = buildSupportEmailPair({
+    subject: params.subject,
+    greeting: params.greeting,
+    paragraphs: [
+      ...(params.title.trim() ? [params.title.trim()] : []),
+      ...params.paragraphs,
+    ],
+    details: details.length > 0 ? details : undefined,
+    linkLabel: params.ctaLabel?.trim() || "Đường dẫn truy cập",
+    linkUrl: params.ctaUrl?.trim() || undefined,
+    footerNote: params.footerNote?.trim() || undefined,
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
+
   const cleanDedupKey = params.dedupKey?.trim() || undefined;
   if (cleanDedupKey) {
-    const existing = await prisma.emailNotificationLog
-      .findUnique({ where: { dedupKey: cleanDedupKey } })
-      .catch(() => null);
-    if (existing?.status === "SENT") {
+    const claim = await claimEmailDedupSlot({
+      dedupKey: cleanDedupKey,
+      eventType: "ADMIN_NOTICE",
+      userId: params.userId || null,
+      toEmail: cleanEmail,
+      subject: built.subject,
+    });
+    if (claim === "ALREADY_SENT") {
       return {
         ok: true,
         status: "ALREADY_SENT",
@@ -1385,98 +2209,46 @@ export async function sendAdminNoticeEmail(params: {
         skippedDuplicate: true,
       };
     }
-  }
-
-  const extraItems = (params.extraItems || []).filter((item) => item.trim().length > 0);
-  const extraHtml =
-    extraItems.length > 0 || params.extraTitle?.trim()
-      ? `<div style="margin:16px 0;padding:14px 16px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;">
-          ${
-            params.extraTitle?.trim()
-              ? `<div style="font-size:13px;color:#0f172a;font-weight:700;margin-bottom:6px;">${escapeHtml(
-                  params.extraTitle.trim()
-                )}</div>`
-              : ""
-          }
-          ${extraItems
-            .map(
-              (item) =>
-                `<div style="font-size:13px;color:#334155;line-height:1.6;">• ${escapeHtml(
-                  item.trim()
-                )}</div>`
-            )
-            .join("")}
-        </div>`
-      : undefined;
-
-  const textParts: string[] = [params.greeting, "", ...params.paragraphs];
-  if (params.extraTitle?.trim() || extraItems.length > 0) {
-    textParts.push("");
-    if (params.extraTitle?.trim()) textParts.push(params.extraTitle.trim());
-    for (const item of extraItems) {
-      textParts.push(`- ${item.trim()}`);
+    if (claim === "IN_PROGRESS") {
+      return {
+        ok: false,
+        status: "IN_PROGRESS",
+        error: "Thư thông báo này đang được gửi, vui lòng không bấm lặp lại.",
+        skippedDuplicate: true,
+      };
     }
-  }
-  if (params.ctaUrl?.trim()) {
-    textParts.push("");
-    textParts.push(
-      params.ctaLabel?.trim()
-        ? `${params.ctaLabel.trim()}: ${params.ctaUrl.trim()}`
-        : params.ctaUrl.trim()
-    );
-  }
-  if (params.footerNote?.trim()) {
-    textParts.push("", params.footerNote.trim());
   }
 
   const delivery = await deliverRawEmail({
     to: cleanEmail,
-    subject: params.subject,
-    html: wrapEmailHtml({
-      title: params.title,
-      greeting: params.greeting,
-      paragraphs: params.paragraphs,
-      extraHtml,
-      ctaLabel: params.ctaLabel,
-      ctaUrl: params.ctaUrl,
-      footerNote: params.footerNote,
-    }),
-    text: textParts.join("\n"),
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
   });
 
-  const errorDetail = delivery.error ? delivery.error.slice(0, 500) : null;
   if (cleanDedupKey) {
-    await prisma.emailNotificationLog
-      .upsert({
-        where: { dedupKey: cleanDedupKey },
-        create: {
-          dedupKey: cleanDedupKey,
-          eventType: "ADMIN_NOTICE",
-          userId: params.userId || null,
-          toEmail: cleanEmail,
-          subject: params.subject,
-          status: delivery.status,
-          errorDetail,
-        },
-        update: {
-          toEmail: cleanEmail,
-          subject: params.subject,
-          status: delivery.status,
-          errorDetail,
-        },
-      })
-      .catch(() => null);
+    await finalizeEmailDedupSlot({
+      dedupKey: cleanDedupKey,
+      eventType: "ADMIN_NOTICE",
+      userId: params.userId || null,
+      toEmail: cleanEmail,
+      subject: built.subject,
+      status: delivery.status,
+      errorDetail: delivery.error,
+    });
   } else {
     await prisma.emailNotificationLog
       .create({
         data: {
-          dedupKey: `admin_notice:${Date.now()}:${crypto.randomBytes(4).toString("hex")}`,
+          dedupKey: `admin_notice:${Date.now()}:${crypto
+            .randomBytes(4)
+            .toString("hex")}`,
           eventType: "ADMIN_NOTICE",
           userId: params.userId || null,
           toEmail: cleanEmail,
-          subject: params.subject,
+          subject: built.subject,
           status: delivery.status,
-          errorDetail,
+          errorDetail: delivery.error ? delivery.error.slice(0, 500) : null,
         },
       })
       .catch(() => null);
@@ -1487,6 +2259,7 @@ export async function sendAdminNoticeEmail(params: {
     status: delivery.status,
     provider: delivery.provider,
     messageId: delivery.messageId,
+    isQuotaExceeded: delivery.isQuotaExceeded,
     error: delivery.error,
     skippedDuplicate: false,
   };
@@ -1494,7 +2267,8 @@ export async function sendAdminNoticeEmail(params: {
 
 /**
  * Gửi lại thông tin đăng nhập cho sinh viên đã được tạo tài khoản từ Google Form
- * nhưng trước đó chưa nhận được email do Gmail chạm giới hạn gửi trong ngày.
+ * nhưng trước đó chưa nhận được email.
+ * Có khóa nguyên tử chống gửi trùng khi bấm gửi lại liên tục.
  */
 export async function sendGoogleFormResendCredentialsEmail(params: {
   userId: string;
@@ -1509,6 +2283,7 @@ export async function sendGoogleFormResendCredentialsEmail(params: {
   provider?: "GMAIL" | "RESEND" | "NONE";
   messageId?: string;
   isQuotaExceeded: boolean;
+  skippedDuplicate?: boolean;
   error?: string;
 }> {
   const cleanEmail = normalizeOptionalEmail(params.toEmail);
@@ -1521,192 +2296,125 @@ export async function sendGoogleFormResendCredentialsEmail(params: {
     };
   }
 
+  const priorAccountMail = await hasExistingAccountCredentialEmail(params.userId);
+  if (priorAccountMail === "SENT") {
+    return {
+      ok: true,
+      status: "ALREADY_SENT",
+      isQuotaExceeded: false,
+      skippedDuplicate: true,
+    };
+  }
+  if (priorAccountMail === "IN_PROGRESS") {
+    return {
+      ok: false,
+      status: "IN_PROGRESS",
+      isQuotaExceeded: false,
+      skippedDuplicate: true,
+      error: "Hệ thống đang gửi thư cho sinh viên này, vui lòng chờ vài giây.",
+    };
+  }
+
   const baseUrl = getAppBaseUrl();
   const loginUrl = `${baseUrl}/login`;
+  const support = await getSupportContactLine();
   const classSummary =
     params.classLabels.filter((c) => c.trim().length > 0).join(", ") ||
     "Theo lớp đã đăng ký trên Google Form";
 
-  const subject =
-    "[Learn on FBU] Xin lỗi gửi chậm & gửi lại thông tin tài khoản của bạn";
-  const greeting = `Chào bạn ${params.fullName},`;
+  const built = buildSupportEmailPair({
+    subject: "Thông tin tài khoản Learn on FBU của bạn (gửi lại)",
+    greeting: `Chào bạn ${params.fullName},`,
+    paragraphs: [
+      "Learn on FBU xin lỗi vì thư thông tin tài khoản đến chậm hơn dự kiến.",
+      "Do trước đó hệ thống chạm giới hạn gửi trong ngày của Gmail nên thư chưa tới hộp thư của bạn. Tài khoản của bạn vẫn còn nguyên trên hệ thống và không bị khóa.",
+      "Dưới đây là thông tin đăng nhập của bạn:",
+    ],
+    details: [
+      { label: "Tên đăng nhập", value: params.username },
+      { label: "Mật khẩu tạm", value: params.tempPassword },
+      { label: "Lớp học phần", value: classSummary },
+    ],
+    linkLabel: "Link đăng nhập",
+    linkUrl: loginUrl,
+    afterParagraphs: [
+      "Hướng dẫn đổi mật khẩu lần đầu: Sau khi đăng nhập bằng mật khẩu tạm, hệ thống sẽ mở màn hình đổi mật khẩu. Bạn đặt mật khẩu mới tối thiểu 8 ký tự (gồm chữ hoa, chữ thường và số) để vào học.",
+      "Bạn không cần điền lại Google Form để tránh trùng lặp. Vui lòng không chia sẻ mật khẩu cho người khác.",
+    ],
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
 
-  // Giữ đúng thứ tự nội dung theo yêu cầu:
-  // 1) Xin lỗi gửi chậm -> 2) Giải thích chạm giới hạn & tài khoản vẫn còn, không bị khóa
-  // -> 3) Cảm ơn đã kiên nhẫn chờ & tin tưởng -> 4) Thông tin đăng nhập, hướng dẫn, lưu ý & lời chúc ôn thi tốt.
-  const introParagraphs = [
-    "Đầu tiên, Learn on FBU thành thật xin lỗi bạn vì đã gửi thư thông tin tài khoản chậm hơn dự kiến và khiến bạn phải chờ đợi.",
-    "Do số lượng sinh viên đăng ký cùng lúc rất đông nên hệ thống gửi thư của web tạm thời chạm giới hạn gửi trong ngày của Gmail, khiến mật khẩu trước đó chưa thể chuyển tới hộp thư của bạn. Bạn hoàn toàn yên tâm: tài khoản của bạn vẫn còn nguyên trên hệ thống và KHÔNG bị khóa.",
-    "Ban Quản Trị Learn on FBU chân thành cảm ơn bạn đã kiên nhẫn chờ đợi và tin tưởng lựa chọn đồng hành ôn tập cùng Learn on FBU.",
-  ];
-
-  const guideParagraphs = [
-    `Hướng dẫn đổi mật khẩu lần đầu: Bạn truy cập ${loginUrl}, nhập Tên đăng nhập và Mật khẩu tạm ở khung trên. Hệ thống sẽ tự động mở màn hình đổi mật khẩu lần đầu — bạn chỉ cần đặt mật khẩu mới (tối thiểu 8 ký tự gồm chữ hoa, chữ thường và số) để bảo mật tài khoản và vào học ngay.`,
-    "Lưu ý quan trọng: Bạn nhớ kiểm tra thêm mục Thư rác (Spam) hoặc Thư quảng cáo (Promotions) nếu tìm lại thư sau này nhé. Bạn KHÔNG cần điền lại Google Form nữa để tránh trùng lặp. Nếu cần hỗ trợ đăng nhập hoặc lớp học, bạn hãy nhắn trực tiếp Zalo chăm sóc khách hàng: 0356458178.",
-    "Chúc bạn ôn tập thật hiệu quả, giữ tinh thần thật tốt và đạt kết quả thật cao trong kỳ thi sắp tới nhé!",
-  ];
-
-  const renderParagraphs = (list: string[]) =>
-    list
-      .map(
-        (p) =>
-          `<p style="margin:0 0 12px;color:#334155;font-size:14px;line-height:1.65;">${escapeHtml(
-            p
-          )}</p>`
-      )
-      .join("");
-
-  const credentialsBoxHtml = `
-    <div style="margin:18px 0;padding:16px 18px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;">
-      <div style="font-size:14px;font-weight:800;color:#1e3a8a;margin-bottom:10px;">
-        Thông tin đăng nhập Learn on FBU của bạn
-      </div>
-      <table role="presentation" style="width:100%;border-collapse:collapse;font-size:13.5px;color:#0f172a;">
-        <tr>
-          <td style="padding:5px 8px 5px 0;color:#475569;width:145px;">Tên đăng nhập:</td>
-          <td style="padding:5px 0;font-weight:800;font-family:monospace;font-size:14.5px;color:#1e3a8a;">${escapeHtml(
-            params.username
-          )}</td>
-        </tr>
-        <tr>
-          <td style="padding:5px 8px 5px 0;color:#475569;">Mật khẩu tạm:</td>
-          <td style="padding:5px 0;font-weight:800;font-family:monospace;font-size:14.5px;color:#0f172a;">${escapeHtml(
-            params.tempPassword
-          )}</td>
-        </tr>
-        <tr>
-          <td style="padding:5px 8px 5px 0;color:#475569;">Lớp đã đăng ký:</td>
-          <td style="padding:5px 0;font-weight:700;color:#0f172a;">${escapeHtml(
-            classSummary
-          )}</td>
-        </tr>
-        <tr>
-          <td style="padding:5px 8px 5px 0;color:#475569;">Link web:</td>
-          <td style="padding:5px 0;font-weight:700;"><a href="${escapeHtml(
-            baseUrl
-          )}" style="color:#1d4ed8;text-decoration:none;">${escapeHtml(
-    baseUrl
-  )}</a></td>
-        </tr>
-      </table>
-    </div>
-  `;
-
-  const html = `<!DOCTYPE html>
-<html lang="vi">
-<body style="margin:0;padding:24px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
-  <div style="max-width:580px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
-    <div style="background:linear-gradient(135deg,#1e3a8a,#1d4ed8);color:#ffffff;padding:20px 24px;">
-      <div style="font-size:12px;font-weight:700;opacity:0.88;letter-spacing:0.06em;">LEARN ON FBU</div>
-      <div style="font-size:18px;font-weight:800;margin-top:4px;">Gửi lại thông tin tài khoản &amp; lời xin lỗi gửi chậm</div>
-    </div>
-    <div style="padding:24px;">
-      <p style="margin:0 0 14px;color:#0f172a;font-size:15px;font-weight:700;">${escapeHtml(
-        greeting
-      )}</p>
-      ${renderParagraphs(introParagraphs)}
-      ${credentialsBoxHtml}
-      ${renderParagraphs(guideParagraphs)}
-      <div style="margin:20px 0 16px;">
-        <a href="${escapeHtml(
-          loginUrl
-        )}" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 22px;border-radius:10px;">
-          Đăng nhập Learn on FBU ngay
-        </a>
-      </div>
-      <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0 12px;" />
-      <p style="margin:0;color:#64748b;font-size:12px;line-height:1.5;">
-        Email gửi từ hệ thống Learn on FBU (learnonfbu.support@gmail.com). Vui lòng không chia sẻ mật khẩu cho người khác. Hỗ trợ nhanh qua Zalo CSKH: 0356458178.
-      </p>
-    </div>
-  </div>
-</body>
-</html>`;
-
-  const text = [
-    greeting,
-    "",
-    ...introParagraphs,
-    "",
-    "--- THÔNG TIN ĐĂNG NHẬP CỦA BẠN ---",
-    `- Tên đăng nhập: ${params.username}`,
-    `- Mật khẩu tạm: ${params.tempPassword}`,
-    `- Lớp đã đăng ký: ${classSummary}`,
-    `- Link web: ${baseUrl}`,
-    `- Link đăng nhập trực tiếp: ${loginUrl}`,
-    "",
-    ...guideParagraphs,
-    "",
-    "Trân trọng,",
-    "Ban Quản Trị Learn on FBU",
-  ].join("\n");
+  const dedupKey = `gf_resend_cred:${params.userId}`;
+  const claim = await claimEmailDedupSlot({
+    dedupKey,
+    eventType: "GOOGLE_FORM_RESEND_CREDENTIALS",
+    userId: params.userId,
+    toEmail: cleanEmail,
+    subject: built.subject,
+  });
+  if (claim === "ALREADY_SENT") {
+    return {
+      ok: true,
+      status: "ALREADY_SENT",
+      isQuotaExceeded: false,
+      skippedDuplicate: true,
+    };
+  }
+  if (claim === "IN_PROGRESS") {
+    return {
+      ok: false,
+      status: "IN_PROGRESS",
+      isQuotaExceeded: false,
+      skippedDuplicate: true,
+      error: "Hệ thống đang gửi thư cho sinh viên này, vui lòng chờ vài giây.",
+    };
+  }
 
   const delivery = await deliverRawEmail({
     to: cleanEmail,
-    subject,
-    html,
-    text,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
   });
 
   const rawError = delivery.gmailError || delivery.error || "";
   const isQuotaExceeded =
-    /550[- ]5\.4\.5|Daily user sending limit exceeded|sending limit/i.test(
-      rawError
-    );
+    delivery.isQuotaExceeded || isGmailQuotaExceededError(rawError);
   const okViaGmail = delivery.ok && delivery.provider === "GMAIL";
-  const errorDetail = rawError ? rawError.slice(0, 500) : null;
+  const finalStatus: Exclude<EmailDeliveryStatus, "SENDING"> = okViaGmail
+    ? "SENT"
+    : isQuotaExceeded
+    ? "QUOTA_EXCEEDED"
+    : delivery.status === "SKIPPED"
+    ? "SKIPPED"
+    : "FAILED";
 
-  if (okViaGmail) {
-    await prisma.emailNotificationLog
-      .upsert({
-        where: { dedupKey: `gf_resend_cred:${params.userId}` },
-        create: {
-          dedupKey: `gf_resend_cred:${params.userId}`,
-          eventType: "GOOGLE_FORM_RESEND_CREDENTIALS",
-          userId: params.userId,
-          toEmail: cleanEmail,
-          subject,
-          status: "SENT",
-          errorDetail: null,
-        },
-        update: {
-          toEmail: cleanEmail,
-          subject,
-          status: "SENT",
-          errorDetail: null,
-        },
-      })
-      .catch(() => null);
-  } else {
-    await prisma.emailNotificationLog
-      .create({
-        data: {
-          dedupKey: `gf_resend_cred_fail:${params.userId}:${Date.now()}`,
-          eventType: "GOOGLE_FORM_RESEND_CREDENTIALS",
-          userId: params.userId,
-          toEmail: cleanEmail,
-          subject,
-          status: "FAILED",
-          errorDetail: errorDetail || `Provider=${delivery.provider || "NONE"}`,
-        },
-      })
-      .catch(() => null);
-  }
+  await finalizeEmailDedupSlot({
+    dedupKey,
+    eventType: "GOOGLE_FORM_RESEND_CREDENTIALS",
+    userId: params.userId,
+    toEmail: cleanEmail,
+    subject: built.subject,
+    status: finalStatus,
+    errorDetail: okViaGmail
+      ? null
+      : rawError || `Provider=${delivery.provider || "NONE"}`,
+  });
 
   return {
     ok: okViaGmail,
-    status: okViaGmail ? "SENT" : "FAILED",
+    status: finalStatus,
     provider: delivery.provider,
     messageId: delivery.messageId,
     isQuotaExceeded,
-    error: rawError || undefined,
+    error: okViaGmail ? undefined : rawError || undefined,
   };
 }
 
 /**
- * Gửi email xin lỗi & thông báo tạo/cấp lại tài khoản cho các đăng ký bị ảnh hưởng
- * khi web tạm dừng (HTTP 402) hoặc lỗi máy chủ tạm thời.
- * Chống gửi trùng tuyệt đối theo userId qua EmailNotificationLog.
+ * Gửi email thông tin tài khoản cho các đăng ký bị ảnh hưởng khi web tạm dừng (HTTP 402)
+ * hoặc lỗi máy chủ tạm thời. Chống gửi trùng tuyệt đối theo userId.
  */
 export async function sendGoogleFormRecoveryAccountEmail(params: {
   userId: string;
@@ -1734,24 +2442,8 @@ export async function sendGoogleFormRecoveryAccountEmail(params: {
     };
   }
 
-  const existingSent = await prisma.emailNotificationLog
-    .findFirst({
-      where: {
-        userId: params.userId,
-        status: "SENT",
-        eventType: {
-          in: [
-            "ADMIN_ACCOUNT_CREATED",
-            "GOOGLE_FORM_RESEND_CREDENTIALS",
-            "GOOGLE_FORM_RECOVERY_402",
-          ],
-        },
-      },
-      select: { id: true },
-    })
-    .catch(() => null);
-
-  if (existingSent) {
+  const priorAccountMail = await hasExistingAccountCredentialEmail(params.userId);
+  if (priorAccountMail === "SENT") {
     return {
       ok: true,
       status: "ALREADY_SENT",
@@ -1759,182 +2451,107 @@ export async function sendGoogleFormRecoveryAccountEmail(params: {
       skippedDuplicate: true,
     };
   }
+  if (priorAccountMail === "IN_PROGRESS") {
+    return {
+      ok: false,
+      status: "IN_PROGRESS",
+      isQuotaExceeded: false,
+      skippedDuplicate: true,
+      error: "Hệ thống đang gửi thư cho sinh viên này, vui lòng chờ vài giây.",
+    };
+  }
 
   const baseUrl = getAppBaseUrl();
   const loginUrl = `${baseUrl}/login`;
+  const support = await getSupportContactLine();
   const classSummary =
     params.classLabels.filter((c) => c.trim().length > 0).join(", ") ||
     "Theo lớp đã đăng ký trên Google Form";
 
-  const subject =
-    "[Learn on FBU] Xin lỗi sự cố tạm dừng web & thông tin tài khoản của bạn";
-  const greeting = `Chào bạn ${params.fullName},`;
+  const built = buildSupportEmailPair({
+    subject: "Thông tin tài khoản Learn on FBU của bạn",
+    greeting: `Chào bạn ${params.fullName},`,
+    paragraphs: [
+      "Learn on FBU xin lỗi vì trước đó website tạm gián đoạn nên lượt đăng ký của bạn chưa được xử lý ngay.",
+      "Hiện tài khoản Learn on FBU của bạn đã được tạo đầy đủ và xếp vào lớp bạn đã đăng ký trên Google Form.",
+    ],
+    details: [
+      { label: "Tên đăng nhập", value: params.username },
+      { label: "Mật khẩu tạm", value: params.tempPassword },
+      { label: "Lớp học phần", value: classSummary },
+    ],
+    linkLabel: "Link đăng nhập",
+    linkUrl: loginUrl,
+    afterParagraphs: [
+      "Hướng dẫn đổi mật khẩu lần đầu: Sau khi đăng nhập bằng mật khẩu tạm, hệ thống sẽ yêu cầu bạn đổi sang mật khẩu mới (tối thiểu 8 ký tự gồm chữ hoa, chữ thường và số).",
+      "Bạn không cần điền lại Google Form. Vui lòng không chia sẻ mật khẩu cho người khác.",
+    ],
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
 
-  const introParagraphs = [
-    "Learn on FBU thành thật xin lỗi bạn vì trước đó website tạm thời bị gián đoạn hoạt động do vượt hạn mức vận hành (lỗi HTTP 402), khiến lượt đăng ký của bạn chưa được xử lý ngay lúc đó.",
-    "Hiện website đã hoạt động trở lại bình thường và tài khoản Learn on FBU của bạn đã được tạo lại đầy đủ, xếp đúng lớp bạn đã chọn trên Google Form.",
-  ];
-
-  const guideParagraphs = [
-    `Hướng dẫn đổi mật khẩu lần đầu: Bạn truy cập ${baseUrl} (hoặc bấm nút Đăng nhập bên dưới), nhập Tên đăng nhập và Mật khẩu tạm ở khung trên. Hệ thống sẽ yêu cầu bạn đổi sang mật khẩu cá nhân mới (tối thiểu 8 ký tự gồm chữ hoa, chữ thường và số) ngay sau lần đăng nhập đầu tiên để bảo mật tài khoản.`,
-    "Lưu ý: Bạn không cần điền lại Google Form nữa. Nếu tìm lại thư sau này, hãy kiểm tra thêm mục Thư rác (Spam) hoặc Quảng cáo (Promotions). Cần hỗ trợ thêm, bạn có thể nhắn Zalo CSKH: 0356458178.",
-    "Cảm ơn bạn đã thông cảm và đồng hành cùng Learn on FBU. Chúc bạn ôn tập thật tốt!",
-  ];
-
-  const renderParagraphs = (list: string[]) =>
-    list
-      .map(
-        (p) =>
-          `<p style="margin:0 0 12px;color:#334155;font-size:14px;line-height:1.65;">${escapeHtml(
-            p
-          )}</p>`
-      )
-      .join("");
-
-  const credentialsBoxHtml = `
-    <div style="margin:18px 0;padding:16px 18px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;">
-      <div style="font-size:14px;font-weight:800;color:#1e3a8a;margin-bottom:10px;">
-        Thông tin đăng nhập Learn on FBU của bạn
-      </div>
-      <table role="presentation" style="width:100%;border-collapse:collapse;font-size:13.5px;color:#0f172a;">
-        <tr>
-          <td style="padding:5px 8px 5px 0;color:#475569;width:145px;">Tên đăng nhập:</td>
-          <td style="padding:5px 0;font-weight:800;font-family:monospace;font-size:14.5px;color:#1e3a8a;">${escapeHtml(
-            params.username
-          )}</td>
-        </tr>
-        <tr>
-          <td style="padding:5px 8px 5px 0;color:#475569;">Mật khẩu tạm:</td>
-          <td style="padding:5px 0;font-weight:800;font-family:monospace;font-size:14.5px;color:#0f172a;">${escapeHtml(
-            params.tempPassword
-          )}</td>
-        </tr>
-        <tr>
-          <td style="padding:5px 8px 5px 0;color:#475569;">Lớp đã vào:</td>
-          <td style="padding:5px 0;font-weight:700;color:#0f172a;">${escapeHtml(
-            classSummary
-          )}</td>
-        </tr>
-        <tr>
-          <td style="padding:5px 8px 5px 0;color:#475569;">Link web:</td>
-          <td style="padding:5px 0;font-weight:700;"><a href="${escapeHtml(
-            baseUrl
-          )}" style="color:#1d4ed8;text-decoration:none;">${escapeHtml(
-    baseUrl
-  )}</a></td>
-        </tr>
-      </table>
-    </div>
-  `;
-
-  const html = `<!DOCTYPE html>
-<html lang="vi">
-<body style="margin:0;padding:24px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
-  <div style="max-width:580px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
-    <div style="background:linear-gradient(135deg,#1e3a8a,#1d4ed8);color:#ffffff;padding:20px 24px;">
-      <div style="font-size:12px;font-weight:700;opacity:0.88;letter-spacing:0.06em;">LEARN ON FBU</div>
-      <div style="font-size:18px;font-weight:800;margin-top:4px;">Xin lỗi sự cố tạm dừng &amp; thông tin tài khoản của bạn</div>
-    </div>
-    <div style="padding:24px;">
-      <p style="margin:0 0 14px;color:#0f172a;font-size:15px;font-weight:700;">${escapeHtml(
-        greeting
-      )}</p>
-      ${renderParagraphs(introParagraphs)}
-      ${credentialsBoxHtml}
-      ${renderParagraphs(guideParagraphs)}
-      <div style="margin:20px 0 16px;">
-        <a href="${escapeHtml(
-          loginUrl
-        )}" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 22px;border-radius:10px;">
-          Đăng nhập &amp; đổi mật khẩu ngay
-        </a>
-      </div>
-      <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0 12px;" />
-      <p style="margin:0;color:#64748b;font-size:12px;line-height:1.5;">
-        Email gửi tự động từ Learn on FBU. Vui lòng không chia sẻ mật khẩu cho người khác. Hỗ trợ nhanh qua Zalo CSKH: 0356458178.
-      </p>
-    </div>
-  </div>
-</body>
-</html>`;
-
-  const text = [
-    greeting,
-    "",
-    ...introParagraphs,
-    "",
-    "--- THÔNG TIN ĐĂNG NHẬP CỦA BẠN ---",
-    `- Tên đăng nhập: ${params.username}`,
-    `- Mật khẩu tạm: ${params.tempPassword}`,
-    `- Lớp đã vào: ${classSummary}`,
-    `- Link web: ${baseUrl}`,
-    `- Link đăng nhập trực tiếp: ${loginUrl}`,
-    "",
-    ...guideParagraphs,
-    "",
-    "Trân trọng,",
-    "Ban Quản Trị Learn on FBU",
-  ].join("\n");
+  const dedupKey = `gf_recovery_402:${params.userId}`;
+  const claim = await claimEmailDedupSlot({
+    dedupKey,
+    eventType: "GOOGLE_FORM_RECOVERY_402",
+    userId: params.userId,
+    toEmail: cleanEmail,
+    subject: built.subject,
+  });
+  if (claim === "ALREADY_SENT") {
+    return {
+      ok: true,
+      status: "ALREADY_SENT",
+      isQuotaExceeded: false,
+      skippedDuplicate: true,
+    };
+  }
+  if (claim === "IN_PROGRESS") {
+    return {
+      ok: false,
+      status: "IN_PROGRESS",
+      isQuotaExceeded: false,
+      skippedDuplicate: true,
+      error: "Hệ thống đang gửi thư cho sinh viên này, vui lòng chờ vài giây.",
+    };
+  }
 
   const delivery = await deliverRawEmail({
     to: cleanEmail,
-    subject,
-    html,
-    text,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
   });
 
   const rawError = delivery.gmailError || delivery.error || "";
   const isQuotaExceeded =
-    /550[- ]5\.4\.5|Daily user sending limit exceeded|sending limit/i.test(
-      rawError
-    );
-  const errorDetail = rawError ? rawError.slice(0, 500) : null;
+    delivery.isQuotaExceeded || isGmailQuotaExceededError(rawError);
+  const finalStatus: Exclude<EmailDeliveryStatus, "SENDING"> = delivery.ok
+    ? "SENT"
+    : isQuotaExceeded
+    ? "QUOTA_EXCEEDED"
+    : delivery.status === "SKIPPED"
+    ? "SKIPPED"
+    : "FAILED";
 
-  if (delivery.ok) {
-    await prisma.emailNotificationLog
-      .upsert({
-        where: { dedupKey: `gf_recovery_402:${params.userId}` },
-        create: {
-          dedupKey: `gf_recovery_402:${params.userId}`,
-          eventType: "GOOGLE_FORM_RECOVERY_402",
-          userId: params.userId,
-          toEmail: cleanEmail,
-          subject,
-          status: "SENT",
-          errorDetail: null,
-        },
-        update: {
-          toEmail: cleanEmail,
-          subject,
-          status: "SENT",
-          errorDetail: null,
-        },
-      })
-      .catch(() => null);
-  } else {
-    await prisma.emailNotificationLog
-      .create({
-        data: {
-          dedupKey: `gf_recovery_402_fail:${params.userId}:${Date.now()}:${crypto
-            .randomBytes(3)
-            .toString("hex")}`,
-          eventType: "GOOGLE_FORM_RECOVERY_402",
-          userId: params.userId,
-          toEmail: cleanEmail,
-          subject,
-          status: "FAILED",
-          errorDetail: errorDetail || `Provider=${delivery.provider || "NONE"}`,
-        },
-      })
-      .catch(() => null);
-  }
+  await finalizeEmailDedupSlot({
+    dedupKey,
+    eventType: "GOOGLE_FORM_RECOVERY_402",
+    userId: params.userId,
+    toEmail: cleanEmail,
+    subject: built.subject,
+    status: finalStatus,
+    errorDetail: delivery.ok
+      ? null
+      : rawError || `Provider=${delivery.provider || "NONE"}`,
+  });
 
   return {
     ok: delivery.ok,
-    status: delivery.ok ? "SENT" : "FAILED",
+    status: finalStatus,
     provider: delivery.provider,
     messageId: delivery.messageId,
     isQuotaExceeded,
-    error: rawError || undefined,
+    error: delivery.ok ? undefined : rawError || undefined,
   };
 }
