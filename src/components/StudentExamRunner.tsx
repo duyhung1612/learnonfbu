@@ -752,6 +752,7 @@ export function StudentExamRunner({
               } catch {
                 // ignore
               }
+              window.dispatchEvent(new Event("fbu-attempt-submitted"));
               router.replace(`/student/attempts/${initialAttempt.id}/result`);
               return false;
             }
@@ -931,6 +932,7 @@ export function StudentExamRunner({
 
         if (res.status === 409 && (data.expired || data.finished)) {
           autoSubmittedRef.current = true;
+          window.dispatchEvent(new Event("fbu-attempt-submitted"));
           router.replace(`/student/attempts/${initialAttempt.id}/result`);
           return null;
         }
@@ -1116,6 +1118,7 @@ export function StudentExamRunner({
           const data = await res.json().catch(() => ({}));
           if (res.status === 409 && (data.expired || data.finished)) {
             autoSubmittedRef.current = true;
+            window.dispatchEvent(new Event("fbu-attempt-submitted"));
             router.replace(`/student/attempts/${initialAttempt.id}/result`);
             return;
           }
@@ -1129,6 +1132,7 @@ export function StudentExamRunner({
         } catch {
           // ignore
         }
+        window.dispatchEvent(new Event("fbu-attempt-submitted"));
         router.replace(`/student/attempts/${initialAttempt.id}/result`);
       } catch {
         autoSubmittedRef.current = false;
@@ -1245,6 +1249,7 @@ export function StudentExamRunner({
             setTabSwitchCount(data.tabSwitchCount);
             if (data.forceAutoSubmit) {
               autoSubmittedRef.current = true;
+              window.dispatchEvent(new Event("fbu-attempt-submitted"));
               router.replace(`/student/attempts/${initialAttempt.id}/result`);
               return;
             }

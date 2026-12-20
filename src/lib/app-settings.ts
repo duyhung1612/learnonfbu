@@ -46,6 +46,9 @@ export interface AppSettingValues {
   googleFormAutoPauseReason: string | null;
   classCardThemeGlobal: ClassCardThemeConfig | null;
   leaderboardTheme: LeaderboardThemeConfig | null;
+  profileCheckEnabled: boolean;
+  profileCheckVersion: number;
+  profileCheckStartedAt: string | null;
 }
 
 const DEFAULT_APP_SETTINGS: AppSettingValues = {
@@ -68,6 +71,9 @@ const DEFAULT_APP_SETTINGS: AppSettingValues = {
   googleFormAutoPauseReason: null,
   classCardThemeGlobal: null,
   leaderboardTheme: null,
+  profileCheckEnabled: true,
+  profileCheckVersion: 1,
+  profileCheckStartedAt: null,
 };
 
 const fetchCachedAppSettings = unstable_cache(
@@ -107,9 +113,14 @@ const fetchCachedAppSettings = unstable_cache(
       leaderboardTheme: sanitizeLeaderboardThemeConfig(
         row.leaderboardTheme
       ),
+      profileCheckEnabled: row.profileCheckEnabled,
+      profileCheckVersion: row.profileCheckVersion,
+      profileCheckStartedAt: row.profileCheckStartedAt
+        ? row.profileCheckStartedAt.toISOString()
+        : null,
     };
   },
-  ["app-settings-default-v2"],
+  ["app-settings-default-v3"],
   {
     revalidate: CACHE_TTL_SECONDS.appSettings,
     tags: [CACHE_TAGS.appSettings],
@@ -127,6 +138,64 @@ export async function getAppSettings(): Promise<AppSettingValues> {
 export function getStartOfTodayVietnamUtc(): Date {
   const todayKey = getTodayVietnamDateKey();
   return new Date(`${todayKey}T00:00:00+07:00`);
+}
+
+/**
+ * Đọc trực tiếp trạng thái đợt kiểm tra thông tin cá nhân từ DB (không qua cache)
+ * để khi sinh viên bấm lưu/xác nhận hoặc Admin bật đợt mới luôn khớp tuyệt đối.
+ */
+export async function getProfileCheckState(): Promise<{
+  enabled: boolean;
+  version: number;
+  startedAt: string | null;
+}> {
+  try {
+    const row = await prisma.appSetting.findUnique({
+      where: { id: "default" },
+      select: {
+        profileCheckEnabled: true,
+        profileCheckVersion: true,
+        profileCheckStartedAt: true,
+      },
+    });
+    if (!row) {
+      return { enabled: true, version: 1, startedAt: null };
+    }
+    return {
+      enabled: row.profileCheckEnabled,
+      version: Math.max(1, row.profileCheckVersion || 1),
+      startedAt: row.profileCheckStartedAt
+        ? row.profileCheckStartedAt.toISOString()
+        : null,
+    };
+  } catch {
+    return { enabled: true, version: 1, startedAt: null };
+  }
+}
+
+export async function getProfileCheckCampaignStats(version: number): Promise<{
+  totalActiveStudents: number;
+  verifiedActiveStudents: number;
+  pendingActiveStudents: number;
+}> {
+  const safeVersion = Math.max(1, Math.floor(version || 1));
+  const [totalActiveStudents, verifiedActiveStudents] = await Promise.all([
+    prisma.user.count({
+      where: { role: "STUDENT", status: "ACTIVE" },
+    }),
+    prisma.user.count({
+      where: {
+        role: "STUDENT",
+        status: "ACTIVE",
+        profileVerifiedVersion: { gte: safeVersion },
+      },
+    }),
+  ]);
+  return {
+    totalActiveStudents,
+    verifiedActiveStudents,
+    pendingActiveStudents: Math.max(0, totalActiveStudents - verifiedActiveStudents),
+  };
 }
 
 /**

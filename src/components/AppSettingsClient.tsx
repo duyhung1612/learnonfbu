@@ -9,16 +9,19 @@ import {
   Loader2,
   Mail,
   Palette,
+  RefreshCw,
   Save,
   Send,
   Settings2,
   Shield,
+  ShieldCheck,
   SlidersHorizontal,
   Snowflake,
   Sparkles,
   SunMoon,
 } from "lucide-react";
 import type { AppSettingValues } from "@/lib/app-settings";
+import { AnimatedModal } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 import { GoogleFormProtectionPanel } from "./GoogleFormProtectionPanel";
 import { ClassCardThemeManager } from "./ClassCardThemeManager";
@@ -100,16 +103,29 @@ function SettingToggleSwitch({
   );
 }
 
+export interface ProfileCheckCampaignStats {
+  totalActiveStudents: number;
+  verifiedActiveStudents: number;
+  pendingActiveStudents: number;
+}
+
 export function AppSettingsClient({
   initialSettings,
+  initialProfileCheckStats,
   isAdmin = true,
 }: {
   initialSettings: AppSettingValues;
+  initialProfileCheckStats?: ProfileCheckCampaignStats;
   isAdmin?: boolean;
 }) {
   const { showToast } = useToast();
   const [settings, setSettings] = useState(initialSettings);
   const [savedSnapshot, setSavedSnapshot] = useState(initialSettings);
+  const [profileCheckStats, setProfileCheckStats] = useState<
+    ProfileCheckCampaignStats | undefined
+  >(initialProfileCheckStats);
+  const [launchConfirmOpen, setLaunchConfirmOpen] = useState(false);
+  const [launchingRound, setLaunchingRound] = useState(false);
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminSettingsTab>("general");
   const [themeSubTab, setThemeSubTab] = useState<ThemeStudioSubTab>("class");
@@ -157,7 +173,55 @@ export function AppSettingsClient({
     settings.supportDisplayName !== savedSnapshot.supportDisplayName ||
     settings.supportMessengerUrl !== savedSnapshot.supportMessengerUrl ||
     settings.supportZaloPhone !== savedSnapshot.supportZaloPhone ||
-    settings.supportBankInfo !== savedSnapshot.supportBankInfo;
+    settings.supportBankInfo !== savedSnapshot.supportBankInfo ||
+    settings.profileCheckEnabled !== savedSnapshot.profileCheckEnabled;
+
+  async function handleLaunchNewProfileCheckRound() {
+    if (launchingRound) return;
+    setLaunchingRound(true);
+    try {
+      const res = await fetch("/api/admin/profile-check/launch", {
+        method: "POST",
+        credentials: "same-origin",
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast(
+          data?.error || "Không thể bật đợt kiểm tra thông tin mới.",
+          "err"
+        );
+        return;
+      }
+      setSettings((prev) => ({
+        ...prev,
+        profileCheckEnabled: true,
+        profileCheckVersion:
+          data.profileCheckVersion ?? prev.profileCheckVersion + 1,
+        profileCheckStartedAt:
+          data.profileCheckStartedAt ?? new Date().toISOString(),
+      }));
+      setSavedSnapshot((prev) => ({
+        ...prev,
+        profileCheckEnabled: true,
+        profileCheckVersion:
+          data.profileCheckVersion ?? prev.profileCheckVersion + 1,
+        profileCheckStartedAt:
+          data.profileCheckStartedAt ?? new Date().toISOString(),
+      }));
+      if (data.stats) {
+        setProfileCheckStats(data.stats);
+      }
+      setLaunchConfirmOpen(false);
+      showToast(
+        data.message || "Đã bật đợt kiểm tra thông tin cá nhân mới!",
+        "ok"
+      );
+    } catch {
+      showToast("Lỗi kết nối máy chủ khi bật đợt kiểm tra mới.", "err");
+    } finally {
+      setLaunchingRound(false);
+    }
+  }
 
   async function handleTestEmail() {
     const clean = testEmailAddr.trim();
@@ -484,8 +548,136 @@ export function AppSettingsClient({
                   />
                 </div>
               </div>
+
+              {/* Thẻ hàng 1C: Thông báo bắt buộc kiểm tra thông tin cá nhân */}
+              <div className="px-5 py-4 sm:px-6 space-y-3.5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700">
+                      <ShieldCheck className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-slate-900">
+                        Thông báo kiểm tra thông tin cá nhân toàn web
+                      </h3>
+                      <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                        Bắt buộc sinh viên chưa xác nhận trong đợt hiện tại kiểm tra họ tên, Gmail, ngành học và SĐT Zalo (không chặn lúc đang làm bài thi). Giáo viên/Admin chỉ thấy nhắc nhẹ.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="shrink-0 self-start sm:self-center">
+                    <SettingToggleSwitch
+                      checked={settings.profileCheckEnabled}
+                      onChange={(next) =>
+                        setSettings((s) => ({ ...s, profileCheckEnabled: next }))
+                      }
+                      onLabel="Đang bật đợt"
+                      offLabel="Đã tạm tắt"
+                      tone="blue"
+                      testId="toggle-profile-check-enabled"
+                      ariaLabel="Bật hoặc tắt thông báo kiểm tra thông tin cá nhân"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-3 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="rounded-lg bg-white px-2.5 py-1 font-extrabold text-indigo-800 ring-1 ring-indigo-200">
+                      Đợt hiện tại: #{settings.profileCheckVersion}
+                    </span>
+                    {profileCheckStats && (
+                      <>
+                        <span className="rounded-lg bg-emerald-50 px-2.5 py-1 font-bold text-emerald-800 ring-1 ring-emerald-200 tabular-nums">
+                          Đã kiểm tra: {profileCheckStats.verifiedActiveStudents}/
+                          {profileCheckStats.totalActiveStudents} SV
+                        </span>
+                        <span className="rounded-lg bg-amber-50 px-2.5 py-1 font-bold text-amber-800 ring-1 ring-amber-200 tabular-nums">
+                          Chưa kiểm tra: {profileCheckStats.pendingActiveStudents} SV
+                        </span>
+                      </>
+                    )}
+                    {settings.profileCheckStartedAt && (
+                      <span className="text-[11px] text-slate-500">
+                        (Bắt đầu:{" "}
+                        {new Date(
+                          settings.profileCheckStartedAt
+                        ).toLocaleString("vi-VN", {
+                          timeZone: "Asia/Ho_Chi_Minh",
+                        })}
+                        )
+                      </span>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    data-testid="launch-new-profile-check-btn"
+                    disabled={launchingRound}
+                    onClick={() => setLaunchConfirmOpen(true)}
+                    className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-700 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-800 disabled:opacity-60"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>Bật đợt kiểm tra mới cho toàn bộ sinh viên</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </section>
+
+          <AnimatedModal
+            open={launchConfirmOpen}
+            onClose={() => !launchingRound && setLaunchConfirmOpen(false)}
+            maxWidthClass="max-w-md"
+          >
+            <div className="space-y-4">
+              <div className="flex items-start gap-3">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
+                  <ShieldCheck className="h-5 w-5" />
+                </span>
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900">
+                    Bật đợt kiểm tra thông tin mới (Đợt #
+                    {settings.profileCheckVersion + 1})?
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                    Toàn bộ sinh viên (kể cả những bạn đã xác nhận ở đợt #
+                    {settings.profileCheckVersion}) sẽ thấy lại thông báo bắt
+                    buộc kiểm tra thông tin cá nhân đúng một lần nữa khi truy
+                    cập hoặc đăng nhập lại. Không ảnh hưởng sinh viên đang làm
+                    bài kiểm tra.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={launchingRound}
+                  onClick={() => setLaunchConfirmOpen(false)}
+                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  disabled={launchingRound}
+                  data-testid="confirm-launch-profile-check-btn"
+                  onClick={() => void handleLaunchNewProfileCheckRound()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-700 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-800 disabled:opacity-60"
+                >
+                  {launchingRound ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {launchingRound ? "Đang bật..." : "Xác nhận bật đợt mới"}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </AnimatedModal>
 
           {/* Khối 2: Chế độ giới hạn Premium */}
           <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">

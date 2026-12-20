@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Gender, Role } from "@prisma/client";
 import { motion } from "framer-motion";
 import {
@@ -45,7 +45,8 @@ import {
 import { validateBuyerEmailField } from "@/lib/class-materials";
 import {
   FBU_MAJOR_OPTIONS,
-  validateOptionalVietnamPhone,
+  normalizeAdminMajorInput,
+  validateOptionalZaloPhone,
 } from "@/lib/admin-user-shared";
 import type { ProfileClassMembershipItem } from "@/lib/student-profile-summary";
 import { STREAK_MILESTONES } from "@/lib/gamification";
@@ -106,6 +107,11 @@ interface ProfileProps {
     email?: string | null;
     phone?: string | null;
     major?: string | null;
+    profileVerifiedVersion?: number;
+    profileVerifiedAt?: string | null;
+    profileCheckEnabled?: boolean;
+    profileCheckVersion?: number;
+    needsProfileCheck?: boolean;
     reduceMotion?: boolean;
     emailNotificationsEnabled?: boolean;
     role: Role;
@@ -212,29 +218,39 @@ const SEASON_ORDER: SeasonKey[] = [
 
 export function StudentProfileClient(props: ProfileProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { showToast } = useToast();
   const isStudent = props.user.role === "STUDENT";
+  const personalInfoRef = useRef<HTMLElement | null>(null);
   const mainTabsRef = useRef<HTMLDivElement | null>(null);
   const shopSectionRef = useRef<HTMLElement | null>(null);
   const shopItemsScrollRef = useRef<HTMLDivElement | null>(null);
   const editFormRef = useRef<HTMLFormElement | null>(null);
   const [activeMainTab, setActiveMainTab] = useState<ProfileMainTab>("character");
 
-  const initialMajor = props.user.major?.trim() || "";
-  const isKnownMajorPreset = FBU_MAJOR_OPTIONS.some(
-    (opt) => opt !== "Khác" && opt === initialMajor
+  const activeCheckVersion = Math.max(1, props.user.profileCheckVersion ?? 1);
+  const [reviewCompletedLocal, setReviewCompletedLocal] = useState(false);
+  const [justConfirmedReview, setJustConfirmedReview] = useState(false);
+  const [confirmingReview, setConfirmingReview] = useState(false);
+  const [highlightPersonalInfo, setHighlightPersonalInfo] = useState(false);
+  const needsProfileCheck = Boolean(
+    props.user.needsProfileCheck && !reviewCompletedLocal
   );
+
+  const initialMajor = normalizeAdminMajorInput(props.user.major) || "";
+  const isStandardMajor = FBU_MAJOR_OPTIONS.some((opt) => opt === initialMajor);
 
   const [fullName, setFullName] = useState(props.user.fullName);
   const username = props.user.username;
   const [email, setEmail] = useState(props.user.email || "");
   const [phone, setPhone] = useState(props.user.phone || "");
-  const [majorPreset, setMajorPreset] = useState<string>(
-    initialMajor ? (isKnownMajorPreset ? initialMajor : "Khác") : ""
-  );
-  const [customMajor, setCustomMajor] = useState<string>(
-    initialMajor && !isKnownMajorPreset ? initialMajor : ""
-  );
+  const [major, setMajor] = useState<string>(initialMajor);
+  const [savedPersonalSnapshot, setSavedPersonalSnapshot] = useState({
+    fullName: props.user.fullName,
+    email: props.user.email || "",
+    phone: props.user.phone || "",
+    major: initialMajor,
+  });
   const [reduceMotion, setReduceMotion] = useState(
     Boolean(props.user.reduceMotion)
   );
@@ -253,6 +269,7 @@ export function StudentProfileClient(props: ProfileProps) {
     fullName?: string;
     email?: string;
     phone?: string;
+    major?: string;
     newPassword?: string;
     confirmNewPassword?: string;
   }>({});
@@ -266,6 +283,7 @@ export function StudentProfileClient(props: ProfileProps) {
     fullName?: string;
     email?: string;
     phone?: string;
+    major?: string;
   }>({});
   const [quickSaveFeedback, setQuickSaveFeedback] = useState<{
     type: "ok" | "err";
@@ -273,10 +291,40 @@ export function StudentProfileClient(props: ProfileProps) {
   } | null>(null);
   const [quickSaving, setQuickSaving] = useState(false);
 
-  const resolvedMajorValue =
-    majorPreset === "Khác"
-      ? customMajor.trim()
-      : majorPreset.trim();
+  const majorSelectOptions = useMemo(() => {
+    const base = [
+      { value: "", label: "-- Chưa chọn ngành học (không bắt buộc) --" },
+      ...FBU_MAJOR_OPTIONS.map((m) => ({ value: m, label: m })),
+    ];
+    if (savedPersonalSnapshot.major && !FBU_MAJOR_OPTIONS.some((m) => m === savedPersonalSnapshot.major)) {
+      base.push({
+        value: savedPersonalSnapshot.major,
+        label: `${savedPersonalSnapshot.major} (hiện tại)`,
+      });
+    } else if (initialMajor && !isStandardMajor && !base.some((o) => o.value === initialMajor)) {
+      base.push({ value: initialMajor, label: `${initialMajor} (hiện tại)` });
+    }
+    return base;
+  }, [initialMajor, isStandardMajor, savedPersonalSnapshot.major]);
+
+  const hasUnsavedPersonalChanges =
+    fullName.trim() !== savedPersonalSnapshot.fullName.trim() ||
+    email.trim().toLowerCase() !== savedPersonalSnapshot.email.trim().toLowerCase() ||
+    phone.trim() !== savedPersonalSnapshot.phone.trim() ||
+    major.trim() !== savedPersonalSnapshot.major.trim();
+
+  const homeReturnHref =
+    props.user.role === "ADMIN"
+      ? "/admin"
+      : props.user.role === "TEACHER"
+      ? "/teacher"
+      : "/student";
+  const homeReturnLabel =
+    props.user.role === "ADMIN"
+      ? "Về trang quản trị"
+      : props.user.role === "TEACHER"
+      ? "Về trang giảng viên"
+      : "Về trang chủ học tập";
 
   const [shop, setShop] = useState<ShopState>(props.initialShop);
   const [activeSlot, setActiveSlot] = useState<SlotFilter>("hat");
@@ -297,6 +345,19 @@ export function StudentProfileClient(props: ProfileProps) {
     const syncTabFromHash = () => {
       if (typeof window === "undefined") return;
       const hash = window.location.hash;
+      const wantsReview =
+        searchParams.get("review") === "1" ||
+        hash === "#personal-info-section" ||
+        Boolean(props.user.needsProfileCheck && !reviewCompletedLocal);
+      if (wantsReview) {
+        setHighlightPersonalInfo(true);
+        window.setTimeout(() => {
+          personalInfoRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+          });
+        }, 120);
+      }
       if (hash === "#profile-settings") {
         setActiveMainTab("settings");
         requestAnimationFrame(() => {
@@ -314,7 +375,7 @@ export function StudentProfileClient(props: ProfileProps) {
     return () => {
       window.removeEventListener("hashchange", syncTabFromHash);
     };
-  }, []);
+  }, [searchParams, props.user.needsProfileCheck, reviewCompletedLocal]);
 
   useEffect(() => {
     shopItemsScrollRef.current?.scrollTo({ top: 0 });
@@ -432,9 +493,63 @@ export function StudentProfileClient(props: ProfileProps) {
     }
   }
 
+  function markReviewDoneClient(version?: number) {
+    setReviewCompletedLocal(true);
+    setJustConfirmedReview(true);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("fbu-profile-review-completed", {
+          detail: { version: version ?? activeCheckVersion },
+        })
+      );
+    }
+  }
+
+  async function handleConfirmInfoCorrect() {
+    if (confirmingReview || quickSaving) return;
+    setQuickSaveFeedback(null);
+    setQuickFieldErrors({});
+
+    if (hasUnsavedPersonalChanges) {
+      const msg =
+        'Bạn vừa chỉnh sửa thông tin chưa lưu. Vui lòng bấm "Lưu thông tin" để lưu thay đổi mới.';
+      setQuickSaveFeedback({ type: "err", text: msg });
+      showToast(msg, "warn");
+      return;
+    }
+
+    setConfirmingReview(true);
+    try {
+      const res = await fetch("/api/profile/confirm-review", {
+        method: "POST",
+        credentials: "same-origin",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const errMsg = data.error || "Không thể xác nhận thông tin lúc này.";
+        setQuickSaveFeedback({ type: "err", text: errMsg });
+        showToast(errMsg, "err");
+        return;
+      }
+      markReviewDoneClient(data.profileVerifiedVersion);
+      const okMsg =
+        data.message ||
+        "Đã xác nhận thông tin cá nhân của bạn! Bạn có thể quay về học tập bình thường.";
+      setQuickSaveFeedback({ type: "ok", text: okMsg });
+      showToast(okMsg, "ok");
+      router.refresh();
+    } catch {
+      const errMsg = "Lỗi kết nối khi xác nhận thông tin.";
+      setQuickSaveFeedback({ type: "err", text: errMsg });
+      showToast(errMsg, "err");
+    } finally {
+      setConfirmingReview(false);
+    }
+  }
+
   async function handleQuickInfoSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (quickSaving) return;
+    if (quickSaving || confirmingReview) return;
     setQuickSaveFeedback(null);
 
     const nextErrors: typeof quickFieldErrors = {};
@@ -447,9 +562,11 @@ export function StudentProfileClient(props: ProfileProps) {
       if (emailErr) nextErrors.email = emailErr;
     }
 
-    const phoneRes = validateOptionalVietnamPhone(phone);
+    const phoneRes = validateOptionalZaloPhone(phone);
     if (!phoneRes.ok) {
-      nextErrors.phone = phoneRes.error || "Số điện thoại không đúng định dạng.";
+      nextErrors.phone =
+        phoneRes.error ||
+        "SĐT Zalo phải gồm đúng 10 chữ số, bắt đầu bằng 0 (VD: 0356458178).";
     }
 
     setQuickFieldErrors(nextErrors);
@@ -469,23 +586,45 @@ export function StudentProfileClient(props: ProfileProps) {
           fullName,
           email: trimmedEmail,
           phone: phoneRes.value,
-          major: resolvedMajorValue || null,
+          major: major.trim() || null,
           emailNotificationsEnabled,
+          markProfileVerified: true,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         const errMsg = data.error || "Không thể lưu thông tin.";
+        if (
+          data.field === "email" ||
+          data.field === "phone" ||
+          data.field === "fullName" ||
+          data.field === "major"
+        ) {
+          setQuickFieldErrors({ [data.field]: errMsg });
+        }
         setQuickSaveFeedback({ type: "err", text: errMsg });
         showToast(errMsg, "err");
         return;
       }
-      if (data.user) {
-        if (typeof data.user.fullName === "string") setFullName(data.user.fullName);
-        setEmail(data.user.email || "");
-        setPhone(data.user.phone || "");
-      }
-      const okMsg = data.message || "Đã lưu thông tin cá nhân thành công!";
+      const nextName =
+        typeof data.user?.fullName === "string" ? data.user.fullName : fullName;
+      const nextMail = data.user?.email || "";
+      const nextPhoneVal = data.user?.phone || "";
+      const nextMajorVal = data.user?.major || "";
+      setFullName(nextName);
+      setEmail(nextMail);
+      setPhone(nextPhoneVal);
+      setMajor(nextMajorVal);
+      setSavedPersonalSnapshot({
+        fullName: nextName,
+        email: nextMail,
+        phone: nextPhoneVal,
+        major: nextMajorVal,
+      });
+      setQuickFieldErrors({});
+      markReviewDoneClient(data.user?.profileVerifiedVersion);
+      const okMsg =
+        data.message || "Đã lưu thông tin cá nhân thành công!";
       setQuickSaveFeedback({ type: "ok", text: okMsg });
       showToast(okMsg, "ok");
       router.refresh();
@@ -513,9 +652,11 @@ export function StudentProfileClient(props: ProfileProps) {
       if (emailErr) nextErrors.email = emailErr;
     }
 
-    const phoneRes = validateOptionalVietnamPhone(phone);
+    const phoneRes = validateOptionalZaloPhone(phone);
     if (!phoneRes.ok) {
-      nextErrors.phone = phoneRes.error || "Số điện thoại không đúng định dạng.";
+      nextErrors.phone =
+        phoneRes.error ||
+        "SĐT Zalo phải gồm đúng 10 chữ số, bắt đầu bằng 0 (VD: 0356458178).";
     }
 
     const trimmedNewPw = newPassword.trim();
@@ -545,9 +686,10 @@ export function StudentProfileClient(props: ProfileProps) {
           fullName,
           email: trimmedEmail,
           phone: phoneRes.value,
-          major: resolvedMajorValue || null,
+          major: major.trim() || null,
           reduceMotion,
           emailNotificationsEnabled,
+          markProfileVerified: true,
           gender,
           avatarUrl,
           ...(trimmedNewPw
@@ -555,21 +697,41 @@ export function StudentProfileClient(props: ProfileProps) {
             : {}),
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         const errMsg = data.error || "Không thể lưu hồ sơ.";
+        if (
+          data.field === "email" ||
+          data.field === "phone" ||
+          data.field === "fullName" ||
+          data.field === "major"
+        ) {
+          setFieldErrors({ [data.field]: errMsg });
+        }
         setSaveFeedback({ type: "err", text: errMsg });
         showToast(errMsg, "err");
         return;
       }
-      if (data.user) {
-        if (typeof data.user.fullName === "string") setFullName(data.user.fullName);
-        setEmail(data.user.email || "");
-        setPhone(data.user.phone || "");
-      }
+      const nextName =
+        typeof data.user?.fullName === "string" ? data.user.fullName : fullName;
+      const nextMail = data.user?.email || "";
+      const nextPhoneVal = data.user?.phone || "";
+      const nextMajorVal = data.user?.major || "";
+      setFullName(nextName);
+      setEmail(nextMail);
+      setPhone(nextPhoneVal);
+      setMajor(nextMajorVal);
+      setSavedPersonalSnapshot({
+        fullName: nextName,
+        email: nextMail,
+        phone: nextPhoneVal,
+        major: nextMajorVal,
+      });
+      setFieldErrors({});
       setCurrentPassword("");
       setNewPassword("");
       setConfirmNewPassword("");
+      markReviewDoneClient(data.user?.profileVerifiedVersion);
       const okMsg = data.message || "Đã lưu cập nhật hồ sơ cá nhân thành công!";
       setSaveFeedback({ type: "ok", text: okMsg });
       showToast(okMsg, "ok");
@@ -816,279 +978,422 @@ export function StudentProfileClient(props: ProfileProps) {
 
   return (
     <div className="space-y-6">
-      {/* 1. THẺ HỒ SƠ ĐỊNH DANH TOÀN DIỆN (Ảnh, khung Premium, tên, MSSV, Gmail, SĐT, ngành, lớp TA, lớp hiện tại, ngày tham gia, gói) */}
-      {isStudent && (
-        <section
-          data-testid="student-identity-card"
-          className={`rounded-2xl p-4 sm:p-6 shadow-sm space-y-5 ${
-            isPremium
-              ? "fbu-premium-card border-2"
-              : "border border-slate-200 bg-white"
-          }`}
-        >
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div className="flex items-start gap-3.5 sm:items-center sm:gap-4 min-w-0">
-              {avatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={avatarUrl}
-                  alt={fullName || props.user.fullName}
-                  data-testid="profile-overview-avatar-img"
-                  className={`h-16 w-16 shrink-0 rounded-full object-cover sm:h-20 sm:w-20 ${
-                    isPremium ? "fbu-premium-avatar-ring" : "ring-2 ring-blue-200"
-                  }`}
-                />
-              ) : (
-                <div
-                  data-testid="profile-overview-avatar-fallback"
-                  className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-full text-xl font-extrabold text-white sm:h-20 sm:w-20 ${
-                    isPremium
-                      ? "fbu-premium-avatar-ring bg-gradient-to-br from-amber-600 to-amber-800"
-                      : "bg-blue-700 ring-2 ring-blue-200"
-                  }`}
-                >
-                  {getInitials(fullName || props.user.fullName)}
+      {/* 1. THẺ THÔNG TIN CÁ NHÂN (Hiển thị cho mọi vai trò, tự cuộn tới & nổi bật khi vào từ thông báo) */}
+      <section
+        id="personal-info-section"
+        ref={personalInfoRef}
+        data-testid={isStudent ? "student-identity-card" : "staff-identity-card"}
+        className={`scroll-mt-24 rounded-2xl p-4 sm:p-6 transition-all duration-300 space-y-5 ${
+          (needsProfileCheck || highlightPersonalInfo) && !justConfirmedReview
+            ? "border-2 border-blue-500 bg-white ring-4 ring-blue-100 shadow-lg"
+            : isPremium && isStudent
+            ? "fbu-premium-card border-2 shadow-sm"
+            : "border border-slate-200 bg-white shadow-sm"
+        }`}
+      >
+        {needsProfileCheck && (
+          <div
+            role="status"
+            data-testid="profile-review-banner"
+            className="flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50/90 px-3.5 py-3 text-xs sm:text-sm text-blue-950"
+          >
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
+            <div className="space-y-1 min-w-0">
+              <div className="font-extrabold text-blue-900">
+                Kiểm tra thông tin cá nhân
+              </div>
+              <p className="text-xs leading-relaxed text-blue-900/90">
+                Vui lòng kiểm tra lại họ tên, Gmail, ngành học và số điện thoại
+                Zalo để Learn on FBU hỗ trợ tài khoản khi cần. Ngành học và SĐT
+                Zalo không bắt buộc nhập. Sau khi kiểm tra, hãy bấm{" "}
+                <strong>“Lưu thông tin”</strong> hoặc{" "}
+                <strong>“Thông tin của tôi đã đúng”</strong>.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {justConfirmedReview && (
+          <div
+            role="status"
+            data-testid="profile-review-done-banner"
+            className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-start gap-2 text-emerald-950">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              <div>
+                <div className="font-extrabold text-emerald-900">
+                  Đã hoàn tất kiểm tra thông tin cá nhân!
                 </div>
-              )}
-
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <StyledUserName
-                    name={fullName || props.user.fullName}
-                    effectKey={activeEquippedCharacter.nameEffect}
-                    isPremium={isPremium}
-                    showPremiumBadge={isPremium}
-                    badgeSize="sm"
-                    className="text-lg font-extrabold break-words sm:text-xl"
-                  />
-                  {!isPremium && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
-                      Gói Thường · {props.progress.dailyLimitPerExam ?? 5} lượt/ngày/bài
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-600">
-                  <span className="inline-flex items-center gap-1 font-mono font-bold text-slate-800">
-                    <ShieldCheck className="h-3.5 w-3.5 text-blue-600 shrink-0" />
-                    <span>MSSV: {username}</span>
-                    <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-sans font-semibold text-slate-500">
-                      <Lock className="h-2.5 w-2.5" />
-                      Khóa
-                    </span>
-                  </span>
-
-                  <span className="inline-flex items-center gap-1">
-                    <CalendarDays className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                    <span>Tham gia: </span>
-                    <strong className="text-slate-800">{joinedDateText}</strong>
-                  </span>
+                <div className="text-[11px] text-emerald-800">
+                  Lần đăng nhập sau hệ thống sẽ không nhắc lại đợt này nữa.
                 </div>
               </div>
             </div>
-
             <div className="flex flex-wrap items-center gap-2">
-              {isPremium ? (
-                <>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100/90 px-3 py-1 text-xs font-bold text-amber-950">
-                    <Crown className="h-3.5 w-3.5 text-amber-700" />
-                    <span>Gói ★ Premium · {props.progress.dailyLimitPerExam ?? 20} lượt/ngày/bài</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white/90 px-3 py-1 text-[11px] font-bold text-amber-900">
-                    ✨ Khung Premium ({getSeasonalPremiumFrameMeta().seasonLabel})
-                  </span>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={openSettingsSection}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-bold text-blue-800 hover:bg-blue-100"
+              <Link
+                href={homeReturnHref}
+                data-testid="profile-return-home-btn"
+                className="inline-flex items-center justify-center rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+              >
+                {homeReturnLabel}
+              </Link>
+              {isStudent && (
+                <Link
+                  href="/student/classes"
+                  data-testid="profile-return-classes-btn"
+                  className="inline-flex items-center justify-center rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
                 >
-                  <span>Chỉnh sửa hồ sơ &amp; mật khẩu</span>
-                </button>
+                  Vào lớp học
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="flex items-start gap-3.5 sm:items-center sm:gap-4 min-w-0">
+            {avatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={avatarUrl}
+                alt={fullName || props.user.fullName}
+                data-testid="profile-overview-avatar-img"
+                className={`h-16 w-16 shrink-0 rounded-full object-cover sm:h-20 sm:w-20 ${
+                  isPremium ? "fbu-premium-avatar-ring" : "ring-2 ring-blue-200"
+                }`}
+              />
+            ) : (
+              <div
+                data-testid="profile-overview-avatar-fallback"
+                className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-full text-xl font-extrabold text-white sm:h-20 sm:w-20 ${
+                  isPremium
+                    ? "fbu-premium-avatar-ring bg-gradient-to-br from-amber-600 to-amber-800"
+                    : "bg-blue-700 ring-2 ring-blue-200"
+                }`}
+              >
+                {getInitials(fullName || props.user.fullName)}
+              </div>
+            )}
+
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <StyledUserName
+                  name={fullName || props.user.fullName}
+                  effectKey={activeEquippedCharacter.nameEffect}
+                  isPremium={isPremium}
+                  showPremiumBadge={isPremium}
+                  badgeSize="sm"
+                  className="text-lg font-extrabold break-words sm:text-xl"
+                />
+                {isStudent && !isPremium && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                    Gói Thường · {props.progress.dailyLimitPerExam ?? 5} lượt/ngày/bài
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-600">
+                <span className="inline-flex items-center gap-1 font-mono font-bold text-slate-800">
+                  <ShieldCheck className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                  <span>
+                    {isStudent ? "MSSV" : "Mã TK"}: {username}
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-sans font-semibold text-slate-500">
+                    <Lock className="h-2.5 w-2.5" />
+                    Chỉ xem
+                  </span>
+                </span>
+
+                <span className="inline-flex items-center gap-1">
+                  <CalendarDays className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                  <span>Tham gia: </span>
+                  <strong className="text-slate-800">{joinedDateText}</strong>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {isStudent && isPremium ? (
+              <>
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100/90 px-3 py-1 text-xs font-bold text-amber-950">
+                  <Crown className="h-3.5 w-3.5 text-amber-700" />
+                  <span>Gói ★ Premium · {props.progress.dailyLimitPerExam ?? 20} lượt/ngày/bài</span>
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white/90 px-3 py-1 text-[11px] font-bold text-amber-900">
+                  ✨ Khung Premium ({getSeasonalPremiumFrameMeta().seasonLabel})
+                </span>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={openSettingsSection}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-bold text-blue-800 hover:bg-blue-100"
+              >
+                <span>Ảnh đại diện &amp; đổi mật khẩu</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Form Thông tin cá nhân (chỉnh sửa trực tiếp, MSSV khóa cố định, SĐT Zalo & Ngành không bắt buộc) */}
+        <form
+          noValidate
+          onSubmit={handleQuickInfoSubmit}
+          data-testid="student-quick-info-form"
+          className="border-t border-slate-200/80 pt-4 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900">
+                Thông tin cá nhân
+              </h2>
+              <p className="text-xs text-slate-500">
+                MSSV chỉ hiển thị, không thể sửa. Ngành học và SĐT Zalo không bắt buộc nhập.
+              </p>
+            </div>
+          </div>
+
+          {quickSaveFeedback && (
+            <div
+              role={quickSaveFeedback.type === "err" ? "alert" : "status"}
+              data-testid="quick-profile-save-feedback"
+              className={`flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
+                quickSaveFeedback.type === "ok"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                  : "border-rose-200 bg-rose-50 text-rose-900"
+              }`}
+            >
+              {quickSaveFeedback.type === "ok" ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              ) : (
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+              )}
+              <span>{quickSaveFeedback.text}</span>
+            </div>
+          )}
+
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                <span>{isStudent ? "Mã sinh viên (MSSV)" : "Mã tài khoản"}</span>
+                <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                  <Lock className="h-2.5 w-2.5" />
+                  Chỉ hiển thị
+                </span>
+              </label>
+              <input
+                type="text"
+                readOnly
+                disabled
+                data-testid="quick-input-username"
+                value={username}
+                className="w-full cursor-not-allowed rounded-xl border border-slate-300 bg-slate-100 px-3.5 py-2.5 text-sm font-mono uppercase text-slate-600 outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="quick-input-fullname"
+                className="mb-1 block text-xs font-semibold text-slate-700"
+              >
+                Họ và tên *
+              </label>
+              <input
+                id="quick-input-fullname"
+                type="text"
+                data-testid="quick-input-fullname"
+                aria-invalid={Boolean(quickFieldErrors.fullName)}
+                value={fullName}
+                onChange={(e) => {
+                  setFullName(e.target.value);
+                  if (quickFieldErrors.fullName) {
+                    setQuickFieldErrors((prev) => ({
+                      ...prev,
+                      fullName: undefined,
+                    }));
+                  }
+                }}
+                placeholder="Nhập họ và tên"
+                className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm outline-none transition ${
+                  quickFieldErrors.fullName
+                    ? "border-rose-500 ring-2 ring-rose-100"
+                    : "border-slate-300 focus:border-blue-600"
+                }`}
+              />
+              {quickFieldErrors.fullName && (
+                <p
+                  role="alert"
+                  data-testid="quick-error-fullname"
+                  className="mt-1 text-[11px] font-semibold text-rose-600"
+                >
+                  {quickFieldErrors.fullName}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="quick-input-email"
+                className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-700"
+              >
+                <Mail className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                <span>Gmail</span>
+              </label>
+              <input
+                id="quick-input-email"
+                type="email"
+                data-testid="quick-input-email"
+                aria-invalid={Boolean(quickFieldErrors.email)}
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (quickFieldErrors.email) {
+                    setQuickFieldErrors((prev) => ({
+                      ...prev,
+                      email: undefined,
+                    }));
+                  }
+                }}
+                placeholder="sinhvien@gmail.com"
+                className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm outline-none transition ${
+                  quickFieldErrors.email
+                    ? "border-rose-500 ring-2 ring-rose-100"
+                    : "border-slate-300 focus:border-blue-600"
+                }`}
+              />
+              {quickFieldErrors.email && (
+                <p
+                  role="alert"
+                  data-testid="quick-error-email"
+                  className="mt-1 text-[11px] font-semibold text-rose-600"
+                >
+                  {quickFieldErrors.email}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="quick-input-phone"
+                className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-700"
+              >
+                <Phone className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                <span>SĐT Zalo (không bắt buộc)</span>
+              </label>
+              <input
+                id="quick-input-phone"
+                type="tel"
+                inputMode="numeric"
+                data-testid="quick-input-phone"
+                aria-invalid={Boolean(quickFieldErrors.phone)}
+                value={phone}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  if (quickFieldErrors.phone) {
+                    setQuickFieldErrors((prev) => ({
+                      ...prev,
+                      phone: undefined,
+                    }));
+                  }
+                }}
+                placeholder="VD: 0356458178 (có thể bỏ trống)"
+                className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm font-mono placeholder:font-sans outline-none transition ${
+                  quickFieldErrors.phone
+                    ? "border-rose-500 ring-2 ring-rose-100"
+                    : "border-slate-300 focus:border-blue-600"
+                }`}
+              />
+              {quickFieldErrors.phone ? (
+                <p
+                  role="alert"
+                  data-testid="quick-error-phone"
+                  className="mt-1 text-[11px] font-semibold text-rose-600"
+                >
+                  {quickFieldErrors.phone}
+                </p>
+              ) : (
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Không bắt buộc. Nếu nhập: đúng 10 số, bắt đầu bằng 0.
+                </p>
+              )}
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Ngành học (không bắt buộc)
+              </label>
+              <AnimatedSelect<string>
+                id="quick-select-major"
+                ariaLabel="Chọn ngành học"
+                value={major}
+                onChange={(val) => {
+                  setMajor(val);
+                  if (quickFieldErrors.major) {
+                    setQuickFieldErrors((prev) => ({
+                      ...prev,
+                      major: undefined,
+                    }));
+                  }
+                }}
+                options={majorSelectOptions}
+              />
+              {quickFieldErrors.major && (
+                <p
+                  role="alert"
+                  data-testid="quick-error-major"
+                  className="mt-1 text-[11px] font-semibold text-rose-600"
+                >
+                  {quickFieldErrors.major}
+                </p>
               )}
             </div>
           </div>
 
-          {/* Form chỉnh sửa nhanh thông tin sinh viên */}
-          <form
-            onSubmit={handleQuickInfoSubmit}
-            data-testid="student-quick-info-form"
-            className="border-t border-slate-200/80 pt-4 space-y-3"
-          >
-            {quickSaveFeedback && (
-              <div
-                data-testid="quick-profile-save-feedback"
-                className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
-                  quickSaveFeedback.type === "ok"
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-                    : "border-rose-200 bg-rose-50 text-rose-900"
-                }`}
-              >
-                {quickSaveFeedback.type === "ok" ? (
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                ) : (
-                  <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
-                )}
-                <span>{quickSaveFeedback.text}</span>
-              </div>
-            )}
+          <div className="flex flex-col gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
+            <button
+              type="button"
+              role="switch"
+              data-testid="quick-toggle-email-notify"
+              aria-checked={emailNotificationsEnabled}
+              disabled={togglingEmailNotify}
+              onClick={() => void handleToggleEmailNotifications()}
+              className={`inline-flex self-start items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-colors sm:self-center ${
+                emailNotificationsEnabled
+                  ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                  : "bg-slate-200 text-slate-700 hover:bg-slate-300"
+              }`}
+            >
+              <Bell className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {emailNotificationsEnabled
+                  ? "Thông báo Gmail: Đang BẬT"
+                  : "Thông báo Gmail: Đang TẮT"}
+              </span>
+            </button>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Họ và tên
-                </label>
-                <input
-                  type="text"
-                  data-testid="quick-input-fullname"
-                  required
-                  minLength={2}
-                  value={fullName}
-                  onChange={(e) => {
-                    setFullName(e.target.value);
-                    if (quickFieldErrors.fullName) {
-                      setQuickFieldErrors((prev) => ({
-                        ...prev,
-                        fullName: undefined,
-                      }));
-                    }
-                  }}
-                  placeholder="Nhập họ và tên"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-blue-600"
-                />
-                {quickFieldErrors.fullName && (
-                  <p className="mt-1 text-[11px] font-medium text-rose-600">
-                    {quickFieldErrors.fullName}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                  <Mail className="h-3.5 w-3.5 text-blue-600 shrink-0" />
-                  <span>Gmail cá nhân</span>
-                </label>
-                <input
-                  type="email"
-                  data-testid="quick-input-email"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (quickFieldErrors.email) {
-                      setQuickFieldErrors((prev) => ({
-                        ...prev,
-                        email: undefined,
-                      }));
-                    }
-                  }}
-                  placeholder="sinhvien@gmail.com"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-blue-600"
-                />
-                {quickFieldErrors.email && (
-                  <p className="mt-1 text-[11px] font-medium text-rose-600">
-                    {quickFieldErrors.email}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                  <Phone className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                  <span>Số điện thoại</span>
-                </label>
-                <input
-                  type="tel"
-                  inputMode="tel"
-                  data-testid="quick-input-phone"
-                  value={phone}
-                  onChange={(e) => {
-                    setPhone(e.target.value);
-                    if (quickFieldErrors.phone) {
-                      setQuickFieldErrors((prev) => ({
-                        ...prev,
-                        phone: undefined,
-                      }));
-                    }
-                  }}
-                  placeholder="VD: 0912345678"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-blue-600"
-                />
-                {quickFieldErrors.phone && (
-                  <p className="mt-1 text-[11px] font-medium text-rose-600">
-                    {quickFieldErrors.phone}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Ngành học
-                </label>
-                <AnimatedSelect<string>
-                  ariaLabel="Chọn ngành học"
-                  value={majorPreset}
-                  onChange={(val) => {
-                    setMajorPreset(val);
-                    if (val !== "Khác") {
-                      setCustomMajor("");
-                    }
-                  }}
-                  options={[
-                    { value: "", label: "-- Chọn ngành học --" },
-                    ...FBU_MAJOR_OPTIONS.map((m) => ({
-                      value: m,
-                      label: m,
-                    })),
-                  ]}
-                />
-              </div>
-
-              {majorPreset === "Khác" && (
-                <div className="sm:col-span-2">
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Nhập tên ngành học của bạn
-                  </label>
-                  <input
-                    type="text"
-                    data-testid="quick-input-major"
-                    maxLength={100}
-                    value={customMajor}
-                    onChange={(e) => setCustomMajor(e.target.value)}
-                    placeholder="VD: Thương mại điện tử"
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-blue-600"
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <button
                 type="button"
-                role="switch"
-                data-testid="quick-toggle-email-notify"
-                aria-checked={emailNotificationsEnabled}
-                disabled={togglingEmailNotify}
-                onClick={() => void handleToggleEmailNotifications()}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
-                  emailNotificationsEnabled
-                    ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
-                    : "bg-slate-200 text-slate-700 hover:bg-slate-300"
-                }`}
+                disabled={confirmingReview || quickSaving}
+                onClick={() => void handleConfirmInfoCorrect()}
+                data-testid="profile-confirm-correct-btn"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-50 sm:w-auto sm:text-sm"
               >
-                <Bell className="h-3.5 w-3.5 shrink-0" />
-                <span>
-                  {emailNotificationsEnabled
-                    ? "Thông báo Gmail: Đang BẬT"
-                    : "Thông báo Gmail: Đang TẮT"}
-                </span>
+                {confirmingReview ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4" />
+                )}
+                <span>Thông tin của tôi đã đúng</span>
               </button>
 
               <button
                 type="submit"
-                disabled={quickSaving}
+                disabled={quickSaving || confirmingReview}
                 data-testid="quick-profile-save-btn"
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50 sm:text-sm"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-blue-800 disabled:opacity-50 sm:w-auto sm:text-sm"
               >
                 {quickSaving ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -1098,9 +1403,9 @@ export function StudentProfileClient(props: ProfileProps) {
                 <span>Lưu thông tin</span>
               </button>
             </div>
-          </form>
-        </section>
-      )}
+          </div>
+        </form>
+      </section>
 
       {/* 2. CHỈ SỐ HỌC TẬP & THỨ HẠNG (Lượt hôm nay, Điểm TB, Bài đã làm, Chuỗi học, Bảng Phong Thần, Xu Chăm) */}
       {isStudent ? (
@@ -2190,6 +2495,7 @@ export function StudentProfileClient(props: ProfileProps) {
       <form
         id="profile-settings"
         ref={editFormRef}
+        noValidate
         onSubmit={handleSubmit}
         data-testid="profile-edit-form"
         className="scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-5"
@@ -2333,6 +2639,7 @@ export function StudentProfileClient(props: ProfileProps) {
             <input
               type="email"
               data-testid="profile-input-email"
+              aria-invalid={Boolean(fieldErrors.email)}
               value={email}
               onChange={(e) => {
                 setEmail(e.target.value);
@@ -2341,10 +2648,14 @@ export function StudentProfileClient(props: ProfileProps) {
                 }
               }}
               placeholder="sinhvien@gmail.com"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+              className={`w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none ${
+                fieldErrors.email
+                  ? "border-rose-500 ring-2 ring-rose-100"
+                  : "border-slate-300 focus:border-blue-600"
+              }`}
             />
             {fieldErrors.email && (
-              <p className="mt-1 text-[11px] font-medium text-rose-600">
+              <p role="alert" className="mt-1 text-[11px] font-semibold text-rose-600">
                 {fieldErrors.email}
               </p>
             )}
@@ -2352,12 +2663,13 @@ export function StudentProfileClient(props: ProfileProps) {
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">
-              Số điện thoại (10 số Việt Nam)
+              SĐT Zalo (không bắt buộc)
             </label>
             <input
               type="tel"
-              inputMode="tel"
+              inputMode="numeric"
               data-testid="profile-input-phone"
+              aria-invalid={Boolean(fieldErrors.phone)}
               value={phone}
               onChange={(e) => {
                 setPhone(e.target.value);
@@ -2365,55 +2677,39 @@ export function StudentProfileClient(props: ProfileProps) {
                   setFieldErrors((prev) => ({ ...prev, phone: undefined }));
                 }
               }}
-              placeholder="VD: 0912345678"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+              placeholder="VD: 0356458178 (có thể bỏ trống)"
+              className={`w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono placeholder:font-sans outline-none ${
+                fieldErrors.phone
+                  ? "border-rose-500 ring-2 ring-rose-100"
+                  : "border-slate-300 focus:border-blue-600"
+              }`}
             />
             {fieldErrors.phone && (
-              <p className="mt-1 text-[11px] font-medium text-rose-600">
+              <p role="alert" className="mt-1 text-[11px] font-semibold text-rose-600">
                 {fieldErrors.phone}
               </p>
             )}
           </div>
 
-          <div className="sm:col-span-2 grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Ngành học
-              </label>
-              <AnimatedSelect<string>
-                ariaLabel="Chọn ngành học"
-                value={majorPreset}
-                onChange={(val) => {
-                  setMajorPreset(val);
-                  if (val !== "Khác") {
-                    setCustomMajor("");
-                  }
-                }}
-                options={[
-                  { value: "", label: "-- Chọn ngành học --" },
-                  ...FBU_MAJOR_OPTIONS.map((m) => ({
-                    value: m,
-                    label: m,
-                  })),
-                ]}
-              />
-            </div>
-
-            {majorPreset === "Khác" && (
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Nhập tên ngành học của bạn
-                </label>
-                <input
-                  type="text"
-                  data-testid="profile-input-major"
-                  maxLength={100}
-                  value={customMajor}
-                  onChange={(e) => setCustomMajor(e.target.value)}
-                  placeholder="VD: Thương mại điện tử"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
-                />
-              </div>
+          <div className="sm:col-span-2">
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Ngành học (không bắt buộc)
+            </label>
+            <AnimatedSelect<string>
+              ariaLabel="Chọn ngành học"
+              value={major}
+              onChange={(val) => {
+                setMajor(val);
+                if (fieldErrors.major) {
+                  setFieldErrors((prev) => ({ ...prev, major: undefined }));
+                }
+              }}
+              options={majorSelectOptions}
+            />
+            {fieldErrors.major && (
+              <p role="alert" className="mt-1 text-[11px] font-semibold text-rose-600">
+                {fieldErrors.major}
+              </p>
             )}
           </div>
 

@@ -184,6 +184,8 @@ model User {
   major             String?
   // Tài khoản cấp tự động từ đơn mua khách: bắt bổ sung SĐT/Gmail còn thiếu ở lần đăng nhập đầu
   mustCompleteProfile       Boolean    @default(false)
+  profileVerifiedVersion    Int        @default(0)
+  profileVerifiedAt         DateTime?
   reduceMotion              Boolean    @default(false)
   emailNotificationsEnabled Boolean    @default(true)
   lastActiveAt      DateTime?
@@ -226,6 +228,7 @@ model User {
 
   @@index([role, status, isTestAccount])
   @@index([role, status, lastActiveAt])
+  @@index([role, status, profileVerifiedVersion])
   @@index([email])
   @@index([phone])
 }
@@ -734,7 +737,10 @@ model AppSetting {
   googleFormAutoPauseReason   String?
   classCardThemeGlobal        Json?
   leaderboardTheme            Json?
-  updatedAt                   DateTime @updatedAt
+  profileCheckEnabled         Boolean   @default(true)
+  profileCheckVersion         Int       @default(1)
+  profileCheckStartedAt       DateTime?
+  updatedAt                   DateTime  @updatedAt
 }
 
 model MonthlyAward {

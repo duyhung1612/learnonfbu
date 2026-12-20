@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { requireUser } from "@/lib/auth/session";
 import { loadPersonalProfileViewData } from "@/lib/student-profile-summary";
 import { StudentProfileClient } from "@/components/StudentProfileClient";
@@ -33,15 +34,23 @@ export async function UnifiedProfileView() {
           </div>
         </div>
 
-        <StudentProfileClient
-          user={profileData.user}
-          initialShop={profileData.shop}
-          managedExamsCount={profileData.managedExamsCount}
-          progress={profileData.progress}
-          myRank={profileData.myRank}
-          awards={profileData.awards}
-          recentAttempts={profileData.recentAttempts}
-        />
+        <Suspense
+          fallback={
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500 shadow-sm">
+              Đang tải thông tin cá nhân...
+            </div>
+          }
+        >
+          <StudentProfileClient
+            user={profileData.user}
+            initialShop={profileData.shop}
+            managedExamsCount={profileData.managedExamsCount}
+            progress={profileData.progress}
+            myRank={profileData.myRank}
+            awards={profileData.awards}
+            recentAttempts={profileData.recentAttempts}
+          />
+        </Suspense>
       </main>
     </div>
   );

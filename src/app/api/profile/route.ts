@@ -16,10 +16,12 @@ import { setSessionCookie } from "@/lib/auth/session";
 import { loadPersonalProfileViewData } from "@/lib/student-profile-summary";
 import { validateBuyerEmailField } from "@/lib/class-materials";
 import {
+  FBU_MAJOR_OPTIONS,
   findUserCreationConflicts,
   normalizeAdminMajorInput,
-  validateOptionalVietnamPhone,
+  validateOptionalZaloPhone,
 } from "@/lib/admin-user-create";
+import { getProfileCheckState } from "@/lib/app-settings";
 import {
   burstRateLimitResponse,
   consumeDistributedRateLimit,
@@ -79,6 +81,7 @@ const updateProfileSchema = z.object({
     .nullable(),
   reduceMotion: z.boolean().optional(),
   emailNotificationsEnabled: z.boolean().optional(),
+  markProfileVerified: z.boolean().optional(),
   gender: z.nativeEnum(Gender).optional(),
   avatarUrl: z.string().max(450000).nullable().optional(),
   currentPassword: z.string().optional(),
@@ -142,7 +145,10 @@ export async function PATCH(request: Request) {
   if (d.fullName) {
     const fullNameError = validateRealVietnameseFullName(cleanName);
     if (fullNameError) {
-      return NextResponse.json({ error: fullNameError }, { status: 400 });
+      return NextResponse.json(
+        { error: fullNameError, field: "fullName" },
+        { status: 400 }
+      );
     }
   }
   if (d.username !== undefined) {
@@ -169,7 +175,7 @@ export async function PATCH(request: Request) {
       const normalized = normalizeOptionalEmail(trimmedEmail);
       if (emailErr || !normalized) {
         return NextResponse.json(
-          { error: emailErr || "Gmail chưa đúng định dạng email." },
+          { error: emailErr || "Gmail chưa đúng định dạng email.", field: "email" },
           { status: 400 }
         );
       }
@@ -179,13 +185,14 @@ export async function PATCH(request: Request) {
 
   let nextPhone = dbUser.phone;
   if (d.phone !== undefined) {
-    const phoneCheck = validateOptionalVietnamPhone(d.phone);
+    const phoneCheck = validateOptionalZaloPhone(d.phone);
     if (!phoneCheck.ok) {
       return NextResponse.json(
         {
           error:
             phoneCheck.error ||
-            "Số điện thoại không đúng định dạng Việt Nam (10 số bắt đầu bằng 0).",
+            "SĐT Zalo phải gồm đúng 10 chữ số, bắt đầu bằng số 0 (VD: 0356458178).",
+          field: "phone",
         },
         { status: 400 }
       );
@@ -206,16 +213,56 @@ export async function PATCH(request: Request) {
         {
           error:
             firstField === "phone"
-              ? "Số điện thoại này đã được liên kết với một tài khoản khác."
+              ? "SĐT Zalo này đã được liên kết với một tài khoản khác."
               : "Gmail này đã được liên kết với một tài khoản khác.",
+          field: firstField,
         },
         { status: 409 }
       );
     }
   }
 
-  const nextMajor =
-    d.major !== undefined ? normalizeAdminMajorInput(d.major) : dbUser.major;
+  let nextMajor = dbUser.major;
+  if (d.major !== undefined) {
+    const normalizedMajor = normalizeAdminMajorInput(d.major);
+    if (!normalizedMajor) {
+      nextMajor = null;
+    } else if (
+      normalizedMajor === dbUser.major ||
+      FBU_MAJOR_OPTIONS.some((opt) => opt === normalizedMajor)
+    ) {
+      nextMajor = normalizedMajor;
+    } else {
+      return NextResponse.json(
+        {
+          error: "Vui lòng chọn ngành học từ danh sách 11 ngành FBU có sẵn.",
+          field: "major",
+        },
+        { status: 400 }
+      );
+    }
+  }
+
+  const shouldMarkProfileVerified =
+    d.markProfileVerified === true ||
+    d.fullName !== undefined ||
+    d.email !== undefined ||
+    d.phone !== undefined ||
+    d.major !== undefined;
+  const profileCheckState = shouldMarkProfileVerified
+    ? await getProfileCheckState()
+    : null;
+  const nextProfileVerifiedVersion =
+    profileCheckState &&
+    dbUser.profileVerifiedVersion < profileCheckState.version
+      ? profileCheckState.version
+      : dbUser.profileVerifiedVersion;
+  const nextProfileVerifiedAt =
+    profileCheckState &&
+    (dbUser.profileVerifiedVersion < profileCheckState.version ||
+      d.markProfileVerified === true)
+      ? new Date()
+      : dbUser.profileVerifiedAt;
   const nextReduceMotion =
     d.reduceMotion !== undefined ? d.reduceMotion : dbUser.reduceMotion;
   const nextEmailNotificationsEnabled =
@@ -313,6 +360,8 @@ export async function PATCH(request: Request) {
         email: nextEmail,
         phone: nextPhone,
         major: nextMajor,
+        profileVerifiedVersion: nextProfileVerifiedVersion,
+        profileVerifiedAt: nextProfileVerifiedAt,
         reduceMotion: nextReduceMotion,
         emailNotificationsEnabled: nextEmailNotificationsEnabled,
         ...(d.gender ? { gender: d.gender } : {}),
@@ -329,6 +378,8 @@ export async function PATCH(request: Request) {
         email: true,
         phone: true,
         major: true,
+        profileVerifiedVersion: true,
+        profileVerifiedAt: true,
         reduceMotion: true,
         emailNotificationsEnabled: true,
         role: true,
@@ -360,7 +411,12 @@ export async function PATCH(request: Request) {
     void _tv;
 
     const response = NextResponse.json({
-      user: safeUpdated,
+      user: {
+        ...safeUpdated,
+        profileVerifiedAt: safeUpdated.profileVerifiedAt
+          ? safeUpdated.profileVerifiedAt.toISOString()
+          : null,
+      },
       message: "Đã cập nhật hồ sơ cá nhân thành công!",
     });
     // Dọn cookie cũ (nếu trình duyệt từng lưu) để không rò trạng thái tắt animation sang tài khoản khác trên cùng máy

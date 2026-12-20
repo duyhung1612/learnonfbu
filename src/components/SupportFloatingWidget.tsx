@@ -110,6 +110,10 @@ export function SupportFloatingWidget({
   const dockContainerRef = useRef<HTMLDivElement>(null);
   const mobileOverlayRef = useRef<HTMLDivElement>(null);
   const prevPathnameRef = useRef(pathname);
+  const currentUserRef = useRef(currentUser);
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
 
   // Form state cho hộp thoại "Nhắn tin" CSKH trên web
   const [topic, setTopic] = useState<SupportTopicValue>("CLASS_PURCHASE");
@@ -143,6 +147,19 @@ export function SupportFloatingWidget({
     function handleToggle() {
       setDockOpen((prev) => !prev);
     }
+    function handleOpenModalEvent() {
+      const latestUser = currentUserRef.current;
+      setTopic("ACCOUNT_HELP");
+      setSenderName((prev) => prev || latestUser?.fullName || "");
+      setStudentCode(
+        (prev) =>
+          prev || (latestUser?.role === "STUDENT" ? latestUser.username : "")
+      );
+      setFormError("");
+      setCreatedTicket(null);
+      setDockOpen(false);
+      setModalOpen(true);
+    }
     function handleOutside(e: MouseEvent) {
       const target = e.target as Node | null;
       if (!target) return;
@@ -158,10 +175,12 @@ export function SupportFloatingWidget({
     }
     window.addEventListener("keydown", handleEsc);
     window.addEventListener("fbu-cskh-toggle", handleToggle);
+    window.addEventListener("fbu-cskh-open-modal", handleOpenModalEvent);
     document.addEventListener("mousedown", handleOutside);
     return () => {
       window.removeEventListener("keydown", handleEsc);
       window.removeEventListener("fbu-cskh-toggle", handleToggle);
+      window.removeEventListener("fbu-cskh-open-modal", handleOpenModalEvent);
       document.removeEventListener("mousedown", handleOutside);
     };
   }, []);
@@ -572,6 +591,7 @@ export function SupportFloatingWidget({
         open={modalOpen}
         onClose={() => !submitting && setModalOpen(false)}
         maxWidthClass="max-w-xl"
+        zIndexClass="z-[110]"
         panelClassName="p-0 overflow-hidden flex flex-col"
       >
         <div className="flex max-h-[88vh] flex-col">

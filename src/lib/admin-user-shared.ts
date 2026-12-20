@@ -90,6 +90,56 @@ export function validateOptionalVietnamPhone(raw: string | null | undefined): {
   return { ok: true, value: canonical };
 }
 
+/**
+ * Kiểm tra SĐT Zalo không bắt buộc trên trang cá nhân:
+ * - Bỏ trống: hợp lệ (lưu null).
+ * - Nếu nhập: bắt buộc đúng 10 chữ số, bắt đầu bằng 0, chỉ chứa chữ số 0-9 (không chữ, không +84, không ký tự đặc biệt).
+ *   Lưu dạng text để luôn giữ nguyên số 0 đầu.
+ */
+export function validateOptionalZaloPhone(raw: string | null | undefined): {
+  ok: boolean;
+  value: string | null;
+  error?: string;
+} {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) {
+    return { ok: true, value: null };
+  }
+  if (!/^\d+$/.test(trimmed)) {
+    return {
+      ok: false,
+      value: null,
+      error:
+        "SĐT Zalo chỉ được nhập chữ số (không nhập chữ, khoảng trắng hay ký tự đặc biệt), đúng 10 số bắt đầu bằng 0.",
+    };
+  }
+  if (!trimmed.startsWith("0")) {
+    return {
+      ok: false,
+      value: null,
+      error:
+        "SĐT Zalo phải bắt đầu bằng số 0 và gồm đúng 10 chữ số (VD: 0356458178).",
+    };
+  }
+  if (trimmed.length !== 10) {
+    return {
+      ok: false,
+      value: null,
+      error:
+        "SĐT Zalo phải gồm đúng 10 chữ số (VD: 0356458178).",
+    };
+  }
+  if (!/^0[1-9]\d{8}$/.test(trimmed)) {
+    return {
+      ok: false,
+      value: null,
+      error:
+        "SĐT Zalo không hợp lệ. Vui lòng nhập đúng 10 số bắt đầu bằng 0 (VD: 0356458178).",
+    };
+  }
+  return { ok: true, value: trimmed };
+}
+
 export function normalizePhoneDigitsForMatch(raw: string | null | undefined): string | null {
   const canonical = canonicalizeVietnamPhone(raw);
   if (!canonical) return null;

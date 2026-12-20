@@ -37,6 +37,7 @@ const updateSettingsSchema = z.object({
     .optional(),
   supportBankInfo: z.string().trim().max(1000).optional(),
   googleFormAutoCreateEnabled: z.boolean().optional(),
+  profileCheckEnabled: z.boolean().optional(),
 });
 
 export async function GET() {
@@ -71,7 +72,8 @@ export async function PATCH(request: Request) {
     d.colorThemeEnabled !== undefined ||
     d.freeStudentMaxScore !== undefined ||
     d.freeTeacherMaxUploadsPerDay !== undefined ||
-    d.googleFormAutoCreateEnabled !== undefined;
+    d.googleFormAutoCreateEnabled !== undefined ||
+    d.profileCheckEnabled !== undefined;
   if (guard.user.role !== "ADMIN" && adminOnlyChanged) {
     return NextResponse.json(
       { error: "Chỉ Quản trị viên mới được chỉnh cấu hình hệ thống & CSKH." },
@@ -115,6 +117,9 @@ export async function PATCH(request: Request) {
       ...(d.supportBankInfo !== undefined
         ? { supportBankInfo: d.supportBankInfo || null }
         : {}),
+      ...(d.profileCheckEnabled !== undefined
+        ? { profileCheckEnabled: d.profileCheckEnabled }
+        : {}),
       ...(d.googleFormAutoCreateEnabled !== undefined
         ? d.googleFormAutoCreateEnabled
           ? {
@@ -148,6 +153,8 @@ export async function PATCH(request: Request) {
       supportZaloPhone:
         (d.supportZaloPhone ?? cur.supportZaloPhone).replace(/[^\d]/g, ""),
       supportBankInfo: d.supportBankInfo ?? (cur.supportBankInfo || null),
+      profileCheckEnabled: d.profileCheckEnabled ?? cur.profileCheckEnabled,
+      profileCheckVersion: cur.profileCheckVersion,
       googleFormAutoCreateEnabled:
         d.googleFormAutoCreateEnabled ?? cur.googleFormAutoCreateEnabled,
       googleFormAutoPausedAt:

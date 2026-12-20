@@ -47,6 +47,8 @@ export async function loadPersonalProfileViewData(params: {
         email: true,
         phone: true,
         major: true,
+        profileVerifiedVersion: true,
+        profileVerifiedAt: true,
         reduceMotion: true,
         emailNotificationsEnabled: true,
         role: true,
@@ -192,6 +194,15 @@ export async function loadPersonalProfileViewData(params: {
       email: dbUser.email,
       phone: dbUser.phone,
       major: dbUser.major,
+      profileVerifiedVersion: dbUser.profileVerifiedVersion,
+      profileVerifiedAt: dbUser.profileVerifiedAt
+        ? dbUser.profileVerifiedAt.toISOString()
+        : null,
+      profileCheckEnabled: appSettings.profileCheckEnabled,
+      profileCheckVersion: appSettings.profileCheckVersion,
+      needsProfileCheck:
+        Boolean(appSettings.profileCheckEnabled) &&
+        dbUser.profileVerifiedVersion < Math.max(1, appSettings.profileCheckVersion || 1),
       reduceMotion: dbUser.reduceMotion,
       emailNotificationsEnabled: dbUser.emailNotificationsEnabled,
       role: dbUser.role,

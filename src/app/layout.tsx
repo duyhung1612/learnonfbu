@@ -27,6 +27,7 @@ import {
 import { MobileBottomNavSpacer } from "@/components/NavbarClient";
 import { Navbar } from "@/components/Navbar";
 import { PresenceHeartbeat } from "@/components/PresenceHeartbeat";
+import { ProfileCheckNotice } from "@/components/ProfileCheckNotice";
 import {
   AVATAR_ITEM_BY_KEY,
   resolveEffectiveEquippedCharacter,
@@ -121,6 +122,8 @@ export default async function RootLayout({
       supportMessengerUrl: "https://www.facebook.com/nguyendhung.1612",
       supportZaloPhone: "0356458178",
       supportBankInfo: "",
+      profileCheckEnabled: true,
+      profileCheckVersion: 1,
     })),
     getCurrentUser().catch(() => null),
     getCachedSupportClassOptions(),
@@ -138,6 +141,16 @@ export default async function RootLayout({
     equippedPetKey !== "pet_none"
       ? AVATAR_ITEM_BY_KEY.get(equippedPetKey) ?? null
       : null;
+
+  const activeProfileCheckVersion = Math.max(
+    1,
+    settings.profileCheckVersion ?? 1
+  );
+  const needsProfileCheck = Boolean(
+    user &&
+      settings.profileCheckEnabled !== false &&
+      (user.profileVerifiedVersion ?? 0) < activeProfileCheckVersion
+  );
 
   const [initialNotifications, hasInProgressAttempt] = await Promise.all([
     user
@@ -169,13 +182,16 @@ export default async function RootLayout({
           )
           .catch(() => [] as ActiveGiftNotification[])
       : Promise.resolve([] as ActiveGiftNotification[]),
-    user && user.role === "STUDENT" && equippedPetKey !== "pet_none"
+    user &&
+    user.role === "STUDENT" &&
+    (equippedPetKey !== "pet_none" || needsProfileCheck)
       ? prisma.attempt
           .findFirst({
             where: {
               studentId: user.id,
               status: "IN_PROGRESS",
               deletedAt: null,
+              expiresAt: { gt: new Date() },
             },
             select: { id: true },
           })
@@ -230,6 +246,26 @@ export default async function RootLayout({
               <ScrollToTopOnRouteChange />
               <ScrollProgressBar />
               <Navbar user={user} supportEnabled={Boolean(settings.supportEnabled)} />
+              <ProfileCheckNotice
+                user={
+                  user
+                    ? {
+                        id: user.id,
+                        role: user.role,
+                        fullName: user.fullName,
+                        username: user.username,
+                      }
+                    : null
+                }
+                needsProfileCheck={needsProfileCheck}
+                profileCheckVersion={activeProfileCheckVersion}
+                hasInProgressAttempt={hasInProgressAttempt}
+                supportConfig={{
+                  enabled: Boolean(settings.supportEnabled),
+                  messengerUrl: settings.supportMessengerUrl,
+                  zaloPhone: settings.supportZaloPhone,
+                }}
+              />
               {children}
               <MobileBottomNavSpacer hasUser={Boolean(user)} />
               <SupportFloatingWidget

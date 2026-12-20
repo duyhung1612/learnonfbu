@@ -1,5 +1,8 @@
 import { requireRole } from "@/lib/auth/session";
-import { getAppSettings } from "@/lib/app-settings";
+import {
+  getAppSettings,
+  getProfileCheckCampaignStats,
+} from "@/lib/app-settings";
 import { buildPageMetadata } from "@/lib/seo";
 import { AppSettingsClient } from "@/components/AppSettingsClient";
 
@@ -16,6 +19,9 @@ export const metadata = buildPageMetadata({
 export default async function AdminSettingsPage() {
   await requireRole(["ADMIN"]);
   const settings = await getAppSettings();
+  const profileCheckStats = await getProfileCheckCampaignStats(
+    settings.profileCheckVersion
+  );
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
@@ -28,7 +34,10 @@ export default async function AdminSettingsPage() {
           </div>
         </div>
 
-        <AppSettingsClient initialSettings={settings} />
+        <AppSettingsClient
+          initialSettings={settings}
+          initialProfileCheckStats={profileCheckStats}
+        />
       </main>
     </div>
   );
