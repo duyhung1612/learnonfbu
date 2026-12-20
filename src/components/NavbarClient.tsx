@@ -334,10 +334,9 @@ export function NavbarClient({
   const router = useRouter();
   const hideNavbar = shouldHidePrimaryNavbar(pathname);
   const showMobileCskhBtn = supportEnabled && isCskhVisibleOnPath(pathname);
-  const { theme, colorThemeEnabled, setTheme } = useColorTheme();
+  const { theme, colorThemeEnabled, cycleTheme, setTheme } = useColorTheme();
   const [openForPath, setOpenForPath] = useState<string | null>(null);
   const [toolsOpenForPath, setToolsOpenForPath] = useState<string | null>(null);
-  const [themeMenuOpenForPath, setThemeMenuOpenForPath] = useState<string | null>(null);
   const [mobileAccountForPath, setMobileAccountForPath] = useState<string | null>(null);
   const [cskhOpen, setCskhOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -364,13 +363,11 @@ export function NavbarClient({
   const headerRef = useRef<HTMLElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const toolsDropdownRef = useRef<HTMLDivElement>(null);
-  const themeDropdownRef = useRef<HTMLDivElement>(null);
   const navAreaRef = useRef<HTMLDivElement>(null);
   const measureRowRef = useRef<HTMLDivElement>(null);
   const mobileAccountSheetRef = useRef<HTMLDivElement>(null);
   const menuOpen = openForPath === pathname;
   const toolsOpen = toolsOpenForPath === pathname;
-  const themeMenuOpen = themeMenuOpenForPath === pathname;
   const mobileAccountOpen = mobileAccountForPath === pathname;
 
   useScrollLock(Boolean(mobileAccountOpen && user), {
@@ -442,18 +439,11 @@ export function NavbarClient({
       ) {
         setToolsOpenForPath(null);
       }
-      if (
-        themeDropdownRef.current &&
-        !themeDropdownRef.current.contains(target)
-      ) {
-        setThemeMenuOpenForPath(null);
-      }
     }
     function handleEsc(e: KeyboardEvent) {
       if (e.key === "Escape") {
         setOpenForPath(null);
         setToolsOpenForPath(null);
-        setThemeMenuOpenForPath(null);
         setMobileAccountForPath(null);
       }
     }
@@ -1067,7 +1057,6 @@ export function NavbarClient({
       }
       setOpenForPath(null);
       setToolsOpenForPath(null);
-      setThemeMenuOpenForPath(null);
       setMobileAccountForPath(null);
       clearSavedPendingOrderStorage();
       if (typeof document !== "undefined") {
@@ -1170,7 +1159,6 @@ export function NavbarClient({
                     onMouseEnter={() => router.prefetch(item.href)}
                     onClick={() => {
                       setToolsOpenForPath(null);
-                      setThemeMenuOpenForPath(null);
                       if (pathname !== item.href) {
                         setPendingNav({ href: item.href, fromPath: pathname });
                       }
@@ -1191,104 +1179,55 @@ export function NavbarClient({
         <div className="flex shrink-0 items-center justify-end gap-1 sm:gap-2 lg:min-w-[180px] xl:min-w-[220px]">
           {user && <NotificationBellButton />}
 
-          {/* Học sinh: thay nút 4 ô vuông bằng icon đổi giao diện hiển thị (chỉ gồm Sáng / Tối / Bảo vệ mắt) */}
+          {/* Học sinh: bấm 1 lần xoay vòng Sáng → Tối → Bảo vệ mắt → Sáng */}
           {user?.role === "STUDENT" && colorThemeEnabled && (
-            <div className="relative shrink-0" ref={themeDropdownRef}>
-              <button
-                type="button"
-                data-testid="student-theme-menu-trigger"
-                onClick={() => {
-                  setOpenForPath(null);
-                  setMobileAccountForPath(null);
-                  setToolsOpenForPath(null);
-                  setThemeMenuOpenForPath((prev) =>
-                    prev === pathname ? null : pathname
-                  );
-                }}
-                aria-expanded={themeMenuOpen}
-                aria-haspopup="menu"
-                aria-controls="fbu-student-theme-menu"
-                aria-label={`Giao diện hiển thị: ${COLOR_THEME_META[theme].shortLabel}. Nhấn để đổi`}
-                title={`Giao diện: ${COLOR_THEME_META[theme].shortLabel}`}
-                className={`fbu-theme-btn relative inline-flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl border transition-all duration-150 active:scale-[0.95] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                  themeMenuOpen
-                    ? "border-blue-400 bg-blue-50 text-blue-700 shadow-2xs"
-                    : theme === "DARK"
-                    ? "border-slate-700 bg-slate-800/90 text-amber-300 hover:border-blue-500 hover:bg-slate-800"
-                    : theme === "EYE_CARE"
-                    ? "border-amber-300/80 bg-[#f6ecd2] text-amber-900 hover:border-amber-500 hover:bg-[#efe1bf]"
-                    : "border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-slate-50"
-                }`}
-              >
-                {theme === "DARK" ? (
-                  <Moon className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
-                ) : theme === "EYE_CARE" ? (
-                  <Eye className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
-                ) : (
-                  <Sun className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
-                )}
-              </button>
-
-              <AnimatePresence>
-                {themeMenuOpen && (
-                  <motion.div
-                    id="fbu-student-theme-menu"
-                    key="student-theme-popover"
-                    role="menu"
-                    aria-label="Chọn giao diện hiển thị"
-                    data-testid="student-theme-menu"
-                    initial={{ opacity: 0, scale: 0.94, y: -6 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.95, y: -4 }}
-                    transition={{ duration: 0.16, ease: UX_SPRING }}
-                    className="fbu-popover origin-top-right absolute right-[-3.5rem] sm:right-0 top-full mt-2 z-[70] w-[11.5rem] max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl space-y-1"
+            <motion.button
+              type="button"
+              data-testid="student-theme-cycle-btn"
+              onClick={(e) => {
+                setOpenForPath(null);
+                setMobileAccountForPath(null);
+                setToolsOpenForPath(null);
+                const rect = e.currentTarget.getBoundingClientRect();
+                const x =
+                  e.clientX > 0 ? e.clientX : rect.left + rect.width / 2;
+                const y =
+                  e.clientY > 0 ? e.clientY : rect.top + rect.height / 2;
+                cycleTheme({ x, y });
+              }}
+              aria-label={`Giao diện: ${COLOR_THEME_META[theme].shortLabel}. ${COLOR_THEME_META[theme].nextHint}`}
+              title={`${COLOR_THEME_META[theme].label} — ${COLOR_THEME_META[theme].nextHint}`}
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.92 }}
+              className={`fbu-theme-btn relative inline-flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl border shadow-2xs transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                theme === "DARK"
+                  ? "border-slate-700 bg-slate-800/90 text-amber-300 hover:border-blue-500 hover:bg-slate-800"
+                  : theme === "EYE_CARE"
+                  ? "border-amber-300/80 bg-[#f6ecd2] text-amber-900 hover:border-amber-500 hover:bg-[#efe1bf]"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50/70"
+              }`}
+            >
+              <span className="relative flex h-4 w-4 items-center justify-center overflow-hidden">
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.span
+                    key={theme}
+                    initial={{ rotate: -70, scale: 0.55, opacity: 0 }}
+                    animate={{ rotate: 0, scale: 1, opacity: 1 }}
+                    exit={{ rotate: 70, scale: 0.55, opacity: 0 }}
+                    transition={{ duration: 0.2, ease: UX_SPRING }}
+                    className="flex items-center justify-center"
                   >
-                    {(
-                      [
-                        { mode: "LIGHT" as ColorThemeMode, label: "Sáng", Icon: Sun },
-                        { mode: "DARK" as ColorThemeMode, label: "Tối", Icon: Moon },
-                        { mode: "EYE_CARE" as ColorThemeMode, label: "Bảo vệ mắt", Icon: Eye },
-                      ] as const
-                    ).map(({ mode, label, Icon }) => {
-                      const active = theme === mode;
-                      return (
-                        <button
-                          key={mode}
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={active}
-                          data-testid={`student-theme-option-${mode.toLowerCase()}`}
-                          onClick={(e) => {
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            setTheme(mode, {
-                              x: e.clientX > 0 ? e.clientX : rect.left + rect.width / 2,
-                              y: e.clientY > 0 ? e.clientY : rect.top + rect.height / 2,
-                            });
-                            setThemeMenuOpenForPath(null);
-                          }}
-                          className={`flex w-full min-h-[38px] items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-xs font-bold transition-colors ${
-                            active
-                              ? "border-blue-300 bg-blue-50 text-blue-700"
-                              : "border-transparent bg-transparent text-slate-700 hover:bg-blue-50/70 hover:text-blue-700"
-                          }`}
-                        >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            <span className="truncate">{label}</span>
-                          </span>
-                          {active && (
-                            <span
-                              aria-hidden="true"
-                              className="h-2 w-2 shrink-0 rounded-full bg-blue-600"
-                            />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
+                    {theme === "DARK" ? (
+                      <Moon className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+                    ) : theme === "EYE_CARE" ? (
+                      <Eye className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                    ) : (
+                      <Sun className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+                    )}
+                  </motion.span>
+                </AnimatePresence>
+              </span>
+            </motion.button>
           )}
 
           {showMobileCskhBtn && (
@@ -1299,7 +1238,6 @@ export function NavbarClient({
                 setMobileAccountForPath(null);
                 setOpenForPath(null);
                 setToolsOpenForPath(null);
-                setThemeMenuOpenForPath(null);
                 window.dispatchEvent(new CustomEvent("fbu-cskh-toggle"));
               }}
               aria-expanded={cskhOpen}
@@ -1627,7 +1565,6 @@ export function NavbarClient({
                 type="button"
                 onClick={() => {
                   setToolsOpenForPath(null);
-                  setThemeMenuOpenForPath(null);
                   if (typeof window !== "undefined" && window.innerWidth < 1024) {
                     setOpenForPath(null);
                     setMobileAccountForPath((prev) =>
@@ -2609,7 +2546,6 @@ export function NavbarClient({
                 onClick={() => {
                   setOpenForPath(null);
                   setToolsOpenForPath(null);
-                  setThemeMenuOpenForPath(null);
                   setMobileAccountForPath((prev) =>
                     prev === pathname ? null : pathname
                   );
@@ -2634,7 +2570,6 @@ export function NavbarClient({
                 setMobileAccountForPath(null);
                 setOpenForPath(null);
                 setToolsOpenForPath(null);
-                setThemeMenuOpenForPath(null);
                 if (pathname !== tab.href) {
                   setPendingNav({ href: tab.href!, fromPath: pathname });
                 }
