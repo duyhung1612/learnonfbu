@@ -93,8 +93,10 @@ body {
 [data-color-theme="DARK"] .bg-slate-50\/50,
 [data-color-theme="DARK"] .bg-slate-50\/60,
 [data-color-theme="DARK"] .bg-slate-50\/70,
+[data-color-theme="DARK"] .bg-slate-50\/75,
 [data-color-theme="DARK"] .bg-slate-50\/80,
-[data-color-theme="DARK"] .bg-slate-50\/90 {
+[data-color-theme="DARK"] .bg-slate-50\/90,
+[data-color-theme="DARK"] .bg-slate-50\/95 {
   background-color: var(--fbu-card-nested-bg) !important;
 }
 
@@ -105,7 +107,8 @@ body {
 [data-color-theme="DARK"] .bg-white\/90,
 [data-color-theme="DARK"] .bg-white\/88,
 [data-color-theme="DARK"] .bg-white\/85,
-[data-color-theme="DARK"] .bg-white\/80 {
+[data-color-theme="DARK"] .bg-white\/80,
+[data-color-theme="DARK"] .bg-white\/75 {
   background-color: var(--fbu-card-bg) !important;
 }
 
@@ -126,6 +129,7 @@ body {
 [data-color-theme="DARK"] .bg-slate-100\/70,
 [data-color-theme="DARK"] .bg-slate-100\/80,
 [data-color-theme="DARK"] .bg-slate-100\/90,
+[data-color-theme="DARK"] .bg-slate-100\/95,
 [data-color-theme="DARK"] .bg-slate-200\/80,
 [data-color-theme="DARK"] .bg-slate-200\/90 {
   background-color: var(--fbu-pill-bg) !important;
@@ -152,16 +156,19 @@ body {
 [data-color-theme="DARK"] .border-slate-100,
 [data-color-theme="DARK"] .border-slate-200,
 [data-color-theme="DARK"] .border-slate-200\/70,
-[data-color-theme="DARK"] .border-slate-200\/80 {
+[data-color-theme="DARK"] .border-slate-200\/80,
+[data-color-theme="DARK"] .border-slate-200\/90 {
   border-color: var(--fbu-border-strong) !important;
 }
 
-[data-color-theme="DARK"] .border-slate-300 {
+[data-color-theme="DARK"] .border-slate-300,
+[data-color-theme="DARK"] .border-slate-300\/80 {
   border-color: #475569 !important;
 }
 
 [data-color-theme="DARK"] .divide-slate-100 > :not(:first-child),
-[data-color-theme="DARK"] .divide-slate-200 > :not(:first-child) {
+[data-color-theme="DARK"] .divide-slate-200 > :not(:first-child),
+[data-color-theme="DARK"] .divide-slate-200\/70 > :not(:first-child) {
   border-color: var(--fbu-border-strong) !important;
 }
 
@@ -212,6 +219,7 @@ body {
 
 /* === NHÓM 1: BLUE (Xanh dương Hải quân) === */
 [data-color-theme="DARK"] .from-blue-50,
+[data-color-theme="DARK"] .from-blue-50\/60,
 [data-color-theme="DARK"] .from-blue-50\/70,
 [data-color-theme="DARK"] .from-blue-50\/90 {
   --tw-gradient-from: #10203d !important;
@@ -234,10 +242,12 @@ body {
 [data-color-theme="DARK"] .bg-blue-50\/60,
 [data-color-theme="DARK"] .bg-blue-50\/50,
 [data-color-theme="DARK"] .bg-blue-50\/45,
-[data-color-theme="DARK"] .bg-blue-50\/40 {
+[data-color-theme="DARK"] .bg-blue-50\/40,
+[data-color-theme="DARK"] .bg-blue-50\/35 {
   background-color: rgba(37, 99, 235, 0.16) !important;
 }
 [data-color-theme="DARK"] .bg-blue-100,
+[data-color-theme="DARK"] .bg-blue-100\/90,
 [data-color-theme="DARK"] .bg-blue-100\/80,
 [data-color-theme="DARK"] .bg-blue-100\/70 {
   background-color: rgba(37, 99, 235, 0.28) !important;
@@ -246,7 +256,8 @@ body {
 [data-color-theme="DARK"] .text-blue-600,
 [data-color-theme="DARK"] .text-blue-700,
 [data-color-theme="DARK"] .text-blue-800,
-[data-color-theme="DARK"] .text-blue-900 {
+[data-color-theme="DARK"] .text-blue-900,
+[data-color-theme="DARK"] .text-blue-900\/90 {
   color: #93c5fd !important;
 }
 [data-color-theme="DARK"] .text-blue-950 {
@@ -257,6 +268,7 @@ body {
 [data-color-theme="DARK"] .border-blue-200\/70,
 [data-color-theme="DARK"] .border-blue-200\/80,
 [data-color-theme="DARK"] .border-blue-300,
+[data-color-theme="DARK"] .border-blue-300\/90,
 [data-color-theme="DARK"] .border-blue-400 {
   border-color: rgba(96, 165, 250, 0.5) !important;
 }
@@ -308,6 +320,7 @@ body {
   color: #e0f2fe !important;
 }
 [data-color-theme="DARK"] .border-sky-200,
+[data-color-theme="DARK"] .border-sky-200\/80,
 [data-color-theme="DARK"] .border-sky-300,
 [data-color-theme="DARK"] .border-cyan-200,
 [data-color-theme="DARK"] .border-cyan-200\/80 {
@@ -325,6 +338,7 @@ body {
   --tw-gradient-via: #181b3e !important;
 }
 [data-color-theme="DARK"] .to-indigo-50,
+[data-color-theme="DARK"] .to-indigo-50\/60,
 [data-color-theme="DARK"] .to-indigo-50\/70 {
   --tw-gradient-to: #1b1e47 !important;
 }
@@ -332,6 +346,7 @@ body {
 [data-color-theme="DARK"] .bg-indigo-50\/80,
 [data-color-theme="DARK"] .bg-indigo-50\/70,
 [data-color-theme="DARK"] .bg-indigo-50\/60,
+[data-color-theme="DARK"] .bg-indigo-50\/55,
 [data-color-theme="DARK"] .bg-indigo-50\/50,
 [data-color-theme="DARK"] .bg-indigo-50\/40,
 [data-color-theme="DARK"] .bg-indigo-50\/30 {
@@ -346,6 +361,7 @@ body {
 [data-color-theme="DARK"] .bg-indigo-200\/80 {
   background-color: rgba(99, 102, 241, 0.34) !important;
 }
+[data-color-theme="DARK"] .text-indigo-500,
 [data-color-theme="DARK"] .text-indigo-600,
 [data-color-theme="DARK"] .text-indigo-700,
 [data-color-theme="DARK"] .text-indigo-800,
@@ -364,10 +380,12 @@ body {
 }
 
 /* === NHÓM 4: PURPLE & VIOLET (Tím Thạch anh) === */
-[data-color-theme="DARK"] .from-purple-50 {
+[data-color-theme="DARK"] .from-purple-50,
+[data-color-theme="DARK"] .from-violet-50\/90 {
   --tw-gradient-from: #231438 !important;
 }
 [data-color-theme="DARK"] .to-purple-50,
+[data-color-theme="DARK"] .to-purple-50\/60,
 [data-color-theme="DARK"] .to-purple-50\/70,
 [data-color-theme="DARK"] .to-purple-100,
 [data-color-theme="DARK"] .to-violet-50,
@@ -386,7 +404,9 @@ body {
 }
 [data-color-theme="DARK"] .bg-purple-100,
 [data-color-theme="DARK"] .bg-purple-100\/70,
-[data-color-theme="DARK"] .bg-violet-100 {
+[data-color-theme="DARK"] .bg-violet-100,
+[data-color-theme="DARK"] .bg-violet-100\/90,
+[data-color-theme="DARK"] .bg-violet-200\/70 {
   background-color: rgba(168, 85, 247, 0.28) !important;
 }
 [data-color-theme="DARK"] .text-purple-600,
@@ -401,7 +421,8 @@ body {
 [data-color-theme="DARK"] .text-violet-900 {
   color: #c4b5fd !important;
 }
-[data-color-theme="DARK"] .text-purple-950 {
+[data-color-theme="DARK"] .text-purple-950,
+[data-color-theme="DARK"] .text-violet-950 {
   color: #f3e8ff !important;
 }
 [data-color-theme="DARK"] .border-purple-100,
@@ -417,7 +438,8 @@ body {
 }
 
 /* === NHÓM 5: EMERALD & TEAL (Lục Bảo Rừng sâu) === */
-[data-color-theme="DARK"] .from-emerald-50 {
+[data-color-theme="DARK"] .from-emerald-50,
+[data-color-theme="DARK"] .from-emerald-50\/90 {
   --tw-gradient-from: #0c2620 !important;
 }
 [data-color-theme="DARK"] .via-teal-50 {
@@ -428,6 +450,7 @@ body {
 [data-color-theme="DARK"] .to-emerald-50\/70,
 [data-color-theme="DARK"] .to-emerald-50\/80,
 [data-color-theme="DARK"] .to-teal-50,
+[data-color-theme="DARK"] .to-teal-50\/60,
 [data-color-theme="DARK"] .to-teal-50\/70,
 [data-color-theme="DARK"] .to-teal-100\/80 {
   --tw-gradient-to: #0d2b26 !important;
@@ -448,6 +471,7 @@ body {
   background-color: rgba(20, 184, 166, 0.17) !important;
 }
 [data-color-theme="DARK"] .bg-emerald-100,
+[data-color-theme="DARK"] .bg-emerald-100\/90,
 [data-color-theme="DARK"] .bg-emerald-100\/80,
 [data-color-theme="DARK"] .bg-emerald-100\/70,
 [data-color-theme="DARK"] .bg-emerald-200 {
@@ -456,6 +480,7 @@ body {
 [data-color-theme="DARK"] .bg-teal-100 {
   background-color: rgba(20, 184, 166, 0.28) !important;
 }
+[data-color-theme="DARK"] .text-emerald-500,
 [data-color-theme="DARK"] .text-emerald-600,
 [data-color-theme="DARK"] .text-emerald-700,
 [data-color-theme="DARK"] .text-emerald-700\/80,
@@ -508,11 +533,14 @@ body {
   --tw-gradient-via: #261b0c !important;
 }
 [data-color-theme="DARK"] .to-amber-50,
+[data-color-theme="DARK"] .to-amber-50\/40,
 [data-color-theme="DARK"] .to-amber-50\/60,
 [data-color-theme="DARK"] .to-amber-50\/70,
+[data-color-theme="DARK"] .to-amber-50\/90,
 [data-color-theme="DARK"] .to-amber-100,
 [data-color-theme="DARK"] .to-yellow-50,
 [data-color-theme="DARK"] .to-yellow-50\/40,
+[data-color-theme="DARK"] .to-yellow-50\/60,
 [data-color-theme="DARK"] .to-yellow-50\/70,
 [data-color-theme="DARK"] .to-yellow-100 {
   --tw-gradient-to: #2b1d0c !important;
@@ -536,7 +564,9 @@ body {
 [data-color-theme="DARK"] .bg-amber-100\/80,
 [data-color-theme="DARK"] .bg-amber-100\/70,
 [data-color-theme="DARK"] .bg-amber-200,
+[data-color-theme="DARK"] .bg-amber-200\/70,
 [data-color-theme="DARK"] .bg-amber-200\/80,
+[data-color-theme="DARK"] .bg-amber-200\/85,
 [data-color-theme="DARK"] .bg-yellow-100,
 [data-color-theme="DARK"] .bg-yellow-100\/90,
 [data-color-theme="DARK"] .bg-yellow-200 {
@@ -558,15 +588,19 @@ body {
 [data-color-theme="DARK"] .border-amber-200,
 [data-color-theme="DARK"] .border-amber-200\/70,
 [data-color-theme="DARK"] .border-amber-200\/80,
+[data-color-theme="DARK"] .border-amber-200\/90,
 [data-color-theme="DARK"] .border-amber-300,
 [data-color-theme="DARK"] .border-amber-300\/80,
+[data-color-theme="DARK"] .border-amber-300\/85,
+[data-color-theme="DARK"] .border-amber-300\/90,
 [data-color-theme="DARK"] .border-amber-400,
 [data-color-theme="DARK"] .border-amber-400\/60 {
   border-color: rgba(251, 191, 36, 0.5) !important;
 }
 
 /* === NHÓM 7: ORANGE (Cam Đất Sâu) === */
-[data-color-theme="DARK"] .from-orange-50 {
+[data-color-theme="DARK"] .from-orange-50,
+[data-color-theme="DARK"] .from-orange-50\/90 {
   --tw-gradient-from: #2d170e !important;
 }
 [data-color-theme="DARK"] .via-orange-50,
@@ -587,6 +621,7 @@ body {
   background-color: rgba(234, 88, 12, 0.18) !important;
 }
 [data-color-theme="DARK"] .bg-orange-100,
+[data-color-theme="DARK"] .bg-orange-100\/90,
 [data-color-theme="DARK"] .bg-orange-100\/80,
 [data-color-theme="DARK"] .bg-orange-100\/70,
 [data-color-theme="DARK"] .bg-orange-200,
@@ -617,7 +652,8 @@ body {
 [data-color-theme="DARK"] .from-pink-50 {
   --tw-gradient-from: #2c121b !important;
 }
-[data-color-theme="DARK"] .to-rose-100\/80 {
+[data-color-theme="DARK"] .to-rose-100\/80,
+[data-color-theme="DARK"] .to-rose-50\/60 {
   --tw-gradient-to: #2c121b !important;
 }
 [data-color-theme="DARK"] .bg-rose-50,
@@ -631,7 +667,8 @@ body {
 [data-color-theme="DARK"] .bg-red-50\/40,
 [data-color-theme="DARK"] .bg-red-50\/30,
 [data-color-theme="DARK"] .bg-pink-50,
-[data-color-theme="DARK"] .bg-pink-50\/70 {
+[data-color-theme="DARK"] .bg-pink-50\/70,
+[data-color-theme="DARK"] .bg-pink-50\/95 {
   background-color: rgba(225, 29, 72, 0.18) !important;
 }
 [data-color-theme="DARK"] .bg-rose-100,
@@ -652,6 +689,7 @@ body {
 [data-color-theme="DARK"] .text-rose-700,
 [data-color-theme="DARK"] .text-rose-700\/80,
 [data-color-theme="DARK"] .text-rose-800,
+[data-color-theme="DARK"] .text-rose-800\/90,
 [data-color-theme="DARK"] .text-rose-900 {
   color: #fda4af !important;
 }
@@ -674,13 +712,16 @@ body {
   color: #f9a8d4 !important;
 }
 [data-color-theme="DARK"] .border-pink-200,
-[data-color-theme="DARK"] .border-pink-200\/80 {
+[data-color-theme="DARK"] .border-pink-200\/80,
+[data-color-theme="DARK"] .border-pink-300 {
   border-color: rgba(244, 114, 182, 0.45) !important;
 }
 
-/* Giữ chữ tối sắc nét trên các nút & huy hiệu nền vàng/sáng đặc (Hero CTA, Cửa hàng Chỉ Premium, Top 1, bục Top 3...) */
+/* Giữ chữ tối sắc nét trên các nút & huy hiệu nền vàng/sáng đặc (Hero CTA, Cửa hàng Chỉ Premium, Top 1, bục Top 3, DEAL HOT...) */
 [data-color-theme="DARK"] .bg-amber-400,
 [data-color-theme="DARK"] .bg-amber-300,
+[data-color-theme="DARK"] .bg-yellow-400,
+[data-color-theme="DARK"] .bg-yellow-400.text-slate-950,
 [data-color-theme="DARK"] .bg-amber-400.text-slate-950,
 [data-color-theme="DARK"] .bg-amber-500.text-slate-950,
 [data-color-theme="DARK"] .bg-cyan-500.text-slate-950,
@@ -694,7 +735,10 @@ body {
 
 [data-color-theme="DARK"] .bg-amber-300.text-amber-950,
 [data-color-theme="DARK"] .bg-amber-400.text-amber-950,
-[data-color-theme="DARK"] .bg-amber-500.text-amber-950 {
+[data-color-theme="DARK"] .bg-amber-500.text-amber-950,
+[data-color-theme="DARK"] .bg-gradient-to-r.from-amber-500.via-yellow-400.to-amber-500.text-amber-950,
+[data-color-theme="DARK"] .bg-gradient-to-r.from-amber-500.to-yellow-400.text-amber-950,
+[data-color-theme="DARK"] .bg-gradient-to-br.from-amber-300.via-yellow-400.to-amber-500.text-amber-950 {
   color: #451a03 !important;
 }
 
@@ -721,12 +765,16 @@ body {
 }
 
 /* Hover states đồng bộ theo từng tông màu */
+[data-color-theme="DARK"] .hover\:bg-white:hover,
+[data-color-theme="DARK"] .hover\:bg-white\/80:hover,
+[data-color-theme="DARK"] .hover\:bg-white\/60:hover,
 [data-color-theme="DARK"] .hover\:bg-slate-50:hover,
 [data-color-theme="DARK"] .hover\:bg-slate-50\/70:hover,
 [data-color-theme="DARK"] .hover\:bg-slate-50\/80:hover,
 [data-color-theme="DARK"] .hover\:bg-slate-50\/90:hover,
 [data-color-theme="DARK"] .hover\:bg-slate-100:hover,
-[data-color-theme="DARK"] .hover\:bg-slate-200:hover {
+[data-color-theme="DARK"] .hover\:bg-slate-200:hover,
+[data-color-theme="DARK"] .hover\:bg-slate-200\/70:hover {
   background-color: #243247 !important;
 }
 [data-color-theme="DARK"] .hover\:bg-blue-50:hover,
@@ -734,6 +782,7 @@ body {
 [data-color-theme="DARK"] .hover\:bg-blue-50\/50:hover,
 [data-color-theme="DARK"] .hover\:bg-blue-50\/60:hover,
 [data-color-theme="DARK"] .hover\:bg-blue-50\/70:hover,
+[data-color-theme="DARK"] .hover\:bg-blue-50\/75:hover,
 [data-color-theme="DARK"] .hover\:bg-blue-100:hover,
 [data-color-theme="DARK"] .hover\:bg-blue-100\/70:hover {
   background-color: rgba(37, 99, 235, 0.34) !important;
@@ -748,6 +797,7 @@ body {
 [data-color-theme="DARK"] .hover\:bg-indigo-50:hover,
 [data-color-theme="DARK"] .hover\:bg-indigo-50\/60:hover,
 [data-color-theme="DARK"] .hover\:bg-indigo-100:hover,
+[data-color-theme="DARK"] .hover\:bg-indigo-200:hover,
 [data-color-theme="DARK"] .hover\:bg-indigo-200\/70:hover {
   background-color: rgba(99, 102, 241, 0.34) !important;
 }
@@ -757,6 +807,7 @@ body {
   background-color: rgba(168, 85, 247, 0.34) !important;
 }
 [data-color-theme="DARK"] .hover\:bg-emerald-50:hover,
+[data-color-theme="DARK"] .hover\:bg-emerald-50\/30:hover,
 [data-color-theme="DARK"] .hover\:bg-emerald-100:hover,
 [data-color-theme="DARK"] .hover\:bg-emerald-100\/70:hover {
   background-color: rgba(16, 185, 129, 0.32) !important;
@@ -770,6 +821,7 @@ body {
 [data-color-theme="DARK"] .hover\:bg-amber-50\/50:hover,
 [data-color-theme="DARK"] .hover\:bg-amber-50\/70:hover,
 [data-color-theme="DARK"] .hover\:bg-amber-100:hover,
+[data-color-theme="DARK"] .hover\:bg-amber-100\/60:hover,
 [data-color-theme="DARK"] .hover\:bg-amber-100\/70:hover,
 [data-color-theme="DARK"] .hover\:bg-orange-50:hover,
 [data-color-theme="DARK"] .hover\:bg-orange-100:hover {
@@ -778,9 +830,12 @@ body {
 [data-color-theme="DARK"] .hover\:bg-red-50:hover,
 [data-color-theme="DARK"] .hover\:bg-red-50\/30:hover,
 [data-color-theme="DARK"] .hover\:bg-red-100:hover,
+[data-color-theme="DARK"] .hover\:bg-red-100\/60:hover,
 [data-color-theme="DARK"] .hover\:bg-red-100\/70:hover,
 [data-color-theme="DARK"] .hover\:bg-rose-50:hover,
 [data-color-theme="DARK"] .hover\:bg-rose-100:hover,
+[data-color-theme="DARK"] .hover\:bg-rose-100\/60:hover,
+[data-color-theme="DARK"] .hover\:bg-rose-100\/70:hover,
 [data-color-theme="DARK"] .hover\:bg-pink-50:hover,
 [data-color-theme="DARK"] .hover\:bg-pink-100:hover {
   background-color: rgba(225, 29, 72, 0.32) !important;
@@ -794,16 +849,87 @@ body {
 [data-color-theme="DARK"] .hover\:text-blue-800:hover {
   color: #bfdbfe !important;
 }
+[data-color-theme="DARK"] .hover\:text-indigo-700:hover,
+[data-color-theme="DARK"] .hover\:text-indigo-800:hover {
+  color: #c7d2fe !important;
+}
 [data-color-theme="DARK"] .hover\:text-emerald-700:hover,
 [data-color-theme="DARK"] .hover\:text-emerald-800:hover {
   color: #a7f3d0 !important;
 }
-[data-color-theme="DARK"] .hover\:text-amber-800:hover {
+[data-color-theme="DARK"] .hover\:text-amber-800:hover,
+[data-color-theme="DARK"] .hover\:text-amber-950:hover {
   color: #fde68a !important;
 }
 [data-color-theme="DARK"] .hover\:text-red-600:hover,
-[data-color-theme="DARK"] .hover\:text-red-700:hover {
+[data-color-theme="DARK"] .hover\:text-red-700:hover,
+[data-color-theme="DARK"] .hover\:text-red-800:hover,
+[data-color-theme="DARK"] .hover\:text-rose-700:hover {
   color: #fecdd3 !important;
+}
+
+/* Ring tokens đồng bộ nền tối */
+[data-color-theme="DARK"] .ring-slate-200,
+[data-color-theme="DARK"] .ring-slate-200\/80,
+[data-color-theme="DARK"] .ring-slate-300,
+[data-color-theme="DARK"] .ring-slate-300\/90 {
+  --tw-ring-color: rgba(100, 116, 139, 0.55) !important;
+}
+[data-color-theme="DARK"] .ring-blue-100,
+[data-color-theme="DARK"] .ring-blue-100\/80,
+[data-color-theme="DARK"] .ring-blue-200,
+[data-color-theme="DARK"] .ring-blue-200\/70,
+[data-color-theme="DARK"] .ring-blue-200\/80,
+[data-color-theme="DARK"] .ring-blue-300,
+[data-color-theme="DARK"] .ring-blue-300\/80 {
+  --tw-ring-color: rgba(96, 165, 250, 0.45) !important;
+}
+[data-color-theme="DARK"] .ring-sky-200\/80,
+[data-color-theme="DARK"] .ring-cyan-200\/80,
+[data-color-theme="DARK"] .ring-cyan-300\/80 {
+  --tw-ring-color: rgba(56, 189, 248, 0.45) !important;
+}
+[data-color-theme="DARK"] .ring-indigo-100,
+[data-color-theme="DARK"] .ring-indigo-200,
+[data-color-theme="DARK"] .ring-indigo-200\/80,
+[data-color-theme="DARK"] .ring-indigo-300 {
+  --tw-ring-color: rgba(129, 140, 248, 0.45) !important;
+}
+[data-color-theme="DARK"] .ring-purple-100,
+[data-color-theme="DARK"] .ring-purple-200,
+[data-color-theme="DARK"] .ring-violet-200\/80,
+[data-color-theme="DARK"] .ring-violet-300\/80 {
+  --tw-ring-color: rgba(192, 132, 252, 0.45) !important;
+}
+[data-color-theme="DARK"] .ring-emerald-200,
+[data-color-theme="DARK"] .ring-emerald-200\/80,
+[data-color-theme="DARK"] .ring-emerald-300\/80,
+[data-color-theme="DARK"] .ring-teal-200\/80 {
+  --tw-ring-color: rgba(52, 211, 153, 0.45) !important;
+}
+[data-color-theme="DARK"] .ring-amber-200,
+[data-color-theme="DARK"] .ring-amber-200\/80,
+[data-color-theme="DARK"] .ring-amber-300,
+[data-color-theme="DARK"] .ring-amber-300\/80,
+[data-color-theme="DARK"] .ring-amber-300\/90,
+[data-color-theme="DARK"] .ring-yellow-300 {
+  --tw-ring-color: rgba(251, 191, 36, 0.5) !important;
+}
+[data-color-theme="DARK"] .ring-orange-200,
+[data-color-theme="DARK"] .ring-orange-200\/60,
+[data-color-theme="DARK"] .ring-orange-200\/80,
+[data-color-theme="DARK"] .ring-orange-300,
+[data-color-theme="DARK"] .ring-orange-300\/85 {
+  --tw-ring-color: rgba(251, 146, 60, 0.45) !important;
+}
+[data-color-theme="DARK"] .ring-red-100,
+[data-color-theme="DARK"] .ring-red-200,
+[data-color-theme="DARK"] .ring-red-200\/80,
+[data-color-theme="DARK"] .ring-rose-100,
+[data-color-theme="DARK"] .ring-rose-200,
+[data-color-theme="DARK"] .ring-rose-200\/80,
+[data-color-theme="DARK"] .ring-pink-200\/80 {
+  --tw-ring-color: rgba(251, 113, 133, 0.45) !important;
 }
 
 [data-color-theme="DARK"] input,
@@ -3407,6 +3533,18 @@ body {
 .fbu-et-season-bg-fbu_birthday {
   background: linear-gradient(125deg, #fdf2f8 0%, #fae8ff 52%, #e9d5ff 100%);
 }
+[data-color-theme="DARK"] .fbu-et-season-bg-default {
+  background: linear-gradient(125deg, #0f1d33 0%, #132544 50%, #183059 100%);
+}
+[data-color-theme="DARK"] .fbu-et-season-bg-opening {
+  background: linear-gradient(125deg, #0c2038 0%, #102b4b 50%, #14365f 100%);
+}
+[data-color-theme="DARK"] .fbu-et-season-bg-summer {
+  background: linear-gradient(125deg, #132a42 0%, #0f334f 52%, #3a2b0d 100%);
+}
+[data-color-theme="DARK"] .fbu-et-season-bg-fbu_birthday {
+  background: linear-gradient(125deg, #2e1223 0%, #2c153a 52%, #211842 100%);
+}
 
 /* Lớp sáng mờ rõ đọc đặt chữ lên trên nền họa tiết mùa */
 .fbu-et-frosted-card {
@@ -3646,6 +3784,16 @@ body {
   border-color: #bfdbfe;
   color: #1d4ed8;
 }
+[data-color-theme="DARK"] .fbu-et-solution-cta {
+  background: #1e293b;
+  border-color: #475569;
+  color: #dbeafe;
+}
+[data-color-theme="DARK"] .fbu-et-solution-cta:hover {
+  background: #2a3952;
+  border-color: #60a5fa;
+  color: #f8fafc;
+}
 
 /* ============================================================================
    BẢNG PHONG THẦN LEARN ON FBU: SÂN KHẤU VINH DANH, NỀN SINH VIÊN & 9 THEME
@@ -3784,6 +3932,43 @@ body {
   background: rgba(15, 23, 42, 0.9) !important;
   border-color: rgba(148, 163, 184, 0.35) !important;
   color: #f8fafc !important;
+}
+[data-color-theme="DARK"] .fbu-lb-plain-wrap {
+  background: #334155 !important;
+}
+[data-color-theme="DARK"] .fbu-lb-stage:not([class*="fbu-lb-theme-"]) {
+  background: linear-gradient(155deg, #0d2238 0%, #111f38 48%, #281d0d 100%);
+}
+[data-color-theme="DARK"] .fbu-lb-stage.fbu-lb-theme-normal {
+  background: var(--lb-solid, #10203a);
+  --lb-pat-color: var(--lb-pat, #93c5fd);
+}
+[data-color-theme="DARK"] .fbu-lb-stage.fbu-lb-theme-normal.fbu-lb-gradient {
+  background: var(--lb-grad, linear-gradient(148deg, #102242 0%, #111f38 48%, #291e0d 100%));
+}
+[data-color-theme="DARK"] .fbu-lb-stage.fbu-lb-theme-normal.fbu-lb-pastel-0 { --lb-solid: #10203a; --lb-grad: linear-gradient(148deg, #102242 0%, #111f38 48%, #291e0d 100%); --lb-pat: #93c5fd; }
+[data-color-theme="DARK"] .fbu-lb-stage.fbu-lb-theme-normal.fbu-lb-pastel-1 { --lb-solid: #0c2620; --lb-grad: linear-gradient(148deg, #0d2b24 0%, #10202e 52%, #29210c 100%); --lb-pat: #6ee7b7; }
+[data-color-theme="DARK"] .fbu-lb-stage.fbu-lb-theme-normal.fbu-lb-pastel-2 { --lb-solid: #1e1638; --lb-grad: linear-gradient(148deg, #211842 0%, #171b3c 52%, #10203d 100%); --lb-pat: #c4b5fd; }
+[data-color-theme="DARK"] .fbu-lb-stage.fbu-lb-theme-normal.fbu-lb-pastel-3 { --lb-solid: #2b131d; --lb-grad: linear-gradient(148deg, #321523 0%, #201529 52%, #291e0d 100%); --lb-pat: #fda4af; }
+[data-color-theme="DARK"] .fbu-lb-stage.fbu-lb-theme-normal.fbu-lb-pastel-4 { --lb-solid: #2b170e; --lb-grad: linear-gradient(148deg, #331c10 0%, #221720 52%, #10203d 100%); --lb-pat: #fdba74; }
+[data-color-theme="DARK"] .fbu-lb-stage.fbu-lb-theme-normal.fbu-lb-pastel-5 { --lb-solid: #291e0b; --lb-grad: linear-gradient(148deg, #30240d 0%, #1d1e2b 55%, #0d2238 100%); --lb-pat: #fde047; }
+[data-color-theme="DARK"] .fbu-lb-stage.fbu-lb-theme-normal.fbu-lb-pastel-6 { --lb-solid: #0c2625; --lb-grad: linear-gradient(148deg, #0d2d2c 0%, #0e2230 55%, #0d2238 100%); --lb-pat: #5eead4; }
+[data-color-theme="DARK"] .fbu-lb-stage.fbu-lb-theme-normal.fbu-lb-pastel-7 { --lb-solid: #171b3c; --lb-grad: linear-gradient(148deg, #1b2048 0%, #151b36 52%, #291e0d 100%); --lb-pat: #a5b4fc; }
+[data-color-theme="DARK"] .fbu-lb-stage.fbu-lb-theme-normal.fbu-lb-pastel-8 { --lb-solid: #0c2330; --lb-grad: linear-gradient(148deg, #0d293a 0%, #0e2133 55%, #10203d 100%); --lb-pat: #67e8f9; }
+[data-color-theme="DARK"] .fbu-lb-stage.fbu-lb-theme-normal.fbu-lb-pastel-9 { --lb-solid: #281433; --lb-grad: linear-gradient(148deg, #2f173c 0%, #1e1635 55%, #171b3c 100%); --lb-pat: #f0abfc; }
+[data-color-theme="DARK"] .fbu-lb-stage.fbu-lb-theme-normal.fbu-lb-pastel-10 { --lb-solid: #1a2610; --lb-grad: linear-gradient(148deg, #1e2d12 0%, #122126 55%, #0d2238 100%); --lb-pat: #bef264; }
+[data-color-theme="DARK"] .fbu-lb-stage.fbu-lb-theme-normal.fbu-lb-pastel-11 { --lb-solid: #111827; --lb-grad: linear-gradient(148deg, #162033 0%, #111827 50%, #10203d 100%); --lb-pat: #94a3b8; }
+[data-color-theme="DARK"] .fbu-lb-stage.fbu-lb-theme-opening {
+  background: linear-gradient(142deg, #0c2038 0%, #102b4b 52%, #133159 100%);
+  --lb-pat-color: #7dd3fc;
+}
+[data-color-theme="DARK"] .fbu-lb-stage.fbu-lb-theme-summer {
+  background: linear-gradient(142deg, #132a42 0%, #0f334f 50%, #3a2b0d 100%);
+  --lb-pat-color: #7dd3fc;
+}
+[data-color-theme="DARK"] .fbu-lb-stage.fbu-lb-theme-fbu_birthday {
+  background: linear-gradient(142deg, #2e1223 0%, #2c153a 50%, #211842 100%);
+  --lb-pat-color: #f9a8d4;
 }
 [data-color-theme="DARK"] .fbu-lb-score-box {
   background: rgba(30, 41, 59, 0.94) !important;
