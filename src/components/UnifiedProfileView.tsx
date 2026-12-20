@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import { requireUser } from "@/lib/auth/session";
 import { loadPersonalProfileViewData } from "@/lib/student-profile-summary";
 import { StudentProfileClient } from "@/components/StudentProfileClient";
-import { PremiumBadge } from "@/components/PremiumBadge";
 
 export async function UnifiedProfileView() {
   const user = await requireUser();
@@ -22,16 +21,13 @@ export async function UnifiedProfileView() {
     >
       <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 pt-5 pb-8 sm:px-6 sm:py-8 space-y-6">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="min-w-0 break-words text-xl sm:text-2xl font-bold text-slate-900">
-              {isStudent
-                ? "Trang cá nhân & Nhân vật sinh viên"
-                : profileData.user.role === "TEACHER"
-                ? "Trang cá nhân & Nhân vật Giảng viên"
-                : "Trang cá nhân & Nhân vật Quản trị viên"}
-            </h1>
-            {profileData.user.isPremium && <PremiumBadge size="md" />}
-          </div>
+          <h1 className="min-w-0 break-words text-xl sm:text-2xl font-bold text-slate-900">
+            {isStudent
+              ? "Trang cá nhân & Nhân vật sinh viên"
+              : profileData.user.role === "TEACHER"
+              ? "Trang cá nhân & Nhân vật Giảng viên"
+              : "Trang cá nhân & Nhân vật Quản trị viên"}
+          </h1>
         </div>
 
         <Suspense

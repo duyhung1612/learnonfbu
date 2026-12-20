@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  EyeOff,
   Loader2,
   RotateCcw,
   Save,
@@ -38,6 +37,7 @@ export function ProfileSloganControl({
   phone,
   reduceMotion,
   initialSettings,
+  embedded = false,
 }: {
   userId: string;
   username: string;
@@ -45,6 +45,7 @@ export function ProfileSloganControl({
   phone?: string | null;
   reduceMotion: boolean;
   initialSettings: UserSloganSettingsBundle;
+  embedded?: boolean;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -53,8 +54,11 @@ export function ProfileSloganControl({
   const [editorOpen, setEditorOpen] = useState(false);
   const [pausedPreview, setPausedPreview] = useState(false);
   const [busyAction, setBusyAction] = useState<
-    null | "TOGGLE" | "SAVE" | "RESET" | "OFF"
+    null | "TOGGLE" | "SAVE" | "RESET"
   >(null);
+  const [toggleSaveState, setToggleSaveState] = useState<
+    "idle" | "saving" | "saved" | "error"
+  >("idle");
 
   const [draftMode, setDraftMode] = useState<SloganPreferenceMode>(
     initialSettings.preference.mode
@@ -79,6 +83,15 @@ export function ProfileSloganControl({
   const globalEnabled = bundle.globalEnabled;
   const userEnabled = bundle.preference.enabled;
   const isEffectivelyOn = globalEnabled && userEnabled;
+
+  const savedTemplateId =
+    bundle.preference.templateId || bundle.availableTemplates[0]?.id || "";
+  const hasUnsavedSloganChanges =
+    draftMode !== bundle.preference.mode ||
+    draftSpeedMode !== bundle.preference.speedMode ||
+    (draftMode === "TEMPLATE" && draftTemplateId !== savedTemplateId) ||
+    (draftMode === "CUSTOM" &&
+      draftCustomText.trim() !== (bundle.preference.customText || "").trim());
 
   function syncDraftFromBundle(next: UserSloganSettingsBundle) {
     setDraftMode(next.preference.mode);
@@ -184,6 +197,7 @@ export function ProfileSloganControl({
     const nextEnabled = !userEnabled;
     setFeedback(null);
     setBusyAction("TOGGLE");
+    setToggleSaveState("saving");
 
     // Ẩn/hiện ngay trên giao diện, nếu lỗi mạng sẽ khôi phục
     emitSloganChange({
@@ -208,6 +222,7 @@ export function ProfileSloganControl({
           messages: bundle.effectiveMessages,
         });
         const errMsg = data.error || "Không thể cập nhật trạng thái slogan.";
+        setToggleSaveState("error");
         setFeedback({ type: "err", text: errMsg });
         showToast(errMsg, "err");
         if (data.code === "GLOBAL_SLOGAN_DISABLED") {
@@ -221,6 +236,7 @@ export function ProfileSloganControl({
       }
 
       applyServerBundle(data as UserSloganSettingsBundle);
+      setToggleSaveState("saved");
       const okMsg =
         data.message ||
         (nextEnabled
@@ -236,6 +252,7 @@ export function ProfileSloganControl({
         messages: bundle.effectiveMessages,
       });
       const errMsg = "Lỗi kết nối khi cập nhật trạng thái slogan.";
+      setToggleSaveState("error");
       setFeedback({ type: "err", text: errMsg });
       showToast(errMsg, "err");
     } finally {
@@ -333,6 +350,7 @@ export function ProfileSloganControl({
       }
 
       applyServerBundle(data as UserSloganSettingsBundle, { syncDraft: true });
+      setToggleSaveState("saved");
       const okMsg =
         data.message || "Đã chuyển về slogan mặc định của hệ thống!";
       setFeedback({ type: "ok", text: okMsg });
@@ -346,65 +364,17 @@ export function ProfileSloganControl({
     }
   }
 
-  async function handleTurnOffFromEditor() {
-    if (busyAction) return;
-    setFeedback(null);
-    setBusyAction("OFF");
-    emitSloganChange({
-      userId,
-      enabled: false,
-      speedSeconds: bundle.effectiveSpeedSeconds,
-      messages: bundle.effectiveMessages,
-    });
-    try {
-      const res = await fetch("/api/profile/slogan", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "TOGGLE", enabled: false }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        emitSloganChange({
-          userId,
-          enabled: bundle.effectiveEnabled,
-          speedSeconds: bundle.effectiveSpeedSeconds,
-          messages: bundle.effectiveMessages,
-        });
-        const errMsg = data.error || "Không thể tắt slogan lúc này.";
-        setFeedback({ type: "err", text: errMsg });
-        showToast(errMsg, "err");
-        return;
-      }
-
-      applyServerBundle(data as UserSloganSettingsBundle);
-      const okMsg =
-        data.message || "Đã tắt slogan chạy cho riêng tài khoản của bạn.";
-      setFeedback({ type: "ok", text: okMsg });
-      showToast(okMsg, "ok");
-    } catch {
-      emitSloganChange({
-        userId,
-        enabled: bundle.effectiveEnabled,
-        speedSeconds: bundle.effectiveSpeedSeconds,
-        messages: bundle.effectiveMessages,
-      });
-      const errMsg = "Lỗi kết nối khi tắt slogan.";
-      setFeedback({ type: "err", text: errMsg });
-      showToast(errMsg, "err");
-    } finally {
-      setBusyAction(null);
-    }
-  }
-
   const trimmedCustomLen = draftCustomText.trim().length;
 
   return (
     <div
       id="my-slogan-section"
       data-testid="profile-slogan-section"
-      className="scroll-mt-24 w-full min-w-0 max-w-full border-t border-slate-200/80 pt-4 space-y-3"
+      className={`scroll-mt-24 w-full min-w-0 max-w-full space-y-3 ${
+        embedded ? "" : "border-t border-slate-200/80 pt-4"
+      }`}
     >
-      <div className="flex flex-col gap-3 rounded-xl border border-blue-200/80 bg-blue-50/45 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-xl border border-blue-200/80 bg-blue-50/50 p-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
@@ -427,6 +397,34 @@ export function ProfileSloganControl({
                 ? "Đang BẬT"
                 : "Đang TẮT"}
             </span>
+            <span
+              data-testid="profile-slogan-toggle-save-state"
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                toggleSaveState === "saving"
+                  ? "bg-blue-100 text-blue-800"
+                  : toggleSaveState === "error"
+                  ? "bg-rose-100 text-rose-800"
+                  : toggleSaveState === "saved"
+                  ? "bg-emerald-100 text-emerald-800"
+                  : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              {toggleSaveState === "saving" ? (
+                <>
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  <span>Đang lưu...</span>
+                </>
+              ) : toggleSaveState === "error" ? (
+                <span>Chưa lưu được</span>
+              ) : toggleSaveState === "saved" ? (
+                <>
+                  <Check className="h-3 w-3" />
+                  <span>Đã lưu</span>
+                </>
+              ) : (
+                <span>Công tắc: lưu ngay</span>
+              )}
+            </span>
           </div>
           <p className="text-xs leading-relaxed text-slate-600 break-words">
             {modeSummary}
@@ -439,16 +437,17 @@ export function ProfileSloganControl({
             role="switch"
             data-testid="profile-toggle-slogan"
             aria-checked={isEffectivelyOn}
+            aria-busy={busyAction === "TOGGLE"}
             disabled={!globalEnabled || busyAction !== null}
             onClick={() => void handleToggleSwitch()}
             title={
               !globalEnabled
                 ? "Admin đang tắt thanh slogan toàn web"
                 : isEffectivelyOn
-                ? "Nhấn để tắt slogan chạy riêng cho tài khoản này"
-                : "Nhấn để bật lại slogan chạy cho tài khoản này"
+                ? "Nhấn để tắt slogan chạy riêng cho tài khoản này (lưu ngay)"
+                : "Nhấn để bật lại slogan chạy cho tài khoản này (lưu ngay)"
             }
-            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60 scroll-mb-36 ${
+            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60 scroll-mb-40 ${
               !globalEnabled
                 ? "border border-amber-300 bg-amber-50 text-amber-900"
                 : isEffectivelyOn
@@ -492,7 +491,7 @@ export function ProfileSloganControl({
                 return next;
               });
             }}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-blue-300 bg-white px-3.5 py-1.5 text-xs font-bold text-blue-800 shadow-2xs transition hover:bg-blue-50 scroll-mb-36"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-blue-300 bg-white px-3.5 py-1.5 text-xs font-bold text-blue-800 shadow-2xs transition hover:bg-blue-50 scroll-mb-40"
           >
             <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
             <span>Điều chỉnh slogan</span>
@@ -855,52 +854,60 @@ export function ProfileSloganControl({
             </div>
           )}
 
-          {/* 3 nút thao tác bắt buộc */}
-          <div className="flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-            <button
-              type="button"
-              disabled={busyAction !== null || !userEnabled}
-              onClick={() => void handleTurnOffFromEditor()}
-              data-testid="slogan-turn-off-btn"
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-bold text-rose-800 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:text-sm scroll-mb-36"
-            >
-              {busyAction === "OFF" ? (
-                <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+          {/* Nút thao tác (đã bỏ nút tắt trùng; chỉ dùng 1 công tắc bật/tắt ở trên) */}
+          <div className="flex flex-col gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 text-[11.5px] font-medium">
+              {hasUnsavedSloganChanges ? (
+                <span
+                  data-testid="slogan-unsaved-notice"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 font-bold text-amber-900"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 rounded-full bg-amber-500 shrink-0"
+                  />
+                  <span>Chưa lưu — bấm “Lưu slogan” để áp dụng</span>
+                </span>
               ) : (
-                <EyeOff className="h-4 w-4 shrink-0" />
+                <span className="text-slate-500">
+                  Nội dung &amp; tốc độ chỉ lưu khi bấm{" "}
+                  <strong className="text-slate-700">“Lưu slogan”</strong> (riêng
+                  “Dùng slogan mặc định” lưu ngay).
+                </span>
               )}
-              <span>{userEnabled ? "Tắt slogan" : "Đã tắt slogan"}</span>
-            </button>
+            </div>
 
-            <button
-              type="button"
-              disabled={busyAction !== null}
-              onClick={() => void handleResetDefault()}
-              data-testid="slogan-reset-default-btn"
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:text-sm scroll-mb-36"
-            >
-              {busyAction === "RESET" ? (
-                <Loader2 className="h-4 w-4 animate-spin shrink-0" />
-              ) : (
-                <RotateCcw className="h-4 w-4 shrink-0" />
-              )}
-              <span>Dùng slogan mặc định</span>
-            </button>
+            <div className="flex flex-col gap-2 shrink-0 sm:flex-row sm:items-center">
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => void handleResetDefault()}
+                data-testid="slogan-reset-default-btn"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:text-sm scroll-mb-40"
+              >
+                {busyAction === "RESET" ? (
+                  <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                ) : (
+                  <RotateCcw className="h-4 w-4 shrink-0" />
+                )}
+                <span>Dùng slogan mặc định</span>
+              </button>
 
-            <button
-              type="button"
-              disabled={busyAction !== null}
-              onClick={() => void handleSaveSlogan()}
-              data-testid="slogan-save-btn"
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:text-sm scroll-mb-36"
-            >
-              {busyAction === "SAVE" ? (
-                <Loader2 className="h-4 w-4 animate-spin shrink-0" />
-              ) : (
-                <Save className="h-4 w-4 shrink-0" />
-              )}
-              <span>Lưu slogan</span>
-            </button>
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => void handleSaveSlogan()}
+                data-testid="slogan-save-btn"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:text-sm scroll-mb-40"
+              >
+                {busyAction === "SAVE" ? (
+                  <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                ) : (
+                  <Save className="h-4 w-4 shrink-0" />
+                )}
+                <span>Lưu slogan</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
