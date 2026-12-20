@@ -14,16 +14,16 @@ export async function UnifiedProfileView() {
 
   return (
     <div
-      className={`flex-1 flex flex-col ${
+      className={`flex-1 flex flex-col w-full min-w-0 max-w-full ${
         profileData.user.isPremium
           ? "fbu-premium-page-bg fbu-premium-starry-snow"
           : "bg-slate-50"
       }`}
     >
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 space-y-6 overflow-x-hidden">
-        <div>
+      <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 pt-5 pb-8 sm:px-6 sm:py-8 space-y-6">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold text-slate-900">
+            <h1 className="min-w-0 break-words text-xl sm:text-2xl font-bold text-slate-900">
               {isStudent
                 ? "Trang cá nhân & Nhân vật sinh viên"
                 : profileData.user.role === "TEACHER"

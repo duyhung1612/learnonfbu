@@ -8,6 +8,7 @@ import { getEffectiveStreak } from "@/lib/gamification";
 import { getSectionTypeViLabel } from "@/lib/class-materials";
 import {
   buildPersonalizedSlogans,
+  DEFAULT_GUEST_SLOGANS,
   type PersonalizedSloganContext,
   type PersonalizedSloganPayload,
   type SloganTemplateDTO,
@@ -33,7 +34,7 @@ const fetchCachedSloganTemplates = unstable_cache(
       updatedAt: row.updatedAt.toISOString(),
     }));
   },
-  ["slogan-templates-all-v1"],
+  ["slogan-templates-all-v2"],
   {
     revalidate: CACHE_TTL_SECONDS.slogans,
     tags: [CACHE_TAGS.slogans],
@@ -290,9 +291,7 @@ export async function loadPersonalizedSloganPayload(
     return {
       enabled: true,
       speedSeconds: 34,
-      messages: [
-        "Chào mừng bạn đến với Learn on FBU — nền tảng luyện tập và kiểm tra trực tuyến dành cho sinh viên FBU!",
-      ],
+      messages: user ? [DEFAULT_GUEST_SLOGANS[0]] : DEFAULT_GUEST_SLOGANS,
     };
   }
 }

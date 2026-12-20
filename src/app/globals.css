@@ -3646,6 +3646,29 @@ body {
   color: #3d311c !important;
 }
 
+/* Chặn cuộn xuyên (scroll chaining) trên mọi hộp thoại, modal, drawer, menu nổi và vùng cuộn bên trong */
+[role="dialog"],
+[role="dialog"] .overflow-y-auto,
+[role="dialog"] .overflow-auto,
+.fbu-modal-backdrop,
+.fbu-modal-panel,
+.fbu-popover,
+.fbu-popover .overflow-y-auto,
+.fbu-popover .overflow-auto,
+.fbu-select-menu,
+[data-user-action-menu="true"] {
+  overscroll-behavior: contain;
+}
+
+/* Khi khóa cuộn nền cho modal trên desktop, bù nhẹ khoảng thanh cuộn cho các nút fixed sát cạnh phải */
+[data-fbu-modal-count] .fbu-fixed-right-comp {
+  margin-right: var(--fbu-scrollbar-comp, 0px);
+}
+
+
+
+
+
 
 
 

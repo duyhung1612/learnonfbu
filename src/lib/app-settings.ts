@@ -126,7 +126,7 @@ const fetchCachedAppSettings = unstable_cache(
       sloganSpeedSeconds: Math.min(90, Math.max(12, row.sloganSpeedSeconds ?? 34)),
     };
   },
-  ["app-settings-default-v4"],
+  ["app-settings-default-v5"],
   {
     revalidate: CACHE_TTL_SECONDS.appSettings,
     tags: [CACHE_TAGS.appSettings],

@@ -416,7 +416,7 @@ export function AnimatedSelect<T extends string = string>(props: {
       : null;
 
   return (
-    <div ref={rootRef} className={`relative ${className}`}>
+    <div ref={rootRef} className={`relative min-w-0 max-w-full ${className}`}>
       {name ? <input type="hidden" name={name} value={currentValue} /> : null}
       <button
         ref={triggerRef}
@@ -445,7 +445,7 @@ export function AnimatedSelect<T extends string = string>(props: {
             openMenu();
           }
         }}
-        className={`fbu-select-trigger inline-flex w-full items-center justify-between gap-2 border text-left transition-all duration-150 touch-manipulation select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/25 ${sizeSpec.trigger} ${
+        className={`fbu-select-trigger inline-flex w-full min-w-0 max-w-full items-center justify-between gap-2 border text-left transition-all duration-150 touch-manipulation select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/25 ${sizeSpec.trigger} ${
           disabled
             ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500 opacity-85"
             : open

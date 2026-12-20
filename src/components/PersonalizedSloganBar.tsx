@@ -3,16 +3,19 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Sparkles } from "lucide-react";
+import { DEFAULT_GUEST_SLOGANS } from "@/lib/slogans";
 import { shouldHidePrimaryNavbar } from "./NavbarClient";
 
 export function PersonalizedSloganBar({
   enabled,
   speedSeconds = 34,
   messages,
+  isAuthenticated = false,
 }: {
   enabled: boolean;
   speedSeconds?: number;
   messages: string[];
+  isAuthenticated?: boolean;
 }) {
   const pathname = usePathname() || "";
   const [paused, setPaused] = useState(false);
@@ -54,12 +57,18 @@ export function PersonalizedSloganBar({
     };
   }, []);
 
-  if (!enabled || messages.length === 0 || shouldHidePrimaryNavbar(pathname)) {
+  if (!enabled || shouldHidePrimaryNavbar(pathname)) {
     return null;
   }
 
   const safeSpeed = Math.min(90, Math.max(12, Math.round(speedSeconds || 34)));
-  const joinedMessages = messages.map((m) => m.trim()).filter(Boolean);
+  const cleanedMessages = messages.map((m) => m.trim()).filter(Boolean);
+  const joinedMessages =
+    cleanedMessages.length > 0
+      ? cleanedMessages
+      : !isAuthenticated
+      ? DEFAULT_GUEST_SLOGANS
+      : [];
   if (joinedMessages.length === 0) return null;
 
   return (

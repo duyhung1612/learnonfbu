@@ -1,6 +1,8 @@
 "use client";
 
+import { useRef } from "react";
 import { ExternalLink, Receipt, X } from "lucide-react";
+import { useScrollLock } from "@/lib/scroll-lock";
 
 export interface BillPreviewTarget {
   orderCode: string;
@@ -15,6 +17,12 @@ export function BillPreviewModal({
   target: BillPreviewTarget | null;
   onClose: () => void;
 }) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useScrollLock(Boolean(target), {
+    containerRef: panelRef,
+    onEscape: onClose,
+  });
+
   if (!target) return null;
 
   return (
@@ -22,11 +30,13 @@ export function BillPreviewModal({
       role="dialog"
       aria-modal="true"
       onClick={onClose}
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 p-4"
+      className="fbu-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center overflow-hidden overscroll-contain bg-slate-950/70 p-3 sm:p-4"
     >
       <div
+        ref={panelRef}
+        data-scroll-lock-surface="true"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+        className="fbu-modal-panel flex max-h-[min(90dvh,calc(100dvh-1.5rem))] sm:max-h-[min(90dvh,calc(100dvh-2rem))] w-full min-w-0 max-w-2xl flex-col overflow-hidden overscroll-contain rounded-2xl border border-slate-200 bg-white shadow-2xl"
       >
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5">
           <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">

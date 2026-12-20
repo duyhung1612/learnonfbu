@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import type { QuestionKind } from "@/lib/parsers/types";
+import { useScrollLock } from "@/lib/scroll-lock";
 import {
   buildSkillNavGroups,
   buildUnitNavGroups,
@@ -117,6 +118,13 @@ export function StudentPinnedSkillBar({
     targetExam: StudentSkillNavExamSummary;
     conflictingActiveExam: StudentSkillNavExamSummary | null;
   } | null>(null);
+  const confirmModalRef = useRef<HTMLDivElement | null>(null);
+  useScrollLock(Boolean(pendingConfirm), {
+    containerRef: confirmModalRef,
+    onEscape: () => {
+      if (!switchingBusy) setPendingConfirm(null);
+    },
+  });
 
   const scopedExams = useMemo(() => {
     if (
@@ -830,9 +838,13 @@ export function StudentPinnedSkillBar({
           role="dialog"
           aria-modal="true"
           aria-labelledby="switch-skill-confirm-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+          className="fbu-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-contain bg-slate-950/60 p-3 sm:p-4"
         >
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl space-y-4">
+          <div
+            ref={confirmModalRef}
+            data-scroll-lock-surface="true"
+            className="fbu-modal-panel w-full min-w-0 max-w-md max-h-[min(90dvh,calc(100dvh-1.5rem))] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl space-y-4"
+          >
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
                 <AlertTriangle className="h-5 w-5" />

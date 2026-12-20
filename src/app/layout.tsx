@@ -295,6 +295,7 @@ export default async function RootLayout({
                   enabled={sloganPayload.enabled}
                   speedSeconds={sloganPayload.speedSeconds}
                   messages={sloganPayload.messages}
+                  isAuthenticated={Boolean(user)}
                 />
                 <AnnouncementBannerStrip
                   hasInProgressAttempt={hasInProgressAttempt}

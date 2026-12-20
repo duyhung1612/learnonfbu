@@ -241,9 +241,13 @@ export async function proxy(request: NextRequest) {
     },
   });
   res.headers.set("Content-Security-Policy", cspHeader);
-  if (isProtectedPagePath(pathname)) {
-    res.headers.set("Cache-Control", "private, no-store, max-age=0");
-  }
+  // Đảm bảo HTML trang động (kể cả trang khách chưa đăng nhập có thanh slogan & nonce CSP) luôn tải mới ngay lần mở đầu sau deploy/đăng xuất.
+  res.headers.set(
+    "Cache-Control",
+    isProtectedPagePath(pathname)
+      ? "private, no-store, max-age=0"
+      : "private, no-cache, no-store, must-revalidate, max-age=0"
+  );
   if (pathname === "/login" || pathname === "/forgot-password") {
     res.headers.set("X-Robots-Tag", "noindex, follow");
   } else if (pathname === "/forbidden") {

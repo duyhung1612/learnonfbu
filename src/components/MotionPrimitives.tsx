@@ -1,10 +1,11 @@
 "use client";
 
-import { ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import { ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { useMobileResultLite } from "@/lib/use-mobile-result-lite";
+import { useScrollLock } from "@/lib/scroll-lock";
 
 const emptySubscribe = () => () => {};
 function useIsClient() {
@@ -233,36 +234,12 @@ export function AnimatedModal({
   panelClassName?: string;
 }) {
   const isClient = useIsClient();
+  const panelRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open || !onClose) return;
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", handleEsc);
-    return () => document.removeEventListener("keydown", handleEsc);
-  }, [open, onClose]);
-
-  useEffect(() => {
-    if (!open || typeof document === "undefined") return;
-    const body = document.body;
-    const currentCount = Number(body.dataset.fbuModalCount || "0");
-    if (currentCount === 0) {
-      body.dataset.fbuPrevOverflow = body.style.overflow || "";
-      body.style.overflow = "hidden";
-    }
-    body.dataset.fbuModalCount = String(currentCount + 1);
-    return () => {
-      const nextCount = Math.max(0, Number(body.dataset.fbuModalCount || "1") - 1);
-      if (nextCount === 0) {
-        body.style.overflow = body.dataset.fbuPrevOverflow || "";
-        delete body.dataset.fbuModalCount;
-        delete body.dataset.fbuPrevOverflow;
-      } else {
-        body.dataset.fbuModalCount = String(nextCount);
-      }
-    };
-  }, [open]);
+  useScrollLock(open && isClient, {
+    containerRef: panelRef,
+    onEscape: onClose,
+  });
 
   if (!isClient) {
     return null;
@@ -281,14 +258,16 @@ export function AnimatedModal({
           onClick={(e) => {
             if (e.target === e.currentTarget && onClose) onClose();
           }}
-          className={`fixed inset-0 ${zIndexClass} flex items-center justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-[2px]`}
+          className={`fbu-modal-backdrop fixed inset-0 ${zIndexClass} flex items-center justify-center overflow-hidden overscroll-contain bg-slate-900/50 p-3 sm:p-4 backdrop-blur-[2px]`}
         >
           <motion.div
+            ref={panelRef}
+            data-scroll-lock-surface="true"
             initial={{ opacity: 0, scale: 0.96, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 4 }}
             transition={{ duration: 0.18, ease: UX_STD }}
-            className={`my-auto will-change-[transform,opacity] w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl ${panelClassName}`}
+            className={`fbu-modal-panel my-auto will-change-[transform,opacity] w-full min-w-0 ${maxWidthClass} max-h-[min(90dvh,calc(100dvh-1.5rem))] sm:max-h-[min(90dvh,calc(100dvh-2rem))] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white shadow-xl ${panelClassName}`}
           >
             {children}
           </motion.div>

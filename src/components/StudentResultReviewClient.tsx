@@ -16,6 +16,7 @@ import { ESSAY_SUBTYPE_LABELS } from "@/lib/exam-sections";
 import { stripDocumentHeaderFooterNoise } from "@/lib/question-text-sanitizer";
 import { useIsMobileLite } from "@/lib/use-mobile-result-lite";
 import { useToast } from "./ToastProvider";
+import { useScrollLock } from "@/lib/scroll-lock";
 
 export const RESULT_REVIEW_PAGE_SIZE = 20;
 
@@ -195,6 +196,13 @@ export function StudentResultReviewClient({
   );
   const [bugDescription, setBugDescription] = useState("");
   const [bugSubmitting, setBugSubmitting] = useState(false);
+  const bugModalRef = useRef<HTMLDivElement | null>(null);
+  useScrollLock(Boolean(bugModalItem), {
+    containerRef: bugModalRef,
+    onEscape: () => {
+      if (!bugSubmitting) setBugModalItem(null);
+    },
+  });
 
   const counts = useMemo(() => {
     let correct = 0;
@@ -676,9 +684,13 @@ export function StudentResultReviewClient({
               setBugModalItem(null);
             }
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          className="fbu-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-contain bg-slate-900/50 p-3 sm:p-4"
         >
-          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+          <div
+            ref={bugModalRef}
+            data-scroll-lock-surface="true"
+            className="fbu-modal-panel w-full min-w-0 max-w-md max-h-[min(90dvh,calc(100dvh-1.5rem))] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+          >
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div className="min-w-0">
                 <h3

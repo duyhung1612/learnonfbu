@@ -3667,7 +3667,7 @@ export function AdminUsersClient(props: {
               </div>
             )}
 
-            <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
+            <div className="max-h-[65dvh] space-y-4 overflow-y-auto overscroll-contain pr-1">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
@@ -3703,30 +3703,36 @@ export function AdminUsersClient(props: {
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Gmail / Email
+                    Gmail / Email (không bắt buộc)
                   </label>
                   <input
                     type="email"
                     maxLength={120}
                     value={editEmail}
                     onChange={(e) => setEditEmail(e.target.value)}
-                    placeholder="sinhvien@gmail.com (để trống nếu chưa có)"
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600"
+                    placeholder="sinhvien@gmail.com"
+                    className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600"
                   />
+                  <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                    Để trống nếu chưa có Gmail.
+                  </p>
                 </div>
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Số điện thoại / Zalo
+                    Số điện thoại / Zalo (không bắt buộc)
                   </label>
                   <input
                     type="tel"
                     maxLength={25}
                     value={editPhone}
                     onChange={(e) => setEditPhone(e.target.value)}
-                    placeholder="0356458178 (để trống nếu chưa có)"
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 outline-none focus:border-blue-600"
+                    placeholder="0356458178"
+                    className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 outline-none focus:border-blue-600"
                   />
+                  <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                    Để trống nếu chưa có SĐT Zalo.
+                  </p>
                 </div>
 
                 <div>

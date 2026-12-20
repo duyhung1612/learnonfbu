@@ -33,6 +33,7 @@ import {
   type UserAnnouncementItem,
 } from "@/lib/announcements";
 import { shouldHidePrimaryNavbar } from "./NavbarClient";
+import { useScrollLock } from "@/lib/scroll-lock";
 
 interface AnnouncementContextValue {
   userId: string | null;
@@ -497,12 +498,21 @@ export function AnnouncementProvider({
   const modalLocked = Boolean(
     activeModalItem && activeModalItem.requireAck && !activeModalItem.ackedAt
   );
+  const announcementModalOpen = Boolean(activeModalItem && !isInProgressBlocked);
+  const announcementModalCardRef = useRef<HTMLDivElement | null>(null);
+
+  useScrollLock(announcementModalOpen, {
+    containerRef: announcementModalCardRef,
+    onEscape: () => {
+      if (!modalLocked) closeModal();
+    },
+  });
 
   return (
     <AnnouncementContext.Provider value={ctxValue}>
       {children}
 
-      {activeModalItem && !isInProgressBlocked && (
+      {announcementModalOpen && activeModalItem && (
         <div
           data-testid="announcement-modal-overlay"
           role="dialog"
@@ -511,12 +521,14 @@ export function AnnouncementProvider({
           onClick={() => {
             if (!modalLocked) closeModal();
           }}
-          className="no-print fixed inset-0 z-[78] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="fbu-modal-backdrop no-print fixed inset-0 z-[78] flex items-center justify-center overflow-hidden overscroll-contain bg-slate-950/60 p-3 sm:p-4 backdrop-blur-xs"
         >
           <div
+            ref={announcementModalCardRef}
             data-testid="announcement-modal-card"
+            data-scroll-lock-surface="true"
             onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border-2 bg-white p-5 sm:p-6 shadow-2xl space-y-4 ${
+            className={`fbu-modal-panel w-full min-w-0 max-w-lg max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-2xl border-2 bg-white p-5 sm:p-6 shadow-2xl space-y-4 ${
               activeModalItem.priority === "URGENT"
                 ? "border-rose-300"
                 : activeModalItem.priority === "IMPORTANT"
@@ -806,7 +818,23 @@ export function AnnouncementBannerStrip({
 export function NotificationBellButton() {
   const ctx = useContext(AnnouncementContext);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const pathname = usePathname() || "";
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mql = window.matchMedia("(max-width: 639px)");
+    const sync = () => setIsMobileViewport(mql.matches);
+    sync();
+    mql.addEventListener?.("change", sync);
+    return () => mql.removeEventListener?.("change", sync);
+  }, []);
+
+  useScrollLock(Boolean(ctx?.bellOpen && isMobileViewport), {
+    containerRef: panelRef,
+    onEscape: () => ctx?.setBellOpen(false),
+  });
 
   useEffect(() => {
     if (!ctx?.bellOpen) return;
@@ -873,10 +901,11 @@ export function NotificationBellButton() {
 
       {ctx.bellOpen && (
         <div
+          ref={panelRef}
           data-testid="notification-bell-panel"
           role="dialog"
           aria-label="Danh sách thông báo"
-          className="fbu-popover fixed left-3 right-3 top-[4.15rem] z-[72] max-h-[min(75dvh,32rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[23rem]"
+          className="fbu-popover fixed left-3 right-3 top-[4.15rem] z-[72] max-h-[min(75dvh,32rem)] overflow-hidden overscroll-contain rounded-2xl border border-slate-200 bg-white shadow-2xl sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[23rem]"
         >
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
             <div className="flex items-center gap-2 min-w-0">

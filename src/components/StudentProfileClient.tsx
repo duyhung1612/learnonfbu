@@ -977,15 +977,15 @@ export function StudentProfileClient(props: ProfileProps) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="w-full min-w-0 max-w-full space-y-6 pb-4 lg:pb-0">
       {/* 1. THẺ THÔNG TIN CÁ NHÂN (Hiển thị cho mọi vai trò, tự cuộn tới & nổi bật khi vào từ thông báo) */}
       <section
         id="personal-info-section"
         ref={personalInfoRef}
         data-testid={isStudent ? "student-identity-card" : "staff-identity-card"}
-        className={`scroll-mt-24 rounded-2xl p-4 sm:p-6 transition-all duration-300 space-y-5 ${
+        className={`scroll-mt-24 w-full min-w-0 max-w-full box-border rounded-2xl p-4 sm:p-6 transition-all duration-300 space-y-5 ${
           (needsProfileCheck || highlightPersonalInfo) && !justConfirmedReview
-            ? "border-2 border-blue-500 bg-white ring-4 ring-blue-100 shadow-lg"
+            ? "border-2 border-blue-500 bg-white ring-[3px] sm:ring-4 ring-blue-100 shadow-lg"
             : isPremium && isStudent
             ? "fbu-premium-card border-2 shadow-sm"
             : "border border-slate-200 bg-white shadow-sm"
@@ -1142,14 +1142,14 @@ export function StudentProfileClient(props: ProfileProps) {
           noValidate
           onSubmit={handleQuickInfoSubmit}
           data-testid="student-quick-info-form"
-          className="border-t border-slate-200/80 pt-4 space-y-4"
+          className="w-full min-w-0 max-w-full border-t border-slate-200/80 pt-4 space-y-4"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <div className="min-w-0">
               <h2 className="text-base font-extrabold text-slate-900">
                 Thông tin cá nhân
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs leading-relaxed text-slate-500 break-words">
                 MSSV chỉ hiển thị, không thể sửa. Ngành học và SĐT Zalo không bắt buộc nhập.
               </p>
             </div>
@@ -1159,7 +1159,7 @@ export function StudentProfileClient(props: ProfileProps) {
             <div
               role={quickSaveFeedback.type === "err" ? "alert" : "status"}
               data-testid="quick-profile-save-feedback"
-              className={`flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
+              className={`flex min-w-0 items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
                 quickSaveFeedback.type === "ok"
                   ? "border-emerald-200 bg-emerald-50 text-emerald-900"
                   : "border-rose-200 bg-rose-50 text-rose-900"
@@ -1170,13 +1170,13 @@ export function StudentProfileClient(props: ProfileProps) {
               ) : (
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
               )}
-              <span>{quickSaveFeedback.text}</span>
+              <span className="min-w-0 break-words">{quickSaveFeedback.text}</span>
             </div>
           )}
 
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+          <div className="grid grid-cols-1 gap-3.5 min-w-0 sm:grid-cols-2">
+            <div className="min-w-0">
+              <label className="mb-1 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-700">
                 <span>{isStudent ? "Mã sinh viên (MSSV)" : "Mã tài khoản"}</span>
                 <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
                   <Lock className="h-2.5 w-2.5" />
@@ -1189,11 +1189,11 @@ export function StudentProfileClient(props: ProfileProps) {
                 disabled
                 data-testid="quick-input-username"
                 value={username}
-                className="w-full cursor-not-allowed rounded-xl border border-slate-300 bg-slate-100 px-3.5 py-2.5 text-sm font-mono uppercase text-slate-600 outline-none"
+                className="box-border w-full min-w-0 max-w-full cursor-not-allowed rounded-xl border border-slate-300 bg-slate-100 px-3.5 py-2.5 text-base sm:text-sm font-mono uppercase text-slate-600 outline-none scroll-mb-32"
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="quick-input-fullname"
                 className="mb-1 block text-xs font-semibold text-slate-700"
@@ -1216,7 +1216,7 @@ export function StudentProfileClient(props: ProfileProps) {
                   }
                 }}
                 placeholder="Nhập họ và tên"
-                className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm outline-none transition ${
+                className={`box-border w-full min-w-0 max-w-full rounded-xl border bg-white px-3.5 py-2.5 text-base sm:text-sm outline-none transition scroll-mb-32 ${
                   quickFieldErrors.fullName
                     ? "border-rose-500 ring-2 ring-rose-100"
                     : "border-slate-300 focus:border-blue-600"
@@ -1226,14 +1226,14 @@ export function StudentProfileClient(props: ProfileProps) {
                 <p
                   role="alert"
                   data-testid="quick-error-fullname"
-                  className="mt-1 text-[11px] font-semibold text-rose-600"
+                  className="mt-1 break-words text-[11px] font-semibold text-rose-600"
                 >
                   {quickFieldErrors.fullName}
                 </p>
               )}
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="quick-input-email"
                 className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-700"
@@ -1257,7 +1257,7 @@ export function StudentProfileClient(props: ProfileProps) {
                   }
                 }}
                 placeholder="sinhvien@gmail.com"
-                className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm outline-none transition ${
+                className={`box-border w-full min-w-0 max-w-full rounded-xl border bg-white px-3.5 py-2.5 text-base sm:text-sm outline-none transition scroll-mb-32 ${
                   quickFieldErrors.email
                     ? "border-rose-500 ring-2 ring-rose-100"
                     : "border-slate-300 focus:border-blue-600"
@@ -1267,17 +1267,17 @@ export function StudentProfileClient(props: ProfileProps) {
                 <p
                   role="alert"
                   data-testid="quick-error-email"
-                  className="mt-1 text-[11px] font-semibold text-rose-600"
+                  className="mt-1 break-words text-[11px] font-semibold text-rose-600"
                 >
                   {quickFieldErrors.email}
                 </p>
               )}
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="quick-input-phone"
-                className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-700"
+                className="mb-1 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-700"
               >
                 <Phone className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                 <span>SĐT Zalo (không bắt buộc)</span>
@@ -1290,16 +1290,35 @@ export function StudentProfileClient(props: ProfileProps) {
                 aria-invalid={Boolean(quickFieldErrors.phone)}
                 value={phone}
                 onChange={(e) => {
-                  setPhone(e.target.value);
+                  const nextVal = e.target.value;
+                  setPhone(nextVal);
                   if (quickFieldErrors.phone) {
+                    const check = validateOptionalZaloPhone(nextVal);
                     setQuickFieldErrors((prev) => ({
                       ...prev,
-                      phone: undefined,
+                      phone: check.ok
+                        ? undefined
+                        : check.error ||
+                          "SĐT Zalo phải gồm đúng 10 chữ số, bắt đầu bằng 0 (VD: 0356458178).",
                     }));
                   }
                 }}
+                onBlur={() => {
+                  if (!phone.trim()) {
+                    setQuickFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                    return;
+                  }
+                  const check = validateOptionalZaloPhone(phone);
+                  setQuickFieldErrors((prev) => ({
+                    ...prev,
+                    phone: check.ok
+                      ? undefined
+                      : check.error ||
+                        "SĐT Zalo phải gồm đúng 10 chữ số, bắt đầu bằng 0 (VD: 0356458178).",
+                  }));
+                }}
                 placeholder="VD: 0356458178 (có thể bỏ trống)"
-                className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm font-mono placeholder:font-sans outline-none transition ${
+                className={`box-border w-full min-w-0 max-w-full rounded-xl border bg-white px-3.5 py-2.5 text-base sm:text-sm font-mono placeholder:font-sans outline-none transition scroll-mb-32 ${
                   quickFieldErrors.phone
                     ? "border-rose-500 ring-2 ring-rose-100"
                     : "border-slate-300 focus:border-blue-600"
@@ -1309,18 +1328,18 @@ export function StudentProfileClient(props: ProfileProps) {
                 <p
                   role="alert"
                   data-testid="quick-error-phone"
-                  className="mt-1 text-[11px] font-semibold text-rose-600"
+                  className="mt-1 break-words text-[11px] font-semibold text-rose-600"
                 >
                   {quickFieldErrors.phone}
                 </p>
               ) : (
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1 break-words text-[11px] text-slate-500">
                   Không bắt buộc. Nếu nhập: đúng 10 số, bắt đầu bằng 0.
                 </p>
               )}
             </div>
 
-            <div className="sm:col-span-2">
+            <div className="min-w-0 sm:col-span-2">
               <label className="mb-1 block text-xs font-semibold text-slate-700">
                 Ngành học (không bắt buộc)
               </label>
@@ -1328,6 +1347,8 @@ export function StudentProfileClient(props: ProfileProps) {
                 id="quick-select-major"
                 ariaLabel="Chọn ngành học"
                 value={major}
+                className="w-full min-w-0 max-w-full"
+                buttonClassName="min-w-0 max-w-full text-base sm:text-sm"
                 onChange={(val) => {
                   setMajor(val);
                   if (quickFieldErrors.major) {
@@ -1343,7 +1364,7 @@ export function StudentProfileClient(props: ProfileProps) {
                 <p
                   role="alert"
                   data-testid="quick-error-major"
-                  className="mt-1 text-[11px] font-semibold text-rose-600"
+                  className="mt-1 break-words text-[11px] font-semibold text-rose-600"
                 >
                   {quickFieldErrors.major}
                 </p>
@@ -1351,7 +1372,7 @@ export function StudentProfileClient(props: ProfileProps) {
             </div>
           </div>
 
-          <div className="flex flex-col gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 border-t border-slate-100 pt-3 min-w-0 sm:flex-row sm:items-center sm:justify-between">
             <button
               type="button"
               role="switch"
@@ -1359,46 +1380,46 @@ export function StudentProfileClient(props: ProfileProps) {
               aria-checked={emailNotificationsEnabled}
               disabled={togglingEmailNotify}
               onClick={() => void handleToggleEmailNotifications()}
-              className={`inline-flex self-start items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-colors sm:self-center ${
+              className={`inline-flex max-w-full self-start items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-colors sm:self-center scroll-mb-32 ${
                 emailNotificationsEnabled
                   ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
                   : "bg-slate-200 text-slate-700 hover:bg-slate-300"
               }`}
             >
               <Bell className="h-3.5 w-3.5 shrink-0" />
-              <span>
+              <span className="truncate">
                 {emailNotificationsEnabled
                   ? "Thông báo Gmail: Đang BẬT"
                   : "Thông báo Gmail: Đang TẮT"}
               </span>
             </button>
 
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="flex flex-col gap-2 min-w-0 sm:flex-row sm:items-center">
               <button
                 type="button"
                 disabled={confirmingReview || quickSaving}
                 onClick={() => void handleConfirmInfoCorrect()}
                 data-testid="profile-confirm-correct-btn"
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-50 sm:w-auto sm:text-sm"
+                className="inline-flex min-h-[44px] w-full min-w-0 items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-50 sm:w-auto sm:text-sm scroll-mb-32"
               >
                 {confirmingReview ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
                 ) : (
-                  <CheckCircle2 className="h-4 w-4" />
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
                 )}
-                <span>Thông tin của tôi đã đúng</span>
+                <span className="break-words text-center">Thông tin của tôi đã đúng</span>
               </button>
 
               <button
                 type="submit"
                 disabled={quickSaving || confirmingReview}
                 data-testid="quick-profile-save-btn"
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-blue-800 disabled:opacity-50 sm:w-auto sm:text-sm"
+                className="inline-flex min-h-[44px] w-full min-w-0 items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-blue-800 disabled:opacity-50 sm:w-auto sm:text-sm scroll-mb-32"
               >
                 {quickSaving ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
                 ) : (
-                  <Save className="h-4 w-4" />
+                  <Save className="h-4 w-4 shrink-0" />
                 )}
                 <span>Lưu thông tin</span>
               </button>
@@ -1512,8 +1533,8 @@ export function StudentProfileClient(props: ProfileProps) {
           </div>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4">
+        <div className="grid grid-cols-1 gap-4 min-w-0 sm:grid-cols-3">
+          <div className="min-w-0 rounded-2xl border border-blue-200 bg-blue-50/70 p-4">
             <div className="text-xs font-bold text-blue-800 uppercase">
               Vai trò hệ thống
             </div>
@@ -1668,7 +1689,7 @@ export function StudentProfileClient(props: ProfileProps) {
           </div>
 
           <div className="space-y-3 text-xs">
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 min-w-0 md:grid-cols-2">
               <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-3.5 space-y-2">
                 <div className="text-[11px] font-semibold text-slate-600">
                   Huy hiệu chuỗi ngày học
@@ -1720,7 +1741,7 @@ export function StudentProfileClient(props: ProfileProps) {
                 <div className="text-[11px] font-semibold text-slate-600">
                   Huy hiệu cột mốc học tập
                 </div>
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-2 min-w-0 sm:grid-cols-2 lg:grid-cols-3">
                   {unlockedMilestoneEntries.map((m) => (
                     <div
                       key={m.key}
@@ -1846,7 +1867,7 @@ export function StudentProfileClient(props: ProfileProps) {
           </div>
         </div>
 
-        <div className="grid gap-5 lg:grid-cols-[268px_1fr] lg:items-start">
+        <div className="grid grid-cols-1 gap-5 min-w-0 lg:grid-cols-[268px_minmax(0,1fr)] lg:items-start">
           {/* Xem trước nhân vật + Chọn giới tính */}
           <div
             className={`flex flex-col items-center justify-between rounded-2xl border p-4 sm:p-5 shadow-2xs space-y-4 lg:sticky lg:top-20 ${stageProfileBg.cardClass}`}
@@ -2203,7 +2224,7 @@ export function StudentProfileClient(props: ProfileProps) {
                   data-testid="shop-items-scroll-area"
                   className="max-h-[440px] sm:max-h-[500px] lg:max-h-[540px] overflow-y-auto overscroll-contain p-0.5 pr-1.5 [scrollbar-width:thin]"
                 >
-                  <div className="grid gap-3 sm:grid-cols-2 pb-1">
+                  <div className="grid grid-cols-1 gap-3 min-w-0 sm:grid-cols-2 pb-1">
                 {filteredItems.map((item, idx) => {
                   const isEquipped = activeEquippedCharacter[item.slot] === item.key;
                   const isPreviewing = previewOverrides[item.slot] === item.key;
@@ -2498,7 +2519,7 @@ export function StudentProfileClient(props: ProfileProps) {
         noValidate
         onSubmit={handleSubmit}
         data-testid="profile-edit-form"
-        className="scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-5"
+        className="scroll-mt-20 w-full min-w-0 max-w-full box-border rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
@@ -2585,8 +2606,8 @@ export function StudentProfileClient(props: ProfileProps) {
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
+        <div className="grid grid-cols-1 gap-4 min-w-0 sm:grid-cols-2">
+          <div className="min-w-0">
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               Họ và tên *
             </label>
@@ -2602,17 +2623,17 @@ export function StudentProfileClient(props: ProfileProps) {
                   setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
                 }
               }}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+              className="box-border w-full min-w-0 max-w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-blue-600 scroll-mb-32"
             />
             {fieldErrors.fullName && (
-              <p className="mt-1 text-[11px] font-medium text-rose-600">
+              <p className="mt-1 break-words text-[11px] font-medium text-rose-600">
                 {fieldErrors.fullName}
               </p>
             )}
           </div>
 
-          <div>
-            <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+          <div className="min-w-0">
+            <label className="mb-1 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-700">
               <span>{isStudent ? "Mã sinh viên (MSSV)" : "Mã tài khoản"}</span>
               <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
                 <Lock className="h-2.5 w-2.5" />
@@ -2625,14 +2646,14 @@ export function StudentProfileClient(props: ProfileProps) {
               readOnly
               disabled
               value={username}
-              className="w-full cursor-not-allowed rounded-xl border border-slate-300 bg-slate-100 px-3.5 py-2.5 text-sm font-mono uppercase text-slate-600 outline-none"
+              className="box-border w-full min-w-0 max-w-full cursor-not-allowed rounded-xl border border-slate-300 bg-slate-100 px-3.5 py-2.5 text-base sm:text-sm font-mono uppercase text-slate-600 outline-none"
             />
-            <p className="mt-1 text-[11px] text-slate-500">
+            <p className="mt-1 break-words text-[11px] text-slate-500">
               Mã sinh viên được khóa để bảo toàn lịch sử bài thi và bảng điểm.
             </p>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               Gmail cá nhân
             </label>
@@ -2648,20 +2669,20 @@ export function StudentProfileClient(props: ProfileProps) {
                 }
               }}
               placeholder="sinhvien@gmail.com"
-              className={`w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none ${
+              className={`box-border w-full min-w-0 max-w-full rounded-xl border px-3.5 py-2.5 text-base sm:text-sm outline-none scroll-mb-32 ${
                 fieldErrors.email
                   ? "border-rose-500 ring-2 ring-rose-100"
                   : "border-slate-300 focus:border-blue-600"
               }`}
             />
             {fieldErrors.email && (
-              <p role="alert" className="mt-1 text-[11px] font-semibold text-rose-600">
+              <p role="alert" className="mt-1 break-words text-[11px] font-semibold text-rose-600">
                 {fieldErrors.email}
               </p>
             )}
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               SĐT Zalo (không bắt buộc)
             </label>
@@ -2672,32 +2693,56 @@ export function StudentProfileClient(props: ProfileProps) {
               aria-invalid={Boolean(fieldErrors.phone)}
               value={phone}
               onChange={(e) => {
-                setPhone(e.target.value);
+                const nextVal = e.target.value;
+                setPhone(nextVal);
                 if (fieldErrors.phone) {
-                  setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                  const check = validateOptionalZaloPhone(nextVal);
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    phone: check.ok
+                      ? undefined
+                      : check.error ||
+                        "SĐT Zalo phải gồm đúng 10 chữ số, bắt đầu bằng 0 (VD: 0356458178).",
+                  }));
                 }
               }}
+              onBlur={() => {
+                if (!phone.trim()) {
+                  setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                  return;
+                }
+                const check = validateOptionalZaloPhone(phone);
+                setFieldErrors((prev) => ({
+                  ...prev,
+                  phone: check.ok
+                    ? undefined
+                    : check.error ||
+                      "SĐT Zalo phải gồm đúng 10 chữ số, bắt đầu bằng 0 (VD: 0356458178).",
+                }));
+              }}
               placeholder="VD: 0356458178 (có thể bỏ trống)"
-              className={`w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono placeholder:font-sans outline-none ${
+              className={`box-border w-full min-w-0 max-w-full rounded-xl border px-3.5 py-2.5 text-base sm:text-sm font-mono placeholder:font-sans outline-none scroll-mb-32 ${
                 fieldErrors.phone
                   ? "border-rose-500 ring-2 ring-rose-100"
                   : "border-slate-300 focus:border-blue-600"
               }`}
             />
             {fieldErrors.phone && (
-              <p role="alert" className="mt-1 text-[11px] font-semibold text-rose-600">
+              <p role="alert" className="mt-1 break-words text-[11px] font-semibold text-rose-600">
                 {fieldErrors.phone}
               </p>
             )}
           </div>
 
-          <div className="sm:col-span-2">
+          <div className="min-w-0 sm:col-span-2">
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               Ngành học (không bắt buộc)
             </label>
             <AnimatedSelect<string>
               ariaLabel="Chọn ngành học"
               value={major}
+              className="w-full min-w-0 max-w-full"
+              buttonClassName="min-w-0 max-w-full text-base sm:text-sm"
               onChange={(val) => {
                 setMajor(val);
                 if (fieldErrors.major) {
@@ -2707,7 +2752,7 @@ export function StudentProfileClient(props: ProfileProps) {
               options={majorSelectOptions}
             />
             {fieldErrors.major && (
-              <p role="alert" className="mt-1 text-[11px] font-semibold text-rose-600">
+              <p role="alert" className="mt-1 break-words text-[11px] font-semibold text-rose-600">
                 {fieldErrors.major}
               </p>
             )}
@@ -2798,8 +2843,8 @@ export function StudentProfileClient(props: ProfileProps) {
               </button>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div>
+            <div className="grid grid-cols-1 gap-3 min-w-0 sm:grid-cols-3">
+              <div className="min-w-0">
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Mật khẩu hiện tại
                 </label>
@@ -2810,11 +2855,11 @@ export function StudentProfileClient(props: ProfileProps) {
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
                   placeholder="Bỏ trống nếu không đổi"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                  className="box-border w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-blue-600 scroll-mb-32"
                 />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Mật khẩu mới
                 </label>
@@ -2833,16 +2878,16 @@ export function StudentProfileClient(props: ProfileProps) {
                     }
                   }}
                   placeholder="Tối thiểu 8 ký tự (chữ + số)"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                  className="box-border w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-blue-600 scroll-mb-32"
                 />
                 {fieldErrors.newPassword && (
-                  <p className="mt-1 text-[11px] font-medium text-rose-600">
+                  <p className="mt-1 break-words text-[11px] font-medium text-rose-600">
                     {fieldErrors.newPassword}
                   </p>
                 )}
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Nhập lại mật khẩu mới
                 </label>
@@ -2861,10 +2906,10 @@ export function StudentProfileClient(props: ProfileProps) {
                     }
                   }}
                   placeholder="Nhập lại mật khẩu mới"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-600"
+                  className="box-border w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-blue-600 scroll-mb-32"
                 />
                 {fieldErrors.confirmNewPassword && (
-                  <p className="mt-1 text-[11px] font-medium text-rose-600">
+                  <p className="mt-1 break-words text-[11px] font-medium text-rose-600">
                     {fieldErrors.confirmNewPassword}
                   </p>
                 )}

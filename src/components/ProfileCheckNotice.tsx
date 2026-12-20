@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Role } from "@prisma/client";
@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { clearSavedPendingOrderStorage } from "@/lib/pending-order-storage";
 import { resolveMessengerChatHref, resolveZaloChatHref } from "@/lib/cskh";
+import { useScrollLock } from "@/lib/scroll-lock";
 
 export interface ProfileCheckNoticeProps {
   user: {
@@ -128,15 +129,11 @@ export function ProfileCheckNotice({
   const showStaffGentleBanner =
     shouldShow && !isStudent && !isActiveExamAttemptPath(pathname);
 
-  // Khóa cuộn nền khi modal bắt buộc cho sinh viên đang mở
-  useEffect(() => {
-    if (!showBlockingStudentModal) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [showBlockingStudentModal]);
+  const modalCardRef = useRef<HTMLDivElement | null>(null);
+  // Khóa cuộn nền dùng chung (an toàn cả khi mở popup CSKH chồng lên modal này)
+  useScrollLock(showBlockingStudentModal, {
+    containerRef: modalCardRef,
+  });
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -249,11 +246,13 @@ export function ProfileCheckNotice({
         // Không cho tắt thông báo khi bấm ra ngoài
         e.stopPropagation();
       }}
-      className="no-print fixed inset-0 z-[85] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm"
+      className="fbu-modal-backdrop no-print fixed inset-0 z-[85] flex items-center justify-center overflow-hidden overscroll-contain bg-slate-950/70 p-3 sm:p-4 backdrop-blur-sm"
     >
       <div
+        ref={modalCardRef}
         data-testid="profile-check-modal-card"
-        className="w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-blue-200 bg-white p-5 sm:p-6 shadow-2xl space-y-5"
+        data-scroll-lock-surface="true"
+        className="fbu-modal-panel w-full min-w-0 max-w-md max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-2xl border border-blue-200 bg-white p-5 sm:p-6 shadow-2xl space-y-5"
       >
         <div className="flex flex-col items-center text-center space-y-3">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/25">

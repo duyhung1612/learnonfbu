@@ -28,6 +28,7 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { formatDuration } from "@/lib/grading";
+import { useScrollLock } from "@/lib/scroll-lock";
 import { stripDocumentHeaderFooterNoise } from "@/lib/question-text-sanitizer";
 import {
   ESSAY_SUBTYPE_LABELS,
@@ -499,6 +500,16 @@ export function StudentExamRunner({
     url: string;
     title: string;
   } | null>(null);
+  const confirmModalRef = useRef<HTMLDivElement | null>(null);
+  const zoomedModalRef = useRef<HTMLDivElement | null>(null);
+  useScrollLock(confirmOpen, {
+    containerRef: confirmModalRef,
+    onEscape: () => setConfirmOpen(false),
+  });
+  useScrollLock(Boolean(zoomedImage), {
+    containerRef: zoomedModalRef,
+    onEscape: () => setZoomedImage(null),
+  });
   const [questionSecondsMap, setQuestionSecondsMap] = useState<
     Record<string, number>
   >(() =>
@@ -3106,15 +3117,19 @@ export function StudentExamRunner({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+            className="fbu-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-contain bg-slate-900/50 p-3 sm:p-4"
           >
             <motion.div
+              ref={confirmModalRef}
               key="submit-modal-card"
+              role="dialog"
+              aria-modal="true"
+              data-scroll-lock-surface="true"
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
               transition={{ duration: 0.18, ease: "easeOut" }}
-              className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+              className="fbu-modal-panel w-full min-w-0 max-w-md max-h-[min(90dvh,calc(100dvh-1.5rem))] overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl"
             >
               <h2 className="text-lg font-bold text-slate-900">
                 {hasIncompleteMatching
@@ -3197,12 +3212,16 @@ export function StudentExamRunner({
 
       {zoomedImage && (
         <div
+          role="dialog"
+          aria-modal="true"
           onClick={() => setZoomedImage(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          className="fbu-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-contain bg-slate-950/75 p-3 sm:p-4"
         >
           <div
+            ref={zoomedModalRef}
+            data-scroll-lock-surface="true"
             onClick={(e) => e.stopPropagation()}
-            className="relative max-h-[90vh] max-w-4xl overflow-hidden rounded-2xl bg-white p-3 shadow-2xl"
+            className="fbu-modal-panel relative max-h-[min(90dvh,calc(100dvh-1.5rem))] max-w-4xl overflow-auto overscroll-contain rounded-2xl bg-white p-3 shadow-2xl"
           >
             <div className="mb-2 flex items-center justify-between gap-4 px-1">
               <span className="text-xs font-bold text-slate-800">

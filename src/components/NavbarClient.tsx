@@ -13,6 +13,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
+import { useScrollLock } from "@/lib/scroll-lock";
 import { Role } from "@prisma/client";
 import { getInitials } from "@/lib/auth/password";
 import {
@@ -193,7 +194,7 @@ export function MobileBottomNavSpacer({
   return (
     <div
       aria-hidden="true"
-      className="no-print h-[calc(5.25rem+env(safe-area-inset-bottom,0px))] w-full shrink-0 lg:hidden"
+      className="no-print h-[calc(6.75rem+env(safe-area-inset-bottom,0px))] w-full shrink-0 lg:hidden"
     />
   );
 }
@@ -364,9 +365,15 @@ export function NavbarClient({
   const toolsDropdownRef = useRef<HTMLDivElement>(null);
   const navAreaRef = useRef<HTMLDivElement>(null);
   const measureRowRef = useRef<HTMLDivElement>(null);
+  const mobileAccountSheetRef = useRef<HTMLDivElement>(null);
   const menuOpen = openForPath === pathname;
   const toolsOpen = toolsOpenForPath === pathname;
   const mobileAccountOpen = mobileAccountForPath === pathname;
+
+  useScrollLock(Boolean(mobileAccountOpen && user), {
+    containerRef: mobileAccountSheetRef,
+    onEscape: () => setMobileAccountForPath(null),
+  });
 
   const [syncedCounts, setSyncedCounts] = useState({
     unread: unreadFeedbackReplyCount,
@@ -2112,9 +2119,11 @@ export function NavbarClient({
           />
 
           <motion.div
+            ref={mobileAccountSheetRef}
             key="mobile-account-sheet"
             id="fbu-mobile-account-sheet"
             data-testid="mobile-account-sheet"
+            data-scroll-lock-surface="true"
             role="menu"
             aria-label="Menu tài khoản"
             initial={{ opacity: 0, y: -12, scale: 0.96 }}

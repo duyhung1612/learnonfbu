@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ExamStatus, RevealMode, UserStatus } from "@prisma/client";
+import { useScrollLock } from "@/lib/scroll-lock";
 import {
   AnimatePresence,
   motion,
@@ -458,11 +459,30 @@ export function TeacherClassesClient(props: {
   const [confirmDeleteClass, setConfirmDeleteClass] =
     useState<CourseClassItem | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const editClassModalRef = useRef<HTMLFormElement | null>(null);
+  const deleteClassModalRef = useRef<HTMLDivElement | null>(null);
+  const manageClassModalRef = useRef<HTMLDivElement | null>(null);
 
   // Quản lý học sinh & bài giao trong lớp (mở bằng modal theo classId)
   const [managingClassId, setManagingClassId] = useState<string | null>(
     initialTargetClass?.id ?? null
   );
+  useScrollLock(Boolean(managingClassId), {
+    containerRef: manageClassModalRef,
+    onEscape: () => setManagingClassId(null),
+  });
+  useScrollLock(Boolean(editingClass), {
+    containerRef: editClassModalRef,
+    onEscape: () => {
+      if (!savingEdit) setEditingClass(null);
+    },
+  });
+  useScrollLock(Boolean(confirmDeleteClass), {
+    containerRef: deleteClassModalRef,
+    onEscape: () => {
+      if (!deletingId) setConfirmDeleteClass(null);
+    },
+  });
   const [modalSectionMode, setModalSectionMode] = useState<
     "all" | "students" | "exams" | "materials"
   >(initialTargetClass ? props.initialSectionMode || "materials" : "all");
@@ -2312,16 +2332,20 @@ export function TeacherClassesClient(props: {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+            className="fbu-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-contain bg-slate-900/50 p-3 sm:p-4"
           >
             <motion.form
+              ref={editClassModalRef}
+              role="dialog"
+              aria-modal="true"
+              data-scroll-lock-surface="true"
               onSubmit={handleSaveEdit}
               noValidate
               initial={{ opacity: 0, scale: 0.93, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.94, y: 4 }}
               transition={{ duration: 0.2, ease: UX_SPRING }}
-              className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+              className="fbu-modal-panel w-full min-w-0 max-w-2xl max-h-[min(90dvh,calc(100dvh-1.5rem))] overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl"
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2 text-slate-900">
@@ -2484,16 +2508,18 @@ export function TeacherClassesClient(props: {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+            className="fbu-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-contain bg-slate-900/50 p-3 sm:p-4"
           >
             <motion.div
+              ref={deleteClassModalRef}
               role="dialog"
               aria-modal="true"
+              data-scroll-lock-surface="true"
               initial={{ opacity: 0, scale: 0.93, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.94, y: 4 }}
               transition={{ duration: 0.2, ease: UX_SPRING }}
-              className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+              className="fbu-modal-panel w-full min-w-0 max-w-md max-h-[min(90dvh,calc(100dvh-1.5rem))] overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2 text-red-700">
@@ -2560,14 +2586,18 @@ export function TeacherClassesClient(props: {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+            className="fbu-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-contain bg-slate-900/50 p-3 sm:p-4"
           >
             <motion.div
+              ref={manageClassModalRef}
+              role="dialog"
+              aria-modal="true"
+              data-scroll-lock-surface="true"
               initial={{ opacity: 0, scale: 0.93, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.94, y: 4 }}
               transition={{ duration: 0.2, ease: UX_SPRING }}
-              className="flex max-h-[90vh] w-full max-w-5xl flex-col rounded-2xl bg-white p-6 shadow-xl"
+              className="fbu-modal-panel flex max-h-[min(90dvh,calc(100dvh-1.5rem))] w-full min-w-0 max-w-5xl flex-col overflow-hidden overscroll-contain rounded-2xl bg-white p-5 sm:p-6 shadow-xl"
             >
               <div className="shrink-0 space-y-3 border-b border-slate-200 pb-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
