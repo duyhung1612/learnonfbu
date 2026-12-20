@@ -48,7 +48,6 @@ import {
   Settings,
   Sprout,
   Sun,
-  UserCheck,
   UserCircle2,
   Users,
   X,
@@ -84,7 +83,6 @@ const ROLE_LABELS: Record<Role, string> = {
 
 type NavIconName =
   | "dashboard"
-  | "approvals"
   | "users"
   | "classes"
   | "exams"
@@ -107,8 +105,6 @@ function renderNavIcon(name: NavIconName, className: string) {
   switch (name) {
     case "dashboard":
       return <LayoutDashboard className={className} />;
-    case "approvals":
-      return <UserCheck className={className} />;
     case "users":
       return <Users className={className} />;
     case "classes":
@@ -323,7 +319,6 @@ export function NavbarClient({
   dueReviewCount = 0,
   adminInboxCount = 0,
   teacherOrderCount = 0,
-  pendingApprovalCount = 0,
   unreadFeedbackReplyCount = 0,
   supportEnabled = true,
 }: {
@@ -331,7 +326,6 @@ export function NavbarClient({
   dueReviewCount?: number;
   adminInboxCount?: number;
   teacherOrderCount?: number;
-  pendingApprovalCount?: number;
   unreadFeedbackReplyCount?: number;
   supportEnabled?: boolean;
 }) {
@@ -464,13 +458,6 @@ export function NavbarClient({
         ? user.role === "ADMIN"
           ? [
               { href: "/admin", label: "Tổng quan", icon: "dashboard" },
-              {
-                href: "/admin/approvals",
-                label: "Duyệt",
-                icon: "approvals",
-                badge: pendingApprovalCount > 0 ? pendingApprovalCount : undefined,
-                cornerBadge: true,
-              },
               { href: "/admin/users", label: "Tài khoản", icon: "users" },
               { href: "/admin/classes", label: "Lớp học", icon: "classes" },
               { href: "/admin/exams", label: "Bài kiểm tra", icon: "exams" },
@@ -492,12 +479,6 @@ export function NavbarClient({
           : user.role === "TEACHER"
           ? [
               { href: "/teacher", label: "Tổng quan", icon: "dashboard" },
-              {
-                href: "/teacher/approvals",
-                label: "Duyệt",
-                icon: "approvals",
-                badge: pendingApprovalCount > 0 ? pendingApprovalCount : undefined,
-              },
               {
                 href: "/teacher/classes",
                 label: "Lớp học",
@@ -526,7 +507,7 @@ export function NavbarClient({
         : [
             { href: "/study-method", label: "Cách học tiếng Anh", icon: "study" },
           ],
-    [user, dueReviewCount, liveAdminInboxCount, teacherOrderCount, pendingApprovalCount]
+    [user, dueReviewCount, liveAdminInboxCount, teacherOrderCount]
   );
 
   const activeHref = useMemo(
@@ -721,19 +702,13 @@ export function NavbarClient({
     if (user.role === "ADMIN") {
       return [
         { key: "home", href: "/admin", label: "Tổng quan", icon: "dashboard" },
-        {
-          key: "approvals",
-          href: "/admin/approvals",
-          label: "Duyệt",
-          icon: "approvals",
-          badge: pendingApprovalCount > 0 ? pendingApprovalCount : undefined,
-        },
         { key: "users", href: "/admin/users", label: "Tài khoản", icon: "users" },
         { key: "classes", href: "/admin/classes", label: "Lớp học", icon: "classes" },
+        { key: "exams", href: "/admin/exams", label: "Bài kiểm tra", icon: "exams" },
         {
           key: "inbox",
           href: "/admin/feedback",
-          label: "CSKH",
+          label: "Góp ý CSKH",
           icon: "feedback",
           badge: liveAdminInboxCount > 0 ? liveAdminInboxCount : undefined,
         },
@@ -743,13 +718,6 @@ export function NavbarClient({
       return [
         { key: "home", href: "/teacher", label: "Tổng quan", icon: "dashboard" },
         {
-          key: "approvals",
-          href: "/teacher/approvals",
-          label: "Duyệt",
-          icon: "approvals",
-          badge: pendingApprovalCount > 0 ? pendingApprovalCount : undefined,
-        },
-        {
           key: "classes",
           href: "/teacher/classes",
           label: "Lớp học",
@@ -757,6 +725,7 @@ export function NavbarClient({
           badge: teacherOrderCount > 0 ? teacherOrderCount : undefined,
         },
         { key: "exams", href: "/teacher/exams", label: "Bài kiểm tra", icon: "exams" },
+        { key: "feedback", href: "/teacher/feedback", label: "Góp ý", icon: "feedback" },
         {
           key: "account",
           href: "/profile",
@@ -770,7 +739,6 @@ export function NavbarClient({
             "/teacher/upload",
             "/teacher/classes/summary",
             "/teacher/students",
-            "/teacher/feedback",
             "/teacher/settings",
             "/feedback",
             "/study-method",
@@ -821,7 +789,6 @@ export function NavbarClient({
     dueReviewCount,
     liveAdminInboxCount,
     teacherOrderCount,
-    pendingApprovalCount,
     liveUnreadFeedbackCount,
   ]);
 
@@ -834,21 +801,6 @@ export function NavbarClient({
 
     if (user.role === "ADMIN") {
       return [
-        {
-          key: "approvals",
-          label: "Duyệt đăng ký",
-          href: "/admin/approvals",
-          icon: "approvals",
-          badgeCount: pendingApprovalCount > 0 ? pendingApprovalCount : undefined,
-          iconTone: "amber",
-        },
-        {
-          key: "admin-exams",
-          label: "Bài kiểm tra",
-          href: "/admin/exams",
-          icon: "exams",
-          iconTone: "blue",
-        },
         {
           key: "profile",
           label: "Hồ sơ",
@@ -920,21 +872,6 @@ export function NavbarClient({
 
     if (user.role === "TEACHER") {
       return [
-        {
-          key: "approvals",
-          label: "Duyệt vào lớp",
-          href: "/teacher/approvals",
-          icon: "approvals",
-          badgeCount: pendingApprovalCount > 0 ? pendingApprovalCount : undefined,
-          iconTone: "amber",
-        },
-        {
-          key: "teacher-feedback",
-          label: "Duyệt góp ý",
-          href: "/teacher/feedback",
-          icon: "feedback",
-          iconTone: "rose",
-        },
         {
           key: "profile",
           label: "Hồ sơ",
@@ -1019,7 +956,7 @@ export function NavbarClient({
 
     // Học sinh dùng danh sách phân nhóm riêng (Học tập / Hỗ trợ / Đăng xuất) đồng nhất giữa laptop & điện thoại
     return [];
-  }, [user, liveAdminInboxCount, liveUnreadFeedbackCount, pendingApprovalCount]);
+  }, [user, liveAdminInboxCount, liveUnreadFeedbackCount]);
 
   async function handleLogout() {
     if (loggingOut) return;

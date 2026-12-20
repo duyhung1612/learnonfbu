@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { after } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
@@ -116,36 +115,28 @@ export default async function TeacherStudentsPage({
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-8 pb-24 sm:px-6 space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">
-              Danh sách học sinh theo lớp
-            </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Theo dõi tổng hợp kết quả học tập, duyệt đăng ký chờ, chuyển lớp, quản lý STT và khóa/mở tài khoản sinh viên.
-            </p>
-          </div>
-          <Link
-            href={isAdmin ? "/admin/approvals" : "/teacher/approvals"}
-            className="inline-flex shrink-0 items-center justify-center rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-amber-700"
-          >
-            Mở trang Duyệt vào lớp →
-          </Link>
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">
+            Danh sách học sinh theo lớp
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Theo dõi tổng hợp kết quả học tập, duyệt đăng ký chờ, chuyển lớp, quản lý STT và khóa/mở tài khoản sinh viên.
+          </p>
+          {testSummary.testAccounts.length > 0 && (
+            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900">
+              Lưu ý thống kê: Hiện có{" "}
+              <strong>{testSummary.testAccountCount} tài khoản Test</strong> (
+              {testSummary.testAccounts
+                .map(
+                  (t) =>
+                    `${t.username} · ${t.fullName}: ${t.attemptCount} lượt làm thử`
+                )
+                .join("; ")}
+              ) đang bật cờ ẩn khỏi danh sách lớp và điểm chung (quản lý cờ tại{" "}
+              <code>/admin/users</code>).
+            </div>
+          )}
         </div>
-        {testSummary.testAccounts.length > 0 && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900">
-            Lưu ý thống kê: Hiện có{" "}
-            <strong>{testSummary.testAccountCount} tài khoản Test</strong> (
-            {testSummary.testAccounts
-              .map(
-                (t) =>
-                  `${t.username} · ${t.fullName}: ${t.attemptCount} lượt làm thử`
-              )
-              .join("; ")}
-            ) đang bật cờ ẩn khỏi danh sách lớp và điểm chung (quản lý cờ tại{" "}
-            <code>/admin/users</code>).
-          </div>
-        )}
 
         <TeacherStudentsClient
           classes={scopedClasses}

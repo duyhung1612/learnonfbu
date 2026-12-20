@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { after } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
@@ -176,16 +175,10 @@ export default async function AdminUsersPage({
   return (
     <div className="flex-1 flex flex-col bg-slate-50 overflow-x-hidden">
       <main className="mx-auto w-full min-w-0 max-w-[1640px] flex-1 px-3 pt-8 pb-24 sm:px-4 lg:px-5">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-6">
           <h1 className="text-2xl font-bold text-slate-900">
             Quản lý tài khoản người dùng
           </h1>
-          <Link
-            href="/admin/approvals"
-            className="inline-flex items-center justify-center rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-amber-700"
-          >
-            Mở Trung tâm Duyệt &amp; Kiểm tra nguồn →
-          </Link>
         </div>
 
         {user.isDefaultPassword && <DefaultPasswordBanner className="mb-6" />}
