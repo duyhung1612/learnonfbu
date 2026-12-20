@@ -246,6 +246,7 @@ function checkConfigStatus() {
     "• Họ tên: " + (cols.colName > 0 ? "Cột " + cols.colName : "CHƯA THẤY"),
     "• MSSV: " + (cols.colMssv > 0 ? "Cột " + cols.colMssv : "CHƯA THẤY"),
     "• Gmail: " + (cols.colEmail > 0 ? "Cột " + cols.colEmail : "CHƯA THẤY"),
+    "• SĐT Zalo: " + (cols.colPhone > 0 ? "Cột " + cols.colPhone : "Không thấy (tùy chọn)"),
     "• Ngành học: " + (cols.colMajor > 0 ? "Cột " + cols.colMajor : "Không thấy (tùy chọn)"),
     "• Lớp tiếng Anh: " + (cols.colClass > 0 ? "Cột " + cols.colClass : "CHƯA THẤY"),
     "• Cột trạng thái: " + (cols.statusCol > 0 ? "Cột " + cols.statusCol : "Sẽ tự thêm khi chạy")
@@ -571,6 +572,7 @@ function detectColumns_(sheet) {
   var colName = -1;
   var colMssv = -1;
   var colEmail = -1;
+  var colPhone = -1;
   var colMajor = -1;
   var colClass = -1;
   var statusCol = -1;
@@ -623,6 +625,32 @@ function detectColumns_(sheet) {
     ) {
       colEmail = colIndex;
     } else if (
+      colPhone === -1 &&
+      (key === "sdtzalo" ||
+        key === "sdt" ||
+        key === "sodt" ||
+        key === "sodtzalo" ||
+        key === "sodienthoai" ||
+        key === "sodienthoaizalo" ||
+        key === "sozalo" ||
+        key === "zalo" ||
+        key === "dienthoai" ||
+        key === "phone" ||
+        key === "phonenumber" ||
+        key.indexOf("sdtzalo") === 0 ||
+        key.indexOf("sodtzalo") === 0 ||
+        key.indexOf("sodienthoaizalo") === 0 ||
+        key.indexOf("sodienthoai") === 0 ||
+        key.indexOf("sozalo") === 0 ||
+        key.indexOf("dienthoai") === 0 ||
+        key.indexOf("sdt") === 0 ||
+        key.indexOf("zalo") === 0 ||
+        key.indexOf("phone") === 0 ||
+        key.indexOf("sdtzalo") !== -1 ||
+        key.indexOf("sodienthoaizalo") !== -1)
+    ) {
+      colPhone = colIndex;
+    } else if (
       colMajor === -1 &&
       (key === "nganhhoc" ||
         key === "nganh" ||
@@ -658,10 +686,51 @@ function detectColumns_(sheet) {
     colName: colName,
     colMssv: colMssv,
     colEmail: colEmail,
+    colPhone: colPhone,
     colMajor: colMajor,
     colClass: colClass,
     statusCol: statusCol
   };
+}
+
+function formatPhoneCellValue_(rawVal, displayVal) {
+  var disp =
+    displayVal === null || displayVal === undefined
+      ? ""
+      : String(displayVal).trim();
+  if (disp) {
+    if (/^0\d+$/.test(disp.replace(/[\s.-]+/g, ""))) {
+      return disp;
+    }
+    // Nếu Google Sheets tự chuyển 0356458178 thành dạng số 356458178 (mất số 0 đầu)
+    if (
+      typeof rawVal === "number" &&
+      Number.isInteger(rawVal) &&
+      rawVal >= 100000000 &&
+      rawVal <= 999999999
+    ) {
+      return "0" + String(rawVal);
+    }
+    return disp;
+  }
+  if (rawVal === null || rawVal === undefined) return "";
+  if (
+    typeof rawVal === "number" &&
+    Number.isInteger(rawVal) &&
+    rawVal >= 100000000 &&
+    rawVal <= 999999999
+  ) {
+    return "0" + String(rawVal);
+  }
+  return String(rawVal).trim();
+}
+
+function pickLatestPhone_(rows) {
+  for (var i = rows.length - 1; i >= 0; i--) {
+    var p = String(rows[i].phone || "").trim();
+    if (p) return p;
+  }
+  return "";
 }
 
 function ensureColumns_(sheet) {
@@ -865,7 +934,10 @@ function processGroupedRowsCore_(config, options) {
   var candidateRows = [];
   if (lastRow >= 2) {
     var lastCol = Math.max(sheet.getLastColumn(), cols.statusCol);
-    var values = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+    var dataRange = sheet.getRange(2, 1, lastRow - 1, lastCol);
+    var values = dataRange.getValues();
+    var displayValues =
+      cols.colPhone > 0 ? dataRange.getDisplayValues() : null;
     var getCell = function (rowArr, colIdx) {
       if (colIdx <= 0) return "";
       var v = rowArr[colIdx - 1];
@@ -879,12 +951,20 @@ function processGroupedRowsCore_(config, options) {
       var rowArr = values[i];
       var statusVal = getCell(rowArr, cols.statusCol);
       if (!matcher(statusVal)) continue;
+      var phoneVal =
+        cols.colPhone > 0
+          ? formatPhoneCellValue_(
+              rowArr[cols.colPhone - 1],
+              displayValues ? displayValues[i][cols.colPhone - 1] : null
+            )
+          : "";
       var rowObj = {
         rowNum: rowNum,
         submittedAt: getCell(rowArr, cols.colTimestamp),
         fullName: getCell(rowArr, cols.colName),
         mssv: getCell(rowArr, cols.colMssv),
         email: getCell(rowArr, cols.colEmail),
+        phone: phoneVal,
         major: getCell(rowArr, cols.colMajor),
         classes: getCell(rowArr, cols.colClass),
         currentStatus: statusVal
@@ -917,6 +997,7 @@ function processGroupedRowsCore_(config, options) {
     var group = groups[gIdx];
     var primary = group.rows[0];
     var canonicalName = pickBestFullName_(group.rows) || primary.fullName;
+    var latestPhone = pickLatestPhone_(group.rows);
     var mergedClasses = mergeDistinctClasses_(group.rows) || primary.classes;
     var rowNums = [];
     for (var rn = 0; rn < group.rows.length; rn++) {
@@ -927,6 +1008,7 @@ function processGroupedRowsCore_(config, options) {
       fullName: canonicalName,
       mssv: primary.mssv,
       email: primary.email,
+      phone: latestPhone,
       major: primary.major,
       classes: mergedClasses,
       sheetRow: primary.rowNum,
@@ -1322,7 +1404,10 @@ function writeStatusCell_(sheet, rowNum, statusCol, text) {
 
 function processSingleRow_(sheet, rowNum, cols, config, forceRetry) {
   var lastCol = Math.max(sheet.getLastColumn(), cols.statusCol);
-  var rowValues = sheet.getRange(rowNum, 1, 1, lastCol).getValues()[0];
+  var rowRange = sheet.getRange(rowNum, 1, 1, lastCol);
+  var rowValues = rowRange.getValues()[0];
+  var rowDisplayValues =
+    cols.colPhone > 0 ? rowRange.getDisplayValues()[0] : null;
 
   var getVal = function (colIndex) {
     if (colIndex <= 0) return "";
@@ -1340,6 +1425,13 @@ function processSingleRow_(sheet, rowNum, cols, config, forceRetry) {
   var fullName = getVal(cols.colName);
   var mssv = getVal(cols.colMssv);
   var email = getVal(cols.colEmail);
+  var phone =
+    cols.colPhone > 0
+      ? formatPhoneCellValue_(
+          rowValues[cols.colPhone - 1],
+          rowDisplayValues ? rowDisplayValues[cols.colPhone - 1] : null
+        )
+      : "";
   var major = getVal(cols.colMajor);
   var classes = getVal(cols.colClass);
   var submittedAt = getVal(cols.colTimestamp);
@@ -1364,6 +1456,7 @@ function processSingleRow_(sheet, rowNum, cols, config, forceRetry) {
     fullName: fullName,
     mssv: mssv,
     email: email,
+    phone: phone,
     major: major,
     classes: classes,
     sheetRow: rowNum,

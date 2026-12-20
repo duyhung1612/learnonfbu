@@ -507,6 +507,7 @@ export async function POST(request: Request) {
         username: true,
         fullName: true,
         email: true,
+        phone: true,
         role: true,
         status: true,
         isDefaultPassword: true,
@@ -527,6 +528,32 @@ export async function POST(request: Request) {
       const submittedEmailNorm = data.email.trim().toLowerCase();
 
       if (existingEmailNorm && existingEmailNorm === submittedEmailNorm) {
+        // Nếu sinh viên đăng ký lại có nhập SĐT Zalo mới hợp lệ thì cập nhật; bỏ trống thì giữ nguyên số cũ
+        let phoneUpdated = false;
+        let savedPhone = existingByUsername.phone || null;
+        if (
+          data.phone &&
+          existingByUsername.role === Role.STUDENT &&
+          existingByUsername.status !== "LOCKED" &&
+          data.phone !== (existingByUsername.phone || "").trim()
+        ) {
+          await prisma.user.update({
+            where: { id: existingByUsername.id },
+            data: { phone: data.phone },
+          });
+          phoneUpdated = true;
+          savedPhone = data.phone;
+          recordAccessLogAsync({
+            username: "GOOGLE_FORM_WEBHOOK",
+            action: "GOOGLE_FORM_UPDATE_PHONE",
+            detail: `Cập nhật SĐT Zalo cho sinh viên ${existingByUsername.username} (${existingByUsername.fullName}): ${data.phone}${
+              data.sheetRow ? ` · Dòng Sheet #${data.sheetRow}` : ""
+            }`,
+            ipAddress: ip,
+            xffChain,
+          });
+        }
+
         const enrolledClassIds = new Set(
           existingByUsername.enrollments.map((e) => e.classId)
         );
@@ -746,16 +773,31 @@ export async function POST(request: Request) {
           }
 
           const recoveredStatus =
-            addedClassCodes.length > 0
+            addedClassCodes.length > 0 && phoneUpdated
+              ? "Đã tạo lại - đã gửi Gmail (đã bổ sung lớp & cập nhật SĐT Zalo)"
+              : addedClassCodes.length > 0
               ? "Đã tạo lại - đã gửi Gmail (đã bổ sung lớp)"
+              : phoneUpdated
+              ? "Đã tạo lại - đã gửi Gmail (đã cập nhật SĐT Zalo)"
               : "Đã tạo lại - đã gửi Gmail";
           const recoveredMsg = delivery.skippedDuplicate
-            ? `Tài khoản ${existingByUsername.username} đã được gửi email trước đó, không gửi trùng.`
+            ? `Tài khoản ${existingByUsername.username} đã được gửi email trước đó, không gửi trùng${
+                phoneUpdated ? ", đã cập nhật SĐT Zalo mới" : ""
+              }.`
             : `Tài khoản ${existingByUsername.username} đã tồn tại nhưng chưa nhận mật khẩu; đã cấp mật khẩu tạm mới${
                 addedClassCodes.length > 0
                   ? `, bổ sung lớp ${addedClassCodes.join(", ")}`
                   : ""
-              } và gửi Gmail thành công.`;
+              }${phoneUpdated ? ", cập nhật SĐT Zalo mới" : ""} và gửi Gmail thành công.`;
+
+          const duplicateRecoveredStatus =
+            addedClassCodes.length > 0 && phoneUpdated
+              ? "Đã tồn tại - đã bổ sung lớp & cập nhật SĐT Zalo"
+              : addedClassCodes.length > 0
+              ? "Đã tồn tại - đã bổ sung lớp"
+              : phoneUpdated
+              ? "Đã tồn tại - đã cập nhật SĐT Zalo"
+              : "Đã tồn tại - không gửi lại mật khẩu";
 
           await recordSubmissionLog({
             idempotencyKey: data.idempotencyKey,
@@ -768,9 +810,7 @@ export async function POST(request: Request) {
             classesRaw: data.rawClassesText,
             outcome: "CREATED",
             sheetStatus: delivery.skippedDuplicate
-              ? addedClassCodes.length > 0
-                ? "Đã tồn tại - đã bổ sung lớp"
-                : "Đã tồn tại - không gửi lại mật khẩu"
+              ? duplicateRecoveredStatus
               : recoveredStatus,
             reason: recoveredMsg,
             emailSent: true,
@@ -791,12 +831,12 @@ export async function POST(request: Request) {
               ok: true,
               status: delivery.skippedDuplicate ? "EXISTS" : "RECOVERED_SENT",
               sheetStatus: delivery.skippedDuplicate
-                ? addedClassCodes.length > 0
-                  ? "Đã tồn tại - đã bổ sung lớp"
-                  : "Đã tồn tại - không gửi lại mật khẩu"
+                ? duplicateRecoveredStatus
                 : recoveredStatus,
               message: recoveredMsg,
               username: existingByUsername.username,
+              phone: savedPhone,
+              phoneUpdated,
               emailSent: true,
               addedClasses: addedClassCodes,
             },
@@ -805,8 +845,12 @@ export async function POST(request: Request) {
         }
 
         const existsSheetStatus =
-          addedClassCodes.length > 0
+          addedClassCodes.length > 0 && phoneUpdated
+            ? "Đã tồn tại - đã bổ sung lớp & cập nhật SĐT Zalo"
+            : addedClassCodes.length > 0
             ? "Đã tồn tại - đã bổ sung lớp"
+            : phoneUpdated
+            ? "Đã tồn tại - đã cập nhật SĐT Zalo"
             : recoveryMode || retryMode
             ? "Đã tồn tại - không gửi lại mật khẩu"
             : "Đã tồn tại";
@@ -816,6 +860,9 @@ export async function POST(request: Request) {
         ];
         if (addedClassCodes.length > 0) {
           existsParts.push(`đã bổ sung lớp: ${addedClassCodes.join(", ")}`);
+        }
+        if (phoneUpdated) {
+          existsParts.push(`đã cập nhật SĐT Zalo mới`);
         }
         if (classAddErrors.length > 0) {
           existsParts.push(`chưa thêm được lớp: ${classAddErrors.join("; ")}`);
@@ -852,6 +899,8 @@ export async function POST(request: Request) {
             sheetStatus: existsSheetStatus,
             message: msg,
             username: existingByUsername.username,
+            phone: savedPhone,
+            phoneUpdated,
             addedClasses: addedClassCodes,
             emailSent: alreadyReceivedEmail,
           },
@@ -924,6 +973,7 @@ export async function POST(request: Request) {
             fullName: data.fullName,
             username: data.username,
             email: data.email,
+            phone: data.phone,
             major: data.major,
             passwordHash,
             role: Role.STUDENT,
@@ -1109,6 +1159,7 @@ export async function POST(request: Request) {
             username: data.username,
             fullName: data.fullName,
             email: data.email,
+            phone: data.phone,
             major: data.major,
             classes: classCodes,
           },
@@ -1210,6 +1261,7 @@ export async function POST(request: Request) {
             username: data.username,
             fullName: data.fullName,
             email: data.email,
+            phone: data.phone,
             major: data.major,
             classes: classCodes,
           },
@@ -1233,6 +1285,7 @@ export async function POST(request: Request) {
           username: data.username,
           fullName: data.fullName,
           email: data.email,
+          phone: data.phone,
           major: data.major,
           classes: classCodes,
         },

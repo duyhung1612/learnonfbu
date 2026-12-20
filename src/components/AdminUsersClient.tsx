@@ -1769,6 +1769,7 @@ export function AdminUsersClient(props: {
                   <th className="px-4 py-2.5 whitespace-nowrap">STT</th>
                   <th className="px-4 py-2.5 whitespace-nowrap">MSSV</th>
                   <th className="px-4 py-2.5 whitespace-nowrap">Họ tên</th>
+                  <th className="px-4 py-2.5 whitespace-nowrap">SĐT Zalo</th>
                   <th className="px-4 py-2.5 whitespace-nowrap">Lớp đăng ký</th>
                   <th className="px-4 py-2.5 whitespace-nowrap">Thời gian đăng ký</th>
                   <th className="px-4 py-2.5 text-right whitespace-nowrap">Phê duyệt</th>
@@ -1804,6 +1805,13 @@ export function AdminUsersClient(props: {
                     </td>
                     <td className="px-4 py-2.5 text-sm font-medium text-slate-800 whitespace-nowrap">
                       {masked ? maskDisplayName(pu.fullName) : pu.fullName}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-xs text-slate-700 whitespace-nowrap">
+                      {pu.phone
+                        ? masked
+                          ? maskPhone(pu.phone)
+                          : pu.phone
+                        : "—"}
                     </td>
                     <td className="px-4 py-2.5 text-xs text-slate-600 max-w-[160px] truncate whitespace-nowrap" title={pu.enrollments.map(formatEnrollmentLabel).join(", ")}>
                       {pu.enrollments.length > 0
@@ -2779,7 +2787,7 @@ export function AdminUsersClient(props: {
             >
               <thead className="border-b border-slate-200 bg-slate-50/80 text-[10.5px] font-bold uppercase tracking-wide text-slate-600">
                 <tr>
-                  <th className="w-[14.5%] py-2.5 px-2 text-left align-middle whitespace-nowrap">
+                  <th className="w-[14%] py-2.5 px-2 text-left align-middle whitespace-nowrap">
                     Họ và tên
                   </th>
                   <th className="w-[9%] py-2.5 px-1.5 text-left align-middle whitespace-nowrap">
@@ -2791,8 +2799,8 @@ export function AdminUsersClient(props: {
                   <th className="w-[7.5%] py-2.5 px-1 text-center align-middle whitespace-nowrap">
                     Gói
                   </th>
-                  <th className="w-[13.5%] py-2.5 px-2 text-left align-middle whitespace-nowrap">
-                    Gmail
+                  <th className="w-[14%] py-2.5 px-2 text-left align-middle whitespace-nowrap">
+                    Gmail / SĐT Zalo
                   </th>
                   <th className="w-[9%] py-2.5 px-1.5 text-left align-middle whitespace-nowrap">
                     Ngành
@@ -2864,7 +2872,7 @@ export function AdminUsersClient(props: {
                       : null;
                     const emailHoverTitle = masked
                       ? undefined
-                      : [u.email, u.phone ? `SĐT: ${u.phone}` : null]
+                      : [u.email, u.phone ? `SĐT Zalo: ${u.phone}` : null]
                           .filter(Boolean)
                           .join(" · ") || undefined;
 
@@ -2938,22 +2946,30 @@ export function AdminUsersClient(props: {
                           </div>
                         </td>
 
-                        {/* 5. Gmail riêng (1 hàng, rút gọn ... rê chuột hiện đầy đủ) */}
+                        {/* 5. Gmail & SĐT Zalo (2 dòng gọn, luôn hiện rõ số Zalo hoặc dấu gạch) */}
                         <td
-                          className="py-2.5 px-2 align-middle"
+                          className="py-2 px-2 align-middle"
                           title={emailHoverTitle}
                         >
-                          {displayEmail ? (
-                            <span className="block w-full truncate text-xs text-slate-700">
-                              {displayEmail}
-                            </span>
-                          ) : displayPhone ? (
-                            <span className="block w-full truncate font-mono text-[11px] text-slate-600">
-                              {displayPhone}
-                            </span>
-                          ) : (
-                            <span className="text-xs text-slate-400">—</span>
-                          )}
+                          <div className="min-w-0 space-y-0.5 leading-tight">
+                            {displayEmail ? (
+                              <span className="block w-full truncate text-xs text-slate-700">
+                                {displayEmail}
+                              </span>
+                            ) : (
+                              <span className="block text-xs text-slate-400">—</span>
+                            )}
+                            <div className="flex min-w-0 items-center gap-1">
+                              <Phone className="h-3 w-3 shrink-0 text-slate-400" />
+                              {displayPhone ? (
+                                <span className="truncate font-mono text-[11px] text-slate-600">
+                                  {displayPhone}
+                                </span>
+                              ) : (
+                                <span className="text-[11px] text-slate-400">—</span>
+                              )}
+                            </div>
+                          </div>
                         </td>
 
                         {/* 6. Ngành riêng (1 hàng) */}
@@ -3178,17 +3194,26 @@ export function AdminUsersClient(props: {
                           </span>
                         </div>
                       )}
-                      {displayPhone && (
-                        <div
-                          className="flex min-w-0 items-center gap-1.5"
-                          title={masked ? undefined : u.phone || undefined}
-                        >
-                          <Phone className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      <div
+                        className="flex min-w-0 items-center gap-1.5"
+                        title={
+                          masked
+                            ? undefined
+                            : u.phone
+                            ? `SĐT Zalo: ${u.phone}`
+                            : "Chưa nhập SĐT Zalo"
+                        }
+                      >
+                        <Phone className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                        <span className="text-[11px] text-slate-500">Zalo:</span>
+                        {displayPhone ? (
                           <span className="font-mono text-slate-800">
                             {displayPhone}
                           </span>
-                        </div>
-                      )}
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </div>
                       {u.major && (
                         <div className="flex min-w-0 items-center gap-1.5">
                           <GraduationCap className="h-3.5 w-3.5 shrink-0 text-blue-500" />
@@ -3692,14 +3717,14 @@ export function AdminUsersClient(props: {
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Số điện thoại
+                    Số điện thoại / Zalo
                   </label>
                   <input
                     type="tel"
                     maxLength={25}
                     value={editPhone}
                     onChange={(e) => setEditPhone(e.target.value)}
-                    placeholder="0912345678 (để trống nếu xóa)"
+                    placeholder="0356458178 (để trống nếu chưa có)"
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 outline-none focus:border-blue-600"
                   />
                 </div>

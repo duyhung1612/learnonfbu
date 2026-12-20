@@ -2,6 +2,10 @@ import crypto from "crypto";
 import { FBU_MAJOR_OPTIONS } from "@/lib/admin-user-shared";
 import { normalizeImportKey } from "@/lib/admin-user-import";
 import { normalizeVietnameseFullName } from "@/lib/auth/password";
+import {
+  isValidVietnamPhone,
+  normalizeVietnamPhoneInput,
+} from "@/lib/class-materials";
 import { isValidEmailFormat, normalizeOptionalEmail } from "@/lib/email";
 import {
   COMMON_EMAIL_DOMAIN_TYPOS,
@@ -250,6 +254,54 @@ export function validateAllowedGoogleFormEmail(raw: string): {
   return { ok: true, value: normalized };
 }
 
+export function validateOptionalGoogleFormPhone(raw: unknown): {
+  ok: boolean;
+  value: string | null;
+  error?: string;
+} {
+  if (raw === undefined || raw === null) {
+    return { ok: true, value: null };
+  }
+  if (typeof raw === "number") {
+    return {
+      ok: false,
+      value: null,
+      error:
+        'Số điện thoại Zalo phải gửi dạng chữ gồm đúng 10 chữ số bắt đầu bằng 0 để không mất số 0 đầu (ví dụ: "0356458178").',
+    };
+  }
+  if (typeof raw !== "string") {
+    return {
+      ok: false,
+      value: null,
+      error: "Số điện thoại Zalo không đúng định dạng chữ.",
+    };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: true, value: null };
+  }
+  if (
+    FORMULA_INJECTION_PREFIX_RE.test(trimmed) ||
+    SUSPICIOUS_LINK_OR_CODE_RE.test(trimmed)
+  ) {
+    return {
+      ok: false,
+      value: null,
+      error: "Số điện thoại Zalo chứa link hoặc ký tự không hợp lệ.",
+    };
+  }
+  const normalized = normalizeVietnamPhoneInput(trimmed);
+  if (!isValidVietnamPhone(normalized)) {
+    return {
+      ok: false,
+      value: null,
+      error: `Số điện thoại Zalo "${trimmed.slice(0, 30)}" không hợp lệ (nếu nhập phải gồm đúng 10 chữ số bắt đầu bằng 0, ví dụ: 0356458178).`,
+    };
+  }
+  return { ok: true, value: normalized };
+}
+
 export function buildGoogleFormIdempotencyKey(params: {
   spreadsheetId?: string | null;
   sheetName?: string | null;
@@ -257,11 +309,13 @@ export function buildGoogleFormIdempotencyKey(params: {
   submittedAt?: string | null;
   username?: string | null;
   email?: string | null;
+  phone?: string | null;
   rawClassesText?: string | null;
 }): string {
   const cleanSheetId = (params.spreadsheetId || "default").trim().slice(0, 80);
   const cleanSheetName = (params.sheetName || "default").trim().slice(0, 80);
   const cleanSubmitted = (params.submittedAt || "").trim().slice(0, 64);
+  const cleanPhone = (params.phone || "").trim().slice(0, 20);
 
   const source =
     typeof params.sheetRow === "number" &&
@@ -272,7 +326,9 @@ export function buildGoogleFormIdempotencyKey(params: {
           params.email || ""
         )
           .trim()
-          .toLowerCase()}:${(params.rawClassesText || "").trim()}`;
+          .toLowerCase()}:${(params.rawClassesText || "").trim()}${
+          cleanPhone ? `:${cleanPhone}` : ""
+        }`;
 
   return crypto.createHash("sha256").update(source).digest("hex");
 }
@@ -281,6 +337,7 @@ export interface ParsedGoogleFormRegisterPayload {
   fullName: string;
   username: string;
   email: string;
+  phone: string | null;
   major: string;
   rawClassesText: string;
   sheetRow: number | null;
@@ -296,12 +353,29 @@ export type ParseGoogleFormRegisterResult =
       fullName: string;
       username: string;
       email: string;
+      phone: string;
       major: string;
       rawClassesText: string;
       sheetRow: number | null;
       submittedAt: string | null;
       idempotencyKey: string;
     } };
+
+function pickOptionalPhoneValue(obj: Record<string, unknown>): unknown {
+  const keys = ["phone", "sdtZalo", "sdt", "soDienThoai", "zaloPhone", "zalo"];
+  let fallback: unknown = undefined;
+  for (const key of keys) {
+    if (!Object.prototype.hasOwnProperty.call(obj, key)) continue;
+    const val = obj[key];
+    if (val === undefined || val === null) continue;
+    if (typeof val === "string" && !val.trim()) {
+      if (fallback === undefined) fallback = val;
+      continue;
+    }
+    return val;
+  }
+  return fallback;
+}
 
 function pickFirstString(
   obj: Record<string, unknown>,
@@ -354,6 +428,7 @@ export function parseGoogleFormRegisterPayload(
     fullName: "",
     username: "",
     email: "",
+    phone: "",
     major: "",
     rawClassesText: "",
     sheetRow: null as number | null,
@@ -433,6 +508,18 @@ export function parseGoogleFormRegisterPayload(
     errors.push(emailCheck.error);
   }
 
+  const rawPhoneVal = pickOptionalPhoneValue(obj);
+  const phoneCheck = validateOptionalGoogleFormPhone(rawPhoneVal);
+  if (!phoneCheck.ok && phoneCheck.error) {
+    errors.push(phoneCheck.error);
+  }
+  const rawPhoneDisplay =
+    typeof rawPhoneVal === "string"
+      ? rawPhoneVal.trim().slice(0, 30)
+      : typeof rawPhoneVal === "number"
+      ? String(rawPhoneVal).slice(0, 30)
+      : "";
+
   const rawMajor = pickFirstString(obj, ["major", "nganhHoc", "nganh"]).slice(
     0,
     120
@@ -459,6 +546,7 @@ export function parseGoogleFormRegisterPayload(
     submittedAt,
     username: username || rawMssv,
     email: emailCheck.value || rawEmail,
+    phone: phoneCheck.value || rawPhoneDisplay || null,
     rawClassesText,
   });
 
@@ -466,6 +554,7 @@ export function parseGoogleFormRegisterPayload(
     fullName: (nameCheck.value || rawFullName).slice(0, 120),
     username: (username || rawMssv).slice(0, 40),
     email: (emailCheck.value || rawEmail).slice(0, 120),
+    phone: (phoneCheck.value || rawPhoneDisplay).slice(0, 30),
     major: (majorCheck.value || rawMajor).slice(0, 100),
     rawClassesText: rawClassesText.slice(0, 200),
     sheetRow,
@@ -483,6 +572,7 @@ export function parseGoogleFormRegisterPayload(
       fullName: nameCheck.value,
       username,
       email: emailCheck.value,
+      phone: phoneCheck.value,
       major: majorCheck.value,
       rawClassesText,
       sheetRow,
