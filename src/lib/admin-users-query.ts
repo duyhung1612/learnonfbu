@@ -291,6 +291,70 @@ export function extractPhoneSearchDigits(rawQuery: string): string {
   return trimmed.replace(/\D/g, "");
 }
 
+const VI_ACCENT_SRC =
+  "àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ";
+const VI_ACCENT_DST =
+  "aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd";
+
+function sqlFoldVietnamese(expr: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`translate(lower(COALESCE(${expr}, '')), ${VI_ACCENT_SRC}, ${VI_ACCENT_DST})`;
+}
+
+function buildSqlBaseConditions(
+  filters: Pick<
+    ParsedAdminUsersFilters,
+    "role" | "status" | "classId" | "tier" | "online"
+  >,
+  nowMs: number
+): Prisma.Sql[] {
+  const conds: Prisma.Sql[] = [];
+  if (filters.role) {
+    conds.push(Prisma.sql`u."role" = ${filters.role}::"Role"`);
+  }
+  if (filters.status) {
+    conds.push(Prisma.sql`u."status" = ${filters.status}::"UserStatus"`);
+  }
+  if (filters.classId) {
+    conds.push(Prisma.sql`(
+      EXISTS (
+        SELECT 1 FROM "ClassEnrollment" ce
+        WHERE ce."studentId" = u."id" AND ce."classId" = ${filters.classId}
+      )
+      OR EXISTS (
+        SELECT 1 FROM "Class" mc
+        WHERE mc."teacherId" = u."id" AND mc."id" = ${filters.classId}
+      )
+    )`);
+  }
+  if (filters.tier === "premium") {
+    conds.push(Prisma.sql`u."isPremium" = true`);
+  } else if (filters.tier === "standard") {
+    conds.push(Prisma.sql`u."isPremium" = false`);
+  }
+
+  if (filters.online === "online") {
+    const regularCutoff = new Date(nowMs - ONLINE_WINDOW_MS);
+    const adminCutoff = new Date(nowMs - ADMIN_ONLINE_WINDOW_MS);
+    conds.push(Prisma.sql`(
+      u."lastOfflineAt" IS NULL
+      AND (
+        (u."role" = 'ADMIN'::"Role" AND u."lastActiveAt" >= ${adminCutoff})
+        OR (u."role" <> 'ADMIN'::"Role" AND u."lastActiveAt" >= ${regularCutoff})
+      )
+    )`);
+  } else if (filters.online === "offline") {
+    const regularCutoff = new Date(nowMs - ONLINE_WINDOW_MS);
+    const adminCutoff = new Date(nowMs - ADMIN_ONLINE_WINDOW_MS);
+    conds.push(Prisma.sql`(
+      u."lastActiveAt" IS NULL
+      OR u."lastOfflineAt" IS NOT NULL
+      OR (u."role" = 'ADMIN'::"Role" AND u."lastActiveAt" < ${adminCutoff})
+      OR (u."role" <> 'ADMIN'::"Role" AND u."lastActiveAt" < ${regularCutoff})
+    )`);
+  }
+  return conds;
+}
+
 export async function queryAdminUsersList(
   filters: ParsedAdminUsersFilters & { includePending?: boolean }
 ): Promise<{
@@ -344,47 +408,97 @@ export async function queryAdminUsersList(
     };
   }
 
-  const candidates = await prisma.user.findMany({
-    where: baseWhere,
-    orderBy: [{ role: "asc" }, { createdAt: "desc" }],
-    take: 2000,
-    select: {
-      id: true,
-      fullName: true,
-      username: true,
-      email: true,
-      phone: true,
-      major: true,
-      enrollments: {
-        select: {
-          class: { select: { code: true, name: true } },
-        },
-      },
-      managedClasses: {
-        select: { code: true, name: true },
-      },
-    },
-  });
+  // Tìm kiếm trực tiếp trên TOÀN BỘ bảng User trong PostgreSQL (không bị cắt ở 500 hay 2000 người đầu)
+  const sqlBaseConds = buildSqlBaseConditions(filters, nowMs);
+  const baseClause =
+    sqlBaseConds.length > 0
+      ? Prisma.sql`AND ${Prisma.join(sqlBaseConds, " AND ")}`
+      : Prisma.empty;
 
   const isSingleTokenQuery = Boolean(normalizedQuery) && !/\s/.test(normalizedQuery);
-  const exactUsernameIds = isSingleTokenQuery
-    ? candidates
-        .filter((c) => normalizeAdminSearchText(c.username) === normalizedQuery)
-        .map((c) => c.id)
+  const exactMatches = isSingleTokenQuery
+    ? await prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT u."id"
+        FROM "User" u
+        WHERE ${sqlFoldVietnamese(Prisma.sql`u."username"`)} = ${normalizedQuery}
+        ${baseClause}
+        ORDER BY u."role" ASC, u."createdAt" DESC
+        LIMIT 50
+      `
     : [];
 
-  const matchedIds =
-    exactUsernameIds.length > 0
-      ? exactUsernameIds
-      : candidates
-          .filter((c) => matchesAdminUserQuery(c, normalizedQuery, digitQuery))
-          .map((c) => c.id);
+  let totalCount = 0;
+  let safePage = 1;
+  let totalPages = 1;
+  let pageIds: string[] = [];
 
-  const totalCount = matchedIds.length;
-  const totalPages = Math.max(1, Math.ceil(totalCount / filters.pageSize));
-  const safePage = Math.min(filters.page, totalPages);
-  const startIdx = (safePage - 1) * filters.pageSize;
-  const pageIds = matchedIds.slice(startIdx, startIdx + filters.pageSize);
+  if (exactMatches.length > 0) {
+    totalCount = exactMatches.length;
+    totalPages = Math.max(1, Math.ceil(totalCount / filters.pageSize));
+    safePage = Math.min(filters.page, totalPages);
+    const startIdx = (safePage - 1) * filters.pageSize;
+    pageIds = exactMatches
+      .slice(startIdx, startIdx + filters.pageSize)
+      .map((r) => r.id);
+  } else {
+    const likePattern = `%${normalizedQuery.replace(/[\\%_]/g, "\\$&")}%`;
+    const phoneCond =
+      digitQuery.length >= 3
+        ? Prisma.sql`OR regexp_replace(COALESCE(u."phone", ''), '[^0-9]', '', 'g') LIKE ${`%${digitQuery}%`}`
+        : Prisma.empty;
+
+    const searchCond = Prisma.sql`(
+      ${sqlFoldVietnamese(Prisma.sql`u."fullName"`)} LIKE ${likePattern} ESCAPE '\\'
+      OR ${sqlFoldVietnamese(Prisma.sql`u."username"`)} LIKE ${likePattern} ESCAPE '\\'
+      OR ${sqlFoldVietnamese(Prisma.sql`u."email"`)} LIKE ${likePattern} ESCAPE '\\'
+      OR ${sqlFoldVietnamese(Prisma.sql`u."phone"`)} LIKE ${likePattern} ESCAPE '\\'
+      OR ${sqlFoldVietnamese(Prisma.sql`u."major"`)} LIKE ${likePattern} ESCAPE '\\'
+      OR EXISTS (
+        SELECT 1
+        FROM "ClassEnrollment" ce
+        JOIN "Class" c ON c."id" = ce."classId"
+        WHERE ce."studentId" = u."id"
+          AND (
+            ${sqlFoldVietnamese(Prisma.sql`c."code"`)} LIKE ${likePattern} ESCAPE '\\'
+            OR ${sqlFoldVietnamese(Prisma.sql`c."name"`)} LIKE ${likePattern} ESCAPE '\\'
+          )
+      )
+      OR EXISTS (
+        SELECT 1
+        FROM "Class" mc
+        WHERE mc."teacherId" = u."id"
+          AND (
+            ${sqlFoldVietnamese(Prisma.sql`mc."code"`)} LIKE ${likePattern} ESCAPE '\\'
+            OR ${sqlFoldVietnamese(Prisma.sql`mc."name"`)} LIKE ${likePattern} ESCAPE '\\'
+          )
+      )
+      ${phoneCond}
+    )`;
+
+    const countRows = await prisma.$queryRaw<Array<{ total: number }>>`
+      SELECT COUNT(*)::int AS "total"
+      FROM "User" u
+      WHERE ${searchCond}
+      ${baseClause}
+    `;
+    totalCount = Number(countRows[0]?.total) || 0;
+    totalPages = Math.max(1, Math.ceil(totalCount / filters.pageSize));
+    safePage = Math.min(filters.page, totalPages);
+    const offset = (safePage - 1) * filters.pageSize;
+
+    if (totalCount > 0) {
+      const idRows = await prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT u."id"
+        FROM "User" u
+        WHERE ${searchCond}
+        ${baseClause}
+        ORDER BY u."role" ASC, u."createdAt" DESC
+        LIMIT ${filters.pageSize}
+        OFFSET ${offset}
+      `;
+      pageIds = idRows.map((r) => r.id);
+    }
+  }
 
   if (pageIds.length === 0) {
     return {

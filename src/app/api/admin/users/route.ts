@@ -91,7 +91,11 @@ export async function GET(request: Request) {
       includePending: false,
     });
     return NextResponse.json(
-      { users: result.users },
+      {
+        users: result.users,
+        totalCount: result.totalCount,
+        overallCount: result.overallCount,
+      },
       { headers: { "Cache-Control": "no-store" } }
     );
   }
