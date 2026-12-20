@@ -1179,60 +1179,81 @@ export function StudentProfileClient(props: ProfileProps) {
 
         {/* Khung đầu trang gọn gàng, căn đều toàn bộ chiều ngang */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center md:gap-6">
-          <div className="flex items-center gap-3 min-w-0">
-            {avatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={avatarUrl}
-                alt={fullName || props.user.fullName}
-                data-testid="profile-overview-avatar-img"
-                className={`h-16 w-16 shrink-0 rounded-full object-cover sm:h-[72px] sm:w-[72px] ${
-                  isPremium ? "fbu-premium-avatar-ring" : "ring-2 ring-blue-200"
-                }`}
-              />
-            ) : (
-              <div
-                data-testid="profile-overview-avatar-fallback"
-                className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-full text-xl font-extrabold text-white sm:h-[72px] sm:w-[72px] ${
-                  isPremium
-                    ? "fbu-premium-avatar-ring bg-gradient-to-br from-amber-600 to-amber-800"
-                    : "bg-blue-700 ring-2 ring-blue-200"
-                }`}
-              >
-                {getInitials(fullName || props.user.fullName)}
-              </div>
-            )}
-
-            <div className="flex flex-col items-start gap-1.5 min-w-0">
-              <label className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 whitespace-nowrap transition hover:bg-slate-100 scroll-mb-40">
-                <Camera className="h-3.5 w-3.5 shrink-0" />
-                <span>Chọn ảnh đại diện</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  aria-label="Chọn ảnh đại diện"
-                  data-testid="profile-avatar-file-input"
-                  onChange={(e) => {
-                    void handleAvatarUpload(e.target.files?.[0] || null);
-                    e.target.value = "";
-                  }}
-                  className="hidden"
+          <div className="relative h-16 w-16 shrink-0 sm:h-[72px] sm:w-[72px]">
+            <label
+              title="Bấm vào ảnh đại diện để chọn hoặc thay ảnh"
+              data-testid="profile-avatar-picker"
+              className="group relative block h-full w-full cursor-pointer rounded-full focus-within:ring-2 focus-within:ring-blue-500 focus-within:ring-offset-2 scroll-mb-40"
+            >
+              {avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={avatarUrl}
+                  alt={fullName || props.user.fullName}
+                  data-testid="profile-overview-avatar-img"
+                  className={`h-full w-full rounded-full object-cover transition group-hover:brightness-90 ${
+                    isPremium
+                      ? "fbu-premium-avatar-ring"
+                      : "ring-2 ring-blue-200"
+                  }`}
                 />
-              </label>
-              {avatarUrl && (
-                <button
-                  type="button"
-                  data-testid="profile-avatar-remove-btn"
-                  onClick={() => {
-                    setAvatarUrl(null);
-                    setSaveFeedback(null);
-                  }}
-                  className="inline-flex min-h-[32px] items-center rounded-xl border border-red-200 bg-red-50 px-3 py-1 text-xs font-semibold text-red-700 whitespace-nowrap transition hover:bg-red-100 scroll-mb-40"
+              ) : (
+                <div
+                  data-testid="profile-overview-avatar-fallback"
+                  className={`flex h-full w-full items-center justify-center rounded-full text-xl font-extrabold text-white transition group-hover:brightness-95 ${
+                    isPremium
+                      ? "fbu-premium-avatar-ring bg-gradient-to-br from-amber-600 to-amber-800"
+                      : "bg-blue-700 ring-2 ring-blue-200"
+                  }`}
                 >
-                  Xóa ảnh
-                </button>
+                  {getInitials(fullName || props.user.fullName)}
+                </div>
               )}
-            </div>
+
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-full bg-slate-900/45 text-white opacity-0 transition-opacity group-hover:opacity-100"
+              >
+                <Camera className="h-5 w-5" />
+              </span>
+
+              <input
+                type="file"
+                accept="image/*"
+                aria-label="Chọn ảnh đại diện"
+                data-testid="profile-avatar-file-input"
+                onChange={(e) => {
+                  void handleAvatarUpload(e.target.files?.[0] || null);
+                  e.target.value = "";
+                }}
+                className="sr-only"
+              />
+            </label>
+
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-0.5 -right-0.5 flex h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-xs"
+            >
+              <Camera className="h-3 w-3" />
+            </span>
+
+            {avatarUrl && (
+              <button
+                type="button"
+                aria-label="Xóa ảnh đại diện"
+                title="Xóa ảnh đại diện"
+                data-testid="profile-avatar-remove-btn"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setAvatarUrl(null);
+                  setSaveFeedback(null);
+                }}
+                className="absolute -top-0.5 -right-0.5 z-10 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-white bg-rose-600 text-white shadow-sm transition hover:bg-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-1"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
 
           <div className="min-w-0 space-y-1 md:px-2">
