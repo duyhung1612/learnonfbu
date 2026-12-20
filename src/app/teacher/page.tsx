@@ -121,8 +121,7 @@ export default async function TeacherDashboardPage() {
     topExamsRaw,
     topClassesRaw,
     dailyCountsRaw,
-    scoreBandsRaw,
-    scoreAvgRaw,
+    scoreStatsRaw,
     hourlyAttemptsRaw,
     classEnrollmentsRaw,
     examAvgScoresRaw,
@@ -254,29 +253,23 @@ export default async function TeacherDashboardPage() {
         ${teacherExamFilterSql}
       GROUP BY 1
     `),
-    prisma.$queryRaw<Array<{ band: string; cnt: number }>>(Prisma.sql`
+    prisma.$queryRaw<
+      Array<{
+        avgScore: number | null;
+        below5: number;
+        b5to6_5: number;
+        b6_5to8: number;
+        b8to9: number;
+        b9to10: number;
+      }>
+    >(Prisma.sql`
       SELECT
-        CASE
-          WHEN a."score" < 5 THEN 'below5'
-          WHEN a."score" < 6.5 THEN '5to6_5'
-          WHEN a."score" < 8 THEN '6_5to8'
-          WHEN a."score" < 9 THEN '8to9'
-          ELSE '9to10'
-        END AS band,
-        COUNT(*)::int AS cnt
-      FROM "Attempt" a
-      INNER JOIN "Exam" e ON e."id" = a."examId"
-      INNER JOIN "User" u ON u."id" = a."studentId"
-      WHERE a."deletedAt" IS NULL
-        AND e."deletedAt" IS NULL
-        AND a."status" <> 'IN_PROGRESS'
-        AND a."score" IS NOT NULL
-        AND u."isTestAccount" = false
-        ${teacherExamFilterSql}
-      GROUP BY 1
-    `),
-    prisma.$queryRaw<Array<{ avgScore: number | null }>>(Prisma.sql`
-      SELECT AVG(a."score")::float8 AS "avgScore"
+        AVG(a."score")::float8 AS "avgScore",
+        COUNT(*) FILTER (WHERE a."score" < 5)::int AS "below5",
+        COUNT(*) FILTER (WHERE a."score" >= 5 AND a."score" < 6.5)::int AS "b5to6_5",
+        COUNT(*) FILTER (WHERE a."score" >= 6.5 AND a."score" < 8)::int AS "b6_5to8",
+        COUNT(*) FILTER (WHERE a."score" >= 8 AND a."score" < 9)::int AS "b8to9",
+        COUNT(*) FILTER (WHERE a."score" >= 9)::int AS "b9to10"
       FROM "Attempt" a
       INNER JOIN "Exam" e ON e."id" = a."examId"
       INNER JOIN "User" u ON u."id" = a."studentId"
@@ -543,12 +536,20 @@ export default async function TeacherDashboardPage() {
     }))
   );
 
+  const teacherScoreStats = scoreStatsRaw[0];
   const avgScoreRaw =
-    scoreAvgRaw[0]?.avgScore !== null && scoreAvgRaw[0]?.avgScore !== undefined
-      ? Number(scoreAvgRaw[0].avgScore)
+    teacherScoreStats?.avgScore !== null &&
+    teacherScoreStats?.avgScore !== undefined
+      ? Number(teacherScoreStats.avgScore)
       : null;
   const scoreDistribution = buildScoreDistribution(
-    scoreBandsRaw.map((r) => ({ band: r.band, cnt: Number(r.cnt) || 0 })),
+    [
+      { band: "below5", cnt: Number(teacherScoreStats?.below5) || 0 },
+      { band: "5to6_5", cnt: Number(teacherScoreStats?.b5to6_5) || 0 },
+      { band: "6_5to8", cnt: Number(teacherScoreStats?.b6_5to8) || 0 },
+      { band: "8to9", cnt: Number(teacherScoreStats?.b8to9) || 0 },
+      { band: "9to10", cnt: Number(teacherScoreStats?.b9to10) || 0 },
+    ],
     avgScoreRaw
   );
 

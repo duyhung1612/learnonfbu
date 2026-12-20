@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
@@ -146,7 +145,7 @@ export async function POST(request: Request) {
     },
   });
 
-  revalidateTag("classes", { expire: 0 });
+  // Báo đã chuyển khoản chỉ cập nhật trạng thái đơn, không xóa cache trang chủ hay danh sách lớp công khai.
 
   if (contactEmail) {
     const classesText = existing.extraClass

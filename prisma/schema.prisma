@@ -254,6 +254,8 @@ model Class {
   materialOrders     ClassMaterialOrder[]
   bundleExtraOrders  ClassMaterialOrder[] @relation("ExtraOrderClass")
   supportMessages    SupportMessage[]
+
+  @@index([teacherId])
 }
 
 model ClassMaterial {
@@ -319,6 +321,7 @@ model ClassMaterialOrder {
   @@index([status, paymentConfirmed, createdAt])
   @@index([userId, createdAt])
   @@index([batchId])
+  @@index([extraClassId])
 }
 
 model ClassEnrollment {
@@ -590,6 +593,7 @@ model Attempt {
   @@index([deletedAt])
   @@index([examId, deletedAt])
   @@index([studentId, examId, deletedAt])
+  @@index([deletedAt, status, submittedAt])
 }
 
 model AttemptAudioPlay {
@@ -629,6 +633,7 @@ model AttemptAnswer {
   selectedChoice Choice?  @relation(fields: [selectedChoiceId], references: [id], onDelete: SetNull)
 
   @@unique([attemptId, questionId])
+  @@index([questionId])
 }
 
 model AccessLog {
@@ -647,6 +652,7 @@ model AccessLog {
   @@index([createdAt])
   @@index([userId])
   @@index([action, ipAddress, createdAt])
+  @@index([action, createdAt])
 }
 
 model DiligenceLog {
@@ -777,6 +783,8 @@ model FeedbackReport {
   @@index([status])
   @@index([category])
   @@index([userId, repliedAt, studentSeenReplyAt])
+  @@index([examId])
+  @@index([questionId])
 }
 
 model ReviewCard {
@@ -800,6 +808,8 @@ model ReviewCard {
 
   @@unique([userId, questionId])
   @@index([userId, nextReviewAt])
+  @@index([examId])
+  @@index([questionId])
 }
 
 model MediaResource {

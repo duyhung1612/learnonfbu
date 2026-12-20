@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { Role } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
@@ -53,11 +53,18 @@ export async function GET(request: Request) {
   const guard = await guardApi(["ADMIN"]);
   if (!guard.ok) return guard.response;
 
+  const fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000);
   await prisma.user
-    .update({
-      where: { id: guard.user.id },
+    .updateMany({
+      where: {
+        id: guard.user.id,
+        OR: [
+          { lastActiveAt: null },
+          { lastOfflineAt: { not: null } },
+          { lastActiveAt: { lt: fiveMinAgo } },
+        ],
+      },
       data: { lastActiveAt: new Date(), lastOfflineAt: null },
-      select: { id: true },
     })
     .catch(() => null);
 
@@ -80,7 +87,7 @@ export async function GET(request: Request) {
     const result = await queryAdminUsersList({
       ...filters,
       page: 1,
-      pageSize: 10000,
+      pageSize: 500,
       includePending: false,
     });
     return NextResponse.json(
@@ -328,10 +335,19 @@ export async function POST(request: Request) {
       };
     });
 
+    const tagsToBust: Array<typeof CACHE_TAGS[keyof typeof CACHE_TAGS]> = [
+      CACHE_TAGS.studentStatusCounts,
+    ];
     if (txResult.hasClassChanges) {
-      revalidateTag("classes", { expire: 0 });
-      revalidateTag("home-public", { expire: 0 });
+      tagsToBust.push(CACHE_TAGS.classes, CACHE_TAGS.registerClasses);
     }
+    if (parsed.data.isTestAccount) {
+      tagsToBust.push(CACHE_TAGS.testAccountStats);
+    }
+    if (parsed.data.role === Role.TEACHER || txResult.hasClassChanges) {
+      tagsToBust.push(CACHE_TAGS.homePublic);
+    }
+    revalidateCacheTagsNow(...tagsToBust);
 
     let emailSent = false;
     let emailStatus: string = cleanEmail ? "PENDING" : "NO_EMAIL";

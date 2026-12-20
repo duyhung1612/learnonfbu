@@ -194,6 +194,25 @@ export function LeaderboardClient(props: Props) {
   const [reducedMotion, setReducedMotion] = useState<boolean>(false);
   const abortRef = useRef<AbortController | null>(null);
   const requestSeqRef = useRef(0);
+  const boardCacheRef = useRef<
+    Map<
+      string,
+      {
+        savedAt: number;
+        topThree: LeaderboardEntry[];
+        ranked: LeaderboardEntry[];
+        totalCount: number;
+        activeCount: number;
+        totalPages: number;
+        page: number;
+        mine: LeaderboardEntry | null;
+        awards: MonthlyAwardItem[];
+        leaderboardTheme: LeaderboardThemeConfig | null | undefined;
+        isOfficiallyFinalized: boolean;
+        canFinalizeMonth: boolean;
+      }
+    >
+  >(new Map());
 
   const [syncedProps, setSyncedProps] = useState({
     initialPeriod: props.initialPeriod,
@@ -272,13 +291,39 @@ export function LeaderboardClient(props: Props) {
     syncMotion();
     motionQ.addEventListener("change", syncMotion);
     window.addEventListener("fbu-motion-change", syncMotion);
-    const id = window.setInterval(() => setNowMs(Date.now()), 15000);
+    const hasThemeSchedule = Boolean(themeConfig?.startAt || themeConfig?.endAt);
+    let id: number | null = null;
+    const stopClock = () => {
+      if (id !== null) {
+        window.clearInterval(id);
+        id = null;
+      }
+    };
+    const startClock = () => {
+      if (!hasThemeSchedule || id !== null || document.visibilityState !== "visible") {
+        return;
+      }
+      id = window.setInterval(() => {
+        if (document.visibilityState === "visible") setNowMs(Date.now());
+      }, 15000);
+    };
+    const onVis = () => {
+      if (document.visibilityState === "visible") {
+        if (hasThemeSchedule) setNowMs(Date.now());
+        startClock();
+      } else {
+        stopClock();
+      }
+    };
+    startClock();
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       motionQ.removeEventListener("change", syncMotion);
       window.removeEventListener("fbu-motion-change", syncMotion);
-      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVis);
+      stopClock();
     };
-  }, []);
+  }, [themeConfig?.startAt, themeConfig?.endAt]);
 
   const [top1, setTop1] = useState(props.settings.top1BonusPoints);
   const [top2, setTop2] = useState(props.settings.top2BonusPoints);
@@ -311,8 +356,51 @@ export function LeaderboardClient(props: Props) {
     nextPeriod: LeaderboardPeriod,
     nextSortBy: LeaderboardSortBy,
     nextClassId: string,
-    nextPage = 1
+    nextPage = 1,
+    options?: { bypassCache?: boolean }
   ) {
+    const cacheKey = `${nextPeriod}|${nextSortBy}|${nextClassId}|${nextPage}|${props.pageSize}`;
+    if (!options?.bypassCache) {
+      // Seed initial SSR state into cache once if missing
+      const initKey = `${props.initialPeriod}|${props.initialSortBy}|${props.initialClassId || ""}|${props.page || 1}|${props.pageSize}`;
+      if (!boardCacheRef.current.has(initKey)) {
+        boardCacheRef.current.set(initKey, {
+          savedAt: Date.now(),
+          topThree: props.topThree,
+          ranked: props.ranked,
+          totalCount: props.totalCount || 0,
+          activeCount: props.activeCount ?? 0,
+          totalPages: props.totalPages || 1,
+          page: props.page || 1,
+          mine: props.mine,
+          awards: props.awards,
+          leaderboardTheme: props.settings.leaderboardTheme,
+          isOfficiallyFinalized: Boolean(props.isOfficiallyFinalized),
+          canFinalizeMonth: Boolean(props.canFinalizeMonth),
+        });
+      }
+      const cached = boardCacheRef.current.get(cacheKey);
+      if (cached && Date.now() - cached.savedAt < 30 * 60 * 1000) {
+        abortRef.current?.abort();
+        syncLeaderboardUrl(nextPeriod, nextSortBy, nextClassId, nextPage);
+        setTopThree(cached.topThree);
+        setRanked(cached.ranked);
+        setTotalCount(cached.totalCount);
+        setActiveCount(cached.activeCount);
+        setTotalPages(cached.totalPages);
+        setPage(cached.page);
+        setMine(cached.mine);
+        setAwards(cached.awards);
+        if (cached.leaderboardTheme !== undefined) {
+          setThemeConfig(cached.leaderboardTheme ?? null);
+        }
+        setIsOfficiallyFinalized(cached.isOfficiallyFinalized);
+        setCanFinalizeMonth(cached.canFinalizeMonth);
+        setLoading(false);
+        return;
+      }
+    }
+
     const seq = ++requestSeqRef.current;
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -327,24 +415,60 @@ export function LeaderboardClient(props: Props) {
       sp.set("page", String(nextPage));
       sp.set("pageSize", String(props.pageSize));
       const res = await fetch(`/api/leaderboard?${sp.toString()}`, {
-        cache: "no-store",
         signal: controller.signal,
       });
       const data = await res.json();
       if (seq !== requestSeqRef.current) return;
       if (res.ok) {
-        setTopThree(data.topThree || (data.ranked || []).slice(0, 3));
-        setRanked(data.ranked || []);
-        setTotalCount(data.totalCount ?? (data.ranked || []).length);
+        const nextTopThree = data.topThree || (data.ranked || []).slice(0, 3);
+        const nextRanked = data.ranked || [];
+        const nextTotalCount = data.totalCount ?? nextRanked.length;
+        const nextActiveCount =
+          typeof data.activeCount === "number" ? data.activeCount : activeCount;
+        const nextTotalPages = data.totalPages ?? 1;
+        const nextPageResolved = data.page ?? nextPage;
+        const nextMine = data.mine || null;
+        const nextAwards = data.awards || [];
+        const nextTheme =
+          data.settings && "leaderboardTheme" in data.settings
+            ? (data.settings.leaderboardTheme ?? null)
+            : undefined;
+        const nextFinalized =
+          typeof data.isOfficiallyFinalized === "boolean"
+            ? data.isOfficiallyFinalized
+            : isOfficiallyFinalized;
+        const nextCanFinalize =
+          typeof data.canFinalizeMonth === "boolean"
+            ? data.canFinalizeMonth
+            : canFinalizeMonth;
+
+        boardCacheRef.current.set(cacheKey, {
+          savedAt: Date.now(),
+          topThree: nextTopThree,
+          ranked: nextRanked,
+          totalCount: nextTotalCount,
+          activeCount: nextActiveCount,
+          totalPages: nextTotalPages,
+          page: nextPageResolved,
+          mine: nextMine,
+          awards: nextAwards,
+          leaderboardTheme: nextTheme,
+          isOfficiallyFinalized: nextFinalized,
+          canFinalizeMonth: nextCanFinalize,
+        });
+
+        setTopThree(nextTopThree);
+        setRanked(nextRanked);
+        setTotalCount(nextTotalCount);
         if (typeof data.activeCount === "number") {
           setActiveCount(data.activeCount);
         }
-        setTotalPages(data.totalPages ?? 1);
-        setPage(data.page ?? nextPage);
-        setMine(data.mine || null);
-        setAwards(data.awards || []);
-        if (data.settings && "leaderboardTheme" in data.settings) {
-          setThemeConfig(data.settings.leaderboardTheme ?? null);
+        setTotalPages(nextTotalPages);
+        setPage(nextPageResolved);
+        setMine(nextMine);
+        setAwards(nextAwards);
+        if (nextTheme !== undefined) {
+          setThemeConfig(nextTheme);
         }
         if (typeof data.isOfficiallyFinalized === "boolean") {
           setIsOfficiallyFinalized(data.isOfficiallyFinalized);
@@ -383,7 +507,8 @@ export function LeaderboardClient(props: Props) {
         return;
       }
       showToast("Đã cập nhật mức điểm cộng Top 1/2/3!", "ok");
-      await refreshBoard(period, sortBy, classId);
+      boardCacheRef.current.clear();
+      await refreshBoard(period, sortBy, classId, 1, { bypassCache: true });
     } finally {
       setSavingBonus(false);
     }
@@ -405,6 +530,7 @@ export function LeaderboardClient(props: Props) {
       }
       setAwards(data.awards || []);
       setIsOfficiallyFinalized(true);
+      boardCacheRef.current.clear();
       showToast(data.message || "Đã trao Bằng khen online!", "ok");
     } finally {
       setAwarding(false);

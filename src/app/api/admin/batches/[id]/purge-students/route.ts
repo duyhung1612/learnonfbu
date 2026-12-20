@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
@@ -162,8 +162,16 @@ export async function POST(
     return deletedCount;
   });
 
-  revalidateTag("classes", { expire: 0 });
-  revalidateTag("home-public", { expire: 0 });
+  revalidateCacheTagsNow(
+    CACHE_TAGS.saleBatches,
+    CACHE_TAGS.homePublic,
+    CACHE_TAGS.classes,
+    CACHE_TAGS.publicClasses,
+    CACHE_TAGS.registerClasses,
+    CACHE_TAGS.studentStatusCounts,
+    CACHE_TAGS.leaderboard,
+    CACHE_TAGS.peerStats
+  );
 
   await recordAccessLog({
     userId: guard.user.id,

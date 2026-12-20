@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { Prisma } from "@prisma/client";
+import { CACHE_TAGS, CACHE_TTL_SECONDS } from "@/lib/cache-tags";
 import { getAppSettings } from "@/lib/app-settings";
 import { prisma } from "@/lib/db/prisma";
 import { finalizeAttempt } from "@/lib/attempt-service";
@@ -200,8 +201,11 @@ const getCachedClassExamPeerStats = unstable_cache(
       fallbackCompletedByExam,
     };
   },
-  ["student-class-exam-peer-stats"],
-  { revalidate: 5, tags: ["classes", "home-public"] }
+  ["student-class-exam-peer-stats-v2"],
+  {
+    revalidate: CACHE_TTL_SECONDS.peerStats,
+    tags: [CACHE_TAGS.peerStats],
+  }
 );
 
 export async function loadStudentClassesAndExams(params: {

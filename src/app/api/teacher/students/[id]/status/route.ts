@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { UserStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
@@ -110,8 +110,11 @@ export async function PATCH(
   });
 
   if (target.status !== nextStatus) {
-    revalidateTag("classes", { expire: 0 });
-    revalidateTag("home-public", { expire: 0 });
+    revalidateCacheTagsNow(
+      CACHE_TAGS.classes,
+      CACHE_TAGS.registerClasses,
+      CACHE_TAGS.studentStatusCounts
+    );
   }
 
   if (isPendingApprove && target.email) {
@@ -229,8 +232,11 @@ export async function DELETE(
   }
 
   await prisma.user.delete({ where: { id } });
-  revalidateTag("classes", { expire: 0 });
-  revalidateTag("home-public", { expire: 0 });
+  revalidateCacheTagsNow(
+    CACHE_TAGS.classes,
+    CACHE_TAGS.registerClasses,
+    CACHE_TAGS.studentStatusCounts
+  );
 
   recordAccessLogAsync({
     userId: guard.user.id,

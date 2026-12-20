@@ -169,10 +169,33 @@ export function ClassCardThemeManager() {
         }
       });
 
-    const id = window.setInterval(() => setClockMs(Date.now()), 15000);
+    let id: number | null = null;
+    const stopClock = () => {
+      if (id !== null) {
+        window.clearInterval(id);
+        id = null;
+      }
+    };
+    const startClock = () => {
+      if (id !== null || document.visibilityState !== "visible") return;
+      id = window.setInterval(() => {
+        if (document.visibilityState === "visible") setClockMs(Date.now());
+      }, 15000);
+    };
+    const onVis = () => {
+      if (document.visibilityState === "visible") {
+        setClockMs(Date.now());
+        startClock();
+      } else {
+        stopClock();
+      }
+    };
+    startClock();
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       active = false;
-      window.clearInterval(id);
+      stopClock();
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, []);
 

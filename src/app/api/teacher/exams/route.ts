@@ -1,5 +1,5 @@
 import { after, NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { DisplayMode, ExamStatus, RevealMode } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
@@ -396,8 +396,9 @@ export async function POST(request: Request) {
       });
     });
 
-    revalidateTag("home-public", { expire: 0 });
-    revalidateTag("classes", { expire: 0 });
+  if (d.status !== "DRAFT") {
+    revalidateCacheTagsNow(CACHE_TAGS.homePublic, CACHE_TAGS.classes);
+  }
     if (d.status === "PUBLISHED") {
       const classIdsForEmail = Array.from(new Set(d.allowedClassIds));
       const studentIdsForEmail = Array.from(new Set(d.allowedStudentIds));

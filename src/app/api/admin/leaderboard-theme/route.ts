@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
@@ -32,9 +32,7 @@ function validateScheduleOrder(config: LeaderboardThemeConfig): string | null {
 }
 
 function revalidateLeaderboardThemeTags() {
-  revalidateTag("app-settings", { expire: 0 });
-  revalidateTag("leaderboard", { expire: 0 });
-  revalidateTag("home-public", { expire: 0 });
+  revalidateCacheTagsNow(CACHE_TAGS.appSettings, CACHE_TAGS.leaderboard);
 }
 
 export async function GET() {

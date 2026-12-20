@@ -5,7 +5,6 @@ import {
   EssaySubtype,
   Prisma,
 } from "@prisma/client";
-import { revalidateTag } from "next/cache";
 import { getAppSettings } from "@/lib/app-settings";
 import { prisma } from "@/lib/db/prisma";
 import {
@@ -357,12 +356,6 @@ export async function finalizeAttempt(
   if (!txOutcome) return null;
 
   if (txOutcome.postCommit) {
-    try {
-      revalidateTag("classes", { expire: 0 });
-      revalidateTag("home-public", { expire: 0 });
-    } catch {
-      // Ignore outside Next request cache context
-    }
     const pc = txOutcome.postCommit;
     await awardDiligencePoints(prisma, {
       userId: pc.studentId,

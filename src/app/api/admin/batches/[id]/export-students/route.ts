@@ -37,15 +37,39 @@ export async function GET(
           email: true,
           status: true,
           createdAt: true,
-          attempts: {
-            where: { deletedAt: null, status: { not: "IN_PROGRESS" } },
-            select: { score: true },
-          },
         },
       },
     },
     orderBy: [{ student: { username: "asc" } }],
   });
+
+  const studentIds = Array.from(new Set(enrollments.map((e) => e.student.id)));
+  const scoreStats =
+    studentIds.length > 0
+      ? await prisma.attempt.groupBy({
+          by: ["studentId"],
+          where: {
+            studentId: { in: studentIds },
+            deletedAt: null,
+            status: { not: "IN_PROGRESS" },
+            score: { not: null },
+          },
+          _count: { score: true },
+          _avg: { score: true },
+        })
+      : [];
+  const statsByStudentId = new Map(
+    scoreStats.map((r) => [
+      r.studentId,
+      {
+        count: r._count.score,
+        avg:
+          typeof r._avg.score === "number" && Number.isFinite(r._avg.score)
+            ? Math.round(r._avg.score * 100) / 100
+            : "",
+      },
+    ])
+  );
 
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "Learn on FBU";
@@ -68,14 +92,9 @@ export async function GET(
   sheet.getRow(1).font = { bold: true };
 
   enrollments.forEach((enr, index) => {
-    const scores = enr.student.attempts
-      .map((a) => a.score)
-      .filter((s): s is number => typeof s === "number");
-    const avg =
-      scores.length > 0
-        ? Math.round((scores.reduce((acc, v) => acc + v, 0) / scores.length) * 100) /
-          100
-        : "";
+    const stat = statsByStudentId.get(enr.student.id);
+    const submittedCount = stat?.count ?? 0;
+    const avg = stat?.avg ?? "";
 
     sheet.addRow(
       sanitizeExcelRow([
@@ -85,7 +104,7 @@ export async function GET(
         enr.student.email || "",
         enr.student.status,
         `${enr.class.code} - ${enr.class.name}`,
-        scores.length,
+        submittedCount,
         avg,
         formatVietnamDateTime(enr.expiresAt ?? batch.endsAt),
       ])

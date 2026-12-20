@@ -39,93 +39,106 @@ export async function buildTeacherClassSummary(params: {
   const monthKey = todayKey.slice(0, 7);
   const sevenDaysAgoKey = shiftVietnamDateKey(todayKey, -6);
 
-  const [classes, students, assignedExams, attempts, logs] =
-    await Promise.all([
-      prisma.class.findMany({
-        where: params.teacherId ? { teacherId: params.teacherId } : undefined,
-        orderBy: { code: "asc" },
-        select: { id: true, code: true, name: true },
-      }),
-      prisma.user.findMany({
-        where: {
-          role: "STUDENT",
-          status: "ACTIVE",
-          isTestAccount: false,
-          ...(params.classId || params.teacherId
-            ? {
-                enrollments: {
-                  some: {
-                    ...(params.classId ? { classId: params.classId } : {}),
-                    ...(params.teacherId
-                      ? { class: { teacherId: params.teacherId } }
-                      : {}),
-                  },
+  const [classes, students, assignedExams] = await Promise.all([
+    prisma.class.findMany({
+      where: params.teacherId ? { teacherId: params.teacherId } : undefined,
+      orderBy: { code: "asc" },
+      select: { id: true, code: true, name: true },
+    }),
+    prisma.user.findMany({
+      where: {
+        role: "STUDENT",
+        status: "ACTIVE",
+        isTestAccount: false,
+        ...(params.classId || params.teacherId
+          ? {
+              enrollments: {
+                some: {
+                  ...(params.classId ? { classId: params.classId } : {}),
+                  ...(params.teacherId
+                    ? { class: { teacherId: params.teacherId } }
+                    : {}),
                 },
-              }
-            : {}),
-        },
-        select: {
-          id: true,
-          username: true,
-          fullName: true,
-          currentStreak: true,
-          lastStudyDate: true,
-          enrollments: {
-            where: params.teacherId
-              ? { class: { teacherId: params.teacherId } }
-              : undefined,
-            select: { classId: true, class: { select: { code: true } } },
-          },
-        },
-      }),
-      prisma.exam.findMany({
-        where: {
-          deletedAt: null,
-          status: { in: ["PUBLISHED", "CLOSED"] },
-          ...(params.classId || params.teacherId
-            ? {
-                allowedClasses: {
-                  some: {
-                    ...(params.classId ? { classId: params.classId } : {}),
-                    ...(params.teacherId
-                      ? { class: { teacherId: params.teacherId } }
-                      : {}),
-                  },
-                },
-              }
-            : {}),
-        },
-        select: {
-          id: true,
-          allowedClasses: { select: { classId: true } },
-          allowedStudents: { select: { studentId: true } },
-        },
-      }),
-      prisma.attempt.findMany({
-        where: {
-          deletedAt: null,
-          status: { not: "IN_PROGRESS" },
-          student: { isTestAccount: false },
-        },
-        select: {
-          studentId: true,
-          examId: true,
-          score: true,
-          correctCount: true,
-          totalQuestions: true,
-          essayGradingStatus: true,
-        },
-      }),
-      prisma.diligenceLog.findMany({
-        where:
-          params.period === "week"
-            ? { dateKey: { gte: sevenDaysAgoKey, lte: todayKey } }
-            : params.period === "month"
-            ? { monthKey }
+              },
+            }
+          : {}),
+      },
+      select: {
+        id: true,
+        username: true,
+        fullName: true,
+        currentStreak: true,
+        lastStudyDate: true,
+        enrollments: {
+          where: params.teacherId
+            ? { class: { teacherId: params.teacherId } }
             : undefined,
-        select: { userId: true, source: true, points: true },
-      }),
-    ]);
+          select: { classId: true, class: { select: { code: true } } },
+        },
+      },
+    }),
+    prisma.exam.findMany({
+      where: {
+        deletedAt: null,
+        status: { in: ["PUBLISHED", "CLOSED"] },
+        ...(params.classId || params.teacherId
+          ? {
+              allowedClasses: {
+                some: {
+                  ...(params.classId ? { classId: params.classId } : {}),
+                  ...(params.teacherId
+                    ? { class: { teacherId: params.teacherId } }
+                    : {}),
+                },
+              },
+            }
+          : {}),
+      },
+      select: {
+        id: true,
+        allowedClasses: { select: { classId: true } },
+        allowedStudents: { select: { studentId: true } },
+      },
+    }),
+  ]);
+
+  const studentIds = students.map((s) => s.id);
+  const assignedExamIds = assignedExams.map((ex) => ex.id);
+  const isScoped = Boolean(params.classId || params.teacherId);
+  const [attempts, logs] =
+    studentIds.length > 0
+      ? await Promise.all([
+          isScoped && assignedExamIds.length === 0
+            ? Promise.resolve([])
+            : prisma.attempt.findMany({
+                where: {
+                  deletedAt: null,
+                  status: { not: "IN_PROGRESS" },
+                  studentId: { in: studentIds },
+                  ...(isScoped ? { examId: { in: assignedExamIds } } : {}),
+                },
+                select: {
+                  studentId: true,
+                  examId: true,
+                  score: true,
+                  correctCount: true,
+                  totalQuestions: true,
+                  essayGradingStatus: true,
+                },
+              }),
+          prisma.diligenceLog.findMany({
+            where: {
+              userId: { in: studentIds },
+              ...(params.period === "week"
+                ? { dateKey: { gte: sevenDaysAgoKey, lte: todayKey } }
+                : params.period === "month"
+                ? { monthKey }
+                : {}),
+            },
+            select: { userId: true, source: true, points: true },
+          }),
+        ])
+      : [[], []];
 
   const pointsMap = new Map<
     string,

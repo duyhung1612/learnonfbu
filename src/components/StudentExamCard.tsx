@@ -233,13 +233,36 @@ export function StudentExamCard({
     motionQuery.addEventListener("change", sync);
     window.addEventListener("resize", sync);
     window.addEventListener("fbu-motion-change", sync);
-    const id = window.setInterval(() => setNowMs(Date.now()), 60000);
+    let id: number | null = null;
+    const stopClock = () => {
+      if (id !== null) {
+        window.clearInterval(id);
+        id = null;
+      }
+    };
+    const startClock = () => {
+      if (id !== null || document.visibilityState !== "visible") return;
+      id = window.setInterval(() => {
+        if (document.visibilityState === "visible") setNowMs(Date.now());
+      }, 60000);
+    };
+    const onVis = () => {
+      if (document.visibilityState === "visible") {
+        setNowMs(Date.now());
+        startClock();
+      } else {
+        stopClock();
+      }
+    };
+    startClock();
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       pointerQuery.removeEventListener("change", sync);
       motionQuery.removeEventListener("change", sync);
       window.removeEventListener("resize", sync);
       window.removeEventListener("fbu-motion-change", sync);
-      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVis);
+      stopClock();
     };
   }, []);
 

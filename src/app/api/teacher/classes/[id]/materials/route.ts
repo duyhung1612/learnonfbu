@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { MaterialKind } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
@@ -116,7 +116,7 @@ export async function POST(
     },
   });
 
-  revalidateTag("classes", { expire: 0 });
+  revalidateCacheTagsNow(CACHE_TAGS.publicClasses, CACHE_TAGS.homePublic);
   recordAccessLogAsync({
     userId: guard.user.id,
     username: guard.user.username,
@@ -205,7 +205,7 @@ export async function PATCH(
     },
   });
 
-  revalidateTag("classes", { expire: 0 });
+  revalidateCacheTagsNow(CACHE_TAGS.publicClasses, CACHE_TAGS.homePublic);
   return NextResponse.json({
     material: { ...updated, createdAt: updated.createdAt.toISOString() },
     message: `Đã cập nhật tài liệu "${updated.title}".`,
@@ -257,7 +257,7 @@ export async function DELETE(
   }
 
   await prisma.classMaterial.delete({ where: { id: existingMaterial.id } });
-  revalidateTag("classes", { expire: 0 });
+  revalidateCacheTagsNow(CACHE_TAGS.publicClasses, CACHE_TAGS.homePublic);
   recordAccessLogAsync({
     userId: guard.user.id,
     username: guard.user.username,

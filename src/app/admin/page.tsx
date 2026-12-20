@@ -51,13 +51,11 @@ export default async function AdminDashboardPage() {
     classCount,
     publicClassCount,
     examCount,
-    attemptCount,
     recentLogs,
     dailySubmissionsRaw,
     topExamsRaw,
     topClassesRaw,
-    scoreBandsRaw,
-    scoreAvgRaw,
+    attemptScoreStatsRaw,
     hourlyAttemptsRaw,
     studentSignups30dRaw,
     classEnrollmentsRaw,
@@ -91,16 +89,17 @@ export default async function AdminDashboardPage() {
       },
     }),
     prisma.exam.count({ where: { deletedAt: null } }),
-    prisma.attempt.count({
-      where: {
-        deletedAt: null,
-        status: { not: "IN_PROGRESS" },
-        student: { isTestAccount: false },
-      },
-    }),
     prisma.accessLog.findMany({
       orderBy: { createdAt: "desc" },
       take: 10,
+      select: {
+        id: true,
+        createdAt: true,
+        username: true,
+        action: true,
+        detail: true,
+        ipAddress: true,
+      },
     }),
     prisma.$queryRaw<Array<{ dateKey: string; cnt: number }>>(Prisma.sql`
       SELECT
@@ -208,31 +207,29 @@ export default async function AdminDashboardPage() {
       ORDER BY COALESCE(ca."submittedCount", 0) DESC, COALESCE(ca."attemptCount", 0) DESC, c."createdAt" DESC
       LIMIT 5
     `),
-    prisma.$queryRaw<Array<{ band: string; cnt: number }>>(Prisma.sql`
+    prisma.$queryRaw<
+      Array<{
+        submittedCount: number;
+        avgScore: number | null;
+        below5: number;
+        b5to6_5: number;
+        b6_5to8: number;
+        b8to9: number;
+        b9to10: number;
+      }>
+    >(Prisma.sql`
       SELECT
-        CASE
-          WHEN a."score" < 5 THEN 'below5'
-          WHEN a."score" < 6.5 THEN '5to6_5'
-          WHEN a."score" < 8 THEN '6_5to8'
-          WHEN a."score" < 9 THEN '8to9'
-          ELSE '9to10'
-        END AS band,
-        COUNT(*)::int AS cnt
+        COUNT(*)::int AS "submittedCount",
+        AVG(a."score")::float8 AS "avgScore",
+        COUNT(*) FILTER (WHERE a."score" IS NOT NULL AND a."score" < 5)::int AS "below5",
+        COUNT(*) FILTER (WHERE a."score" IS NOT NULL AND a."score" >= 5 AND a."score" < 6.5)::int AS "b5to6_5",
+        COUNT(*) FILTER (WHERE a."score" IS NOT NULL AND a."score" >= 6.5 AND a."score" < 8)::int AS "b6_5to8",
+        COUNT(*) FILTER (WHERE a."score" IS NOT NULL AND a."score" >= 8 AND a."score" < 9)::int AS "b8to9",
+        COUNT(*) FILTER (WHERE a."score" IS NOT NULL AND a."score" >= 9)::int AS "b9to10"
       FROM "Attempt" a
       INNER JOIN "User" u ON u."id" = a."studentId"
       WHERE a."deletedAt" IS NULL
         AND a."status" <> 'IN_PROGRESS'
-        AND a."score" IS NOT NULL
-        AND u."isTestAccount" = false
-      GROUP BY 1
-    `),
-    prisma.$queryRaw<Array<{ avgScore: number | null }>>(Prisma.sql`
-      SELECT AVG(a."score")::float8 AS "avgScore"
-      FROM "Attempt" a
-      INNER JOIN "User" u ON u."id" = a."studentId"
-      WHERE a."deletedAt" IS NULL
-        AND a."status" <> 'IN_PROGRESS'
-        AND a."score" IS NOT NULL
         AND u."isTestAccount" = false
     `),
     prisma.$queryRaw<Array<{ hourVn: number; cnt: number }>>(Prisma.sql`
@@ -375,12 +372,20 @@ export default async function AdminDashboardPage() {
     }))
   );
 
+  const scoreStats = attemptScoreStatsRaw[0];
+  const attemptCount = Number(scoreStats?.submittedCount) || 0;
   const avgScoreRaw =
-    scoreAvgRaw[0]?.avgScore !== null && scoreAvgRaw[0]?.avgScore !== undefined
-      ? Number(scoreAvgRaw[0].avgScore)
+    scoreStats?.avgScore !== null && scoreStats?.avgScore !== undefined
+      ? Number(scoreStats.avgScore)
       : null;
   const scoreDistribution = buildScoreDistribution(
-    scoreBandsRaw.map((r) => ({ band: r.band, cnt: Number(r.cnt) || 0 })),
+    [
+      { band: "below5", cnt: Number(scoreStats?.below5) || 0 },
+      { band: "5to6_5", cnt: Number(scoreStats?.b5to6_5) || 0 },
+      { band: "6_5to8", cnt: Number(scoreStats?.b6_5to8) || 0 },
+      { band: "8to9", cnt: Number(scoreStats?.b8to9) || 0 },
+      { band: "9to10", cnt: Number(scoreStats?.b9to10) || 0 },
+    ],
     avgScoreRaw
   );
 

@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { normalizeUsername } from "@/lib/auth/password";
@@ -251,7 +250,7 @@ export async function POST(request: Request) {
       },
     });
 
-    revalidateTag("classes", { expire: 0 });
+    // Ảnh bill chỉ phục vụ đối soát đơn hàng, không cần xóa cache trang chủ hay danh sách lớp công khai.
 
     recordAccessLogAsync({
       userId: linkedUserId,

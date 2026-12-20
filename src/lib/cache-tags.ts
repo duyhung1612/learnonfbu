@@ -1,0 +1,34 @@
+/**
+ * Chuẩn hóa tag và thời gian lưu cache (giây) để giảm Fluid Active CPU trên Vercel.
+ * File thuần hằng số (không import next/cache) nên an toàn khi được dùng gián tiếp từ Client Component.
+ * Dữ liệu cá nhân, điểm làm bài, trạng thái nộp bài, đăng nhập và thanh toán KHÔNG cache dùng chung.
+ */
+export const CACHE_TAGS = {
+  homePublic: "home-public",
+  leaderboard: "leaderboard",
+  appSettings: "app-settings",
+  publicClasses: "public-classes",
+  classes: "classes",
+  registerClasses: "register-classes",
+  saleBatches: "sale-batches",
+  studentStatusCounts: "student-status-counts",
+  testAccountStats: "test-account-stats",
+  peerStats: "peer-stats",
+  accessLogActions: "access-log-actions",
+} as const;
+
+export type CacheTagName = (typeof CACHE_TAGS)[keyof typeof CACHE_TAGS];
+
+export const CACHE_TTL_SECONDS = {
+  homePublic: 12 * 60 * 60, // 12 giờ
+  leaderboard: 6 * 60 * 60, // 6 giờ
+  appSettings: 12 * 60 * 60, // 12 giờ
+  publicClasses: 12 * 60 * 60, // 12 giờ
+  saleBatches: 12 * 60 * 60, // 12 giờ
+  testAccountStats: 6 * 60 * 60, // 6 giờ
+  accessLogActions: 6 * 60 * 60, // 6 giờ
+  classesLite: 60 * 60, // 1 giờ
+  studentStatusCounts: 30 * 60, // 30 phút
+  peerStats: 30 * 60, // 30 phút
+  registerClasses: 5 * 60, // 5 phút
+} as const;

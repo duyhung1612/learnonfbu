@@ -632,8 +632,33 @@ export function ThemedClassCard({
   useEffect(() => {
     if (!needsLiveClock) return;
     const intervalMs = effectiveConfig.themeType === "black_friday" ? 1000 : 15000;
-    const id = window.setInterval(() => setNowMs(Date.now()), intervalMs);
-    return () => window.clearInterval(id);
+    let id: number | null = null;
+    const stop = () => {
+      if (id !== null) {
+        window.clearInterval(id);
+        id = null;
+      }
+    };
+    const start = () => {
+      if (id !== null || document.visibilityState !== "visible") return;
+      id = window.setInterval(() => {
+        if (document.visibilityState === "visible") setNowMs(Date.now());
+      }, intervalMs);
+    };
+    const onVis = () => {
+      if (document.visibilityState === "visible") {
+        setNowMs(Date.now());
+        start();
+      } else {
+        stop();
+      }
+    };
+    start();
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVis);
+    };
   }, [effectiveConfig.themeType, needsLiveClock]);
 
   const coverUrl =

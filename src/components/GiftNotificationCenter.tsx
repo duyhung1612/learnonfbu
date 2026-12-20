@@ -31,7 +31,8 @@ export interface ActiveGiftNotification {
   createdAt: string;
 }
 
-const POLL_INTERVAL_MS = 6000;
+const POLL_INTERVAL_MS = 180_000; // 3 phút (giảm 96.7% request nền so với 6 giây)
+const MIN_FOCUS_REFETCH_GAP_MS = 60_000; // Tối thiểu 60 giây giữa các lần làm mới khi chuyển tab/focus
 
 export function GiftNotificationCenter({
   userId,
@@ -52,6 +53,8 @@ export function GiftNotificationCenter({
   const dismissedIdsRef = useRef<Set<string>>(new Set());
   const celebratedGiftIdsRef = useRef<Set<string>>(new Set());
   const prevUserIdRef = useRef<string | null>(userId);
+  const lastFetchedAtRef = useRef<number>(0);
+  const inFlightRef = useRef<boolean>(false);
 
   useEffect(() => {
     itemsRef.current = items;
@@ -113,8 +116,21 @@ export function GiftNotificationCenter({
     }
   }, [userId, initialNotifications, celebrateCoinGift]);
 
-  const fetchNotifications = useCallback(async () => {
+  const fetchNotifications = useCallback(async (force = false) => {
     if (!userId) return;
+    if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+      return;
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return;
+    }
+    if (inFlightRef.current) return;
+    const now = Date.now();
+    if (!force && now - lastFetchedAtRef.current < MIN_FOCUS_REFETCH_GAP_MS) {
+      return;
+    }
+    inFlightRef.current = true;
+    lastFetchedAtRef.current = now;
     try {
       const res = await fetch("/api/notifications", {
         cache: "no-store",
@@ -167,37 +183,58 @@ export function GiftNotificationCenter({
       });
     } catch {
       // Giữ nguyên danh sách hiện tại nếu mạng chập chờn
+    } finally {
+      inFlightRef.current = false;
     }
   }, [userId, celebrateCoinGift]);
 
   useEffect(() => {
     if (!userId) return;
+    // Dữ liệu ban đầu đã được SSR RootLayout truyền sẵn qua initialNotifications.
+    // Không gọi lại /api/notifications ngay khi mount hay mỗi lần đổi trang (pathname).
+    lastFetchedAtRef.current = Date.now();
 
-    void fetchNotifications();
+    let timer: number | null = null;
+    const stopTimer = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    };
+    const startTimer = () => {
+      if (timer !== null) return;
+      if (document.visibilityState !== "visible") return;
+      timer = window.setInterval(() => {
+        if (document.visibilityState === "visible") {
+          void fetchNotifications(false);
+        }
+      }, POLL_INTERVAL_MS);
+    };
 
     const onVisible = () => {
       if (document.visibilityState === "visible") {
-        void fetchNotifications();
+        void fetchNotifications(false);
+        startTimer();
+      } else {
+        stopTimer();
       }
     };
     const onFocus = () => {
-      void fetchNotifications();
+      if (document.visibilityState === "visible") {
+        void fetchNotifications(false);
+      }
     };
 
+    startTimer();
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisible);
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void fetchNotifications();
-      }
-    }, POLL_INTERVAL_MS);
 
     return () => {
+      stopTimer();
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
-      window.clearInterval(timer);
     };
-  }, [userId, pathname, fetchNotifications]);
+  }, [userId, fetchNotifications]);
 
   const handleDismiss = useCallback(
     async (id: string, direction: -1 | 1 = 1) => {

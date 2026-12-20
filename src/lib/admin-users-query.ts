@@ -347,6 +347,7 @@ export async function queryAdminUsersList(
   const candidates = await prisma.user.findMany({
     where: baseWhere,
     orderBy: [{ role: "asc" }, { createdAt: "desc" }],
+    take: 2000,
     select: {
       id: true,
       fullName: true,

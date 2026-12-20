@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { Prisma, Role } from "@prisma/client";
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/db/prisma";
@@ -545,8 +545,12 @@ export async function POST(request: Request) {
     const noEmailCount = createdAccounts.filter((a) => !a.email).length;
 
     if (createdAccounts.length > 0) {
-      revalidateTag("classes", { expire: 0 });
-      revalidateTag("home-public", { expire: 0 });
+      revalidateCacheTagsNow(
+        CACHE_TAGS.classes,
+        CACHE_TAGS.registerClasses,
+        CACHE_TAGS.studentStatusCounts,
+        CACHE_TAGS.homePublic
+      );
     }
 
     await recordAccessLog({

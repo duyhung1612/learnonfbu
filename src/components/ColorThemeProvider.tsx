@@ -204,15 +204,16 @@ export function ColorThemeProvider({
       );
       if (savedLocal) {
         applyThemeToDocument(savedLocal);
-        syncServerThemeCookie(savedLocal);
-        syncTimer = window.setTimeout(() => setThemeState(savedLocal), 0);
+        if (savedLocal !== initialTheme) {
+          syncServerThemeCookie(savedLocal);
+          syncTimer = window.setTimeout(() => setThemeState(savedLocal), 0);
+        }
         return () => {
           if (syncTimer !== null) window.clearTimeout(syncTimer);
         };
       }
       if (hasExplicitPreference) {
         applyThemeToDocument(initialTheme);
-        syncServerThemeCookie(initialTheme);
         window.localStorage.setItem(COLOR_THEME_STORAGE_KEY, initialTheme);
         return;
       }
@@ -236,7 +237,28 @@ export function ColorThemeProvider({
 
   // Lắng nghe thay đổi cấu hình hệ thống (Admin/GV bật tắt tính năng đổi màu)
   useEffect(() => {
-    const syncSettings = () => {
+    const syncSettings = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{
+          colorThemeEnabled?: boolean;
+          userColorTheme?: string | null;
+        }>
+      )?.detail;
+      if (typeof detail?.colorThemeEnabled === "boolean") {
+        setColorThemeEnabled(detail.colorThemeEnabled);
+        if (!detail.colorThemeEnabled) {
+          setThemeState("LIGHT");
+          applyThemeToDocument("LIGHT");
+        } else {
+          const restored = normalizeColorTheme(detail.userColorTheme);
+          if (restored) {
+            setThemeState(restored);
+            applyThemeToDocument(restored);
+          }
+        }
+        return;
+      }
+
       fetch("/api/theme", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {

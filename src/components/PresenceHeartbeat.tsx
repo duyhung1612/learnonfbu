@@ -3,38 +3,43 @@
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 
-/** Chu kỳ gửi nhịp khi tab đang hiển thị (30 giây — luôn trong ngưỡng Online 2 phút). */
-const HEARTBEAT_INTERVAL_MS = 30 * 1000;
-/** Với Quản trị viên đang mở máy tính/chuyển tab xử lý công việc: giữ nhịp nền nhẹ mỗi 25 giây. */
-const ADMIN_BACKGROUND_INTERVAL_MS = 25 * 1000;
-const MIN_PATH_PING_GAP_MS = 15 * 1000;
-const MIN_ACTIVITY_PING_GAP_MS = 20 * 1000;
+/** Chu kỳ gửi nhịp trực tuyến khi tab đang hiển thị (3 phút — khớp ngưỡng Online 5 phút). */
+const HEARTBEAT_INTERVAL_MS = 180 * 1000;
+/** Khoảng cách tối thiểu giữa hai lần gửi nhịp khi chuyển tab/quay lại/đổi trang (2 phút). */
+const MIN_PING_GAP_MS = 120 * 1000;
+/** Khoảng cách tối thiểu khi vừa có mạng trở lại (60 giây). */
+const MIN_ONLINE_PING_GAP_MS = 60 * 1000;
 
 export function PresenceHeartbeat({
   userId,
-  userRole = null,
 }: {
   userId: string | null;
   userRole?: string | null;
 }) {
   const pathname = usePathname() || "/";
+  const pathnameRef = useRef(pathname);
   const lastSentAtRef = useRef(0);
   const lastSentPathRef = useRef<string | null>(null);
+  const lastUserIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
 
   useEffect(() => {
     if (!userId) {
       lastSentAtRef.current = 0;
       lastSentPathRef.current = null;
+      lastUserIdRef.current = null;
       return;
     }
 
     let cancelled = false;
-    const isAdmin = userRole === "ADMIN";
+    let intervalId: number | null = null;
 
-    const sendHeartbeat = async (force: boolean, allowWhenHidden = false) => {
+    const sendHeartbeat = async (minGapMs: number) => {
       if (cancelled) return;
       if (
-        !allowWhenHidden &&
         typeof document !== "undefined" &&
         document.visibilityState !== "visible"
       ) {
@@ -44,79 +49,83 @@ export function PresenceHeartbeat({
         return;
       }
       const now = Date.now();
-      if (
-        !force &&
-        lastSentPathRef.current === pathname &&
-        now - lastSentAtRef.current < MIN_PATH_PING_GAP_MS
-      ) {
+      if (lastSentAtRef.current > 0 && now - lastSentAtRef.current < minGapMs) {
         return;
       }
 
+      const currentPath = pathnameRef.current;
       lastSentAtRef.current = now;
-      lastSentPathRef.current = pathname;
+      lastSentPathRef.current = currentPath;
 
       try {
         await fetch("/api/presence/heartbeat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ path: pathname }),
+          body: JSON.stringify({ path: currentPath }),
           keepalive: true,
         });
       } catch {
-        // Mất mạng hoặc trình duyệt hủy request — sẽ tự chuyển Offline sau ngưỡng 2 phút
+        // Mất mạng hoặc trình duyệt hủy request — sẽ tự chuyển Offline sau ngưỡng Online
       }
     };
 
-    void sendHeartbeat(true, isAdmin);
+    const stopTimer = () => {
+      if (intervalId !== null) {
+        window.clearInterval(intervalId);
+        intervalId = null;
+      }
+    };
 
-    const intervalMs = isAdmin
-      ? ADMIN_BACKGROUND_INTERVAL_MS
-      : HEARTBEAT_INTERVAL_MS;
+    const startTimer = () => {
+      if (intervalId !== null) return;
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState !== "visible"
+      ) {
+        return;
+      }
+      intervalId = window.setInterval(() => {
+        if (document.visibilityState === "visible") {
+          void sendHeartbeat(HEARTBEAT_INTERVAL_MS - 5_000);
+        } else {
+          stopTimer();
+        }
+      }, HEARTBEAT_INTERVAL_MS);
+    };
 
-    const intervalId = window.setInterval(() => {
-      void sendHeartbeat(true, isAdmin);
-    }, intervalMs);
+    // Gửi nhịp ngay lần đầu cho mỗi tài khoản đăng nhập khi tab đang hiển thị
+    if (lastUserIdRef.current !== userId) {
+      lastUserIdRef.current = userId;
+      void sendHeartbeat(0);
+    }
+
+    startTimer();
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        void sendHeartbeat(true, true);
+        void sendHeartbeat(MIN_PING_GAP_MS);
+        startTimer();
+      } else {
+        stopTimer();
       }
     };
 
-    const handleWindowFocus = () => {
-      void sendHeartbeat(true, isAdmin);
-    };
-
     const handleOnline = () => {
-      void sendHeartbeat(true, isAdmin);
-    };
-
-    const handleUserActivity = () => {
-      if (Date.now() - lastSentAtRef.current >= MIN_ACTIVITY_PING_GAP_MS) {
-        void sendHeartbeat(true, isAdmin);
+      if (document.visibilityState === "visible") {
+        void sendHeartbeat(MIN_ONLINE_PING_GAP_MS);
       }
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("focus", handleWindowFocus);
     window.addEventListener("online", handleOnline);
-    window.addEventListener("pointerdown", handleUserActivity, { passive: true });
-    window.addEventListener("keydown", handleUserActivity, { passive: true });
-    window.addEventListener("scroll", handleUserActivity, { passive: true });
-    window.addEventListener("touchstart", handleUserActivity, { passive: true });
 
     return () => {
       cancelled = true;
-      window.clearInterval(intervalId);
+      stopTimer();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("focus", handleWindowFocus);
       window.removeEventListener("online", handleOnline);
-      window.removeEventListener("pointerdown", handleUserActivity);
-      window.removeEventListener("keydown", handleUserActivity);
-      window.removeEventListener("scroll", handleUserActivity);
-      window.removeEventListener("touchstart", handleUserActivity);
     };
-  }, [userId, userRole, pathname]);
+  }, [userId]);
 
   return null;
 }

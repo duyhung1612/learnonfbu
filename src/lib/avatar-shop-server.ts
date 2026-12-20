@@ -16,29 +16,34 @@ export async function computeUserMilestones(params: {
   longestStreak: number;
   totalEarnedCoins: number;
 }): Promise<Record<MilestoneKey, MilestoneProgress>> {
-  const attempts = await prisma.attempt.findMany({
-    where: {
-      studentId: params.userId,
-      deletedAt: null,
-      status: { not: "IN_PROGRESS" },
-    },
-    select: {
-      score: true,
-      essayGradingStatus: true,
-    },
-  });
+  const rows = await prisma.$queryRaw<
+    Array<{
+      completed: number;
+      above8: number;
+      above9: number;
+    }>
+  >`
+    SELECT
+      COUNT(*)::int AS "completed",
+      COUNT(*) FILTER (
+        WHERE ("essayGradingStatus" IS NULL OR "essayGradingStatus" = 'TEACHER_FINALIZED')
+          AND "score" IS NOT NULL
+          AND "score" > 8
+      )::int AS "above8",
+      COUNT(*) FILTER (
+        WHERE ("essayGradingStatus" IS NULL OR "essayGradingStatus" = 'TEACHER_FINALIZED')
+          AND "score" IS NOT NULL
+          AND "score" >= 9
+      )::int AS "above9"
+    FROM "Attempt"
+    WHERE "studentId" = ${params.userId}
+      AND "deletedAt" IS NULL
+      AND "status" <> 'IN_PROGRESS'
+  `;
 
-  const examsCompleted = attempts.length;
-  const examsAbove8 = attempts.filter((a) => {
-    const isFinalized =
-      !a.essayGradingStatus || a.essayGradingStatus === "TEACHER_FINALIZED";
-    return isFinalized && typeof a.score === "number" && a.score > 8;
-  }).length;
-  const examsAbove9 = attempts.filter((a) => {
-    const isFinalized =
-      !a.essayGradingStatus || a.essayGradingStatus === "TEACHER_FINALIZED";
-    return isFinalized && typeof a.score === "number" && a.score >= 9;
-  }).length;
+  const examsCompleted = Number(rows[0]?.completed) || 0;
+  const examsAbove8 = Number(rows[0]?.above8) || 0;
+  const examsAbove9 = Number(rows[0]?.above9) || 0;
   const bestStreak = Math.max(params.currentStreak, params.longestStreak);
 
   const buildEntry = (

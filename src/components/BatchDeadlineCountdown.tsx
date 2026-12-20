@@ -41,14 +41,53 @@ export function BatchDeadlineCountdown({
 
   useEffect(() => {
     if (!showCountdown) return;
-    const sync = () => setNowMs(Date.now());
-    const initTimer = window.setTimeout(sync, 0);
-    const interval = window.setInterval(sync, 1000);
+    const targetMsValue = new Date(endsAt).getTime();
+    if (!Number.isFinite(targetMsValue)) return;
+
+    let timer: number | null = null;
+    const stop = () => {
+      if (timer !== null) {
+        window.clearTimeout(timer);
+        timer = null;
+      }
+    };
+
+    const schedule = () => {
+      stop();
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+        return;
+      }
+      const now = Date.now();
+      const diff = targetMsValue - now;
+      if (diff <= 0) return;
+      // Chỉ đếm từng giây khi thực sự hiển thị giờ:phút:giây; còn trên 1 ngày thì cập nhật mỗi 60 giây.
+      const delayMs =
+        hideTimeWhenMoreThanOneDay && diff > 25 * 60 * 60 * 1000
+          ? 60_000
+          : 1_000;
+      timer = window.setTimeout(() => {
+        setNowMs(Date.now());
+        schedule();
+      }, delayMs);
+    };
+
+    const syncAndSchedule = () => {
+      if (document.visibilityState === "visible") {
+        setNowMs(Date.now());
+        schedule();
+      } else {
+        stop();
+      }
+    };
+
+    const initTimer = window.setTimeout(syncAndSchedule, 0);
+    document.addEventListener("visibilitychange", syncAndSchedule);
     return () => {
       window.clearTimeout(initTimer);
-      window.clearInterval(interval);
+      stop();
+      document.removeEventListener("visibilitychange", syncAndSchedule);
     };
-  }, [showCountdown, endsAt]);
+  }, [showCountdown, endsAt, hideTimeWhenMoreThanOneDay]);
 
   const formattedVn = readableVi
     ? formatVietnamDateTimeReadable(endsAt)

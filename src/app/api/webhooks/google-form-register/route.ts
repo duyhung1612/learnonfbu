@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import {
@@ -158,11 +158,7 @@ async function maybeAutoPauseOnSpamSpike(
       },
     });
 
-    try {
-      revalidateTag("app-settings", { expire: 0 });
-    } catch {
-      // Ignore outside Next request cache context
-    }
+    revalidateCacheTagsNow(CACHE_TAGS.appSettings);
 
     recordAccessLogAsync({
       username: "GOOGLE_FORM_WEBHOOK",
@@ -735,12 +731,11 @@ export async function POST(request: Request) {
       throw txErr;
     }
 
-    try {
-      revalidateTag("classes", { expire: 0 });
-      revalidateTag("home-public", { expire: 0 });
-    } catch {
-      // Ignore outside Next request cache context
-    }
+    revalidateCacheTagsNow(
+      CACHE_TAGS.classes,
+      CACHE_TAGS.registerClasses,
+      CACHE_TAGS.studentStatusCounts
+    );
 
     const classCodes = resolvedClasses.map((c) => c.code);
     const sheetRowNote = data.sheetRow ? ` · Dòng Sheet #${data.sheetRow}` : "";

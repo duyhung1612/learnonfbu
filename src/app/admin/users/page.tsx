@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { getCachedClassesLite } from "@/lib/shared-cached-queries";
 import { buildPageMetadata } from "@/lib/seo";
 import { AdminUsersClient } from "@/components/AdminUsersClient";
 import { DefaultPasswordBanner } from "@/components/DefaultPasswordBanner";
@@ -63,17 +64,7 @@ export default async function AdminUsersPage({
       ...filters,
       includePending: true,
     }),
-    prisma.class.findMany({
-      orderBy: { code: "asc" },
-      select: {
-        id: true,
-        code: true,
-        name: true,
-        isOpen: true,
-        teacherId: true,
-        teacher: { select: { fullName: true } },
-      },
-    }),
+    getCachedClassesLite(),
     prisma.accessLog.findMany({
       where: {
         action: "PASSWORD_RESET_REQUEST",
@@ -108,12 +99,19 @@ export default async function AdminUsersPage({
   );
 
   const nowMs = Date.now();
+  const fiveMinAgo = new Date(nowMs - 5 * 60 * 1000);
   const touchAdmin = () =>
     prisma.user
-      .update({
-        where: { id: user.id },
+      .updateMany({
+        where: {
+          id: user.id,
+          OR: [
+            { lastActiveAt: null },
+            { lastOfflineAt: { not: null } },
+            { lastActiveAt: { lt: fiveMinAgo } },
+          ],
+        },
         data: { lastActiveAt: new Date(nowMs), lastOfflineAt: null },
-        select: { id: true },
       })
       .catch(() => null);
   try {

@@ -78,6 +78,9 @@ export const getCurrentUser = cache(async () => {
         currentStreak: true,
         longestStreak: true,
         lastStudyDate: true,
+        spentVirtualCoins: true,
+        premiumBonusCoins: true,
+        adminBonusCoins: true,
         lastActiveAt: true,
         lastOfflineAt: true,
         createdAt: true,
@@ -95,7 +98,7 @@ export const getCurrentUser = cache(async () => {
     if (
       !user.lastActiveAt ||
       user.lastOfflineAt !== null ||
-      Date.now() - lastActiveMs >= 30_000
+      Date.now() - lastActiveMs >= 5 * 60 * 1000
     ) {
       const updatePresence = () =>
         prisma.user

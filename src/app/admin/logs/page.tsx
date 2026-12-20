@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { getCachedAccessLogActions } from "@/lib/shared-cached-queries";
 import { buildPageMetadata } from "@/lib/seo";
 import { AdminLogsClient } from "@/components/AdminLogsClient";
 
@@ -42,13 +43,9 @@ export default async function AdminLogsPage({
       : {}),
   };
 
-  const [totalCount, distinctActionRows, dbTotalCount] = await Promise.all([
+  const [totalCount, actionOptions, dbTotalCount] = await Promise.all([
     prisma.accessLog.count({ where }),
-    prisma.accessLog.findMany({
-      distinct: ["action"],
-      select: { action: true },
-      orderBy: { action: "asc" },
-    }),
+    getCachedAccessLogActions(),
     q || action ? prisma.accessLog.count() : Promise.resolve(null),
   ]);
 
@@ -101,7 +98,7 @@ export default async function AdminLogsPage({
           pageSize={PAGE_SIZE}
           initialSearch={q}
           initialAction={action}
-          actionOptions={distinctActionRows.map((a) => a.action)}
+          actionOptions={actionOptions}
         />
       </main>
     </div>

@@ -239,7 +239,11 @@ export function DevToolsGuard() {
     window.addEventListener("dragstart", handleDragStart, { capture: true });
     window.addEventListener("beforeprint", handleBeforePrint);
     window.addEventListener("resize", checkDockedDevTools);
-    const dockedTimer = window.setInterval(checkDockedDevTools, 2500);
+    const dockedTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        checkDockedDevTools();
+      }
+    }, 2500);
 
     return () => {
       window.removeEventListener("keydown", handleKeyDown, { capture: true });

@@ -18,6 +18,9 @@ export interface NavbarUser {
   avatarUrl?: string | null;
   currentStreak?: number;
   lastStudyDate?: string | null;
+  spentVirtualCoins?: number;
+  premiumBonusCoins?: number;
+  adminBonusCoins?: number;
   averageScore?: number | null;
   diligencePoints?: number;
   availableCoins?: number;
@@ -34,7 +37,27 @@ export async function Navbar({
   let adminInboxCount = 0;
   let teacherOrderCount = 0;
   let unreadFeedbackReplyCount = 0;
-  let effectiveUser = user;
+
+  // Tách các trường Xu nội bộ khỏi prop truyền xuống Client Component, tái sử dụng dữ liệu từ getCurrentUser()
+  const baseUser: NavbarUser | null = user
+    ? {
+        id: user.id,
+        fullName: user.fullName,
+        username: user.username,
+        role: user.role,
+        isDefaultPassword: user.isDefaultPassword,
+        isPremium: user.isPremium,
+        avatarUrl: user.avatarUrl,
+        currentStreak: user.currentStreak,
+        lastStudyDate: user.lastStudyDate,
+      }
+    : null;
+  let effectiveUser = baseUser;
+
+  const hasCoinFieldsFromSession =
+    typeof user?.spentVirtualCoins === "number" &&
+    typeof user?.premiumBonusCoins === "number" &&
+    typeof user?.adminBonusCoins === "number";
 
   const unreadFeedbackPromise = user?.id
     ? prisma.feedbackReport
@@ -42,21 +65,34 @@ export async function Navbar({
         .catch(() => 0)
     : Promise.resolve(0);
 
-  const coinUserPromise = user?.id
-    ? prisma.user
-        .findUnique({
-          where: { id: user.id },
-          select: {
-            isPremium: true,
-            currentStreak: true,
-            lastStudyDate: true,
-            spentVirtualCoins: true,
-            premiumBonusCoins: true,
-            adminBonusCoins: true,
-          },
-        })
-        .catch(() => null)
-    : Promise.resolve(null);
+  // Chỉ truy vấn lại bảng User nếu caller không truyền dữ liệu Xu từ getCurrentUser()
+  const coinUserPromise =
+    user?.id && !hasCoinFieldsFromSession
+      ? prisma.user
+          .findUnique({
+            where: { id: user.id },
+            select: {
+              isPremium: true,
+              currentStreak: true,
+              lastStudyDate: true,
+              spentVirtualCoins: true,
+              premiumBonusCoins: true,
+              adminBonusCoins: true,
+            },
+          })
+          .catch(() => null)
+      : Promise.resolve(
+          user
+            ? {
+                isPremium: Boolean(user.isPremium),
+                currentStreak: user.currentStreak ?? 0,
+                lastStudyDate: user.lastStudyDate ?? null,
+                spentVirtualCoins: user.spentVirtualCoins ?? 0,
+                premiumBonusCoins: user.premiumBonusCoins ?? 0,
+                adminBonusCoins: user.adminBonusCoins ?? 0,
+              }
+            : null
+        );
 
   const diligenceSumPromise = user?.id
     ? prisma.diligenceLog
@@ -67,7 +103,7 @@ export async function Navbar({
         .catch(() => ({ _sum: { points: 0 } }))
     : Promise.resolve({ _sum: { points: 0 } });
 
-  if (user?.role === "STUDENT" && user.id) {
+  if (user?.role === "STUDENT" && user.id && baseUser) {
     const [count, userStatsRow, diligenceAgg, scoreAgg, unreadFeedbackCount] =
       await Promise.all([
         prisma.reviewCard
@@ -112,7 +148,7 @@ export async function Navbar({
         ? Math.round(rawAvg * 100) / 100
         : null;
     effectiveUser = {
-      ...user,
+      ...baseUser,
       isPremium: Boolean(user.isPremium),
       currentStreak: getEffectiveStreak(
         userStatsRow?.currentStreak ?? user.currentStreak ?? 0,
@@ -122,29 +158,24 @@ export async function Navbar({
       diligencePoints: coins.studyEarnedCoins,
       availableCoins: coins.availableCoins,
     };
-  } else if (user?.role === "ADMIN" && user.id) {
-    const [
-      pendingOrders,
-      newSupport,
-      newFeedback,
-      unreadFeedbackCount,
-      userStatsRow,
-      diligenceAgg,
-    ] = await Promise.all([
-      prisma.classMaterialOrder
-        .count({ where: { status: "PENDING" } })
-        .catch(() => 0),
-      prisma.supportMessage
-        .count({ where: { status: "NEW" } })
-        .catch(() => 0),
-      prisma.feedbackReport
-        .count({ where: { status: "NEW" } })
-        .catch(() => 0),
-      unreadFeedbackPromise,
-      coinUserPromise,
-      diligenceSumPromise,
-    ]);
-    adminInboxCount = pendingOrders + newSupport + newFeedback;
+  } else if (user?.role === "ADMIN" && user.id && baseUser) {
+    // Gộp 3 câu đếm huy hiệu Góp ý & CSKH Admin thành 1 câu SQL duy nhất
+    const [inboxRows, unreadFeedbackCount, userStatsRow, diligenceAgg] =
+      await Promise.all([
+        prisma
+          .$queryRaw<Array<{ total: number }>>`
+            SELECT (
+              (SELECT COUNT(*)::int FROM "ClassMaterialOrder" WHERE "status" = 'PENDING') +
+              (SELECT COUNT(*)::int FROM "SupportMessage" WHERE "status" = 'NEW') +
+              (SELECT COUNT(*)::int FROM "FeedbackReport" WHERE "status" = 'NEW')
+            )::int AS "total"
+          `
+          .catch(() => [{ total: 0 }]),
+        unreadFeedbackPromise,
+        coinUserPromise,
+        diligenceSumPromise,
+      ]);
+    adminInboxCount = Number(inboxRows[0]?.total) || 0;
     unreadFeedbackReplyCount = unreadFeedbackCount;
     const coins = calculateAvatarShopCoins({
       earnedFromStudyCoins: diligenceAgg._sum.points ?? 0,
@@ -153,7 +184,7 @@ export async function Navbar({
       spentVirtualCoins: userStatsRow?.spentVirtualCoins ?? 0,
     });
     effectiveUser = {
-      ...user,
+      ...baseUser,
       currentStreak: getEffectiveStreak(
         userStatsRow?.currentStreak ?? user.currentStreak ?? 0,
         userStatsRow?.lastStudyDate ?? user.lastStudyDate ?? null
@@ -161,7 +192,7 @@ export async function Navbar({
       diligencePoints: coins.studyEarnedCoins,
       availableCoins: coins.availableCoins,
     };
-  } else if (user?.role === "TEACHER" && user.id) {
+  } else if (user?.role === "TEACHER" && user.id && baseUser) {
     const [orderCount, unreadFeedbackCount, userStatsRow, diligenceAgg] =
       await Promise.all([
         prisma.classMaterialOrder
@@ -188,7 +219,7 @@ export async function Navbar({
       spentVirtualCoins: userStatsRow?.spentVirtualCoins ?? 0,
     });
     effectiveUser = {
-      ...user,
+      ...baseUser,
       currentStreak: getEffectiveStreak(
         userStatsRow?.currentStreak ?? user.currentStreak ?? 0,
         userStatsRow?.lastStudyDate ?? user.lastStudyDate ?? null

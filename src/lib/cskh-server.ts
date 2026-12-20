@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
+import { CACHE_TAGS, CACHE_TTL_SECONDS } from "./cache-tags";
 import type { SupportClassOption } from "./cskh";
 
 const fetchCachedSupportClasses = unstable_cache(
@@ -19,8 +20,11 @@ const fetchCachedSupportClasses = unstable_cache(
     });
     return rows;
   },
-  ["support-class-options"],
-  { revalidate: 60, tags: ["classes", "home-public"] }
+  ["support-class-options-v2"],
+  {
+    revalidate: CACHE_TTL_SECONDS.publicClasses,
+    tags: [CACHE_TAGS.publicClasses],
+  }
 );
 
 export async function getCachedSupportClassOptions(): Promise<

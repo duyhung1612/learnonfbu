@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
 import { Gender, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
@@ -40,12 +39,8 @@ const shopActionSchema = z.discriminatedUnion("action", [
 ]);
 
 function revalidateAvatarDisplays() {
-  try {
-    revalidateTag("leaderboard", { expire: 0 });
-    revalidateTag("home-public", { expire: 0 });
-  } catch {
-    // Ignore outside Next request cache context
-  }
+  // Không xóa cache Bảng Phong Thần (6h) / Trang chủ (12h) mỗi lần sinh viên mua/đổi đồ cá nhân
+  // để tránh quá tải CPU khi nhiều tài khoản cùng thử đồ. UI cá nhân đã cập nhật ngay từ response.
 }
 
 export async function GET() {

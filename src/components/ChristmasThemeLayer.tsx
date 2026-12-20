@@ -100,7 +100,14 @@ export function ChristmasThemeLayer({
       }
     }
 
-    const onThemeUpdated = () => {
+    const onThemeUpdated = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ christmasThemeEnabled?: boolean }>
+      )?.detail;
+      if (typeof detail?.christmasThemeEnabled === "boolean") {
+        setEnabled(detail.christmasThemeEnabled);
+        return;
+      }
       void loadTheme();
     };
     const syncMotion = () => {

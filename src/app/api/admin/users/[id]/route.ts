@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { CACHE_TAGS, revalidateCacheTagsNow, type CacheTagName } from "@/lib/cache-revalidate";
 import { Role, UserStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
@@ -512,6 +512,7 @@ export async function PATCH(
       ...extractClientIpInfo(request),
     });
 
+    const tagsToBust: CacheTagName[] = [];
     if (
       parsed.data.classIds ||
       parsed.data.status ||
@@ -520,9 +521,14 @@ export async function PATCH(
       fullNameChanged ||
       usernameChanged
     ) {
-      revalidateTag("classes", { expire: 0 });
+      tagsToBust.push(CACHE_TAGS.classes, CACHE_TAGS.registerClasses);
     }
-
+    if (parsed.data.status || (parsed.data.role && parsed.data.role !== target.role)) {
+      tagsToBust.push(CACHE_TAGS.studentStatusCounts);
+    }
+    if (parsed.data.isTestAccount !== undefined) {
+      tagsToBust.push(CACHE_TAGS.testAccountStats);
+    }
     if (
       parsed.data.isPremium !== undefined ||
       parsed.data.isTestAccount !== undefined ||
@@ -530,8 +536,10 @@ export async function PATCH(
       fullNameChanged ||
       usernameChanged
     ) {
-      revalidateTag("leaderboard", { expire: 0 });
-      revalidateTag("home-public", { expire: 0 });
+      tagsToBust.push(CACHE_TAGS.leaderboard, CACHE_TAGS.homePublic);
+    }
+    if (tagsToBust.length > 0) {
+      revalidateCacheTagsNow(...tagsToBust);
     }
 
     if (target.status === "PENDING" && updated.status === "ACTIVE" && updated.email) {
@@ -632,8 +640,14 @@ export async function DELETE(
   }
 
   await prisma.user.delete({ where: { id } });
-  revalidateTag("classes", { expire: 0 });
-  revalidateTag("home-public", { expire: 0 });
+  revalidateCacheTagsNow(
+    CACHE_TAGS.classes,
+    CACHE_TAGS.registerClasses,
+    CACHE_TAGS.studentStatusCounts,
+    CACHE_TAGS.testAccountStats,
+    CACHE_TAGS.leaderboard,
+    CACHE_TAGS.homePublic
+  );
 
   await recordAccessLog({
     userId: guard.user.id,

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageExam } from "@/lib/exam-access";
@@ -142,12 +142,7 @@ export async function GET(
 }
 
 function revalidateAttemptCaches() {
-  try {
-    revalidateTag("classes", { expire: 0 });
-    revalidateTag("home-public", { expire: 0 });
-  } catch {
-    // Ignore outside Next request cache context
-  }
+  revalidateCacheTagsNow(CACHE_TAGS.peerStats);
 }
 
 export async function DELETE(

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { CACHE_TAGS, revalidateCacheTagsNow, type CacheTagName } from "@/lib/cache-revalidate";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
@@ -159,9 +159,28 @@ export async function PATCH(request: Request) {
     },
   });
 
-  revalidateTag("app-settings", { expire: 0 });
-  revalidateTag("home-public", { expire: 0 });
-  revalidateTag("leaderboard", { expire: 0 });
+  const tagsToInvalidate: CacheTagName[] = [CACHE_TAGS.appSettings];
+  const homeChanged =
+    d.premiumEnabled !== undefined ||
+    d.christmasThemeEnabled !== undefined ||
+    d.colorThemeEnabled !== undefined ||
+    d.supportEnabled !== undefined ||
+    d.supportDisplayName !== undefined ||
+    d.supportMessengerUrl !== undefined ||
+    d.supportZaloPhone !== undefined ||
+    d.supportBankInfo !== undefined;
+  if (homeChanged) {
+    tagsToInvalidate.push(CACHE_TAGS.homePublic);
+  }
+  const leaderboardChanged =
+    d.top1BonusPoints !== undefined ||
+    d.top2BonusPoints !== undefined ||
+    d.top3BonusPoints !== undefined ||
+    d.premiumEnabled !== undefined;
+  if (leaderboardChanged) {
+    tagsToInvalidate.push(CACHE_TAGS.leaderboard);
+  }
+  revalidateCacheTagsNow(...tagsToInvalidate);
   await recordAccessLog({
     userId: guard.user.id,
     username: guard.user.username,

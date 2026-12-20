@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
@@ -54,9 +54,7 @@ function toPrismaJsonNullable(
 }
 
 function revalidateClassThemeTags() {
-  revalidateTag("app-settings", { expire: 0 });
-  revalidateTag("home-public", { expire: 0 });
-  revalidateTag("classes", { expire: 0 });
+  revalidateCacheTagsNow(CACHE_TAGS.appSettings, CACHE_TAGS.homePublic);
 }
 
 export async function GET() {

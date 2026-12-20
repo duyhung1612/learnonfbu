@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { MaterialOrderStatus, PaymentProvider } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
@@ -490,8 +490,11 @@ export async function PATCH(
       return { cls, updated };
     });
 
-    revalidateTag("classes", { expire: 0 });
-    revalidateTag("home-public", { expire: 0 });
+    revalidateCacheTagsNow(
+      CACHE_TAGS.classes,
+      CACHE_TAGS.registerClasses,
+      CACHE_TAGS.studentStatusCounts
+    );
 
     const resolvedBuyerName = await resolveBuyerNameByContact(prisma, {
       userId: result.updated.userId,

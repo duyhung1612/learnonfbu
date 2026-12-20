@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
+import { CACHE_TAGS, CACHE_TTL_SECONDS } from "./cache-tags";
 import { getTodayVietnamDateKey } from "./dashboard-analytics";
 import {
   sanitizeClassCardThemeConfig,
@@ -108,8 +109,11 @@ const fetchCachedAppSettings = unstable_cache(
       ),
     };
   },
-  ["app-settings-default"],
-  { revalidate: 60, tags: ["app-settings"] }
+  ["app-settings-default-v2"],
+  {
+    revalidate: CACHE_TTL_SECONDS.appSettings,
+    tags: [CACHE_TAGS.appSettings],
+  }
 );
 
 export async function getAppSettings(): Promise<AppSettingValues> {

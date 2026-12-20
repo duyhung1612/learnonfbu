@@ -36,17 +36,16 @@ export async function GET() {
       where: buildUnreadFeedbackReplyWhere(guard.user.id),
     }),
     guard.user.role === "ADMIN"
-      ? Promise.all([
-          prisma.classMaterialOrder
-            .count({ where: { status: "PENDING" } })
-            .catch(() => 0),
-          prisma.supportMessage
-            .count({ where: { status: "NEW" } })
-            .catch(() => 0),
-          prisma.feedbackReport
-            .count({ where: { status: "NEW" } })
-            .catch(() => 0),
-        ]).then(([orders, support, feedback]) => orders + support + feedback)
+      ? prisma
+          .$queryRaw<Array<{ total: number }>>`
+            SELECT (
+              (SELECT COUNT(*)::int FROM "ClassMaterialOrder" WHERE "status" = 'PENDING') +
+              (SELECT COUNT(*)::int FROM "SupportMessage" WHERE "status" = 'NEW') +
+              (SELECT COUNT(*)::int FROM "FeedbackReport" WHERE "status" = 'NEW')
+            )::int AS "total"
+          `
+          .then((r) => Number(r[0]?.total) || 0)
+          .catch(() => 0)
       : Promise.resolve<number | undefined>(undefined),
   ]);
 
@@ -61,6 +60,6 @@ export async function GET() {
       unreadFeedbackReplyCount,
       ...(typeof adminInboxCount === "number" ? { adminInboxCount } : {}),
     },
-    { headers: { "Cache-Control": "no-store" } }
+    { headers: { "Cache-Control": "private, no-store" } }
   );
 }

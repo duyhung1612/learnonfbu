@@ -1,7 +1,7 @@
 import { Role } from "@prisma/client";
 
-/** Khoảng thời gian không hoạt động trước khi tự chuyển Offline (2 phút cho SV/GV). */
-export const ONLINE_WINDOW_MS = 2 * 60 * 1000;
+/** Khoảng thời gian không hoạt động trước khi tự chuyển Offline (5 phút — khớp nhịp heartbeat 3 phút). */
+export const ONLINE_WINDOW_MS = 5 * 60 * 1000;
 
 /** Quản trị viên đang mở máy làm việc có cửa sổ duy trì Online 15 phút (trừ khi bấm Đăng xuất). */
 export const ADMIN_ONLINE_WINDOW_MS = 15 * 60 * 1000;

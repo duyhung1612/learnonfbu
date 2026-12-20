@@ -290,15 +290,77 @@ export function OrderCheckoutPanel(props: {
 
   useEffect(() => {
     if (status !== "PENDING" || !props.order.statusToken) return;
-    const immediate = setTimeout(() => {
-      void checkOrderStatusOnce(false);
-    }, 0);
-    const timer = setInterval(() => {
-      void checkOrderStatusOnce(false);
-    }, 3500);
+    // Chỉ kiểm tra trạng thái đơn khi tab đang hiển thị; giãn tần suất dần (5s -> 10s -> 30s) và tự dừng sau 30 phút.
+    const MAX_POLL_WINDOW_MS = 30 * 60 * 1000;
+    const startedAt = Date.now();
+    let lastCheckedAt = 0;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
+
+    const clearScheduled = () => {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    };
+
+    const getNextDelayMs = () => {
+      const elapsed = Date.now() - startedAt;
+      if (elapsed >= MAX_POLL_WINDOW_MS) return null;
+      if (elapsed < 2 * 60 * 1000) return 5_000;
+      if (elapsed < 10 * 60 * 1000) return 10_000;
+      return 30_000;
+    };
+
+    const scheduleNext = () => {
+      clearScheduled();
+      if (cancelled) return;
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+        return;
+      }
+      const nextDelay = getNextDelayMs();
+      if (nextDelay === null) return;
+      timeoutId = setTimeout(() => {
+        if (cancelled) return;
+        if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+          return;
+        }
+        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+          scheduleNext();
+          return;
+        }
+        lastCheckedAt = Date.now();
+        void checkOrderStatusOnce(false).finally(() => {
+          scheduleNext();
+        });
+      }, nextDelay);
+    };
+
+    const runImmediateIfDue = () => {
+      if (cancelled) return;
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+        clearScheduled();
+        return;
+      }
+      if (Date.now() - lastCheckedAt >= 4_000) {
+        lastCheckedAt = Date.now();
+        void checkOrderStatusOnce(false).finally(() => {
+          scheduleNext();
+        });
+      } else {
+        scheduleNext();
+      }
+    };
+
+    runImmediateIfDue();
+    document.addEventListener("visibilitychange", runImmediateIfDue);
+    window.addEventListener("online", runImmediateIfDue);
+
     return () => {
-      clearTimeout(immediate);
-      clearInterval(timer);
+      cancelled = true;
+      clearScheduled();
+      document.removeEventListener("visibilitychange", runImmediateIfDue);
+      window.removeEventListener("online", runImmediateIfDue);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.order.orderCode, props.order.statusToken, status]);

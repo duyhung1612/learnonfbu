@@ -68,8 +68,47 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      // Cache lâu dài cho ảnh, sprite thú cưng, tệp mẫu công khai và icon tĩnh (không ảnh hưởng tệp đề thi riêng tư)
       {
-        source: "/api/(.*)",
+        source: "/pets/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=2592000, immutable",
+          },
+        ],
+      },
+      {
+        source: "/images/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=604800, stale-while-revalidate=2592000",
+          },
+        ],
+      },
+      {
+        source: "/templates/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=604800, stale-while-revalidate=2592000",
+          },
+        ],
+      },
+      {
+        source: "/:asset(file|globe|next|vercel|window).svg",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=2592000, immutable",
+          },
+        ],
+      },
+      // Giữ no-store cho toàn bộ API dữ liệu riêng tư, tệp bài kiểm tra (/api/files, /api/audio, /api/question-image), bill và auth.
+      // Chỉ loại trừ /api/public/exam-cover/ để route handler tự gắn cache công khai cho ảnh bìa bài đã xuất bản (và private, no-store cho DRAFT).
+      {
+        source: "/api/((?!public/exam-cover/).*)",
         headers: [
           {
             key: "Cache-Control",

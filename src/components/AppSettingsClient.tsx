@@ -217,7 +217,14 @@ export function AppSettingsClient({
       }
       setSavedSnapshot(settings);
       if (typeof window !== "undefined") {
-        window.dispatchEvent(new Event("fbu-theme-updated"));
+        window.dispatchEvent(
+          new CustomEvent("fbu-theme-updated", {
+            detail: {
+              christmasThemeEnabled: settings.christmasThemeEnabled,
+              colorThemeEnabled: settings.colorThemeEnabled,
+            },
+          })
+        );
       }
       showToast(
         isAdmin

@@ -1,6 +1,8 @@
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
 import { VISIBLE_STUDENT_WHERE } from "@/lib/class-service";
+import { CACHE_TAGS, CACHE_TTL_SECONDS } from "@/lib/cache-tags";
+import { getActiveSaleBatch } from "@/lib/batch-access";
 
 export interface CachedClassLite {
   id: string;
@@ -45,8 +47,11 @@ const fetchCachedClassesLite = unstable_cache(
       studentCount: cls._count.enrollments,
     }));
   },
-  ["shared-classes-lite"],
-  { revalidate: 60, tags: ["classes", "home-public"] }
+  ["shared-classes-lite-v2"],
+  {
+    revalidate: CACHE_TTL_SECONDS.classesLite,
+    tags: [CACHE_TAGS.classes],
+  }
 );
 
 export async function getCachedClassesLite(): Promise<CachedClassLite[]> {
@@ -76,10 +81,77 @@ const fetchCachedStudentStatusCounts = unstable_cache(
     }
     return { activeCount, pendingCount, lockedCount };
   },
-  ["shared-student-status-counts"],
-  { revalidate: 45, tags: ["classes", "home-public"] }
+  ["shared-student-status-counts-v2"],
+  {
+    revalidate: CACHE_TTL_SECONDS.studentStatusCounts,
+    tags: [CACHE_TAGS.studentStatusCounts],
+  }
 );
 
 export async function getCachedStudentStatusCounts(): Promise<StudentStatusCounts> {
   return fetchCachedStudentStatusCounts();
+}
+
+const fetchCachedAccessLogActions = unstable_cache(
+  async (): Promise<string[]> => {
+    const rows = await prisma.$queryRaw<Array<{ action: string }>>`
+      SELECT DISTINCT "action"
+      FROM "AccessLog"
+      ORDER BY "action" ASC
+    `;
+    return rows.map((r) => r.action);
+  },
+  ["access-log-distinct-actions-v1"],
+  {
+    revalidate: CACHE_TTL_SECONDS.accessLogActions,
+    tags: [CACHE_TAGS.accessLogActions],
+  }
+);
+
+export async function getCachedAccessLogActions(): Promise<string[]> {
+  return fetchCachedAccessLogActions();
+}
+
+export interface SerializedActiveSaleBatch {
+  id: string;
+  code: string;
+  name: string;
+  startsAt: string;
+  endsAt: string;
+  singleModulePrice: number;
+  bundle2ModulesPrice: number;
+  extraAttemptsPrice: number;
+  extraAttemptsCount: number;
+  isActive: boolean;
+}
+
+const fetchCachedActiveSaleBatch = unstable_cache(
+  async (): Promise<SerializedActiveSaleBatch> => {
+    const batch = await getActiveSaleBatch();
+    return {
+      id: batch.id,
+      code: batch.code,
+      name: batch.name,
+      startsAt: batch.startsAt.toISOString(),
+      endsAt: batch.endsAt.toISOString(),
+      singleModulePrice: batch.singleModulePrice,
+      bundle2ModulesPrice: batch.bundle2ModulesPrice,
+      extraAttemptsPrice: batch.extraAttemptsPrice,
+      extraAttemptsCount: batch.extraAttemptsCount,
+      isActive: batch.isActive,
+    };
+  },
+  ["active-sale-batch-v1"],
+  {
+    revalidate: CACHE_TTL_SECONDS.saleBatches,
+    tags: [CACHE_TAGS.saleBatches, CACHE_TAGS.homePublic],
+  }
+);
+
+/**
+ * Dùng cho hiển thị công khai và trang Admin đọc danh sách giá đợt.
+ * Thanh toán / cấp quyền trong transaction vẫn gọi trực tiếp getActiveSaleBatch(tx).
+ */
+export async function getCachedActiveSaleBatch(): Promise<SerializedActiveSaleBatch> {
+  return fetchCachedActiveSaleBatch();
 }

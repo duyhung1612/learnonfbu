@@ -37,17 +37,23 @@ export async function GET(
   if (exam.status === "DRAFT") {
     const user = await getCurrentUser().catch(() => null);
     if (!user || (user.role !== "TEACHER" && user.role !== "ADMIN")) {
-      return new NextResponse("Forbidden", { status: 403 });
+      return new NextResponse("Forbidden", {
+        status: 403,
+        headers: { "Cache-Control": "private, no-store" },
+      });
     }
   }
 
+  const isDraft = exam.status === "DRAFT";
   const parsed = parseExamCoverDataUri(exam.coverImageUrl);
   if (parsed) {
     return new NextResponse(new Uint8Array(parsed.buffer), {
       status: 200,
       headers: {
         "Content-Type": parsed.mimeType,
-        "Cache-Control": "public, max-age=300, stale-while-revalidate=3600",
+        "Cache-Control": isDraft
+          ? "private, no-store"
+          : "public, max-age=86400, s-maxage=43200, stale-while-revalidate=604800",
         "X-Content-Type-Options": "nosniff",
       },
     });
@@ -66,7 +72,9 @@ export async function GET(
   return NextResponse.redirect(new URL(fallbackUrl, request.url), {
     status: 302,
     headers: {
-      "Cache-Control": "public, max-age=60",
+      "Cache-Control": isDraft
+        ? "private, no-store"
+        : "public, max-age=3600, s-maxage=43200",
     },
   });
 }

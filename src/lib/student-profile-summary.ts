@@ -34,8 +34,8 @@ export async function loadPersonalProfileViewData(params: {
     leaderboard,
     awards,
     recentAttempts,
-    scoredAttempts,
-    todayAttemptsRows,
+    scoredAttemptsAgg,
+    todayAttemptsGrouped,
     managedExamsCount,
   ] = await Promise.all([
     prisma.user.findUniqueOrThrow({
@@ -115,7 +115,7 @@ export async function loadPersonalProfileViewData(params: {
         })
       : Promise.resolve([]),
     isStudent
-      ? prisma.attempt.findMany({
+      ? prisma.attempt.aggregate({
           where: {
             studentId: params.userId,
             deletedAt: null,
@@ -126,11 +126,13 @@ export async function loadPersonalProfileViewData(params: {
               { essayGradingStatus: "TEACHER_FINALIZED" },
             ],
           },
-          select: { score: true },
+          _avg: { score: true },
+          _count: { score: true },
         })
-      : Promise.resolve([]),
+      : Promise.resolve({ _avg: { score: null }, _count: { score: 0 } }),
     isStudent
-      ? prisma.attempt.findMany({
+      ? prisma.attempt.groupBy({
+          by: ["examId"],
           where: {
             studentId: params.userId,
             deletedAt: null,
@@ -139,7 +141,7 @@ export async function loadPersonalProfileViewData(params: {
               lt: todayBounds.nextDayStartUtc,
             },
           },
-          select: { examId: true },
+          _count: { _all: true },
         })
       : Promise.resolve([]),
     !isStudent
@@ -163,23 +165,24 @@ export async function loadPersonalProfileViewData(params: {
     (cls) => isEnglishClass({ code: cls.code, name: cls.name })
   );
 
-  const validScores = scoredAttempts
-    .map((a) => a.score)
-    .filter((s): s is number => typeof s === "number" && Number.isFinite(s));
+  const rawAvg = scoredAttemptsAgg._avg.score;
+  const scoredAttemptsCount = scoredAttemptsAgg._count.score;
   const averageScore =
-    validScores.length > 0
-      ? Math.round(
-          (validScores.reduce((acc, v) => acc + v, 0) / validScores.length) * 100
-        ) / 100
+    scoredAttemptsCount > 0 &&
+    typeof rawAvg === "number" &&
+    Number.isFinite(rawAvg)
+      ? Math.round(rawAvg * 100) / 100
       : null;
 
   const effectiveIsPremium = isStudent
     ? Boolean(dbUser.isPremium)
     : false;
   const dailyLimitPerExam = resolveStudentDailyMaxAttempts(effectiveIsPremium);
-  const todayDistinctExamsCount = new Set(
-    todayAttemptsRows.map((a) => a.examId)
-  ).size;
+  const todayDistinctExamsCount = todayAttemptsGrouped.length;
+  const todayAttemptsUsed = todayAttemptsGrouped.reduce(
+    (sum, row) => sum + row._count._all,
+    0
+  );
 
   return {
     user: {
@@ -215,11 +218,11 @@ export async function loadPersonalProfileViewData(params: {
       completedAttemptsCount: progress.completedAttemptsCount,
       completedExamsCount: progress.completedExamsCount,
       assignedExamsCount: progress.assignedExamsCount,
-      todayAttemptsUsed: todayAttemptsRows.length,
+      todayAttemptsUsed,
       todayExamsAttemptedCount: todayDistinctExamsCount,
       dailyLimitPerExam,
       averageScore,
-      scoredAttemptsCount: validScores.length,
+      scoredAttemptsCount,
     },
     myRank: leaderboard.mine?.rank ?? null,
     awards,

@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db/prisma";
+import { CACHE_TAGS, CACHE_TTL_SECONDS } from "@/lib/cache-tags";
 import { getCurrentUser, getHomePathForRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { RegisterForm } from "@/components/RegisterForm";
@@ -56,8 +57,11 @@ const getCachedClasses = unstable_cache(
         .filter((n): n is number => typeof n === "number"),
     }));
   },
-  ["register-class-options"],
-  { revalidate: 30, tags: ["classes"] }
+  ["register-class-options-v2"],
+  {
+    revalidate: CACHE_TTL_SECONDS.registerClasses,
+    tags: [CACHE_TAGS.registerClasses],
+  }
 );
 
 export default async function RegisterPage() {

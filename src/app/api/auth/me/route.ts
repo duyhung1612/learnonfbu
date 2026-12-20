@@ -9,8 +9,17 @@ export async function GET() {
       { status: 401, headers: { "Cache-Control": "no-store" } }
     );
   }
+  const {
+    spentVirtualCoins: _spent,
+    premiumBonusCoins: _premBonus,
+    adminBonusCoins: _adminBonus,
+    ...publicUser
+  } = user;
+  void _spent;
+  void _premBonus;
+  void _adminBonus;
   return NextResponse.json(
-    { user },
+    { user: publicUser },
     { headers: { "Cache-Control": "no-store" } }
   );
 }

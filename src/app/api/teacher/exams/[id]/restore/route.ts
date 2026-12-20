@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
@@ -66,7 +66,13 @@ export async function POST(
     },
   });
 
-  revalidateTag("home-public", { expire: 0 });
+  if (restored.status !== "DRAFT") {
+    revalidateCacheTagsNow(
+      CACHE_TAGS.homePublic,
+      CACHE_TAGS.classes,
+      CACHE_TAGS.peerStats
+    );
+  }
   recordAccessLogAsync({
     userId: guard.user.id,
     username: guard.user.username,

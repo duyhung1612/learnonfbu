@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
+import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
+import { getCachedClassesLite } from "@/lib/shared-cached-queries";
 import {
   buildLeaderboardViewerPayload,
   canFinalizeMonthKey,
@@ -41,18 +42,20 @@ export async function GET(request: Request) {
       ? Math.min(50, Math.floor(rawLimit))
       : LEADERBOARD_TOP_LIMIT;
 
-  const [data, classes] = await Promise.all([
+  const [data, cachedClasses] = await Promise.all([
     getLeaderboardData({
       period,
       sortBy,
       classId,
       currentUserId: guard.user.id,
     }),
-    prisma.class.findMany({
-      orderBy: { code: "asc" },
-      select: { id: true, code: true, name: true },
-    }),
+    getCachedClassesLite(),
   ]);
+  const classes = cachedClasses.map((c) => ({
+    id: c.id,
+    code: c.code,
+    name: c.name,
+  }));
 
   const payload = buildLeaderboardViewerPayload({
     data,
@@ -61,10 +64,13 @@ export async function GET(request: Request) {
     pageSize,
   });
 
-  return NextResponse.json({
-    ...payload,
-    classes,
-  });
+  return NextResponse.json(
+    {
+      ...payload,
+      classes,
+    },
+    { headers: { "Cache-Control": "private, no-store" } }
+  );
 }
 
 export async function POST(request: Request) {
@@ -190,8 +196,7 @@ export async function POST(request: Request) {
     ...extractClientIpInfo(request),
   });
 
-  revalidateTag("leaderboard", { expire: 0 });
-  revalidateTag("home-public", { expire: 0 });
+  revalidateCacheTagsNow(CACHE_TAGS.leaderboard, CACHE_TAGS.homePublic);
 
   const refreshed = await getLeaderboardData({ period, sortBy, classId });
   const sanitizedAwards = refreshed.awards.map((aw) => ({

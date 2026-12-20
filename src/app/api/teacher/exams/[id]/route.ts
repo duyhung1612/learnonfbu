@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { DisplayMode, ExamStatus, RevealMode } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
@@ -599,8 +599,13 @@ export async function PATCH(
     });
   }
 
-  revalidateTag("home-public", { expire: 0 });
-  revalidateTag("classes", { expire: 0 });
+  if (existing.status !== "DRAFT" || updated.status !== "DRAFT") {
+    revalidateCacheTagsNow(
+      CACHE_TAGS.homePublic,
+      CACHE_TAGS.classes,
+      CACHE_TAGS.peerStats
+    );
+  }
   if (existing.status !== "PUBLISHED" && updated.status === "PUBLISHED") {
     await sendNewExamPublishedEmails({
       examId: updated.id,
@@ -688,8 +693,13 @@ export async function DELETE(
       imageKeys,
     });
 
-    revalidateTag("home-public", { expire: 0 });
-  revalidateTag("classes", { expire: 0 });
+    if (!examMeta.deletedAt) {
+      revalidateCacheTagsNow(
+        CACHE_TAGS.homePublic,
+        CACHE_TAGS.classes,
+        CACHE_TAGS.peerStats
+      );
+    }
     recordAccessLogAsync({
       userId: guard.user.id,
       username: guard.user.username,
@@ -719,8 +729,11 @@ export async function DELETE(
   });
 
   const purgeAt = getExamPurgeDate(now);
-  revalidateTag("home-public", { expire: 0 });
-  revalidateTag("classes", { expire: 0 });
+  revalidateCacheTagsNow(
+    CACHE_TAGS.homePublic,
+    CACHE_TAGS.classes,
+    CACHE_TAGS.peerStats
+  );
   recordAccessLogAsync({
     userId: guard.user.id,
     username: guard.user.username,

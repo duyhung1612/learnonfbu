@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
+import { CACHE_TAGS, CACHE_TTL_SECONDS } from "./cache-tags";
 
 export interface TestAccountStatsSummary {
   testAccountCount: number;
@@ -65,8 +66,11 @@ async function loadTestAccountStatsSummary(): Promise<TestAccountStatsSummary> {
 
 const fetchCachedTestAccountStatsSummary = unstable_cache(
   loadTestAccountStatsSummary,
-  ["test-account-stats-summary"],
-  { revalidate: 60, tags: ["classes", "home-public", "leaderboard"] }
+  ["test-account-stats-summary-v2"],
+  {
+    revalidate: CACHE_TTL_SECONDS.testAccountStats,
+    tags: [CACHE_TAGS.testAccountStats],
+  }
 );
 
 export async function getTestAccountStatsSummary(): Promise<TestAccountStatsSummary> {

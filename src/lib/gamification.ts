@@ -2,6 +2,7 @@ import { unstable_cache } from "next/cache";
 import { DiligenceSource, Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { getAppSettings } from "./app-settings";
+import { CACHE_TAGS, CACHE_TTL_SECONDS } from "./cache-tags";
 import {
   calculateAvatarShopCoins,
   resolveDisplayGender,
@@ -597,28 +598,35 @@ const getCachedLeaderboardCore = unstable_cache(
   ]);
 
   const studentIds = students.map((s) => s.id);
+  const studentFilterRelation = {
+    role: "STUDENT" as const,
+    status: "ACTIVE" as const,
+    isTestAccount: false,
+  };
   const [logs, attempts, allMonthlyAwards] =
     studentIds.length > 0
       ? await Promise.all([
           prisma.diligenceLog.findMany({
-            where: { userId: { in: studentIds } },
+            where: classId
+              ? { userId: { in: studentIds } }
+              : { user: studentFilterRelation },
             select: {
               userId: true,
               source: true,
               points: true,
-              refId: true,
               dateKey: true,
             },
           }),
           prisma.attempt.findMany({
             where: {
-              studentId: { in: studentIds },
+              ...(classId
+                ? { studentId: { in: studentIds } }
+                : { student: studentFilterRelation }),
               deletedAt: null,
               status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] },
             },
             orderBy: { startedAt: "asc" },
             select: {
-              id: true,
               studentId: true,
               examId: true,
               score: true,
@@ -627,16 +635,15 @@ const getCachedLeaderboardCore = unstable_cache(
               essayGradingStatus: true,
               startedAt: true,
               submittedAt: true,
-              exam: {
-                select: {
-                  revealMode: true,
-                  closeAt: true,
-                },
-              },
             },
           }),
           prisma.monthlyAward.findMany({
-            where: { userId: { in: studentIds }, awardedById: { not: null } },
+            where: {
+              ...(classId
+                ? { userId: { in: studentIds } }
+                : { user: studentFilterRelation }),
+              awardedById: { not: null },
+            },
             orderBy: [{ monthKey: "desc" }, { rank: "asc" }],
             select: {
               userId: true,
@@ -1097,8 +1104,11 @@ const getCachedLeaderboardCore = unstable_cache(
       }),
     };
   },
-  ["leaderboard-core-v3"],
-  { revalidate: 45, tags: ["leaderboard"] }
+  ["leaderboard-core-v4"],
+  {
+    revalidate: CACHE_TTL_SECONDS.leaderboard,
+    tags: [CACHE_TAGS.leaderboard],
+  }
 );
 
 export async function getLeaderboardData(params: {

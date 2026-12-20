@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
+import { CACHE_TAGS, CACHE_TTL_SECONDS } from "@/lib/cache-tags";
 import { getLeaderboardData } from "@/lib/gamification";
 import {
   resolveClassMaterialPrice,
@@ -230,6 +231,9 @@ export const getCachedHomePublicData = unstable_cache(
       ),
     };
   },
-  ["home-public-data"],
-  { revalidate: 60, tags: ["home-public", "classes", "app-settings"] }
+  ["home-public-data-v2"],
+  {
+    revalidate: CACHE_TTL_SECONDS.homePublic,
+    tags: [CACHE_TAGS.homePublic],
+  }
 );

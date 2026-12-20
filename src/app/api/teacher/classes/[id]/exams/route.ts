@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
@@ -105,7 +105,11 @@ export async function POST(
     create: { examId, classId },
   });
 
-  revalidateTag("classes", { expire: 0 });
+  revalidateCacheTagsNow(
+    CACHE_TAGS.classes,
+    CACHE_TAGS.homePublic,
+    CACHE_TAGS.peerStats
+  );
   recordAccessLogAsync({
     userId: guard.user.id,
     username: guard.user.username,
@@ -202,7 +206,11 @@ export async function DELETE(
     where: { examId, classId },
   });
 
-  revalidateTag("classes", { expire: 0 });
+  revalidateCacheTagsNow(
+    CACHE_TAGS.classes,
+    CACHE_TAGS.homePublic,
+    CACHE_TAGS.peerStats
+  );
   recordAccessLogAsync({
     userId: guard.user.id,
     username: guard.user.username,

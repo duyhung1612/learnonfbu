@@ -1,4 +1,4 @@
-import { revalidateTag } from "next/cache";
+import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
@@ -162,8 +162,13 @@ export async function POST(request: Request) {
     },
   });
 
-  revalidateTag("classes", { expire: 0 });
-  revalidateTag("home-public", { expire: 0 });
+  revalidateCacheTagsNow(
+    CACHE_TAGS.saleBatches,
+    CACHE_TAGS.homePublic,
+    CACHE_TAGS.classes,
+    CACHE_TAGS.publicClasses,
+    CACHE_TAGS.registerClasses
+  );
 
   recordAccessLogAsync({
     userId: guard.user.id,
@@ -239,8 +244,13 @@ export async function PATCH(request: Request) {
     return row;
   });
 
-  revalidateTag("classes", { expire: 0 });
-  revalidateTag("home-public", { expire: 0 });
+  revalidateCacheTagsNow(
+    CACHE_TAGS.saleBatches,
+    CACHE_TAGS.homePublic,
+    CACHE_TAGS.classes,
+    CACHE_TAGS.publicClasses,
+    CACHE_TAGS.registerClasses
+  );
 
   if (parsed.data.endsAt) {
     recordAccessLogAsync({

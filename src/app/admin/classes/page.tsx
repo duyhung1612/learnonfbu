@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
-import { getActiveSaleBatch } from "@/lib/batch-access";
+import { getCachedActiveSaleBatch } from "@/lib/shared-cached-queries";
 import { AdminClassesClient } from "@/components/AdminClassesClient";
 import { AdminBatchesPanel } from "@/components/AdminBatchesPanel";
 import { ClassCardThemeManager } from "@/components/ClassCardThemeManager";
@@ -19,7 +19,7 @@ export const metadata = buildPageMetadata({
 
 export default async function AdminClassesPage() {
   await requireRole(["ADMIN"]);
-  const activeBatch = await getActiveSaleBatch();
+  const activeBatch = await getCachedActiveSaleBatch();
 
   const [classes, teachers, allStudents, batchesRaw, testSummary] = await Promise.all([
     prisma.class.findMany({
