@@ -51,7 +51,10 @@ export default async function TeacherClassesPage({
       include: {
         teacher: { select: { id: true, fullName: true, username: true } },
         enrollments: {
-          where: { student: { isTestAccount: false } },
+          where: {
+            approvalStatus: "APPROVED",
+            student: { isTestAccount: false },
+          },
           select: {
             studentOrder: true,
             student: {
@@ -109,6 +112,8 @@ export default async function TeacherClassesPage({
             billFileKey: true,
             enrolledAt: true,
             status: true,
+            approvalStatus: true,
+            rejectionReason: true,
             createdAt: true,
             extraClass: { select: { code: true } },
           },
@@ -130,6 +135,8 @@ export default async function TeacherClassesPage({
             billFileKey: true,
             enrolledAt: true,
             status: true,
+            approvalStatus: true,
+            rejectionReason: true,
             createdAt: true,
             class: { select: { id: true, code: true } },
           },
@@ -219,7 +226,7 @@ export default async function TeacherClassesPage({
         u."isTestAccount" AS "isTestAccount",
         COUNT(a.id)::int AS "cnt"
       FROM "ExamClass" ec
-      JOIN "ClassEnrollment" ce ON ce."classId" = ec."classId"
+      JOIN "ClassEnrollment" ce ON ce."classId" = ec."classId" AND ce."approvalStatus" = 'APPROVED'
       JOIN "User" u ON u."id" = ce."studentId"
       JOIN "Attempt" a ON a."examId" = ec."examId" AND a."studentId" = ce."studentId"
       GROUP BY ec."classId", a."examId", u."isTestAccount"
@@ -348,6 +355,8 @@ export default async function TeacherClassesPage({
                 : null,
               enrolledAt: o.enrolledAt ? o.enrolledAt.toISOString() : null,
               status: o.status,
+              approvalStatus: o.approvalStatus,
+              rejectionReason: o.rejectionReason ?? null,
               createdAt: o.createdAt.toISOString(),
             })),
             ...cls.bundleExtraOrders
@@ -377,6 +386,8 @@ export default async function TeacherClassesPage({
                   : null,
                 enrolledAt: o.enrolledAt ? o.enrolledAt.toISOString() : null,
                 status: o.status,
+                approvalStatus: o.approvalStatus,
+                rejectionReason: o.rejectionReason ?? null,
                 createdAt: o.createdAt.toISOString(),
               })),
           ].sort(

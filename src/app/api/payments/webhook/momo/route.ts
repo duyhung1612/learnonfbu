@@ -105,6 +105,7 @@ export async function POST(request: Request) {
       gatewayTxId,
       gatewayPayload: payload as unknown as Prisma.InputJsonValue,
       expectAmountVnd: amount,
+      approvalGranted: false,
     });
 
     recordAccessLogAsync({
@@ -112,18 +113,24 @@ export async function POST(request: Request) {
       username: res.studentUsername || "MOMO_IPN",
       action: res.alreadyFulfilled
         ? "MOMO_IPN_DUPLICATE"
+        : res.pendingApproval
+        ? "MOMO_PAYMENT_PENDING_APPROVAL"
         : "MOMO_AUTO_APPROVE",
-      detail: `MoMo ${res.alreadyFulfilled ? "IPN trùng" : "tự duyệt"} đơn ${
-        res.orderCode
-      } (${Math.round(amount)}đ) — Lớp: ${
-        res.enrolledClassCodes.join(", ") || "N/A"
-      }${res.extraAttemptsGranted > 0 ? ` +${res.extraAttemptsGranted} lượt` : ""}`,
+      detail: `MoMo ${
+        res.alreadyFulfilled
+          ? "IPN trùng"
+          : res.pendingApproval
+          ? "ghi nhận đã thanh toán (chờ Admin/giáo viên duyệt mở lớp)"
+          : "tự duyệt"
+      } đơn ${res.orderCode} (${Math.round(amount)}đ)`,
       ipAddress: ip === "unknown" ? null : ip,
     });
 
     return NextResponse.json({
       ok: true,
-      approved: true,
+      approved: !res.pendingApproval,
+      pendingApproval: res.pendingApproval,
+      paymentConfirmed: true,
       alreadyFulfilled: res.alreadyFulfilled,
       orderCode: res.orderCode,
       enrolledClassCodes: res.enrolledClassCodes,

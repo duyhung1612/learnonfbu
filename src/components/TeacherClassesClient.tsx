@@ -186,6 +186,10 @@ const STUDENT_STATUS_BADGE: Record<UserStatus, { label: string; cls: string }> =
     label: "Đã khóa",
     cls: "border-red-300 bg-red-50 text-red-800",
   },
+  REJECTED: {
+    label: "Đã từ chối",
+    cls: "border-rose-300 bg-rose-50 text-rose-800",
+  },
 };
 
 function normalizeCodeForCompare(raw: string): string {

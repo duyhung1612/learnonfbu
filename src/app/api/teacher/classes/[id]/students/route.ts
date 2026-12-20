@@ -141,7 +141,16 @@ export async function POST(
         if (orderErr) throw new DomainError(orderErr.status, orderErr.error);
 
         await tx.classEnrollment.create({
-          data: { classId, studentId: student.id, studentOrder: normalizedOrder },
+          data: {
+            classId,
+            studentId: student.id,
+            studentOrder: normalizedOrder,
+            approvalStatus: "APPROVED",
+            requestSource: "ADMIN_CREATED",
+            requestedAt: new Date(),
+            approvedAt: new Date(),
+            approvedById: guard.user.id,
+          },
         });
 
         return {
@@ -253,6 +262,11 @@ export async function POST(
             classId: targetClassId,
             studentId,
             studentOrder: assignedOrder,
+            approvalStatus: "APPROVED",
+            requestSource: "ADMIN_CREATED",
+            requestedAt: new Date(),
+            approvedAt: new Date(),
+            approvedById: guard.user.id,
           },
         });
       }

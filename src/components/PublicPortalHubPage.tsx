@@ -38,7 +38,7 @@ const PORTAL_HUB_COPY: Record<
     loginNext: "/student/history",
     sectionTitle: "Các lớp học phần & Đề ôn hiện có",
     sectionSubtitle:
-      "Chọn lớp bên dưới để xem danh sách đề kiểm tra và đăng ký vào lớp học miễn phí.",
+      "Chọn lớp bên dưới để xem danh sách đề kiểm tra và gửi yêu cầu đăng ký vào lớp miễn phí (chờ duyệt).",
     highlights: [
       {
         title: "Chấm điểm tức thì",
@@ -63,7 +63,7 @@ const PORTAL_HUB_COPY: Record<
     loginNext: "/student",
     sectionTitle: "Các lớp học phần đang mở thi thử",
     sectionSubtitle:
-      "Bấm vào từng lớp để xem danh sách đề thi thử, tài liệu ôn tập và vào lớp miễn phí.",
+      "Bấm vào từng lớp để xem danh sách đề thi thử, tài liệu ôn tập và gửi yêu cầu vào lớp miễn phí (chờ duyệt).",
     highlights: [
       {
         title: "Đủ 5 dạng bài tiếng Anh",
@@ -88,7 +88,7 @@ const PORTAL_HUB_COPY: Record<
     loginNext: "/student",
     sectionTitle: "Danh mục lớp học & Kho đề đang mở",
     sectionSubtitle:
-      "Bấm vào từng lớp để xem chi tiết tài liệu, đề ôn tập và đăng ký vào lớp.",
+      "Bấm vào từng lớp để xem chi tiết tài liệu, đề ôn tập và gửi yêu cầu đăng ký vào lớp (chờ duyệt).",
     highlights: [
       {
         title: "Phân loại rõ theo từng lớp",

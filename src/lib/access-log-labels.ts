@@ -2,6 +2,7 @@ const ACTION_LABELS: Record<string, string> = {
   LOGIN_SUCCESS: "Đăng nhập thành công",
   LOGIN_FAILED: "Đăng nhập thất bại",
   LOGIN_BLOCKED_PENDING: "Đăng nhập khi chờ duyệt",
+  LOGIN_BLOCKED_REJECTED: "Đăng nhập khi bị từ chối",
   LOGOUT: "Đăng xuất",
   REGISTER_PENDING: "Đăng ký chờ duyệt",
   START_EXAM: "Bắt đầu làm bài",
@@ -30,6 +31,14 @@ const ACTION_LABELS: Record<string, string> = {
   ADMIN_DELETE_SLOGAN: "Xóa mẫu slogan",
   ADMIN_APPROVE_USER: "Admin duyệt tài khoản",
   ADMIN_REJECT_USER: "Admin từ chối tài khoản",
+  ADMIN_APPROVE_ENROLLMENT: "Admin duyệt vào lớp",
+  ADMIN_REJECT_ENROLLMENT: "Admin từ chối vào lớp",
+  ADMIN_APPROVE_ORDER: "Admin duyệt đơn mở lớp",
+  ADMIN_REJECT_ORDER: "Admin từ chối duyệt đơn",
+  ADMIN_ARCHIVE_USER: "Chuyển TK vào kho lưu trữ",
+  ADMIN_ARCHIVE_ENROLLMENT: "Gỡ lớp tự ý vào kho lưu trữ",
+  ADMIN_RESTORE_ARCHIVE: "Khôi phục từ kho lưu trữ",
+  ADMIN_SOURCE_REVIEW_KEEP: "Xác nhận giữ nguồn TK/lớp",
   ADMIN_DELETE_USER: "Admin xóa tài khoản",
   ADMIN_GIFT_COINS: "Admin tặng Xu Chăm",
   ADMIN_IMPORT_USERS: "Admin nhập Excel/CSV",
@@ -51,6 +60,10 @@ const ACTION_LABELS: Record<string, string> = {
   TEACHER_REMOVE_STUDENT_CLASS: "Gỡ SV khỏi lớp",
   TEACHER_APPROVE_STUDENT: "Duyệt sinh viên vào lớp",
   TEACHER_REJECT_STUDENT: "Từ chối sinh viên",
+  TEACHER_APPROVE_ENROLLMENT: "Giáo viên duyệt vào lớp",
+  TEACHER_REJECT_ENROLLMENT: "Giáo viên từ chối vào lớp",
+  TEACHER_APPROVE_ORDER: "Giáo viên duyệt đơn mở lớp",
+  TEACHER_REJECT_ORDER: "Giáo viên từ chối duyệt đơn",
   TEACHER_SET_STUDENT_PENDING: "Chuyển SV về chờ duyệt",
   TEACHER_UPDATE_STUDENT_STATUS: "Cập nhật trạng thái SV",
   TEACHER_APPROVE_ORDER_ENROLL: "Duyệt đơn & mở lớp",
@@ -72,15 +85,19 @@ const ACTION_LABELS: Record<string, string> = {
   UPDATE_APP_SETTINGS: "Cập nhật cài đặt web",
   UPDATE_LEADERBOARD_THEME: "Cập nhật theme Bảng Phong Thần",
   RESET_LEADERBOARD_THEME: "Đặt lại theme Bảng Phong Thần",
-  PUBLIC_FREE_CLASS_ENROLL: "SV tự vào lớp miễn phí",
+  PUBLIC_FREE_CLASS_ENROLL: "Gửi yêu cầu vào lớp miễn phí",
   PUBLIC_MATERIAL_ORDER: "Tạo đơn mua lớp",
   PUBLIC_SUPPORT_MESSAGE: "Gửi tin nhắn CSKH",
   ORDER_BILL_UPLOADED: "Tải ảnh bill chuyển khoản",
   ORDER_TRANSFER_REPORTED: "Báo đã chuyển khoản",
-  SEPAY_AUTO_APPROVE: "SePay tự duyệt đơn",
+  SEPAY_AUTO_APPROVE: "SePay ghi nhận thanh toán",
+  SEPAY_PAYMENT_PENDING_APPROVAL: "SePay ghi nhận TT (chờ duyệt)",
+  MOMO_PAYMENT_PENDING_APPROVAL: "MoMo ghi nhận TT (chờ duyệt)",
   SEPAY_WEBHOOK_REJECTED: "SePay từ chối webhook",
   SEPAY_WEBHOOK_IGNORED: "SePay bỏ qua giao dịch",
   GOOGLE_FORM_AUTO_CREATE_USER: "Tạo TK tự động (Google Form)",
+  GOOGLE_FORM_PENDING_ADMIN: "Google Form tạo chờ duyệt",
+  GOOGLE_FORM_CLASS_PENDING_ADMIN: "Google Form thêm yêu cầu lớp chờ duyệt",
   GOOGLE_FORM_RESEND_CREDENTIALS: "Gửi lại Gmail (Google Form)",
   GOOGLE_FORM_CONFLICT_EMAIL: "Google Form trùng MSSV khác Gmail",
   GOOGLE_FORM_REJECTED: "Chặn dòng Google Form lỗi",
@@ -157,6 +174,7 @@ export function formatAccessLogDetail(
     .replace(/\bstatus=ACTIVE\b/g, "trạng thái=Hoạt động")
     .replace(/\bstatus=PENDING\b/g, "trạng thái=Chờ duyệt")
     .replace(/\bstatus=LOCKED\b/g, "trạng thái=Đã khóa")
+    .replace(/\bstatus=REJECTED\b/g, "trạng thái=Từ chối")
     .replace(/\bisPremium=true\b/g, "Premium=Bật")
     .replace(/\bisPremium=false\b/g, "Premium=Tắt")
     .replace(/\bisTestAccount=true\b/g, "TK Test=Có")

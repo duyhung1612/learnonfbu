@@ -387,7 +387,9 @@ export async function POST(request: Request) {
               passwordHash,
               role: parsedRole,
               status: "ACTIVE",
+              registrationSource: "ADMIN_CREATED",
               approvedAt: new Date(),
+              approvedById: guard.user.id,
               isDefaultPassword: true,
               mustChangePassword: true,
               mustCompleteProfile: false,
@@ -428,6 +430,11 @@ export async function POST(request: Request) {
                   studentId: user.id,
                   batchId: null,
                   expiresAt: null,
+                  approvalStatus: "APPROVED",
+                  requestSource: "ADMIN_CREATED",
+                  requestedAt: new Date(),
+                  approvedAt: new Date(),
+                  approvedById: guard.user.id,
                 },
               });
               assignedClassLabels.push(`${freshCls.code} — ${freshCls.name}`);
@@ -442,13 +449,29 @@ export async function POST(request: Request) {
                 );
               } else {
                 await tx.classEnrollment.create({
-                  data: { classId: freshCls.id, studentId: user.id },
+                  data: {
+                    classId: freshCls.id,
+                    studentId: user.id,
+                    approvalStatus: "APPROVED",
+                    requestSource: "ADMIN_CREATED",
+                    requestedAt: new Date(),
+                    approvedAt: new Date(),
+                    approvedById: guard.user.id,
+                  },
                 });
                 assignedClassLabels.push(`${freshCls.code} — ${freshCls.name}`);
               }
             } else {
               await tx.classEnrollment.create({
-                data: { classId: freshCls.id, studentId: user.id },
+                data: {
+                  classId: freshCls.id,
+                  studentId: user.id,
+                  approvalStatus: "APPROVED",
+                  requestSource: "ADMIN_CREATED",
+                  requestedAt: new Date(),
+                  approvedAt: new Date(),
+                  approvedById: guard.user.id,
+                },
               });
               assignedClassLabels.push(`${freshCls.code} — ${freshCls.name}`);
             }

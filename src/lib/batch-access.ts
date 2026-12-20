@@ -19,6 +19,7 @@ import {
   sendAccountApprovedEmail,
   sendGuestAccountIssuedEmail,
   sendOrderConfirmedEmail,
+  sendPaymentReceivedPendingApprovalEmail,
 } from "@/lib/email";
 import {
   normalizeVietnamPhoneInput,
@@ -225,6 +226,7 @@ export class OrderFulfillmentError extends Error {
 export interface FulfillOrderResult {
   ok: boolean;
   alreadyFulfilled: boolean;
+  pendingApproval: boolean;
   orderId: string;
   orderCode: string;
   orderType: MaterialOrderType;
@@ -255,8 +257,13 @@ export async function upsertStudentClassEnrollmentTx(
     batchId: string | null;
     expiresAt: Date | null;
     sourceOrderId: string;
+    approvalStatus?: "PENDING" | "APPROVED" | "REJECTED";
+    approvedById?: string | null;
+    requestSource?: "WEB_DIRECT" | "GOOGLE_FORM" | "ADMIN_CREATED" | "PAYMENT_ORDER" | "LEGACY";
   }
 ): Promise<{ classCode: string; created: boolean }> {
+  const now = new Date();
+  const targetApproval = params.approvalStatus ?? "APPROVED";
   await tx.$queryRaw`SELECT id FROM "Class" WHERE id = ${params.classId} FOR UPDATE`;
   const cls = await tx.class.findUnique({
     where: { id: params.classId },
@@ -265,7 +272,14 @@ export async function upsertStudentClassEnrollmentTx(
       code: true,
       maxCapacity: true,
       _count: {
-        select: { enrollments: { where: { student: { isTestAccount: false } } } },
+        select: {
+          enrollments: {
+            where: {
+              approvalStatus: "APPROVED",
+              student: { isTestAccount: false },
+            },
+          },
+        },
       },
     },
   });
@@ -285,7 +299,7 @@ export async function upsertStudentClassEnrollmentTx(
     where: {
       classId_studentId: { classId: cls.id, studentId: params.studentId },
     },
-    select: { id: true, batchId: true, sourceOrderId: true },
+    select: { id: true, batchId: true, sourceOrderId: true, approvalStatus: true },
   });
 
   if (existing) {
@@ -300,6 +314,20 @@ export async function upsertStudentClassEnrollmentTx(
         batchId: params.batchId,
         expiresAt: params.expiresAt,
         expiryReminderSentAt: null,
+        approvalStatus:
+          existing.approvalStatus === "APPROVED" && targetApproval === "PENDING"
+            ? "APPROVED"
+            : targetApproval,
+        ...(targetApproval === "APPROVED"
+          ? {
+              approvedAt: now,
+              ...(params.approvedById ? { approvedById: params.approvedById } : {}),
+              rejectedAt: null,
+              rejectedById: null,
+              rejectionReason: null,
+            }
+          : {}),
+        ...(params.requestSource ? { requestSource: params.requestSource } : {}),
         ...(keepOriginalSourceOrder
           ? {}
           : { sourceOrderId: params.sourceOrderId }),
@@ -316,6 +344,12 @@ export async function upsertStudentClassEnrollmentTx(
       batchId: params.batchId,
       expiresAt: params.expiresAt,
       sourceOrderId: params.sourceOrderId,
+      approvalStatus: targetApproval,
+      requestSource: params.requestSource ?? "PAYMENT_ORDER",
+      requestedAt: now,
+      approvedAt: targetApproval === "APPROVED" ? now : null,
+      approvedById:
+        targetApproval === "APPROVED" ? (params.approvedById ?? null) : null,
     },
   });
   return { classCode: cls.code, created: true };
@@ -534,6 +568,7 @@ export async function findDuplicateOrderOrEnrollmentTx(
       where: {
         studentId: { in: matchedStudentIds },
         classId: { in: cleanClassIds },
+        approvalStatus: { in: ["APPROVED", "PENDING"] },
         ...(params.excludeOrderId
           ? {
               OR: [
@@ -675,8 +710,11 @@ export async function findDuplicateOrderOrEnrollmentTx(
 }
 
 /**
- * Hàm mở quyền tự động hoặc duyệt tay 1 chạm duy nhất (idempotent & atomic).
- * Dùng chung cho: MoMo IPN, SePay VietQR webhook, và Admin/Teacher duyệt tay.
+ * Hàm xác nhận thanh toán / mở quyền (idempotent & atomic).
+ * LUẬT MỚI:
+ * - Webhook thanh toán (SePay/MoMo) truyền approvalGranted: false -> CHỈ ghi nhận đã thanh toán,
+ *   đặt approvalStatus = PENDING, KHÔNG tự mở lớp / KHÔNG kích hoạt tài khoản.
+ * - Admin/Giáo viên duyệt truyền approvalGranted: true -> mới mở lớp, kích hoạt/cấp tài khoản và gửi Gmail xác nhận.
  */
 export async function fulfillOrderTransaction(params: {
   orderId?: string;
@@ -687,9 +725,11 @@ export async function fulfillOrderTransaction(params: {
   gatewayPayload?: Prisma.InputJsonValue;
   reviewerId?: string | null;
   expectAmountVnd?: number | null;
+  approvalGranted?: boolean;
 }): Promise<FulfillOrderResult> {
   const now = new Date();
   const normalizedBankRef = normalizeBankReferenceCode(params.bankReferenceCode);
+  const approvalGranted = params.approvalGranted ?? false;
 
   let txOutcome;
   try {
@@ -730,6 +770,7 @@ export async function fulfillOrderTransaction(params: {
           where: { id: order.id },
           select: {
             status: true,
+            approvalStatus: true,
             fulfilledAt: true,
             userId: true,
             gatewayTxId: true,
@@ -738,6 +779,7 @@ export async function fulfillOrderTransaction(params: {
         });
         if (lockedOrder) {
           order.status = lockedOrder.status;
+          order.approvalStatus = lockedOrder.approvalStatus;
           order.fulfilledAt = lockedOrder.fulfilledAt;
           order.userId = lockedOrder.userId;
           order.gatewayTxId = lockedOrder.gatewayTxId;
@@ -795,12 +837,14 @@ export async function fulfillOrderTransaction(params: {
         // hoặc chính webhook có cùng gatewayTxId chạy lại phần cấp tài khoản.
         const isIssuanceRetry =
           order.status === MaterialOrderStatus.CONFIRMED &&
+          order.approvalStatus === "APPROVED" &&
           Boolean(order.fulfilledAt) &&
           !order.userId &&
           (params.provider === PaymentProvider.MANUAL ||
             Boolean(params.gatewayTxId && params.gatewayTxId === order.gatewayTxId));
         if (
           order.status === MaterialOrderStatus.CONFIRMED &&
+          order.approvalStatus === "APPROVED" &&
           order.fulfilledAt &&
           !isIssuanceRetry
         ) {
@@ -817,6 +861,40 @@ export async function fulfillOrderTransaction(params: {
             : null;
           return {
             alreadyFulfilled: true,
+            pendingApproval: false,
+            order,
+            student: existingStudent,
+            accountActivated: false,
+            accountCreated: false,
+            issuedTempPassword: null as string | null,
+            accountIssuanceBlockedReason: null as string | null,
+            enrolledClassCodes: [] as string[],
+            extraAttemptsGranted: 0,
+            expiresAt: order.batch?.endsAt ?? null,
+          };
+        }
+
+        // Webhook retry cho đơn ĐÃ ghi nhận thanh toán nhưng đang chờ duyệt -> bỏ qua an toàn, không tự mở lớp
+        if (
+          !approvalGranted &&
+          order.status === MaterialOrderStatus.CONFIRMED &&
+          order.paymentConfirmed &&
+          order.approvalStatus !== "APPROVED"
+        ) {
+          const existingStudent = order.userId
+            ? await tx.user.findUnique({
+                where: { id: order.userId },
+                select: {
+                  id: true,
+                  username: true,
+                  fullName: true,
+                  email: true,
+                },
+              })
+            : null;
+          return {
+            alreadyFulfilled: true,
+            pendingApproval: order.approvalStatus === "PENDING",
             order,
             student: existingStudent,
             accountActivated: false,
@@ -916,6 +994,119 @@ export async function fulfillOrderTransaction(params: {
           await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${student.id} FOR UPDATE`;
         }
 
+        // Nếu chưa có phê duyệt từ Admin/Giáo viên (vd webhook SePay/MoMo):
+        // CHỈ ghi nhận đã thanh toán, GIỮ approvalStatus = PENDING, KHÔNG mở lớp / KHÔNG kích hoạt tài khoản.
+        if (!approvalGranted) {
+          const pendingClaim = await tx.classMaterialOrder.updateMany({
+            where: {
+              id: order.id,
+              fulfilledAt: null,
+              status: {
+                in: [MaterialOrderStatus.PENDING, MaterialOrderStatus.CONFIRMED],
+              },
+            },
+            data: {
+              status: MaterialOrderStatus.CONFIRMED,
+              approvalStatus: "PENDING",
+              paymentConfirmed: true,
+              paymentProvider: params.provider,
+              ...(params.gatewayTxId ? { gatewayTxId: params.gatewayTxId } : {}),
+              ...(normalizedBankRef ? { bankReferenceCode: normalizedBankRef } : {}),
+              ...(params.gatewayPayload !== undefined
+                ? { gatewayPayload: params.gatewayPayload }
+                : {}),
+              ...(!order.batchId ? { batchId: activeBatch.id } : {}),
+            },
+          });
+
+          if (pendingClaim.count === 0) {
+            return {
+              alreadyFulfilled: true,
+              pendingApproval: true,
+              order,
+              student: student
+                ? {
+                    id: student.id,
+                    username: student.username,
+                    fullName: student.fullName,
+                    email: student.email,
+                  }
+                : null,
+              accountActivated: false,
+              accountCreated: false,
+              issuedTempPassword: null as string | null,
+              accountIssuanceBlockedReason: null as string | null,
+              enrolledClassCodes: [] as string[],
+              extraAttemptsGranted: 0,
+              expiresAt: order.batch?.endsAt ?? null,
+            };
+          }
+
+          if (student && order.orderType !== "EXTRA_ATTEMPTS") {
+            if (order.userId !== student.id || order.studentCode !== student.username) {
+              await tx.classMaterialOrder.update({
+                where: { id: order.id },
+                data: {
+                  userId: student.id,
+                  studentCode: student.username,
+                },
+              });
+            }
+            const targetIds =
+              order.orderType === MaterialOrderType.BUNDLE_2_MODULES &&
+              order.extraClassId &&
+              order.extraClassId !== order.classId
+                ? [order.classId, order.extraClassId]
+                : [order.classId];
+            for (const cid of targetIds) {
+              const existingEnr = await tx.classEnrollment.findUnique({
+                where: { classId_studentId: { classId: cid, studentId: student.id } },
+                select: { id: true, approvalStatus: true },
+              });
+              if (!existingEnr) {
+                await tx.classEnrollment.create({
+                  data: {
+                    classId: cid,
+                    studentId: student.id,
+                    batchId: activeBatch.id,
+                    expiresAt: batchExpiresAt,
+                    sourceOrderId: order.id,
+                    approvalStatus: "PENDING",
+                    requestSource: "PAYMENT_ORDER",
+                    requestedAt: now,
+                    requestName: order.buyerName,
+                    requestEmail: buyerEmail,
+                    requestPhone: buyerPhone,
+                    requestNote: order.note,
+                  },
+                });
+              }
+            }
+          }
+
+          return {
+            alreadyFulfilled: false,
+            pendingApproval: true,
+            order,
+            student: student
+              ? {
+                  id: student.id,
+                  username: student.username,
+                  fullName: student.fullName,
+                  email:
+                    student.email || extractEmailFromContact(order.buyerContact) || null,
+                }
+              : null,
+            accountActivated: false,
+            accountCreated: false,
+            issuedTempPassword: null as string | null,
+            accountIssuanceBlockedReason: null as string | null,
+            enrolledClassCodes: [] as string[],
+            extraAttemptsGranted: 0,
+            expiresAt: batchExpiresAt,
+          };
+        }
+
         if (!isIssuanceRetry) {
           const targetClassIds =
             order.orderType === MaterialOrderType.BUNDLE_2_MODULES &&
@@ -954,7 +1145,7 @@ export async function fulfillOrderTransaction(params: {
             );
           }
 
-          // Khóa điều kiện PENDING (hoặc CONFIRMED chưa fulfill) -> CONFIRMED (1 lần duy nhất)
+          // Khóa điều kiện PENDING / CONFIRMED-chờ-duyệt -> APPROVED (1 lần duy nhất)
           const claim = await tx.classMaterialOrder.updateMany({
             where: {
               id: order.id,
@@ -965,6 +1156,7 @@ export async function fulfillOrderTransaction(params: {
             },
             data: {
               status: MaterialOrderStatus.CONFIRMED,
+              approvalStatus: "APPROVED",
               paymentConfirmed: true,
               paymentProvider: params.provider,
               ...(params.gatewayTxId ? { gatewayTxId: params.gatewayTxId } : {}),
@@ -973,9 +1165,10 @@ export async function fulfillOrderTransaction(params: {
                 ? { gatewayPayload: params.gatewayPayload }
                 : {}),
               ...(params.reviewerId ? { reviewedById: params.reviewerId } : {}),
-              reviewedAt: order.reviewedAt ?? now,
+              reviewedAt: now,
               fulfilledAt: now,
               enrolledAt: order.enrolledAt ?? now,
+              rejectionReason: null,
             },
           });
 
@@ -990,6 +1183,7 @@ export async function fulfillOrderTransaction(params: {
               : null;
             return {
               alreadyFulfilled: true,
+              pendingApproval: false,
               order,
               student: existingStudent,
               accountActivated: false,
@@ -1059,7 +1253,9 @@ export async function fulfillOrderTransaction(params: {
               passwordHash,
               role: "STUDENT",
               status: "ACTIVE",
+              registrationSource: "PAYMENT_ORDER",
               approvedAt: now,
+              approvedById: params.reviewerId ?? null,
               isDefaultPassword: true,
               mustChangePassword: true,
               mustCompleteProfile: !buyerEmail || !buyerPhone,
@@ -1094,7 +1290,11 @@ export async function fulfillOrderTransaction(params: {
             where: { id: student.id },
             data: {
               ...(student.status === "PENDING"
-                ? { status: "ACTIVE", approvedAt: now }
+                ? {
+                    status: "ACTIVE",
+                    approvedAt: now,
+                    approvedById: params.reviewerId ?? null,
+                  }
                 : {}),
               ...(canFillMissingUserEmail ? { email: buyerEmail } : {}),
               ...(canFillMissingUserPhone ? { phone: buyerPhone } : {}),
@@ -1150,6 +1350,9 @@ export async function fulfillOrderTransaction(params: {
             batchId: activeBatch.id,
             expiresAt: batchExpiresAt,
             sourceOrderId: order.id,
+            approvalStatus: "APPROVED",
+            approvedById: params.reviewerId ?? null,
+            requestSource: "PAYMENT_ORDER",
           });
           enrolledClassCodes.push(primaryRes.classCode);
 
@@ -1164,6 +1367,9 @@ export async function fulfillOrderTransaction(params: {
               batchId: activeBatch.id,
               expiresAt: batchExpiresAt,
               sourceOrderId: order.id,
+              approvalStatus: "APPROVED",
+              approvedById: params.reviewerId ?? null,
+              requestSource: "PAYMENT_ORDER",
             });
             enrolledClassCodes.push(extraRes.classCode);
           }
@@ -1179,6 +1385,7 @@ export async function fulfillOrderTransaction(params: {
 
       return {
         alreadyFulfilled: false,
+        pendingApproval: false,
         order,
         student: student
           ? {
@@ -1243,7 +1450,19 @@ export async function fulfillOrderTransaction(params: {
         buyerContact: txOutcome.order.buyerContact,
       }));
 
-    if (
+    if (txOutcome.pendingApproval) {
+      if (recipientEmail) {
+        await sendPaymentReceivedPendingApprovalEmail({
+          orderId: txOutcome.order.id,
+          orderCode: txOutcome.order.orderCode,
+          userId: txOutcome.student?.id ?? null,
+          email: recipientEmail,
+          recipientName: resolvedRecipientName,
+          classNameOrCode: resolvedClassesText,
+          amountVnd: txOutcome.order.amountVnd,
+        }).catch(() => null);
+      }
+    } else if (
       txOutcome.accountCreated &&
       txOutcome.student &&
       txOutcome.issuedTempPassword &&
@@ -1263,7 +1482,7 @@ export async function fulfillOrderTransaction(params: {
       credentialsEmailed = Boolean(issued?.delivered);
     }
 
-    if (recipientEmail && !credentialsEmailed) {
+    if (!txOutcome.pendingApproval && recipientEmail && !credentialsEmailed) {
       await sendOrderConfirmedEmail({
         orderId: txOutcome.order.id,
         orderCode: txOutcome.order.orderCode,
@@ -1279,7 +1498,12 @@ export async function fulfillOrderTransaction(params: {
       }).catch(() => null);
     }
 
-    if (txOutcome.accountActivated && txOutcome.student && recipientEmail) {
+    if (
+      !txOutcome.pendingApproval &&
+      txOutcome.accountActivated &&
+      txOutcome.student &&
+      recipientEmail
+    ) {
       await sendAccountApprovedEmail({
         userId: txOutcome.student.id,
         email: recipientEmail,
@@ -1294,6 +1518,7 @@ export async function fulfillOrderTransaction(params: {
   return {
     ok: true,
     alreadyFulfilled: txOutcome.alreadyFulfilled,
+    pendingApproval: Boolean(txOutcome.pendingApproval),
     orderId: txOutcome.order.id,
     orderCode: txOutcome.order.orderCode,
     orderType: txOutcome.order.orderType,

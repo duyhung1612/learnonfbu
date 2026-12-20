@@ -36,6 +36,7 @@ export async function Navbar({
   let dueReviewCount = 0;
   let adminInboxCount = 0;
   let teacherOrderCount = 0;
+  let pendingApprovalCount = 0;
   let unreadFeedbackReplyCount = 0;
 
   // Tách các trường Xu nội bộ khỏi prop truyền xuống Client Component, tái sử dụng dữ liệu từ getCurrentUser()
@@ -159,23 +160,30 @@ export async function Navbar({
       availableCoins: coins.availableCoins,
     };
   } else if (user?.role === "ADMIN" && user.id && baseUser) {
-    // Gộp 3 câu đếm huy hiệu Góp ý & CSKH Admin thành 1 câu SQL duy nhất
+    // Gộp 3 câu đếm huy hiệu Góp ý & CSKH Admin + đếm chờ duyệt thành 1 câu SQL duy nhất
     const [inboxRows, unreadFeedbackCount, userStatsRow, diligenceAgg] =
       await Promise.all([
         prisma
-          .$queryRaw<Array<{ total: number }>>`
-            SELECT (
-              (SELECT COUNT(*)::int FROM "ClassMaterialOrder" WHERE "status" = 'PENDING') +
-              (SELECT COUNT(*)::int FROM "SupportMessage" WHERE "status" = 'NEW') +
-              (SELECT COUNT(*)::int FROM "FeedbackReport" WHERE "status" = 'NEW')
-            )::int AS "total"
+          .$queryRaw<Array<{ total: number; approvals: number }>>`
+            SELECT
+              (
+                (SELECT COUNT(*)::int FROM "ClassMaterialOrder" WHERE "status" = 'PENDING') +
+                (SELECT COUNT(*)::int FROM "SupportMessage" WHERE "status" = 'NEW') +
+                (SELECT COUNT(*)::int FROM "FeedbackReport" WHERE "status" = 'NEW')
+              )::int AS "total",
+              (
+                (SELECT COUNT(*)::int FROM "User" WHERE "role" = 'STUDENT' AND "status" = 'PENDING') +
+                (SELECT COUNT(*)::int FROM "ClassEnrollment" WHERE "approvalStatus" = 'PENDING') +
+                (SELECT COUNT(*)::int FROM "ClassMaterialOrder" WHERE "approvalStatus" = 'PENDING' AND "status" <> 'CANCELLED')
+              )::int AS "approvals"
           `
-          .catch(() => [{ total: 0 }]),
+          .catch(() => [{ total: 0, approvals: 0 }]),
         unreadFeedbackPromise,
         coinUserPromise,
         diligenceSumPromise,
       ]);
     adminInboxCount = Number(inboxRows[0]?.total) || 0;
+    pendingApprovalCount = Number(inboxRows[0]?.approvals) || 0;
     unreadFeedbackReplyCount = unreadFeedbackCount;
     const coins = calculateAvatarShopCoins({
       earnedFromStudyCoins: diligenceAgg._sum.points ?? 0,
@@ -193,12 +201,13 @@ export async function Navbar({
       availableCoins: coins.availableCoins,
     };
   } else if (user?.role === "TEACHER" && user.id && baseUser) {
-    const [orderCount, unreadFeedbackCount, userStatsRow, diligenceAgg] =
+    const [orderCount, teacherApprovals, unreadFeedbackCount, userStatsRow, diligenceAgg] =
       await Promise.all([
         prisma.classMaterialOrder
           .count({
             where: {
-              status: "PENDING",
+              status: { in: ["PENDING", "CONFIRMED"] },
+              approvalStatus: "PENDING",
               OR: [
                 { class: { teacherId: user.id } },
                 { extraClass: { teacherId: user.id } },
@@ -206,11 +215,32 @@ export async function Navbar({
             },
           })
           .catch(() => 0),
+        Promise.all([
+          prisma.classEnrollment
+            .count({
+              where: {
+                approvalStatus: "PENDING",
+                class: { teacherId: user.id },
+              },
+            })
+            .catch(() => 0),
+          prisma.user
+            .count({
+              where: {
+                role: "STUDENT",
+                status: "PENDING",
+                enrollments: { some: { class: { teacherId: user.id } } },
+              },
+            })
+            .catch(() => 0),
+        ]),
         unreadFeedbackPromise,
         coinUserPromise,
         diligenceSumPromise,
       ]);
     teacherOrderCount = orderCount;
+    pendingApprovalCount =
+      orderCount + teacherApprovals[0] + teacherApprovals[1];
     unreadFeedbackReplyCount = unreadFeedbackCount;
     const coins = calculateAvatarShopCoins({
       earnedFromStudyCoins: diligenceAgg._sum.points ?? 0,
@@ -235,6 +265,7 @@ export async function Navbar({
       dueReviewCount={dueReviewCount}
       adminInboxCount={adminInboxCount}
       teacherOrderCount={teacherOrderCount}
+      pendingApprovalCount={pendingApprovalCount}
       unreadFeedbackReplyCount={unreadFeedbackReplyCount}
       supportEnabled={supportEnabled}
     />

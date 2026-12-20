@@ -15,7 +15,11 @@ import {
   OrderFulfillmentError,
   resolveBuyerNameByContact,
 } from "@/lib/batch-access";
-import { extractEmailFromContact, sendOrderConfirmedEmail } from "@/lib/email";
+import {
+  extractEmailFromContact,
+  sendApprovalRejectedEmail,
+  sendOrderConfirmedEmail,
+} from "@/lib/email";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import {
   formatBuyerContact,
@@ -27,10 +31,11 @@ import {
 const patchOrderSchema = z.object({
   orderId: z.string().trim().min(1, "Thiếu mã đơn đăng ký."),
   action: z
-    .enum(["approve_and_enroll", "confirm", "cancel", "update_buyer_contact"])
+    .enum(["approve_and_enroll", "confirm", "cancel", "reject_approval", "update_buyer_contact"])
     .optional(),
   buyerPhone: z.string().trim().max(20).optional().nullable(),
   buyerEmail: z.string().trim().max(120).optional().nullable(),
+  reason: z.string().trim().max(400).optional().nullable(),
   status: z.nativeEnum(MaterialOrderStatus).optional(),
 });
 
@@ -230,6 +235,7 @@ export async function PATCH(
         orderId: existingOrder.id,
         provider: PaymentProvider.MANUAL,
         reviewerId: guard.user.id,
+        approvalGranted: true,
       });
 
       const refreshed = await prisma.classMaterialOrder.findUniqueOrThrow({
@@ -358,8 +364,11 @@ export async function PATCH(
             userId: true,
             studentCode: true,
             paymentConfirmed: true,
+            gatewayTxId: true,
+            amountVnd: true,
             enrolledAt: true,
             status: true,
+            approvalStatus: true,
             batch: true,
           },
         }),
@@ -386,8 +395,13 @@ export async function PATCH(
       }
 
       const now = new Date();
-      const nextStatus: MaterialOrderStatus =
-        effectiveAction === "cancel" ? "CANCELLED" : "CONFIRMED";
+      const isRejectAction =
+        effectiveAction === "cancel" || effectiveAction === "reject_approval";
+      const isPaidOrder =
+        (existingOrder.amountVnd ?? 0) > 0 &&
+        (existingOrder.paymentConfirmed ||
+          Boolean(existingOrder.gatewayTxId) ||
+          existingOrder.status === "CONFIRMED");
 
       if (existingOrder.status === "CANCELLED") {
         throw new DomainError(
@@ -395,10 +409,71 @@ export async function PATCH(
           `Đơn ${existingOrder.orderCode} đã bị hủy trước đó, không thể cập nhật lại.`
         );
       }
-      if (existingOrder.status === "CONFIRMED") {
+
+      // Từ chối sau khi ĐÃ thanh toán: GIỮ NGUYÊN status=CONFIRMED & lịch sử thanh toán để Admin xử lý hoàn/đổi!
+      if (isRejectAction && isPaidOrder) {
+        const rejectReason =
+          parsed.data.reason?.trim() || "Chưa được duyệt mở lớp";
+        await tx.classMaterialOrder.update({
+          where: { id: existingOrder.id },
+          data: {
+            approvalStatus: "REJECTED",
+            rejectionReason: rejectReason,
+            reviewedById: guard.user.id,
+            reviewedAt: now,
+          },
+        });
+        await tx.classEnrollment.updateMany({
+          where: {
+            sourceOrderId: existingOrder.id,
+            approvalStatus: "PENDING",
+          },
+          data: {
+            approvalStatus: "REJECTED",
+            rejectedById: guard.user.id,
+            rejectedAt: now,
+            rejectionReason: rejectReason,
+          },
+        });
+        const updatedPaidRejected = await tx.classMaterialOrder.findUniqueOrThrow({
+          where: { id: existingOrder.id },
+          select: {
+            id: true,
+            orderCode: true,
+            orderType: true,
+            paymentProvider: true,
+            classId: true,
+            userId: true,
+            buyerName: true,
+            buyerContact: true,
+            studentCode: true,
+            note: true,
+            amountVnd: true,
+            paymentConfirmed: true,
+            billFileKey: true,
+            enrolledAt: true,
+            reviewedAt: true,
+            status: true,
+            approvalStatus: true,
+            rejectionReason: true,
+            createdAt: true,
+            user: { select: { username: true, fullName: true, email: true } },
+            class: { select: { code: true } },
+            extraClass: { select: { code: true } },
+            batch: { select: { endsAt: true } },
+          },
+        });
+        return { cls, updated: updatedPaidRejected, keptPaidOrder: true };
+      }
+
+      const nextStatus: MaterialOrderStatus = isRejectAction
+        ? "CANCELLED"
+        : "CONFIRMED";
+
+      if (!isRejectAction && existingOrder.status === "CONFIRMED" && existingOrder.approvalStatus === "APPROVED") {
         throw new DomainError(
           409,
-          `Đơn ${existingOrder.orderCode} đã được xác nhận trước đó.`
+          `Đơn ${existingOrder.orderCode} đã được duyệt và xác nhận trước đó.`
         );
       }
 
@@ -445,10 +520,19 @@ export async function PATCH(
         }
       }
 
+      const rejectReasonClean = isRejectAction
+        ? parsed.data.reason?.trim() || "Yêu cầu bị từ chối"
+        : null;
+
       const claim = await tx.classMaterialOrder.updateMany({
-        where: { id: existingOrder.id, status: MaterialOrderStatus.PENDING },
+        where: {
+          id: existingOrder.id,
+          status: { in: [MaterialOrderStatus.PENDING, MaterialOrderStatus.CONFIRMED] },
+        },
         data: {
           status: nextStatus,
+          approvalStatus: isRejectAction ? "REJECTED" : "APPROVED",
+          rejectionReason: rejectReasonClean,
           reviewedById: guard.user.id,
           reviewedAt: now,
         },
@@ -458,6 +542,20 @@ export async function PATCH(
           409,
           `Đơn ${existingOrder.orderCode} đã thay đổi trạng thái trước đó. Vui lòng tải lại.`
         );
+      }
+      if (isRejectAction) {
+        await tx.classEnrollment.updateMany({
+          where: {
+            sourceOrderId: existingOrder.id,
+            approvalStatus: "PENDING",
+          },
+          data: {
+            approvalStatus: "REJECTED",
+            rejectedById: guard.user.id,
+            rejectedAt: now,
+            rejectionReason: rejectReasonClean,
+          },
+        });
       }
 
       const updated = await tx.classMaterialOrder.findUniqueOrThrow({
@@ -479,6 +577,8 @@ export async function PATCH(
           enrolledAt: true,
           reviewedAt: true,
           status: true,
+          approvalStatus: true,
+          rejectionReason: true,
           createdAt: true,
           user: { select: { username: true, fullName: true, email: true } },
           class: { select: { code: true } },
@@ -487,7 +587,7 @@ export async function PATCH(
         },
       });
 
-      return { cls, updated };
+      return { cls, updated, keptPaidOrder: false };
     });
 
     revalidateCacheTagsNow(
@@ -502,14 +602,18 @@ export async function PATCH(
       buyerContact: result.updated.buyerContact,
     });
 
-    if (result.updated.status === "CONFIRMED") {
-      const recipientEmail =
-        result.updated.user?.email ||
-        extractEmailFromContact(result.updated.buyerContact);
+    const recipientEmail =
+      result.updated.user?.email ||
+      extractEmailFromContact(result.updated.buyerContact);
+    const classesText = result.updated.extraClass?.code
+      ? `${result.updated.class.code}, ${result.updated.extraClass.code}`
+      : result.updated.class.code;
+
+    if (
+      result.updated.status === "CONFIRMED" &&
+      result.updated.approvalStatus === "APPROVED"
+    ) {
       if (recipientEmail) {
-        const classesText = result.updated.extraClass?.code
-          ? `${result.updated.class.code}, ${result.updated.extraClass.code}`
-          : result.updated.class.code;
         await sendOrderConfirmedEmail({
           orderId: result.updated.id,
           orderCode: result.updated.orderCode,
@@ -523,6 +627,18 @@ export async function PATCH(
           expiresAt: result.updated.batch?.endsAt ?? null,
         }).catch(() => null);
       }
+    } else if (result.updated.approvalStatus === "REJECTED" && recipientEmail) {
+      await sendApprovalRejectedEmail({
+        dedupKey: `order_rejected:${result.updated.id}:${Date.now()}`,
+        userId: result.updated.userId ?? null,
+        email: recipientEmail,
+        fullName: resolvedBuyerName,
+        username: result.updated.user?.username ?? result.updated.studentCode ?? null,
+        targetLabel: `đơn đăng ký ${result.updated.orderCode} (${classesText})`,
+        reason: result.updated.rejectionReason,
+        isPaidOrder: Boolean(result.keptPaidOrder),
+        orderCode: result.updated.orderCode,
+      }).catch(() => null);
     }
 
     recordAccessLogAsync({
@@ -559,7 +675,9 @@ export async function PATCH(
         reviewedAt: result.updated.reviewedAt?.toISOString() ?? null,
         status: result.updated.status,
       },
-      message: `Đã cập nhật trạng thái đơn ${result.updated.orderCode}.`,
+      message: result.keptPaidOrder
+        ? `Đã từ chối mở lớp cho đơn ${result.updated.orderCode}. Đơn ĐÃ thanh toán vẫn được giữ nguyên lịch sử để Admin xử lý hoàn/đổi.`
+        : `Đã cập nhật trạng thái đơn ${result.updated.orderCode}.`,
     });
   } catch (err) {
     if (err instanceof DomainError || err instanceof OrderFulfillmentError) {

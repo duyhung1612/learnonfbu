@@ -8,7 +8,7 @@ import {
 } from "@/lib/presence";
 
 export type AdminUsersRoleFilter = "" | "STUDENT" | "TEACHER" | "ADMIN";
-export type AdminUsersStatusFilter = "" | "ACTIVE" | "PENDING" | "LOCKED";
+export type AdminUsersStatusFilter = "" | "ACTIVE" | "PENDING" | "LOCKED" | "REJECTED";
 export type AdminUsersTierFilter = "" | "premium" | "standard";
 export type AdminUsersOnlineFilter = "" | "online" | "offline";
 
@@ -112,7 +112,8 @@ export function parseAdminUsersFilters(input: {
   const status: AdminUsersStatusFilter =
     rawStatus === "ACTIVE" ||
     rawStatus === "PENDING" ||
-    rawStatus === "LOCKED"
+    rawStatus === "LOCKED" ||
+    rawStatus === "REJECTED"
       ? rawStatus
       : "";
 

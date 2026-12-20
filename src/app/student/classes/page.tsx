@@ -16,7 +16,7 @@ export const metadata = buildPageMetadata({
 
 export default async function StudentClassesPage() {
   const user = await requireRole(["STUDENT"]);
-  const { classes, exams } = await loadStudentClassesAndExams({
+  const { classes, exams, enrollmentRequests } = await loadStudentClassesAndExams({
     studentId: user.id,
     isPremium: user.isPremium,
   });
@@ -26,6 +26,7 @@ export default async function StudentClassesPage() {
       <StudentClassesClient
         classes={classes}
         exams={exams}
+        enrollmentRequests={enrollmentRequests}
         headerSection={
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">

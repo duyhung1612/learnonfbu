@@ -73,7 +73,9 @@ export async function POST(request: Request) {
       {
         error:
           user.status === "PENDING"
-            ? "Tài khoản đang ở trạng thái Chờ duyệt. Hãy duyệt trong mục Tài khoản trước."
+            ? "Tài khoản đang ở trạng thái Chờ duyệt. Hãy duyệt trong mục Duyệt đăng ký (/admin/approvals) trước — hệ thống sẽ tự gửi mật khẩu tạm khi duyệt."
+            : user.status === "REJECTED"
+            ? "Tài khoản đã bị từ chối duyệt, không gửi mật khẩu."
             : "Tài khoản đang bị khóa, không thể gửi lại.",
       },
       { status: 409 }

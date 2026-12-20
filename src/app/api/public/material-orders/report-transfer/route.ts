@@ -7,6 +7,7 @@ import {
   extractEmailFromContact,
   sendOrderConfirmedEmail,
   sendOrderCreatedEmail,
+  sendPaymentReceivedPendingApprovalEmail,
 } from "@/lib/email";
 import { formatBuyerContact, parseBuyerContact } from "@/lib/class-materials";
 import { verifyOrderStatusToken } from "@/lib/payments/vietqr-sepay";
@@ -74,6 +75,7 @@ export async function POST(request: Request) {
         orderType: true,
         amountVnd: true,
         status: true,
+        approvalStatus: true,
         userId: true,
         buyerContact: true,
         billFileKey: true,
@@ -151,7 +153,7 @@ export async function POST(request: Request) {
     const classesText = existing.extraClass
       ? `${existing.class.code}, ${existing.extraClass.code}`
       : existing.class.code;
-    if (existing.status === "CONFIRMED") {
+    if (existing.status === "CONFIRMED" && existing.approvalStatus === "APPROVED") {
       await sendOrderConfirmedEmail({
         orderId: existing.id,
         orderCode: existing.orderCode,
@@ -163,6 +165,16 @@ export async function POST(request: Request) {
         classNameOrCode: classesText,
         amountVnd: existing.amountVnd,
         expiresAt: existing.batch?.endsAt ?? null,
+      }).catch(() => null);
+    } else if (existing.status === "CONFIRMED") {
+      await sendPaymentReceivedPendingApprovalEmail({
+        orderId: existing.id,
+        orderCode: existing.orderCode,
+        userId: linkedUserId,
+        email: contactEmail,
+        recipientName: parsed.data.buyerName,
+        classNameOrCode: classesText,
+        amountVnd: existing.amountVnd,
       }).catch(() => null);
     } else {
       await sendOrderCreatedEmail({

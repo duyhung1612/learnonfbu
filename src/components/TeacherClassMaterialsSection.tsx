@@ -65,6 +65,8 @@ export interface TeacherClassMaterialOrderItem {
   billUrl?: string | null;
   enrolledAt?: string | null;
   status: MaterialOrderStatus;
+  approvalStatus?: "PENDING" | "APPROVED" | "REJECTED";
+  rejectionReason?: string | null;
   attachedStaffAccount?: {
     username: string;
     fullName: string;
@@ -294,7 +296,7 @@ export function TeacherClassMaterialsSection({
 
   async function handleUpdateOrderAction(
     order: TeacherClassMaterialOrderItem,
-    action: "approve_and_enroll" | "confirm" | "cancel"
+    action: "approve_and_enroll" | "confirm" | "cancel" | "reject_approval"
   ) {
     if (!canEdit || busyOrderId) return;
     onError("");
@@ -388,7 +390,7 @@ export function TeacherClassMaterialsSection({
             />
             {priceRaw.trim() === "0" ? (
               <p className="mt-1 text-[11px] font-semibold text-emerald-700">
-                Đang đặt: Miễn phí (vào lớp ngay không qua QR)
+                Đang đặt: Miễn phí (sinh viên gửi yêu cầu và chờ Admin/giáo viên duyệt trước khi vào lớp)
               </p>
             ) : !priceRaw.trim() ? (
               <p className="mt-1 text-[11px] text-slate-500">
@@ -634,6 +636,21 @@ export function TeacherClassMaterialsSection({
                       >
                         {stMeta.label}
                       </span>
+                      {order.approvalStatus === "PENDING" &&
+                        order.status !== "CANCELLED" && (
+                          <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                            {order.paymentConfirmed && (order.amountVnd ?? 0) > 0
+                              ? "Đã TT — Chờ duyệt mở lớp"
+                              : "Chờ duyệt vào lớp"}
+                          </span>
+                        )}
+                      {order.approvalStatus === "REJECTED" && (
+                        <span className="rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-800">
+                          {order.paymentConfirmed && (order.amountVnd ?? 0) > 0
+                            ? "Từ chối mở lớp — Giữ đơn hoàn/đổi"
+                            : "Đã từ chối"}
+                        </span>
+                      )}
                       <span className="font-semibold text-slate-800">
                         {formatMaterialPriceVnd(order.amountVnd)}
                       </span>
@@ -686,6 +703,11 @@ export function TeacherClassMaterialsSection({
                         Ghi chú: {masked ? maskPiiInText(order.note) : order.note}
                       </div>
                     )}
+                    {order.rejectionReason && (
+                      <div className="text-[11px] font-medium text-rose-700">
+                        Lý do từ chối: {order.rejectionReason}
+                      </div>
+                    )}
                     <div className="text-[11px] text-slate-400">
                       {new Date(order.createdAt).toLocaleString("vi-VN", {
                         timeZone: "Asia/Ho_Chi_Minh",
@@ -696,20 +718,36 @@ export function TeacherClassMaterialsSection({
                   {canEdit && (
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       {(order.status === "PENDING" ||
-                        (order.status === "CONFIRMED" && !order.enrolledAt)) && (
+                        (order.status === "CONFIRMED" &&
+                          (order.approvalStatus !== "APPROVED" || !order.enrolledAt))) && (
                         <button
                           type="button"
                           disabled={busy}
                           onClick={() =>
                             void handleUpdateOrderAction(order, "approve_and_enroll")
                           }
-                          title="Xác nhận thanh toán, duyệt tài khoản (nếu đang chờ) và xếp MSSV vào lớp"
+                          title="Xác nhận (nếu cần), duyệt tài khoản/yêu cầu và mở lớp cho sinh viên"
                           className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                         >
                           <UserCheck className="h-3 w-3" />
-                          <span>Xác nhận CK &amp; Vào lớp</span>
+                          <span>Duyệt &amp; Mở lớp</span>
                         </button>
                       )}
+                      {order.approvalStatus === "PENDING" &&
+                        order.status !== "CANCELLED" && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void handleUpdateOrderAction(order, "reject_approval")
+                            }
+                            title="Từ chối mở lớp (đơn đã thanh toán vẫn được giữ nguyên lịch sử để Admin xử lý hoàn/đổi)"
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-50"
+                          >
+                            <XCircle className="h-3 w-3" />
+                            <span>Từ chối mở lớp</span>
+                          </button>
+                        )}
                       {order.status === "CONFIRMED" &&
                         order.enrolledAt &&
                         !order.studentCode &&
@@ -740,7 +778,7 @@ export function TeacherClassMaterialsSection({
                           <span>Chỉ xác nhận</span>
                         </button>
                       )}
-                      {order.status === "PENDING" && (
+                      {order.status === "PENDING" && !order.paymentConfirmed && (
                         <button
                           type="button"
                           disabled={busy}

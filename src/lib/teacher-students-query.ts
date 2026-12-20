@@ -71,7 +71,10 @@ export function parseTeacherStudentsParams(input: {
 
   const rawStatus = (input.status || "ALL").trim().toUpperCase();
   const status: TeacherStudentStatusFilter =
-    rawStatus === "ACTIVE" || rawStatus === "PENDING" || rawStatus === "LOCKED"
+    rawStatus === "ACTIVE" ||
+    rawStatus === "PENDING" ||
+    rawStatus === "LOCKED" ||
+    rawStatus === "REJECTED"
       ? rawStatus
       : "ALL";
 
@@ -448,6 +451,7 @@ export async function queryTeacherStudentsPage(params: {
         INNER JOIN "Class" c ON c."id" = e."classId"
         WHERE u."role" = 'STUDENT'
           AND u."isTestAccount" = false
+          AND e."approvalStatus" = 'APPROVED'
           ${teacherClassSql}
           ${classScopeSql}
           ${statusSql}
@@ -483,6 +487,7 @@ export async function queryTeacherStudentsPage(params: {
         INNER JOIN "Class" c ON c."id" = e."classId"
         WHERE u."role" = 'STUDENT'
           AND u."isTestAccount" = false
+          AND e."approvalStatus" = 'APPROVED'
           ${teacherClassSql}
           ${classScopeSql}
           ${statusSql}
@@ -517,6 +522,7 @@ export async function queryTeacherStudentsPage(params: {
             INNER JOIN "Class" c ON c."id" = e."classId"
             WHERE u."role" = 'STUDENT'
               AND u."isTestAccount" = false
+              AND e."approvalStatus" = 'APPROVED'
               ${teacherClassSql}
               ${classScopeSql}
               ${statusSql}
@@ -613,6 +619,7 @@ export async function queryTeacherStudentsPage(params: {
       INNER JOIN "Class" c ON c."id" = e."classId"
       WHERE u."role" = 'STUDENT'
         AND u."isTestAccount" = false
+        AND e."approvalStatus" = 'APPROVED'
         ${teacherClassSql}
         ${classScopeSql}
         ${statusSql}

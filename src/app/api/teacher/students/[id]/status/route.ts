@@ -6,7 +6,14 @@ import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canUserManageClass } from "@/lib/class-service";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
-import { sendAccountApprovedEmail } from "@/lib/email";
+import {
+  generateRandomTempPassword,
+  hashPassword,
+} from "@/lib/auth/password";
+import {
+  sendAccountApprovedEmail,
+  sendApprovalRejectedEmail,
+} from "@/lib/email";
 
 const updateStudentStatusSchema = z.object({
   status: z.enum([UserStatus.ACTIVE, UserStatus.PENDING, UserStatus.LOCKED]),
@@ -45,11 +52,16 @@ export async function PATCH(
       email: true,
       role: true,
       status: true,
+      isDefaultPassword: true,
+      mustChangePassword: true,
       approvedAt: true,
       enrollments: {
         select: {
+          id: true,
+          classId: true,
+          approvalStatus: true,
           class: {
-            select: { id: true, teacherId: true },
+            select: { id: true, code: true, teacherId: true },
           },
         },
       },
@@ -83,30 +95,76 @@ export async function PATCH(
   }
 
   const nextStatus = parsed.data.status;
+  const now = new Date();
   const isPendingApprove = target.status === "PENDING" && nextStatus === "ACTIVE";
   const isSetPending = target.status !== "PENDING" && nextStatus === "PENDING";
+  let issuedTempPassword: string | null = null;
+  let newPasswordHash: string | null = null;
+  if (isPendingApprove && target.isDefaultPassword && target.mustChangePassword) {
+    issuedTempPassword = generateRandomTempPassword(10);
+    newPasswordHash = await hashPassword(issuedTempPassword);
+  }
   const approvedAtUpdate =
     nextStatus === "PENDING"
-      ? { approvedAt: null }
+      ? { approvedAt: null, approvedById: null }
       : nextStatus === "ACTIVE" &&
         (target.status === "PENDING" || !target.approvedAt)
-      ? { approvedAt: new Date() }
+      ? {
+          approvedAt: now,
+          approvedById: guard.user.id,
+          rejectedAt: null,
+          rejectedById: null,
+          rejectionReason: null,
+        }
       : {};
-  const updated = await prisma.user.update({
-    where: { id },
-    data: {
-      status: nextStatus,
-      ...approvedAtUpdate,
-      // Vô hiệu hóa ngay phiên đăng nhập hiện tại nếu tài khoản bị khóa hoặc chuyển về chờ duyệt
-      ...(nextStatus !== "ACTIVE" ? { tokenVersion: { increment: 1 } } : {}),
-    },
-    select: {
-      id: true,
-      username: true,
-      fullName: true,
-      status: true,
-      approvedAt: true,
-    },
+  const managedPendingEnrollIds =
+    isPendingApprove
+      ? target.enrollments
+          .filter(
+            (e) =>
+              e.approvalStatus === "PENDING" &&
+              (guard.user.role === "ADMIN" || canUserManageClass(guard.user, e.class))
+          )
+          .map((e) => e.id)
+      : [];
+  const updated = await prisma.$transaction(async (tx) => {
+    const u = await tx.user.update({
+      where: { id },
+      data: {
+        status: nextStatus,
+        ...approvedAtUpdate,
+        ...(newPasswordHash
+          ? {
+              passwordHash: newPasswordHash,
+              isDefaultPassword: true,
+              mustChangePassword: true,
+            }
+          : {}),
+        // Vô hiệu hóa ngay phiên đăng nhập hiện tại nếu tài khoản bị khóa hoặc chuyển về chờ duyệt
+        ...(nextStatus !== "ACTIVE" ? { tokenVersion: { increment: 1 } } : {}),
+      },
+      select: {
+        id: true,
+        username: true,
+        fullName: true,
+        status: true,
+        approvedAt: true,
+      },
+    });
+    if (managedPendingEnrollIds.length > 0) {
+      await tx.classEnrollment.updateMany({
+        where: { id: { in: managedPendingEnrollIds } },
+        data: {
+          approvalStatus: "APPROVED",
+          approvedAt: now,
+          approvedById: guard.user.id,
+          rejectedAt: null,
+          rejectedById: null,
+          rejectionReason: null,
+        },
+      });
+    }
+    return u;
   });
 
   if (target.status !== nextStatus) {
@@ -118,11 +176,18 @@ export async function PATCH(
   }
 
   if (isPendingApprove && target.email) {
+    const approvedClassCodes = target.enrollments
+      .filter((e) => managedPendingEnrollIds.includes(e.id))
+      .map((e) => e.class.code)
+      .join(", ");
     await sendAccountApprovedEmail({
       userId: updated.id,
       email: target.email,
       fullName: updated.fullName,
       username: updated.username,
+      classNameOrCode: approvedClassCodes || undefined,
+      isAutoIssuedTempPassword: Boolean(issuedTempPassword),
+      tempPassword: issuedTempPassword,
     }).catch(() => null);
   }
 
@@ -188,11 +253,16 @@ export async function DELETE(
       email: true,
       role: true,
       status: true,
+      isDefaultPassword: true,
+      mustChangePassword: true,
       approvedAt: true,
       enrollments: {
         select: {
+          id: true,
+          classId: true,
+          approvalStatus: true,
           class: {
-            select: { id: true, teacherId: true },
+            select: { id: true, code: true, teacherId: true },
           },
         },
       },
@@ -231,18 +301,52 @@ export async function DELETE(
     }
   }
 
-  await prisma.user.delete({ where: { id } });
+  // Không xóa cứng khi từ chối: lưu trạng thái REJECTED, lý do, người từ chối và gửi Gmail thông báo
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id },
+      data: {
+        status: "REJECTED",
+        rejectedAt: now,
+        rejectedById: guard.user.id,
+        rejectionReason: parsed.data.reason,
+        tokenVersion: { increment: 1 },
+      },
+    });
+    await tx.classEnrollment.updateMany({
+      where: { studentId: id, approvalStatus: "PENDING" },
+      data: {
+        approvalStatus: "REJECTED",
+        rejectedAt: now,
+        rejectedById: guard.user.id,
+        rejectionReason: parsed.data.reason,
+      },
+    });
+  });
   revalidateCacheTagsNow(
     CACHE_TAGS.classes,
     CACHE_TAGS.registerClasses,
     CACHE_TAGS.studentStatusCounts
   );
 
+  if (target.email) {
+    await sendApprovalRejectedEmail({
+      dedupKey: `user_rejected:${target.id}:${Date.now()}`,
+      userId: target.id,
+      email: target.email,
+      fullName: target.fullName,
+      username: target.username,
+      targetLabel: `yêu cầu đăng ký tài khoản (${target.username})`,
+      reason: parsed.data.reason,
+    }).catch(() => null);
+  }
+
   recordAccessLogAsync({
     userId: guard.user.id,
     username: guard.user.username,
     action: "TEACHER_REJECT_STUDENT",
-    detail: `Từ chối đăng ký chờ duyệt: ${target.username} (${target.fullName}) — Lý do: ${parsed.data.reason}`,
+    detail: `Từ chối đăng ký chờ duyệt (lưu trạng thái REJECTED): ${target.username} (${target.fullName}) — Lý do: ${parsed.data.reason}`,
     ...extractClientIpInfo(request),
   });
 

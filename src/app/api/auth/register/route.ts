@@ -18,7 +18,10 @@ import {
   VISIBLE_ENROLLMENT_COUNT_SELECT,
 } from "@/lib/class-service";
 import { extractClientIp, extractXffChain, recordAccessLogAsync } from "@/lib/access-log";
-import { normalizeOptionalEmail } from "@/lib/email";
+import {
+  normalizeOptionalEmail,
+  sendRegistrationReceivedPendingEmail,
+} from "@/lib/email";
 import {
   burstRateLimitResponse,
   consumeDistributedRateLimit,
@@ -260,12 +263,23 @@ export async function POST(request: Request) {
           passwordHash,
           role: "STUDENT",
           status: "PENDING",
+          registrationSource: "WEB_DIRECT",
           gender: parsed.data.gender || "MALE",
           isDefaultPassword: false,
           ...(cls
             ? {
                 enrollments: {
-                  create: [{ classId: cls.id, studentOrder: normalizedOrder }],
+                  create: [
+                    {
+                      classId: cls.id,
+                      studentOrder: normalizedOrder,
+                      approvalStatus: "PENDING",
+                      requestSource: "WEB_DIRECT",
+                      requestedAt: new Date(),
+                      requestName: fullName,
+                      requestEmail: normalizedEmail,
+                    },
+                  ],
                 },
               }
             : {}),
@@ -290,11 +304,24 @@ export async function POST(request: Request) {
       xffChain,
     });
 
+    if (normalizedEmail) {
+      await sendRegistrationReceivedPendingEmail({
+        dedupKey: `register_pending:${created.id}`,
+        userId: created.id,
+        email: normalizedEmail,
+        fullName: created.fullName,
+        username: created.username,
+        classLabels: cls ? [cls.code] : [],
+        sourceLabel: "Đăng ký trực tiếp qua web",
+      }).catch(() => null);
+    }
+
     return NextResponse.json(
       {
         user: created,
+        requiresApproval: true,
         message:
-          "Đăng ký tài khoản thành công. Tài khoản của bạn đang ở trạng thái chờ Quản trị viên phê duyệt. Sau khi đăng ký, thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy thư trong Hộp thư đến, hãy kiểm tra mục Spam/Thư rác và bấm ‘Không phải thư rác’ để lần sau thư vào đúng hộp thư đến.",
+          "Đã nhận yêu cầu đăng ký! Tài khoản và yêu cầu vào lớp của bạn đang chờ Admin hoặc giáo viên phụ trách duyệt. Bạn chưa thể vào lớp/làm bài cho đến khi được duyệt. Thông báo trạng thái sẽ được gửi qua Gmail (hãy kiểm tra thêm mục Spam/Thư rác). Cần hỗ trợ, liên hệ CSKH/Zalo 0356458178.",
       },
       { status: 201 }
     );

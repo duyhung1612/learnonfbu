@@ -301,9 +301,9 @@ export function LoginFormClient({
             </button>
           </form>
 
-          <p className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-2.5 text-[11px] leading-relaxed text-slate-600">
-            Chưa nhận được thư thông tin tài khoản hoặc mật khẩu tạm? Nếu chưa thấy, kiểm tra{" "}
-            <strong>Spam/Thư rác</strong> trong Gmail hoặc nhắn Zalo hỗ trợ:{" "}
+          <p className="mt-4 rounded-xl border border-amber-200/90 bg-amber-50/80 px-3 py-2.5 text-[11px] leading-relaxed text-amber-950">
+            <strong>Lưu ý cho sinh viên mới:</strong> Đăng ký tài khoản xong cần chờ{" "}
+            <strong>Admin hoặc giáo viên duyệt</strong> mới vào lớp và làm bài được (<strong>kể cả lớp miễn phí</strong>). Nếu bị từ chối hoặc chưa nhận được Gmail (kiểm tra cả Spam/Thư rác), nhắn Zalo CSKH:{" "}
             <a
               href={zaloSupport.zaloHref}
               target="_blank"

@@ -1013,7 +1013,7 @@ export function ThemedClassCard({
                 isFree ? "fbu-ct-btn-free" : "fbu-ct-btn-paid"
               } min-h-[44px] min-w-[130px] flex-1 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-bold shadow-xs transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60 xl:px-4`}
             >
-              {isFree ? "Vào lớp miễn phí" : "Mua"}
+              {isFree ? "Đăng ký vào lớp" : "Mua"}
             </button>
             <button
               type="button"

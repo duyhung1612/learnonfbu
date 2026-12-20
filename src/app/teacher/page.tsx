@@ -132,6 +132,7 @@ export default async function TeacherDashboardPage() {
     pendingOrdersCount,
     pendingOrders,
     recentConfirmedOrders,
+    pendingApprovalCounts,
     testSummary,
   ] = await Promise.all([
     prisma.exam.count({ where: examWhere }),
@@ -446,6 +447,36 @@ export default async function TeacherDashboardPage() {
         },
       })
       .catch(() => []),
+    Promise.all([
+      prisma.user
+        .count({
+          where: {
+            role: "STUDENT",
+            status: "PENDING",
+            ...(isAdmin
+              ? {}
+              : { enrollments: { some: { class: { teacherId: user.id } } } }),
+          },
+        })
+        .catch(() => 0),
+      prisma.classEnrollment
+        .count({
+          where: {
+            approvalStatus: "PENDING",
+            ...(isAdmin ? {} : { class: { teacherId: user.id } }),
+          },
+        })
+        .catch(() => 0),
+      prisma.classMaterialOrder
+        .count({
+          where: {
+            approvalStatus: "PENDING",
+            status: { in: ["PENDING", "CONFIRMED"] },
+            ...teacherOrderScope,
+          },
+        })
+        .catch(() => 0),
+    ]),
     getTestAccountStatsSummary(),
   ]);
   const studentCount = studentCounts.activeCount;
@@ -695,14 +726,53 @@ export default async function TeacherDashboardPage() {
             <h1 className="text-2xl font-bold text-slate-900">
               Xin chào, {user.fullName}
             </h1>
-            <Link
-              href="/teacher/upload"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] sm:w-auto"
-            >
-              <FileUp className="h-4 w-4" />
-              <span>Upload tài liệu tạo bài mới</span>
-            </Link>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+              <Link
+                href={isAdmin ? "/admin/approvals" : "/teacher/approvals"}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-amber-700 active:scale-[0.97] sm:w-auto"
+              >
+                <span>
+                  Duyệt yêu cầu
+                  {pendingApprovalCounts[0] +
+                    pendingApprovalCounts[1] +
+                    pendingApprovalCounts[2] >
+                  0
+                    ? ` (${
+                        pendingApprovalCounts[0] +
+                        pendingApprovalCounts[1] +
+                        pendingApprovalCounts[2]
+                      })`
+                    : ""}
+                </span>
+              </Link>
+              <Link
+                href="/teacher/upload"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] sm:w-auto"
+              >
+                <FileUp className="h-4 w-4" />
+                <span>Upload tài liệu tạo bài mới</span>
+              </Link>
+            </div>
           </div>
+
+          {pendingApprovalCounts[0] +
+            pendingApprovalCounts[1] +
+            pendingApprovalCounts[2] >
+            0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+              <div>
+                Có <strong>{pendingApprovalCounts[0]} tài khoản</strong> ·{" "}
+                <strong>{pendingApprovalCounts[1]} yêu cầu vào lớp</strong> ·{" "}
+                <strong>{pendingApprovalCounts[2]} đơn chờ duyệt</strong> thuộc phạm vi bạn phụ trách.
+              </div>
+              <Link
+                href={isAdmin ? "/admin/approvals" : "/teacher/approvals"}
+                className="rounded-xl bg-amber-700 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-800"
+              >
+                Mở trang Duyệt →
+              </Link>
+            </div>
+          )}
 
           <TeacherDashboardOrdersBanner
             pendingOrdersCount={pendingOrdersCount}

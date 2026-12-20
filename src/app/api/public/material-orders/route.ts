@@ -1,16 +1,20 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { MaterialOrderType, PaymentProvider } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
-import { getCurrentUser, setSessionCookie } from "@/lib/auth/session";
+import { getCurrentUser } from "@/lib/auth/session";
 import { getAppSettings } from "@/lib/app-settings";
-import { normalizeUsername } from "@/lib/auth/password";
+import {
+  generateRandomTempPassword,
+  generateShareCode,
+  hashPassword,
+  normalizeUsername,
+} from "@/lib/auth/password";
 import {
   findDuplicateOrderOrEnrollmentTx,
-  fulfillOrderTransaction,
   getActiveSaleBatch,
-  OrderFulfillmentError,
 } from "@/lib/batch-access";
 import {
   buildVietQrImageUrl,
@@ -29,7 +33,11 @@ import {
   validateBuyerPhoneField,
 } from "@/lib/class-materials";
 import { getMomoConfig } from "@/lib/payments/momo";
-import { extractEmailFromContact, sendOrderCreatedEmail } from "@/lib/email";
+import {
+  extractEmailFromContact,
+  sendOrderCreatedEmail,
+  sendRegistrationReceivedPendingEmail,
+} from "@/lib/email";
 import { extractClientIp, extractXffChain, recordAccessLogAsync } from "@/lib/access-log";
 import {
   burstRateLimitResponse,
@@ -480,53 +488,171 @@ export async function POST(request: Request) {
   const statusToken = createOrderStatusToken(created.orderCode);
 
   if (isFreeClassOrder) {
-    let fulfillResult;
-    try {
-      fulfillResult = await fulfillOrderTransaction({
-        orderId: created.id,
-        provider: PaymentProvider.MANUAL,
+    // LUẬT MỚI: Lớp miễn phí KHÔNG tự mở lớp, KHÔNG tự kích hoạt tài khoản, KHÔNG tự đăng nhập,
+    // KHÔNG gửi thư "vào lớp thành công". Chỉ ghi nhận yêu cầu CHỜ DUYỆT để Admin/giáo viên lớp đó duyệt.
+    const now = new Date();
+    let targetStudentId: string | null =
+      currentUser?.role === "STUDENT" ? currentUser.id : null;
+    let targetUsername: string | null =
+      currentUser?.role === "STUDENT" ? currentUser.username : normalizedStudentCode;
+    let pendingUserCreated = false;
+    let enrollmentCreated = false;
+
+    if (currentUser?.role === "STUDENT") {
+      const existingEnr = await prisma.classEnrollment.findUnique({
+        where: { classId_studentId: { classId: cls.id, studentId: currentUser.id } },
+        select: { id: true, approvalStatus: true },
       });
-    } catch (err) {
-      await prisma.classMaterialOrder
-        .updateMany({
-          where: { id: created.id, fulfilledAt: null },
-          data: { status: "CANCELLED" },
-        })
-        .catch(() => null);
-      if (err instanceof OrderFulfillmentError) {
-        return NextResponse.json({ error: err.message }, { status: err.status });
+      if (!existingEnr) {
+        await prisma.classEnrollment.create({
+          data: {
+            classId: cls.id,
+            studentId: currentUser.id,
+            batchId: activeBatch.id,
+            expiresAt: activeBatch.endsAt,
+            sourceOrderId: created.id,
+            approvalStatus: "PENDING",
+            requestSource: "WEB_DIRECT",
+            requestedAt: now,
+            requestName: effectiveBuyerName,
+            requestEmail: parsedStoredContact.email,
+            requestPhone: parsedStoredContact.phone,
+            requestNote: parsed.data.note?.trim() || null,
+          },
+        });
+        enrollmentCreated = true;
+      } else if (existingEnr.approvalStatus === "REJECTED") {
+        await prisma.classEnrollment.update({
+          where: { id: existingEnr.id },
+          data: {
+            approvalStatus: "PENDING",
+            requestSource: "WEB_DIRECT",
+            requestedAt: now,
+            approvedAt: null,
+            approvedById: null,
+            rejectedAt: null,
+            rejectedById: null,
+            rejectionReason: null,
+            sourceOrderId: created.id,
+            requestName: effectiveBuyerName,
+            requestEmail: parsedStoredContact.email,
+            requestPhone: parsedStoredContact.phone,
+            requestNote: parsed.data.note?.trim() || null,
+          },
+        });
+        enrollmentCreated = true;
       }
-      throw err;
-    }
-
-    if (
-      !currentUser &&
-      fulfillResult.accountCreated &&
-      fulfillResult.studentId &&
-      fulfillResult.studentUsername
-    ) {
-      await setSessionCookie({
-        userId: fulfillResult.studentId,
-        tokenVersion: 0,
-        role: "STUDENT",
+    } else {
+      // Khách chưa đăng nhập: kiểm tra trùng email/MSSV/SĐT trước khi tạo tài khoản PENDING mới
+      const matchedExisting = await prisma.user.findFirst({
+        where: {
+          role: "STUDENT",
+          OR: [
+            ...(normalizedStudentCode ? [{ username: normalizedStudentCode }] : []),
+            ...(parsedStoredContact.email
+              ? [{ email: { equals: parsedStoredContact.email, mode: "insensitive" as const } }]
+              : []),
+            ...(parsedStoredContact.phone ? [{ phone: parsedStoredContact.phone }] : []),
+          ],
+        },
+        select: { id: true, username: true },
       });
+
+      if (!matchedExisting) {
+        let candidateUsername = "";
+        for (let attempt = 0; attempt < 8; attempt++) {
+          const cand = `FBU${generateShareCode(6)}`;
+          const dup = await prisma.user.findUnique({
+            where: { username: cand },
+            select: { id: true },
+          });
+          if (!dup) {
+            candidateUsername = cand;
+            break;
+          }
+        }
+        if (candidateUsername) {
+          const placeholderPwHash = await hashPassword(generateRandomTempPassword(16));
+          const createdPending = await prisma.user.create({
+            data: {
+              fullName: effectiveBuyerName,
+              username: candidateUsername,
+              email: parsedStoredContact.email,
+              phone: parsedStoredContact.phone,
+              passwordHash: placeholderPwHash,
+              role: "STUDENT",
+              status: "PENDING",
+              registrationSource: "WEB_DIRECT",
+              approvedAt: null,
+              isDefaultPassword: true,
+              mustChangePassword: true,
+            },
+            select: { id: true, username: true },
+          });
+          targetStudentId = createdPending.id;
+          targetUsername = createdPending.username;
+          pendingUserCreated = true;
+
+          await prisma.classMaterialOrder.update({
+            where: { id: created.id },
+            data: {
+              userId: createdPending.id,
+              studentCode: createdPending.username,
+              approvalStatus: "PENDING",
+              paymentConfirmed: false,
+            },
+          });
+
+          await prisma.classEnrollment.create({
+            data: {
+              classId: cls.id,
+              studentId: createdPending.id,
+              batchId: activeBatch.id,
+              expiresAt: activeBatch.endsAt,
+              sourceOrderId: created.id,
+              approvalStatus: "PENDING",
+              requestSource: "WEB_DIRECT",
+              requestedAt: now,
+              requestName: effectiveBuyerName,
+              requestEmail: parsedStoredContact.email,
+              requestPhone: parsedStoredContact.phone,
+              requestNote: parsed.data.note?.trim() || null,
+            },
+          });
+          enrollmentCreated = true;
+        }
+      }
+      // Nếu đã trùng tài khoản sẵn có mà khách chưa đăng nhập: giữ nguyên đơn PENDING cho Admin/giáo viên kiểm tra,
+      // không tự gắn/kích hoạt/tiết lộ thông tin tài khoản.
     }
 
-    const autoSignedIn =
-      (Boolean(currentUser) && currentUser?.role === "STUDENT") ||
-      (!currentUser &&
-        fulfillResult.accountCreated &&
-        Boolean(fulfillResult.studentId));
+    if (pendingUserCreated || enrollmentCreated) {
+      revalidateCacheTagsNow(
+        CACHE_TAGS.classes,
+        CACHE_TAGS.registerClasses,
+        CACHE_TAGS.studentStatusCounts
+      );
+    }
+
+    const notifyEmail = parsedStoredContact.email || currentUser?.email || null;
+    if (notifyEmail) {
+      await sendRegistrationReceivedPendingEmail({
+        dedupKey: `free_class_req_pending:${created.id}`,
+        userId: targetStudentId,
+        email: notifyEmail,
+        fullName: effectiveBuyerName,
+        username: targetUsername,
+        classLabels: [`${cls.code} — ${cls.name}`],
+        sourceLabel: "Gửi yêu cầu vào lớp miễn phí trên web",
+      }).catch(() => null);
+    }
 
     recordAccessLogAsync({
-      userId: fulfillResult.studentId ?? currentUser?.id ?? linkedUserId,
+      userId: targetStudentId ?? currentUser?.id ?? linkedUserId,
       username:
-        fulfillResult.studentUsername ??
-        currentUser?.username ??
-        normalizedStudentCode ??
-        "GUEST",
+        targetUsername ?? currentUser?.username ?? normalizedStudentCode ?? "GUEST",
       action: "PUBLIC_FREE_CLASS_ENROLL",
-      detail: `Vào lớp miễn phí ${cls.code} (${created.orderCode}) — ${effectiveBuyerName}`,
+      detail: `Gửi yêu cầu vào lớp miễn phí ${cls.code} (${created.orderCode}) — ${effectiveBuyerName} [CHỜ DUYỆT]`,
       ipAddress: clientIp === "unknown" ? null : clientIp,
       xffChain,
     });
@@ -535,11 +661,14 @@ export async function POST(request: Request) {
       {
         ok: true,
         isFreeEnrollment: true,
+        requiresApproval: true,
+        approvalStatus: "PENDING" as const,
         order: {
           ...created,
-          status: "CONFIRMED" as const,
+          status: "PENDING" as const,
+          approvalStatus: "PENDING" as const,
           paymentConfirmed: false,
-          studentCode: fulfillResult.studentUsername ?? created.studentCode,
+          studentCode: targetUsername ?? created.studentCode,
           buyerPhone: parsedStoredContact.phone,
           buyerEmail: parsedStoredContact.email,
           createdAt: created.createdAt.toISOString(),
@@ -549,20 +678,20 @@ export async function POST(request: Request) {
           extraClassName: null,
           batchName: activeBatch.name,
           batchEndsAt: activeBatch.endsAt.toISOString(),
-          hasLinkedStudent: Boolean(fulfillResult.studentId),
+          hasLinkedStudent: Boolean(targetStudentId),
           hasBill: false,
           paymentNote: null,
           isFreeEnrollment: true,
-          accountCreated: fulfillResult.accountCreated,
-          credentialsEmailed: fulfillResult.credentialsEmailed,
-          autoSignedIn,
-          accountIssuanceBlockedReason: fulfillResult.accountIssuanceBlockedReason,
+          accountCreated: false,
+          credentialsEmailed: false,
+          autoSignedIn: false,
+          accountIssuanceBlockedReason: null,
         },
         vietQrUrl: null,
         vietQrConfig: null,
         momoAvailable: false,
         statusToken,
-        message: `Đã đăng ký vào lớp ${cls.code} miễn phí thành công!`,
+        message: `Đã gửi yêu cầu vào lớp ${cls.code}! Yêu cầu đang chờ Admin hoặc giáo viên phụ trách duyệt. Bạn chưa thể vào lớp/làm bài cho đến khi được duyệt.`,
       },
       { status: 201 }
     );

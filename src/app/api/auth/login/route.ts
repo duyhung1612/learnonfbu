@@ -121,6 +121,7 @@ export async function POST(request: Request) {
         passwordHash: true,
         role: true,
         status: true,
+        rejectionReason: true,
         isDefaultPassword: true,
         mustChangePassword: true,
         email: true,
@@ -174,7 +175,26 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Tài khoản của bạn đang ở trạng thái chờ duyệt. Khi Quản trị viên duyệt xong bạn mới có thể đăng nhập và vào làm bài.",
+            "Tài khoản của bạn đang ở trạng thái chờ duyệt. Khi Admin hoặc giáo viên duyệt xong bạn mới có thể đăng nhập, vào lớp và làm bài. Cần hỗ trợ vui lòng liên hệ CSKH/Zalo 0356458178.",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (user.status === "REJECTED") {
+      recordAccessLogAsync({
+        userId: user.id,
+        username: user.username,
+        action: "LOGIN_BLOCKED_REJECTED",
+        detail: "Đăng nhập khi tài khoản bị từ chối duyệt",
+        ipAddress,
+        xffChain,
+      });
+      return NextResponse.json(
+        {
+          error: `Yêu cầu đăng ký của bạn chưa được duyệt${
+            user.rejectionReason ? ` (${user.rejectionReason})` : ""
+          }. Vui lòng liên hệ CSKH/Zalo 0356458178 để được hỗ trợ.`,
         },
         { status: 403 }
       );

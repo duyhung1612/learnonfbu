@@ -36,7 +36,6 @@ import {
   KeyRound,
   Layers,
   LayoutDashboard,
-  LayoutGrid,
   Loader2,
   LogIn,
   LogOut,
@@ -49,6 +48,7 @@ import {
   Settings,
   Sprout,
   Sun,
+  UserCheck,
   UserCircle2,
   Users,
   X,
@@ -58,7 +58,7 @@ import { NotificationBellButton } from "./AnnouncementCenter";
 import { useColorTheme } from "./ColorThemeProvider";
 import { clearSavedPendingOrderStorage } from "@/lib/pending-order-storage";
 import { PremiumBadge } from "./PremiumBadge";
-import { COLOR_THEME_META, type ColorThemeMode } from "@/lib/color-theme";
+import { COLOR_THEME_META } from "@/lib/color-theme";
 import { isCskhVisibleOnPath } from "@/lib/cskh";
 
 export interface NavbarUser {
@@ -84,6 +84,7 @@ const ROLE_LABELS: Record<Role, string> = {
 
 type NavIconName =
   | "dashboard"
+  | "approvals"
   | "users"
   | "classes"
   | "exams"
@@ -106,6 +107,8 @@ function renderNavIcon(name: NavIconName, className: string) {
   switch (name) {
     case "dashboard":
       return <LayoutDashboard className={className} />;
+    case "approvals":
+      return <UserCheck className={className} />;
     case "users":
       return <Users className={className} />;
     case "classes":
@@ -320,6 +323,7 @@ export function NavbarClient({
   dueReviewCount = 0,
   adminInboxCount = 0,
   teacherOrderCount = 0,
+  pendingApprovalCount = 0,
   unreadFeedbackReplyCount = 0,
   supportEnabled = true,
 }: {
@@ -327,6 +331,7 @@ export function NavbarClient({
   dueReviewCount?: number;
   adminInboxCount?: number;
   teacherOrderCount?: number;
+  pendingApprovalCount?: number;
   unreadFeedbackReplyCount?: number;
   supportEnabled?: boolean;
 }) {
@@ -334,9 +339,8 @@ export function NavbarClient({
   const router = useRouter();
   const hideNavbar = shouldHidePrimaryNavbar(pathname);
   const showMobileCskhBtn = supportEnabled && isCskhVisibleOnPath(pathname);
-  const { theme, colorThemeEnabled, cycleTheme, setTheme } = useColorTheme();
+  const { theme, colorThemeEnabled, cycleTheme } = useColorTheme();
   const [openForPath, setOpenForPath] = useState<string | null>(null);
-  const [toolsOpenForPath, setToolsOpenForPath] = useState<string | null>(null);
   const [mobileAccountForPath, setMobileAccountForPath] = useState<string | null>(null);
   const [cskhOpen, setCskhOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -362,12 +366,10 @@ export function NavbarClient({
   } | null>(null);
   const headerRef = useRef<HTMLElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const toolsDropdownRef = useRef<HTMLDivElement>(null);
   const navAreaRef = useRef<HTMLDivElement>(null);
   const measureRowRef = useRef<HTMLDivElement>(null);
   const mobileAccountSheetRef = useRef<HTMLDivElement>(null);
   const menuOpen = openForPath === pathname;
-  const toolsOpen = toolsOpenForPath === pathname;
   const mobileAccountOpen = mobileAccountForPath === pathname;
 
   useScrollLock(Boolean(mobileAccountOpen && user), {
@@ -433,17 +435,10 @@ export function NavbarClient({
       if (dropdownRef.current && !dropdownRef.current.contains(target)) {
         setOpenForPath(null);
       }
-      if (
-        toolsDropdownRef.current &&
-        !toolsDropdownRef.current.contains(target)
-      ) {
-        setToolsOpenForPath(null);
-      }
     }
     function handleEsc(e: KeyboardEvent) {
       if (e.key === "Escape") {
         setOpenForPath(null);
-        setToolsOpenForPath(null);
         setMobileAccountForPath(null);
       }
     }
@@ -469,6 +464,13 @@ export function NavbarClient({
         ? user.role === "ADMIN"
           ? [
               { href: "/admin", label: "Tổng quan", icon: "dashboard" },
+              {
+                href: "/admin/approvals",
+                label: "Duyệt",
+                icon: "approvals",
+                badge: pendingApprovalCount > 0 ? pendingApprovalCount : undefined,
+                cornerBadge: true,
+              },
               { href: "/admin/users", label: "Tài khoản", icon: "users" },
               { href: "/admin/classes", label: "Lớp học", icon: "classes" },
               { href: "/admin/exams", label: "Bài kiểm tra", icon: "exams" },
@@ -490,6 +492,12 @@ export function NavbarClient({
           : user.role === "TEACHER"
           ? [
               { href: "/teacher", label: "Tổng quan", icon: "dashboard" },
+              {
+                href: "/teacher/approvals",
+                label: "Duyệt",
+                icon: "approvals",
+                badge: pendingApprovalCount > 0 ? pendingApprovalCount : undefined,
+              },
               {
                 href: "/teacher/classes",
                 label: "Lớp học",
@@ -518,7 +526,7 @@ export function NavbarClient({
         : [
             { href: "/study-method", label: "Cách học tiếng Anh", icon: "study" },
           ],
-    [user, dueReviewCount, liveAdminInboxCount, teacherOrderCount]
+    [user, dueReviewCount, liveAdminInboxCount, teacherOrderCount, pendingApprovalCount]
   );
 
   const activeHref = useMemo(
@@ -704,9 +712,7 @@ export function NavbarClient({
   const hasOverflowBadge = overflowNavLinks.some(
     (item) => item.badge !== undefined
   );
-  const hasMobileInboxDot =
-    user?.role === "ADMIN" && liveAdminInboxCount > 0;
-  const hasMobileNavBadge = navLinks.some((item) => item.badge !== undefined);
+  const overflowHrefSet = new Set(overflowNavLinks.map((item) => item.href));
 
   const mobileBottomTabs = useMemo<MobileBottomTabItem[]>(() => {
     if (!user) {
@@ -715,13 +721,19 @@ export function NavbarClient({
     if (user.role === "ADMIN") {
       return [
         { key: "home", href: "/admin", label: "Tổng quan", icon: "dashboard" },
+        {
+          key: "approvals",
+          href: "/admin/approvals",
+          label: "Duyệt",
+          icon: "approvals",
+          badge: pendingApprovalCount > 0 ? pendingApprovalCount : undefined,
+        },
         { key: "users", href: "/admin/users", label: "Tài khoản", icon: "users" },
         { key: "classes", href: "/admin/classes", label: "Lớp học", icon: "classes" },
-        { key: "exams", href: "/admin/exams", label: "Bài kiểm tra", icon: "exams" },
         {
           key: "inbox",
           href: "/admin/feedback",
-          label: "Góp ý CSKH",
+          label: "CSKH",
           icon: "feedback",
           badge: liveAdminInboxCount > 0 ? liveAdminInboxCount : undefined,
         },
@@ -731,6 +743,13 @@ export function NavbarClient({
       return [
         { key: "home", href: "/teacher", label: "Tổng quan", icon: "dashboard" },
         {
+          key: "approvals",
+          href: "/teacher/approvals",
+          label: "Duyệt",
+          icon: "approvals",
+          badge: pendingApprovalCount > 0 ? pendingApprovalCount : undefined,
+        },
+        {
           key: "classes",
           href: "/teacher/classes",
           label: "Lớp học",
@@ -738,7 +757,6 @@ export function NavbarClient({
           badge: teacherOrderCount > 0 ? teacherOrderCount : undefined,
         },
         { key: "exams", href: "/teacher/exams", label: "Bài kiểm tra", icon: "exams" },
-        { key: "feedback", href: "/teacher/feedback", label: "Góp ý", icon: "feedback" },
         {
           key: "account",
           href: "/profile",
@@ -752,6 +770,7 @@ export function NavbarClient({
             "/teacher/upload",
             "/teacher/classes/summary",
             "/teacher/students",
+            "/teacher/feedback",
             "/teacher/settings",
             "/feedback",
             "/study-method",
@@ -802,6 +821,7 @@ export function NavbarClient({
     dueReviewCount,
     liveAdminInboxCount,
     teacherOrderCount,
+    pendingApprovalCount,
     liveUnreadFeedbackCount,
   ]);
 
@@ -814,6 +834,21 @@ export function NavbarClient({
 
     if (user.role === "ADMIN") {
       return [
+        {
+          key: "approvals",
+          label: "Duyệt đăng ký",
+          href: "/admin/approvals",
+          icon: "approvals",
+          badgeCount: pendingApprovalCount > 0 ? pendingApprovalCount : undefined,
+          iconTone: "amber",
+        },
+        {
+          key: "admin-exams",
+          label: "Bài kiểm tra",
+          href: "/admin/exams",
+          icon: "exams",
+          iconTone: "blue",
+        },
         {
           key: "profile",
           label: "Hồ sơ",
@@ -885,6 +920,21 @@ export function NavbarClient({
 
     if (user.role === "TEACHER") {
       return [
+        {
+          key: "approvals",
+          label: "Duyệt vào lớp",
+          href: "/teacher/approvals",
+          icon: "approvals",
+          badgeCount: pendingApprovalCount > 0 ? pendingApprovalCount : undefined,
+          iconTone: "amber",
+        },
+        {
+          key: "teacher-feedback",
+          label: "Duyệt góp ý",
+          href: "/teacher/feedback",
+          icon: "feedback",
+          iconTone: "rose",
+        },
         {
           key: "profile",
           label: "Hồ sơ",
@@ -969,7 +1019,7 @@ export function NavbarClient({
 
     // Học sinh dùng danh sách phân nhóm riêng (Học tập / Hỗ trợ / Đăng xuất) đồng nhất giữa laptop & điện thoại
     return [];
-  }, [user, liveAdminInboxCount, liveUnreadFeedbackCount]);
+  }, [user, liveAdminInboxCount, liveUnreadFeedbackCount, pendingApprovalCount]);
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -984,7 +1034,6 @@ export function NavbarClient({
         setLoggedOutUserKey(initialUserKey);
       }
       setOpenForPath(null);
-      setToolsOpenForPath(null);
       setMobileAccountForPath(null);
       clearSavedPendingOrderStorage();
       if (typeof document !== "undefined") {
@@ -1086,7 +1135,6 @@ export function NavbarClient({
                     prefetch={true}
                     onMouseEnter={() => router.prefetch(item.href)}
                     onClick={() => {
-                      setToolsOpenForPath(null);
                       if (pathname !== item.href) {
                         setPendingNav({ href: item.href, fromPath: pathname });
                       }
@@ -1103,19 +1151,22 @@ export function NavbarClient({
           <div className="hidden lg:block" aria-hidden="true" />
         )}
 
-        {/* Phải: Chuông thông báo, Icon đổi giao diện (học sinh) / Nút tiện ích (GV/Admin/khách), CSKH điện thoại & thẻ Tài khoản căn sát phải */}
+        {/* Phải: Chuông thông báo, nút chuyển giao diện 1 chạm (đồng bộ mọi vai trò & khách), CSKH điện thoại & thẻ Tài khoản căn sát phải */}
         <div className="flex shrink-0 items-center justify-end gap-1 sm:gap-2 lg:min-w-[180px] xl:min-w-[220px]">
           {user && <NotificationBellButton />}
 
-          {/* Học sinh: bấm 1 lần xoay vòng Sáng → Tối → Bảo vệ mắt → Sáng */}
-          {user?.role === "STUDENT" && colorThemeEnabled && (
+          {/* Chuyển nhanh 3 chế độ màu: Sáng → Tối → Bảo vệ mắt → Sáng */}
+          {colorThemeEnabled && (
             <motion.button
               type="button"
-              data-testid="student-theme-cycle-btn"
+              data-testid={
+                user?.role === "STUDENT"
+                  ? "student-theme-cycle-btn"
+                  : "theme-cycle-btn"
+              }
               onClick={(e) => {
                 setOpenForPath(null);
                 setMobileAccountForPath(null);
-                setToolsOpenForPath(null);
                 const rect = e.currentTarget.getBoundingClientRect();
                 const x =
                   e.clientX > 0 ? e.clientX : rect.left + rect.width / 2;
@@ -1165,7 +1216,6 @@ export function NavbarClient({
               onClick={() => {
                 setMobileAccountForPath(null);
                 setOpenForPath(null);
-                setToolsOpenForPath(null);
                 window.dispatchEvent(new CustomEvent("fbu-cskh-toggle"));
               }}
               aria-expanded={cskhOpen}
@@ -1184,315 +1234,12 @@ export function NavbarClient({
               )}
             </button>
           )}
-          {/* Nút mở rộng gọn trên Laptop/Desktop chỉ dành cho GV/Admin/Khách (học sinh đã dùng icon giao diện riêng & menu tài khoản) */}
-          {user?.role !== "STUDENT" && (
-          <div className="relative hidden shrink-0 lg:block" ref={toolsDropdownRef}>
-            <button
-              type="button"
-              onClick={() => {
-                setOpenForPath(null);
-                setToolsOpenForPath((prev) =>
-                  prev === pathname ? null : pathname
-                );
-              }}
-              aria-expanded={toolsOpen}
-              aria-haspopup="menu"
-              aria-controls="fbu-header-expand-menu"
-              aria-label={
-                toolsOpen ? "Đóng tiện ích & menu phụ" : "Mở tiện ích & menu phụ"
-              }
-              title="Tiện ích, giao diện & menu"
-              className={`relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-all duration-150 active:scale-[0.95] ${
-                toolsOpen || hasActiveOverflow
-                  ? "border-blue-300 bg-blue-50 text-blue-700 shadow-2xs"
-                  : "border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-slate-50"
-              }`}
-            >
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.span
-                  key={toolsOpen ? "close" : "open"}
-                  initial={{ rotate: toolsOpen ? -45 : 45, scale: 0.72, opacity: 0 }}
-                  animate={{ rotate: 0, scale: 1, opacity: 1 }}
-                  exit={{ rotate: toolsOpen ? 45 : -45, scale: 0.72, opacity: 0 }}
-                  transition={{ duration: 0.16, ease: UX_SPRING }}
-                  className="flex items-center justify-center"
-                >
-                  {toolsOpen ? (
-                    <X className="h-4.5 w-4.5" />
-                  ) : (
-                    <LayoutGrid className="h-4.5 w-4.5" />
-                  )}
-                </motion.span>
-              </AnimatePresence>
-              {(user && liveUnreadFeedbackCount > 0 && !toolsOpen) ||
-              (hasMobileInboxDot && !toolsOpen) ? (
-                <span
-                  data-testid={
-                    liveUnreadFeedbackCount > 0
-                      ? "unread-feedback-badge"
-                      : "admin-mobile-inbox-dot"
-                  }
-                  aria-label={
-                    liveUnreadFeedbackCount > 0
-                      ? `${liveUnreadFeedbackCount} phản hồi góp ý chưa đọc`
-                      : "Có mục Góp ý & CSKH chưa xử lý"
-                  }
-                  className={`absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-[var(--fbu-card-bg,#ffffff)] shadow-xs ${
-                    liveUnreadFeedbackCount > 0 ? "" : "lg:hidden"
-                  }`}
-                />
-              ) : (
-                !toolsOpen &&
-                (hasOverflowBadge ? (
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-600 ring-2 ring-white"
-                  />
-                ) : hasMobileNavBadge ? (
-                  <span
-                    aria-hidden="true"
-                    className="lg:hidden absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-600 ring-2 ring-white"
-                  />
-                ) : null)
-              )}
-            </button>
-
-            <AnimatePresence>
-              {toolsOpen && (
-                <motion.div
-                  id="fbu-header-expand-menu"
-                  key="header-expand-popover"
-                  role="menu"
-                  initial={{ opacity: 0, scale: 0.94, y: -8 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.95, y: -6 }}
-                  transition={{ duration: 0.18, ease: UX_SPRING }}
-                  className="fbu-popover origin-top-right absolute right-[-3.25rem] sm:right-0 top-full mt-2 z-[70] w-[min(21.5rem,calc(100vw-1.25rem))] rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xl space-y-3"
-                >
-                  {colorThemeEnabled && (
-                    <div>
-                      <div className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                        Giao diện hiển thị
-                      </div>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {(
-                          [
-                            { mode: "LIGHT" as ColorThemeMode, label: "Sáng", Icon: Sun },
-                            { mode: "DARK" as ColorThemeMode, label: "Tối", Icon: Moon },
-                            { mode: "EYE_CARE" as ColorThemeMode, label: "Bảo vệ mắt", Icon: Eye },
-                          ] as const
-                        ).map(({ mode, label, Icon }) => {
-                          const active = theme === mode;
-                          const meta = COLOR_THEME_META[mode];
-                          return (
-                            <button
-                              key={mode}
-                              type="button"
-                              role="menuitem"
-                              title={meta.label}
-                              onClick={(e) => {
-                                const rect = e.currentTarget.getBoundingClientRect();
-                                setTheme(mode, {
-                                  x: e.clientX > 0 ? e.clientX : rect.left + rect.width / 2,
-                                  y: e.clientY > 0 ? e.clientY : rect.top + rect.height / 2,
-                                });
-                                setToolsOpenForPath(null);
-                              }}
-                              className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-[11px] font-bold transition-colors ${
-                                active
-                                  ? "border-blue-300 bg-blue-50 text-blue-700"
-                                  : "border-slate-200 bg-slate-50/80 text-slate-700 hover:bg-blue-50/70 hover:text-blue-700"
-                              }`}
-                            >
-                              <Icon className="h-4 w-4 shrink-0" />
-                              <span className="truncate">{label}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {user && (
-                    <div>
-                      <div className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                        Tiện ích nhanh
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          role="menuitem"
-                          data-testid="nav-quick-feedback-btn"
-                          onClick={() => {
-                            setToolsOpenForPath(null);
-                            setFeedbackOpen(true);
-                          }}
-                          className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/80 px-2.5 py-2 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100"
-                        >
-                          <MessageSquarePlus className="h-4 w-4 shrink-0" />
-                          <span className="truncate">Góp ý</span>
-                        </button>
-
-                        <Link
-                          href="/feedback"
-                          prefetch={true}
-                          role="menuitem"
-                          data-testid="nav-my-feedback-tools-link"
-                          onClick={() => {
-                            setToolsOpenForPath(null);
-                            if (pathname !== "/feedback") {
-                              setPendingNav({
-                                href: "/feedback",
-                                fromPath: pathname,
-                              });
-                            }
-                          }}
-                          className={`relative flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-bold transition-colors ${
-                            liveUnreadFeedbackCount > 0
-                              ? "border-red-300 bg-red-50 text-red-700 hover:bg-red-100"
-                              : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                          }`}
-                        >
-                          <MessageSquare className="h-4 w-4 shrink-0" />
-                          <span className="truncate">Góp ý của bạn</span>
-                          {liveUnreadFeedbackCount > 0 && (
-                            <span
-                              data-testid="unread-feedback-menu-dot"
-                              aria-label={`${liveUnreadFeedbackCount} phản hồi chưa đọc`}
-                              className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-600"
-                            />
-                          )}
-                        </Link>
-                      </div>
-                    </div>
-                  )}
-
-                  {navLinks.length > 0 && (
-                    <div className="lg:hidden">
-                      <div className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                        Điều hướng
-                      </div>
-                      <nav
-                        aria-label="Điều hướng di động"
-                        className="grid grid-cols-2 gap-x-2.5 gap-y-3 pt-1"
-                      >
-                        {navLinks.map((item) => {
-                          const isActive = item.href === activeHref;
-                          const isPending =
-                            !isActive &&
-                            pendingNav?.fromPath === pathname &&
-                            pendingNav?.href === item.href;
-                          return (
-                            <Link
-                              key={item.href}
-                              href={item.href}
-                              prefetch={true}
-                              onMouseEnter={() => router.prefetch(item.href)}
-                              role="menuitem"
-                              onClick={() => {
-                                setToolsOpenForPath(null);
-                                if (pathname !== item.href) {
-                                  setPendingNav({
-                                    href: item.href,
-                                    fromPath: pathname,
-                                  });
-                                }
-                              }}
-                              className={`relative flex min-h-[38px] items-center justify-between gap-2 rounded-xl border py-2 text-xs font-semibold transition-colors ${getCornerClearanceClasses(
-                                item,
-                                "mobile"
-                              )} ${
-                                isActive
-                                  ? "border-blue-200 bg-blue-50 text-blue-700"
-                                  : isPending
-                                  ? "border-slate-200 bg-slate-100 text-slate-800"
-                                  : "border-slate-200 bg-slate-50/80 text-slate-700 hover:bg-blue-50 hover:text-blue-700"
-                              }`}
-                            >
-                              <span className="flex min-w-0 items-center gap-1.5">
-                                {renderNavIcon(item.icon, "h-3.5 w-3.5 shrink-0")}
-                                <span data-nav-label="true" className="min-w-0 truncate">
-                                  {item.label}
-                                </span>
-                              </span>
-                              {item.cornerBadge
-                                ? renderCornerCountBadge(item, "mobile")
-                                : item.badge !== undefined && (
-                                    <span className="shrink-0 rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
-                                      {item.badge}
-                                    </span>
-                                  )}
-                            </Link>
-                          );
-                        })}
-                      </nav>
-                    </div>
-                  )}
-
-                  {overflowNavLinks.length > 0 && (
-                    <div className="hidden lg:block">
-                      <div className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                        Menu phụ
-                      </div>
-                      <div className="space-y-2 pt-1">
-                        {overflowNavLinks.map((item) => {
-                          const isActive = item.href === activeHref;
-                          return (
-                            <Link
-                              key={item.href}
-                              href={item.href}
-                              prefetch={true}
-                              onMouseEnter={() => router.prefetch(item.href)}
-                              role="menuitem"
-                              onClick={() => {
-                                setToolsOpenForPath(null);
-                                if (pathname !== item.href) {
-                                  setPendingNav({
-                                    href: item.href,
-                                    fromPath: pathname,
-                                  });
-                                }
-                              }}
-                              className={`relative flex w-full items-center justify-between gap-2 rounded-xl py-2 text-xs font-semibold transition-colors ${getCornerClearanceClasses(
-                                item,
-                                "overflow"
-                              )} ${
-                                isActive
-                                  ? "bg-blue-50 text-blue-700"
-                                  : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
-                              }`}
-                            >
-                              <span className="flex min-w-0 items-center gap-2">
-                                {renderNavIcon(item.icon, "h-4 w-4 shrink-0")}
-                                <span data-nav-label="true" className="truncate">
-                                  {item.label}
-                                </span>
-                              </span>
-                              {item.cornerBadge
-                                ? renderCornerCountBadge(item, "overflow")
-                                : item.badge !== undefined && (
-                                    <span className="rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
-                                      {item.badge}
-                                    </span>
-                                  )}
-                            </Link>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-          )}
 
           {user ? (
             <div className="relative" ref={dropdownRef}>
               <button
                 type="button"
                 onClick={() => {
-                  setToolsOpenForPath(null);
                   if (typeof window !== "undefined" && window.innerWidth < 1024) {
                     setOpenForPath(null);
                     setMobileAccountForPath((prev) =>
@@ -1506,22 +1253,37 @@ export function NavbarClient({
                 }}
                 aria-expanded={menuOpen || mobileAccountOpen}
                 aria-haspopup="menu"
-                aria-label="Mở menu tài khoản, cài đặt và tiện ích"
+                aria-label={
+                  hasOverflowBadge
+                    ? "Mở menu tài khoản, điều hướng thêm (có mục cần chú ý) và cài đặt"
+                    : "Mở menu tài khoản, cài đặt và tiện ích"
+                }
                 data-testid="navbar-account-trigger"
                 className={`relative flex min-h-[38px] sm:min-h-[40px] items-center gap-1 rounded-full border py-0.5 pl-0.5 pr-1 sm:gap-2 sm:py-1 sm:pl-1 sm:pr-2 xl:pl-1.5 xl:pr-2.5 2xl:gap-2.5 2xl:pr-3 shadow-xs transition-all duration-150 active:scale-[0.97] ${
                   mobileAccountOpen
                     ? "border-blue-400 bg-blue-50/90 ring-2 ring-blue-200/80 lg:ring-0 lg:bg-white lg:border-slate-200"
+                    : hasActiveOverflow && !menuOpen
+                    ? "border-blue-300 bg-blue-50/60 hover:border-blue-400"
                     : user.isPremium
                     ? "border-amber-300 bg-gradient-to-r from-amber-50/90 to-white hover:border-amber-400"
                     : "border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50"
                 }`}
               >
-                {liveUnreadFeedbackCount > 0 && !menuOpen && !mobileAccountOpen && (
+                {liveUnreadFeedbackCount > 0 && !menuOpen && !mobileAccountOpen ? (
                   <span
                     data-testid="unread-feedback-avatar-dot"
                     aria-label={`${liveUnreadFeedbackCount} phản hồi góp ý chưa đọc`}
-                    className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-white shadow-xs"
+                    className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-[var(--fbu-card-bg,#ffffff)] shadow-xs"
                   />
+                ) : (
+                  hasOverflowBadge &&
+                  !menuOpen && (
+                    <span
+                      data-testid="account-overflow-badge-dot"
+                      aria-label="Có mục điều hướng thêm cần chú ý"
+                      className="hidden lg:block absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-[var(--fbu-card-bg,#ffffff)] shadow-xs"
+                    />
+                  )
                 )}
                 {user.avatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -1680,6 +1442,75 @@ export function NavbarClient({
                     </div>
 
                     <div className="p-1.5 space-y-0.5">
+                    {overflowNavLinks.length > 0 && (
+                      <div className="mb-1 border-b border-slate-100 pb-1.5">
+                        <div className="flex items-center justify-between px-2.5 pt-1 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                          <span>Điều hướng thêm</span>
+                          <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-600 tabular-nums">
+                            {overflowNavLinks.length}
+                          </span>
+                        </div>
+                        <div className="space-y-0.5">
+                          {overflowNavLinks.map((item) => {
+                            const isActive = item.href === activeHref;
+                            const badgeText = formatCornerBadgeCount(item.badge);
+                            return (
+                              <Link
+                                key={item.href}
+                                href={item.href}
+                                prefetch={true}
+                                role="menuitem"
+                                data-testid={`account-overflow-link-${item.icon}`}
+                                onMouseEnter={() => router.prefetch(item.href)}
+                                onClick={() => {
+                                  setOpenForPath(null);
+                                  if (pathname !== item.href) {
+                                    setPendingNav({
+                                      href: item.href,
+                                      fromPath: pathname,
+                                    });
+                                  }
+                                }}
+                                className={`flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
+                                  isActive
+                                    ? "bg-blue-50 text-blue-700"
+                                    : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                                }`}
+                              >
+                                <span className="flex min-w-0 items-center gap-2.5">
+                                  <span
+                                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                                      isActive
+                                        ? "bg-blue-100 text-blue-700"
+                                        : "bg-slate-100 text-slate-600"
+                                    }`}
+                                  >
+                                    {renderNavIcon(item.icon, "h-4 w-4")}
+                                  </span>
+                                  <span data-nav-label="true" className="truncate">
+                                    {item.label}
+                                  </span>
+                                </span>
+                                {badgeText && (
+                                  <span
+                                    data-testid={
+                                      item.href === "/admin/feedback"
+                                        ? "admin-inbox-badge-overflow"
+                                        : undefined
+                                    }
+                                    aria-label={`${item.badge} mục cần chú ý`}
+                                    className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10px] font-extrabold leading-none text-white tabular-nums"
+                                  >
+                                    {badgeText}
+                                  </span>
+                                )}
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
                     {user.role === "STUDENT" && (
                       <div className="space-y-1.5 py-0.5">
                         <div>
@@ -1788,201 +1619,201 @@ export function NavbarClient({
                     )}
 
                     {user.role !== "STUDENT" && (
-                      <>
-                        <Link
-                          href="/profile"
-                          role="menuitem"
-                          onClick={() => setOpenForPath(null)}
-                          className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
-                        >
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700">
-                            <UserCircle2 className="h-4 w-4" />
-                          </span>
-                          <span>Hồ sơ &amp; Nhân vật</span>
-                        </Link>
-                        {user.role === "ADMIN" && (
-                          <>
+                      <div className="space-y-1.5 py-0.5">
+                        <div>
+                          <div className="px-2.5 pt-1 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                            Tài khoản
+                          </div>
+                          <div className="space-y-0.5">
+                            <Link
+                              href="/profile"
+                              role="menuitem"
+                              onClick={() => setOpenForPath(null)}
+                              className={`flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
+                                pathname === "/profile"
+                                  ? "bg-blue-50 text-blue-700"
+                                  : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                              }`}
+                            >
+                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700">
+                                <UserCircle2 className="h-4 w-4" />
+                              </span>
+                              <span>Hồ sơ &amp; Nhân vật</span>
+                            </Link>
                             <Link
                               href="/leaderboard"
                               role="menuitem"
                               onClick={() => setOpenForPath(null)}
-                              className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-amber-50 hover:text-amber-800"
+                              className={`flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
+                                pathname === "/leaderboard"
+                                  ? "bg-amber-50 text-amber-800"
+                                  : "text-slate-700 hover:bg-amber-50 hover:text-amber-800"
+                              }`}
                             >
                               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
                                 <Crown className="h-4 w-4" />
                               </span>
-                              <span>Phong Thần</span>
+                              <span>Bảng Phong Thần</span>
                             </Link>
-                            <Link
-                              href="/admin/settings"
-                              role="menuitem"
-                              onClick={() => setOpenForPath(null)}
-                              className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
-                            >
-                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-cyan-100 text-cyan-700">
-                                <Settings className="h-4 w-4" />
-                              </span>
-                              <span>Cài đặt hệ thống</span>
-                            </Link>
-                          </>
-                        )}
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setOpenForPath(null);
-                            setFeedbackOpen(true);
-                          }}
-                          className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-left text-[13px] font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
-                        >
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
-                            <MessageSquarePlus className="h-4 w-4" />
-                          </span>
-                          <span>Góp ý</span>
-                        </button>
-                      </>
-                    )}
-
-                    {user.role === "TEACHER" && (
-                      <>
-                        <Link
-                          href="/leaderboard"
-                          role="menuitem"
-                          onClick={() => setOpenForPath(null)}
-                          className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-amber-50 hover:text-amber-800"
-                        >
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
-                            <Crown className="h-4 w-4" />
-                          </span>
-                          <span>Bảng Phong Thần</span>
-                        </Link>
-                        <Link
-                          href="/teacher/students"
-                          role="menuitem"
-                          onClick={() => setOpenForPath(null)}
-                          className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
-                        >
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
-                            <Users className="h-4 w-4" />
-                          </span>
-                          <span>Học sinh</span>
-                        </Link>
-                        <Link
-                          href="/teacher/feedback"
-                          role="menuitem"
-                          onClick={() => setOpenForPath(null)}
-                          className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
-                        >
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
-                            <MessageSquare className="h-4 w-4" />
-                          </span>
-                          <span>Duyệt góp ý &amp; báo lỗi</span>
-                        </Link>
-                        <Link
-                          href="/media"
-                          role="menuitem"
-                          onClick={() => setOpenForPath(null)}
-                          className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
-                        >
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-pink-100 text-pink-700">
-                            <Film className="h-4 w-4" />
-                          </span>
-                          <span>Link giải trí &amp; File nghe</span>
-                        </Link>
-                        <Link
-                          href="/study-method"
-                          role="menuitem"
-                          onClick={() => setOpenForPath(null)}
-                          className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
-                        >
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-violet-700">
-                            <BookOpen className="h-4 w-4" />
-                          </span>
-                          <span>Cách học &amp; Lời cô</span>
-                        </Link>
-                        <Link
-                          href="/teacher/settings"
-                          role="menuitem"
-                          onClick={() => setOpenForPath(null)}
-                          className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
-                        >
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-cyan-100 text-cyan-700">
-                            <Settings className="h-4 w-4" />
-                          </span>
-                          <span>Cài đặt &amp; Premium</span>
-                        </Link>
-                      </>
-                    )}
-
-                    {user.role !== "STUDENT" && (
-                      <Link
-                        href="/feedback"
-                        role="menuitem"
-                        data-testid="nav-my-feedback-dropdown-link"
-                        onClick={() => {
-                          setOpenForPath(null);
-                        }}
-                        className={`flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] transition-colors ${
-                          liveUnreadFeedbackCount > 0
-                            ? "font-semibold text-red-700 hover:bg-red-50"
-                            : "font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700"
-                        }`}
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-100 text-rose-700">
-                            <MessageSquare className="h-4 w-4" />
-                          </span>
-                          <span>Góp ý của bạn</span>
-                        </span>
-                        {liveUnreadFeedbackCount > 0 && (
-                          <span
-                            data-testid="unread-feedback-dropdown-dot"
-                            aria-label={`${liveUnreadFeedbackCount} phản hồi chưa đọc`}
-                            className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10px] font-extrabold text-white tabular-nums"
-                          >
-                            {formatCornerBadgeCount(liveUnreadFeedbackCount)}
-                          </span>
-                        )}
-                      </Link>
-                    )}
-
-                    {colorThemeEnabled && user.role !== "STUDENT" && (
-                      <div className="my-1 border-t border-slate-100 px-1.5 pt-2 pb-1">
-                        <div className="mb-1.5 px-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                          Giao diện
-                        </div>
-                        <div className="grid grid-cols-3 gap-1">
-                          {(
-                            [
-                              { mode: "LIGHT" as ColorThemeMode, label: "Sáng", Icon: Sun },
-                              { mode: "DARK" as ColorThemeMode, label: "Tối", Icon: Moon },
-                              { mode: "EYE_CARE" as ColorThemeMode, label: "Bảo vệ mắt", Icon: Eye },
-                            ] as const
-                          ).map(({ mode, label, Icon }) => {
-                            const active = theme === mode;
-                            return (
-                              <button
-                                key={mode}
-                                type="button"
+                            {user.role === "ADMIN" && !overflowHrefSet.has("/admin/settings") && (
+                              <Link
+                                href="/admin/settings"
                                 role="menuitem"
-                                onClick={(e) => {
-                                  const rect = e.currentTarget.getBoundingClientRect();
-                                  setTheme(mode, {
-                                    x: e.clientX > 0 ? e.clientX : rect.left + rect.width / 2,
-                                    y: e.clientY > 0 ? e.clientY : rect.top + rect.height / 2,
-                                  });
-                                }}
-                                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl border px-1 py-1.5 text-[10.5px] font-bold leading-tight transition-colors ${
-                                  active
-                                    ? "border-blue-400 bg-blue-50 text-blue-700"
-                                    : "border-slate-200 bg-slate-50/80 text-slate-700 hover:bg-blue-50/60"
+                                onClick={() => setOpenForPath(null)}
+                                className={`flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
+                                  pathname.startsWith("/admin/settings")
+                                    ? "bg-blue-50 text-blue-700"
+                                    : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
                                 }`}
                               >
-                                <Icon className="h-3.5 w-3.5 shrink-0" />
-                                <span className="truncate max-w-full">{label}</span>
-                              </button>
-                            );
-                          })}
+                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-cyan-100 text-cyan-700">
+                                  <Settings className="h-4 w-4" />
+                                </span>
+                                <span>Cài đặt hệ thống</span>
+                              </Link>
+                            )}
+                            {user.role === "TEACHER" && (
+                              <Link
+                                href="/teacher/settings"
+                                role="menuitem"
+                                onClick={() => setOpenForPath(null)}
+                                className={`flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
+                                  pathname.startsWith("/teacher/settings")
+                                    ? "bg-blue-50 text-blue-700"
+                                    : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                                }`}
+                              >
+                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-cyan-100 text-cyan-700">
+                                  <Settings className="h-4 w-4" />
+                                </span>
+                                <span>Cài đặt &amp; Premium</span>
+                              </Link>
+                            )}
+                          </div>
+                        </div>
+
+                        {user.role === "TEACHER" && (
+                          <div className="border-t border-slate-100 pt-1">
+                            <div className="px-2.5 pt-1 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                              Giảng dạy &amp; học tập
+                            </div>
+                            <div className="space-y-0.5">
+                              <Link
+                                href="/teacher/students"
+                                role="menuitem"
+                                onClick={() => setOpenForPath(null)}
+                                className={`flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
+                                  pathname.startsWith("/teacher/students")
+                                    ? "bg-blue-50 text-blue-700"
+                                    : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                                }`}
+                              >
+                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
+                                  <Users className="h-4 w-4" />
+                                </span>
+                                <span>Học sinh</span>
+                              </Link>
+                              <Link
+                                href="/teacher/feedback"
+                                role="menuitem"
+                                onClick={() => setOpenForPath(null)}
+                                className={`flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
+                                  pathname.startsWith("/teacher/feedback")
+                                    ? "bg-blue-50 text-blue-700"
+                                    : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                                }`}
+                              >
+                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
+                                  <MessageSquare className="h-4 w-4" />
+                                </span>
+                                <span>Duyệt góp ý &amp; báo lỗi</span>
+                              </Link>
+                              <Link
+                                href="/media"
+                                role="menuitem"
+                                onClick={() => setOpenForPath(null)}
+                                className={`flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
+                                  pathname.startsWith("/media")
+                                    ? "bg-blue-50 text-blue-700"
+                                    : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                                }`}
+                              >
+                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-pink-100 text-pink-700">
+                                  <Film className="h-4 w-4" />
+                                </span>
+                                <span>Link giải trí &amp; File nghe</span>
+                              </Link>
+                              <Link
+                                href="/study-method"
+                                role="menuitem"
+                                onClick={() => setOpenForPath(null)}
+                                className={`flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
+                                  pathname.startsWith("/study-method")
+                                    ? "bg-blue-50 text-blue-700"
+                                    : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                                }`}
+                              >
+                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-violet-700">
+                                  <BookOpen className="h-4 w-4" />
+                                </span>
+                                <span>Cách học &amp; Lời cô</span>
+                              </Link>
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="border-t border-slate-100 pt-1">
+                          <div className="px-2.5 pt-1 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                            Góp ý &amp; hỗ trợ
+                          </div>
+                          <div className="space-y-0.5">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              data-testid="nav-quick-feedback-btn"
+                              onClick={() => {
+                                setOpenForPath(null);
+                                setFeedbackOpen(true);
+                              }}
+                              className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-left text-[13px] font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                            >
+                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
+                                <MessageSquarePlus className="h-4 w-4" />
+                              </span>
+                              <span>Góp ý</span>
+                            </button>
+                            <Link
+                              href="/feedback"
+                              role="menuitem"
+                              data-testid="nav-my-feedback-dropdown-link"
+                              onClick={() => {
+                                setOpenForPath(null);
+                              }}
+                              className={`flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] transition-colors ${
+                                liveUnreadFeedbackCount > 0
+                                  ? "font-semibold text-red-700 hover:bg-red-50"
+                                  : pathname === "/feedback"
+                                  ? "bg-blue-50 font-semibold text-blue-700"
+                                  : "font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                              }`}
+                            >
+                              <span className="flex items-center gap-2.5">
+                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-100 text-rose-700">
+                                  <MessageSquare className="h-4 w-4" />
+                                </span>
+                                <span>Góp ý của bạn</span>
+                              </span>
+                              {liveUnreadFeedbackCount > 0 && (
+                                <span
+                                  data-testid="unread-feedback-dropdown-dot"
+                                  aria-label={`${liveUnreadFeedbackCount} phản hồi chưa đọc`}
+                                  className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10px] font-extrabold text-white tabular-nums"
+                                >
+                                  {formatCornerBadgeCount(liveUnreadFeedbackCount)}
+                                </span>
+                              )}
+                            </Link>
+                          </div>
                         </div>
                       </div>
                     )}
@@ -2424,72 +2255,6 @@ export function NavbarClient({
             ) : null}
 
             <div className="px-3.5 pb-3.5 space-y-3">
-            {/* Giao diện Sáng / Tối / Bảo vệ mắt (chỉ GV/Admin; học sinh đổi trực tiếp qua icon giao diện trên header) */}
-            {colorThemeEnabled && user.role !== "STUDENT" && (
-              <div className="border-t border-slate-100 pt-2.5">
-                <div className="mb-1.5 px-0.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  Giao diện
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    [
-                      {
-                        mode: "LIGHT" as ColorThemeMode,
-                        label: "Sáng",
-                        Icon: Sun,
-                        iconCls: "bg-amber-100 text-amber-600",
-                      },
-                      {
-                        mode: "DARK" as ColorThemeMode,
-                        label: "Tối",
-                        Icon: Moon,
-                        iconCls: "bg-indigo-100 text-indigo-700",
-                      },
-                      {
-                        mode: "EYE_CARE" as ColorThemeMode,
-                        label: "Bảo vệ mắt",
-                        Icon: Eye,
-                        iconCls: "bg-emerald-100 text-emerald-700",
-                      },
-                    ] as const
-                  ).map(({ mode, label, Icon, iconCls }) => {
-                    const active = theme === mode;
-                    return (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={(e) => {
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          setTheme(mode, {
-                            x:
-                              e.clientX > 0
-                                ? e.clientX
-                                : rect.left + rect.width / 2,
-                            y:
-                              e.clientY > 0
-                                ? e.clientY
-                                : rect.top + rect.height / 2,
-                          });
-                        }}
-                        className={`flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-2xl border px-1.5 py-2 text-center text-[11px] font-bold leading-tight transition-all active:scale-[0.97] ${
-                          active
-                            ? "border-blue-400 bg-blue-50 text-blue-700 ring-1 ring-blue-300 shadow-2xs"
-                            : "border-slate-200 bg-slate-50/80 text-slate-700 hover:bg-blue-50/60"
-                        }`}
-                      >
-                        <span
-                          className={`flex h-6 w-6 items-center justify-center rounded-lg ${iconCls}`}
-                        >
-                          <Icon className="h-3.5 w-3.5 shrink-0" />
-                        </span>
-                        <span className="break-words">{label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
             {/* Đăng xuất */}
             {user && (
               <div className="border-t border-slate-100 pt-2.5">
@@ -2603,7 +2368,6 @@ export function NavbarClient({
                 aria-controls="fbu-mobile-account-sheet"
                 onClick={() => {
                   setOpenForPath(null);
-                  setToolsOpenForPath(null);
                   setMobileAccountForPath((prev) =>
                     prev === pathname ? null : pathname
                   );
@@ -2627,7 +2391,6 @@ export function NavbarClient({
               onClick={() => {
                 setMobileAccountForPath(null);
                 setOpenForPath(null);
-                setToolsOpenForPath(null);
                 if (pathname !== tab.href) {
                   setPendingNav({ href: tab.href!, fromPath: pathname });
                 }

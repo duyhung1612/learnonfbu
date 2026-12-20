@@ -790,7 +790,11 @@ export async function dispatchDeduplicatedEmail(params: {
     | "ONE_ATTEMPT_LEFT"
     | "EXPIRING_3_DAYS"
     | "ORDER_CREATED"
-    | "ORDER_CONFIRMED";
+    | "ORDER_CONFIRMED"
+    | "REGISTRATION_PENDING"
+    | "PAYMENT_PENDING_APPROVAL"
+    | "ENROLLMENT_APPROVED"
+    | "APPROVAL_REJECTED";
   userId?: string | null;
   toEmail: string | null | undefined;
   subject: string;
@@ -962,6 +966,7 @@ export async function sendNewExamPublishedEmails(
               {
                 enrollments: {
                   some: {
+                    approvalStatus: "APPROVED" as const,
                     classId: { in: params.classIds },
                     OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
                   },
@@ -1235,6 +1240,7 @@ export async function sendBatchExpiringSoonEmails(params?: {
 
   const expiringEnrollments = await prisma.classEnrollment.findMany({
     where: {
+      approvalStatus: "APPROVED",
       expiresAt: {
         gt: now,
         lte: threeDaysLater,
@@ -2554,4 +2560,248 @@ export async function sendGoogleFormRecoveryAccountEmail(params: {
     isQuotaExceeded,
     error: delivery.ok ? undefined : rawError || undefined,
   };
+}
+
+/**
+ * Thư đầu tiên khi sinh viên gửi đăng ký (Google Form / Web / Lớp miễn phí):
+ * CHỈ báo đã nhận đăng ký và đang chờ Admin/giáo viên duyệt.
+ * TUYỆT ĐỐI không gửi mật khẩu và không báo "vào lớp thành công".
+ */
+export async function sendRegistrationReceivedPendingEmail(params: {
+  dedupKey: string;
+  userId?: string | null;
+  email: string | null | undefined;
+  fullName: string;
+  username?: string | null;
+  classLabels?: string[];
+  sourceLabel?: string;
+}): Promise<{
+  delivered: boolean;
+  status: string;
+  isQuotaExceeded?: boolean;
+  error?: string;
+}> {
+  const cleanEmail = normalizeOptionalEmail(params.email);
+  if (!cleanEmail) {
+    return { delivered: false, status: "NO_EMAIL" };
+  }
+
+  const baseUrl = getAppBaseUrl();
+  const support = await getSupportContactLine();
+  const classSummary = (params.classLabels || [])
+    .map((c) => c.trim())
+    .filter(Boolean)
+    .join(", ");
+
+  const details: Array<{ label: string; value: string }> = [];
+  if (params.username) {
+    details.push({ label: "MSSV / Mã đăng nhập", value: params.username });
+  }
+  if (classSummary) {
+    details.push({ label: "Lớp đăng ký", value: classSummary });
+  }
+  if (params.sourceLabel) {
+    details.push({ label: "Nguồn đăng ký", value: params.sourceLabel });
+  }
+  details.push({
+    label: "Trạng thái",
+    value: "Đang chờ Admin / giáo viên duyệt",
+  });
+
+  const built = buildSupportEmailPair({
+    subject: "Đã nhận đăng ký Learn on FBU — Đang chờ duyệt",
+    greeting: `Chào bạn ${params.fullName},`,
+    paragraphs: [
+      "Learn on FBU đã nhận được yêu cầu đăng ký của bạn.",
+      "Hiện tài khoản và/hoặc yêu cầu vào lớp của bạn đang ở trạng thái CHỜ DUYỆT. Bạn chưa thể vào lớp hoặc làm bài cho đến khi Admin hoặc giáo viên phụ trách lớp phê duyệt.",
+      "Sau khi được duyệt, hệ thống sẽ gửi Gmail xác nhận (và mật khẩu tạm nếu là tài khoản mới). Nếu chưa được duyệt, bạn cũng sẽ nhận được thông báo lý do qua Gmail.",
+    ],
+    details,
+    linkLabel: "Trang chủ Learn on FBU",
+    linkUrl: baseUrl,
+    afterParagraphs: [
+      `Nếu cần kiểm tra nhanh hoặc hỗ trợ thêm, vui lòng liên hệ CSKH/Zalo: ${support.zaloPhone}.`,
+    ],
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
+
+  return dispatchDeduplicatedEmail({
+    dedupKey: params.dedupKey,
+    eventType: "REGISTRATION_PENDING",
+    userId: params.userId ?? null,
+    toEmail: cleanEmail,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
+  });
+}
+
+/**
+ * Thư khi lớp có giá/NCKH đã ghi nhận thanh toán thành công nhưng CHƯA mở lớp vì chờ duyệt.
+ */
+export async function sendPaymentReceivedPendingApprovalEmail(params: {
+  orderId: string;
+  orderCode: string;
+  userId?: string | null;
+  email: string | null | undefined;
+  recipientName: string;
+  classNameOrCode: string;
+  amountVnd?: number | null;
+}): Promise<{
+  delivered: boolean;
+  status: string;
+  isQuotaExceeded?: boolean;
+  error?: string;
+}> {
+  const baseUrl = getAppBaseUrl();
+  const support = await getSupportContactLine();
+  const amountText =
+    typeof params.amountVnd === "number" && params.amountVnd > 0
+      ? `${params.amountVnd.toLocaleString("vi-VN")}đ`
+      : "Đã ghi nhận";
+
+  const built = buildSupportEmailPair({
+    subject: `Đã ghi nhận thanh toán đơn ${params.orderCode} — Chờ duyệt mở lớp`,
+    greeting: `Chào bạn ${params.recipientName},`,
+    paragraphs: [
+      `Hệ thống đã ghi nhận thanh toán thành công cho đơn ${params.orderCode} (${params.classNameOrCode}).`,
+      "Theo quy định mới, lớp học phần sẽ được mở sau khi Admin hoặc giáo viên phụ trách lớp phê duyệt. Đơn và lịch sử thanh toán của bạn được lưu giữ đầy đủ để đối chiếu.",
+      "Bạn sẽ nhận được Gmail xác nhận ngay khi yêu cầu được duyệt.",
+    ],
+    details: [
+      { label: "Mã đơn", value: params.orderCode },
+      { label: "Học phần", value: params.classNameOrCode },
+      { label: "Số tiền", value: amountText },
+      { label: "Trạng thái thanh toán", value: "Đã thanh toán" },
+      { label: "Trạng thái mở lớp", value: "Đang chờ Admin / giáo viên duyệt" },
+    ],
+    linkLabel: "Trang chủ Learn on FBU",
+    linkUrl: baseUrl,
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
+
+  return dispatchDeduplicatedEmail({
+    dedupKey: `payment_pending_approval:${params.orderId}`,
+    eventType: "PAYMENT_PENDING_APPROVAL",
+    userId: params.userId ?? null,
+    toEmail: params.email,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
+  });
+}
+
+/**
+ * Thư xác nhận đã được duyệt vào lớp (dùng cho sinh viên đã có tài khoản hoạt động).
+ */
+export async function sendEnrollmentApprovedEmail(params: {
+  enrollmentId: string;
+  userId: string;
+  email: string | null | undefined;
+  fullName: string;
+  username: string;
+  classNameOrCode: string;
+}): Promise<{
+  delivered: boolean;
+  status: string;
+  isQuotaExceeded?: boolean;
+  error?: string;
+}> {
+  const baseUrl = getAppBaseUrl();
+  const support = await getSupportContactLine();
+
+  const built = buildSupportEmailPair({
+    subject: `Đã duyệt vào lớp ${params.classNameOrCode} trên Learn on FBU`,
+    greeting: `Chào bạn ${params.fullName},`,
+    paragraphs: [
+      `Yêu cầu vào lớp ${params.classNameOrCode} của bạn đã được phê duyệt.`,
+      "Bạn có thể đăng nhập vào Learn on FBU để xem bài ôn tập và bắt đầu học ngay.",
+    ],
+    details: [
+      { label: "Tên đăng nhập", value: params.username },
+      { label: "Lớp đã duyệt", value: params.classNameOrCode },
+      { label: "Trạng thái", value: "Đã được duyệt, vào học" },
+    ],
+    linkLabel: "Link vào lớp học",
+    linkUrl: `${baseUrl}/student/classes`,
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
+
+  return dispatchDeduplicatedEmail({
+    dedupKey: `enrollment_approved:${params.enrollmentId}`,
+    eventType: "ENROLLMENT_APPROVED",
+    userId: params.userId,
+    toEmail: params.email,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
+  });
+}
+
+/**
+ * Thư thông báo từ chối yêu cầu đăng ký tài khoản / vào lớp / duyệt đơn.
+ */
+export async function sendApprovalRejectedEmail(params: {
+  dedupKey: string;
+  userId?: string | null;
+  email: string | null | undefined;
+  fullName: string;
+  username?: string | null;
+  targetLabel: string;
+  reason?: string | null;
+  isPaidOrder?: boolean;
+  orderCode?: string | null;
+}): Promise<{
+  delivered: boolean;
+  status: string;
+  isQuotaExceeded?: boolean;
+  error?: string;
+}> {
+  const cleanEmail = normalizeOptionalEmail(params.email);
+  if (!cleanEmail) {
+    return { delivered: false, status: "NO_EMAIL" };
+  }
+
+  const support = await getSupportContactLine();
+  const cleanReason = (params.reason || "").trim();
+
+  const paragraphs = [
+    `Rất tiếc, yêu cầu đối với ${params.targetLabel} của bạn chưa được duyệt.`,
+    ...(cleanReason ? [`Lý do: ${cleanReason}.`] : []),
+    ...(params.isPaidOrder
+      ? [
+          `Lưu ý về thanh toán: Đơn ${params.orderCode || ""} đã ghi nhận thanh toán vẫn được GIỮ NGUYÊN lịch sử (không bị hủy tự động). Admin sẽ hỗ trợ xử lý hoàn tiền hoặc đổi lớp cho bạn.`,
+        ]
+      : []),
+    `Nếu có thắc mắc hoặc cần kiểm tra lại thông tin, vui lòng liên hệ CSKH/Zalo: ${support.zaloPhone}.`,
+  ];
+
+  const details: Array<{ label: string; value: string }> = [
+    ...(params.username ? [{ label: "MSSV / Mã đăng nhập", value: params.username }] : []),
+    ...(params.orderCode ? [{ label: "Mã đơn", value: params.orderCode }] : []),
+    { label: "Trạng thái", value: "Yêu cầu chưa được duyệt" },
+    { label: "CSKH / Zalo hỗ trợ", value: support.zaloPhone },
+  ];
+
+  const built = buildSupportEmailPair({
+    subject: `Thông báo trạng thái yêu cầu Learn on FBU — Chưa được duyệt`,
+    greeting: `Chào bạn ${params.fullName},`,
+    paragraphs,
+    details,
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
+
+  return dispatchDeduplicatedEmail({
+    dedupKey: params.dedupKey,
+    eventType: "APPROVAL_REJECTED",
+    userId: params.userId ?? null,
+    toEmail: cleanEmail,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
+  });
 }

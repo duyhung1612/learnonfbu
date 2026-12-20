@@ -5,7 +5,14 @@ import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canUserManageClass } from "@/lib/class-service";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
-import { sendAccountApprovedEmail } from "@/lib/email";
+import {
+  generateRandomTempPassword,
+  hashPassword,
+} from "@/lib/auth/password";
+import {
+  sendAccountApprovedEmail,
+  sendApprovalRejectedEmail,
+} from "@/lib/email";
 
 const batchReviewSchema = z.object({
   action: z.enum(["APPROVE", "REJECT"]),
@@ -47,10 +54,14 @@ export async function POST(request: Request) {
       username: true,
       fullName: true,
       email: true,
+      isDefaultPassword: true,
+      mustChangePassword: true,
       enrollments: {
         select: {
+          id: true,
+          approvalStatus: true,
           class: {
-            select: { id: true, teacherId: true },
+            select: { id: true, code: true, teacherId: true },
           },
         },
       },
@@ -86,15 +97,95 @@ export async function POST(request: Request) {
     .join(", ");
   const suffixMore = candidates.length > 8 ? ` (+${candidates.length - 8})` : "";
 
+  const now = new Date();
+  const tempPasswordByUserId = new Map<string, string>();
+  const approvedClassCodesByUserId = new Map<string, string[]>();
+
+  if (action === "APPROVE") {
+    for (const cand of candidates) {
+      if (cand.isDefaultPassword && cand.mustChangePassword) {
+        tempPasswordByUserId.set(cand.id, generateRandomTempPassword(10));
+      }
+      const allowedEnrollIds = cand.enrollments
+        .filter(
+          (e) =>
+            e.approvalStatus === "PENDING" &&
+            (guard.user.role === "ADMIN" || canUserManageClass(guard.user, e.class))
+        )
+        .map((e) => e.id);
+      approvedClassCodesByUserId.set(
+        cand.id,
+        cand.enrollments
+          .filter((e) => allowedEnrollIds.includes(e.id))
+          .map((e) => e.class.code)
+      );
+    }
+  }
+
   await prisma.$transaction(async (tx) => {
     if (action === "APPROVE") {
+      for (const cand of candidates) {
+        const plainTemp = tempPasswordByUserId.get(cand.id);
+        const pwHash = plainTemp ? await hashPassword(plainTemp) : null;
+        await tx.user.update({
+          where: { id: cand.id },
+          data: {
+            status: "ACTIVE",
+            approvedAt: now,
+            approvedById: guard.user.id,
+            rejectedAt: null,
+            rejectedById: null,
+            rejectionReason: null,
+            ...(pwHash
+              ? {
+                  passwordHash: pwHash,
+                  isDefaultPassword: true,
+                  mustChangePassword: true,
+                }
+              : {}),
+          },
+        });
+        const allowedEnrollIds = cand.enrollments
+          .filter(
+            (e) =>
+              e.approvalStatus === "PENDING" &&
+              (guard.user.role === "ADMIN" ||
+                canUserManageClass(guard.user, e.class))
+          )
+          .map((e) => e.id);
+        if (allowedEnrollIds.length > 0) {
+          await tx.classEnrollment.updateMany({
+            where: { id: { in: allowedEnrollIds } },
+            data: {
+              approvalStatus: "APPROVED",
+              approvedAt: now,
+              approvedById: guard.user.id,
+              rejectedAt: null,
+              rejectedById: null,
+              rejectionReason: null,
+            },
+          });
+        }
+      }
+    } else {
       await tx.user.updateMany({
         where: { id: { in: processedIds }, status: "PENDING" },
-        data: { status: "ACTIVE", approvedAt: new Date() },
+        data: {
+          status: "REJECTED",
+          rejectedAt: now,
+          rejectedById: guard.user.id,
+          rejectionReason: cleanReason,
+          tokenVersion: { increment: 1 },
+        },
       });
-    } else {
-      await tx.user.deleteMany({
-        where: { id: { in: processedIds }, status: "PENDING" },
+      await tx.classEnrollment.updateMany({
+        where: { studentId: { in: processedIds }, approvalStatus: "PENDING" },
+        data: {
+          approvalStatus: "REJECTED",
+          rejectedAt: now,
+          rejectedById: guard.user.id,
+          rejectionReason: cleanReason,
+        },
       });
     }
   });
@@ -117,11 +208,16 @@ export async function POST(request: Request) {
         approvalEmailsFailed++;
         continue;
       }
+      const plainTemp = tempPasswordByUserId.get(cand.id) ?? null;
+      const clsCodes = (approvedClassCodesByUserId.get(cand.id) || []).join(", ");
       const mailRes = await sendAccountApprovedEmail({
         userId: cand.id,
         email: cand.email,
         fullName: cand.fullName,
         username: cand.username,
+        classNameOrCode: clsCodes || undefined,
+        isAutoIssuedTempPassword: Boolean(plainTemp),
+        tempPassword: plainTemp,
       }).catch(() => ({
         delivered: false,
         status: "FAILED",
@@ -136,6 +232,24 @@ export async function POST(request: Request) {
         }
       }
       if (idx < withEmail.length - 1 && !approvalQuotaExceeded) {
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+      }
+    }
+  } else {
+    const withEmail = candidates.filter((c) => Boolean(c.email));
+    for (let idx = 0; idx < withEmail.length; idx++) {
+      const cand = withEmail[idx];
+      if (!cand.email) continue;
+      await sendApprovalRejectedEmail({
+        dedupKey: `batch_user_rejected:${cand.id}:${Date.now()}`,
+        userId: cand.id,
+        email: cand.email,
+        fullName: cand.fullName,
+        username: cand.username,
+        targetLabel: `yêu cầu đăng ký tài khoản (${cand.username})`,
+        reason: cleanReason,
+      }).catch(() => null);
+      if (idx < withEmail.length - 1) {
         await new Promise((resolve) => setTimeout(resolve, 1200));
       }
     }

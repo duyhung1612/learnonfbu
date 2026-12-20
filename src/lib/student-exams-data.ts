@@ -30,6 +30,19 @@ import {
   type UnitAssignableQuestionInput,
 } from "@/lib/student-skill-nav";
 
+export interface StudentEnrollmentRequestInfo {
+  enrollmentId: string;
+  classId: string;
+  code: string;
+  name: string;
+  approvalStatus: "PENDING" | "REJECTED";
+  requestedAt: string;
+  rejectedAt: string | null;
+  rejectionReason: string | null;
+  requestSource: string | null;
+  hasPaidOrder: boolean;
+}
+
 export interface StudentEnrolledClassInfo {
   classId: string;
   code: string;
@@ -104,6 +117,7 @@ const getCachedClassExamPeerStats = unstable_cache(
           JOIN "User" u ON u."id" = ce."studentId"
           WHERE ec."examId" IN (${Prisma.join(sortedExamIds)})
             AND ec."classId" IN (${Prisma.join(sortedClassIds)})
+            AND ce."approvalStatus" = 'APPROVED'
             AND u."role" = 'STUDENT'
             AND u."status" = 'ACTIVE'
             AND u."isTestAccount" = false
@@ -137,6 +151,7 @@ const getCachedClassExamPeerStats = unstable_cache(
           JOIN "User" u ON u."id" = ce."studentId"
           WHERE ec."examId" IN (${Prisma.join(sortedExamIds)})
             AND ec."classId" IN (${Prisma.join(sortedClassIds)})
+            AND ce."approvalStatus" = 'APPROVED'
             AND u."role" = 'STUDENT'
             AND u."status" = 'ACTIVE'
             AND u."isTestAccount" = false
@@ -147,6 +162,7 @@ const getCachedClassExamPeerStats = unstable_cache(
           FROM "ClassEnrollment" ce
           JOIN "User" u ON u."id" = ce."studentId"
           WHERE ce."classId" IN (${Prisma.join(sortedClassIds)})
+            AND ce."approvalStatus" = 'APPROVED'
             AND u."role" = 'STUDENT'
             AND u."status" = 'ACTIVE'
             AND u."isTestAccount" = false
@@ -167,6 +183,7 @@ const getCachedClassExamPeerStats = unstable_cache(
               SELECT 1
               FROM "ClassEnrollment" ce
               WHERE ce."studentId" = a."studentId"
+                AND ce."approvalStatus" = 'APPROVED'
                 AND ce."classId" IN (${Prisma.join(sortedClassIds)})
             )
           GROUP BY a."examId"
@@ -215,18 +232,26 @@ export async function loadStudentClassesAndExams(params: {
 }): Promise<{
   classes: StudentEnrolledClassInfo[];
   exams: NormalizedStudentExamItem[];
+  enrollmentRequests: StudentEnrollmentRequestInfo[];
 }> {
   const { studentId, language } = params;
 
-  const [appSettings, enrollments, userRecord] = await Promise.all([
+  const [appSettings, allEnrollments, userRecord] = await Promise.all([
     getAppSettings().catch(() => null),
     prisma.classEnrollment.findMany({
       where: { studentId },
       orderBy: { class: { code: "asc" } },
       select: {
+        id: true,
         classId: true,
         studentOrder: true,
         expiresAt: true,
+        sourceOrderId: true,
+        approvalStatus: true,
+        requestSource: true,
+        requestedAt: true,
+        rejectedAt: true,
+        rejectionReason: true,
         batch: { select: { name: true, endsAt: true, isActive: true } },
         class: {
           select: {
@@ -240,6 +265,7 @@ export async function loadStudentClassesAndExams(params: {
               select: {
                 enrollments: {
                   where: {
+                    approvalStatus: "APPROVED",
                     student: {
                       role: "STUDENT",
                       status: "ACTIVE",
@@ -260,6 +286,41 @@ export async function loadStudentClassesAndExams(params: {
           select: { isPremium: true },
         }),
   ]);
+  const enrollments = allEnrollments.filter(
+    (e) => e.approvalStatus === "APPROVED"
+  );
+  const rawRequests = allEnrollments.filter(
+    (e) => e.approvalStatus === "PENDING" || e.approvalStatus === "REJECTED"
+  );
+  const reqOrderIds = rawRequests
+    .map((e) => e.sourceOrderId)
+    .filter((id): id is string => Boolean(id));
+  const paidOrderIdSet = new Set<string>();
+  if (reqOrderIds.length > 0) {
+    const paidOrders = await prisma.classMaterialOrder.findMany({
+      where: {
+        id: { in: reqOrderIds },
+        paymentConfirmed: true,
+        amountVnd: { gt: 0 },
+      },
+      select: { id: true },
+    });
+    for (const po of paidOrders) paidOrderIdSet.add(po.id);
+  }
+  const enrollmentRequests: StudentEnrollmentRequestInfo[] = rawRequests.map(
+    (e) => ({
+      enrollmentId: e.id,
+      classId: e.classId,
+      code: e.class.code,
+      name: e.class.name,
+      approvalStatus: e.approvalStatus as "PENDING" | "REJECTED",
+      requestedAt: e.requestedAt.toISOString(),
+      rejectedAt: e.rejectedAt ? e.rejectedAt.toISOString() : null,
+      rejectionReason: e.rejectionReason ?? null,
+      requestSource: e.requestSource ?? null,
+      hasPaidOrder: Boolean(e.sourceOrderId && paidOrderIdSet.has(e.sourceOrderId)),
+    })
+  );
   const rawIsPremium =
     typeof params.isPremium === "boolean"
       ? params.isPremium
@@ -595,5 +656,5 @@ export async function loadStudentClassesAndExams(params: {
     })
   );
 
-  return { classes, exams };
+  return { classes, exams, enrollmentRequests };
 }

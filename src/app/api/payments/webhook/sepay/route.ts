@@ -432,6 +432,7 @@ export async function POST(request: Request) {
       bankReferenceCode,
       gatewayPayload: payload as unknown as Prisma.InputJsonValue,
       expectAmountVnd: transferAmount,
+      approvalGranted: false,
     });
 
     await recordAccessLog({
@@ -439,19 +440,27 @@ export async function POST(request: Request) {
       username: result.studentUsername || "SEPAY_WEBHOOK",
       action: result.alreadyFulfilled
         ? "SEPAY_WEBHOOK_DUPLICATE"
+        : result.pendingApproval
+        ? "SEPAY_PAYMENT_PENDING_APPROVAL"
         : "SEPAY_AUTO_APPROVE",
-      detail: `SePay ${result.alreadyFulfilled ? "nhắc lại" : "tự duyệt"} đơn ${
-        result.orderCode
-      } (${Math.round(transferAmount)}đ) [${sigVerify.mode || "verified"}] — Lớp: ${
-        result.enrolledClassCodes.join(", ") || "N/A"
-      }${result.extraAttemptsGranted > 0 ? ` +${result.extraAttemptsGranted} lượt` : ""}`,
+      detail: `SePay ${
+        result.alreadyFulfilled
+          ? "nhắc lại"
+          : result.pendingApproval
+          ? "ghi nhận đã thanh toán (chờ Admin/giáo viên duyệt mở lớp)"
+          : "tự duyệt"
+      } đơn ${result.orderCode} (${Math.round(transferAmount)}đ) [${
+        sigVerify.mode || "verified"
+      }]`,
       ipAddress: ip === "unknown" ? null : ip,
     });
 
     return NextResponse.json({
       success: true,
       ok: true,
-      approved: true,
+      approved: !result.pendingApproval,
+      pendingApproval: result.pendingApproval,
+      paymentConfirmed: true,
       alreadyFulfilled: result.alreadyFulfilled,
       orderCode: result.orderCode,
       enrolledClassCodes: result.enrolledClassCodes,

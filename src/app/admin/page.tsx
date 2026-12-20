@@ -66,6 +66,7 @@ export default async function AdminDashboardPage() {
     examStatusGroups,
     feedbackStatusGroups,
     supportStatusGroups,
+    pendingApprovalStatsRaw,
     testSummary,
   ] = await Promise.all([
     getCachedStudentStatusCounts(),
@@ -334,11 +335,47 @@ export default async function AdminDashboardPage() {
         _count: { _all: true },
       })
       .catch(() => []),
+    prisma
+      .$queryRaw<
+        Array<{
+          pendingEnrollments: number;
+          pendingApprovalOrders: number;
+          sourceReviewUsers: number;
+          sourceReviewEnrollments: number;
+        }>
+      >(Prisma.sql`
+        SELECT
+          (SELECT COUNT(*)::int FROM "ClassEnrollment" WHERE "approvalStatus" = 'PENDING') AS "pendingEnrollments",
+          (SELECT COUNT(*)::int FROM "ClassMaterialOrder" WHERE "approvalStatus" = 'PENDING' AND "status" <> 'CANCELLED') AS "pendingApprovalOrders",
+          (SELECT COUNT(*)::int FROM "User" WHERE "needsSourceReview" = true) AS "sourceReviewUsers",
+          (SELECT COUNT(*)::int FROM "ClassEnrollment" WHERE "needsSourceReview" = true) AS "sourceReviewEnrollments"
+      `)
+      .catch(() => [
+        {
+          pendingEnrollments: 0,
+          pendingApprovalOrders: 0,
+          sourceReviewUsers: 0,
+          sourceReviewEnrollments: 0,
+        },
+      ]),
     getTestAccountStatsSummary(),
   ]);
 
   const pendingCount = studentCounts.pendingCount;
   const studentCount = studentCounts.activeCount;
+  const approvalStats = pendingApprovalStatsRaw[0] ?? {
+    pendingEnrollments: 0,
+    pendingApprovalOrders: 0,
+    sourceReviewUsers: 0,
+    sourceReviewEnrollments: 0,
+  };
+  const totalSourceReviewCount =
+    (Number(approvalStats.sourceReviewUsers) || 0) +
+    (Number(approvalStats.sourceReviewEnrollments) || 0);
+  const totalPendingApprovals =
+    pendingCount +
+    (Number(approvalStats.pendingEnrollments) || 0) +
+    (Number(approvalStats.pendingApprovalOrders) || 0);
 
   const submissionCountMap = new Map<string, number>();
   for (const row of dailySubmissionsRaw) {
@@ -585,10 +622,17 @@ export default async function AdminDashboardPage() {
             </div>
             <div className="grid w-full grid-cols-1 gap-2 sm:w-auto sm:flex sm:flex-wrap sm:gap-2.5">
               <Link
+                href="/admin/approvals"
+                className="inline-flex items-center justify-center rounded-xl bg-amber-600 px-4 py-2.5 text-center text-sm font-semibold text-white transition-all duration-150 hover:bg-amber-700 active:scale-[0.97]"
+              >
+                Trung tâm duyệt
+                {totalPendingApprovals > 0 ? ` (${totalPendingApprovals})` : ""}
+              </Link>
+              <Link
                 href="/admin/users"
                 className="inline-flex items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-center text-sm font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97]"
               >
-                + Quản lý & Import tài khoản
+                + Quản lý &amp; Import tài khoản
               </Link>
               <Link
                 href="/admin/classes"
@@ -601,17 +645,49 @@ export default async function AdminDashboardPage() {
 
           {user.isDefaultPassword && <DefaultPasswordBanner />}
 
-          {pendingCount > 0 && (
+          {(totalPendingApprovals > 0 || totalSourceReviewCount > 0) && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-              <div>
-                Có <strong>{pendingCount} tài khoản sinh viên</strong> mới tự đăng ký đang{" "}
-                <strong>chờ duyệt</strong>.
+              <div className="space-y-0.5">
+                {totalPendingApprovals > 0 ? (
+                  <div>
+                    Có{" "}
+                    {pendingCount > 0 && (
+                      <>
+                        <strong>{pendingCount} tài khoản</strong>
+                      </>
+                    )}
+                    {Number(approvalStats.pendingEnrollments) > 0 && (
+                      <>
+                        {pendingCount > 0 ? " · " : ""}
+                        <strong>{approvalStats.pendingEnrollments} yêu cầu vào lớp</strong>
+                      </>
+                    )}
+                    {Number(approvalStats.pendingApprovalOrders) > 0 && (
+                      <>
+                        {pendingCount > 0 || Number(approvalStats.pendingEnrollments) > 0
+                          ? " · "
+                          : ""}
+                        <strong>{approvalStats.pendingApprovalOrders} đơn đăng ký</strong>
+                      </>
+                    )}{" "}
+                    đang <strong>chờ duyệt</strong>.
+                  </div>
+                ) : (
+                  <div>Hiện không có tài khoản hoặc yêu cầu vào lớp mới đang chờ duyệt.</div>
+                )}
+                {totalSourceReviewCount > 0 && (
+                  <div className="text-xs text-amber-900">
+                    Danh sách chờ kiểm tra nguồn dữ liệu cũ:{" "}
+                    <strong>{approvalStats.sourceReviewUsers} tài khoản</strong> ·{" "}
+                    <strong>{approvalStats.sourceReviewEnrollments} lượt vào lớp</strong>.
+                  </div>
+                )}
               </div>
               <Link
-                href="/admin/users"
+                href="/admin/approvals"
                 className="rounded-xl bg-amber-700 px-4 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-amber-800 active:scale-[0.97]"
               >
-                Xem & Duyệt ngay →
+                Mở trang Duyệt &amp; Kiểm tra nguồn →
               </Link>
             </div>
           )}

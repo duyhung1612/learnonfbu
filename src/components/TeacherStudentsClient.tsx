@@ -47,6 +47,10 @@ const STATUS_META: Record<UserStatus, { label: string; badgeClass: string }> = {
     label: "Đã khóa",
     badgeClass: "bg-red-100 text-red-800",
   },
+  REJECTED: {
+    label: "Đã từ chối",
+    badgeClass: "bg-rose-100 text-rose-800",
+  },
 };
 
 export interface TeacherStudentsInitialFilters {

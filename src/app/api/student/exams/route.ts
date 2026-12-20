@@ -15,7 +15,7 @@ export async function GET() {
 
   const studentId = guard.user.id;
   const enrollments = await prisma.classEnrollment.findMany({
-    where: { studentId },
+    where: { studentId, approvalStatus: "APPROVED" },
     select: {
       classId: true,
       expiresAt: true,

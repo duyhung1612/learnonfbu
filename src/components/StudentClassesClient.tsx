@@ -18,6 +18,7 @@ import type { RevealModeKey } from "@/lib/exam-meta";
 import type {
   NormalizedStudentExamItem,
   StudentEnrolledClassInfo,
+  StudentEnrollmentRequestInfo,
 } from "@/lib/student-exams-data";
 import { StudentExamCard } from "./StudentExamCard";
 import { PageFadeIn, StaggerCard, UX_SPRING } from "./MotionPrimitives";
@@ -56,11 +57,13 @@ const REVEAL_MENU_TABS: Array<{
 export function StudentClassesClient({
   classes,
   exams,
+  enrollmentRequests = [],
   headerSection,
   purchaseSection,
 }: {
   classes: StudentEnrolledClassInfo[];
   exams: NormalizedStudentExamItem[];
+  enrollmentRequests?: StudentEnrollmentRequestInfo[];
   headerSection?: React.ReactNode;
   purchaseSection?: React.ReactNode;
 }) {
@@ -146,19 +149,112 @@ export function StudentClassesClient({
     });
   }, [classExams, revealTab, searchQuery, todoFilter]);
 
+  const requestsSection =
+    enrollmentRequests.length > 0 ? (
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-slate-900">
+            Yêu cầu vào lớp đang chờ / chưa được duyệt ({enrollmentRequests.length})
+          </h2>
+          <span className="text-[11px] text-slate-500">
+            Cần hỗ trợ? Zalo CSKH:{" "}
+            <a
+              href="https://zalo.me/0356458178"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-blue-700 hover:underline"
+            >
+              0356458178
+            </a>
+          </span>
+        </div>
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          {enrollmentRequests.map((req) => {
+            const isRejected = req.approvalStatus === "REJECTED";
+            return (
+              <div
+                key={req.enrollmentId}
+                className={`rounded-xl border p-3.5 text-xs space-y-1.5 ${
+                  isRejected
+                    ? "border-rose-300 bg-rose-50 text-rose-950"
+                    : "border-amber-300 bg-amber-50 text-amber-950"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono font-extrabold">
+                    {req.code}
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold ${
+                      isRejected
+                        ? "bg-rose-200 text-rose-900"
+                        : "bg-amber-200 text-amber-900"
+                    }`}
+                  >
+                    {isRejected
+                      ? "Yêu cầu chưa được duyệt"
+                      : "Đang chờ Admin/giáo viên duyệt"}
+                  </span>
+                </div>
+                <div className="font-semibold text-slate-900">{req.name}</div>
+                {isRejected ? (
+                  <p className="text-[11px] leading-relaxed">
+                    {req.rejectionReason ? (
+                      <>
+                        Lý do: <strong>{req.rejectionReason}</strong>.{" "}
+                      </>
+                    ) : null}
+                    {req.hasPaidOrder
+                      ? "Đơn thanh toán của bạn vẫn được giữ nguyên để Admin hỗ trợ hoàn/đổi. "
+                      : null}
+                    Liên hệ CSKH/Zalo:{" "}
+                    <a
+                      href="https://zalo.me/0356458178"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold underline"
+                    >
+                      0356458178
+                    </a>
+                    .
+                  </p>
+                ) : (
+                  <p className="text-[11px] leading-relaxed">
+                    {req.hasPaidOrder
+                      ? "Đã ghi nhận thanh toán — chờ Admin/giáo viên duyệt mở lớp."
+                      : "Yêu cầu đang chờ duyệt. Sau khi được duyệt bạn sẽ thấy nút vào học và làm bài tại đây."}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    ) : null;
+
   if (!activeClass) {
     return (
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 space-y-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-24 sm:px-6 sm:pb-10 space-y-6">
         <PageFadeIn className="space-y-6">
           {headerSection}
+          {requestsSection}
           <div className="rounded-2xl border border-amber-300 bg-amber-50 p-6 text-sm text-amber-950 shadow-xs space-y-2">
             <div className="flex items-center gap-2 font-bold">
               <AlertCircle className="h-5 w-5 text-amber-700" />
-              <span>Bạn chưa được xếp vào lớp học phần nào</span>
+              <span>Bạn chưa có lớp học phần nào được duyệt</span>
             </div>
             <p className="text-xs text-amber-900">
-              Sau khi Quản trị viên hoặc Giảng viên duyệt xếp lớp, toàn bộ bài kiểm
-              tra, bài ôn tập và tiến độ của lớp sẽ hiển thị ngay tại đây.
+              Sau khi Admin hoặc giáo viên phụ trách duyệt yêu cầu vào lớp, toàn bộ bài kiểm
+              tra, bài ôn tập và tiến độ của lớp sẽ hiển thị ngay tại đây. Cần hỗ trợ nhắn Zalo{" "}
+              <a
+                href="https://zalo.me/0356458178"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold underline"
+              >
+                0356458178
+              </a>
+              .
             </p>
           </div>
         </PageFadeIn>
@@ -168,9 +264,10 @@ export function StudentClassesClient({
   }
 
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-4 sm:px-6 sm:py-6 space-y-5">
+    <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-24 sm:px-6 sm:py-6 space-y-5">
       <PageFadeIn className="space-y-5">
         {headerSection}
+        {requestsSection}
           <div className="space-y-6">
             {/* Chọn lớp nếu sinh viên thuộc nhiều lớp */}
             {classes.length > 1 && (
@@ -221,6 +318,10 @@ export function StudentClassesClient({
                 <h2 className="text-lg font-bold leading-snug text-slate-900 sm:text-xl">
                   {activeClass.name}
                 </h2>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Đã được duyệt, vào học
+                </span>
                 {activeClass.isExpired ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700">
                     <AlertCircle className="h-3.5 w-3.5" />

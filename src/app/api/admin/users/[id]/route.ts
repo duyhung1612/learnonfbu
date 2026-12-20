@@ -232,12 +232,40 @@ export async function PATCH(
     bumpTokenVersion = true;
   }
 
+  const isPendingApprove =
+    target.status === "PENDING" && parsed.data.status === "ACTIVE";
+  const nowApprove = new Date();
+  let autoTempPasswordForApproved: string | null = null;
+  if (
+    isPendingApprove &&
+    !passwordHashUpdate &&
+    target.isDefaultPassword &&
+    target.mustChangePassword
+  ) {
+    autoTempPasswordForApproved = generateRandomTempPassword(10);
+    passwordHashUpdate = await hashPassword(autoTempPasswordForApproved);
+    isDefaultPasswordUpdate = true;
+    mustChangePasswordUpdate = true;
+  }
+
   const approvedAtUpdate =
     parsed.data.status === "PENDING"
-      ? { approvedAt: null }
+      ? { approvedAt: null, approvedById: null }
       : parsed.data.status === "ACTIVE" &&
         (target.status === "PENDING" || !target.approvedAt)
-      ? { approvedAt: new Date() }
+      ? {
+          approvedAt: nowApprove,
+          approvedById: guard.user.id,
+          rejectedAt: null,
+          rejectedById: null,
+          rejectionReason: null,
+        }
+      : parsed.data.status === "REJECTED"
+      ? {
+          rejectedAt: nowApprove,
+          rejectedById: guard.user.id,
+          tokenVersion: { increment: 1 },
+        }
       : {};
 
   try {
@@ -372,9 +400,32 @@ export async function PATCH(
             nextOrder = preferred;
           }
           await tx.classEnrollment.create({
-            data: { classId, studentId: id, studentOrder: nextOrder },
+            data: {
+              classId,
+              studentId: id,
+              studentOrder: nextOrder,
+              approvalStatus: "APPROVED",
+              requestSource: "ADMIN_CREATED",
+              requestedAt: nowApprove,
+              approvedAt: nowApprove,
+              approvedById: guard.user.id,
+            },
           });
         }
+      }
+
+      if (isPendingApprove) {
+        await tx.classEnrollment.updateMany({
+          where: { studentId: id, approvalStatus: "PENDING" },
+          data: {
+            approvalStatus: "APPROVED",
+            approvedAt: nowApprove,
+            approvedById: guard.user.id,
+            rejectedAt: null,
+            rejectedById: null,
+            rejectionReason: null,
+          },
+        });
       }
 
       const fullRow = await tx.user.findUniqueOrThrow({
@@ -563,6 +614,8 @@ export async function PATCH(
         email: updated.email,
         fullName: updated.fullName,
         username: updated.username,
+        isAutoIssuedTempPassword: Boolean(autoTempPasswordForApproved),
+        tempPassword: autoTempPasswordForApproved,
       }).catch(() => null);
     }
 

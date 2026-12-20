@@ -114,7 +114,10 @@ export async function canStudentAccessExam(params: {
   }
 
   const enrollments = await prisma.classEnrollment.findMany({
-    where: { studentId: params.studentId },
+    where: {
+      studentId: params.studentId,
+      approvalStatus: "APPROVED",
+    },
     select: {
       classId: true,
       expiresAt: true,
@@ -139,7 +142,7 @@ export async function canStudentAccessExam(params: {
     (es) => es.studentId === params.studentId
   );
 
-  // Nếu chưa mua / chưa được xếp vào lớp học phần nào thì KHÔNG được vào
+  // Nếu chưa được duyệt vào lớp học phần nào thì KHÔNG được vào
   if (!hasActiveClassAccess && !inAllowedStudent) {
     if (hasExpiredClassOnly) {
       return {
@@ -150,11 +153,42 @@ export async function canStudentAccessExam(params: {
           "Gói học phần đợt này đã hết hạn làm bài. Bạn vẫn có thể xem lại điểm và lịch sử đã làm, hoặc mua gói đợt mới.",
       };
     }
+    const pendingOrRejected =
+      allowedClassSet.size > 0
+        ? await prisma.classEnrollment.findFirst({
+            where: {
+              studentId: params.studentId,
+              classId: { in: Array.from(allowedClassSet) },
+              approvalStatus: { in: ["PENDING", "REJECTED"] },
+            },
+            orderBy: { requestedAt: "desc" },
+            select: { approvalStatus: true, rejectionReason: true },
+          })
+        : null;
+    if (pendingOrRejected?.approvalStatus === "PENDING") {
+      return {
+        allowed: false,
+        expiredByBatch: false,
+        reason:
+          "Yêu cầu vào lớp của bạn đang chờ Admin hoặc giáo viên phụ trách duyệt. Bạn chưa thể làm bài cho đến khi được duyệt.",
+      };
+    }
+    if (pendingOrRejected?.approvalStatus === "REJECTED") {
+      return {
+        allowed: false,
+        expiredByBatch: false,
+        reason: `Yêu cầu vào lớp của bạn chưa được duyệt${
+          pendingOrRejected.rejectionReason
+            ? ` (${pendingOrRejected.rejectionReason})`
+            : ""
+        }. Vui lòng liên hệ CSKH/Zalo 0356458178 để được hỗ trợ.`,
+      };
+    }
     return {
       allowed: false,
       expiredByBatch: false,
       reason:
-        "Bạn chưa mua học phần này hoặc chưa nằm trong danh sách lớp được giao bài.",
+        "Bạn chưa được duyệt vào học phần này hoặc chưa nằm trong danh sách lớp được giao bài.",
     };
   }
 

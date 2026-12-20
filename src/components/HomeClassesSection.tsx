@@ -214,6 +214,8 @@ export function HomeClassesSection({
         const refreshedOrder: CreatedOrderInfo = {
           ...orderCandidate,
           status: data.status,
+          approvalStatus: data.approvalStatus ?? orderCandidate.approvalStatus ?? null,
+          rejectionReason: data.rejectionReason ?? orderCandidate.rejectionReason ?? null,
           paymentConfirmed: Boolean(data.paymentConfirmed),
           hasLinkedStudent: Boolean(data.hasLinkedStudent),
           hasBill: Boolean(data.hasBill),
@@ -490,7 +492,7 @@ export function HomeClassesSection({
           setFormError(
             data?.error ||
               (isSelectedClassFree
-                ? "Không thể đăng ký vào lớp miễn phí. Vui lòng thử lại."
+                ? "Không thể gửi yêu cầu vào lớp miễn phí. Vui lòng thử lại."
                 : "Không thể tạo đơn và mã QR thanh toán. Vui lòng thử lại.")
           );
         }
@@ -508,6 +510,11 @@ export function HomeClassesSection({
         isFreeEnrollment: Boolean(
           data.isFreeEnrollment || data.order?.isFreeEnrollment
         ),
+        approvalStatus: data.order?.approvalStatus ?? null,
+        rejectionReason: data.order?.rejectionReason ?? null,
+        requiresApproval: Boolean(
+          data.requiresApproval || data.order?.approvalStatus === "PENDING"
+        ),
         accountCreated: Boolean(data.order?.accountCreated),
         credentialsEmailed: Boolean(data.order?.credentialsEmailed),
         autoSignedIn: Boolean(data.order?.autoSignedIn),
@@ -516,9 +523,10 @@ export function HomeClassesSection({
       };
       setCreatedOrder(nextCreatedOrder);
       if (
-        nextCreatedOrder.isFreeEnrollment ||
         (nextCreatedOrder.status === "CONFIRMED" &&
-          nextCreatedOrder.hasLinkedStudent)
+          nextCreatedOrder.approvalStatus === "APPROVED" &&
+          nextCreatedOrder.hasLinkedStudent) ||
+        nextCreatedOrder.requiresApproval
       ) {
         clearOpenCheckoutSessionOrder();
       } else {
@@ -1146,14 +1154,14 @@ export function HomeClassesSection({
                     <div className="rounded-xl border border-emerald-200 bg-emerald-50/75 p-4 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="text-sm font-extrabold text-slate-900">
-                          Đăng ký vào lớp miễn phí {selectedClass.code}
+                          Gửi yêu cầu vào lớp miễn phí {selectedClass.code}
                         </div>
                         <span className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-extrabold text-white">
-                          Miễn phí
+                          Miễn phí · Chờ duyệt
                         </span>
                       </div>
                       <p className="text-xs text-slate-700">
-                        Mở ngay{" "}
+                        Lớp gồm{" "}
                         <strong>
                           {selectedClass.materials.length} tài liệu học tập
                         </strong>{" "}
@@ -1164,7 +1172,8 @@ export function HomeClassesSection({
                         thuộc lớp <strong>{selectedClass.name}</strong> (Thường{" "}
                         {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài ·
                         Premium {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài).
-                        Không cần chuyển khoản hay quét mã QR.
+                        Không cần chuyển khoản, nhưng yêu cầu của bạn cần{" "}
+                        <strong>Admin hoặc giáo viên lớp duyệt</strong> trước khi vào lớp làm bài.
                       </p>
                     </div>
                   ) : (
@@ -1300,15 +1309,16 @@ export function HomeClassesSection({
                         </strong>
                         . Vui lòng kiểm tra / điền đủ Họ tên, Số điện thoại và Gmail bên dưới rồi bấm{" "}
                         <strong>
-                          {isSelectedClassFree ? "Vào lớp miễn phí" : "Tiếp tục"}
+                          {isSelectedClassFree ? "Gửi yêu cầu vào lớp" : "Tiếp tục"}
                         </strong>
                         .
                       </div>
                     ) : isSelectedClassFree ? (
-                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-xs leading-relaxed text-emerald-950">
-                        <strong>Vào lớp miễn phí ngay:</strong> Điền đủ{" "}
+                      <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs leading-relaxed text-amber-950">
+                        <strong>Gửi yêu cầu vào lớp miễn phí (chờ duyệt):</strong> Điền đủ{" "}
                         <strong>Họ tên, Số điện thoại, Gmail</strong> rồi bấm{" "}
-                        <strong>Vào lớp miễn phí</strong> — không hiện mã QR, không qua bước thanh toán. Hệ thống tự tạo tài khoản vào lớp (Thường {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài · Premium {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài). Sau khi đăng ký, thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy thư trong Hộp thư đến, hãy kiểm tra mục <strong>Spam/Thư rác</strong> và bấm ‘Không phải thư rác’ để lần sau thư vào đúng hộp thư đến.
+                        <strong>Gửi yêu cầu vào lớp</strong>. Không cần chuyển khoản hay quét QR. Tài khoản và lớp sẽ ở trạng thái{" "}
+                        <strong>Chờ Admin/giáo viên duyệt</strong> — khi được duyệt bạn mới vào lớp làm bài và nhận thư xác nhận qua Gmail. Nếu chưa thấy thư, hãy kiểm tra mục <strong>Spam/Thư rác</strong>.
                       </div>
                     ) : (
                       <div className="rounded-xl border border-blue-200 bg-blue-50/80 px-4 py-3 text-xs leading-relaxed text-blue-950">
@@ -1534,7 +1544,7 @@ export function HomeClassesSection({
                         <ShoppingBag className="h-4 w-4" />
                         <span>
                           {isSelectedClassFree
-                            ? "Vào lớp miễn phí"
+                            ? "Đăng ký vào lớp"
                             : "Đăng ký vào lớp & Mua tài liệu"}
                         </span>
                       </button>
@@ -1547,8 +1557,8 @@ export function HomeClassesSection({
                 <>
                   <span className="text-[11px] text-slate-500">
                     {isSelectedClassFree
-                      ? "Bấm Vào lớp miễn phí để vào lớp ngay, không cần chuyển khoản hay quét mã QR."
-                      : "Bấm Tiếp tục để lưu thông tin đơn và hiện mã QR VietQR thanh toán."}
+                      ? "Bấm Gửi yêu cầu vào lớp để đăng ký. Admin hoặc giáo viên duyệt xong bạn mới vào học được."
+                      : "Bấm Tiếp tục để lưu thông tin đơn và hiện mã QR VietQR thanh toán (duyệt xong mới mở lớp)."}
                   </span>
                   <div className="flex items-center gap-2">
                     <button
@@ -1578,10 +1588,10 @@ export function HomeClassesSection({
                       <span>
                         {submitting
                           ? isSelectedClassFree
-                            ? "Đang vào lớp miễn phí..."
+                            ? "Đang gửi yêu cầu..."
                             : "Đang tạo đơn & mã QR..."
                           : isSelectedClassFree
-                          ? "Vào lớp miễn phí"
+                          ? "Gửi yêu cầu vào lớp"
                           : "Tiếp tục →"}
                       </span>
                     </button>
@@ -1591,9 +1601,14 @@ export function HomeClassesSection({
 
               {modalView === "success" && (
                 <>
-                  <span className="text-[11px] text-emerald-700 font-semibold">
-                    {createdOrder?.isFreeEnrollment || createdOrder?.amountVnd === 0
-                      ? `Đã mở quyền vào lớp miễn phí (Thường ${STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài · Premium ${PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài).`
+                  <span className="text-[11px] font-semibold text-amber-800">
+                    {createdOrder?.requiresApproval ||
+                    createdOrder?.approvalStatus === "PENDING"
+                      ? "Yêu cầu đang chờ Admin hoặc giáo viên lớp duyệt trước khi mở lớp."
+                      : createdOrder?.approvalStatus === "REJECTED"
+                      ? "Yêu cầu chưa được duyệt — liên hệ CSKH/Zalo 0356458178."
+                      : createdOrder?.isFreeEnrollment || createdOrder?.amountVnd === 0
+                      ? "Đã được duyệt, bạn có thể vào lớp học."
                       : "Lưu lại mã yêu cầu để đối chiếu khi nhận tài liệu."}
                   </span>
                   <button

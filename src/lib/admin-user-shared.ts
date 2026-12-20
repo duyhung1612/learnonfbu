@@ -25,6 +25,7 @@ export const CONFLICT_STATUS_LABELS: Record<UserStatus, string> = {
   ACTIVE: "Đang hoạt động",
   PENDING: "Chờ duyệt",
   LOCKED: "Đã khóa",
+  REJECTED: "Đã từ chối",
 };
 
 export type AdminCreateConflictField = "username" | "email" | "phone";

@@ -444,6 +444,23 @@ export function RegisterForm({
               </div>
             )}
 
+            <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/90 p-3 text-xs leading-relaxed text-amber-950">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+              <span>
+                <strong>Lưu ý quan trọng:</strong> Sau khi đăng ký, tài khoản và yêu cầu vào lớp (<strong>kể cả lớp miễn phí</strong>) đều ở trạng thái{" "}
+                <strong>Đang chờ Admin/giáo viên duyệt</strong>. Được duyệt xong bạn mới vào lớp và làm bài được. Cần hỗ trợ nhắn Zalo:{" "}
+                <a
+                  href={zaloSupport.zaloHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-bold underline"
+                >
+                  {zaloSupport.digits}
+                </a>
+                .
+              </span>
+            </div>
+
             {successMessage ? (
               <div className="space-y-4">
                 <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">

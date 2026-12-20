@@ -66,6 +66,9 @@ export interface CheckoutOrderPayload {
   momoAvailable?: boolean;
   statusToken?: string;
   status?: "PENDING" | "CONFIRMED" | "CANCELLED";
+  approvalStatus?: "PENDING" | "APPROVED" | "REJECTED" | null;
+  rejectionReason?: string | null;
+  requiresApproval?: boolean;
   paymentConfirmed?: boolean;
   hasLinkedStudent?: boolean;
   hasBill?: boolean;
@@ -97,6 +100,12 @@ export function OrderCheckoutPanel(props: {
   const router = useRouter();
   const [status, setStatus] = useState<"PENDING" | "CONFIRMED" | "CANCELLED">(
     props.order.status ?? "PENDING"
+  );
+  const [approvalStatus, setApprovalStatus] = useState<
+    "PENDING" | "APPROVED" | "REJECTED" | null
+  >(props.order.approvalStatus ?? (props.order.requiresApproval ? "PENDING" : null));
+  const [rejectionReason, setRejectionReason] = useState<string | null>(
+    props.order.rejectionReason ?? null
   );
   const [manualChecking, setManualChecking] = useState(false);
   const [manualCheckNotice, setManualCheckNotice] = useState<string>("");
@@ -219,6 +228,12 @@ export function OrderCheckoutPanel(props: {
       const data = await res.json().catch(() => null);
       if (res.ok && data?.status) {
         setStatus(data.status);
+        if (data.approvalStatus) {
+          setApprovalStatus(data.approvalStatus);
+        }
+        if (data.rejectionReason !== undefined) {
+          setRejectionReason(data.rejectionReason ?? null);
+        }
         if (typeof data.hasLinkedStudent === "boolean") {
           setHasLinkedStudent(data.hasLinkedStudent);
         }
@@ -614,16 +629,172 @@ export function OrderCheckoutPanel(props: {
     }
   }
 
-  if (status === "CANCELLED") {
+  const isFreeOrderCheck = Boolean(
+    props.order.isFreeEnrollment || props.order.amountVnd === 0
+  );
+
+  // TRẠNG THÁI 3: YÊU CẦU BỊ TỪ CHỐI (giữ nguyên đơn nếu đã thanh toán)
+  if (approvalStatus === "REJECTED") {
+    const isPaidPreserved =
+      !isFreeOrderCheck && (status === "CONFIRMED" || paymentConfirmed);
     return (
-      <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-xs text-red-900 space-y-1.5">
-        <div className="font-extrabold text-sm">Đơn hàng {props.order.orderCode} đã bị hủy</div>
-        <p>Nếu bạn đã chuyển khoản cho đơn này, hãy liên hệ Messenger/Zalo kèm mã đơn hoặc ảnh bill để được hỗ trợ ngay.</p>
+      <div
+        data-testid="order-approval-rejected"
+        className="rounded-2xl border border-rose-300 bg-rose-50 p-5 text-xs text-rose-950 space-y-2.5"
+      >
+        <div className="flex items-center gap-2 font-extrabold text-sm text-rose-900">
+          <AlertCircle className="h-5 w-5 shrink-0 text-rose-600" />
+          <span>
+            Yêu cầu chưa được duyệt — Lớp {props.order.classCode}
+          </span>
+        </div>
+        <p className="leading-relaxed">
+          Mã yêu cầu: <strong className="font-mono">{props.order.orderCode}</strong>.
+          {rejectionReason ? (
+            <>
+              {" "}
+              Lý do: <strong>{rejectionReason}</strong>.
+            </>
+          ) : (
+            " Admin hoặc giáo viên chưa duyệt yêu cầu vào lớp này."
+          )}
+        </p>
+        {isPaidPreserved && (
+          <p className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 font-medium text-amber-950">
+            Đơn đã thanh toán của bạn <strong>vẫn được giữ nguyên lịch sử</strong> (không tự hủy). Admin sẽ kiểm tra và hỗ trợ hoàn tiền hoặc đổi lớp.
+          </p>
+        )}
+        <p className="leading-relaxed">
+          Cần hỗ trợ, vui lòng liên hệ CSKH/Zalo:{" "}
+          <a
+            href={zalo.zaloHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-bold text-rose-900 underline"
+          >
+            {zalo.digits}
+          </a>
+          .
+        </p>
       </div>
     );
   }
 
-  // BƯỚC 3: ĐÃ XÁC NHẬN (MIỄN PHÍ HOẶC THANH TOÁN THÀNH CÔNG)
+  // TRẠNG THÁI 1 (MIỄN PHÍ): ĐANG CHỜ ADMIN/GIÁO VIÊN DUYỆT
+  if (
+    isFreeOrderCheck &&
+    status === "PENDING" &&
+    (approvalStatus === "PENDING" || props.order.requiresApproval)
+  ) {
+    return (
+      <div
+        data-testid="free-enrollment-pending"
+        className="rounded-2xl border border-amber-300 bg-amber-50 p-5 space-y-3 text-amber-950"
+      >
+        <div className="flex items-center gap-2 font-extrabold text-base">
+          <ShieldAlert className="h-6 w-6 text-amber-600 shrink-0" />
+          <span>Đang chờ Admin/giáo viên duyệt vào lớp {props.order.classCode}</span>
+        </div>
+        <p className="text-xs leading-relaxed">
+          Mã yêu cầu: <strong className="font-mono">{props.order.orderCode}</strong> ·{" "}
+          <strong className="text-emerald-700">Miễn phí</strong>. Hệ thống đã ghi nhận yêu cầu nhưng{" "}
+          <strong>chưa tự mở lớp</strong>. Chỉ khi Admin hoặc giáo viên phụ trách lớp duyệt xong, bạn mới vào lớp làm bài và nhận Gmail xác nhận.
+        </p>
+        <p className="text-[11px] leading-relaxed text-amber-900">
+          Nếu chưa thấy thư báo đã tiếp nhận, kiểm tra mục <strong>Spam/Thư rác</strong> trong Gmail hoặc nhắn CSKH/Zalo:{" "}
+          <a
+            href={zalo.zaloHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-bold underline"
+          >
+            {zalo.digits}
+          </a>
+          .
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={manualChecking}
+            onClick={() => void checkOrderStatusOnce(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-4 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+          >
+            {manualChecking ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5" />
+            )}
+            <span>Kiểm tra lại trạng thái duyệt</span>
+          </button>
+        </div>
+        {manualCheckNotice && (
+          <p className="text-[11px] text-amber-900">{manualCheckNotice}</p>
+        )}
+      </div>
+    );
+  }
+
+  if (status === "CANCELLED") {
+    return (
+      <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-xs text-red-900 space-y-1.5">
+        <div className="font-extrabold text-sm">Đơn hàng {props.order.orderCode} đã bị hủy</div>
+        <p>Nếu bạn đã chuyển khoản cho đơn này, hãy liên hệ Messenger/Zalo {zalo.digits} kèm mã đơn hoặc ảnh bill để được hỗ trợ ngay.</p>
+      </div>
+    );
+  }
+
+  // BƯỚC 3: ĐÃ XÁC NHẬN THANH TOÁN (NHƯNG CHƯA DUYỆT MỞ LỚP)
+  if (status === "CONFIRMED" && approvalStatus !== "APPROVED" && !isFreeOrderCheck) {
+    return (
+      <div
+        data-testid="order-paid-pending-approval"
+        className="rounded-2xl border border-amber-300 bg-amber-50 p-5 space-y-3 text-amber-950"
+      >
+        <div className="flex items-center gap-2 font-extrabold text-base">
+          <CheckCircle2 className="h-6 w-6 text-emerald-600 shrink-0" />
+          <span>Đã ghi nhận thanh toán — Đang chờ duyệt mở lớp</span>
+        </div>
+        <p className="text-xs leading-relaxed">
+          Đơn <strong className="font-mono">{props.order.orderCode}</strong> (
+          <strong>{formatMaterialPriceVnd(props.order.amountVnd)}</strong>) đã được ghi nhận thanh toán an toàn cho lớp{" "}
+          <strong>
+            {props.order.classCode}
+            {props.order.extraClassCode ? ` + ${props.order.extraClassCode}` : ""}
+          </strong>
+          . Tuy nhiên hệ thống <strong>chưa tự mở lớp</strong> cho đến khi Admin hoặc giáo viên phụ trách duyệt xong.
+        </p>
+        <p className="text-[11px] leading-relaxed text-amber-900">
+          Sau khi được duyệt, bạn sẽ nhận thông báo qua Gmail và vào lớp học được ngay. Cần hỗ trợ gấp, liên hệ CSKH/Zalo:{" "}
+          <a
+            href={zalo.zaloHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-bold underline"
+          >
+            {zalo.digits}
+          </a>
+          .
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={manualChecking}
+            onClick={() => void checkOrderStatusOnce(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-4 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+          >
+            {manualChecking ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5" />
+            )}
+            <span>Kiểm tra lại trạng thái duyệt</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // BƯỚC 3: ĐÃ XÁC NHẬN & ĐÃ ĐƯỢC DUYỆT
   if (status === "CONFIRMED") {
     const isFreeOrder = Boolean(
       props.order.isFreeEnrollment || props.order.amountVnd === 0
@@ -799,7 +970,7 @@ export function OrderCheckoutPanel(props: {
       return (
         <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 space-y-2 text-xs text-amber-950">
           <div className="font-extrabold text-sm">
-            Không thể tự động vào lớp miễn phí {props.order.classCode}
+            Không thể gửi yêu cầu vào lớp miễn phí {props.order.classCode}
           </div>
           <p>{props.order.accountIssuanceBlockedReason}</p>
         </div>

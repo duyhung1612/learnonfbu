@@ -72,7 +72,7 @@ export default async function StudentHomePage({
       }),
     ]);
 
-  const { classes, exams } = catalogData;
+  const { classes, exams, enrollmentRequests } = catalogData;
   const todayDiligencePoints = todayPtsAgg._sum.points ?? 0;
   const effectiveStreak = getEffectiveStreak(
     streakUser?.currentStreak ?? user.currentStreak,
@@ -281,6 +281,74 @@ export default async function StudentHomePage({
                 </div>
               </div>
             </div>
+
+            {enrollmentRequests.length > 0 && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-2.5">
+                <div className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
+                  Trạng thái yêu cầu vào lớp mới ({enrollmentRequests.length})
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {enrollmentRequests.map((req) => {
+                    const isRejected = req.approvalStatus === "REJECTED";
+                    return (
+                      <div
+                        key={req.enrollmentId}
+                        className={`rounded-xl border p-3 text-xs space-y-1 ${
+                          isRejected
+                            ? "border-rose-300 bg-rose-50 text-rose-950"
+                            : "border-amber-300 bg-amber-50 text-amber-950"
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-bold">
+                            {req.code} — {req.name}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                              isRejected
+                                ? "bg-rose-200 text-rose-900"
+                                : "bg-amber-200 text-amber-900"
+                            }`}
+                          >
+                            {isRejected
+                              ? "Yêu cầu chưa được duyệt"
+                              : "Đang chờ Admin/giáo viên duyệt"}
+                          </span>
+                        </div>
+                        {isRejected ? (
+                          <p className="text-[11px] leading-relaxed">
+                            {req.rejectionReason ? (
+                              <>
+                                Lý do: <strong>{req.rejectionReason}</strong>.{" "}
+                              </>
+                            ) : null}
+                            {req.hasPaidOrder
+                              ? "Đơn thanh toán vẫn được giữ nguyên để Admin hỗ trợ hoàn/đổi. "
+                              : null}
+                            Liên hệ CSKH/Zalo:{" "}
+                            <a
+                              href="https://zalo.me/0356458178"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-bold underline"
+                            >
+                              0356458178
+                            </a>
+                            .
+                          </p>
+                        ) : (
+                          <p className="text-[11px] leading-relaxed">
+                            {req.hasPaidOrder
+                              ? "Đã ghi nhận thanh toán — chờ Admin/giáo viên duyệt mở lớp."
+                              : "Chưa mở quyền làm bài cho đến khi Admin hoặc giáo viên lớp duyệt."}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {classes.length === 0 && (
               <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-950 shadow-xs">
