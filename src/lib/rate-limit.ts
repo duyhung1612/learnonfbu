@@ -56,6 +56,50 @@ function consumeEmergencyMemoryFallback(params: {
 
 let cachedRedis: Redis | null | undefined;
 const sharedLimiters = new Map<string, Ratelimit>();
+let redisCooldownUntil = 0;
+let lastRedisCooldownReason: "quota" | "error" | null = null;
+
+const REDIS_QUOTA_COOLDOWN_MS = 10 * 60 * 1000; // 10 phút khi hết hạn mức tháng Upstash
+const REDIS_TRANSIENT_COOLDOWN_MS = 30 * 1000; // 30 giây khi lỗi mạng/timeout tạm thời
+
+function isRedisQuotaError(err: unknown): boolean {
+  const msg =
+    err instanceof Error
+      ? err.message
+      : typeof err === "string"
+      ? err
+      : String(err ?? "");
+  return /max requests limit exceeded|quota|monthly limit|limit exceeded/i.test(
+    msg
+  );
+}
+
+function summarizeRedisError(err: unknown): string {
+  const raw =
+    err instanceof Error
+      ? err.message
+      : typeof err === "string"
+      ? err
+      : String(err ?? "unknown error");
+  return raw.replace(/\s+/g, " ").trim().slice(0, 220);
+}
+
+function openRedisCooldown(kind: "quota" | "error", detail: string): void {
+  const now = Date.now();
+  const durationMs =
+    kind === "quota" ? REDIS_QUOTA_COOLDOWN_MS : REDIS_TRANSIENT_COOLDOWN_MS;
+  const shouldLog =
+    now >= redisCooldownUntil || lastRedisCooldownReason !== kind;
+  redisCooldownUntil = Math.max(redisCooldownUntil, now + durationMs);
+  lastRedisCooldownReason = kind;
+  if (shouldLog) {
+    console.warn(
+      kind === "quota"
+        ? `[RateLimit] Upstash Redis đã hết hạn mức request (${detail}). Tạm chuyển về bộ nhớ cục bộ trong 10 phút để tránh lỗi/chậm.`
+        : `[RateLimit] Redis tạm lỗi (${detail}). Tạm chuyển về bộ nhớ cục bộ trong 30 giây.`
+    );
+  }
+}
 
 function getSharedRedisClient(): Redis | null {
   if (cachedRedis !== undefined) return cachedRedis;
@@ -108,6 +152,11 @@ export async function consumeDistributedRateLimit(params: {
   maxRequests: number;
   windowMs: number;
 }): Promise<{ allowed: boolean; retryAfterSeconds: number; backend: "redis" | "memory" }> {
+  if (Date.now() < redisCooldownUntil) {
+    const mem = consumeEmergencyMemoryFallback(params);
+    return { ...mem, backend: "memory" };
+  }
+
   const limiter = getSharedLimiter(params.maxRequests, params.windowMs);
   if (!limiter) {
     const mem = consumeEmergencyMemoryFallback(params);
@@ -125,9 +174,14 @@ export async function consumeDistributedRateLimit(params: {
     if (timerId !== undefined) clearTimeout(timerId);
 
     if (!result) {
-      console.warn("[RateLimit] Redis timeout (>1200ms), fallback về bộ nhớ tạm.");
+      openRedisCooldown("error", "timeout >1200ms");
       const mem = consumeEmergencyMemoryFallback(params);
       return { ...mem, backend: "memory" };
+    }
+
+    if (lastRedisCooldownReason !== null) {
+      lastRedisCooldownReason = null;
+      redisCooldownUntil = 0;
     }
 
     if (!result.success) {
@@ -139,7 +193,10 @@ export async function consumeDistributedRateLimit(params: {
     }
     return { allowed: true, retryAfterSeconds: 0, backend: "redis" };
   } catch (err) {
-    console.warn("[RateLimit] Lỗi kết nối Redis, fallback về bộ nhớ tạm:", err);
+    openRedisCooldown(
+      isRedisQuotaError(err) ? "quota" : "error",
+      summarizeRedisError(err)
+    );
     const mem = consumeEmergencyMemoryFallback(params);
     return { ...mem, backend: "memory" };
   }

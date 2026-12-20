@@ -199,6 +199,8 @@ export async function proxy(request: NextRequest) {
       loginUrl.searchParams.set("reason", "auth_required");
       const redirectRes = NextResponse.redirect(loginUrl);
       redirectRes.headers.set("Content-Security-Policy", cspHeader);
+      redirectRes.headers.set("Cache-Control", "private, no-store, max-age=0");
+      redirectRes.headers.set("Pragma", "no-cache");
       return redirectRes;
     }
 
@@ -208,6 +210,8 @@ export async function proxy(request: NextRequest) {
           new URL("/forbidden", request.url)
         );
         forbiddenRes.headers.set("Content-Security-Policy", cspHeader);
+        forbiddenRes.headers.set("Cache-Control", "private, no-store, max-age=0");
+        forbiddenRes.headers.set("Pragma", "no-cache");
         return forbiddenRes;
       }
       if (
@@ -219,6 +223,8 @@ export async function proxy(request: NextRequest) {
           new URL("/forbidden", request.url)
         );
         forbiddenRes.headers.set("Content-Security-Policy", cspHeader);
+        forbiddenRes.headers.set("Cache-Control", "private, no-store, max-age=0");
+        forbiddenRes.headers.set("Pragma", "no-cache");
         return forbiddenRes;
       }
       if (pathname.startsWith("/student") && session.role !== "STUDENT") {
@@ -226,6 +232,8 @@ export async function proxy(request: NextRequest) {
           new URL("/forbidden", request.url)
         );
         forbiddenRes.headers.set("Content-Security-Policy", cspHeader);
+        forbiddenRes.headers.set("Cache-Control", "private, no-store, max-age=0");
+        forbiddenRes.headers.set("Pragma", "no-cache");
         return forbiddenRes;
       }
     }

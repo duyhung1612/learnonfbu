@@ -45,17 +45,29 @@ export async function clearSessionCookie(): Promise<void> {
   });
 }
 
-export const getCurrentUser = cache(async () => {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  if (!token) return null;
+const TRANSIENT_PRISMA_CODES = new Set([
+  "P1001",
+  "P1002",
+  "P1008",
+  "P1017",
+  "P2024",
+  "P2034",
+]);
 
-  const payload = await verifySessionToken(token);
-  if (!payload) return null;
+function isTransientDbError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const code = "code" in err ? String((err as { code?: unknown }).code ?? "") : "";
+  if (TRANSIENT_PRISMA_CODES.has(code)) return true;
+  const msg = err instanceof Error ? err.message : String(err);
+  return /ECONNRESET|ETIMEDOUT|ECONNREFUSED|socket hang up|connection terminated|can't reach database server|server has closed the connection|closed while state was/i.test(
+    msg
+  );
+}
 
-  const [user, appSettings] = await Promise.all([
+async function findSessionUserWithRetry(userId: string) {
+  const query = () =>
     prisma.user.findUnique({
-      where: { id: payload.userId },
+      where: { id: userId },
       select: {
         id: true,
         fullName: true,
@@ -93,7 +105,38 @@ export const getCurrentUser = cache(async () => {
         lastOfflineAt: true,
         createdAt: true,
       },
-    }),
+    });
+
+  try {
+    return await query();
+  } catch (err) {
+    if (!isTransientDbError(err)) {
+      console.error("[Session] Lỗi truy vấn tài khoản phiên đăng nhập:", err);
+      throw err;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    try {
+      return await query();
+    } catch (retryErr) {
+      console.error(
+        "[Session] Lỗi truy vấn tài khoản phiên đăng nhập sau khi thử lại:",
+        retryErr
+      );
+      throw retryErr;
+    }
+  }
+}
+
+export const getCurrentUser = cache(async () => {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!token) return null;
+
+  const payload = await verifySessionToken(token);
+  if (!payload) return null;
+
+  const [user, appSettings] = await Promise.all([
+    findSessionUserWithRetry(payload.userId),
     getAppSettings().catch(() => null),
   ]);
 

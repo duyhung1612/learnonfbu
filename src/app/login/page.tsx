@@ -7,7 +7,10 @@ export const dynamic = "force-dynamic";
 
 export default async function LoginPage() {
   const [user, settings] = await Promise.all([
-    getCurrentUser(),
+    getCurrentUser().catch((err) => {
+      console.error("[LoginPage] Không thể đọc phiên đăng nhập tạm thời:", err);
+      return null;
+    }),
     getAppSettings(),
   ]);
   if (user) {

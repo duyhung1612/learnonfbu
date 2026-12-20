@@ -19,10 +19,23 @@ export const metadata = buildPageMetadata({
   keywords: DEFAULT_SITE_KEYWORDS,
 });
 
+async function loadHomePublicDataWithRetry() {
+  try {
+    return await getCachedHomePublicData();
+  } catch (err) {
+    console.warn("[HomePage] Lỗi tải dữ liệu trang chủ, thử lại lần 2:", err);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    return getCachedHomePublicData();
+  }
+}
+
 export default async function HomePage() {
   const [user, publicData, settings] = await Promise.all([
-    getCurrentUser(),
-    getCachedHomePublicData(),
+    getCurrentUser().catch((err) => {
+      console.error("[HomePage] Không thể đọc phiên đăng nhập tạm thời:", err);
+      return null;
+    }),
+    loadHomePublicDataWithRetry(),
     getAppSettings(),
   ]);
   const targetHref = user ? getHomePathForRole(user.role) : null;
