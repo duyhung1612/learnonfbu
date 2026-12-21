@@ -9,6 +9,7 @@ import {
   buildStudentProgressSummary,
   getEffectiveStreak,
   getLeaderboardData,
+  resolveOwnLeaderboardEntry,
 } from "@/lib/gamification";
 
 export interface ProfileClassMembershipItem {
@@ -106,6 +107,7 @@ export async function loadPersonalProfileViewData(params: {
         profileVerifiedAt: true,
         reduceMotion: true,
         emailNotificationsEnabled: true,
+        showOnLeaderboard: true,
         sloganEnabled: true,
         sloganMode: true,
         sloganTemplateId: true,
@@ -441,6 +443,7 @@ export async function loadPersonalProfileViewData(params: {
         dbUser.profileVerifiedVersion < Math.max(1, appSettings.profileCheckVersion || 1),
       reduceMotion: dbUser.reduceMotion,
       emailNotificationsEnabled: dbUser.emailNotificationsEnabled,
+      showOnLeaderboard: dbUser.showOnLeaderboard,
       role: dbUser.role,
       isPremium: effectiveIsPremium,
       premiumSystemEnabled: appSettings.premiumEnabled,
@@ -471,7 +474,9 @@ export async function loadPersonalProfileViewData(params: {
       averageScore,
       scoredAttemptsCount,
     },
-    myRank: leaderboard.mine?.rank ?? null,
+    myRank: isStudent && "ranked" in leaderboard
+      ? resolveOwnLeaderboardEntry(leaderboard, params.userId)?.rank ?? null
+      : null,
     awards,
     recentAttempts: mappedPrefetchedAttempts.slice(0, RECENT_ATTEMPTS_PER_CLASS_LIMIT),
     recentAttemptsByClass,

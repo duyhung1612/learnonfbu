@@ -12,9 +12,9 @@ import {
   LEADERBOARD_TOP_LIMIT,
   LeaderboardPeriod,
   LeaderboardSortBy,
+  type LeaderboardViewerRole,
 } from "@/lib/gamification";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
-import { sanitizeGuestDisplayName } from "@/lib/mask-pii";
 
 function parsePeriod(raw: string | null): LeaderboardPeriod {
   if (raw === "week" || raw === "all" || raw === "month") return raw;
@@ -28,25 +28,25 @@ function parseSortBy(raw: string | null): LeaderboardSortBy {
 
 export async function GET(request: Request) {
   const user = await getCurrentUser().catch(() => null);
-  const isGuest = !user;
-
-  if (user && user.role !== "TEACHER" && user.role !== "STUDENT") {
-    return NextResponse.json({ error: "Không có quyền truy cập." }, { status: 403 });
-  }
+  const viewerRole: LeaderboardViewerRole = user ? user.role : "GUEST";
+  const isGuest = viewerRole === "GUEST";
+  const isStaff = viewerRole === "TEACHER" || viewerRole === "ADMIN";
 
   const { searchParams } = new URL(request.url);
   const period = parsePeriod(searchParams.get("period"));
   const sortBy = parseSortBy(searchParams.get("sortBy"));
-  const classId = isGuest ? undefined : searchParams.get("classId")?.trim() || undefined;
+  // Khách và học sinh bị khóa cứng toàn trường Top 20, bỏ qua mọi tham số classId/page/limit/pageSize/q/search
+  const classId = isStaff ? searchParams.get("classId")?.trim() || undefined : undefined;
   const rawLimit = Number(
     searchParams.get("limit") ?? searchParams.get("pageSize")
   );
   const rawPage = Number(searchParams.get("page"));
-  const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
-  const pageSize =
-    Number.isFinite(rawLimit) && rawLimit >= 1
+  const page = isStaff && Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+  const pageSize = isStaff
+    ? Number.isFinite(rawLimit) && rawLimit >= 1
       ? Math.min(50, Math.floor(rawLimit))
-      : LEADERBOARD_TOP_LIMIT;
+      : LEADERBOARD_TOP_LIMIT
+    : LEADERBOARD_TOP_LIMIT;
 
   const [data, cachedClasses] = await Promise.all([
     getLeaderboardData({
@@ -55,7 +55,7 @@ export async function GET(request: Request) {
       classId,
       currentUserId: user?.id,
     }),
-    isGuest ? Promise.resolve([]) : getCachedClassesLite(),
+    isStaff ? getCachedClassesLite() : Promise.resolve([]),
   ]);
   const classes = cachedClasses.map((c) => ({
     id: c.id,
@@ -66,46 +66,16 @@ export async function GET(request: Request) {
   const payload = buildLeaderboardViewerPayload({
     data,
     viewerUserId: user?.id ?? "",
+    viewerRole,
     page,
     pageSize,
   });
 
-  const sanitizeEntry = <
-    T extends { fullName: string; username: string; classes: string[] }
-  >(
-    e: T
-  ): T =>
-    isGuest
-      ? {
-          ...e,
-          fullName: sanitizeGuestDisplayName(e.fullName),
-          username: "",
-          classes: [],
-        }
-      : e;
-
   return NextResponse.json(
-    isGuest
-      ? {
-          ...payload,
-          topThree: payload.topThree.map(sanitizeEntry),
-          ranked: payload.ranked.map(sanitizeEntry),
-          mine: null,
-          awards: payload.awards.map((aw) => ({
-            ...aw,
-            user: {
-              ...aw.user,
-              fullName: sanitizeGuestDisplayName(aw.user.fullName),
-              username: "",
-            },
-          })),
-          canFinalizeMonth: false,
-          classes: [],
-        }
-      : {
-          ...payload,
-          classes,
-        },
+    {
+      ...payload,
+      classes: isStaff ? classes : [],
+    },
     {
       headers: {
         "Cache-Control": isGuest

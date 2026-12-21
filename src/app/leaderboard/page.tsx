@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCachedClassesLite } from "@/lib/shared-cached-queries";
 import {
@@ -8,9 +7,9 @@ import {
   LEADERBOARD_TOP_LIMIT,
   LeaderboardPeriod,
   LeaderboardSortBy,
+  type LeaderboardViewerRole,
 } from "@/lib/gamification";
 import { LeaderboardClient } from "@/components/LeaderboardClient";
-import { sanitizeGuestDisplayName } from "@/lib/mask-pii";
 
 export const dynamic = "force-dynamic";
 
@@ -32,11 +31,9 @@ export default async function LeaderboardPage({
     getCurrentUser().catch(() => null),
     searchParams,
   ]);
-  if (user?.role === "ADMIN") {
-    redirect("/admin");
-  }
-
-  const isGuest = !user;
+  const viewerRole: LeaderboardViewerRole = user ? user.role : "GUEST";
+  const isGuest = viewerRole === "GUEST";
+  const isStaff = viewerRole === "TEACHER" || viewerRole === "ADMIN";
 
   const explicitPeriod: LeaderboardPeriod | null =
     resolvedParams.period === "week" ||
@@ -46,10 +43,11 @@ export default async function LeaderboardPage({
       : null;
   const sortBy: LeaderboardSortBy =
     resolvedParams.sortBy === "avg" ? "avg" : "diligence";
-  const classId = !isGuest ? resolvedParams.classId?.trim() || undefined : undefined;
+  // Khách và học sinh bị khóa cứng toàn trường Top 20, bỏ qua classId/page trên URL
+  const classId = isStaff ? resolvedParams.classId?.trim() || undefined : undefined;
   const rawPage = Number(resolvedParams.page);
   const page =
-    Number.isFinite(rawPage) && rawPage >= 1
+    isStaff && Number.isFinite(rawPage) && rawPage >= 1
       ? Math.floor(rawPage)
       : 1;
 
@@ -62,7 +60,7 @@ export default async function LeaderboardPage({
       classId,
       currentUserId: user?.id,
     }),
-    isGuest ? Promise.resolve([]) : getCachedClassesLite(),
+    isStaff ? getCachedClassesLite() : Promise.resolve([]),
   ]);
   const classes = cachedClasses.map((c) => ({
     id: c.id,
@@ -86,24 +84,10 @@ export default async function LeaderboardPage({
   const payload = buildLeaderboardViewerPayload({
     data,
     viewerUserId: user?.id ?? "",
+    viewerRole,
     page,
     pageSize: LEADERBOARD_TOP_LIMIT,
   });
-
-  // Với khách chưa đăng nhập: chỉ công khai tên hiển thị an toàn (không email), avatar, điểm & chuỗi; tuyệt đối ẩn MSV/username và danh sách lớp
-  const sanitizeEntry = <
-    T extends { fullName: string; username: string; classes: string[] }
-  >(
-    e: T
-  ): T =>
-    isGuest
-      ? {
-          ...e,
-          fullName: sanitizeGuestDisplayName(e.fullName),
-          username: "",
-          classes: [],
-        }
-      : e;
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
@@ -111,24 +95,13 @@ export default async function LeaderboardPage({
         <LeaderboardClient
           initialPeriod={payload.period}
           initialSortBy={payload.sortBy}
-          initialClassId={classId || ""}
+          initialClassId={isStaff ? classId || "" : ""}
           monthKey={payload.monthKey}
-          topThree={payload.topThree.map(sanitizeEntry)}
-          ranked={payload.ranked.map(sanitizeEntry)}
-          mine={isGuest ? null : payload.mine}
-          awards={payload.awards.map((aw) =>
-            isGuest
-              ? {
-                  ...aw,
-                  user: {
-                    ...aw.user,
-                    fullName: sanitizeGuestDisplayName(aw.user.fullName),
-                    username: "",
-                  },
-                }
-              : aw
-          )}
-          classes={classes}
+          topThree={payload.topThree}
+          ranked={payload.ranked}
+          mine={payload.mine}
+          awards={payload.awards}
+          classes={isStaff ? classes : []}
           settings={{
             top1BonusPoints: payload.settings.top1BonusPoints,
             top2BonusPoints: payload.settings.top2BonusPoints,
@@ -136,10 +109,12 @@ export default async function LeaderboardPage({
             leaderboardTheme: payload.settings.leaderboardTheme,
           }}
           isOfficiallyFinalized={payload.isOfficiallyFinalized}
-          canFinalizeMonth={!isGuest && payload.canFinalizeMonth}
+          canFinalizeMonth={user?.role === "TEACHER" && payload.canFinalizeMonth}
           canConfigure={user?.role === "TEACHER"}
-          isAdmin={false}
+          isAdmin={user?.role === "ADMIN"}
+          isStaff={isStaff}
           isGuest={isGuest}
+          hiddenCount={payload.hiddenCount}
           currentUserId={user?.id ?? ""}
           page={payload.page}
           totalPages={payload.totalPages}

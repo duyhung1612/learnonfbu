@@ -17,6 +17,7 @@ import {
   getVietnamDateKey,
   shiftVietnamDateKey,
 } from "./dashboard-analytics";
+import { sanitizeGuestDisplayName } from "./mask-pii";
 
 export const DAILY_DILIGENCE_CAP = 100;
 export const MONTHLY_BUG_REPORT_LIMIT = 5;
@@ -585,6 +586,7 @@ const getCachedLeaderboardCore = unstable_cache(
         username: true,
         avatarUrl: true,
         isPremium: true,
+        showOnLeaderboard: true,
         gender: true,
         equippedCharacter: true,
         currentStreak: true,
@@ -606,6 +608,7 @@ const getCachedLeaderboardCore = unstable_cache(
             username: true,
             avatarUrl: true,
             isPremium: true,
+            showOnLeaderboard: true,
             gender: true,
             equippedCharacter: true,
           },
@@ -976,6 +979,7 @@ const getCachedLeaderboardCore = unstable_cache(
         username: s.username,
         avatarUrl: s.avatarUrl,
         isPremium: effectiveIsPremium,
+        showOnLeaderboard: s.showOnLeaderboard,
         gender: displayGender,
         equippedCharacter: resolvedEquip as unknown as Record<string, string>,
         classes: s.enrollments.map((e) => e.class.code),
@@ -1150,6 +1154,7 @@ const getCachedLeaderboardCore = unstable_cache(
           user: {
             ...aw.user,
             isPremium: Boolean(settings.premiumEnabled && aw.user.isPremium),
+            showOnLeaderboard: aw.user.showOnLeaderboard,
             equippedCharacter:
               aw.user.equippedCharacter &&
               typeof aw.user.equippedCharacter === "object"
@@ -1181,7 +1186,7 @@ const getCachedLeaderboardCore = unstable_cache(
       }),
     };
   },
-  ["leaderboard-core-v4"],
+  ["leaderboard-core-v5"],
   {
     revalidate: CACHE_TTL_SECONDS.leaderboard,
     tags: [CACHE_TAGS.leaderboard],
@@ -1214,49 +1219,179 @@ export async function getLeaderboardData(params: {
 
 export const LEADERBOARD_TOP_LIMIT = 20;
 
+export type LeaderboardViewerRole = "GUEST" | "STUDENT" | "TEACHER" | "ADMIN";
+
+function hasLeaderboardActivity(entry: {
+  completedExamsCount: number;
+  submittedAttemptsCount: number;
+  diligencePoints: number;
+}): boolean {
+  return (
+    entry.completedExamsCount > 0 ||
+    entry.submittedAttemptsCount > 0 ||
+    entry.diligencePoints > 0
+  );
+}
+
+/**
+ * Xây dựng danh sách công khai đã loại bỏ học sinh tắt "Hiển thị tên trên Bảng Phong Thần"
+ * và đánh lại thứ hạng 1..N để người xếp sau được đẩy lên lấp đủ Top 20.
+ */
+export function buildPublicVisibleRanking<
+  TData extends Awaited<ReturnType<typeof getLeaderboardData>>
+>(data: TData): TData["ranked"] {
+  const settings = data.settings;
+  return data.ranked
+    .filter((entry) => entry.showOnLeaderboard)
+    .map((entry, idx) => ({
+      ...entry,
+      rank: idx + 1,
+      bonusPoints:
+        idx === 0
+          ? settings.top1BonusPoints
+          : idx === 1
+          ? settings.top2BonusPoints
+          : idx === 2
+          ? settings.top3BonusPoints
+          : 0,
+      title: resolveStudentLeaderboardTitle({
+        rank: idx + 1,
+        examAvgScore: entry.examAvgScore,
+        bestExamScore: entry.bestExamScore,
+        completedExamsCount: entry.completedExamsCount,
+        diligencePoints: entry.diligencePoints,
+        currentStreak: entry.currentStreak,
+        longestStreak: entry.longestStreak,
+        allTimeDiligencePoints: entry.allTimeDiligencePoints,
+        monthlyWinsCount: entry.monthlyWinsCount,
+      }),
+    }));
+}
+
+/**
+ * Lấy hạng hiển thị nhất quán cho chính học sinh đó trên Hồ sơ / Tiến độ / Bảng Phong Thần:
+ * - Nếu đang bật hiển thị công khai: khớp với thứ hạng trên bảng công khai (đã đẩy người sau lên).
+ * - Nếu đang tắt hiển thị công khai: vẫn thấy hạng tổng thể thật của chính mình (không bị mất hạng).
+ */
+export function resolveOwnLeaderboardEntry<
+  TData extends Awaited<ReturnType<typeof getLeaderboardData>>
+>(data: TData, viewerUserId: string): TData["ranked"][number] | null {
+  if (!viewerUserId) return null;
+  const overallMine = data.ranked.find((r) => r.userId === viewerUserId) ?? null;
+  if (!overallMine) return null;
+  if (!overallMine.showOnLeaderboard) return overallMine;
+  const visibleMatch = buildPublicVisibleRanking(data).find(
+    (r) => r.userId === viewerUserId
+  );
+  return visibleMatch ?? overallMine;
+}
+
 export function buildLeaderboardViewerPayload<
   TData extends Awaited<ReturnType<typeof getLeaderboardData>>
 >(params: {
   data: TData;
   viewerUserId: string;
+  viewerRole?: LeaderboardViewerRole;
   topN?: number;
   page?: number;
   pageSize?: number;
 }) {
-  const effectivePageSize = Math.min(
-    50,
-    Math.max(1, Math.floor(params.pageSize ?? params.topN ?? LEADERBOARD_TOP_LIMIT))
-  );
-  const maskEntry = (entry: TData["ranked"][number]) => ({
+  const viewerRole: LeaderboardViewerRole = params.viewerRole ?? "GUEST";
+  const isStaff = viewerRole === "TEACHER" || viewerRole === "ADMIN";
+  const isGuest = viewerRole === "GUEST";
+
+  const maskStaffEntry = (entry: TData["ranked"][number]) => ({
     ...entry,
     username: entry.userId === params.viewerUserId ? entry.username : "",
   });
 
-  const totalCount = params.data.ranked.length;
-  const activeCount = params.data.ranked.filter(
-    (r) =>
-      r.completedExamsCount > 0 ||
-      r.submittedAttemptsCount > 0 ||
-      r.diligencePoints > 0
-  ).length;
-  const totalPages = Math.max(1, Math.ceil(totalCount / effectivePageSize));
-  const safePage = Math.min(
-    Math.max(1, Math.floor(params.page ?? 1)),
-    totalPages
-  );
-  const offset = (safePage - 1) * effectivePageSize;
-  const pageRanked = params.data.ranked
-    .slice(offset, offset + effectivePageSize)
-    .map(maskEntry);
-  const topThree = params.data.ranked.slice(0, 3).map(maskEntry);
-  const mine = params.data.mine ? maskEntry(params.data.mine) : null;
-  const awards = params.data.awards.map((aw) => ({
-    ...aw,
-    user: {
-      ...aw.user,
-      username: aw.user.id === params.viewerUserId ? aw.user.username : "",
-    },
-  }));
+  if (isStaff) {
+    const effectivePageSize = Math.min(
+      50,
+      Math.max(1, Math.floor(params.pageSize ?? params.topN ?? LEADERBOARD_TOP_LIMIT))
+    );
+    const totalCount = params.data.ranked.length;
+    const activeCount = params.data.ranked.filter(hasLeaderboardActivity).length;
+    const hiddenCount = params.data.ranked.filter((r) => !r.showOnLeaderboard).length;
+    const totalPages = Math.max(1, Math.ceil(totalCount / effectivePageSize));
+    const safePage = Math.min(
+      Math.max(1, Math.floor(params.page ?? 1)),
+      totalPages
+    );
+    const offset = (safePage - 1) * effectivePageSize;
+    const pageRanked = params.data.ranked
+      .slice(offset, offset + effectivePageSize)
+      .map(maskStaffEntry);
+    const topThree = params.data.ranked.slice(0, 3).map(maskStaffEntry);
+    const mine = params.data.mine ? maskStaffEntry(params.data.mine) : null;
+    const awards = params.data.awards.map((aw) => ({
+      ...aw,
+      user: {
+        ...aw.user,
+        username: aw.user.id === params.viewerUserId ? aw.user.username : "",
+      },
+    }));
+
+    return {
+      monthKey: params.data.monthKey,
+      period: params.data.period,
+      sortBy: params.data.sortBy,
+      settings: params.data.settings,
+      isOfficiallyFinalized: params.data.isOfficiallyFinalized,
+      canFinalizeMonth: viewerRole === "TEACHER" && params.data.canFinalizeMonth,
+      topThree,
+      ranked: pageRanked,
+      mine,
+      awards,
+      totalCount,
+      activeCount,
+      hiddenCount,
+      page: safePage,
+      totalPages,
+      pageSize: effectivePageSize,
+    };
+  }
+
+  // Khách & Học sinh: khóa cứng Top 20 người cho phép hiển thị, không phân trang, không lộ tổng sĩ số (883) hay người ẩn tên
+  const visibleAll = buildPublicVisibleRanking(params.data);
+  const visibleTop20 = visibleAll.slice(0, LEADERBOARD_TOP_LIMIT);
+
+  const sanitizePublicEntry = (entry: TData["ranked"][number]) => {
+    const isSelf = Boolean(params.viewerUserId) && entry.userId === params.viewerUserId;
+    return {
+      ...entry,
+      fullName: isSelf ? entry.fullName : sanitizeGuestDisplayName(entry.fullName),
+      username: "",
+      classes: isGuest ? [] : entry.classes,
+      showOnLeaderboard: true,
+    };
+  };
+
+  const maskedTop20 = visibleTop20.map(sanitizePublicEntry);
+  const topThree = maskedTop20.slice(0, 3);
+  const ownRaw = isGuest
+    ? null
+    : resolveOwnLeaderboardEntry(params.data, params.viewerUserId);
+  const mine = ownRaw
+    ? {
+        ...ownRaw,
+        username: ownRaw.username,
+      }
+    : null;
+  const awards = params.data.awards
+    .filter((aw) => aw.user.showOnLeaderboard)
+    .map((aw) => {
+      const isSelf = Boolean(params.viewerUserId) && aw.user.id === params.viewerUserId;
+      return {
+        ...aw,
+        user: {
+          ...aw.user,
+          fullName: isSelf ? aw.user.fullName : sanitizeGuestDisplayName(aw.user.fullName),
+          username: "",
+          showOnLeaderboard: true,
+        },
+      };
+    });
 
   return {
     monthKey: params.data.monthKey,
@@ -1264,16 +1399,17 @@ export function buildLeaderboardViewerPayload<
     sortBy: params.data.sortBy,
     settings: params.data.settings,
     isOfficiallyFinalized: params.data.isOfficiallyFinalized,
-    canFinalizeMonth: params.data.canFinalizeMonth,
+    canFinalizeMonth: false,
     topThree,
-    ranked: pageRanked,
+    ranked: maskedTop20,
     mine,
     awards,
-    totalCount,
-    activeCount,
-    page: safePage,
-    totalPages,
-    pageSize: effectivePageSize,
+    totalCount: maskedTop20.length,
+    activeCount: maskedTop20.filter(hasLeaderboardActivity).length,
+    hiddenCount: 0,
+    page: 1,
+    totalPages: 1,
+    pageSize: LEADERBOARD_TOP_LIMIT,
   };
 }
 

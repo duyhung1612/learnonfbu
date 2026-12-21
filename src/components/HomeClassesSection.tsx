@@ -861,7 +861,8 @@ export function HomeClassesSection({
               return (
                 <div
                   key={cls.id}
-                  className="flex w-full md:w-[calc(50%-0.625rem)] lg:w-[calc((100%-2.5rem)/3)]"
+                  data-testid={`home-class-slot-${cls.code}`}
+                  className="flex min-w-0 shrink-0 grow-0 basis-full md:basis-[calc((100%-1.25rem-1px)/2)] md:max-w-[calc((100%-1.25rem-1px)/2)] lg:basis-[calc((100%-2.5rem-1px)/3)] lg:max-w-[calc((100%-2.5rem-1px)/3)]"
                 >
                 <ThemedClassCard
                   cardTestId={`home-class-card-${cls.code}`}

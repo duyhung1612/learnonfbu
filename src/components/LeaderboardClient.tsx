@@ -9,6 +9,7 @@ import {
   Award,
   Clock,
   Crown,
+  EyeOff,
   Flame,
   Loader2,
   Medal,
@@ -43,6 +44,7 @@ export interface LeaderboardEntry {
   username: string;
   avatarUrl: string | null;
   isPremium?: boolean;
+  showOnLeaderboard?: boolean;
   gender?: Gender;
   equippedCharacter?: Record<string, string> | null;
   classes: string[];
@@ -84,6 +86,7 @@ interface MonthlyAwardItem {
     username: string;
     avatarUrl: string | null;
     isPremium?: boolean;
+    showOnLeaderboard?: boolean;
     gender?: Gender;
     equippedCharacter?: unknown;
   };
@@ -109,7 +112,9 @@ interface Props {
   canFinalizeMonth?: boolean;
   canConfigure: boolean;
   isAdmin?: boolean;
+  isStaff?: boolean;
   isGuest?: boolean;
+  hiddenCount?: number;
   currentUserId: string;
   page: number;
   totalPages: number;
@@ -176,6 +181,7 @@ export function LeaderboardClient(props: Props) {
   const [totalPages, setTotalPages] = useState(props.totalPages || 1);
   const [totalCount, setTotalCount] = useState(props.totalCount || 0);
   const [activeCount, setActiveCount] = useState(props.activeCount ?? 0);
+  const [hiddenCount, setHiddenCount] = useState(props.hiddenCount ?? 0);
   const [topThree, setTopThree] = useState<LeaderboardEntry[]>(props.topThree);
   const [ranked, setRanked] = useState<LeaderboardEntry[]>(props.ranked);
   const [mine, setMine] = useState<LeaderboardEntry | null>(props.mine);
@@ -204,6 +210,7 @@ export function LeaderboardClient(props: Props) {
         ranked: LeaderboardEntry[];
         totalCount: number;
         activeCount: number;
+        hiddenCount: number;
         totalPages: number;
         page: number;
         mine: LeaderboardEntry | null;
@@ -223,6 +230,7 @@ export function LeaderboardClient(props: Props) {
     totalPages: props.totalPages,
     totalCount: props.totalCount,
     activeCount: props.activeCount,
+    hiddenCount: props.hiddenCount,
     topThree: props.topThree,
     ranked: props.ranked,
     mine: props.mine,
@@ -240,6 +248,7 @@ export function LeaderboardClient(props: Props) {
     syncedProps.totalPages !== props.totalPages ||
     syncedProps.totalCount !== props.totalCount ||
     syncedProps.activeCount !== props.activeCount ||
+    syncedProps.hiddenCount !== props.hiddenCount ||
     syncedProps.topThree !== props.topThree ||
     syncedProps.ranked !== props.ranked ||
     syncedProps.mine !== props.mine ||
@@ -256,6 +265,7 @@ export function LeaderboardClient(props: Props) {
       totalPages: props.totalPages,
       totalCount: props.totalCount,
       activeCount: props.activeCount,
+      hiddenCount: props.hiddenCount,
       topThree: props.topThree,
       ranked: props.ranked,
       mine: props.mine,
@@ -271,6 +281,7 @@ export function LeaderboardClient(props: Props) {
     setTotalPages(props.totalPages || 1);
     setTotalCount(props.totalCount || 0);
     setActiveCount(props.activeCount ?? 0);
+    setHiddenCount(props.hiddenCount ?? 0);
     setTopThree(props.topThree);
     setRanked(props.ranked);
     setMine(props.mine);
@@ -345,8 +356,8 @@ export function LeaderboardClient(props: Props) {
     const sp = new URLSearchParams();
     if (nextPeriod !== "month") sp.set("period", nextPeriod);
     if (nextSortBy !== "diligence") sp.set("sortBy", nextSortBy);
-    if (nextClassId) sp.set("classId", nextClassId);
-    if (nextPage > 1) sp.set("page", String(nextPage));
+    if (props.isStaff && nextClassId) sp.set("classId", nextClassId);
+    if (props.isStaff && nextPage > 1) sp.set("page", String(nextPage));
     const qs = sp.toString();
     router.replace(qs ? `/leaderboard?${qs}` : "/leaderboard", {
       scroll: false,
@@ -360,14 +371,15 @@ export function LeaderboardClient(props: Props) {
     nextPage = 1,
     options?: { bypassCache?: boolean }
   ) {
-    if (props.isGuest && nextClassId) {
-      showToast("Đăng nhập để lọc riêng theo từng lớp học phần.", "warn");
+    const safeClassId = props.isStaff ? nextClassId : "";
+    const safeNextPage = props.isStaff ? nextPage : 1;
+    if (!props.isStaff && nextClassId) {
       return;
     }
-    const cacheKey = `${nextPeriod}|${nextSortBy}|${nextClassId}|${nextPage}|${props.pageSize}`;
+    const cacheKey = `${nextPeriod}|${nextSortBy}|${safeClassId}|${safeNextPage}|${props.pageSize}`;
     if (!options?.bypassCache) {
       // Seed initial SSR state into cache once if missing
-      const initKey = `${props.initialPeriod}|${props.initialSortBy}|${props.initialClassId || ""}|${props.page || 1}|${props.pageSize}`;
+      const initKey = `${props.initialPeriod}|${props.initialSortBy}|${props.isStaff ? props.initialClassId || "" : ""}|${props.isStaff ? props.page || 1 : 1}|${props.pageSize}`;
       if (!boardCacheRef.current.has(initKey)) {
         boardCacheRef.current.set(initKey, {
           savedAt: Date.now(),
@@ -375,8 +387,9 @@ export function LeaderboardClient(props: Props) {
           ranked: props.ranked,
           totalCount: props.totalCount || 0,
           activeCount: props.activeCount ?? 0,
+          hiddenCount: props.hiddenCount ?? 0,
           totalPages: props.totalPages || 1,
-          page: props.page || 1,
+          page: props.isStaff ? props.page || 1 : 1,
           mine: props.mine,
           awards: props.awards,
           leaderboardTheme: props.settings.leaderboardTheme,
@@ -387,11 +400,12 @@ export function LeaderboardClient(props: Props) {
       const cached = boardCacheRef.current.get(cacheKey);
       if (cached && Date.now() - cached.savedAt < 30 * 60 * 1000) {
         abortRef.current?.abort();
-        syncLeaderboardUrl(nextPeriod, nextSortBy, nextClassId, nextPage);
+        syncLeaderboardUrl(nextPeriod, nextSortBy, safeClassId, safeNextPage);
         setTopThree(cached.topThree);
         setRanked(cached.ranked);
         setTotalCount(cached.totalCount);
         setActiveCount(cached.activeCount);
+        setHiddenCount(cached.hiddenCount);
         setTotalPages(cached.totalPages);
         setPage(cached.page);
         setMine(cached.mine);
@@ -411,14 +425,16 @@ export function LeaderboardClient(props: Props) {
     const controller = new AbortController();
     abortRef.current = controller;
     setLoading(true);
-    syncLeaderboardUrl(nextPeriod, nextSortBy, nextClassId, nextPage);
+    syncLeaderboardUrl(nextPeriod, nextSortBy, safeClassId, safeNextPage);
     try {
       const sp = new URLSearchParams();
       sp.set("period", nextPeriod);
       sp.set("sortBy", nextSortBy);
-      if (nextClassId) sp.set("classId", nextClassId);
-      sp.set("page", String(nextPage));
-      sp.set("pageSize", String(props.pageSize));
+      if (props.isStaff) {
+        if (safeClassId) sp.set("classId", safeClassId);
+        sp.set("page", String(safeNextPage));
+        sp.set("pageSize", String(props.pageSize));
+      }
       const res = await fetch(`/api/leaderboard?${sp.toString()}`, {
         signal: controller.signal,
       });
@@ -430,8 +446,10 @@ export function LeaderboardClient(props: Props) {
         const nextTotalCount = data.totalCount ?? nextRanked.length;
         const nextActiveCount =
           typeof data.activeCount === "number" ? data.activeCount : activeCount;
+        const nextHiddenCount =
+          typeof data.hiddenCount === "number" ? data.hiddenCount : 0;
         const nextTotalPages = data.totalPages ?? 1;
-        const nextPageResolved = data.page ?? nextPage;
+        const nextPageResolved = props.isStaff ? (data.page ?? safeNextPage) : 1;
         const nextMine = data.mine || null;
         const nextAwards = data.awards || [];
         const nextTheme =
@@ -453,6 +471,7 @@ export function LeaderboardClient(props: Props) {
           ranked: nextRanked,
           totalCount: nextTotalCount,
           activeCount: nextActiveCount,
+          hiddenCount: nextHiddenCount,
           totalPages: nextTotalPages,
           page: nextPageResolved,
           mine: nextMine,
@@ -468,6 +487,7 @@ export function LeaderboardClient(props: Props) {
         if (typeof data.activeCount === "number") {
           setActiveCount(data.activeCount);
         }
+        setHiddenCount(nextHiddenCount);
         setTotalPages(nextTotalPages);
         setPage(nextPageResolved);
         setMine(nextMine);
@@ -550,6 +570,7 @@ export function LeaderboardClient(props: Props) {
       : "Tất cả thời gian";
 
   const safeLeaderboardPage = Math.min(Math.max(1, page), Math.max(1, totalPages));
+  const showClassColumn = ranked.some((r) => r.classes && r.classes.length > 0);
   const isHonorPreviewOnly =
     !isOfficiallyFinalized && awards.some((aw) => aw.isHonorPreview);
 
@@ -573,7 +594,7 @@ export function LeaderboardClient(props: Props) {
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50/90 px-4 py-3 text-xs text-blue-950"
         >
           <span>
-            Bạn đang xem <strong>Bảng Phong Thần công khai</strong> (ẩn email, MSV và lớp riêng). Bạn có thể chuyển kỳ, tiêu chí và trang; đăng nhập để lọc theo lớp và xem thứ hạng cá nhân.
+            Bạn đang xem <strong>Top 20 Bảng Phong Thần công khai</strong> (chỉ hiển thị người cho phép công khai; ẩn MSV, Gmail, SĐT và lớp). Đăng nhập để xem thứ hạng và cài đặt hiển thị của chính bạn.
           </span>
           <Link
             href="/login?next=/leaderboard"
@@ -581,6 +602,23 @@ export function LeaderboardClient(props: Props) {
           >
             Đăng nhập
           </Link>
+        </div>
+      )}
+
+      {props.isStaff && (
+        <div
+          data-testid="leaderboard-staff-banner"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/85 px-4 py-2.5 text-xs text-indigo-950"
+        >
+          <span>
+            Chế độ quản lý ({props.isAdmin ? "Admin" : "Giáo viên"}): xem đầy đủ toàn bộ sinh viên, lọc theo lớp và phân trang. Các tài khoản có nhãn <strong>Đang ẩn tên</strong> đã tắt hiển thị khỏi Top 20 công khai.
+          </span>
+          {hiddenCount > 0 && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+              <EyeOff className="h-3 w-3" />
+              {hiddenCount} tài khoản đang ẩn tên
+            </span>
+          )}
         </div>
       )}
 
@@ -628,6 +666,24 @@ export function LeaderboardClient(props: Props) {
                     Hạng #{mine.rank}
                   </span>
                 </div>
+
+                {mine.showOnLeaderboard === false && (
+                  <div
+                    data-testid="leaderboard-mine-hidden-badge"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700"
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      <EyeOff className="h-3.5 w-3.5 shrink-0" />
+                      Đang ẩn tên khỏi Top 20 công khai (chỉ mình bạn thấy)
+                    </span>
+                    <Link
+                      href="/profile#display-settings-section"
+                      className="font-bold text-blue-700 hover:underline whitespace-nowrap"
+                    >
+                      Bật lại
+                    </Link>
+                  </div>
+                )}
 
                 <div className="flex items-center gap-3">
                   <div className="relative flex shrink-0 items-center gap-1.5">
@@ -768,6 +824,15 @@ export function LeaderboardClient(props: Props) {
                             {aw.user.username}
                           </span>
                         )}
+                        {props.isStaff && aw.user.showOnLeaderboard === false && (
+                          <span
+                            title="Học sinh đã tắt hiển thị tên trên Bảng Phong Thần công khai"
+                            className="inline-flex items-center gap-0.5 rounded-full border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700"
+                          >
+                            <EyeOff className="h-2.5 w-2.5" />
+                            Đang ẩn tên
+                          </span>
+                        )}
                       </div>
                       <div className="text-[11px] font-semibold text-emerald-700 tabular-nums">
                         {aw.diligencePoints.toLocaleString("vi-VN")} Điểm Chăm · +
@@ -867,7 +932,7 @@ export function LeaderboardClient(props: Props) {
             }}
             className="w-full sm:w-auto sm:min-w-[240px]"
           />
-          {!props.isGuest && (
+          {props.isStaff && (
             <AnimatedSelect<string>
               ariaLabel="Lọc theo lớp"
               value={classId}
@@ -1068,11 +1133,24 @@ export function LeaderboardClient(props: Props) {
                           className="justify-center"
                         />
                       </div>
-                      {(item.username || item.classes.length > 0) && (
-                        <div className="truncate font-mono text-[11px] font-semibold text-slate-500">
-                          {[item.username, item.classes.join(", ")]
-                            .filter(Boolean)
-                            .join(" · ")}
+                      {(item.username || item.classes.length > 0 || (props.isStaff && item.showOnLeaderboard === false)) && (
+                        <div className="flex flex-wrap items-center justify-center gap-1.5 truncate font-mono text-[11px] font-semibold text-slate-500">
+                          {(item.username || item.classes.length > 0) && (
+                            <span>
+                              {[item.username, item.classes.join(", ")]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
+                          )}
+                          {props.isStaff && item.showOnLeaderboard === false && (
+                            <span
+                              title="Học sinh đã tắt hiển thị tên trên Bảng Phong Thần công khai"
+                              className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 font-sans text-[10px] font-bold text-slate-700"
+                            >
+                              <EyeOff className="h-3 w-3" />
+                              Đang ẩn tên
+                            </span>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1273,19 +1351,42 @@ export function LeaderboardClient(props: Props) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-bold text-slate-900 sm:text-lg">
-              Bảng xếp hạng ({totalCount} sinh viên)
+              {props.isStaff
+                ? `Bảng xếp hạng (${totalCount} sinh viên)`
+                : `Top ${ranked.length} dẫn đầu`}
             </h2>
-            {activeCount > 0 && (
+            {!props.isStaff && (
+              <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-800">
+                Tối đa 20 người cho phép hiển thị
+              </span>
+            )}
+            {props.isStaff && activeCount > 0 && (
               <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800 tabular-nums">
                 {activeCount} có hoạt động
               </span>
             )}
+            {props.isStaff && hiddenCount > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700 tabular-nums">
+                <EyeOff className="h-3 w-3" />
+                {hiddenCount} đang ẩn tên
+              </span>
+            )}
           </div>
-          <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-600">
-            {sortBy === "avg"
-              ? "Xếp theo Điểm TB (tốt nhất mỗi đề)"
-              : "Xếp theo Điểm Chăm"}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {!props.isGuest && !props.isStaff && (
+              <Link
+                href="/profile#display-settings-section"
+                className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-50"
+              >
+                Bật/tắt hiển thị tên của bạn
+              </Link>
+            )}
+            <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-600">
+              {sortBy === "avg"
+                ? "Xếp theo Điểm TB (tốt nhất mỗi đề)"
+                : "Xếp theo Điểm Chăm"}
+            </span>
+          </div>
         </div>
 
         {/* Giao diện thẻ gọn gàng trên điện thoại (< 768px) */}
@@ -1356,11 +1457,24 @@ export function LeaderboardClient(props: Props) {
                             Bạn
                           </span>
                         )}
+                        {props.isStaff && r.showOnLeaderboard === false && (
+                          <span
+                            title="Học sinh đã tắt hiển thị tên trên Bảng Phong Thần công khai"
+                            className="inline-flex items-center gap-0.5 rounded-full border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700"
+                          >
+                            <EyeOff className="h-2.5 w-2.5" />
+                            Đang ẩn tên
+                          </span>
+                        )}
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                        {r.username && <span className="font-mono">{r.username}</span>}
-                        <span>Lớp: {r.classes.join(", ") || "—"}</span>
-                      </div>
+                      {(r.username || r.classes.length > 0) && (
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                          {r.username && <span className="font-mono">{r.username}</span>}
+                          {r.classes.length > 0 && (
+                            <span>Lớp: {r.classes.join(", ")}</span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1437,7 +1551,9 @@ export function LeaderboardClient(props: Props) {
           data-testid="leaderboard-desktop-table"
           className="hidden md:block overflow-x-auto rounded-xl border border-slate-200/90"
         >
-          <table className="w-full min-w-[820px] lg:min-w-full border-collapse text-left text-[13px]">
+          <table
+            className={`w-full ${showClassColumn ? "min-w-[820px]" : "min-w-[720px]"} lg:min-w-full border-collapse text-left text-[13px]`}
+          >
             <thead className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="w-[62px] px-2.5 py-3 text-center whitespace-nowrap">
@@ -1446,9 +1562,11 @@ export function LeaderboardClient(props: Props) {
                 <th className="min-w-[230px] max-w-[300px] px-2.5 py-3 whitespace-nowrap">
                   Sinh viên
                 </th>
-                <th className="w-[105px] px-2 py-3 whitespace-nowrap">
-                  Lớp
-                </th>
+                {showClassColumn && (
+                  <th className="w-[105px] px-2 py-3 whitespace-nowrap">
+                    Lớp
+                  </th>
+                )}
                 <th className="px-2 py-3 text-right whitespace-nowrap">
                   Bài làm
                 </th>
@@ -1544,6 +1662,15 @@ export function LeaderboardClient(props: Props) {
                                 Bạn
                               </span>
                             )}
+                            {props.isStaff && r.showOnLeaderboard === false && (
+                              <span
+                                title="Học sinh đã tắt hiển thị tên trên Bảng Phong Thần công khai"
+                                className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700"
+                              >
+                                <EyeOff className="h-3 w-3" />
+                                Đang ẩn tên
+                              </span>
+                            )}
                           </div>
                           {r.username && (
                             <div className="font-mono text-[11px] text-slate-500">
@@ -1553,12 +1680,14 @@ export function LeaderboardClient(props: Props) {
                         </div>
                       </div>
                     </td>
-                    <td
-                      className="px-2 py-3 max-w-[110px] truncate text-xs font-medium text-slate-600 whitespace-nowrap align-top"
-                      title={r.classes.join(", ") || undefined}
-                    >
-                      {r.classes.join(", ") || "—"}
-                    </td>
+                    {showClassColumn && (
+                      <td
+                        className="px-2 py-3 max-w-[110px] truncate text-xs font-medium text-slate-600 whitespace-nowrap align-top"
+                        title={r.classes.join(", ") || undefined}
+                      >
+                        {r.classes.join(", ") || "—"}
+                      </td>
+                    )}
                     <td className="px-2 py-3 text-right tabular-nums text-slate-700 whitespace-nowrap align-top">
                       {r.completedExamsCount > 0 ? (
                         <span>
@@ -1637,17 +1766,19 @@ export function LeaderboardClient(props: Props) {
           </table>
         </div>
 
-        <PaginationBar
-          page={safeLeaderboardPage}
-          totalPages={totalPages}
-          totalItems={totalCount}
-          pageSize={props.pageSize}
-          itemLabel="sinh viên"
-          className="pr-24 sm:pr-28"
-          onPageChange={(nextPage) => {
-            void refreshBoard(period, sortBy, classId, nextPage);
-          }}
-        />
+        {props.isStaff && (
+          <PaginationBar
+            page={safeLeaderboardPage}
+            totalPages={totalPages}
+            totalItems={totalCount}
+            pageSize={props.pageSize}
+            itemLabel="sinh viên"
+            className="pr-24 sm:pr-28"
+            onPageChange={(nextPage) => {
+              void refreshBoard(period, sortBy, classId, nextPage);
+            }}
+          />
+        )}
       </section>
     </div>
   );

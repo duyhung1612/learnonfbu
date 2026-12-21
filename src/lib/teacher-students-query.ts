@@ -31,6 +31,7 @@ export interface TeacherStudentPageRow {
   fullName: string;
   username: string;
   status: UserStatus;
+  showOnLeaderboard: boolean;
   studentOrder: number | null;
   displayOrder: number;
   stats: TeacherStudentStats;
@@ -242,9 +243,15 @@ export async function queryTeacherStudentsPage(params: {
             ${searchSql}
         `),
         prisma.$queryRaw<
-          Array<{ id: string; fullName: string; username: string; status: UserStatus }>
+          Array<{
+            id: string;
+            fullName: string;
+            username: string;
+            status: UserStatus;
+            showOnLeaderboard: boolean;
+          }>
         >(Prisma.sql`
-          SELECT u."id", u."fullName", u."username", u."status"
+          SELECT u."id", u."fullName", u."username", u."status", u."showOnLeaderboard"
           FROM "User" u
           WHERE u."role" = 'STUDENT'
             AND u."isTestAccount" = false
@@ -266,9 +273,15 @@ export async function queryTeacherStudentsPage(params: {
         safePage === requestedPage
           ? pageRaw
           : await prisma.$queryRaw<
-              Array<{ id: string; fullName: string; username: string; status: UserStatus }>
+              Array<{
+                id: string;
+                fullName: string;
+                username: string;
+                status: UserStatus;
+                showOnLeaderboard: boolean;
+              }>
             >(Prisma.sql`
-              SELECT u."id", u."fullName", u."username", u."status"
+              SELECT u."id", u."fullName", u."username", u."status", u."showOnLeaderboard"
               FROM "User" u
               WHERE u."role" = 'STUDENT'
                 AND u."isTestAccount" = false
@@ -298,6 +311,7 @@ export async function queryTeacherStudentsPage(params: {
         fullName: u.fullName,
         username: u.username,
         status: u.status,
+        showOnLeaderboard: u.showOnLeaderboard,
         studentOrder: null,
         displayOrder: safeOffset + idx + 1,
         stats: statsMap.get(u.id) || EMPTY_STATS,
@@ -330,6 +344,7 @@ export async function queryTeacherStudentsPage(params: {
         fullName: string;
         username: string;
         status: UserStatus;
+        showOnLeaderboard: boolean;
         attemptCount: number;
         pendingEssayCount: number;
         avgScore: number | null;
@@ -339,7 +354,7 @@ export async function queryTeacherStudentsPage(params: {
       }>
     >(Prisma.sql`
       WITH matched AS (
-        SELECT u."id", u."fullName", u."username", u."status"
+        SELECT u."id", u."fullName", u."username", u."status", u."showOnLeaderboard"
         FROM "User" u
         WHERE u."role" = 'STUDENT'
           AND u."isTestAccount" = false
@@ -383,6 +398,7 @@ export async function queryTeacherStudentsPage(params: {
         u."fullName",
         u."username",
         u."status",
+        u."showOnLeaderboard",
         COALESCE(s."attemptCount", 0)::int AS "attemptCount",
         COALESCE(s."pendingEssayCount", 0)::int AS "pendingEssayCount",
         s."avgScore",
@@ -411,6 +427,7 @@ export async function queryTeacherStudentsPage(params: {
       fullName: r.fullName,
       username: r.username,
       status: r.status,
+      showOnLeaderboard: r.showOnLeaderboard,
       studentOrder: null,
       displayOrder: offset + idx + 1,
       stats: {
@@ -468,6 +485,7 @@ export async function queryTeacherStudentsPage(params: {
           fullName: string;
           username: string;
           status: UserStatus;
+          showOnLeaderboard: boolean;
           studentOrder: number | null;
         }>
       >(Prisma.sql`
@@ -481,6 +499,7 @@ export async function queryTeacherStudentsPage(params: {
           u."fullName",
           u."username",
           u."status",
+          u."showOnLeaderboard",
           e."studentOrder"
         FROM "ClassEnrollment" e
         INNER JOIN "User" u ON u."id" = e."studentId"
@@ -516,6 +535,7 @@ export async function queryTeacherStudentsPage(params: {
               u."fullName",
               u."username",
               u."status",
+              u."showOnLeaderboard",
               e."studentOrder"
             FROM "ClassEnrollment" e
             INNER JOIN "User" u ON u."id" = e."studentId"
@@ -548,6 +568,7 @@ export async function queryTeacherStudentsPage(params: {
       fullName: r.fullName,
       username: r.username,
       status: r.status,
+      showOnLeaderboard: r.showOnLeaderboard,
       studentOrder: r.studentOrder,
       displayOrder: r.studentOrder ?? safeOffset + idx + 1,
       stats: statsMap.get(r.id) || EMPTY_STATS,
@@ -593,6 +614,7 @@ export async function queryTeacherStudentsPage(params: {
       fullName: string;
       username: string;
       status: UserStatus;
+      showOnLeaderboard: boolean;
       studentOrder: number | null;
       attemptCount: number;
       pendingEssayCount: number;
@@ -613,6 +635,7 @@ export async function queryTeacherStudentsPage(params: {
         u."fullName",
         u."username",
         u."status",
+        u."showOnLeaderboard",
         e."studentOrder"
       FROM "ClassEnrollment" e
       INNER JOIN "User" u ON u."id" = e."studentId"
@@ -668,6 +691,7 @@ export async function queryTeacherStudentsPage(params: {
       m."fullName",
       m."username",
       m."status",
+      m."showOnLeaderboard",
       m."studentOrder",
       COALESCE(s."attemptCount", 0)::int AS "attemptCount",
       COALESCE(s."pendingEssayCount", 0)::int AS "pendingEssayCount",
@@ -697,6 +721,7 @@ export async function queryTeacherStudentsPage(params: {
     fullName: r.fullName,
     username: r.username,
     status: r.status,
+    showOnLeaderboard: r.showOnLeaderboard,
     studentOrder: r.studentOrder,
     displayOrder: r.studentOrder ?? offset + idx + 1,
     stats: {

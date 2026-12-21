@@ -75,6 +75,7 @@ export interface AdminUserRow {
   premiumBonusCoins?: number;
   adminBonusCoins?: number;
   isTestAccount?: boolean;
+  showOnLeaderboard?: boolean;
   isOnline?: boolean;
   lastActiveAt?: string | null;
   lastActivePath?: string | null;
@@ -2952,6 +2953,16 @@ export function AdminUsersClient(props: {
                                 <EyeOff className="h-3 w-3" />
                               </span>
                             )}
+                            {u.role === "STUDENT" && u.showOnLeaderboard === false && (
+                              <span
+                                data-testid={`admin-user-hidden-bpt-${u.id}`}
+                                title="Học sinh đang ẩn tên khỏi Bảng Phong Thần công khai"
+                                className="inline-flex shrink-0 items-center gap-0.5 rounded border border-slate-300 bg-slate-100 px-1 py-0.5 text-[9px] font-bold leading-none text-slate-700"
+                              >
+                                <EyeOff className="h-2.5 w-2.5" />
+                                <span>Ẩn BPT</span>
+                              </span>
+                            )}
                             {renderAnomalyBadge(u, true)}
                           </div>
                         </td>
@@ -3198,6 +3209,15 @@ export function AdminUsersClient(props: {
                           {u.isTestAccount && (
                             <span className="inline-flex items-center rounded-md border border-purple-200/80 bg-purple-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-purple-800">
                               Ẩn lớp
+                            </span>
+                          )}
+                          {u.role === "STUDENT" && u.showOnLeaderboard === false && (
+                            <span
+                              title="Học sinh đang ẩn tên khỏi Bảng Phong Thần công khai"
+                              className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-slate-700"
+                            >
+                              <EyeOff className="h-2.5 w-2.5" />
+                              Ẩn BPT
                             </span>
                           )}
                           {renderAnomalyBadge(u)}

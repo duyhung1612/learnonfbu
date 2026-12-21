@@ -125,6 +125,7 @@ interface ProfileProps {
     needsProfileCheck?: boolean;
     reduceMotion?: boolean;
     emailNotificationsEnabled?: boolean;
+    showOnLeaderboard?: boolean;
     role: Role;
     isPremium?: boolean;
     premiumSystemEnabled?: boolean;
@@ -279,6 +280,9 @@ export function StudentProfileClient(props: ProfileProps) {
   const [emailNotificationsEnabled, setEmailNotificationsEnabled] = useState<boolean>(
     props.user.emailNotificationsEnabled ?? true
   );
+  const [showOnLeaderboard, setShowOnLeaderboard] = useState<boolean>(
+    props.user.showOnLeaderboard ?? true
+  );
   const [togglingMotion, setTogglingMotion] = useState(false);
   const [motionSaveState, setMotionSaveState] = useState<
     "idle" | "saving" | "saved" | "error"
@@ -289,6 +293,13 @@ export function StudentProfileClient(props: ProfileProps) {
     "idle" | "saving" | "saved" | "error"
   >("idle");
   const [emailNotifySaveError, setEmailNotifySaveError] = useState<
+    string | null
+  >(null);
+  const [togglingLeaderboardVis, setTogglingLeaderboardVis] = useState(false);
+  const [leaderboardVisSaveState, setLeaderboardVisSaveState] = useState<
+    "idle" | "saving" | "saved" | "error"
+  >("idle");
+  const [leaderboardVisSaveError, setLeaderboardVisSaveError] = useState<
     string | null
   >(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(props.user.avatarUrl);
@@ -597,6 +608,48 @@ export function StudentProfileClient(props: ProfileProps) {
       showToast(errMsg, "err");
     } finally {
       setTogglingEmailNotify(false);
+    }
+  }
+
+  async function handleToggleLeaderboardVisibility() {
+    if (togglingLeaderboardVis) return;
+    const nextValue = !showOnLeaderboard;
+    setShowOnLeaderboard(nextValue);
+    setTogglingLeaderboardVis(true);
+    setLeaderboardVisSaveState("saving");
+    setLeaderboardVisSaveError(null);
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ showOnLeaderboard: nextValue }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const errMsg =
+          data.error || "Không thể cập nhật tùy chọn Bảng Phong Thần.";
+        setShowOnLeaderboard(!nextValue);
+        setLeaderboardVisSaveState("error");
+        setLeaderboardVisSaveError(errMsg);
+        showToast(errMsg, "err");
+        return;
+      }
+      setLeaderboardVisSaveState("saved");
+      showToast(
+        nextValue
+          ? "Đã bật hiển thị tên của bạn trên Bảng Phong Thần công khai."
+          : "Đã ẩn tên của bạn khỏi Bảng Phong Thần công khai. Bạn vẫn xem được hạng và điểm của mình tại Hồ sơ & Tiến độ.",
+        "ok"
+      );
+      router.refresh();
+    } catch {
+      const errMsg = "Lỗi kết nối máy chủ.";
+      setShowOnLeaderboard(!nextValue);
+      setLeaderboardVisSaveState("error");
+      setLeaderboardVisSaveError(errMsg);
+      showToast(errMsg, "err");
+    } finally {
+      setTogglingLeaderboardVis(false);
     }
   }
 
@@ -2391,6 +2444,77 @@ export function StudentProfileClient(props: ProfileProps) {
             </button>
           </div>
 
+          {/* 2b. Hiển thị tên trên Bảng Phong Thần (chỉ dành cho học sinh) */}
+          {isStudent && (
+            <div className="flex w-full min-w-0 items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-800 break-words">
+                    <Trophy className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                    <span>Hiển thị tên trên Bảng Phong Thần</span>
+                  </span>
+                  <span
+                    data-testid="profile-leaderboard-vis-save-state"
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                      leaderboardVisSaveState === "saving"
+                        ? "bg-blue-100 text-blue-800"
+                        : leaderboardVisSaveState === "error"
+                        ? "bg-rose-100 text-rose-800"
+                        : leaderboardVisSaveState === "saved"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-slate-200/80 text-slate-600"
+                    }`}
+                  >
+                    {leaderboardVisSaveState === "saving" ? (
+                      <>
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                        <span>Đang lưu...</span>
+                      </>
+                    ) : leaderboardVisSaveState === "error" ? (
+                      <span>Lưu lỗi</span>
+                    ) : leaderboardVisSaveState === "saved" ? (
+                      <>
+                        <Check className="h-3 w-3" />
+                        <span>Đã lưu</span>
+                      </>
+                    ) : (
+                      <span>Lưu ngay</span>
+                    )}
+                  </span>
+                </div>
+                <div className="text-[11px] leading-snug text-slate-500 break-words">
+                  {showOnLeaderboard
+                    ? "Tên của bạn có thể xuất hiện trong Top 20 công khai trên Bảng Phong Thần và trang chủ (MSV, Gmail, SĐT luôn được ẩn với người khác)."
+                    : "Đang ẩn tên khỏi Top 20 công khai và trang chủ. Bạn vẫn xem được hạng và điểm của chính mình trong Hồ sơ và Tiến độ; giáo viên/Admin vẫn xem đầy đủ để quản lý."}
+                </div>
+                {leaderboardVisSaveError && (
+                  <p
+                    role="alert"
+                    className="text-[11px] font-semibold text-rose-600 break-words"
+                  >
+                    {leaderboardVisSaveError}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                role="switch"
+                data-testid="profile-toggle-leaderboard-visibility"
+                aria-checked={showOnLeaderboard}
+                aria-busy={togglingLeaderboardVis}
+                disabled={togglingLeaderboardVis}
+                onClick={() => void handleToggleLeaderboardVisibility()}
+                className={`inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-colors disabled:opacity-60 scroll-mb-40 ${
+                  showOnLeaderboard
+                    ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                    : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                {showOnLeaderboard ? "Đang BẬT" : "Đã TẮT"}
+              </button>
+            </div>
+          )}
+
           {/* 3. Slogan chạy của tôi (bấm dòng để xổ xuống/thu lên) */}
           <div ref={sloganSectionRef}>
             <ProfileSloganControl
@@ -3260,6 +3384,15 @@ export function StudentProfileClient(props: ProfileProps) {
             <div className="mt-1 text-xl font-extrabold text-amber-950 sm:text-2xl">
               {props.myRank ? `Hạng #${props.myRank}` : "Chưa xếp hạng"}
             </div>
+            {!showOnLeaderboard && (
+              <div
+                data-testid="profile-stat-hidden-leaderboard-badge"
+                className="mt-0.5 inline-flex w-fit items-center gap-1 rounded-full bg-slate-200/90 px-2 py-0.5 text-[10px] font-bold text-slate-700"
+              >
+                <EyeOff className="h-3 w-3 shrink-0" />
+                Đang ẩn tên công khai
+              </div>
+            )}
             <Link
               href="/leaderboard"
               className="mt-0.5 inline-block text-[11px] font-semibold text-amber-800 hover:underline"

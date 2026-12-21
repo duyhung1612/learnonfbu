@@ -1,6 +1,11 @@
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
-import { buildStudentProgressSummary } from "@/lib/gamification";
+import { prisma } from "@/lib/db/prisma";
+import {
+  buildStudentProgressSummary,
+  getLeaderboardData,
+  resolveOwnLeaderboardEntry,
+} from "@/lib/gamification";
 import { StudentProgressClient } from "@/components/StudentProgressClient";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +19,15 @@ export const metadata = buildPageMetadata({
 
 export default async function StudentProgressPage() {
   const user = await requireRole(["STUDENT"]);
-  const summary = await buildStudentProgressSummary(user.id);
+  const [summary, leaderboard, userPref] = await Promise.all([
+    buildStudentProgressSummary(user.id),
+    getLeaderboardData({ period: "month", currentUserId: user.id }),
+    prisma.user.findUnique({
+      where: { id: user.id },
+      select: { showOnLeaderboard: true },
+    }),
+  ]);
+  const ownEntry = resolveOwnLeaderboardEntry(leaderboard, user.id);
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
@@ -28,7 +41,12 @@ export default async function StudentProgressPage() {
           </p>
         </div>
 
-        <StudentProgressClient {...summary} />
+        <StudentProgressClient
+          {...summary}
+          myRank={ownEntry?.rank ?? null}
+          myMonthDiligencePoints={ownEntry?.diligencePoints ?? 0}
+          showOnLeaderboard={userPref?.showOnLeaderboard ?? true}
+        />
       </main>
     </div>
   );

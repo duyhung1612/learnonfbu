@@ -27,6 +27,7 @@ export interface AdminUserRow {
   premiumBonusCoins?: number;
   adminBonusCoins?: number;
   isTestAccount?: boolean;
+  showOnLeaderboard?: boolean;
   isOnline?: boolean;
   lastActiveAt?: string | null;
   lastActivePath?: string | null;
@@ -66,6 +67,7 @@ export const ADMIN_USERS_ROW_SELECT = {
   premiumBonusCoins: true,
   adminBonusCoins: true,
   isTestAccount: true,
+  showOnLeaderboard: true,
   lastActiveAt: true,
   lastActivePath: true,
   lastOfflineAt: true,
@@ -234,6 +236,7 @@ export function serializeAdminUserRow(
     premiumBonusCoins: u.premiumBonusCoins,
     adminBonusCoins: u.adminBonusCoins,
     isTestAccount: u.isTestAccount,
+    showOnLeaderboard: u.showOnLeaderboard,
     isOnline: isUserOnline(u.lastActiveAt, u.lastOfflineAt, nowMs, u.role),
     lastActiveAt: u.lastActiveAt ? u.lastActiveAt.toISOString() : null,
     lastActivePath: sanitizePresencePath(u.lastActivePath),

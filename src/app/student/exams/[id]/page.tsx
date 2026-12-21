@@ -27,7 +27,6 @@ import {
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { formatDuration } from "@/lib/grading";
 import { resolveExamCoverUrl } from "@/lib/exam-cover";
-import { maskUsername } from "@/lib/mask-pii";
 import { withDisplayOrders } from "@/lib/student-order";
 import {
   getAntiCheatModeLabel,
@@ -363,50 +362,63 @@ export default async function StudentExamDetailPage({
           }))
         ).map((row) => [row.studentId, row.displayOrder])
       );
-      const members: ClassmateProgressRow[] = membersRaw
-        .map((m) => {
-          const st = peerStatsByStudent.get(m.student.id);
-          const isCurrentUser = m.student.id === user.id;
-          return {
-            studentId: m.student.id,
-            fullName: m.student.fullName,
-            username: isCurrentUser
-              ? m.student.username
-              : maskUsername(m.student.username),
-            avatarUrl: m.student.avatarUrl,
-            studentOrder: m.studentOrder,
-            displayOrder:
-              canonicalOrderMap.get(m.student.id) ?? m.studentOrder ?? null,
-            isCurrentUser,
-            submittedCount: st?.submittedCount ?? 0,
-            hasInProgress: st?.hasInProgress ?? false,
-            hasExpiredInProgress: st?.hasExpiredInProgress ?? false,
-            hasPendingEssay: st?.hasPendingEssay ?? false,
-            bestScore: st?.bestScore ?? null,
-            latestSubmittedAt: st?.latestSubmittedAt ?? null,
-          };
-        })
-        .sort((a, b) => {
-          if (a.bestScore !== null && b.bestScore !== null) {
-            if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
-          } else if (a.bestScore !== null) return -1;
-          else if (b.bestScore !== null) return 1;
-          if (b.submittedCount !== a.submittedCount) {
-            return b.submittedCount - a.submittedCount;
-          }
-          const ordA = a.studentOrder ?? Number.MAX_SAFE_INTEGER;
-          const ordB = b.studentOrder ?? Number.MAX_SAFE_INTEGER;
-          if (ordA !== ordB) return ordA - ordB;
-          return a.fullName.localeCompare(b.fullName, "vi");
-        });
+      // Bảo vệ quyền riêng tư: chỉ trả thống kê chung của lớp và kết quả của chính học sinh đang đăng nhập,
+      // tuyệt đối không gửi danh sách tên/MSV/avatar của bạn cùng lớp xuống trình duyệt.
+      const finalizedScores: number[] = [];
+      let completedStudents = 0;
+      let inProgressStudents = 0;
+      for (const m of membersRaw) {
+        const st = peerStatsByStudent.get(m.student.id);
+        if (st && st.submittedCount > 0) completedStudents += 1;
+        else if (st && st.hasInProgress) inProgressStudents += 1;
+        if (st && st.bestScore !== null) finalizedScores.push(st.bestScore);
+      }
+      const avgClassScore =
+        finalizedScores.length > 0
+          ? Number(
+              (
+                finalizedScores.reduce((acc, s) => acc + s, 0) /
+                finalizedScores.length
+              ).toFixed(2)
+            )
+          : null;
+
+      const selfMember = membersRaw.find((m) => m.student.id === user.id);
+      const members: ClassmateProgressRow[] = selfMember
+        ? (() => {
+            const st = peerStatsByStudent.get(selfMember.student.id);
+            return [
+              {
+                studentId: "self",
+                fullName: selfMember.student.fullName,
+                username: selfMember.student.username,
+                avatarUrl: null,
+                studentOrder: selfMember.studentOrder,
+                displayOrder:
+                  canonicalOrderMap.get(selfMember.student.id) ??
+                  selfMember.studentOrder ??
+                  null,
+                isCurrentUser: true,
+                submittedCount: st?.submittedCount ?? 0,
+                hasInProgress: st?.hasInProgress ?? false,
+                hasExpiredInProgress: st?.hasExpiredInProgress ?? false,
+                hasPendingEssay: st?.hasPendingEssay ?? false,
+                bestScore: st?.bestScore ?? null,
+                latestSubmittedAt: st?.latestSubmittedAt ?? null,
+              },
+            ];
+          })()
+        : [];
 
       return {
         classId: enr.class.id,
         classCode: enr.class.code,
         className: enr.class.name,
         teacherName: null,
-        totalStudents: members.length,
-        completedStudents: members.filter((m) => m.submittedCount > 0).length,
+        totalStudents: membersRaw.length,
+        completedStudents,
+        inProgressStudents,
+        avgClassScore,
         members,
       };
     }

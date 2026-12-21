@@ -27,6 +27,7 @@ import {
   consumeDistributedRateLimit,
 } from "@/lib/rate-limit";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
+import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { normalizeOptionalEmail } from "@/lib/email-utils";
 
 const SAFE_AVATAR_DATA_URI =
@@ -81,6 +82,7 @@ const updateProfileSchema = z.object({
     .nullable(),
   reduceMotion: z.boolean().optional(),
   emailNotificationsEnabled: z.boolean().optional(),
+  showOnLeaderboard: z.boolean().optional(),
   markProfileVerified: z.boolean().optional(),
   gender: z.nativeEnum(Gender).optional(),
   avatarUrl: z.string().max(450000).nullable().optional(),
@@ -269,6 +271,13 @@ export async function PATCH(request: Request) {
     d.emailNotificationsEnabled !== undefined
       ? d.emailNotificationsEnabled
       : dbUser.emailNotificationsEnabled;
+  const nextShowOnLeaderboard =
+    d.showOnLeaderboard !== undefined
+      ? d.showOnLeaderboard
+      : dbUser.showOnLeaderboard;
+  const leaderboardVisibilityChanged =
+    d.showOnLeaderboard !== undefined &&
+    nextShowOnLeaderboard !== dbUser.showOnLeaderboard;
 
   let nextPasswordHash = dbUser.passwordHash;
   let nextIsDefaultPw = dbUser.isDefaultPassword;
@@ -371,6 +380,7 @@ export async function PATCH(request: Request) {
         profileVerifiedAt: nextProfileVerifiedAt,
         reduceMotion: nextReduceMotion,
         emailNotificationsEnabled: nextEmailNotificationsEnabled,
+        showOnLeaderboard: nextShowOnLeaderboard,
         ...(d.gender ? { gender: d.gender } : {}),
         avatarUrl: safeAvatar,
         passwordHash: nextPasswordHash,
@@ -389,6 +399,7 @@ export async function PATCH(request: Request) {
         profileVerifiedAt: true,
         reduceMotion: true,
         emailNotificationsEnabled: true,
+        showOnLeaderboard: true,
         role: true,
         gender: true,
         avatarUrl: true,
@@ -402,6 +413,10 @@ export async function PATCH(request: Request) {
       role: updated.role,
     });
 
+    if (leaderboardVisibilityChanged || (d.fullName !== undefined && cleanName !== dbUser.fullName)) {
+      revalidateCacheTagsNow(CACHE_TAGS.leaderboard, CACHE_TAGS.homePublic);
+    }
+
     await recordAccessLog({
       userId: updated.id,
       username: updated.username,
@@ -409,6 +424,10 @@ export async function PATCH(request: Request) {
       detail: `Cập nhật hồ sơ cá nhân (${updated.fullName} · ${updated.username}${
         d.reduceMotion !== undefined
           ? ` · Animation=${updated.reduceMotion ? "TẮT" : "BẬT"}`
+          : ""
+      }${
+        leaderboardVisibilityChanged
+          ? ` · Bảng Phong Thần=${updated.showOnLeaderboard ? "HIỆN" : "ẨN"}`
           : ""
       })`,
       ...extractClientIpInfo(request),

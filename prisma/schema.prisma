@@ -203,6 +203,7 @@ model User {
   profileVerifiedAt         DateTime?
   reduceMotion              Boolean    @default(false)
   emailNotificationsEnabled Boolean    @default(true)
+  showOnLeaderboard         Boolean    @default(true)
   sloganEnabled             Boolean              @default(true)
   sloganMode                SloganPreferenceMode @default(DEFAULT)
   sloganTemplateId          String?

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Award, BookOpenCheck, Coins, Flame, Layers, RotateCcw } from "lucide-react";
+import { Award, BookOpenCheck, Coins, EyeOff, Flame, Layers, RotateCcw, Trophy } from "lucide-react";
 import { STREAK_MILESTONES } from "@/lib/gamification";
 import { UX_EASE } from "./MotionPrimitives";
 
@@ -26,6 +26,9 @@ interface ProgressProps {
   treeLabel: string;
   treeDescription: string;
   heatmapDays: Array<{ dateKey: string; label: string; points: number }>;
+  myRank?: number | null;
+  myMonthDiligencePoints?: number;
+  showOnLeaderboard?: boolean;
 }
 
 function KnowledgeTreeIllustration({
@@ -153,6 +156,64 @@ export function StudentProgressClient(props: ProgressProps) {
       </section>
 
       {/* 6 Thẻ thống kê: Điểm TB, Chuỗi học, Xu Chăm, Số bài đã làm, Thẻ cần ôn, Điểm Chăm & Thẻ đã học */}
+      {props.myRank !== undefined && (
+        <section
+          data-testid="progress-rank-card"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 via-yellow-50/70 to-white px-4 py-3.5 sm:px-5 shadow-xs"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+              <Trophy className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-extrabold uppercase tracking-wide text-amber-900">
+                  Bảng Phong Thần (Tháng này)
+                </span>
+                {props.showOnLeaderboard === false && (
+                  <span
+                    data-testid="progress-hidden-leaderboard-badge"
+                    className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700"
+                  >
+                    <EyeOff className="h-3 w-3 shrink-0" />
+                    Đang ẩn tên công khai
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-baseline gap-2 text-sm text-slate-700">
+                <span className="text-lg font-black text-amber-950 tabular-nums">
+                  {props.myRank ? `Hạng #${props.myRank}` : "Chưa xếp hạng"}
+                </span>
+                <span className="text-xs font-semibold text-emerald-700 tabular-nums">
+                  · {(props.myMonthDiligencePoints ?? 0).toLocaleString("vi-VN")} Điểm Chăm tháng này
+                </span>
+              </div>
+              {props.showOnLeaderboard === false && (
+                <p className="text-[11px] text-slate-600">
+                  Tên của bạn đang được ẩn khỏi Top 20 công khai; chỉ bạn, giáo viên và Admin thấy thứ hạng này.
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {props.showOnLeaderboard === false && (
+              <Link
+                href="/profile#display-settings-section"
+                className="inline-flex items-center rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Bật lại hiển thị tên
+              </Link>
+            )}
+            <Link
+              href="/leaderboard"
+              className="inline-flex items-center rounded-xl bg-amber-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-amber-700"
+            >
+              Xem Top 20 →
+            </Link>
+          </div>
+        </section>
+      )}
+
       <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3">
         <div className="flex h-full flex-col justify-between rounded-2xl border border-indigo-200 bg-white p-3.5 sm:p-4 shadow-xs">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-700 uppercase sm:gap-2 sm:text-xs">

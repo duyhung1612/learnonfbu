@@ -161,6 +161,7 @@ export const getCachedHomePublicData = unstable_cache(
       : await getLeaderboardData({ period: "all", sortBy: "diligence" });
 
     const topThreeHero: HeroTopThreeItem[] = activeBoard.ranked
+      .filter((r) => r.showOnLeaderboard)
       .slice(0, 3)
       .map((r, idx) => ({
         rank: (idx + 1) as 1 | 2 | 3,
@@ -246,7 +247,7 @@ export const getCachedHomePublicData = unstable_cache(
       ),
     };
   },
-  ["home-public-data-v5"],
+  ["home-public-data-v6"],
   {
     revalidate: CACHE_TTL_SECONDS.homePublic,
     tags: [CACHE_TAGS.homePublic],
