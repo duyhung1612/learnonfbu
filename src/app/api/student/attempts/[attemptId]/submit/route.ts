@@ -3,6 +3,10 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { finalizeAttempt } from "@/lib/attempt-service";
+import {
+  saveAttemptAnswers,
+  singleAnswerSchema,
+} from "@/lib/attempt-answer-service";
 import { getHardAttemptExpiry } from "@/lib/grading";
 import { canStudentAccessExam } from "@/lib/exam-access";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
@@ -15,6 +19,7 @@ const submitSchema = z
   .object({
     autoSubmitted: z.boolean().optional(),
     questionTimings: z.record(z.string(), z.number().int().min(0).max(86400)).optional(),
+    pendingAnswers: z.array(singleAnswerSchema).max(200).optional(),
   })
   .optional();
 
@@ -43,6 +48,9 @@ export async function POST(
   const isAuto = Boolean(parsedBody.success && parsedBody.data?.autoSubmitted);
   const questionTimings = parsedBody.success
     ? parsedBody.data?.questionTimings
+    : undefined;
+  const pendingAnswers = parsedBody.success
+    ? parsedBody.data?.pendingAnswers
     : undefined;
 
   const attempt = await prisma.attempt.findUnique({
@@ -97,6 +105,38 @@ export async function POST(
   const targetStatus = isAuto || expiredByServerClock ? "AUTO_SUBMITTED" : "SUBMITTED";
 
   const wasInProgress = attempt.status === "IN_PROGRESS";
+
+  // Lưu an toàn mọi đáp án chưa kịp gửi (do debounce / mất mạng tạm / 429) trước khi kiểm tra Matching & chốt điểm
+  if (wasInProgress && pendingAnswers && pendingAnswers.length > 0) {
+    const saveOutcome = await saveAttemptAnswers({
+      attemptId: attempt.id,
+      studentId: guard.user.id,
+      items: pendingAnswers,
+      isBatchMode: true,
+      skipAccessCheck: true,
+      skipAutoFinalizeOnExpiry: true,
+      now,
+    });
+    if (saveOutcome.kind === "forbidden") {
+      return NextResponse.json(
+        {
+          error: saveOutcome.error,
+          ...(saveOutcome.expiredByBatch ? { expiredByBatch: true } : {}),
+        },
+        { status: 403 }
+      );
+    }
+    if (saveOutcome.kind === "ok" && !isAuto && saveOutcome.errors.length > 0) {
+      return NextResponse.json(
+        {
+          error:
+            saveOutcome.errors[0]?.error ||
+            "Không thể lưu đáp án cuối trước khi nộp bài.",
+        },
+        { status: 400 }
+      );
+    }
+  }
 
   if (wasInProgress && targetStatus !== "AUTO_SUBMITTED") {
     const matchingQuestions = await prisma.question.findMany({

@@ -617,6 +617,7 @@ export async function buildActiveAttemptRunnerData(
           )}&questionId=${encodeURIComponent(q.id)}`
         : null,
       timeSpentSeconds: savedAns?.timeSpentSeconds ?? 0,
+      answeredAt: savedAns?.answeredAt ? savedAns.answeredAt.toISOString() : null,
       choices: orderedChoices.map((c, cIdx) => ({
         id: c.id,
         displayLabel: displayLabels[cIdx] || c.label,

@@ -49,6 +49,25 @@ import { ThemeModeSwitcher } from "./ColorThemeProvider";
 import { StudentPinnedSkillBar } from "./StudentPinnedSkillBar";
 import { AnimatedSelect } from "./AnimatedSelect";
 import { dispatchPetReaction } from "@/lib/pet-events";
+import {
+  ANSWER_BATCH_DEBOUNCE_MS,
+  ANSWER_BATCH_MAX_WAIT_MS,
+  KEEPALIVE_DEDUPE_WINDOW_MS,
+  MAX_KEEPALIVE_BODY_BYTES,
+  canonicalizeMatchingMap,
+  computeRetryDelayMs,
+  createCrossTabChannelName,
+  createCrossTabStorageKey,
+  hasAnswerChanged,
+  isFirewallChallengeResponse,
+  isRetryableSaveStatus,
+  shouldAcceptRemoteAnswer,
+  type AnswerSnapshot,
+  type AutosaveFeedback,
+  type CrossTabAttemptMessage,
+  type ExamSaveStatus,
+  type QueuedAnswerPatch,
+} from "@/lib/exam-autosave";
 
 export interface RunnerChoice {
   id: string;
@@ -94,6 +113,7 @@ export interface RunnerQuestion {
   imageFileName?: string | null;
   imageUrl?: string | null;
   timeSpentSeconds?: number;
+  answeredAt?: string | null;
   choices: RunnerChoice[];
   feedback: RunnerFeedback | null;
 }
@@ -156,31 +176,6 @@ function isQuestionAnswered(q: RunnerQuestion): boolean {
     return leftCount > 0 && filledCount === leftCount;
   }
   return Boolean(q.selectedChoiceId);
-}
-
-const ANSWER_BATCH_DEBOUNCE_MS = 6_000;
-const ANSWER_BATCH_MAX_WAIT_MS = 10_000;
-const MAX_KEEPALIVE_BODY_BYTES = 58_000;
-
-interface QueuedAnswerPatch {
-  questionId: string;
-  revision: number;
-  choiceId?: string;
-  textAnswer?: string;
-  matchingAnswers?: Record<string, string>;
-  isDraft?: boolean;
-  timeSpentSeconds: number;
-}
-
-function isFirewallChallengeResponse(res: Response): boolean {
-  const ct = res.headers.get("content-type")?.toLowerCase() || "";
-  if (ct.includes("application/json")) return false;
-  return (
-    ct.includes("text/html") ||
-    res.status === 403 ||
-    res.status === 503 ||
-    res.status === 429
-  );
 }
 
 const SECTION_ACCENT: Record<QuestionKind, string> = {
@@ -486,6 +481,9 @@ export function StudentExamRunner({
     getServerOnlineSnapshot
   );
   const [saveError, setSaveError] = useState("");
+  const [saveStatus, setSaveStatus] = useState<ExamSaveStatus>(() =>
+    initialAttempt.questions.some(isQuestionAnswered) ? "saved" : "idle"
+  );
   const [firewallChallengeBlocked, setFirewallChallengeBlocked] = useState(false);
   const [antiCheatWarning, setAntiCheatWarning] = useState("");
   const [tabSwitchCount, setTabSwitchCount] = useState(
@@ -533,19 +531,70 @@ export function StudentExamRunner({
     )
   );
   const autoSubmittedRef = useRef(false);
+  const attemptFinishedRef = useRef(false);
   const storageKey = `fbu_attempt_${initialAttempt.id}`;
-  const essayTimersRef = useRef<Record<string, number>>({});
+  const crossTabChannelName = createCrossTabChannelName(initialAttempt.id);
+  const crossTabStorageKey = createCrossTabStorageKey(initialAttempt.id);
+  const tabIdRef = useRef<string>("");
+  const broadcastChannelRef = useRef<BroadcastChannel | null>(null);
+  const serverOffsetMsRef = useRef<number>(0);
+  const questionsRef = useRef<RunnerQuestion[]>(questions);
   const pendingBatchRef = useRef<Map<string, QueuedAnswerPatch>>(new Map());
   const batchTimerRef = useRef<number | null>(null);
+  const retryTimerRef = useRef<number | null>(null);
+  const retryAttemptRef = useRef<number>(0);
+  const retryAfterUntilRef = useRef<number>(0);
+  const autoSubmitRetryAfterRef = useRef<number>(0);
+  const autoSubmitRetryAttemptRef = useRef<number>(0);
   const batchFirstDirtyAtRef = useRef<number | null>(null);
   const batchRevisionRef = useRef<number>(0);
   const latestRevisionByQRef = useRef<Record<string, number>>({});
   const batchInFlightPromiseRef = useRef<Promise<boolean> | null>(null);
-  const lastSavedEssayRef = useRef<Record<string, string>>(
+  const flushPendingBatchRef = useRef<
+    ((options?: {
+      keepalive?: boolean;
+      silent?: boolean;
+      forceIgnoreBackoff?: boolean;
+    }) => Promise<boolean>) | null
+  >(null);
+  const lastKeepaliveFlushRef = useRef<{ sig: string; atMs: number }>({
+    sig: "",
+    atMs: 0,
+  });
+  const lastSavedSnapshotRef = useRef<Record<string, AnswerSnapshot>>(
     Object.fromEntries(
-      initialAttempt.questions
-        .filter((q) => q.questionType === "ESSAY")
-        .map((q) => [q.id, q.textAnswer || ""])
+      initialAttempt.questions.map((q) => {
+        const parsedTs = q.answeredAt ? Date.parse(q.answeredAt) : NaN;
+        const updatedAtMs = Number.isFinite(parsedTs) ? parsedTs : undefined;
+        if (q.questionType === "ESSAY") {
+          return [
+            q.id,
+            {
+              textAnswer: q.textAnswer || "",
+              locked: Boolean(q.feedback),
+              updatedAtMs,
+            },
+          ];
+        }
+        if (q.questionType === "MATCHING") {
+          return [
+            q.id,
+            {
+              matchingAnswers: canonicalizeMatchingMap(q.matchingAnswers),
+              locked: Boolean(q.feedback),
+              updatedAtMs,
+            },
+          ];
+        }
+        return [
+          q.id,
+          {
+            choiceId: q.selectedChoiceId ?? null,
+            locked: Boolean(q.feedback),
+            updatedAtMs,
+          },
+        ];
+      })
     )
   );
   const spentSecondsMapRef = useRef<Record<string, number>>(
@@ -646,6 +695,38 @@ export function StudentExamRunner({
     [readOfflineMap, storageKey]
   );
 
+  useEffect(() => {
+    questionsRef.current = questions;
+  }, [questions]);
+
+  useEffect(() => {
+    serverOffsetMsRef.current =
+      new Date(initialAttempt.serverNow).getTime() - Date.now();
+    if (!tabIdRef.current) {
+      tabIdRef.current = `tab_${Math.random().toString(36).slice(2)}_${Date.now()}`;
+    }
+  }, [initialAttempt.serverNow]);
+
+  const getServerNowMs = useCallback(
+    () => Date.now() + serverOffsetMsRef.current,
+    []
+  );
+
+  const broadcastCrossTab = useCallback(
+    (msg: CrossTabAttemptMessage) => {
+      try {
+        if (broadcastChannelRef.current) {
+          broadcastChannelRef.current.postMessage(msg);
+        } else if (typeof window !== "undefined") {
+          localStorage.setItem(crossTabStorageKey, JSON.stringify(msg));
+        }
+      } catch {
+        // ignore storage / BroadcastChannel errors
+      }
+    },
+    [crossTabStorageKey]
+  );
+
   const clearOfflinePending = useCallback(
     (questionId: string) => {
       try {
@@ -662,6 +743,115 @@ export function StudentExamRunner({
       }
     },
     [readOfflineMap, storageKey]
+  );
+
+  const stopAllAutosave = useCallback(
+    (reason: "submitted" | "expired", shouldBroadcast = true) => {
+      attemptFinishedRef.current = true;
+      autoSubmittedRef.current = true;
+      if (batchTimerRef.current !== null) {
+        window.clearTimeout(batchTimerRef.current);
+        batchTimerRef.current = null;
+      }
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+      batchFirstDirtyAtRef.current = null;
+      pendingBatchRef.current.clear();
+      try {
+        localStorage.removeItem(storageKey);
+      } catch {
+        // ignore
+      }
+      if (shouldBroadcast) {
+        broadcastCrossTab({
+          type: "ATTEMPT_FINISHED",
+          attemptId: initialAttempt.id,
+          tabId: tabIdRef.current,
+          reason,
+          atMs: getServerNowMs(),
+        });
+      }
+    },
+    [broadcastCrossTab, getServerNowMs, initialAttempt.id, storageKey]
+  );
+
+  const applyLatestServerAnswers = useCallback(
+    (
+      latestAnswers: Record<
+        string,
+        {
+          choiceId: string | null;
+          textAnswer: string | null;
+          matchingAnswers: Record<string, string> | null;
+          answeredAtMs: number;
+          feedback?: AutosaveFeedback | null;
+        }
+      >
+    ) => {
+      const entries = Object.entries(latestAnswers);
+      if (entries.length === 0) return;
+
+      for (const [qId, remote] of entries) {
+        const q = questionsRef.current.find((item) => item.id === qId);
+        if (!q) continue;
+        const localSnap = lastSavedSnapshotRef.current[qId];
+        const isLock = Boolean(remote.feedback);
+        if (
+          !isLock &&
+          !shouldAcceptRemoteAnswer(localSnap?.updatedAtMs, remote.answeredAtMs)
+        ) {
+          continue;
+        }
+
+        const pendingItem = pendingBatchRef.current.get(qId);
+        if (
+          isLock ||
+          !pendingItem ||
+          remote.answeredAtMs >= pendingItem.clientUpdatedAt
+        ) {
+          pendingBatchRef.current.delete(qId);
+          clearOfflinePending(qId);
+          lastSavedSnapshotRef.current[qId] = {
+            ...(q.questionType === "ESSAY"
+              ? { textAnswer: remote.textAnswer ?? "" }
+              : q.questionType === "MATCHING"
+              ? {
+                  matchingAnswers: canonicalizeMatchingMap(
+                    remote.matchingAnswers
+                  ),
+                }
+              : { choiceId: remote.choiceId ?? null }),
+            locked: isLock || Boolean(localSnap?.locked),
+            updatedAtMs: remote.answeredAtMs,
+          };
+          setQuestions((prev) =>
+            prev.map((item) =>
+              item.id === qId
+                ? {
+                    ...item,
+                    ...(q.questionType === "ESSAY" && remote.textAnswer !== null
+                      ? { textAnswer: remote.textAnswer }
+                      : {}),
+                    ...(q.questionType === "MATCHING" &&
+                    remote.matchingAnswers !== null
+                      ? { matchingAnswers: remote.matchingAnswers }
+                      : {}),
+                    ...(q.questionType !== "ESSAY" &&
+                    q.questionType !== "MATCHING" &&
+                    remote.choiceId !== null
+                      ? { selectedChoiceId: remote.choiceId }
+                      : {}),
+                    ...(remote.feedback ? { feedback: remote.feedback } : {}),
+                  }
+                : item
+            )
+          );
+        }
+      }
+    },
+    [clearOfflinePending]
   );
 
   const flushQuestionTiming = useCallback(
@@ -692,20 +882,95 @@ export function StudentExamRunner({
   );
 
   const flushPendingBatch = useCallback(
-    async (options?: { keepalive?: boolean; silent?: boolean }): Promise<boolean> => {
+    async (options?: {
+      keepalive?: boolean;
+      silent?: boolean;
+      forceIgnoreBackoff?: boolean;
+    }): Promise<boolean> => {
+      if (attemptFinishedRef.current) return false;
+
       if (batchTimerRef.current !== null) {
         window.clearTimeout(batchTimerRef.current);
         batchTimerRef.current = null;
       }
+
+      if (
+        !options?.forceIgnoreBackoff &&
+        Date.now() < retryAfterUntilRef.current
+      ) {
+        return false;
+      }
+
+      if (options?.keepalive) {
+        const sig = Array.from(pendingBatchRef.current.values())
+          .map((item) => `${item.questionId}:${item.revision}`)
+          .sort()
+          .join("|");
+        const nowMs = Date.now();
+        if (
+          sig &&
+          lastKeepaliveFlushRef.current.sig === sig &&
+          nowMs - lastKeepaliveFlushRef.current.atMs < KEEPALIVE_DEDUPE_WINDOW_MS
+        ) {
+          return true;
+        }
+        if (sig) {
+          lastKeepaliveFlushRef.current = { sig, atMs: nowMs };
+        }
+      }
+
       batchFirstDirtyAtRef.current = null;
 
-      // Chờ lượt gửi trước hoàn tất để không gửi trùng và luôn đẩy hết thay đổi mới trước khi nộp bài
       while (batchInFlightPromiseRef.current) {
         await batchInFlightPromiseRef.current;
       }
 
-      while (pendingBatchRef.current.size > 0) {
+      const scheduleRetryAfterFailure = (retryAfterHeader?: string | null) => {
+        const delayMs = computeRetryDelayMs({
+          attempt: retryAttemptRef.current,
+          retryAfterHeader,
+        });
+        retryAttemptRef.current += 1;
+        retryAfterUntilRef.current = Date.now() + delayMs;
+        if (retryTimerRef.current !== null) {
+          window.clearTimeout(retryTimerRef.current);
+        }
+        retryTimerRef.current = window.setTimeout(() => {
+          retryTimerRef.current = null;
+          if (!attemptFinishedRef.current && pendingBatchRef.current.size > 0) {
+            void flushPendingBatchRef.current?.({ silent: true });
+          }
+        }, delayMs);
+      };
+
+      while (pendingBatchRef.current.size > 0 && !attemptFinishedRef.current) {
+        // Loại bỏ mọi câu đã trùng bản đã lưu hoặc đã bị khóa qua tab khác trước khi gửi
+        for (const [qId, item] of Array.from(pendingBatchRef.current.entries())) {
+          const baseline = lastSavedSnapshotRef.current[qId];
+          if (baseline?.locked) {
+            pendingBatchRef.current.delete(qId);
+            clearOfflinePending(qId);
+            continue;
+          }
+          const candidate: AnswerSnapshot =
+            item.questionType === "ESSAY"
+              ? { textAnswer: item.textAnswer ?? "" }
+              : item.questionType === "MATCHING"
+              ? { matchingAnswers: canonicalizeMatchingMap(item.matchingAnswers) }
+              : { choiceId: item.choiceId ?? null };
+          if (!hasAnswerChanged(item.questionType, candidate, baseline)) {
+            pendingBatchRef.current.delete(qId);
+            clearOfflinePending(qId);
+          }
+        }
+
+        if (pendingBatchRef.current.size === 0) {
+          setSaveStatus("saved");
+          return true;
+        }
+
         const entries = Array.from(pendingBatchRef.current.values());
+        setSaveStatus("saving");
         if (!options?.silent) {
           setSaveError("");
           setSavingQuestionId(entries[entries.length - 1].questionId);
@@ -718,6 +983,7 @@ export function StudentExamRunner({
             questionId: item.questionId,
             timeSpentSeconds:
               spentSecondsMapRef.current[item.questionId] ?? item.timeSpentSeconds,
+            clientUpdatedAt: item.clientUpdatedAt,
             ...(item.choiceId ? { choiceId: item.choiceId } : {}),
             ...(item.textAnswer !== undefined
               ? { textAnswer: item.textAnswer }
@@ -747,32 +1013,51 @@ export function StudentExamRunner({
 
             if (isFirewallChallengeResponse(res)) {
               setFirewallChallengeBlocked(true);
+              setSaveStatus("unsaved");
               setSaveError(
                 "Hệ thống đang bật lớp kiểm tra bảo mật chống tấn công. Đáp án của bạn đã được lưu tạm trên máy — vui lòng bấm Tải lại trang 1 lần để xác nhận trình duyệt rồi tiếp tục làm bài."
               );
+              if (!options?.keepalive) {
+                scheduleRetryAfterFailure(res.headers.get("Retry-After"));
+              }
               return false;
             }
 
             const data = await res.json().catch(() => null);
 
             if (res.status === 409 && (data?.expired || data?.finished)) {
-              autoSubmittedRef.current = true;
-              pendingBatchRef.current.clear();
-              try {
-                localStorage.removeItem(storageKey);
-              } catch {
-                // ignore
-              }
+              stopAllAutosave(data?.expired ? "expired" : "submitted", true);
               window.dispatchEvent(new Event("fbu-attempt-submitted"));
               router.replace(`/student/attempts/${initialAttempt.id}/result`);
               return false;
             }
 
+            if (isRetryableSaveStatus(res.status)) {
+              setSaveStatus("unsaved");
+              setSaveError(
+                res.status === 429
+                  ? "Máy chủ đang bận tạm thời: đáp án đã được giữ tạm trên trình duyệt và sẽ tự động thử lại sau ít giây."
+                  : data?.error ||
+                    "Chưa lưu được đáp án do lỗi tạm thời. Hệ thống đã giữ tạm trên máy và sẽ tự thử lại."
+              );
+              if (!options?.keepalive) {
+                scheduleRetryAfterFailure(res.headers.get("Retry-After"));
+              }
+              return false;
+            }
+
             if (!res.ok) {
+              setSaveStatus("unsaved");
               setSaveError(data?.error || "Không thể lưu đáp án.");
               return false;
             }
 
+            retryAttemptRef.current = 0;
+            retryAfterUntilRef.current = 0;
+            if (retryTimerRef.current !== null) {
+              window.clearTimeout(retryTimerRef.current);
+              retryTimerRef.current = null;
+            }
             setFirewallChallengeBlocked(false);
 
             const savedIds = new Set<string>(
@@ -780,20 +1065,89 @@ export function StudentExamRunner({
                 ? data.savedQuestionIds
                 : payloadItems.map((i) => i.questionId)
             );
+            const lockedIds = new Set<string>(
+              Array.isArray(data?.lockedQuestionIds) ? data.lockedQuestionIds : []
+            );
+            const conflictIds = new Set<string>(
+              Array.isArray(data?.conflictQuestionIds)
+                ? data.conflictQuestionIds
+                : []
+            );
+            const feedbacksMap =
+              data?.feedbacks && typeof data.feedbacks === "object"
+                ? (data.feedbacks as Record<string, AutosaveFeedback>)
+                : {};
             const itemErrors = Array.isArray(data?.errors) ? data.errors : [];
             if (itemErrors.length > 0 && itemErrors[0]?.error) {
               setSaveError(itemErrors[0].error);
+            } else {
+              setSaveError("");
+            }
+
+            if (data?.latestAnswers && typeof data.latestAnswers === "object") {
+              applyLatestServerAnswers(data.latestAnswers);
             }
 
             for (const item of entries) {
-              if (!savedIds.has(item.questionId)) continue;
+              if (conflictIds.has(item.questionId)) continue;
+              const wasLocked = lockedIds.has(item.questionId);
+              if (!savedIds.has(item.questionId) && !wasLocked) continue;
+
+              const fb = feedbacksMap[item.questionId] ?? null;
+              if (wasLocked && fb) {
+                pendingBatchRef.current.delete(item.questionId);
+                clearOfflinePending(item.questionId);
+                lastSavedSnapshotRef.current[item.questionId] = {
+                  ...(lastSavedSnapshotRef.current[item.questionId] || {}),
+                  locked: true,
+                };
+                setQuestions((prev) =>
+                  prev.map((q) =>
+                    q.id === item.questionId ? { ...q, feedback: fb } : q
+                  )
+                );
+                continue;
+              }
+
               const latestRev = latestRevisionByQRef.current[item.questionId];
               if (latestRev === sentRevisions.get(item.questionId)) {
                 pendingBatchRef.current.delete(item.questionId);
                 clearOfflinePending(item.questionId);
-                if (typeof item.textAnswer === "string") {
-                  lastSavedEssayRef.current[item.questionId] = item.textAnswer;
-                }
+                lastSavedSnapshotRef.current[item.questionId] = {
+                  ...(item.choiceId !== undefined ? { choiceId: item.choiceId } : {}),
+                  ...(item.textAnswer !== undefined
+                    ? { textAnswer: item.textAnswer }
+                    : {}),
+                  ...(item.matchingAnswers !== undefined
+                    ? {
+                        matchingAnswers: canonicalizeMatchingMap(
+                          item.matchingAnswers
+                        ),
+                      }
+                    : {}),
+                  locked: Boolean(fb),
+                  updatedAtMs: item.clientUpdatedAt,
+                };
+                broadcastCrossTab({
+                  type: "ANSWER_SAVED",
+                  attemptId: initialAttempt.id,
+                  tabId: tabIdRef.current,
+                  questionId: item.questionId,
+                  questionType: item.questionType,
+                  ...(item.choiceId !== undefined ? { choiceId: item.choiceId } : {}),
+                  ...(item.textAnswer !== undefined
+                    ? { textAnswer: item.textAnswer }
+                    : {}),
+                  ...(item.matchingAnswers !== undefined
+                    ? {
+                        matchingAnswers: canonicalizeMatchingMap(
+                          item.matchingAnswers
+                        ),
+                      }
+                    : {}),
+                  ...(fb ? { feedback: fb } : {}),
+                  savedAtMs: item.clientUpdatedAt,
+                });
               }
             }
 
@@ -805,11 +1159,23 @@ export function StudentExamRunner({
               );
             }
 
+            if (itemErrors.length > 0) {
+              setSaveStatus("unsaved");
+            } else if (pendingBatchRef.current.size > 0) {
+              setSaveStatus("saving");
+            } else {
+              setSaveStatus("saved");
+            }
+
             return itemErrors.length === 0;
           } catch {
+            setSaveStatus("unsaved");
             setSaveError(
-              "Mất kết nối mạng: câu trả lời đã được lưu tạm trên máy và sẽ tự đồng bộ khi có mạng."
+              "Chưa lưu được do mất kết nối mạng: đáp án đã giữ tạm trên máy và sẽ tự đồng bộ lại."
             );
+            if (!options?.keepalive) {
+              scheduleRetryAfterFailure(null);
+            }
             return false;
           } finally {
             if (!options?.silent) {
@@ -831,12 +1197,24 @@ export function StudentExamRunner({
 
       return true;
     },
-    [clearOfflinePending, initialAttempt.id, router, storageKey]
+    [
+      applyLatestServerAnswers,
+      broadcastCrossTab,
+      clearOfflinePending,
+      initialAttempt.id,
+      router,
+      stopAllAutosave,
+    ]
   );
+
+  useEffect(() => {
+    flushPendingBatchRef.current = flushPendingBatch;
+  }, [flushPendingBatch]);
 
   const enqueueAnswerChange = useCallback(
     (
       questionId: string,
+      questionType: QuestionKind,
       patch: {
         choiceId?: string;
         textAnswer?: string;
@@ -844,17 +1222,56 @@ export function StudentExamRunner({
         isDraft?: boolean;
       }
     ) => {
+      if (attemptFinishedRef.current) return;
+
+      const baseline = lastSavedSnapshotRef.current[questionId];
+      if (baseline?.locked) {
+        pendingBatchRef.current.delete(questionId);
+        clearOfflinePending(questionId);
+        return;
+      }
+
+      const candidate: AnswerSnapshot =
+        questionType === "ESSAY"
+          ? { textAnswer: patch.textAnswer ?? "" }
+          : questionType === "MATCHING"
+          ? { matchingAnswers: canonicalizeMatchingMap(patch.matchingAnswers) }
+          : { choiceId: patch.choiceId ?? null };
+
+      if (!hasAnswerChanged(questionType, candidate, baseline)) {
+        pendingBatchRef.current.delete(questionId);
+        clearOfflinePending(questionId);
+        if (pendingBatchRef.current.size === 0) {
+          batchFirstDirtyAtRef.current = null;
+          if (batchTimerRef.current !== null) {
+            window.clearTimeout(batchTimerRef.current);
+            batchTimerRef.current = null;
+          }
+          if (!batchInFlightPromiseRef.current) {
+            setSaveStatus((prev) => (prev === "idle" ? "idle" : "saved"));
+            setSaveError("");
+          }
+        }
+        return;
+      }
+
       flushQuestionTiming(questionId);
       const timeSpentSeconds = spentSecondsMapRef.current[questionId] ?? 0;
+      const clientUpdatedAt = getServerNowMs();
       const nextRev = ++batchRevisionRef.current;
       latestRevisionByQRef.current[questionId] = nextRev;
 
       const prevQueued = pendingBatchRef.current.get(questionId);
       pendingBatchRef.current.set(questionId, {
-        questionId,
-        revision: nextRev,
         ...(prevQueued || {}),
+        questionId,
+        questionType,
+        revision: nextRev,
+        clientUpdatedAt,
         ...patch,
+        ...(patch.matchingAnswers !== undefined
+          ? { matchingAnswers: canonicalizeMatchingMap(patch.matchingAnswers) }
+          : {}),
         timeSpentSeconds,
       });
 
@@ -864,7 +1281,7 @@ export function StudentExamRunner({
           ? { textAnswer: patch.textAnswer }
           : {}),
         ...(patch.matchingAnswers !== undefined
-          ? { matchingAnswers: patch.matchingAnswers }
+          ? { matchingAnswers: canonicalizeMatchingMap(patch.matchingAnswers) }
           : {}),
         timeSpentSeconds,
       });
@@ -873,6 +1290,22 @@ export function StudentExamRunner({
       if (batchFirstDirtyAtRef.current === null) {
         batchFirstDirtyAtRef.current = now;
       }
+
+      if (now < retryAfterUntilRef.current) {
+        setSaveStatus("unsaved");
+        if (retryTimerRef.current === null) {
+          const waitMs = Math.max(200, retryAfterUntilRef.current - now);
+          retryTimerRef.current = window.setTimeout(() => {
+            retryTimerRef.current = null;
+            if (!attemptFinishedRef.current && pendingBatchRef.current.size > 0) {
+              void flushPendingBatch({ silent: true });
+            }
+          }, waitMs);
+        }
+        return;
+      }
+
+      setSaveStatus("saving");
       if (batchTimerRef.current !== null) {
         window.clearTimeout(batchTimerRef.current);
       }
@@ -887,25 +1320,35 @@ export function StudentExamRunner({
         void flushPendingBatch({ silent: false });
       }, delayMs);
     },
-    [flushPendingBatch, flushQuestionTiming, saveOfflinePending]
+    [
+      clearOfflinePending,
+      flushPendingBatch,
+      flushQuestionTiming,
+      getServerNowMs,
+      saveOfflinePending,
+    ]
   );
 
   const persistAnswerPayload = useCallback(
     async (
       questionId: string,
+      questionType: QuestionKind,
       payload: Record<string, unknown>,
       options?: { silent?: boolean }
     ) => {
+      if (attemptFinishedRef.current) return null;
+
       if (!options?.silent) {
         setSaveError("");
         setSavingQuestionId(questionId);
       }
+      setSaveStatus("saving");
       flushQuestionTiming(questionId);
       const timeSpentSeconds = spentSecondsMapRef.current[questionId] ?? 0;
+      const clientUpdatedAt = getServerNowMs();
       const nextRev = ++batchRevisionRef.current;
       latestRevisionByQRef.current[questionId] = nextRev;
 
-      // Xóa khỏi hàng đợi batch nếu có bản cũ hơn cho chính câu hỏi này
       pendingBatchRef.current.delete(questionId);
 
       saveOfflinePending(questionId, {
@@ -926,6 +1369,7 @@ export function StudentExamRunner({
             body: JSON.stringify({
               questionId,
               timeSpentSeconds,
+              clientUpdatedAt,
               ...payload,
             }),
           }
@@ -933,32 +1377,93 @@ export function StudentExamRunner({
 
         if (isFirewallChallengeResponse(res)) {
           setFirewallChallengeBlocked(true);
+          setSaveStatus("unsaved");
           setSaveError(
             "Hệ thống đang bật lớp kiểm tra bảo mật chống tấn công. Đáp án của bạn đã được lưu tạm trên máy — vui lòng bấm Tải lại trang 1 lần để xác nhận trình duyệt rồi tiếp tục làm bài."
           );
           return null;
         }
 
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
 
         if (res.status === 409 && (data.expired || data.finished)) {
-          autoSubmittedRef.current = true;
+          stopAllAutosave(data.expired ? "expired" : "submitted", true);
           window.dispatchEvent(new Event("fbu-attempt-submitted"));
           router.replace(`/student/attempts/${initialAttempt.id}/result`);
           return null;
         }
 
+        if (data?.alreadyLocked) {
+          clearOfflinePending(questionId);
+          lastSavedSnapshotRef.current[questionId] = {
+            ...(lastSavedSnapshotRef.current[questionId] || {}),
+            locked: true,
+          };
+          setSaveStatus(pendingBatchRef.current.size > 0 ? "saving" : "saved");
+          return data;
+        }
+
+        if (isRetryableSaveStatus(res.status)) {
+          const delayMs = computeRetryDelayMs({
+            attempt: retryAttemptRef.current,
+            retryAfterHeader: res.headers.get("Retry-After"),
+          });
+          retryAttemptRef.current += 1;
+          retryAfterUntilRef.current = Date.now() + delayMs;
+          setSaveStatus("unsaved");
+          setSaveError(
+            res.status === 429
+              ? "Máy chủ đang bận tạm thời: đáp án đã giữ tạm trên máy, vui lòng đợi ít giây rồi thử lại."
+              : data.error || "Chưa lưu được đáp án. Đã giữ tạm trên máy."
+          );
+          return null;
+        }
+
         if (!res.ok) {
+          setSaveStatus("unsaved");
           setSaveError(data.error || "Không thể lưu đáp án.");
           return null;
         }
 
+        retryAttemptRef.current = 0;
+        retryAfterUntilRef.current = 0;
         setFirewallChallengeBlocked(false);
-        if (latestRevisionByQRef.current[questionId] === nextRev) {
-          if (typeof payload.textAnswer === "string") {
-            lastSavedEssayRef.current[questionId] = payload.textAnswer;
-          }
+
+        if (data?.latestAnswers && typeof data.latestAnswers === "object") {
+          applyLatestServerAnswers(data.latestAnswers);
+        } else if (latestRevisionByQRef.current[questionId] === nextRev) {
+          const savedSnap: AnswerSnapshot = {
+            ...(questionType === "ESSAY"
+              ? { textAnswer: typeof payload.textAnswer === "string" ? payload.textAnswer : "" }
+              : questionType === "MATCHING"
+              ? {
+                  matchingAnswers: canonicalizeMatchingMap(
+                    payload.matchingAnswers as Record<string, string> | undefined
+                  ),
+                }
+              : {
+                  choiceId:
+                    typeof payload.choiceId === "string"
+                      ? payload.choiceId
+                      : null,
+                }),
+            locked: Boolean(data?.feedback),
+            updatedAtMs: clientUpdatedAt,
+          };
+          lastSavedSnapshotRef.current[questionId] = savedSnap;
           clearOfflinePending(questionId);
+          broadcastCrossTab({
+            type: "ANSWER_SAVED",
+            attemptId: initialAttempt.id,
+            tabId: tabIdRef.current,
+            questionId,
+            questionType,
+            choiceId: savedSnap.choiceId,
+            textAnswer: savedSnap.textAnswer,
+            matchingAnswers: savedSnap.matchingAnswers,
+            feedback: data?.feedback ?? null,
+            savedAtMs: clientUpdatedAt,
+          });
         }
 
         if (typeof data?.serverRemainingSeconds === "number") {
@@ -969,10 +1474,12 @@ export function StudentExamRunner({
           );
         }
 
+        setSaveStatus(pendingBatchRef.current.size > 0 ? "saving" : "saved");
         return data;
       } catch {
+        setSaveStatus("unsaved");
         setSaveError(
-          "Mất kết nối mạng: câu trả lời đã được lưu tạm trên máy và sẽ tự đồng bộ khi có mạng."
+          "Chưa lưu được do mất kết nối mạng: đáp án đã được giữ tạm trên máy."
         );
         return null;
       } finally {
@@ -982,28 +1489,129 @@ export function StudentExamRunner({
       }
     },
     [
+      applyLatestServerAnswers,
+      broadcastCrossTab,
       clearOfflinePending,
       flushQuestionTiming,
+      getServerNowMs,
       initialAttempt.id,
       router,
       saveOfflinePending,
+      stopAllAutosave,
     ]
   );
 
+  const buildPendingAnswersPayload = useCallback(() => {
+    const byQ = new Map<
+      string,
+      {
+        questionId: string;
+        choiceId?: string;
+        textAnswer?: string;
+        matchingAnswers?: Record<string, string>;
+        isDraft?: boolean;
+        timeSpentSeconds: number;
+        clientUpdatedAt: number;
+      }
+    >();
+
+    const nowServerMs = getServerNowMs();
+
+    for (const [qId, item] of pendingBatchRef.current.entries()) {
+      const baseline = lastSavedSnapshotRef.current[qId];
+      if (baseline?.locked) continue;
+      byQ.set(qId, {
+        questionId: qId,
+        timeSpentSeconds: spentSecondsMapRef.current[qId] ?? item.timeSpentSeconds,
+        clientUpdatedAt: item.clientUpdatedAt,
+        ...(item.choiceId ? { choiceId: item.choiceId } : {}),
+        ...(item.textAnswer !== undefined ? { textAnswer: item.textAnswer } : {}),
+        ...(item.matchingAnswers
+          ? { matchingAnswers: canonicalizeMatchingMap(item.matchingAnswers) }
+          : {}),
+        ...(initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE"
+          ? { isDraft: true }
+          : {}),
+      });
+    }
+
+    const offlineMap = readOfflineMap();
+    for (const q of questionsRef.current) {
+      const baseline = lastSavedSnapshotRef.current[q.id];
+      if (baseline?.locked || byQ.has(q.id)) continue;
+      const offline = offlineMap[q.id];
+      const candidate: AnswerSnapshot =
+        q.questionType === "ESSAY"
+          ? { textAnswer: offline?.textAnswer ?? q.textAnswer ?? "" }
+          : q.questionType === "MATCHING"
+          ? {
+              matchingAnswers: canonicalizeMatchingMap(
+                offline?.matchingAnswers ?? q.matchingAnswers
+              ),
+            }
+          : { choiceId: offline?.choiceId ?? q.selectedChoiceId ?? null };
+
+      if (!hasAnswerChanged(q.questionType, candidate, baseline)) continue;
+      byQ.set(q.id, {
+        questionId: q.id,
+        timeSpentSeconds:
+          spentSecondsMapRef.current[q.id] ?? offline?.timeSpentSeconds ?? 0,
+        clientUpdatedAt: nowServerMs,
+        ...(q.questionType === "ESSAY"
+          ? { textAnswer: candidate.textAnswer ?? "" }
+          : q.questionType === "MATCHING"
+          ? { matchingAnswers: candidate.matchingAnswers ?? {} }
+          : candidate.choiceId
+          ? { choiceId: candidate.choiceId }
+          : {}),
+        ...(initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE"
+          ? { isDraft: true }
+          : {}),
+      });
+    }
+
+    return Array.from(byQ.values());
+  }, [getServerNowMs, initialAttempt.exam.revealMode, readOfflineMap]);
+
   const syncPendingAnswers = useCallback(async () => {
+    if (attemptFinishedRef.current) return;
     try {
       const pending = readOfflineMap();
       const entries = Object.entries(pending);
       if (entries.length === 0) return;
 
-      // Nạp toàn bộ câu trả lời offline vào hàng đợi batch rồi gửi 1 request duy nhất
+      let addedAny = false;
       for (const [questionId, payload] of entries) {
+        const q = questionsRef.current.find((item) => item.id === questionId);
+        if (!q) {
+          clearOfflinePending(questionId);
+          continue;
+        }
+        const baseline = lastSavedSnapshotRef.current[questionId];
+        if (baseline?.locked) {
+          clearOfflinePending(questionId);
+          continue;
+        }
+        const candidate: AnswerSnapshot =
+          q.questionType === "ESSAY"
+            ? { textAnswer: payload.textAnswer ?? "" }
+            : q.questionType === "MATCHING"
+            ? { matchingAnswers: canonicalizeMatchingMap(payload.matchingAnswers) }
+            : { choiceId: payload.choiceId ?? null };
+
+        if (!hasAnswerChanged(q.questionType, candidate, baseline)) {
+          clearOfflinePending(questionId);
+          continue;
+        }
+
         if (!pendingBatchRef.current.has(questionId)) {
           const nextRev = ++batchRevisionRef.current;
           latestRevisionByQRef.current[questionId] = nextRev;
           pendingBatchRef.current.set(questionId, {
             questionId,
+            questionType: q.questionType,
             revision: nextRev,
+            clientUpdatedAt: getServerNowMs(),
             timeSpentSeconds:
               payload.timeSpentSeconds ??
               spentSecondsMapRef.current[questionId] ??
@@ -1013,18 +1621,19 @@ export function StudentExamRunner({
               ? { textAnswer: payload.textAnswer }
               : {}),
             ...(payload.matchingAnswers
-              ? { matchingAnswers: payload.matchingAnswers }
+              ? { matchingAnswers: canonicalizeMatchingMap(payload.matchingAnswers) }
               : {}),
             ...(initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE"
               ? { isDraft: true }
               : {}),
           });
+          addedAny = true;
         }
         setQuestions((prev) =>
-          prev.map((q) =>
-            q.id === questionId
+          prev.map((item) =>
+            item.id === questionId
               ? {
-                  ...q,
+                  ...item,
                   ...(payload.choiceId
                     ? { selectedChoiceId: payload.choiceId }
                     : {}),
@@ -1035,16 +1644,138 @@ export function StudentExamRunner({
                     ? { matchingAnswers: payload.matchingAnswers }
                     : {}),
                 }
-              : q
+              : item
           )
         );
       }
 
-      await flushPendingBatch({ silent: true });
+      if (addedAny && Date.now() >= retryAfterUntilRef.current) {
+        await flushPendingBatch({ silent: true });
+      }
     } catch {
       // ignore
     }
-  }, [flushPendingBatch, initialAttempt.exam.revealMode, readOfflineMap]);
+  }, [
+    clearOfflinePending,
+    flushPendingBatch,
+    getServerNowMs,
+    initialAttempt.exam.revealMode,
+    readOfflineMap,
+  ]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const handleIncomingMessage = (msg: CrossTabAttemptMessage | null) => {
+      if (
+        !msg ||
+        msg.attemptId !== initialAttempt.id ||
+        msg.tabId === tabIdRef.current
+      ) {
+        return;
+      }
+
+      if (msg.type === "ATTEMPT_FINISHED") {
+        stopAllAutosave(msg.reason, false);
+        window.dispatchEvent(new Event("fbu-attempt-submitted"));
+        router.replace(`/student/attempts/${initialAttempt.id}/result`);
+        return;
+      }
+
+      if (msg.type === "ANSWER_SAVED") {
+        const localSnap = lastSavedSnapshotRef.current[msg.questionId];
+        const pendingItem = pendingBatchRef.current.get(msg.questionId);
+        const isLock = Boolean(msg.feedback);
+        if (
+          !isLock &&
+          !shouldAcceptRemoteAnswer(localSnap?.updatedAtMs, msg.savedAtMs)
+        ) {
+          return;
+        }
+        if (
+          !isLock &&
+          pendingItem &&
+          msg.savedAtMs < pendingItem.clientUpdatedAt
+        ) {
+          return;
+        }
+
+        pendingBatchRef.current.delete(msg.questionId);
+        clearOfflinePending(msg.questionId);
+        lastSavedSnapshotRef.current[msg.questionId] = {
+          ...(msg.choiceId !== undefined ? { choiceId: msg.choiceId } : {}),
+          ...(msg.textAnswer !== undefined ? { textAnswer: msg.textAnswer } : {}),
+          ...(msg.matchingAnswers !== undefined
+            ? { matchingAnswers: canonicalizeMatchingMap(msg.matchingAnswers) }
+            : {}),
+          locked: isLock || Boolean(localSnap?.locked),
+          updatedAtMs: msg.savedAtMs,
+        };
+        setQuestions((prev) =>
+          prev.map((q) =>
+            q.id === msg.questionId
+              ? {
+                  ...q,
+                  ...(msg.choiceId !== undefined
+                    ? { selectedChoiceId: msg.choiceId }
+                    : {}),
+                  ...(msg.textAnswer !== undefined
+                    ? { textAnswer: msg.textAnswer }
+                    : {}),
+                  ...(msg.matchingAnswers !== undefined
+                    ? { matchingAnswers: msg.matchingAnswers }
+                    : {}),
+                  ...(msg.feedback ? { feedback: msg.feedback } : {}),
+                }
+              : q
+          )
+        );
+        if (pendingBatchRef.current.size === 0) {
+          setSaveStatus("saved");
+        }
+      }
+    };
+
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        channel = new BroadcastChannel(crossTabChannelName);
+        broadcastChannelRef.current = channel;
+        channel.onmessage = (ev: MessageEvent<CrossTabAttemptMessage>) => {
+          handleIncomingMessage(ev.data);
+        };
+      } catch {
+        channel = null;
+      }
+    }
+
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key !== crossTabStorageKey || !ev.newValue) return;
+      try {
+        handleIncomingMessage(JSON.parse(ev.newValue) as CrossTabAttemptMessage);
+      } catch {
+        // ignore malformed signal
+      }
+    };
+    window.addEventListener("storage", onStorage);
+
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      if (channel) {
+        channel.close();
+        if (broadcastChannelRef.current === channel) {
+          broadcastChannelRef.current = null;
+        }
+      }
+    };
+  }, [
+    clearOfflinePending,
+    crossTabChannelName,
+    crossTabStorageKey,
+    initialAttempt.id,
+    router,
+    stopAllAutosave,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -1052,12 +1783,16 @@ export function StudentExamRunner({
         window.clearTimeout(batchTimerRef.current);
         batchTimerRef.current = null;
       }
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
     };
   }, []);
 
   const submitExam = useCallback(
     async (isAuto: boolean) => {
-      if (submitting) return;
+      if (submitting || attemptFinishedRef.current) return;
       const missingMatching = questions.some((q) => {
         if (q.questionType !== "MATCHING") return false;
         const mMap = q.matchingAnswers || {};
@@ -1071,38 +1806,20 @@ export function StudentExamRunner({
       setSubmitting(true);
       setSaveError("");
 
-      // Gom & lưu toàn bộ đáp án chưa gửi (kể cả Tự luận đang gõ dở) trong 1 request trước khi nộp
-      Object.values(essayTimersRef.current).forEach((t) => window.clearTimeout(t));
-      essayTimersRef.current = {};
-
-      for (const q of questions) {
-        if (
-          q.questionType === "ESSAY" &&
-          q.textAnswer !== undefined &&
-          q.textAnswer !== (lastSavedEssayRef.current[q.id] ?? "") &&
-          !pendingBatchRef.current.has(q.id)
-        ) {
-          const nextRev = ++batchRevisionRef.current;
-          latestRevisionByQRef.current[q.id] = nextRev;
-          pendingBatchRef.current.set(q.id, {
-            questionId: q.id,
-            revision: nextRev,
-            textAnswer: q.textAnswer,
-            timeSpentSeconds: spentSecondsMapRef.current[q.id] ?? 0,
-            ...(initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE"
-              ? { isDraft: true }
-              : {}),
-          });
-        }
+      if (batchTimerRef.current !== null) {
+        window.clearTimeout(batchTimerRef.current);
+        batchTimerRef.current = null;
+      }
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
       }
 
-      await syncPendingAnswers();
-      const batchSavedOk = await flushPendingBatch({ silent: true });
-      if (!isAuto && !batchSavedOk && pendingBatchRef.current.size > 0) {
-        autoSubmittedRef.current = false;
-        setSubmitting(false);
-        return;
+      // Chờ request /answer đang bay hoàn tất (nếu có), sau đó gửi mọi đáp án chưa lưu trực tiếp trong POST /submit
+      if (batchInFlightPromiseRef.current) {
+        await batchInFlightPromiseRef.current;
       }
+      const pendingAnswers = buildPendingAnswersPayload();
 
       try {
         const res = await fetch(
@@ -1113,6 +1830,7 @@ export function StudentExamRunner({
             body: JSON.stringify({
               autoSubmitted: isAuto,
               questionTimings: spentSecondsMapRef.current,
+              ...(pendingAnswers.length > 0 ? { pendingAnswers } : {}),
             }),
           }
         );
@@ -1128,41 +1846,54 @@ export function StudentExamRunner({
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
           if (res.status === 409 && (data.expired || data.finished)) {
-            autoSubmittedRef.current = true;
+            stopAllAutosave(data.expired ? "expired" : "submitted", true);
             window.dispatchEvent(new Event("fbu-attempt-submitted"));
             router.replace(`/student/attempts/${initialAttempt.id}/result`);
             return;
           }
           autoSubmittedRef.current = false;
+          if (isAuto && isRetryableSaveStatus(res.status)) {
+            const delayMs = computeRetryDelayMs({
+              attempt: autoSubmitRetryAttemptRef.current,
+              retryAfterHeader: res.headers.get("Retry-After"),
+            });
+            autoSubmitRetryAttemptRef.current += 1;
+            autoSubmitRetryAfterRef.current = Date.now() + delayMs;
+          }
+          setSaveStatus("unsaved");
           setSaveError(data.error || "Không thể nộp bài. Vui lòng thử lại.");
           setSubmitting(false);
           return;
         }
-        try {
-          localStorage.removeItem(storageKey);
-        } catch {
-          // ignore
-        }
+        autoSubmitRetryAttemptRef.current = 0;
+        autoSubmitRetryAfterRef.current = 0;
+        stopAllAutosave(isAuto ? "expired" : "submitted", true);
         window.dispatchEvent(new Event("fbu-attempt-submitted"));
         router.replace(`/student/attempts/${initialAttempt.id}/result`);
       } catch {
         autoSubmittedRef.current = false;
+        if (isAuto) {
+          const delayMs = computeRetryDelayMs({
+            attempt: autoSubmitRetryAttemptRef.current,
+          });
+          autoSubmitRetryAttemptRef.current += 1;
+          autoSubmitRetryAfterRef.current = Date.now() + delayMs;
+        }
+        setSaveStatus("unsaved");
         setSaveError(
-          "Mất kết nối khi nộp bài. Hệ thống sẽ thử lại khi có mạng."
+          "Mất kết nối khi nộp bài. Đáp án vẫn được giữ tạm trên máy, hệ thống sẽ thử lại khi có mạng."
         );
         setSubmitting(false);
       }
     },
     [
-      flushPendingBatch,
+      buildPendingAnswersPayload,
       flushQuestionTiming,
-      initialAttempt.exam.revealMode,
       initialAttempt.id,
       questions,
       router,
-      storageKey,
+      stopAllAutosave,
       submitting,
-      syncPendingAnswers,
     ]
   );
 
@@ -1259,7 +1990,7 @@ export function StudentExamRunner({
           if (typeof data.tabSwitchCount === "number") {
             setTabSwitchCount(data.tabSwitchCount);
             if (data.forceAutoSubmit) {
-              autoSubmittedRef.current = true;
+              stopAllAutosave("submitted", true);
               window.dispatchEvent(new Event("fbu-attempt-submitted"));
               router.replace(`/student/attempts/${initialAttempt.id}/result`);
               return;
@@ -1277,7 +2008,9 @@ export function StudentExamRunner({
     const handleVisibility = () => {
       if (document.hidden) {
         flushQuestionTiming(undefined, true);
-        void flushPendingBatch({ keepalive: true, silent: true });
+        if (!attemptFinishedRef.current && pendingBatchRef.current.size > 0) {
+          void flushPendingBatch({ keepalive: true, silent: true });
+        }
         reportTabLeave("Chuyển sang tab khác / thu nhỏ trình duyệt");
       } else if (activeFocusRef.current) {
         activeFocusRef.current.sinceMs = Date.now();
@@ -1322,6 +2055,7 @@ export function StudentExamRunner({
     initialAttempt.exam.antiCheatMode,
     initialAttempt.id,
     router,
+    stopAllAutosave,
     submitting,
   ]);
 
@@ -1341,16 +2075,26 @@ export function StudentExamRunner({
 
   useEffect(() => {
     const handlePageHide = () => {
-      if (!autoSubmittedRef.current) {
+      if (!autoSubmittedRef.current && !attemptFinishedRef.current) {
         flushQuestionTiming(undefined, true);
-        void flushPendingBatch({ keepalive: true, silent: true });
+        if (pendingBatchRef.current.size > 0) {
+          void flushPendingBatch({
+            keepalive: true,
+            silent: true,
+            forceIgnoreBackoff: true,
+          });
+        }
       }
     };
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!autoSubmittedRef.current && !submitting) {
+      if (!autoSubmittedRef.current && !attemptFinishedRef.current && !submitting) {
         flushQuestionTiming(undefined, true);
-        void flushPendingBatch({ keepalive: true, silent: true });
         if (pendingBatchRef.current.size > 0) {
+          void flushPendingBatch({
+            keepalive: true,
+            silent: true,
+            forceIgnoreBackoff: true,
+          });
           e.preventDefault();
           e.returnValue = "";
         }
@@ -1384,9 +2128,13 @@ export function StudentExamRunner({
         nextSnap[curFocus.questionId] = Math.floor(totalMs / 1000);
       }
       setQuestionSecondsMap(nextSnap);
-      if (left <= 0 && !autoSubmittedRef.current) {
+      if (
+        left <= 0 &&
+        !autoSubmittedRef.current &&
+        !attemptFinishedRef.current &&
+        Date.now() >= autoSubmitRetryAfterRef.current
+      ) {
         autoSubmittedRef.current = true;
-        clearInterval(timer);
         void submitExam(true);
       }
     }, 1000);
@@ -1395,12 +2143,20 @@ export function StudentExamRunner({
   }, [initialAttempt.expiresAt, initialAttempt.serverNow, submitExam]);
 
   async function handleSelectChoice(questionId: string, choiceId: string) {
+    if (attemptFinishedRef.current) return;
     const targetQ = questions.find((q) => q.id === questionId);
     if (!targetQ) return;
 
     if (
       initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE" &&
       targetQ.feedback
+    ) {
+      return;
+    }
+
+    if (
+      initialAttempt.exam.revealMode !== "PRACTICE_IMMEDIATE" &&
+      targetQ.selectedChoiceId === choiceId
     ) {
       return;
     }
@@ -1412,7 +2168,11 @@ export function StudentExamRunner({
     );
 
     if (initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE") {
-      const data = await persistAnswerPayload(questionId, { choiceId });
+      const data = await persistAnswerPayload(
+        questionId,
+        targetQ.questionType,
+        { choiceId }
+      );
       if (data) {
         if (data.feedback) {
           setQuestions((prev) =>
@@ -1428,11 +2188,12 @@ export function StudentExamRunner({
       return;
     }
 
-    enqueueAnswerChange(questionId, { choiceId });
+    enqueueAnswerChange(questionId, targetQ.questionType, { choiceId });
     triggerPetFeedback(null);
   }
 
   function handleEssayChange(questionId: string, nextValue: string) {
+    if (attemptFinishedRef.current) return;
     const targetQ = questions.find((q) => q.id === questionId);
     if (
       targetQ &&
@@ -1446,13 +2207,14 @@ export function StudentExamRunner({
         q.id === questionId ? { ...q, textAnswer: nextValue } : q
       )
     );
-    enqueueAnswerChange(questionId, {
+    enqueueAnswerChange(questionId, "ESSAY", {
       textAnswer: nextValue,
       isDraft: true,
     });
   }
 
   function handleEssayBlur(questionId: string, nextValue: string) {
+    if (attemptFinishedRef.current) return;
     const targetQ = questions.find((q) => q.id === questionId);
     if (
       targetQ &&
@@ -1461,16 +2223,22 @@ export function StudentExamRunner({
     ) {
       return;
     }
-    if (nextValue === (lastSavedEssayRef.current[questionId] ?? "")) {
+    const baseline = lastSavedSnapshotRef.current[questionId];
+    if (!hasAnswerChanged("ESSAY", { textAnswer: nextValue }, baseline)) {
       return;
     }
-    enqueueAnswerChange(questionId, {
+    const existingPending = pendingBatchRef.current.get(questionId);
+    if (existingPending && existingPending.textAnswer === nextValue) {
+      return;
+    }
+    enqueueAnswerChange(questionId, "ESSAY", {
       textAnswer: nextValue,
       isDraft: true,
     });
   }
 
   async function handleLockPracticeAnswer(questionId: string) {
+    if (attemptFinishedRef.current) return;
     const targetQ = questions.find((q) => q.id === questionId);
     if (
       !targetQ ||
@@ -1480,9 +2248,9 @@ export function StudentExamRunner({
       return;
     }
 
-    if (essayTimersRef.current[questionId]) {
-      window.clearTimeout(essayTimersRef.current[questionId]);
-      delete essayTimersRef.current[questionId];
+    pendingBatchRef.current.delete(questionId);
+    if (batchInFlightPromiseRef.current) {
+      await batchInFlightPromiseRef.current;
     }
 
     const payload =
@@ -1493,7 +2261,11 @@ export function StudentExamRunner({
             lockPractice: true,
           };
 
-    const data = await persistAnswerPayload(questionId, payload);
+    const data = await persistAnswerPayload(
+      questionId,
+      targetQ.questionType,
+      payload
+    );
     if (data?.feedback) {
       setQuestions((prev) =>
         prev.map((q) =>
@@ -1559,7 +2331,7 @@ export function StudentExamRunner({
         q.id === questionId ? { ...q, matchingAnswers: nextMap } : q
       )
     );
-    enqueueAnswerChange(questionId, {
+    enqueueAnswerChange(questionId, "MATCHING", {
       matchingAnswers: nextMap,
       isDraft: true,
     });
@@ -1809,40 +2581,32 @@ export function StudentExamRunner({
 
   const flushBeforeLeave = useCallback(async () => {
     flushQuestionTiming();
-    Object.values(essayTimersRef.current).forEach((t) => window.clearTimeout(t));
-    essayTimersRef.current = {};
+    if (attemptFinishedRef.current) return;
 
-    for (const q of questions) {
-      if (
-        q.questionType === "ESSAY" &&
-        q.textAnswer !== undefined &&
-        q.textAnswer !== (lastSavedEssayRef.current[q.id] ?? "") &&
-        !pendingBatchRef.current.has(q.id)
-      ) {
+    const pendingAnswers = buildPendingAnswersPayload();
+    for (const item of pendingAnswers) {
+      if (!pendingBatchRef.current.has(item.questionId)) {
+        const q = questionsRef.current.find((it) => it.id === item.questionId);
+        if (!q) continue;
         const nextRev = ++batchRevisionRef.current;
-        latestRevisionByQRef.current[q.id] = nextRev;
-        pendingBatchRef.current.set(q.id, {
-          questionId: q.id,
+        latestRevisionByQRef.current[item.questionId] = nextRev;
+        pendingBatchRef.current.set(item.questionId, {
+          ...item,
+          questionType: q.questionType,
           revision: nextRev,
-          textAnswer: q.textAnswer,
-          timeSpentSeconds: spentSecondsMapRef.current[q.id] ?? 0,
-          ...(initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE"
-            ? { isDraft: true }
-            : {}),
         });
       }
     }
 
-    await syncPendingAnswers();
-    await flushPendingBatch({ silent: true });
+    if (pendingBatchRef.current.size > 0) {
+      await flushPendingBatch({
+        keepalive: true,
+        silent: true,
+        forceIgnoreBackoff: true,
+      });
+    }
     autoSubmittedRef.current = true;
-  }, [
-    flushPendingBatch,
-    flushQuestionTiming,
-    initialAttempt.exam.revealMode,
-    questions,
-    syncPendingAnswers,
-  ]);
+  }, [buildPendingAnswersPayload, flushPendingBatch, flushQuestionTiming]);
 
   const submitBeforeSwitch = useCallback(async (): Promise<{
     ok: boolean;
@@ -1855,7 +2619,12 @@ export function StudentExamRunner({
           "Phần Nối cặp (Matching) còn câu chưa chọn đủ nên chưa thể nộp.",
       };
     }
-    await flushBeforeLeave();
+    flushQuestionTiming();
+    if (batchInFlightPromiseRef.current) {
+      await batchInFlightPromiseRef.current;
+    }
+    const pendingAnswers = buildPendingAnswersPayload();
+    autoSubmittedRef.current = true;
     try {
       const res = await fetch(
         `/api/student/attempts/${initialAttempt.id}/submit`,
@@ -1865,6 +2634,7 @@ export function StudentExamRunner({
           body: JSON.stringify({
             autoSubmitted: false,
             questionTimings: spentSecondsMapRef.current,
+            ...(pendingAnswers.length > 0 ? { pendingAnswers } : {}),
           }),
         }
       );
@@ -1879,7 +2649,7 @@ export function StudentExamRunner({
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         if (res.status === 409 && (data.expired || data.finished)) {
-          autoSubmittedRef.current = true;
+          stopAllAutosave(data.expired ? "expired" : "submitted", true);
           return { ok: true };
         }
         autoSubmittedRef.current = false;
@@ -1888,11 +2658,7 @@ export function StudentExamRunner({
           error: data.error || "Không thể nộp bài. Vui lòng thử lại.",
         };
       }
-      try {
-        localStorage.removeItem(storageKey);
-      } catch {
-        // ignore
-      }
+      stopAllAutosave("submitted", true);
       return { ok: true };
     } catch {
       autoSubmittedRef.current = false;
@@ -1901,7 +2667,13 @@ export function StudentExamRunner({
         error: "Mất kết nối khi nộp bài. Vui lòng kiểm tra mạng.",
       };
     }
-  }, [flushBeforeLeave, hasIncompleteMatching, initialAttempt.id, storageKey]);
+  }, [
+    buildPendingAnswersPayload,
+    flushQuestionTiming,
+    hasIncompleteMatching,
+    initialAttempt.id,
+    stopAllAutosave,
+  ]);
 
   const selectInternalSection = useCallback(
     (kind: QuestionKind) => {
@@ -1917,7 +2689,6 @@ export function StudentExamRunner({
           (!nextUnitKey || q.unitKey === nextUnitKey)
       );
       if (firstIdx < 0) return;
-      void flushPendingBatch({ silent: true });
       const firstQ = questions[firstIdx];
       setSelectedSection(kind);
       if (!keepUnit && selectedUnitKey !== null) {
@@ -1941,13 +2712,12 @@ export function StudentExamRunner({
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
     },
-    [flushPendingBatch, flushQuestionTiming, isOneByOne, questions, selectedUnitKey]
+    [flushQuestionTiming, isOneByOne, questions, selectedUnitKey]
   );
 
   const selectInternalUnit = useCallback(
     (unitKey: string | null) => {
       if (!unitKey) {
-        void flushPendingBatch({ silent: true });
         setSelectedUnitKey(null);
         const targetSection =
           selectedSection && selectedSection !== "ALL" ? selectedSection : null;
@@ -1977,7 +2747,6 @@ export function StudentExamRunner({
         .map((q, idx) => ({ q, idx }))
         .filter(({ q }) => q.unitKey === unitKey);
       if (unitMatches.length === 0) return;
-      void flushPendingBatch({ silent: true });
 
       const currentSectionMatches =
         selectedSection &&
@@ -2017,7 +2786,7 @@ export function StudentExamRunner({
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
     },
-    [flushPendingBatch, flushQuestionTiming, isOneByOne, questions, selectedSection]
+    [flushQuestionTiming, isOneByOne, questions, selectedSection]
   );
 
   function jumpToQuestion(
@@ -2624,6 +3393,42 @@ export function StudentExamRunner({
               <span className="hidden whitespace-nowrap rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 sm:inline-block">
                 {answeredCount}/{questions.length} câu
               </span>
+              {saveStatus !== "idle" && (
+                <span
+                  data-testid="exam-save-status"
+                  title={
+                    saveStatus === "unsaved"
+                      ? "Đáp án đang được giữ tạm trên trình duyệt và sẽ tự động thử lưu lại."
+                      : saveStatus === "saving"
+                      ? "Đáp án đang được gom và lưu nền."
+                      : "Mọi đáp án mới nhất đã được lưu an toàn."
+                  }
+                  className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold sm:px-2.5 sm:py-1.5 sm:text-xs ${
+                    saveStatus === "unsaved"
+                      ? "border-amber-300 bg-amber-50 text-amber-800"
+                      : saveStatus === "saving"
+                      ? "border-blue-200 bg-blue-50 text-blue-700"
+                      : "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  }`}
+                >
+                  {saveStatus === "saving" ? (
+                    <>
+                      <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+                      <span>Đang lưu</span>
+                    </>
+                  ) : saveStatus === "unsaved" ? (
+                    <>
+                      <AlertTriangle className="h-3 w-3 shrink-0" />
+                      <span>Chưa lưu được</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="h-3 w-3 shrink-0" />
+                      <span>Đã lưu</span>
+                    </>
+                  )}
+                </span>
+              )}
               <div
                 className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-xl border px-2.5 py-1.5 font-mono text-xs font-bold sm:gap-1.5 sm:px-3 sm:py-2 sm:text-sm transition-colors duration-200 ${
                   timerUrgent
