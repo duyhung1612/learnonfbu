@@ -5,22 +5,43 @@ import { prisma } from "@/lib/db/prisma";
 import { DEFAULT_SUPPORT_ZALO_PHONE } from "@/lib/app-settings";
 import { consumeDistributedRateLimit } from "@/lib/rate-limit";
 import { formatVietnamDateTime } from "@/lib/vn-time";
+import {
+  MAX_EMAIL_RETRIES,
+  classifyEmailError,
+  computeEmailRetryDelayMs,
+  createUnsubscribeToken,
+  evaluateGmailBudget,
+  formatQueuedErrorDetail,
+  getEmailPriority,
+  isNotificationEmailEvent,
+  parseQueuedErrorDetail,
+  redactPotentialSecrets,
+  sanitizeEmailSubject,
+  type GmailWarningLevel,
+} from "@/lib/email-queue-policy";
 
 const DEFAULT_BATCH_DAYS = 20;
 const SENDING_LOCK_STALE_MS = 2 * 60 * 1000;
-const DEFAULT_BULK_EMAIL_DELAY_MS = 1200;
-const DEFAULT_MAX_INLINE_BULK_EMAILS = 20;
+const PERMANENT_BOUNCE_SUPPRESS_MS = 30 * 24 * 60 * 60 * 1000;
+const DEFAULT_BULK_EMAIL_DELAY_MS = 2000;
+const DEFAULT_MAX_INLINE_BULK_EMAILS = 5;
 
 export const EMAIL_SENDER_NAME = "Learn on FBU";
 export const SPAM_NOTICE_TEXT =
-  "Nếu thư này nằm trong Spam/Thư rác, hãy bấm ‘Không phải thư rác’ để lần sau nhận thư đúng hộp thư đến.";
+  "Nếu thư nằm trong Spam/Thư rác, bạn hãy bấm Không phải thư rác và thêm địa chỉ gửi vào danh bạ để lần sau nhận thư ở hộp thư chính.";
 
 export type EmailDeliveryStatus =
   | "SENT"
   | "SENDING"
+  | "QUEUED"
   | "SKIPPED"
   | "FAILED"
+  | "PERMANENT_FAILURE"
   | "QUOTA_EXCEEDED";
+
+export function getConfiguredSenderEmail(): string | null {
+  return normalizeOptionalEmail(process.env.GMAIL_USER?.trim());
+}
 
 export function isValidEmailFormat(email: string | null | undefined): boolean {
   if (!email) return false;
@@ -91,7 +112,7 @@ function escapeHtml(value: string): string {
 }
 
 function sanitizeHeaderText(value: string): string {
-  return value.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
+  return sanitizeEmailSubject(value);
 }
 
 function buildMessageId(senderAddress: string): string {
@@ -139,11 +160,15 @@ export function buildSupportEmailHtml(params: {
   supportZaloPhone?: string;
   senderEmail?: string | null;
   footerNote?: string;
+  unsubscribeUrl?: string | null;
 }): string {
   const zaloPhone = params.supportZaloPhone || DEFAULT_SUPPORT_ZALO_PHONE;
   const senderLine = params.senderEmail
     ? `Email hỗ trợ: ${params.senderEmail}`
     : "";
+  const spamLine = params.senderEmail
+    ? `Nếu thư nằm trong Spam/Thư rác, hãy bấm Không phải thư rác và thêm ${params.senderEmail} vào danh bạ để lần sau nhận thư ở hộp thư chính.`
+    : SPAM_NOTICE_TEXT;
 
   const renderParagraphs = (list: string[]) =>
     list
@@ -226,9 +251,18 @@ export function buildSupportEmailHtml(params: {
           )}</p>`
         : ""
     }
-    <p style="margin:0;color:#475569;font-size:12px;line-height:1.55;">
-      ${escapeHtml(SPAM_NOTICE_TEXT)}
+    <p style="margin:0 0 6px;color:#475569;font-size:12px;line-height:1.55;">
+      ${escapeHtml(spamLine)}
     </p>
+    ${
+      params.unsubscribeUrl
+        ? `<p style="margin:6px 0 0;color:#475569;font-size:12px;line-height:1.55;">
+            Không muốn nhận email thông báo học tập? <a href="${escapeHtml(
+              params.unsubscribeUrl
+            )}" style="color:#1d4ed8;text-decoration:underline;">Ngừng nhận email thông báo</a> (bạn vẫn nhận thư tài khoản, mật khẩu và duyệt lớp bắt buộc).
+          </p>`
+        : ""
+    }
   </div>
 </body>
 </html>`;
@@ -244,8 +278,12 @@ export function buildSupportEmailText(params: {
   supportZaloPhone?: string;
   senderEmail?: string | null;
   footerNote?: string;
+  unsubscribeUrl?: string | null;
 }): string {
   const zaloPhone = params.supportZaloPhone || DEFAULT_SUPPORT_ZALO_PHONE;
+  const spamLine = params.senderEmail
+    ? `Nếu thư nằm trong Spam/Thư rác, hãy bấm Không phải thư rác và thêm ${params.senderEmail} vào danh bạ để lần sau nhận thư ở hộp thư chính.`
+    : SPAM_NOTICE_TEXT;
   const lines: string[] = [params.greeting, "", ...params.paragraphs];
 
   if (params.details && params.details.length > 0) {
@@ -275,7 +313,12 @@ export function buildSupportEmailText(params: {
   if (params.footerNote) {
     lines.push(params.footerNote);
   }
-  lines.push(SPAM_NOTICE_TEXT);
+  lines.push(spamLine);
+  if (params.unsubscribeUrl) {
+    lines.push(
+      `Ngừng nhận email thông báo học tập (vẫn nhận thư tài khoản/mật khẩu bắt buộc): ${params.unsubscribeUrl}`
+    );
+  }
 
   return lines.join("\n");
 }
@@ -291,6 +334,7 @@ function buildSupportEmailPair(params: {
   supportZaloPhone: string;
   senderEmail: string | null;
   footerNote?: string;
+  unsubscribeUrl?: string | null;
 }): { subject: string; html: string; text: string } {
   const cleanSubject = sanitizeHeaderText(params.subject);
   return {
@@ -300,17 +344,36 @@ function buildSupportEmailPair(params: {
   };
 }
 
+function buildNotificationUnsubscribeUrl(
+  userId: string,
+  email: string
+): string {
+  const baseUrl = getAppBaseUrl();
+  const token = createUnsubscribeToken(userId, email);
+  return `${baseUrl}/api/public/email-unsubscribe?token=${encodeURIComponent(token)}`;
+}
+
 export function buildGmailMessageOptions(params: {
   fromAddress: string;
   to: string;
   subject: string;
   text: string;
   html: string;
+  unsubscribeUrl?: string | null;
 }): Mail.Options & { messageId: string } {
   const messageId = buildMessageId(params.fromAddress);
+  const headers: Record<string, string> = {
+    "Auto-Submitted": "auto-generated",
+    "X-Auto-Response-Suppress": "OOF, AutoReply",
+    "Content-Language": "vi",
+  };
+  if (params.unsubscribeUrl) {
+    headers["List-Unsubscribe"] = `<${params.unsubscribeUrl}>`;
+    headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click";
+  }
   return {
     from: { name: EMAIL_SENDER_NAME, address: params.fromAddress },
-    replyTo: params.fromAddress,
+    replyTo: { name: EMAIL_SENDER_NAME, address: params.fromAddress },
     to: params.to,
     subject: sanitizeHeaderText(params.subject),
     text: params.text,
@@ -318,11 +381,7 @@ export function buildGmailMessageOptions(params: {
     messageId,
     date: new Date(),
     textEncoding: "quoted-printable",
-    headers: {
-      "Auto-Submitted": "auto-generated",
-      "X-Auto-Response-Suppress": "OOF, AutoReply",
-      "Content-Language": "vi",
-    },
+    headers,
   };
 }
 
@@ -356,9 +415,10 @@ function createGmailTransporter(options?: { pooled?: boolean }) {
 
 interface RawDeliveryResult {
   ok: boolean;
-  status: Exclude<EmailDeliveryStatus, "SENDING">;
+  status: Exclude<EmailDeliveryStatus, "SENDING" | "QUEUED">;
   provider?: "GMAIL" | "RESEND" | "NONE";
   isQuotaExceeded: boolean;
+  isPermanentFailure?: boolean;
   error?: string;
   gmailError?: string;
   resendError?: string;
@@ -370,6 +430,7 @@ async function deliverRawEmail(params: {
   subject: string;
   html: string;
   text: string;
+  unsubscribeUrl?: string | null;
 }): Promise<RawDeliveryResult> {
   const gmail = createGmailTransporter({ pooled: false });
   const resendKey = process.env.RESEND_API_KEY?.trim();
@@ -382,6 +443,7 @@ async function deliverRawEmail(params: {
         subject: params.subject,
         text: params.text,
         html: params.html,
+        unsubscribeUrl: params.unsubscribeUrl,
       });
       const info = await gmail.transporter.sendMail(mailOptions);
       return {
@@ -394,13 +456,20 @@ async function deliverRawEmail(params: {
     } catch (err) {
       const gmailError =
         err instanceof Error ? err.message : "Gmail SMTP send failed";
-      const quotaExceeded = isGmailQuotaExceededError(gmailError);
+      const errKind = classifyEmailError(gmailError);
+      const quotaExceeded = errKind === "QUOTA";
+      const permanentFailure = errKind === "PERMANENT";
       // Không tự chuyển sang nhà cung cấp Resend chưa được duyệt khi Gmail đang được cấu hình.
       return {
         ok: false,
-        status: quotaExceeded ? "QUOTA_EXCEEDED" : "FAILED",
+        status: quotaExceeded
+          ? "QUOTA_EXCEEDED"
+          : permanentFailure
+          ? "PERMANENT_FAILURE"
+          : "FAILED",
         provider: "GMAIL",
         isQuotaExceeded: quotaExceeded,
+        isPermanentFailure: permanentFailure,
         error: gmailError,
         gmailError,
       };
@@ -414,6 +483,13 @@ async function deliverRawEmail(params: {
       const fromAddress =
         process.env.RESEND_FROM_EMAIL?.trim() ||
         "Learn on FBU <onboarding@resend.dev>";
+      const headers: Record<string, string> = {
+        "Auto-Submitted": "auto-generated",
+      };
+      if (params.unsubscribeUrl) {
+        headers["List-Unsubscribe"] = `<${params.unsubscribeUrl}>`;
+        headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click";
+      }
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
@@ -422,25 +498,30 @@ async function deliverRawEmail(params: {
         },
         body: JSON.stringify({
           from: fromAddress,
+          reply_to: fromAddress,
           to: [params.to],
           subject: sanitizeHeaderText(params.subject),
           html: params.html,
           text: params.text,
-          headers: {
-            "Auto-Submitted": "auto-generated",
-          },
+          headers,
         }),
       });
       if (!res.ok) {
         const bodyText = await res.text().catch(() => "");
         const resendError = `Resend HTTP ${res.status}: ${bodyText.slice(0, 180)}`;
-        const quotaExceeded =
-          res.status === 429 || isGmailQuotaExceededError(resendError);
+        const errKind = classifyEmailError(resendError);
+        const quotaExceeded = res.status === 429 || errKind === "QUOTA";
+        const permanentFailure = errKind === "PERMANENT";
         return {
           ok: false,
-          status: quotaExceeded ? "QUOTA_EXCEEDED" : "FAILED",
+          status: quotaExceeded
+            ? "QUOTA_EXCEEDED"
+            : permanentFailure
+            ? "PERMANENT_FAILURE"
+            : "FAILED",
           provider: "RESEND",
           isQuotaExceeded: quotaExceeded,
+          isPermanentFailure: permanentFailure,
           error: resendError,
           resendError,
         };
@@ -472,6 +553,78 @@ async function deliverRawEmail(params: {
     isQuotaExceeded: false,
     error: "Chưa cấu hình GMAIL_USER/GMAIL_APP_PASSWORD trên máy chủ.",
   };
+}
+
+export async function getGmailUsageBudget(): Promise<{
+  sent1m: number;
+  sent1h: number;
+  sent24h: number;
+  pendingHighCount: number;
+  warningLevel: GmailWarningLevel;
+  allowHigh: boolean;
+  allowLow: boolean;
+  dailyLimit: number;
+  hourlyLimit: number;
+  perMinuteLimit: number;
+  reason?: string;
+}> {
+  const now = Date.now();
+  const since1m = new Date(now - 60_000);
+  const since1h = new Date(now - 60 * 60_000);
+  const since24h = new Date(now - 24 * 60 * 60_000);
+
+  const [sent1m, sent1h, sent24h, pendingHighCount] = await Promise.all([
+    prisma.emailNotificationLog
+      .count({ where: { status: "SENT", createdAt: { gte: since1m } } })
+      .catch(() => 0),
+    prisma.emailNotificationLog
+      .count({ where: { status: "SENT", createdAt: { gte: since1h } } })
+      .catch(() => 0),
+    prisma.emailNotificationLog
+      .count({ where: { status: "SENT", createdAt: { gte: since24h } } })
+      .catch(() => 0),
+    prisma.emailNotificationLog
+      .count({
+        where: {
+          status: { in: ["QUEUED", "SENDING"] },
+          eventType: {
+            notIn: ["NEW_EXAM", "ONE_ATTEMPT_LEFT", "EXPIRING_3_DAYS", "ADMIN_NOTICE"],
+          },
+          createdAt: { gte: since24h },
+        },
+      })
+      .catch(() => 0),
+  ]);
+
+  const evaluated = evaluateGmailBudget({
+    sent1m,
+    sent1h,
+    sent24h,
+    pendingHighCount,
+  });
+
+  return {
+    sent1m,
+    sent1h,
+    sent24h,
+    pendingHighCount,
+    ...evaluated,
+  };
+}
+
+async function hasPermanentBounce(email: string): Promise<boolean> {
+  const since = new Date(Date.now() - PERMANENT_BOUNCE_SUPPRESS_MS);
+  const row = await prisma.emailNotificationLog
+    .findFirst({
+      where: {
+        toEmail: email,
+        status: "PERMANENT_FAILURE",
+        createdAt: { gte: since },
+      },
+      select: { id: true },
+    })
+    .catch(() => null);
+  return Boolean(row);
 }
 
 /**
@@ -647,9 +800,10 @@ async function claimEmailDedupSlot(params: {
   userId?: string | null;
   toEmail: string;
   subject: string;
-}): Promise<"CLAIMED" | "ALREADY_SENT" | "IN_PROGRESS"> {
+}): Promise<"CLAIMED" | "ALREADY_SENT" | "IN_PROGRESS" | "PERMANENT_FAILURE"> {
   const now = new Date();
   const staleBefore = new Date(now.getTime() - SENDING_LOCK_STALE_MS);
+  const safeSubject = redactPotentialSecrets(sanitizeHeaderText(params.subject));
 
   try {
     await prisma.emailNotificationLog.create({
@@ -658,7 +812,7 @@ async function claimEmailDedupSlot(params: {
         eventType: params.eventType,
         userId: params.userId || null,
         toEmail: params.toEmail,
-        subject: sanitizeHeaderText(params.subject),
+        subject: safeSubject,
         status: "SENDING",
         errorDetail: null,
         createdAt: now,
@@ -682,6 +836,9 @@ async function claimEmailDedupSlot(params: {
   if (existing.status === "SENT") {
     return "ALREADY_SENT";
   }
+  if (existing.status === "PERMANENT_FAILURE") {
+    return "PERMANENT_FAILURE";
+  }
   if (existing.status === "SENDING" && existing.createdAt > staleBefore) {
     return "IN_PROGRESS";
   }
@@ -691,7 +848,7 @@ async function claimEmailDedupSlot(params: {
       where: {
         dedupKey: params.dedupKey,
         OR: [
-          { status: { in: ["FAILED", "QUOTA_EXCEEDED", "SKIPPED"] } },
+          { status: { in: ["QUEUED", "FAILED", "QUOTA_EXCEEDED", "SKIPPED"] } },
           { status: "SENDING", createdAt: { lte: staleBefore } },
         ],
       },
@@ -699,7 +856,7 @@ async function claimEmailDedupSlot(params: {
         eventType: params.eventType,
         userId: params.userId || null,
         toEmail: params.toEmail,
-        subject: sanitizeHeaderText(params.subject),
+        subject: safeSubject,
         status: "SENDING",
         errorDetail: null,
         createdAt: now,
@@ -718,7 +875,9 @@ async function claimEmailDedupSlot(params: {
     })
     .catch(() => null);
 
-  return latest?.status === "SENT" ? "ALREADY_SENT" : "IN_PROGRESS";
+  if (latest?.status === "SENT") return "ALREADY_SENT";
+  if (latest?.status === "PERMANENT_FAILURE") return "PERMANENT_FAILURE";
+  return "IN_PROGRESS";
 }
 
 async function finalizeEmailDedupSlot(params: {
@@ -729,8 +888,27 @@ async function finalizeEmailDedupSlot(params: {
   subject: string;
   status: Exclude<EmailDeliveryStatus, "SENDING">;
   errorDetail?: string | null;
+  retryCount?: number;
+  nextRetryAtMs?: number;
 }): Promise<void> {
-  const cleanError = params.errorDetail ? params.errorDetail.slice(0, 500) : null;
+  const safeSubject = redactPotentialSecrets(sanitizeHeaderText(params.subject));
+  let cleanError: string | null = null;
+  if (params.errorDetail) {
+    if (
+      (params.status === "FAILED" ||
+        params.status === "QUOTA_EXCEEDED" ||
+        params.status === "QUEUED") &&
+      (params.retryCount !== undefined || params.nextRetryAtMs !== undefined)
+    ) {
+      cleanError = formatQueuedErrorDetail({
+        retryCount: params.retryCount ?? 0,
+        nextRetryAtMs: params.nextRetryAtMs ?? 0,
+        reason: params.errorDetail,
+      });
+    } else {
+      cleanError = redactPotentialSecrets(params.errorDetail).slice(0, 500);
+    }
+  }
   await prisma.emailNotificationLog
     .upsert({
       where: { dedupKey: params.dedupKey },
@@ -739,13 +917,13 @@ async function finalizeEmailDedupSlot(params: {
         eventType: params.eventType,
         userId: params.userId || null,
         toEmail: params.toEmail,
-        subject: sanitizeHeaderText(params.subject),
+        subject: safeSubject,
         status: params.status,
         errorDetail: cleanError,
       },
       update: {
         toEmail: params.toEmail,
-        subject: sanitizeHeaderText(params.subject),
+        subject: safeSubject,
         status: params.status,
         errorDetail: cleanError,
       },
@@ -800,6 +978,7 @@ export async function dispatchDeduplicatedEmail(params: {
   subject: string;
   html: string;
   text: string;
+  unsubscribeUrl?: string | null;
 }): Promise<{
   delivered: boolean;
   status: string;
@@ -809,6 +988,51 @@ export async function dispatchDeduplicatedEmail(params: {
   const cleanEmail = normalizeOptionalEmail(params.toEmail);
   if (!cleanEmail) {
     return { delivered: false, status: "NO_EMAIL" };
+  }
+
+  if (await hasPermanentBounce(cleanEmail)) {
+    const bounceMsg =
+      "Địa chỉ email đã bị trả lại vĩnh viễn trước đó, hệ thống ngừng gửi để bảo vệ uy tín Gmail.";
+    await finalizeEmailDedupSlot({
+      dedupKey: params.dedupKey,
+      eventType: params.eventType,
+      userId: params.userId,
+      toEmail: cleanEmail,
+      subject: params.subject,
+      status: "PERMANENT_FAILURE",
+      errorDetail: bounceMsg,
+    });
+    return { delivered: false, status: "PERMANENT_FAILURE", error: bounceMsg };
+  }
+
+  const priority = getEmailPriority(params.eventType);
+  const budget = await getGmailUsageBudget();
+  const allowedByBudget = priority === "HIGH" ? budget.allowHigh : budget.allowLow;
+
+  if (!allowedByBudget) {
+    const queueStatus: Exclude<EmailDeliveryStatus, "SENDING"> =
+      priority === "HIGH" ? "QUOTA_EXCEEDED" : "QUEUED";
+    const reason =
+      budget.reason ||
+      "Đang giãn nhịp gửi qua Gmail, thư được xếp hàng chờ.";
+    const retryMs = computeEmailRetryDelayMs(1, priority === "HIGH");
+    await finalizeEmailDedupSlot({
+      dedupKey: params.dedupKey,
+      eventType: params.eventType,
+      userId: params.userId,
+      toEmail: cleanEmail,
+      subject: params.subject,
+      status: queueStatus,
+      errorDetail: reason,
+      retryCount: 0,
+      nextRetryAtMs: Date.now() + retryMs,
+    });
+    return {
+      delivered: false,
+      status: queueStatus,
+      isQuotaExceeded: priority === "HIGH",
+      error: reason,
+    };
   }
 
   const claim = await claimEmailDedupSlot({
@@ -822,6 +1046,9 @@ export async function dispatchDeduplicatedEmail(params: {
   if (claim === "ALREADY_SENT") {
     return { delivered: false, status: "DEDUP_SENT" };
   }
+  if (claim === "PERMANENT_FAILURE") {
+    return { delivered: false, status: "PERMANENT_FAILURE" };
+  }
   if (claim === "IN_PROGRESS") {
     return { delivered: false, status: "IN_PROGRESS" };
   }
@@ -831,7 +1058,15 @@ export async function dispatchDeduplicatedEmail(params: {
     subject: params.subject,
     html: params.html,
     text: params.text,
+    unsubscribeUrl: params.unsubscribeUrl,
   });
+
+  const retryCount = delivery.ok ? 0 : 1;
+  const nextRetryAtMs =
+    delivery.status === "FAILED" || delivery.status === "QUOTA_EXCEEDED"
+      ? Date.now() +
+        computeEmailRetryDelayMs(retryCount, delivery.status === "QUOTA_EXCEEDED")
+      : undefined;
 
   await finalizeEmailDedupSlot({
     dedupKey: params.dedupKey,
@@ -841,6 +1076,8 @@ export async function dispatchDeduplicatedEmail(params: {
     subject: params.subject,
     status: delivery.status,
     errorDetail: delivery.error,
+    retryCount: delivery.ok || delivery.isPermanentFailure ? undefined : retryCount,
+    nextRetryAtMs,
   });
 
   return {
@@ -1046,10 +1283,12 @@ export async function sendNewExamPublishedEmails(
           userId: r.id,
           toEmail: r.cleanEmail,
           subject,
-          status: "QUOTA_EXCEEDED",
+          status: "QUEUED",
           errorDetail:
             quotaErrorMessage ||
-            "Gmail tạm chạm giới hạn gửi trong ngày, chưa gửi thông báo.",
+            "Chờ mở lại hạn mức gửi Gmail để gửi thông báo bài kiểm tra mới.",
+          retryCount: 0,
+          nextRetryAtMs: Date.now() + computeEmailRetryDelayMs(1, true),
         });
         queued++;
         continue;
@@ -1062,11 +1301,45 @@ export async function sendNewExamPublishedEmails(
           userId: r.id,
           toEmail: r.cleanEmail,
           subject,
-          status: "SKIPPED",
+          status: "QUEUED",
           errorDetail:
-            "Chờ xếp hàng gửi đều (giới hạn gửi mỗi đợt để tránh dồn thư).",
+            "Đang xếp hàng gửi giãn để tránh dồn thư Gmail.",
+          retryCount: 0,
+          nextRetryAtMs: Date.now() + 60_000,
         });
         queued++;
+        continue;
+      }
+
+      const budget = await getGmailUsageBudget();
+      if (!budget.allowLow) {
+        quotaExceeded = budget.warningLevel === "blocked" || budget.warningLevel === "critical";
+        quotaErrorMessage = budget.reason || "Đang nhường hạn mức Gmail cho thư giao dịch.";
+        await finalizeEmailDedupSlot({
+          dedupKey: r.dedupKey,
+          eventType: "NEW_EXAM",
+          userId: r.id,
+          toEmail: r.cleanEmail,
+          subject,
+          status: "QUEUED",
+          errorDetail: quotaErrorMessage,
+          retryCount: 0,
+          nextRetryAtMs: Date.now() + computeEmailRetryDelayMs(1, quotaExceeded),
+        });
+        queued++;
+        continue;
+      }
+
+      if (await hasPermanentBounce(r.cleanEmail)) {
+        await finalizeEmailDedupSlot({
+          dedupKey: r.dedupKey,
+          eventType: "NEW_EXAM",
+          userId: r.id,
+          toEmail: r.cleanEmail,
+          subject,
+          status: "PERMANENT_FAILURE",
+          errorDetail: "Địa chỉ email đã lỗi vĩnh viễn trước đó, dừng gửi.",
+        });
         continue;
       }
 
@@ -1081,6 +1354,7 @@ export async function sendNewExamPublishedEmails(
         continue;
       }
 
+      const unsubscribeUrl = buildNotificationUnsubscribeUrl(r.id, r.cleanEmail);
       const built = buildSupportEmailPair({
         subject,
         greeting: `Chào bạn ${r.fullName},`,
@@ -1094,6 +1368,7 @@ export async function sendNewExamPublishedEmails(
         linkUrl: examUrl,
         supportZaloPhone: support.zaloPhone,
         senderEmail: support.senderEmail,
+        unsubscribeUrl,
       });
 
       let delivery: RawDeliveryResult;
@@ -1105,6 +1380,7 @@ export async function sendNewExamPublishedEmails(
             subject: built.subject,
             text: built.text,
             html: built.html,
+            unsubscribeUrl,
           });
           const info = await pooledGmail.transporter.sendMail(mailOptions);
           delivery = {
@@ -1117,12 +1393,18 @@ export async function sendNewExamPublishedEmails(
         } catch (err) {
           const msg =
             err instanceof Error ? err.message : "Gmail SMTP send failed";
-          const isQuota = isGmailQuotaExceededError(msg);
+          const errKind = classifyEmailError(msg);
           delivery = {
             ok: false,
-            status: isQuota ? "QUOTA_EXCEEDED" : "FAILED",
+            status:
+              errKind === "QUOTA"
+                ? "QUOTA_EXCEEDED"
+                : errKind === "PERMANENT"
+                ? "PERMANENT_FAILURE"
+                : "FAILED",
             provider: "GMAIL",
-            isQuotaExceeded: isQuota,
+            isQuotaExceeded: errKind === "QUOTA",
+            isPermanentFailure: errKind === "PERMANENT",
             error: msg,
             gmailError: msg,
           };
@@ -1133,8 +1415,15 @@ export async function sendNewExamPublishedEmails(
           subject: built.subject,
           html: built.html,
           text: built.text,
+          unsubscribeUrl,
         });
       }
+
+      const nextRetryAtMs =
+        delivery.status === "FAILED" || delivery.status === "QUOTA_EXCEEDED"
+          ? Date.now() +
+            computeEmailRetryDelayMs(1, delivery.status === "QUOTA_EXCEEDED")
+          : undefined;
 
       await finalizeEmailDedupSlot({
         dedupKey: r.dedupKey,
@@ -1144,6 +1433,8 @@ export async function sendNewExamPublishedEmails(
         subject: built.subject,
         status: delivery.status,
         errorDetail: delivery.error,
+        retryCount: delivery.ok || delivery.isPermanentFailure ? undefined : 1,
+        nextRetryAtMs,
       });
 
       if (delivery.ok) {
@@ -1202,6 +1493,7 @@ export async function sendLowAttemptRemainingEmail(params: {
     ? `/${params.dailyLimit} lượt hôm nay`
     : " trong hôm nay";
 
+  const unsubscribeUrl = buildNotificationUnsubscribeUrl(student.id, student.email);
   const built = buildSupportEmailPair({
     subject: `Nhắc nhở lượt làm bài: ${params.examTitle}`,
     greeting: `Chào bạn ${student.fullName},`,
@@ -1215,6 +1507,7 @@ export async function sendLowAttemptRemainingEmail(params: {
     linkUrl: examUrl,
     supportZaloPhone: support.zaloPhone,
     senderEmail: support.senderEmail,
+    unsubscribeUrl,
   });
 
   return dispatchDeduplicatedEmail({
@@ -1225,6 +1518,7 @@ export async function sendLowAttemptRemainingEmail(params: {
     subject: built.subject,
     html: built.html,
     text: built.text,
+    unsubscribeUrl,
   });
 }
 
@@ -1293,6 +1587,10 @@ export async function sendBatchExpiringSoonEmails(params?: {
         ? `${Math.ceil(hoursLeft / 24)} ngày`
         : `${hoursLeft} giờ`;
 
+    const unsubscribeUrl = buildNotificationUnsubscribeUrl(
+      enr.student.id,
+      enr.student.email || ""
+    );
     const built = buildSupportEmailPair({
       subject: `Thông báo thời hạn học phần ${enr.class.code}`,
       greeting: `Chào bạn ${enr.student.fullName},`,
@@ -1306,6 +1604,7 @@ export async function sendBatchExpiringSoonEmails(params?: {
       linkUrl: studentUrl,
       supportZaloPhone: support.zaloPhone,
       senderEmail: support.senderEmail,
+      unsubscribeUrl,
     });
 
     const res = await dispatchDeduplicatedEmail({
@@ -1316,6 +1615,7 @@ export async function sendBatchExpiringSoonEmails(params?: {
       subject: built.subject,
       html: built.html,
       text: built.text,
+      unsubscribeUrl,
     });
 
     // Chỉ đánh dấu đã nhắc khi thư thật sự được gửi thành công
@@ -1325,7 +1625,7 @@ export async function sendBatchExpiringSoonEmails(params?: {
         data: { expiryReminderSentAt: now },
       });
       sent += 1;
-    } else if (res.isQuotaExceeded) {
+    } else if (res.isQuotaExceeded || res.status === "QUEUED") {
       quotaExceeded = true;
       break;
     }
@@ -1540,6 +1840,25 @@ export async function sendPasswordResetTempEmail(params: {
     };
   }
 
+  if (await hasPermanentBounce(cleanEmail)) {
+    return {
+      delivered: false,
+      status: "PERMANENT_FAILURE",
+      isQuotaExceeded: false,
+      error: "Địa chỉ email này đã lỗi vĩnh viễn trước đó, hệ thống ngừng gửi.",
+    };
+  }
+
+  const budget = await getGmailUsageBudget();
+  if (!budget.allowHigh) {
+    return {
+      delivered: false,
+      status: "QUOTA_EXCEEDED",
+      isQuotaExceeded: true,
+      error: budget.reason || "Gmail đang tạm chạm giới hạn an toàn.",
+    };
+  }
+
   const baseUrl = getAppBaseUrl();
   const loginUrl = `${baseUrl}/login`;
   const support = await getSupportContactLine();
@@ -1547,10 +1866,10 @@ export async function sendPasswordResetTempEmail(params: {
   const sourceLabel =
     params.source === "ADMIN_RESET"
       ? "Quản trị viên Learn on FBU đã cấp lại mật khẩu tạm mới cho tài khoản của bạn."
-      : "Hệ thống đã nhận yêu cầu đặt lại mật khẩu cho tài khoản Learn on FBU của bạn.";
+      : "Bạn vừa gửi yêu cầu đặt lại mật khẩu cho tài khoản Learn on FBU.";
 
   const built = buildSupportEmailPair({
-    subject: "Mật khẩu tạm tài khoản Learn on FBU của bạn",
+    subject: "Mật khẩu tạm Learn on FBU của bạn",
     greeting: `Chào bạn ${params.fullName},`,
     paragraphs: [
       sourceLabel,
@@ -1676,8 +1995,55 @@ export async function sendGuestAccountIssuedEmail(params: {
   if (claim === "ALREADY_SENT") {
     return { delivered: true, status: "ALREADY_SENT", isQuotaExceeded: false };
   }
+  if (claim === "PERMANENT_FAILURE") {
+    return {
+      delivered: false,
+      status: "PERMANENT_FAILURE",
+      isQuotaExceeded: false,
+      error: "Địa chỉ email đã lỗi vĩnh viễn trước đó.",
+    };
+  }
   if (claim === "IN_PROGRESS") {
     return { delivered: false, status: "IN_PROGRESS", isQuotaExceeded: false };
+  }
+
+  if (await hasPermanentBounce(cleanEmail)) {
+    await finalizeEmailDedupSlot({
+      dedupKey,
+      eventType: "ORDER_CONFIRMED",
+      userId: params.userId,
+      toEmail: cleanEmail,
+      subject: built.subject,
+      status: "PERMANENT_FAILURE",
+      errorDetail: "Địa chỉ email đã lỗi vĩnh viễn trước đó.",
+    });
+    return {
+      delivered: false,
+      status: "PERMANENT_FAILURE",
+      isQuotaExceeded: false,
+      error: "Địa chỉ email đã lỗi vĩnh viễn trước đó.",
+    };
+  }
+
+  const budget = await getGmailUsageBudget();
+  if (!budget.allowHigh) {
+    await finalizeEmailDedupSlot({
+      dedupKey,
+      eventType: "ORDER_CONFIRMED",
+      userId: params.userId,
+      toEmail: cleanEmail,
+      subject: built.subject,
+      status: "QUOTA_EXCEEDED",
+      errorDetail: budget.reason || "Gmail đang tạm chạm giới hạn an toàn.",
+      retryCount: 0,
+      nextRetryAtMs: Date.now() + computeEmailRetryDelayMs(1, true),
+    });
+    return {
+      delivered: false,
+      status: "QUOTA_EXCEEDED",
+      isQuotaExceeded: true,
+      error: budget.reason,
+    };
   }
 
   const delivery = await deliverRawEmail({
@@ -1750,16 +2116,16 @@ function buildAdminCreatedAccountEmailContent(
     greeting: `Chào bạn ${params.fullName},`,
     paragraphs: [
       params.role === "STUDENT" && classesText
-        ? "Đăng ký thành công! Tài khoản Learn on FBU của bạn đã được tạo, duyệt và xếp vào lớp — bạn có thể đăng nhập vào học ngay."
+        ? "Tài khoản Learn on FBU của bạn đã được tạo, duyệt và xếp vào lớp theo đăng ký. Bạn có thể đăng nhập để bắt đầu học."
         : `Tài khoản Learn on FBU (${roleLabel}) của bạn đã được tạo và sẵn sàng sử dụng.`,
-      "Dưới đây là thông tin đăng nhập lần đầu của bạn:",
+      "Thông tin đăng nhập lần đầu:",
     ],
     details,
     linkLabel: "Link đăng nhập",
     linkUrl: loginUrl,
     afterParagraphs: [
-      "Hướng dẫn đổi mật khẩu lần đầu: Khi đăng nhập bằng mật khẩu tạm, hệ thống sẽ chuyển bạn tới màn hình đổi mật khẩu mới (tối thiểu 8 ký tự gồm chữ hoa, chữ thường và số) để bảo vệ tài khoản.",
-      "Vui lòng không chia sẻ mật khẩu cho người khác.",
+      "Khi đăng nhập bằng mật khẩu tạm, hệ thống sẽ chuyển bạn tới màn hình đổi mật khẩu mới (tối thiểu 8 ký tự gồm chữ hoa, chữ thường và số).",
+      "Bạn vui lòng không chia sẻ mật khẩu cho người khác.",
     ],
     supportZaloPhone: support.zaloPhone,
     senderEmail: support.senderEmail,
@@ -1795,6 +2161,47 @@ export async function sendAdminCreatedAccountEmail(
     support
   );
 
+  if (await hasPermanentBounce(cleanEmail)) {
+    const bounceMsg = "Địa chỉ email đã lỗi vĩnh viễn trước đó, dừng gửi.";
+    await finalizeEmailDedupSlot({
+      dedupKey,
+      eventType: "ADMIN_ACCOUNT_CREATED",
+      userId: params.userId,
+      toEmail: cleanEmail,
+      subject,
+      status: "PERMANENT_FAILURE",
+      errorDetail: bounceMsg,
+    });
+    return {
+      delivered: false,
+      status: "PERMANENT_FAILURE",
+      isQuotaExceeded: false,
+      error: bounceMsg,
+    };
+  }
+
+  const budget = await getGmailUsageBudget();
+  if (!budget.allowHigh) {
+    const reason = budget.reason || "Gmail đang tạm chạm giới hạn an toàn.";
+    await finalizeEmailDedupSlot({
+      dedupKey,
+      eventType: "ADMIN_ACCOUNT_CREATED",
+      userId: params.userId,
+      toEmail: cleanEmail,
+      subject,
+      status: "QUOTA_EXCEEDED",
+      errorDetail: reason,
+      retryCount: 0,
+      nextRetryAtMs: Date.now() + computeEmailRetryDelayMs(1, true),
+    });
+    return {
+      delivered: false,
+      status: "QUOTA_EXCEEDED",
+      isQuotaExceeded: true,
+      error: reason,
+    };
+  }
+
   const claim = await claimEmailDedupSlot({
     dedupKey,
     eventType: "ADMIN_ACCOUNT_CREATED",
@@ -1809,6 +2216,14 @@ export async function sendAdminCreatedAccountEmail(
       status: "ALREADY_SENT",
       isQuotaExceeded: false,
       skippedDuplicate: true,
+    };
+  }
+  if (claim === "PERMANENT_FAILURE") {
+    return {
+      delivered: false,
+      status: "PERMANENT_FAILURE",
+      isQuotaExceeded: false,
+      error: "Địa chỉ email đã lỗi vĩnh viễn trước đó.",
     };
   }
   if (claim === "IN_PROGRESS") {
@@ -1956,13 +2371,58 @@ export async function sendBulkAdminCreatedAccountEmails(
           userId: item.userId,
           toEmail: cleanEmail,
           subject,
-          status: "SKIPPED",
+          status: "QUEUED",
           errorDetail: msg,
+          retryCount: 0,
+          nextRetryAtMs: Date.now() + 60_000,
         });
         results.set(item.userId, {
           delivered: false,
-          status: "SKIPPED",
+          status: "QUEUED",
           error: msg,
+        });
+        continue;
+      }
+
+      const budget = await getGmailUsageBudget();
+      if (!budget.allowHigh) {
+        quotaExceeded = true;
+        quotaError = budget.reason || "Gmail tạm chạm giới hạn an toàn.";
+        await finalizeEmailDedupSlot({
+          dedupKey,
+          eventType: "ADMIN_ACCOUNT_CREATED",
+          userId: item.userId,
+          toEmail: cleanEmail,
+          subject,
+          status: "QUOTA_EXCEEDED",
+          errorDetail: quotaError,
+          retryCount: 0,
+          nextRetryAtMs: Date.now() + computeEmailRetryDelayMs(1, true),
+        });
+        results.set(item.userId, {
+          delivered: false,
+          status: "QUOTA_EXCEEDED",
+          isQuotaExceeded: true,
+          error: quotaError,
+        });
+        continue;
+      }
+
+      if (await hasPermanentBounce(cleanEmail)) {
+        const bounceMsg = "Địa chỉ email đã lỗi vĩnh viễn trước đó, dừng gửi.";
+        await finalizeEmailDedupSlot({
+          dedupKey,
+          eventType: "ADMIN_ACCOUNT_CREATED",
+          userId: item.userId,
+          toEmail: cleanEmail,
+          subject,
+          status: "PERMANENT_FAILURE",
+          errorDetail: bounceMsg,
+        });
+        results.set(item.userId, {
+          delivered: false,
+          status: "PERMANENT_FAILURE",
+          error: bounceMsg,
         });
         continue;
       }
@@ -1976,6 +2436,13 @@ export async function sendBulkAdminCreatedAccountEmails(
       });
       if (claim === "ALREADY_SENT") {
         results.set(item.userId, { delivered: true, status: "ALREADY_SENT" });
+        continue;
+      }
+      if (claim === "PERMANENT_FAILURE") {
+        results.set(item.userId, {
+          delivered: false,
+          status: "PERMANENT_FAILURE",
+        });
         continue;
       }
       if (claim === "IN_PROGRESS") {
@@ -2005,12 +2472,18 @@ export async function sendBulkAdminCreatedAccountEmails(
         } catch (err) {
           const msg =
             err instanceof Error ? err.message : "Gmail SMTP send failed";
-          const isQuota = isGmailQuotaExceededError(msg);
+          const errKind = classifyEmailError(msg);
           delivery = {
             ok: false,
-            status: isQuota ? "QUOTA_EXCEEDED" : "FAILED",
+            status:
+              errKind === "QUOTA"
+                ? "QUOTA_EXCEEDED"
+                : errKind === "PERMANENT"
+                ? "PERMANENT_FAILURE"
+                : "FAILED",
             provider: "GMAIL",
-            isQuotaExceeded: isQuota,
+            isQuotaExceeded: errKind === "QUOTA",
+            isPermanentFailure: errKind === "PERMANENT",
             error: msg,
             gmailError: msg,
           };
@@ -2056,7 +2529,18 @@ export async function sendBulkAdminCreatedAccountEmails(
   return results;
 }
 
-export async function testEmailDelivery(toEmail: string): Promise<{
+export type TestEmailSampleType =
+  | "TEST"
+  | "REGISTER_PENDING"
+  | "ACCOUNT_APPROVED"
+  | "TEMP_PASSWORD"
+  | "ORDER_CREATED"
+  | "NEW_EXAM";
+
+export async function testEmailDelivery(
+  toEmail: string,
+  sampleType: TestEmailSampleType = "TEST"
+): Promise<{
   ok: boolean;
   status: string;
   provider?: "GMAIL" | "RESEND" | "NONE";
@@ -2067,6 +2551,7 @@ export async function testEmailDelivery(toEmail: string): Promise<{
   gmailError?: string;
   resendError?: string;
   messageId?: string;
+  sampleType: TestEmailSampleType;
 }> {
   const cleanEmail = normalizeOptionalEmail(toEmail);
   const gmailConfigured = Boolean(getGmailCredentials());
@@ -2079,6 +2564,7 @@ export async function testEmailDelivery(toEmail: string): Promise<{
       gmailConfigured,
       resendConfigured,
       error: "Địa chỉ email không hợp lệ.",
+      sampleType,
     };
   }
 
@@ -2086,31 +2572,124 @@ export async function testEmailDelivery(toEmail: string): Promise<{
   const baseUrl = getAppBaseUrl();
   const support = await getSupportContactLine();
 
-  const built = buildSupportEmailPair({
-    subject: "Thư kiểm tra gửi email Learn on FBU",
-    greeting: "Chào Quản trị viên Learn on FBU,",
-    paragraphs: [
-      "Đây là thư kiểm tra kết nối gửi email từ hệ thống Learn on FBU.",
-      `Thời điểm gửi (giờ Việt Nam): ${nowStr}.`,
-      "Nếu bạn thấy thư này hiển thị đúng dấu tiếng Việt và có đầy đủ thông tin người gửi, cấu hình gửi email đang hoạt động bình thường.",
-    ],
-    linkLabel: "Link đăng nhập",
-    linkUrl: `${baseUrl}/login`,
-    supportZaloPhone: support.zaloPhone,
-    senderEmail: support.senderEmail,
-  });
+  let built: { subject: string; html: string; text: string };
+  let unsubscribeUrl: string | undefined;
+
+  switch (sampleType) {
+    case "REGISTER_PENDING":
+      built = buildSupportEmailPair({
+        subject: "[Thử mẫu] Đã nhận đăng ký Learn on FBU (chờ duyệt)",
+        greeting: "Chào bạn (thư thử nghiệm),",
+        paragraphs: [
+          "Learn on FBU đã nhận được yêu cầu đăng ký thử nghiệm của bạn.",
+          "Yêu cầu đăng ký trên web hiện ở trạng thái đang chờ Admin hoặc giáo viên duyệt.",
+        ],
+        details: [
+          { label: "MSV mẫu", value: "TEST0001" },
+          { label: "Trạng thái", value: "Đang chờ duyệt" },
+        ],
+        linkLabel: "Trang chủ Learn on FBU",
+        linkUrl: baseUrl,
+        supportZaloPhone: support.zaloPhone,
+        senderEmail: support.senderEmail,
+      });
+      break;
+    case "ACCOUNT_APPROVED":
+      built = buildSupportEmailPair({
+        subject: "[Thử mẫu] Tài khoản Learn on FBU của bạn đã được kích hoạt",
+        greeting: "Chào bạn (thư thử nghiệm),",
+        paragraphs: [
+          "Đây là mẫu thư thông báo tài khoản Learn on FBU đã được duyệt và mở lớp.",
+        ],
+        details: [
+          { label: "Tên đăng nhập mẫu", value: "TEST0001" },
+          { label: "Lớp học phần", value: "TA1" },
+        ],
+        linkLabel: "Link đăng nhập",
+        linkUrl: `${baseUrl}/login`,
+        supportZaloPhone: support.zaloPhone,
+        senderEmail: support.senderEmail,
+      });
+      break;
+    case "TEMP_PASSWORD":
+      built = buildSupportEmailPair({
+        subject: "[Thử mẫu] Mật khẩu tạm Learn on FBU của bạn",
+        greeting: "Chào bạn (thư thử nghiệm),",
+        paragraphs: [
+          "Đây là mẫu thư cấp mật khẩu tạm (không gắn với tài khoản sinh viên thật).",
+          `Thời điểm thử (giờ Việt Nam): ${nowStr}.`,
+        ],
+        details: [
+          { label: "Tên đăng nhập mẫu", value: "TEST0001" },
+          { label: "Mật khẩu tạm mẫu", value: "MauThu-0000" },
+        ],
+        linkLabel: "Link đăng nhập",
+        linkUrl: `${baseUrl}/login`,
+        supportZaloPhone: support.zaloPhone,
+        senderEmail: support.senderEmail,
+      });
+      break;
+    case "ORDER_CREATED":
+      built = buildSupportEmailPair({
+        subject: "[Thử mẫu] Xác nhận tạo đơn TEST-001 trên Learn on FBU",
+        greeting: "Chào bạn (thư thử nghiệm),",
+        paragraphs: [
+          "Đây là mẫu thư xác nhận tạo đơn đăng ký học phần trên Learn on FBU.",
+        ],
+        details: [
+          { label: "Mã đơn mẫu", value: "TEST-001" },
+          { label: "Gói đăng ký", value: "Học phần mẫu" },
+        ],
+        linkLabel: "Trang chủ Learn on FBU",
+        linkUrl: baseUrl,
+        supportZaloPhone: support.zaloPhone,
+        senderEmail: support.senderEmail,
+      });
+      break;
+    case "NEW_EXAM":
+      unsubscribeUrl = `${baseUrl}/student/profile`;
+      built = buildSupportEmailPair({
+        subject: "[Thử mẫu] Bài kiểm tra mới trên Learn on FBU",
+        greeting: "Chào bạn (thư thử nghiệm),",
+        paragraphs: [
+          "Đây là mẫu thư thông báo bài kiểm tra mới có liên kết ngừng nhận thông báo.",
+        ],
+        linkLabel: "Xem bài kiểm tra",
+        linkUrl: `${baseUrl}/student`,
+        supportZaloPhone: support.zaloPhone,
+        senderEmail: support.senderEmail,
+        unsubscribeUrl,
+      });
+      break;
+    default:
+      built = buildSupportEmailPair({
+        subject: "Thư kiểm tra gửi email Learn on FBU",
+        greeting: "Chào Quản trị viên Learn on FBU,",
+        paragraphs: [
+          "Đây là thư kiểm tra kết nối gửi email từ hệ thống Learn on FBU.",
+          `Thời điểm gửi (giờ Việt Nam): ${nowStr}.`,
+          "Bạn kiểm tra giúp thư này vào hộp thư chính hay Spam/Thư rác.",
+        ],
+        linkLabel: "Link đăng nhập",
+        linkUrl: `${baseUrl}/login`,
+        supportZaloPhone: support.zaloPhone,
+        senderEmail: support.senderEmail,
+      });
+      break;
+  }
 
   const delivery = await deliverRawEmail({
     to: cleanEmail,
     subject: built.subject,
     html: built.html,
     text: built.text,
+    unsubscribeUrl,
   });
 
   await prisma.emailNotificationLog
     .create({
       data: {
-        dedupKey: `test_email:${Date.now()}:${crypto
+        dedupKey: `test_email:${sampleType}:${Date.now()}:${crypto
           .randomBytes(3)
           .toString("hex")}`,
         eventType: "SYSTEM_TEST",
@@ -2118,7 +2697,7 @@ export async function testEmailDelivery(toEmail: string): Promise<{
         toEmail: cleanEmail,
         subject: built.subject,
         status: delivery.status,
-        errorDetail: delivery.error ? delivery.error.slice(0, 500) : null,
+        errorDetail: delivery.error ? redactPotentialSecrets(delivery.error).slice(0, 500) : null,
       },
     })
     .catch(() => null);
@@ -2134,6 +2713,7 @@ export async function testEmailDelivery(toEmail: string): Promise<{
     gmailError: delivery.gmailError,
     resendError: delivery.resendError,
     messageId: delivery.messageId,
+    sampleType,
   };
 }
 
@@ -2172,6 +2752,44 @@ export async function sendAdminNoticeEmail(params: {
     };
   }
 
+  let unsubscribeUrl: string | undefined;
+  if (params.userId) {
+    const recipientUser = await prisma.user.findUnique({
+      where: { id: params.userId },
+      select: { emailNotificationsEnabled: true },
+    });
+    if (recipientUser && !recipientUser.emailNotificationsEnabled) {
+      return {
+        ok: true,
+        status: "OPTED_OUT",
+        skippedDuplicate: true,
+      };
+    }
+    unsubscribeUrl = buildNotificationUnsubscribeUrl(params.userId, cleanEmail);
+  }
+
+  if (await hasPermanentBounce(cleanEmail)) {
+    return {
+      ok: false,
+      status: "PERMANENT_FAILURE",
+      error: "Địa chỉ email đã lỗi vĩnh viễn trước đó, dừng gửi để bảo vệ Gmail.",
+      skippedDuplicate: false,
+    };
+  }
+
+  const budget = await getGmailUsageBudget();
+  if (!budget.allowLow) {
+    return {
+      ok: false,
+      status: "QUOTA_EXCEEDED",
+      isQuotaExceeded: true,
+      error:
+        budget.reason ||
+        "Đang giãn nhịp hoặc ưu tiên thư giao dịch, vui lòng gửi thông báo sau ít phút.",
+      skippedDuplicate: false,
+    };
+  }
+
   const support = await getSupportContactLine();
   const extraItems = (params.extraItems || []).filter(
     (item) => item.trim().length > 0
@@ -2198,6 +2816,7 @@ export async function sendAdminNoticeEmail(params: {
     footerNote: params.footerNote?.trim() || undefined,
     supportZaloPhone: support.zaloPhone,
     senderEmail: support.senderEmail,
+    unsubscribeUrl,
   });
 
   const cleanDedupKey = params.dedupKey?.trim() || undefined;
@@ -2217,6 +2836,14 @@ export async function sendAdminNoticeEmail(params: {
         skippedDuplicate: true,
       };
     }
+    if (claim === "PERMANENT_FAILURE") {
+      return {
+        ok: false,
+        status: "PERMANENT_FAILURE",
+        error: "Địa chỉ email đã lỗi vĩnh viễn trước đó, dừng gửi.",
+        skippedDuplicate: true,
+      };
+    }
     if (claim === "IN_PROGRESS") {
       return {
         ok: false,
@@ -2232,6 +2859,7 @@ export async function sendAdminNoticeEmail(params: {
     subject: built.subject,
     html: built.html,
     text: built.text,
+    unsubscribeUrl,
   });
 
   if (cleanDedupKey) {
@@ -2331,12 +2959,11 @@ export async function sendGoogleFormResendCredentialsEmail(params: {
     "Theo lớp đã đăng ký trên Google Form";
 
   const built = buildSupportEmailPair({
-    subject: "Thông tin tài khoản Learn on FBU của bạn (gửi lại)",
+    subject: "Thông tin tài khoản Learn on FBU của bạn",
     greeting: `Chào bạn ${params.fullName},`,
     paragraphs: [
-      "Learn on FBU xin lỗi vì thư thông tin tài khoản đến chậm hơn dự kiến.",
-      "Do trước đó hệ thống chạm giới hạn gửi trong ngày của Gmail nên thư chưa tới hộp thư của bạn. Tài khoản của bạn vẫn còn nguyên trên hệ thống và không bị khóa.",
-      "Dưới đây là thông tin đăng nhập của bạn:",
+      "Đây là thư gửi lại thông tin đăng nhập tài khoản Learn on FBU mà bạn đã đăng ký qua Google Form.",
+      "Tài khoản của bạn vẫn hoạt động bình thường. Dưới đây là thông tin đăng nhập:",
     ],
     details: [
       { label: "Tên đăng nhập", value: params.username },
@@ -2346,12 +2973,31 @@ export async function sendGoogleFormResendCredentialsEmail(params: {
     linkLabel: "Link đăng nhập",
     linkUrl: loginUrl,
     afterParagraphs: [
-      "Hướng dẫn đổi mật khẩu lần đầu: Sau khi đăng nhập bằng mật khẩu tạm, hệ thống sẽ mở màn hình đổi mật khẩu. Bạn đặt mật khẩu mới tối thiểu 8 ký tự (gồm chữ hoa, chữ thường và số) để vào học.",
-      "Bạn không cần điền lại Google Form để tránh trùng lặp. Vui lòng không chia sẻ mật khẩu cho người khác.",
+      "Sau khi đăng nhập bằng mật khẩu tạm, bạn vui lòng đổi sang mật khẩu mới tối thiểu 8 ký tự (gồm chữ hoa, chữ thường và số).",
+      "Bạn không cần điền lại Google Form và không chia sẻ mật khẩu cho người khác.",
     ],
     supportZaloPhone: support.zaloPhone,
     senderEmail: support.senderEmail,
   });
+
+  if (await hasPermanentBounce(cleanEmail)) {
+    return {
+      ok: false,
+      status: "PERMANENT_FAILURE",
+      isQuotaExceeded: false,
+      error: "Địa chỉ Gmail đã lỗi vĩnh viễn trước đó, dừng gửi để bảo vệ Gmail.",
+    };
+  }
+
+  const resendBudget = await getGmailUsageBudget();
+  if (!resendBudget.allowHigh) {
+    return {
+      ok: false,
+      status: "QUOTA_EXCEEDED",
+      isQuotaExceeded: true,
+      error: resendBudget.reason || "Gmail đang tạm chạm giới hạn an toàn.",
+    };
+  }
 
   const dedupKey = `gf_resend_cred:${params.userId}`;
   const claim = await claimEmailDedupSlot({
@@ -2367,6 +3013,14 @@ export async function sendGoogleFormResendCredentialsEmail(params: {
       status: "ALREADY_SENT",
       isQuotaExceeded: false,
       skippedDuplicate: true,
+    };
+  }
+  if (claim === "PERMANENT_FAILURE") {
+    return {
+      ok: false,
+      status: "PERMANENT_FAILURE",
+      isQuotaExceeded: false,
+      error: "Địa chỉ Gmail đã lỗi vĩnh viễn trước đó, dừng gửi.",
     };
   }
   if (claim === "IN_PROGRESS") {
@@ -2389,11 +3043,14 @@ export async function sendGoogleFormResendCredentialsEmail(params: {
   const rawError = delivery.gmailError || delivery.error || "";
   const isQuotaExceeded =
     delivery.isQuotaExceeded || isGmailQuotaExceededError(rawError);
+  const isPermanentFailure = Boolean(delivery.isPermanentFailure);
   const okViaGmail = delivery.ok && delivery.provider === "GMAIL";
   const finalStatus: Exclude<EmailDeliveryStatus, "SENDING"> = okViaGmail
     ? "SENT"
     : isQuotaExceeded
     ? "QUOTA_EXCEEDED"
+    : isPermanentFailure
+    ? "PERMANENT_FAILURE"
     : delivery.status === "SKIPPED"
     ? "SKIPPED"
     : "FAILED";
@@ -2498,6 +3155,25 @@ export async function sendGoogleFormRecoveryAccountEmail(params: {
     senderEmail: support.senderEmail,
   });
 
+  if (await hasPermanentBounce(cleanEmail)) {
+    return {
+      ok: false,
+      status: "PERMANENT_FAILURE",
+      isQuotaExceeded: false,
+      error: "Địa chỉ Gmail đã lỗi vĩnh viễn trước đó, dừng gửi để bảo vệ Gmail.",
+    };
+  }
+
+  const recoveryBudget = await getGmailUsageBudget();
+  if (!recoveryBudget.allowHigh) {
+    return {
+      ok: false,
+      status: "QUOTA_EXCEEDED",
+      isQuotaExceeded: true,
+      error: recoveryBudget.reason || "Gmail đang tạm chạm giới hạn an toàn.",
+    };
+  }
+
   const dedupKey = `gf_recovery_402:${params.userId}`;
   const claim = await claimEmailDedupSlot({
     dedupKey,
@@ -2512,6 +3188,14 @@ export async function sendGoogleFormRecoveryAccountEmail(params: {
       status: "ALREADY_SENT",
       isQuotaExceeded: false,
       skippedDuplicate: true,
+    };
+  }
+  if (claim === "PERMANENT_FAILURE") {
+    return {
+      ok: false,
+      status: "PERMANENT_FAILURE",
+      isQuotaExceeded: false,
+      error: "Địa chỉ Gmail đã lỗi vĩnh viễn trước đó, dừng gửi.",
     };
   }
   if (claim === "IN_PROGRESS") {
@@ -2534,10 +3218,13 @@ export async function sendGoogleFormRecoveryAccountEmail(params: {
   const rawError = delivery.gmailError || delivery.error || "";
   const isQuotaExceeded =
     delivery.isQuotaExceeded || isGmailQuotaExceededError(rawError);
+  const isPermanentFailure = Boolean(delivery.isPermanentFailure);
   const finalStatus: Exclude<EmailDeliveryStatus, "SENDING"> = delivery.ok
     ? "SENT"
     : isQuotaExceeded
     ? "QUOTA_EXCEEDED"
+    : isPermanentFailure
+    ? "PERMANENT_FAILURE"
     : delivery.status === "SKIPPED"
     ? "SKIPPED"
     : "FAILED";
@@ -2597,7 +3284,7 @@ export async function sendRegistrationReceivedPendingEmail(params: {
 
   const details: Array<{ label: string; value: string }> = [];
   if (params.username) {
-    details.push({ label: "MSSV / Mã đăng nhập", value: params.username });
+    details.push({ label: "MSV / Mã đăng nhập", value: params.username });
   }
   if (classSummary) {
     details.push({ label: "Lớp đăng ký", value: classSummary });
@@ -2607,16 +3294,16 @@ export async function sendRegistrationReceivedPendingEmail(params: {
   }
   details.push({
     label: "Trạng thái",
-    value: "Đang chờ Admin / giáo viên duyệt",
+    value: "Đang chờ Admin hoặc giáo viên duyệt",
   });
 
   const built = buildSupportEmailPair({
-    subject: "Đã nhận đăng ký Learn on FBU — Đang chờ duyệt",
+    subject: "Đã nhận đăng ký Learn on FBU (đang chờ duyệt)",
     greeting: `Chào bạn ${params.fullName},`,
     paragraphs: [
       "Learn on FBU đã nhận được yêu cầu đăng ký của bạn.",
-      "Hiện tài khoản và/hoặc yêu cầu vào lớp của bạn đang ở trạng thái CHỜ DUYỆT. Bạn chưa thể vào lớp hoặc làm bài cho đến khi Admin hoặc giáo viên phụ trách lớp phê duyệt.",
-      "Sau khi được duyệt, hệ thống sẽ gửi Gmail xác nhận (và mật khẩu tạm nếu là tài khoản mới). Nếu chưa được duyệt, bạn cũng sẽ nhận được thông báo lý do qua Gmail.",
+      "Hiện tài khoản hoặc yêu cầu vào lớp của bạn đang chờ duyệt. Bạn chưa thể vào lớp làm bài cho đến khi Admin hoặc giáo viên phê duyệt.",
+      "Khi có kết quả duyệt, hệ thống sẽ gửi thông báo qua Gmail này.",
     ],
     details,
     linkLabel: "Trang chủ Learn on FBU",
@@ -2664,12 +3351,11 @@ export async function sendPaymentReceivedPendingApprovalEmail(params: {
       : "Đã ghi nhận";
 
   const built = buildSupportEmailPair({
-    subject: `Đã ghi nhận thanh toán đơn ${params.orderCode} — Chờ duyệt mở lớp`,
+    subject: `Đã nhận thanh toán đơn ${params.orderCode} (chờ duyệt lớp)`,
     greeting: `Chào bạn ${params.recipientName},`,
     paragraphs: [
-      `Hệ thống đã ghi nhận thanh toán thành công cho đơn ${params.orderCode} (${params.classNameOrCode}).`,
-      "Theo quy định mới, lớp học phần sẽ được mở sau khi Admin hoặc giáo viên phụ trách lớp phê duyệt. Đơn và lịch sử thanh toán của bạn được lưu giữ đầy đủ để đối chiếu.",
-      "Bạn sẽ nhận được Gmail xác nhận ngay khi yêu cầu được duyệt.",
+      `Learn on FBU đã ghi nhận thanh toán cho đơn ${params.orderCode} (${params.classNameOrCode}).`,
+      "Lớp học phần sẽ được mở sau khi Admin hoặc giáo viên phê duyệt. Lịch sử thanh toán của bạn được lưu đầy đủ để đối chiếu.",
     ],
     details: [
       { label: "Mã đơn", value: params.orderCode },
@@ -2775,21 +3461,21 @@ export async function sendApprovalRejectedEmail(params: {
     ...(cleanReason ? [`Lý do: ${cleanReason}.`] : []),
     ...(params.isPaidOrder
       ? [
-          `Lưu ý về thanh toán: Đơn ${params.orderCode || ""} đã ghi nhận thanh toán vẫn được GIỮ NGUYÊN lịch sử (không bị hủy tự động). Admin sẽ hỗ trợ xử lý hoàn tiền hoặc đổi lớp cho bạn.`,
+          `Đơn ${params.orderCode || ""} đã ghi nhận thanh toán vẫn được giữ nguyên lịch sử (không bị hủy tự động). Admin sẽ hỗ trợ xử lý hoàn tiền hoặc đổi lớp cho bạn.`,
         ]
       : []),
     `Nếu có thắc mắc hoặc cần kiểm tra lại thông tin, vui lòng liên hệ CSKH/Zalo: ${support.zaloPhone}.`,
   ];
 
   const details: Array<{ label: string; value: string }> = [
-    ...(params.username ? [{ label: "MSSV / Mã đăng nhập", value: params.username }] : []),
+    ...(params.username ? [{ label: "MSV / Mã đăng nhập", value: params.username }] : []),
     ...(params.orderCode ? [{ label: "Mã đơn", value: params.orderCode }] : []),
     { label: "Trạng thái", value: "Yêu cầu chưa được duyệt" },
     { label: "CSKH / Zalo hỗ trợ", value: support.zaloPhone },
   ];
 
   const built = buildSupportEmailPair({
-    subject: `Thông báo trạng thái yêu cầu Learn on FBU — Chưa được duyệt`,
+    subject: "Cập nhật yêu cầu đăng ký Learn on FBU",
     greeting: `Chào bạn ${params.fullName},`,
     paragraphs,
     details,
@@ -2806,4 +3492,329 @@ export async function sendApprovalRejectedEmail(params: {
     html: built.html,
     text: built.text,
   });
+}
+
+/**
+ * Xử lý giãn nhịp hàng đợi email thông báo (NEW_EXAM / EXPIRING_3_DAYS).
+ * - Không gửi lại địa chỉ lỗi vĩnh viễn (PERMANENT_FAILURE).
+ * - Tôn trọng trạng thái emailNotificationsEnabled ngay lúc gửi.
+ * - Dừng ngay khi sắp chạm giới hạn Gmail hoặc có thư giao dịch ưu tiên cao chờ xử lý.
+ */
+export async function processEmailQueueBatch(options?: {
+  maxItems?: number;
+  delayMs?: number;
+}): Promise<{
+  checked: number;
+  sent: number;
+  failed: number;
+  permanentFailed: number;
+  skipped: number;
+  stoppedByBudget: boolean;
+  budgetReason?: string;
+}> {
+  const maxItems = Math.min(20, Math.max(1, options?.maxItems ?? 5));
+  const delayMs = options?.delayMs ?? DEFAULT_BULK_EMAIL_DELAY_MS;
+
+  if (!isEmailTransportConfigured()) {
+    return {
+      checked: 0,
+      sent: 0,
+      failed: 0,
+      permanentFailed: 0,
+      skipped: 0,
+      stoppedByBudget: false,
+      budgetReason: "Chưa cấu hình Gmail SMTP trên máy chủ.",
+    };
+  }
+
+  const initialBudget = await getGmailUsageBudget();
+  if (!initialBudget.allowLow) {
+    return {
+      checked: 0,
+      sent: 0,
+      failed: 0,
+      permanentFailed: 0,
+      skipped: 0,
+      stoppedByBudget: true,
+      budgetReason: initialBudget.reason,
+    };
+  }
+
+  const queuedRows = await prisma.emailNotificationLog.findMany({
+    where: {
+      eventType: { in: ["NEW_EXAM", "EXPIRING_3_DAYS"] },
+      status: { in: ["QUEUED", "FAILED", "QUOTA_EXCEEDED", "SKIPPED"] },
+    },
+    orderBy: { createdAt: "asc" },
+    take: maxItems * 4,
+    select: {
+      id: true,
+      dedupKey: true,
+      eventType: true,
+      userId: true,
+      toEmail: true,
+      subject: true,
+      errorDetail: true,
+      status: true,
+    },
+  });
+
+  const nowMs = Date.now();
+  const dueRows = queuedRows.filter((row) => {
+    const meta = parseQueuedErrorDetail(row.errorDetail);
+    if (meta.retryCount >= MAX_EMAIL_RETRIES) return false;
+    if (meta.nextRetryAtMs > nowMs) return false;
+    return isNotificationEmailEvent(row.eventType);
+  });
+
+  const baseUrl = getAppBaseUrl();
+  const support = await getSupportContactLine();
+  let checked = 0;
+  let sent = 0;
+  let failed = 0;
+  let permanentFailed = 0;
+  let skipped = 0;
+  let stoppedByBudget = false;
+  let budgetReason: string | undefined;
+
+  for (let i = 0; i < dueRows.length && checked < maxItems; i++) {
+    const row = dueRows[i];
+    const budget = await getGmailUsageBudget();
+    if (!budget.allowLow) {
+      stoppedByBudget = true;
+      budgetReason = budget.reason;
+      break;
+    }
+
+    const cleanEmail = normalizeOptionalEmail(row.toEmail);
+    if (!cleanEmail || (await hasPermanentBounce(cleanEmail))) {
+      await finalizeEmailDedupSlot({
+        dedupKey: row.dedupKey,
+        eventType: row.eventType,
+        userId: row.userId,
+        toEmail: row.toEmail,
+        subject: row.subject,
+        status: "PERMANENT_FAILURE",
+        errorDetail: "Địa chỉ email không hợp lệ hoặc đã lỗi vĩnh viễn trước đó.",
+      });
+      permanentFailed++;
+      continue;
+    }
+
+    const meta = parseQueuedErrorDetail(row.errorDetail);
+    const nextRetry = meta.retryCount + 1;
+    let built: { subject: string; html: string; text: string } | null = null;
+    let unsubscribeUrl: string | undefined;
+
+    if (row.eventType === "NEW_EXAM") {
+      const parts = row.dedupKey.split(":");
+      const examId = parts[1];
+      const userId = parts[2] || row.userId || "";
+      if (!examId || !userId) {
+        await finalizeEmailDedupSlot({
+          dedupKey: row.dedupKey,
+          eventType: row.eventType,
+          userId: row.userId,
+          toEmail: cleanEmail,
+          subject: row.subject,
+          status: "SKIPPED",
+          errorDetail: "Thiếu mã đề/học sinh để tạo lại thư thông báo.",
+        });
+        skipped++;
+        continue;
+      }
+
+      const [exam, user] = await Promise.all([
+        prisma.exam.findUnique({
+          where: { id: examId },
+          select: { id: true, title: true, maxAttempts: true, status: true, deletedAt: true },
+        }),
+        prisma.user.findUnique({
+          where: { id: userId },
+          select: { id: true, fullName: true, username: true, status: true, emailNotificationsEnabled: true },
+        }),
+      ]);
+
+      if (!exam || exam.deletedAt || exam.status !== "PUBLISHED" || !user || user.status !== "ACTIVE" || !user.emailNotificationsEnabled) {
+        await finalizeEmailDedupSlot({
+          dedupKey: row.dedupKey,
+          eventType: row.eventType,
+          userId: row.userId,
+          toEmail: cleanEmail,
+          subject: row.subject,
+          status: "SKIPPED",
+          errorDetail: !user?.emailNotificationsEnabled
+            ? "Sinh viên đã ngừng nhận email thông báo."
+            : "Đề hoặc tài khoản không còn hiệu lực.",
+        });
+        skipped++;
+        continue;
+      }
+
+      unsubscribeUrl = buildNotificationUnsubscribeUrl(user.id, cleanEmail);
+      built = buildSupportEmailPair({
+        subject: `Bài kiểm tra mới trên Learn on FBU: ${exam.title}`,
+        greeting: `Chào bạn ${user.fullName},`,
+        paragraphs: [
+          `Học phần bạn đang theo học có bài kiểm tra mới: "${exam.title}".`,
+          `Số lượt làm bài mặc định cho đề này là ${exam.maxAttempts} lượt.`,
+          "Bạn vui lòng đăng nhập Learn on FBU để xem và hoàn thành bài đúng thời gian.",
+        ],
+        details: [{ label: "Tên đăng nhập", value: user.username }],
+        linkLabel: "Đường dẫn bài kiểm tra",
+        linkUrl: `${baseUrl}/student/exams/${exam.id}`,
+        supportZaloPhone: support.zaloPhone,
+        senderEmail: support.senderEmail,
+        unsubscribeUrl,
+      });
+    } else if (row.eventType === "EXPIRING_3_DAYS") {
+      const parts = row.dedupKey.split(":");
+      const enrollmentId = parts[1];
+      if (!enrollmentId) {
+        skipped++;
+        continue;
+      }
+      const enr = await prisma.classEnrollment.findUnique({
+        where: { id: enrollmentId },
+        select: {
+          id: true,
+          expiresAt: true,
+          approvalStatus: true,
+          class: { select: { code: true, name: true } },
+          student: {
+            select: {
+              id: true,
+              fullName: true,
+              username: true,
+              status: true,
+              emailNotificationsEnabled: true,
+            },
+          },
+        },
+      });
+      if (
+        !enr ||
+        enr.approvalStatus !== "APPROVED" ||
+        !enr.expiresAt ||
+        enr.expiresAt.getTime() <= Date.now() ||
+        enr.student.status !== "ACTIVE" ||
+        !enr.student.emailNotificationsEnabled
+      ) {
+        await finalizeEmailDedupSlot({
+          dedupKey: row.dedupKey,
+          eventType: row.eventType,
+          userId: row.userId,
+          toEmail: cleanEmail,
+          subject: row.subject,
+          status: "SKIPPED",
+          errorDetail: !enr?.student.emailNotificationsEnabled
+            ? "Sinh viên đã ngừng nhận email thông báo."
+            : "Lượt ghi danh không còn cần nhắc hạn.",
+        });
+        skipped++;
+        continue;
+      }
+
+      const expiryDateStr = enr.expiresAt.toLocaleDateString("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
+      });
+      unsubscribeUrl = buildNotificationUnsubscribeUrl(enr.student.id, cleanEmail);
+      built = buildSupportEmailPair({
+        subject: `Thông báo thời hạn học phần ${enr.class.code}`,
+        greeting: `Chào bạn ${enr.student.fullName},`,
+        paragraphs: [
+          `Đợt ôn tập học phần ${enr.class.code} (${enr.class.name}) của bạn sẽ hết hạn vào ngày ${expiryDateStr}.`,
+          "Bạn vui lòng sắp xếp hoàn thành các bài còn lại trước ngày hết hạn.",
+        ],
+        details: [{ label: "Tên đăng nhập", value: enr.student.username }],
+        linkLabel: "Link vào học",
+        linkUrl: `${baseUrl}/student`,
+        supportZaloPhone: support.zaloPhone,
+        senderEmail: support.senderEmail,
+        unsubscribeUrl,
+      });
+    }
+
+    if (!built) {
+      skipped++;
+      continue;
+    }
+
+    const claim = await claimEmailDedupSlot({
+      dedupKey: row.dedupKey,
+      eventType: row.eventType,
+      userId: row.userId,
+      toEmail: cleanEmail,
+      subject: built.subject,
+    });
+    if (claim !== "CLAIMED") {
+      skipped++;
+      continue;
+    }
+
+    checked++;
+    const delivery = await deliverRawEmail({
+      to: cleanEmail,
+      subject: built.subject,
+      html: built.html,
+      text: built.text,
+      unsubscribeUrl,
+    });
+
+    if (delivery.ok) {
+      await finalizeEmailDedupSlot({
+        dedupKey: row.dedupKey,
+        eventType: row.eventType,
+        userId: row.userId,
+        toEmail: cleanEmail,
+        subject: built.subject,
+        status: "SENT",
+      });
+      sent++;
+    } else if (delivery.isPermanentFailure) {
+      await finalizeEmailDedupSlot({
+        dedupKey: row.dedupKey,
+        eventType: row.eventType,
+        userId: row.userId,
+        toEmail: cleanEmail,
+        subject: built.subject,
+        status: "PERMANENT_FAILURE",
+        errorDetail: delivery.error || "Địa chỉ lỗi vĩnh viễn, dừng gửi.",
+      });
+      permanentFailed++;
+    } else {
+      await finalizeEmailDedupSlot({
+        dedupKey: row.dedupKey,
+        eventType: row.eventType,
+        userId: row.userId,
+        toEmail: cleanEmail,
+        subject: built.subject,
+        status: delivery.isQuotaExceeded ? "QUOTA_EXCEEDED" : "FAILED",
+        errorDetail: delivery.error || "Lỗi tạm thời khi gửi email.",
+        retryCount: nextRetry,
+        nextRetryAtMs:
+          Date.now() + computeEmailRetryDelayMs(nextRetry, delivery.isQuotaExceeded),
+      });
+      failed++;
+      if (delivery.isQuotaExceeded) {
+        stoppedByBudget = true;
+        budgetReason = delivery.error || "Gmail tạm chạm giới hạn gửi.";
+        break;
+      }
+    }
+
+    if (checked < maxItems && i < dueRows.length - 1) {
+      await sleep(delayMs);
+    }
+  }
+
+  return {
+    checked,
+    sent,
+    failed,
+    permanentFailed,
+    skipped,
+    stoppedByBudget,
+    budgetReason,
+  };
 }

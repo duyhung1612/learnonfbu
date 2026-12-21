@@ -9,6 +9,7 @@ import {
   resolveClassMaterialPrice,
 } from "@/lib/class-materials";
 import { getCurrentUser, getHomePathForRole } from "@/lib/auth/session";
+import { getConfiguredSenderEmail } from "@/lib/email";
 import { buildPageMetadata } from "@/lib/seo";
 import { RegisterForm } from "@/components/RegisterForm";
 
@@ -102,6 +103,7 @@ export default async function RegisterPage() {
     <RegisterForm
       classes={classes}
       supportZaloPhone={settings.supportZaloPhone}
+      senderEmail={getConfiguredSenderEmail()}
     />
   );
 }

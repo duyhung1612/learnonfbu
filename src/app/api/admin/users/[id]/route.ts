@@ -608,15 +608,25 @@ export async function PATCH(
       revalidateCacheTagsNow(...tagsToBust);
     }
 
+    let approvalEmailSent = false;
+    let approvalEmailStatus: string | null = null;
+    const approvalEmailTarget =
+      target.status === "PENDING" && updated.status === "ACTIVE"
+        ? updated.email || null
+        : null;
     if (target.status === "PENDING" && updated.status === "ACTIVE" && updated.email) {
-      await sendAccountApprovedEmail({
+      const appMail = await sendAccountApprovedEmail({
         userId: updated.id,
         email: updated.email,
         fullName: updated.fullName,
         username: updated.username,
         isAutoIssuedTempPassword: Boolean(autoTempPasswordForApproved),
         tempPassword: autoTempPasswordForApproved,
-      }).catch(() => null);
+      }).catch(() => ({ delivered: false, status: "FAILED" }));
+      approvalEmailSent = appMail.delivered;
+      approvalEmailStatus = appMail.status;
+    } else if (target.status === "PENDING" && updated.status === "ACTIVE") {
+      approvalEmailStatus = "NO_EMAIL";
     }
 
     return NextResponse.json({
@@ -630,6 +640,9 @@ export async function PATCH(
       emailSent: resetEmailSent,
       emailTargetMasked: resetEmailTargetMasked,
       emailStatus: resetEmailStatus,
+      approvalEmailSent,
+      approvalEmailStatus,
+      approvalEmailTarget,
       message:
         target.status === "PENDING" && updated.status === "ACTIVE"
           ? `Đã duyệt tài khoản ${updated.username} thành công.`

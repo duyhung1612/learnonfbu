@@ -175,12 +175,15 @@ export async function PATCH(
     );
   }
 
+  let approvalEmailSent = false;
+  let approvalEmailStatus: string | null = null;
+  const approvalEmailTarget = isPendingApprove ? target.email || null : null;
   if (isPendingApprove && target.email) {
     const approvedClassCodes = target.enrollments
       .filter((e) => managedPendingEnrollIds.includes(e.id))
       .map((e) => e.class.code)
       .join(", ");
-    await sendAccountApprovedEmail({
+    const appMail = await sendAccountApprovedEmail({
       userId: updated.id,
       email: target.email,
       fullName: updated.fullName,
@@ -188,7 +191,11 @@ export async function PATCH(
       classNameOrCode: approvedClassCodes || undefined,
       isAutoIssuedTempPassword: Boolean(issuedTempPassword),
       tempPassword: issuedTempPassword,
-    }).catch(() => null);
+    }).catch(() => ({ delivered: false, status: "FAILED" }));
+    approvalEmailSent = appMail.delivered;
+    approvalEmailStatus = appMail.status;
+  } else if (isPendingApprove) {
+    approvalEmailStatus = "NO_EMAIL";
   }
 
   recordAccessLogAsync({
@@ -213,6 +220,9 @@ export async function PATCH(
 
   return NextResponse.json({
     student: updated,
+    approvalEmailSent,
+    approvalEmailStatus,
+    approvalEmailTarget,
     message: isPendingApprove
       ? `Đã duyệt tài khoản ${updated.username} (${updated.fullName}).`
       : isSetPending

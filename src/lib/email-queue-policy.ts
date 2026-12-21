@@ -1,0 +1,286 @@
+import crypto from "crypto";
+
+export type EmailPriority = "HIGH" | "LOW";
+
+export type EmailErrorKind = "QUOTA" | "PERMANENT" | "TEMPORARY";
+
+export const TRANSACTIONAL_HIGH_EVENT_TYPES = new Set<string>([
+  "ADMIN_ACCOUNT_CREATED",
+  "GOOGLE_FORM_RESEND_CREDENTIALS",
+  "GOOGLE_FORM_RECOVERY_402",
+  "ACCOUNT_APPROVED",
+  "PASSWORD_RESET_TEMP",
+  "ORDER_CREATED",
+  "ORDER_CONFIRMED",
+  "REGISTRATION_PENDING",
+  "PAYMENT_PENDING_APPROVAL",
+  "ENROLLMENT_APPROVED",
+  "APPROVAL_REJECTED",
+  "SYSTEM_TEST",
+]);
+
+export const NOTIFICATION_LOW_EVENT_TYPES = new Set<string>([
+  "NEW_EXAM",
+  "ONE_ATTEMPT_LEFT",
+  "EXPIRING_3_DAYS",
+  "ADMIN_NOTICE",
+]);
+
+export const MAX_EMAIL_RETRIES = 5;
+
+export function getEmailPriority(eventType: string): EmailPriority {
+  return NOTIFICATION_LOW_EVENT_TYPES.has(eventType) ? "LOW" : "HIGH";
+}
+
+export function isNotificationEmailEvent(eventType: string): boolean {
+  return NOTIFICATION_LOW_EVENT_TYPES.has(eventType);
+}
+
+function clampEnvInt(raw: string | undefined, fallback: number, min: number, max: number): number {
+  const num = Number(raw?.trim());
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, Math.floor(num)));
+}
+
+/**
+ * Giới hạn an toàn dưới ngưỡng Gmail cá nhân (~500 thư/24h):
+ * - Tổng tối đa mặc định 400/24h (cảnh báo vàng 70% = 280, cảnh báo đỏ & tạm dừng thư thông báo 85% = 340).
+ * - Tối đa 60/giờ (thư thông báo nhường khi >= 40/giờ).
+ * - Tối đa 8/phút (thư thông báo nhường khi >= 4/phút).
+ */
+export function getGmailSafeLimits(): {
+  perMinuteLimit: number;
+  lowPerMinuteLimit: number;
+  hourlyLimit: number;
+  lowHourlyLimit: number;
+  dailyLimit: number;
+  dailyWarnThreshold: number;
+  dailyCriticalThreshold: number;
+} {
+  const dailyLimit = clampEnvInt(process.env.GMAIL_SAFE_DAILY_LIMIT, 400, 20, 480);
+  const hourlyLimit = clampEnvInt(process.env.GMAIL_SAFE_HOURLY_LIMIT, 60, 5, 120);
+  const perMinuteLimit = clampEnvInt(process.env.GMAIL_SAFE_PER_MINUTE, 8, 1, 20);
+  return {
+    perMinuteLimit,
+    lowPerMinuteLimit: Math.max(1, Math.floor(perMinuteLimit / 2)),
+    hourlyLimit,
+    lowHourlyLimit: Math.max(2, Math.floor((hourlyLimit * 2) / 3)),
+    dailyLimit,
+    dailyWarnThreshold: Math.max(10, Math.floor(dailyLimit * 0.7)),
+    dailyCriticalThreshold: Math.max(15, Math.floor(dailyLimit * 0.85)),
+  };
+}
+
+export type GmailWarningLevel = "ok" | "warn" | "critical" | "blocked";
+
+export function evaluateGmailBudget(params: {
+  sent1m: number;
+  sent1h: number;
+  sent24h: number;
+  pendingHighCount: number;
+}): {
+  warningLevel: GmailWarningLevel;
+  allowHigh: boolean;
+  allowLow: boolean;
+  dailyLimit: number;
+  hourlyLimit: number;
+  perMinuteLimit: number;
+  reason?: string;
+} {
+  const limits = getGmailSafeLimits();
+  let warningLevel: GmailWarningLevel = "ok";
+  let allowHigh = true;
+  let allowLow = true;
+  let reason: string | undefined;
+
+  if (params.sent24h >= limits.dailyLimit) {
+    warningLevel = "blocked";
+    allowHigh = false;
+    allowLow = false;
+    reason = `Đã đạt ngưỡng an toàn ${params.sent24h}/${limits.dailyLimit} thư trong 24 giờ qua. Tạm xếp hàng chờ để tránh khóa Gmail.`;
+  } else if (params.sent1h >= limits.hourlyLimit) {
+    warningLevel = "blocked";
+    allowHigh = false;
+    allowLow = false;
+    reason = `Đã đạt ngưỡng an toàn ${params.sent1h}/${limits.hourlyLimit} thư trong 1 giờ qua. Tạm xếp hàng chờ để giảm nhịp gửi.`;
+  } else if (params.sent1m >= limits.perMinuteLimit) {
+    warningLevel = "critical";
+    allowHigh = false;
+    allowLow = false;
+    reason = `Đã đạt giới hạn nhịp ${params.sent1m}/${limits.perMinuteLimit} thư/phút. Tạm xếp hàng chờ ít giây.`;
+  } else if (params.sent24h >= limits.dailyCriticalThreshold) {
+    warningLevel = "critical";
+    allowLow = false;
+    reason = `Sắp chạm giới hạn Gmail (${params.sent24h}/${limits.dailyLimit} thư/24h). Tạm dừng gửi thư thông báo để ưu tiên thư tài khoản/mật khẩu.`;
+  } else if (params.sent24h >= limits.dailyWarnThreshold) {
+    warningLevel = "warn";
+    reason = `Lưu lượng Gmail đang tăng (${params.sent24h}/${limits.dailyLimit} thư/24h). Hệ thống đang giãn nhịp gửi thư thông báo.`;
+  }
+
+  if (allowLow && params.pendingHighCount > 0) {
+    allowLow = false;
+    reason =
+      reason ||
+      `Đang có ${params.pendingHighCount} thư giao dịch ưu tiên cao chờ gửi. Tạm hoãn thư thông báo.`;
+  }
+  if (allowLow && params.sent1h >= limits.lowHourlyLimit) {
+    allowLow = false;
+    reason =
+      reason ||
+      `Thư thông báo tạm nghỉ ở ${params.sent1h}/${limits.hourlyLimit} thư/giờ để giữ hạn mức cho thư tài khoản/mật khẩu.`;
+  }
+  if (allowLow && params.sent1m >= limits.lowPerMinuteLimit) {
+    allowLow = false;
+    reason =
+      reason ||
+      `Đang giãn nhịp thư thông báo (${params.sent1m}/${limits.lowPerMinuteLimit} thư/phút).`;
+  }
+
+  return {
+    warningLevel,
+    allowHigh,
+    allowLow,
+    dailyLimit: limits.dailyLimit,
+    hourlyLimit: limits.hourlyLimit,
+    perMinuteLimit: limits.perMinuteLimit,
+    reason,
+  };
+}
+
+export function classifyEmailError(errorText: string | null | undefined): EmailErrorKind {
+  if (!errorText) return "TEMPORARY";
+  if (
+    /550[- ]5\.4\.5|daily (?:user )?sending limit|sending limit exceeded|user[- ]rate limit exceeded|quota exceeded|too many emails per second/i.test(
+      errorText
+    )
+  ) {
+    return "QUOTA";
+  }
+  if (
+    /550[- ]5\.1\.1|554[- ]5\.1\.2|501[- ]5\.1\.3|user unknown|no such user|does not exist|recipient address rejected|mailbox unavailable|bad destination mailbox|invalid recipient|domain not found|unrouteable address|address rejected/i.test(
+      errorText
+    )
+  ) {
+    return "PERMANENT";
+  }
+  return "TEMPORARY";
+}
+
+export function computeEmailRetryDelayMs(retryCount: number, isQuota = false): number {
+  if (isQuota) {
+    // Khi chạm hạn mức Gmail, chờ dài hơn (30 phút -> 2 giờ -> 6 giờ -> 12 giờ)
+    const steps = [30, 120, 360, 720];
+    const minutes = steps[Math.min(Math.max(0, retryCount - 1), steps.length - 1)];
+    return minutes * 60_000;
+  }
+  // Lỗi tạm thời: 5 phút -> 15 phút -> 45 phút -> 2 giờ -> 6 giờ
+  const steps = [5, 15, 45, 120, 360];
+  const minutes = steps[Math.min(Math.max(0, retryCount - 1), steps.length - 1)];
+  return minutes * 60_000;
+}
+
+const META_PREFIX_REGEX = /^\[r=(\d+)\|n=(\d+)\]\s*/;
+
+export function redactPotentialSecrets(text: string | null | undefined): string {
+  if (!text) return "";
+  return text
+    .replace(/(mật khẩu tạm\s*[:=]\s*)\S+/gi, "$1[đã ẩn]")
+    .replace(/(password\s*[:=]\s*)\S+/gi, "$1[đã ẩn]");
+}
+
+export function formatQueuedErrorDetail(params: {
+  retryCount: number;
+  nextRetryAtMs: number;
+  reason: string;
+}): string {
+  const safeReason = redactPotentialSecrets(params.reason).replace(/\s+/g, " ").trim();
+  const prefix = `[r=${Math.max(0, Math.floor(params.retryCount))}|n=${Math.max(
+    0,
+    Math.floor(params.nextRetryAtMs)
+  )}] `;
+  return `${prefix}${safeReason}`.slice(0, 500);
+}
+
+export function parseQueuedErrorDetail(raw: string | null | undefined): {
+  retryCount: number;
+  nextRetryAtMs: number;
+  cleanMessage: string;
+} {
+  if (!raw) return { retryCount: 0, nextRetryAtMs: 0, cleanMessage: "" };
+  const match = raw.match(META_PREFIX_REGEX);
+  if (!match) {
+    return {
+      retryCount: 0,
+      nextRetryAtMs: 0,
+      cleanMessage: redactPotentialSecrets(raw).trim(),
+    };
+  }
+  const retryCount = Number(match[1]) || 0;
+  const nextRetryAtMs = Number(match[2]) || 0;
+  const cleanMessage = redactPotentialSecrets(raw.slice(match[0].length)).trim();
+  return { retryCount, nextRetryAtMs, cleanMessage };
+}
+
+function getUnsubscribeSecret(): string {
+  const explicit =
+    process.env.EMAIL_UNSUBSCRIBE_SECRET?.trim() ||
+    process.env.JWT_SECRET?.trim() ||
+    process.env.SESSION_SECRET?.trim() ||
+    process.env.NEXTAUTH_SECRET?.trim() ||
+    process.env.GMAIL_APP_PASSWORD?.trim();
+  if (explicit) return explicit;
+  return "learn-on-fbu-dev-unsubscribe-secret";
+}
+
+function signUnsubscribePayload(payloadB64: string): string {
+  return crypto
+    .createHmac("sha256", getUnsubscribeSecret())
+    .update(`fbu_unsub_v1:${payloadB64}`)
+    .digest("base64url");
+}
+
+export function createUnsubscribeToken(userId: string, email: string): string {
+  const payloadJson = JSON.stringify({
+    u: userId,
+    e: email.trim().toLowerCase(),
+  });
+  const payloadB64 = Buffer.from(payloadJson, "utf8").toString("base64url");
+  const sig = signUnsubscribePayload(payloadB64);
+  return `${payloadB64}.${sig}`;
+}
+
+export function verifyUnsubscribeToken(
+  token: string | null | undefined
+): { userId: string; email: string } | null {
+  if (!token || typeof token !== "string") return null;
+  const parts = token.trim().split(".");
+  if (parts.length !== 2) return null;
+  const [payloadB64, sig] = parts;
+  if (!payloadB64 || !sig) return null;
+  const expected = signUnsubscribePayload(payloadB64);
+  const sigBuf = Buffer.from(sig, "utf8");
+  const expBuf = Buffer.from(expected, "utf8");
+  if (sigBuf.length !== expBuf.length) return null;
+  if (!crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(payloadB64, "base64url").toString("utf8")
+    ) as { u?: unknown; e?: unknown };
+    if (typeof parsed.u !== "string" || !parsed.u.trim()) return null;
+    if (typeof parsed.e !== "string" || !parsed.e.includes("@")) return null;
+    return {
+      userId: parsed.u.trim(),
+      email: parsed.e.trim().toLowerCase(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function sanitizeEmailSubject(value: string): string {
+  return value
+    .replace(/[\r\n]+/g, " ")
+    .replace(/!{2,}/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}

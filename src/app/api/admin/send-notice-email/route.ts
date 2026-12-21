@@ -57,7 +57,7 @@ export async function POST(request: Request) {
 
   const noticeBurst = await consumeDistributedRateLimit({
     key: "admin_notice_email_global",
-    maxRequests: 15,
+    maxRequests: 4,
     windowMs: 60_000,
   });
   if (!noticeBurst.allowed) {

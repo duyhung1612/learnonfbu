@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getAppSettings } from "@/lib/app-settings";
 import { getCurrentUser, getHomePathForRole } from "@/lib/auth/session";
+import { getConfiguredSenderEmail } from "@/lib/email";
 import { buildPageMetadata } from "@/lib/seo";
 import { ForgotPasswordForm } from "@/components/ForgotPasswordForm";
 
@@ -24,5 +25,10 @@ export default async function ForgotPasswordPage() {
     redirect(getHomePathForRole(user.role));
   }
 
-  return <ForgotPasswordForm supportZaloPhone={settings.supportZaloPhone} />;
+  return (
+    <ForgotPasswordForm
+      supportZaloPhone={settings.supportZaloPhone}
+      senderEmail={getConfiguredSenderEmail()}
+    />
+  );
 }

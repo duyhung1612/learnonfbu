@@ -1,12 +1,21 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { guardApi } from "@/lib/auth/api-guard";
-import { testEmailDelivery } from "@/lib/email";
+import { testEmailDelivery, type TestEmailSampleType } from "@/lib/email";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import {
   burstRateLimitResponse,
   consumeDistributedRateLimit,
 } from "@/lib/rate-limit";
+
+const SAMPLE_TYPES: readonly [TestEmailSampleType, ...TestEmailSampleType[]] = [
+  "TEST",
+  "REGISTER_PENDING",
+  "ACCOUNT_APPROVED",
+  "TEMP_PASSWORD",
+  "ORDER_CREATED",
+  "NEW_EXAM",
+];
 
 const testEmailSchema = z.object({
   toEmail: z
@@ -14,6 +23,7 @@ const testEmailSchema = z.object({
     .trim()
     .email("Địa chỉ email nhận thử nghiệm không hợp lệ.")
     .max(120),
+  sampleType: z.enum(SAMPLE_TYPES).optional(),
 });
 
 export async function POST(request: Request) {
@@ -22,12 +32,12 @@ export async function POST(request: Request) {
 
   const testBurst = await consumeDistributedRateLimit({
     key: `admin_test_email:${guard.user.id}`,
-    maxRequests: 5,
+    maxRequests: 6,
     windowMs: 10 * 60_000,
   });
   if (!testBurst.allowed) {
     return burstRateLimitResponse(
-      "Bạn đã gửi tối đa 5 thư kiểm tra trong 10 phút. Vui lòng đợi ít phút trước khi thử lại.",
+      "Bạn đã gửi tối đa 6 thư kiểm tra trong 10 phút. Vui lòng đợi ít phút trước khi thử lại.",
       testBurst.retryAfterSeconds
     );
   }
@@ -41,13 +51,14 @@ export async function POST(request: Request) {
     );
   }
 
-  const result = await testEmailDelivery(parsed.data.toEmail);
+  const sampleType = parsed.data.sampleType ?? "TEST";
+  const result = await testEmailDelivery(parsed.data.toEmail, sampleType);
 
   recordAccessLogAsync({
     userId: guard.user.id,
     username: guard.user.username,
     action: "ADMIN_TEST_EMAIL",
-    detail: `Gửi email kiểm tra tới ${parsed.data.toEmail} -> ${result.status} (${result.provider || "NONE"})${
+    detail: `Gửi email kiểm tra (${sampleType}) tới ${parsed.data.toEmail} -> ${result.status} (${result.provider || "NONE"})${
       result.error ? ` — ${result.error}` : ""
     }`,
     ...extractClientIpInfo(request),
@@ -67,8 +78,8 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     ...result,
-    message: `Đã gửi email kiểm tra thành công tới ${parsed.data.toEmail} qua ${
+    message: `Đã gửi email kiểm tra (${sampleType}) tới ${parsed.data.toEmail} qua ${
       result.provider === "GMAIL" ? "Gmail SMTP" : "Resend"
-    }!`,
+    }. Vui lòng mở Gmail kiểm tra thư vào hộp thư chính hay Spam/Thư rác.`,
   });
 }

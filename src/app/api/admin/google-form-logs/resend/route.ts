@@ -172,7 +172,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const globalPacing = await checkGlobalEmailBurstPacing({ maxPerMinute: 12 });
+  const globalPacing = await checkGlobalEmailBurstPacing({ maxPerMinute: 8 });
   if (!globalPacing.allowed) {
     return NextResponse.json(
       {

@@ -38,14 +38,17 @@ function InitialUsernameSync({
 
 export function ForgotPasswordForm({
   supportZaloPhone = "0356458178",
+  senderEmail = null,
 }: {
   supportZaloPhone?: string;
+  senderEmail?: string | null;
 } = {}) {
   const { isFlippingOut, exitRotateY, flipNavigate } = useCardFlipNav();
   const zaloSupport = resolveZaloChatHref(supportZaloPhone);
 
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
+  const [submittedEmail, setSubmittedEmail] = useState("");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [shakeTick, setShakeTick] = useState(0);
@@ -89,6 +92,7 @@ export function ForgotPasswordForm({
         setShakeTick((k) => k + 1);
         return;
       }
+      setSubmittedEmail(cleanEmail);
       setSuccessMessage(
         data?.message ||
           "Yêu cầu đã được tiếp nhận. Vui lòng kiểm tra hộp thư Gmail của bạn."
@@ -171,8 +175,14 @@ export function ForgotPasswordForm({
                     {successMessage}
                   </p>
                   <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-900">
-                    Thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy, kiểm tra{" "}
-                    <strong>Spam/Thư rác</strong> và bấm &quot;Không phải thư rác&quot; để lần sau nhận thư đúng hộp thư đến. Chưa nhận được thư, nhắn Zalo hỗ trợ:{" "}
+                    {submittedEmail ? (
+                      <>
+                        Nếu thông tin khớp hồ sơ, thư sẽ gửi tới <strong>{submittedEmail}</strong>.{" "}
+                      </>
+                    ) : null}
+                    Hãy kiểm tra cả <strong>Hộp thư chính</strong> và{" "}
+                    <strong>Spam/Thư rác</strong>, bấm &ldquo;Không phải thư rác&rdquo; và thêm{" "}
+                    <strong>{senderEmail || "địa chỉ Gmail hỗ trợ của Learn on FBU"}</strong> vào danh bạ để lần sau vào hộp thư chính. Chưa nhận được thư, nhắn Zalo hỗ trợ:{" "}
                     <a
                       href={zaloSupport.zaloHref}
                       target="_blank"
@@ -269,8 +279,8 @@ export function ForgotPasswordForm({
           )}
 
           <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-600">
-            • Nếu khớp hồ sơ, mật khẩu tạm sẽ gửi tới Gmail và <strong>bắt buộc đổi ngay</strong> khi đăng nhập.<br />
-            • Nếu chưa thấy, kiểm tra <strong>Spam/Thư rác</strong> trong Gmail.<br />
+            • Nếu khớp hồ sơ, mật khẩu tạm sẽ gửi tới Gmail và bắt buộc đổi ngay khi đăng nhập.<br />
+            • Nếu chưa thấy, kiểm tra cả <strong>Hộp thư chính</strong> và <strong>Spam/Thư rác</strong>, bấm &ldquo;Không phải thư rác&rdquo; và thêm <strong>{senderEmail || "địa chỉ gửi Learn on FBU"}</strong> vào danh bạ.<br />
             • Không nhận được thư hoặc chưa lưu Gmail? Liên hệ Zalo hỗ trợ:{" "}
             <a
               href={zaloSupport.zaloHref}

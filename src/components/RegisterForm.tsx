@@ -197,15 +197,18 @@ function NarrowSectionHint({
 export function RegisterForm({
   classes,
   supportZaloPhone = "0356458178",
+  senderEmail = null,
 }: {
   classes: ClassOption[];
   supportZaloPhone?: string;
+  senderEmail?: string | null;
 }) {
   const { isFlippingOut, exitRotateY, flipNavigate } = useCardFlipNav();
   const zaloSupport = resolveZaloChatHref(supportZaloPhone);
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
+  const [submittedEmail, setSubmittedEmail] = useState("");
   const [gender, setGender] = useState<"MALE" | "FEMALE">("MALE");
   const [classId, setClassId] = useState("");
   const [password, setPassword] = useState("");
@@ -338,6 +341,7 @@ export function RegisterForm({
         return;
       }
 
+      setSubmittedEmail(cleanEmail);
       setSuccessMessage(data.message);
       setFullName("");
       setUsername("");
@@ -447,8 +451,14 @@ export function RegisterForm({
                         : successMessage}
                     </p>
                     <p className="mt-1.5 text-[11px] leading-relaxed text-emerald-900">
-                      Sau khi đăng ký, thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy thư trong Hộp thư đến, hãy kiểm tra mục{" "}
-                      <strong>Spam/Thư rác</strong> và bấm ‘Không phải thư rác’ để lần sau thư vào đúng hộp thư đến. Không nhận được thư, nhắn Zalo hỗ trợ:{" "}
+                      {submittedEmail ? (
+                        <>
+                          Thư thông báo đã được gửi tới Gmail: <strong>{submittedEmail}</strong>.{" "}
+                        </>
+                      ) : null}
+                      Hãy kiểm tra cả <strong>Hộp thư chính</strong> và{" "}
+                      <strong>Spam/Thư rác</strong>, bấm &ldquo;Không phải thư rác&rdquo; và thêm{" "}
+                      <strong>{senderEmail || "địa chỉ Gmail hỗ trợ của Learn on FBU"}</strong> vào danh bạ để lần sau thư vào hộp thư chính. Không nhận được thư, nhắn Zalo hỗ trợ:{" "}
                       <a
                         href={zaloSupport.zaloHref}
                         target="_blank"

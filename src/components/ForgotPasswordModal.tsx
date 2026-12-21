@@ -8,14 +8,17 @@ import { AnimatedModal } from "./MotionPrimitives";
 export function ForgotPasswordTrigger({
   initialUsername,
   supportZaloPhone = "0356458178",
+  senderEmail = null,
 }: {
   initialUsername: string;
   supportZaloPhone?: string;
+  senderEmail?: string | null;
 }) {
   const zaloSupport = resolveZaloChatHref(supportZaloPhone);
   const [open, setOpen] = useState(false);
   const [username, setUsername] = useState(initialUsername);
   const [email, setEmail] = useState("");
+  const [submittedEmail, setSubmittedEmail] = useState("");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -61,6 +64,7 @@ export function ForgotPasswordTrigger({
         setError(data?.error || "Không thể gửi yêu cầu. Vui lòng thử lại.");
         return;
       }
+      setSubmittedEmail(cleanEmail);
       setSuccessMessage(
         data?.message ||
           "Đã ghi nhận yêu cầu. Quản trị viên sẽ đặt lại mật khẩu giúp bạn."
@@ -117,8 +121,14 @@ export function ForgotPasswordTrigger({
               <div className="space-y-1.5">
                 <span>{successMessage}</span>
                 <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-900">
-                  Thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa thấy, kiểm tra{" "}
-                  <strong>Spam/Thư rác</strong>. Không nhận được thư, nhắn Zalo hỗ trợ:{" "}
+                  {submittedEmail ? (
+                    <>
+                      Nếu thông tin khớp hồ sơ, thư sẽ gửi tới <strong>{submittedEmail}</strong>.{" "}
+                    </>
+                  ) : null}
+                  Hãy kiểm tra cả <strong>Hộp thư chính</strong> và{" "}
+                  <strong>Spam/Thư rác</strong>, bấm &ldquo;Không phải thư rác&rdquo; và thêm{" "}
+                  <strong>{senderEmail || "địa chỉ Gmail hỗ trợ"}</strong> vào danh bạ để lần sau vào hộp thư chính. Không nhận được thư, nhắn Zalo hỗ trợ:{" "}
                   <a
                     href={zaloSupport.zaloHref}
                     target="_blank"

@@ -2322,8 +2322,8 @@ export function StudentProfileClient(props: ProfileProps) {
               </div>
               <div className="text-[11px] leading-snug text-slate-500 break-words">
                 {emailNotificationsEnabled
-                  ? "Đang bật nhận mail đề mới, nhắc còn 1 lượt, nhắc sắp hết hạn đợt."
-                  : "Đã tắt thông báo học tập qua Gmail (mail khôi phục mật khẩu vẫn gửi khi yêu cầu)."}
+                  ? "Đang bật nhận mail đề mới, nhắc còn 1 lượt, nhắc sắp hết hạn đợt (có nút ngừng nhận ngay trong thư)."
+                  : "Đã tắt thông báo học tập qua Gmail. Bạn vẫn nhận được thư tài khoản, mật khẩu tạm và duyệt lớp bắt buộc."}
               </div>
               {emailNotifySaveError && (
                 <p

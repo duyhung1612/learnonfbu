@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { DisplayMode, ExamStatus, RevealMode } from "@prisma/client";
 import { z } from "zod";
@@ -608,13 +608,20 @@ export async function PATCH(
     );
   }
   if (existing.status !== "PUBLISHED" && updated.status === "PUBLISHED") {
-    await sendNewExamPublishedEmails({
-      examId: updated.id,
-      examTitle: updated.title,
-      classIds: nextClasses,
-      studentIds: nextStudents,
-      maxAttempts: updated.maxAttempts,
-    }).catch(() => null);
+    const publishExamId = updated.id;
+    const publishExamTitle = updated.title;
+    const publishClasses = [...nextClasses];
+    const publishStudents = [...nextStudents];
+    const publishMaxAttempts = updated.maxAttempts;
+    after(async () => {
+      await sendNewExamPublishedEmails({
+        examId: publishExamId,
+        examTitle: publishExamTitle,
+        classIds: publishClasses,
+        studentIds: publishStudents,
+        maxAttempts: publishMaxAttempts,
+      }).catch(() => null);
+    });
   }
   return NextResponse.json({ exam: updated });
 }

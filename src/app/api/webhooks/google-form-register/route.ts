@@ -783,7 +783,7 @@ export async function POST(request: Request) {
           !alreadyChangedPassword
         ) {
           const emailPacing = await checkGlobalEmailBurstPacing({
-            maxPerMinute: 12,
+            maxPerMinute: 8,
           });
           if (!emailPacing.allowed) {
             const queuedStatus = "Đã tạo (chờ xếp hàng gửi Gmail)";
@@ -1344,7 +1344,7 @@ export async function POST(request: Request) {
     let isQuotaExceeded = false;
     let isQueuedForPacing = false;
 
-    const emailPacing = await checkGlobalEmailBurstPacing({ maxPerMinute: 12 });
+    const emailPacing = await checkGlobalEmailBurstPacing({ maxPerMinute: 8 });
     if (!emailPacing.allowed) {
       isQueuedForPacing = true;
       emailStatus = "QUEUED";

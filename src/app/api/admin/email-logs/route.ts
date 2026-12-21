@@ -2,10 +2,31 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { guardApi } from "@/lib/auth/api-guard";
 import { prisma } from "@/lib/db/prisma";
+import {
+  getConfiguredSenderEmail,
+  getGmailUsageBudget,
+  processEmailQueueBatch,
+} from "@/lib/email";
+import {
+  getEmailPriority,
+  parseQueuedErrorDetail,
+  redactPotentialSecrets,
+} from "@/lib/email-queue-policy";
+import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
+import {
+  burstRateLimitResponse,
+  consumeDistributedRateLimit,
+} from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
-const UNSENT_STATUSES = ["QUOTA_EXCEEDED", "FAILED", "SKIPPED"];
+const UNSENT_STATUSES = [
+  "QUEUED",
+  "QUOTA_EXCEEDED",
+  "FAILED",
+  "PERMANENT_FAILURE",
+  "SKIPPED",
+];
 
 export async function GET(request: NextRequest) {
   const guard = await guardApi(["ADMIN"]);
@@ -26,8 +47,12 @@ export async function GET(request: NextRequest) {
   const filterWhere: Prisma.EmailNotificationLogWhereInput | undefined =
     filter === "unsent"
       ? { status: { in: UNSENT_STATUSES } }
+      : filter === "queued"
+      ? { status: "QUEUED" }
       : filter === "quota"
       ? { status: "QUOTA_EXCEEDED" }
+      : filter === "permanent"
+      ? { status: "PERMANENT_FAILURE" }
       : filter === "sent"
       ? { status: "SENT" }
       : undefined;
@@ -53,26 +78,32 @@ export async function GET(request: NextRequest) {
   const since24h = new Date(Date.now() - 24 * 60 * 60_000);
 
   const [
+    budget,
     totalCount,
-    sent24h,
+    queuedTotal,
     quota24h,
     failed24h,
+    permanentFailTotal,
     unsentTotal,
     quotaTotal,
     latestQuotaRow,
   ] = await Promise.all([
+    getGmailUsageBudget(),
     prisma.emailNotificationLog.count({ where }),
     prisma.emailNotificationLog.count({
-      where: { status: "SENT", createdAt: { gte: since24h } },
+      where: { status: "QUEUED" },
     }),
     prisma.emailNotificationLog.count({
       where: { status: "QUOTA_EXCEEDED", createdAt: { gte: since24h } },
     }),
     prisma.emailNotificationLog.count({
       where: {
-        status: { in: ["FAILED", "SKIPPED"] },
+        status: { in: ["FAILED", "SKIPPED", "PERMANENT_FAILURE"] },
         createdAt: { gte: since24h },
       },
+    }),
+    prisma.emailNotificationLog.count({
+      where: { status: "PERMANENT_FAILURE" },
     }),
     prisma.emailNotificationLog.count({
       where: { status: { in: UNSENT_STATUSES } },
@@ -117,10 +148,21 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json(
     {
+      senderEmail: getConfiguredSenderEmail(),
       stats: {
-        sent24h,
+        sent1m: budget.sent1m,
+        sent1h: budget.sent1h,
+        sent24h: budget.sent24h,
+        dailyLimit: budget.dailyLimit,
+        hourlyLimit: budget.hourlyLimit,
+        perMinuteLimit: budget.perMinuteLimit,
+        pendingHighCount: budget.pendingHighCount,
+        warningLevel: budget.warningLevel,
+        budgetReason: budget.reason ?? null,
+        queuedTotal,
         quota24h,
         failed24h,
+        permanentFailTotal,
         unsentTotal,
         quotaTotal,
         latestQuotaAt: latestQuotaRow?.createdAt.toISOString() ?? null,
@@ -131,28 +173,80 @@ export async function GET(request: NextRequest) {
         totalCount,
         totalPages,
       },
-      logs: rows.map((row) => ({
-        id: row.id,
-        eventType: row.eventType,
-        toEmail: row.toEmail,
-        subject: row.subject,
-        status: row.status,
-        errorDetail: row.errorDetail,
-        createdAt: row.createdAt.toISOString(),
-        username: row.user?.username ?? null,
-        fullName: row.user?.fullName ?? null,
-        userRole: row.user?.role ?? null,
-        canResendGoogleFormCredentials:
-          row.user?.role === "STUDENT" &&
-          Boolean(row.user?.isDefaultPassword && row.user?.mustChangePassword) &&
-          [
-            "ADMIN_ACCOUNT_CREATED",
-            "GOOGLE_FORM_RESEND_CREDENTIALS",
-            "GOOGLE_FORM_RECOVERY_402",
-          ].includes(row.eventType) &&
-          UNSENT_STATUSES.includes(row.status),
-      })),
+      logs: rows.map((row) => {
+        const meta = parseQueuedErrorDetail(row.errorDetail);
+        return {
+          id: row.id,
+          eventType: row.eventType,
+          priority: getEmailPriority(row.eventType),
+          toEmail: row.toEmail,
+          subject: redactPotentialSecrets(row.subject),
+          status: row.status,
+          errorDetail: meta.cleanMessage || null,
+          retryCount: meta.retryCount,
+          nextRetryAt:
+            meta.nextRetryAtMs > 0
+              ? new Date(meta.nextRetryAtMs).toISOString()
+              : null,
+          createdAt: row.createdAt.toISOString(),
+          username: row.user?.username ?? null,
+          fullName: row.user?.fullName ?? null,
+          userRole: row.user?.role ?? null,
+          canResendGoogleFormCredentials:
+            row.user?.role === "STUDENT" &&
+            Boolean(row.user?.isDefaultPassword && row.user?.mustChangePassword) &&
+            [
+              "ADMIN_ACCOUNT_CREATED",
+              "GOOGLE_FORM_RESEND_CREDENTIALS",
+              "GOOGLE_FORM_RECOVERY_402",
+            ].includes(row.eventType) &&
+            row.status !== "PERMANENT_FAILURE" &&
+            UNSENT_STATUSES.includes(row.status),
+        };
+      }),
     },
     { headers: { "Cache-Control": "no-store" } }
   );
+}
+
+/**
+ * Admin kích hoạt xử lý an toàn tối đa 5 thư thông báo đang chờ trong hàng đợi
+ * (vẫn tuân thủ nghiêm ngặt giới hạn phút/giờ/24h của Gmail).
+ */
+export async function POST(request: Request) {
+  const guard = await guardApi(["ADMIN"]);
+  if (!guard.ok) return guard.response;
+
+  const drainBurst = await consumeDistributedRateLimit({
+    key: `admin_email_queue_drain:${guard.user.id}`,
+    maxRequests: 3,
+    windowMs: 60_000,
+  });
+  if (!drainBurst.allowed) {
+    return burstRateLimitResponse(
+      "Vui lòng đợi ít giây trước khi xử lý thêm đợt hàng đợi tiếp theo.",
+      drainBurst.retryAfterSeconds
+    );
+  }
+
+  const result = await processEmailQueueBatch({ maxItems: 5, delayMs: 2000 });
+
+  recordAccessLogAsync({
+    userId: guard.user.id,
+    username: guard.user.username,
+    action: "ADMIN_DRAIN_EMAIL_QUEUE",
+    detail: `Xử lý hàng đợi email: đã gửi ${result.sent}/${result.checked}, lỗi tạm ${result.failed}, lỗi vĩnh viễn ${result.permanentFailed}, bỏ qua ${result.skipped}${
+      result.stoppedByBudget ? ` — Tạm dừng: ${result.budgetReason || "giới hạn Gmail"}` : ""
+    }`,
+    ...extractClientIpInfo(request),
+  });
+
+  return NextResponse.json({
+    ok: true,
+    ...result,
+    message:
+      result.stoppedByBudget && result.sent === 0
+        ? result.budgetReason || "Đang tạm dừng để giữ an toàn giới hạn Gmail."
+        : `Đã xử lý ${result.checked} thư chờ: gửi thành công ${result.sent}, lỗi tạm ${result.failed}, lỗi vĩnh viễn ${result.permanentFailed}, bỏ qua ${result.skipped}.`,
+  });
 }

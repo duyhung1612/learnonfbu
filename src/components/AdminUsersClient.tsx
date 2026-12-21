@@ -848,12 +848,23 @@ export function AdminUsersClient(props: {
         showToast(msg, "err");
         return;
       }
-      const okMsg = `Đã duyệt tài khoản ${user.username} (${user.fullName}). Học sinh có thể đăng nhập ngay bây giờ.`;
+      const emailTarget = data.approvalEmailTarget || user.email || "";
+      const emailHint = !emailTarget
+        ? " (tài khoản chưa có Gmail nên chưa gửi thư xác nhận)."
+        : data.approvalEmailSent
+        ? ` Đã gửi thư tới ${emailTarget} — nhắc sinh viên kiểm tra Hộp thư chính và Spam/Thư rác, bấm "Không phải thư rác" và thêm địa chỉ gửi vào danh bạ.`
+        : ` Chưa gửi được thư tới ${emailTarget} (${data.approvalEmailStatus || "chờ gửi lại trong Cài đặt > Email"}).`;
+      const okMsg = `Đã duyệt tài khoản ${user.username} (${user.fullName}).${emailHint}`;
       setBanner({
         type: "ok",
         text: okMsg,
       });
-      showToast(`Đã duyệt tài khoản ${user.username}.`, "ok");
+      showToast(
+        data.approvalEmailSent && emailTarget
+          ? `Đã duyệt ${user.username} & gửi thư tới ${emailTarget}.`
+          : `Đã duyệt tài khoản ${user.username}.`,
+        "ok"
+      );
       await refreshUsers();
     });
   }

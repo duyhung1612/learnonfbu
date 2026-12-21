@@ -32,7 +32,8 @@ function isExternalWebhookOrCronPath(pathname: string): boolean {
     pathname.startsWith("/api/payments/webhook/") ||
     pathname === "/api/payments/momo/ipn" ||
     pathname.startsWith("/api/cron/") ||
-    pathname.startsWith("/api/webhooks/")
+    pathname.startsWith("/api/webhooks/") ||
+    pathname === "/api/public/email-unsubscribe"
   );
 }
 
