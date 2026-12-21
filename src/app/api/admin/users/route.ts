@@ -371,8 +371,12 @@ export async function POST(request: Request) {
     if (parsed.data.isTestAccount) {
       tagsToBust.push(CACHE_TAGS.testAccountStats);
     }
-    if (parsed.data.role === Role.TEACHER || txResult.hasClassChanges) {
-      tagsToBust.push(CACHE_TAGS.homePublic);
+    if (
+      parsed.data.role === Role.TEACHER ||
+      parsed.data.role === Role.STUDENT ||
+      txResult.hasClassChanges
+    ) {
+      tagsToBust.push(CACHE_TAGS.homePublic, CACHE_TAGS.leaderboard);
     }
     revalidateCacheTagsNow(...tagsToBust);
 

@@ -407,16 +407,26 @@ export function HomeClient({
                   className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
                 >
                   {[
-                    { label: "Sinh viên", value: liveStats.studentCount },
-                    { label: "Giảng viên", value: liveStats.teacherCount },
+                    {
+                      label: "Sinh viên",
+                      value: liveStats.studentCount,
+                      hint: "Tài khoản sinh viên đang hoạt động (không tính tài khoản thử), đồng bộ với Bảng Phong Thần",
+                    },
+                    { label: "Giảng viên", value: liveStats.teacherCount, hint: undefined },
                     {
                       label: "Học phần",
                       value: liveStats.moduleCount ?? liveStats.examCount,
+                      hint: undefined,
                     },
-                    { label: "Lượt đã nộp", value: liveStats.submittedAttemptCount },
+                    {
+                      label: "Lượt đã nộp",
+                      value: liveStats.submittedAttemptCount,
+                      hint: undefined,
+                    },
                   ].map((stat) => (
                     <div
                       key={stat.label}
+                      title={stat.hint}
                       className="rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-center backdrop-blur-xs transition-[transform,background-color] duration-200 hover:-translate-y-0.5 hover:bg-white/15"
                     >
                       <div className="font-display text-lg font-extrabold tabular-nums text-white sm:text-xl">

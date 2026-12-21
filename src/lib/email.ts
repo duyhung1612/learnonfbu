@@ -3,10 +3,14 @@ import nodemailer from "nodemailer";
 import type Mail from "nodemailer/lib/mailer";
 import { prisma } from "@/lib/db/prisma";
 import { DEFAULT_SUPPORT_ZALO_PHONE } from "@/lib/app-settings";
+import {
+  generateRandomTempPassword,
+  hashPassword,
+} from "@/lib/auth/password";
 import { consumeDistributedRateLimit } from "@/lib/rate-limit";
 import { formatVietnamDateTime } from "@/lib/vn-time";
 import {
-  MAX_EMAIL_RETRIES,
+  CREDENTIAL_HIGH_EVENT_TYPES,
   classifyEmailError,
   computeEmailRetryDelayMs,
   createUnsubscribeToken,
@@ -17,6 +21,7 @@ import {
   parseQueuedErrorDetail,
   redactPotentialSecrets,
   sanitizeEmailSubject,
+  selectPrioritizedQueueRows,
   type GmailWarningLevel,
 } from "@/lib/email-queue-policy";
 
@@ -572,6 +577,7 @@ export async function getGmailUsageBudget(): Promise<{
   const since1m = new Date(now - 60_000);
   const since1h = new Date(now - 60 * 60_000);
   const since24h = new Date(now - 24 * 60 * 60_000);
+  const since7d = new Date(now - 7 * 24 * 60 * 60_000);
 
   const [sent1m, sent1h, sent24h, pendingHighCount] = await Promise.all([
     prisma.emailNotificationLog
@@ -586,11 +592,17 @@ export async function getGmailUsageBudget(): Promise<{
     prisma.emailNotificationLog
       .count({
         where: {
-          status: { in: ["QUEUED", "SENDING"] },
+          status: { in: ["QUEUED", "QUOTA_EXCEEDED", "SENDING"] },
           eventType: {
-            notIn: ["NEW_EXAM", "ONE_ATTEMPT_LEFT", "EXPIRING_3_DAYS", "ADMIN_NOTICE"],
+            notIn: [
+              "NEW_EXAM",
+              "ONE_ATTEMPT_LEFT",
+              "EXPIRING_3_DAYS",
+              "ADMIN_NOTICE",
+              "PASSWORD_RESET_TEMP",
+            ],
           },
-          createdAt: { gte: since24h },
+          createdAt: { gte: since7d },
         },
       })
       .catch(() => 0),
@@ -3541,10 +3553,14 @@ export async function sendApprovalRejectedEmail(params: {
 }
 
 /**
- * Xử lý giãn nhịp hàng đợi email thông báo (NEW_EXAM / EXPIRING_3_DAYS).
- * - Không gửi lại địa chỉ lỗi vĩnh viễn (PERMANENT_FAILURE).
- * - Tôn trọng trạng thái emailNotificationsEnabled ngay lúc gửi.
- * - Dừng ngay khi sắp chạm giới hạn Gmail hoặc có thư giao dịch ưu tiên cao chờ xử lý.
+ * Xử lý giãn nhịp hàng đợi email:
+ * - Luôn ưu tiên thư GIAO DỊCH (tạo tài khoản, mật khẩu tạm Google Form, duyệt lớp, xác nhận đơn)
+ *   trước thư THÔNG BÁO (NEW_EXAM / EXPIRING_3_DAYS).
+ * - Không gửi lại địa chỉ lỗi vĩnh viễn (PERMANENT_FAILURE); dừng mọi retry ngay khi phát hiện lỗi 550.
+ * - Với thư cấp tài khoản/mật khẩu: chỉ gửi khi tài khoản còn dùng mật khẩu mặc định, chưa từng gửi thành công,
+ *   và Gmail trên tài khoản trùng đúng dòng chờ. Mật khẩu tạm sinh mới ngay lúc gửi, chỉ lưu hash sau khi SMTP nhận,
+ *   và KHÔNG bao giờ ghi mật khẩu vào nhật ký.
+ * - Dừng ngay ở lỗi chạm hạn mức Gmail (550-5.4.5) đầu tiên để tránh dồn thư.
  */
 export async function processEmailQueueBatch(options?: {
   maxItems?: number;
@@ -3552,6 +3568,8 @@ export async function processEmailQueueBatch(options?: {
 }): Promise<{
   checked: number;
   sent: number;
+  sentHigh: number;
+  sentLow: number;
   failed: number;
   permanentFailed: number;
   skipped: number;
@@ -3565,6 +3583,8 @@ export async function processEmailQueueBatch(options?: {
     return {
       checked: 0,
       sent: 0,
+      sentHigh: 0,
+      sentLow: 0,
       failed: 0,
       permanentFailed: 0,
       skipped: 0,
@@ -3574,10 +3594,12 @@ export async function processEmailQueueBatch(options?: {
   }
 
   const initialBudget = await getGmailUsageBudget();
-  if (!initialBudget.allowLow) {
+  if (!initialBudget.allowHigh) {
     return {
       checked: 0,
       sent: 0,
+      sentHigh: 0,
+      sentLow: 0,
       failed: 0,
       permanentFailed: 0,
       skipped: 0,
@@ -3586,37 +3608,67 @@ export async function processEmailQueueBatch(options?: {
     };
   }
 
-  const queuedRows = await prisma.emailNotificationLog.findMany({
-    where: {
-      eventType: { in: ["NEW_EXAM", "EXPIRING_3_DAYS"] },
-      status: { in: ["QUEUED", "FAILED", "QUOTA_EXCEEDED", "SKIPPED"] },
-    },
-    orderBy: { createdAt: "asc" },
-    take: maxItems * 4,
-    select: {
-      id: true,
-      dedupKey: true,
-      eventType: true,
-      userId: true,
-      toEmail: true,
-      subject: true,
-      errorDetail: true,
-      status: true,
-    },
-  });
+  const since7d = new Date(Date.now() - 7 * 24 * 60 * 60_000);
+  const [highRows, lowRows] = await Promise.all([
+    prisma.emailNotificationLog.findMany({
+      where: {
+        eventType: {
+          notIn: [
+            "NEW_EXAM",
+            "ONE_ATTEMPT_LEFT",
+            "EXPIRING_3_DAYS",
+            "ADMIN_NOTICE",
+          ],
+        },
+        status: { in: ["QUEUED", "FAILED", "QUOTA_EXCEEDED"] },
+        createdAt: { gte: since7d },
+      },
+      orderBy: { createdAt: "asc" },
+      take: maxItems * 6,
+      select: {
+        id: true,
+        dedupKey: true,
+        eventType: true,
+        userId: true,
+        toEmail: true,
+        subject: true,
+        errorDetail: true,
+        status: true,
+        createdAt: true,
+      },
+    }),
+    initialBudget.allowLow
+      ? prisma.emailNotificationLog.findMany({
+          where: {
+            eventType: { in: ["NEW_EXAM", "EXPIRING_3_DAYS"] },
+            status: { in: ["QUEUED", "FAILED", "QUOTA_EXCEEDED"] },
+          },
+          orderBy: { createdAt: "asc" },
+          take: maxItems * 4,
+          select: {
+            id: true,
+            dedupKey: true,
+            eventType: true,
+            userId: true,
+            toEmail: true,
+            subject: true,
+            errorDetail: true,
+            status: true,
+            createdAt: true,
+          },
+        })
+      : Promise.resolve([]),
+  ]);
 
   const nowMs = Date.now();
-  const dueRows = queuedRows.filter((row) => {
-    const meta = parseQueuedErrorDetail(row.errorDetail);
-    if (meta.retryCount >= MAX_EMAIL_RETRIES) return false;
-    if (meta.nextRetryAtMs > nowMs) return false;
-    return isNotificationEmailEvent(row.eventType);
-  });
+  const dueRows = selectPrioritizedQueueRows([...highRows, ...lowRows], nowMs);
 
   const baseUrl = getAppBaseUrl();
   const support = await getSupportContactLine();
   let checked = 0;
   let sent = 0;
+  let sentHigh = 0;
+  let sentLow = 0;
   let failed = 0;
   let permanentFailed = 0;
   let skipped = 0;
@@ -3625,8 +3677,15 @@ export async function processEmailQueueBatch(options?: {
 
   for (let i = 0; i < dueRows.length && checked < maxItems; i++) {
     const row = dueRows[i];
+    const rowPriority = getEmailPriority(row.eventType);
     const budget = await getGmailUsageBudget();
-    if (!budget.allowLow) {
+
+    if (rowPriority === "HIGH" && !budget.allowHigh) {
+      stoppedByBudget = true;
+      budgetReason = budget.reason;
+      break;
+    }
+    if (rowPriority === "LOW" && !budget.allowLow) {
       stoppedByBudget = true;
       budgetReason = budget.reason;
       break;
@@ -3643,6 +3702,18 @@ export async function processEmailQueueBatch(options?: {
         status: "PERMANENT_FAILURE",
         errorDetail: "Địa chỉ email không hợp lệ hoặc đã lỗi vĩnh viễn trước đó.",
       });
+      if (row.userId && CREDENTIAL_HIGH_EVENT_TYPES.has(row.eventType)) {
+        await prisma.googleFormSubmissionLog
+          .updateMany({
+            where: { outcome: "CREATED", createdUserId: row.userId },
+            data: {
+              emailSent: false,
+              sheetStatus:
+                "Lỗi vĩnh viễn Gmail: Địa chỉ sai/chưa tồn tại (dừng gửi — cần sửa Gmail)",
+            },
+          })
+          .catch(() => null);
+      }
       permanentFailed++;
       continue;
     }
@@ -3651,8 +3722,291 @@ export async function processEmailQueueBatch(options?: {
     const nextRetry = meta.retryCount + 1;
     let built: { subject: string; html: string; text: string } | null = null;
     let unsubscribeUrl: string | undefined;
+    let pendingCredentialUpdate: { userId: string; tempPassword: string } | null =
+      null;
 
-    if (row.eventType === "NEW_EXAM") {
+    if (CREDENTIAL_HIGH_EVENT_TYPES.has(row.eventType)) {
+      if (!row.userId) {
+        await finalizeEmailDedupSlot({
+          dedupKey: row.dedupKey,
+          eventType: row.eventType,
+          userId: row.userId,
+          toEmail: cleanEmail,
+          subject: row.subject,
+          status: "SKIPPED",
+          errorDetail: "Thiếu mã tài khoản để cấp lại mật khẩu tạm.",
+        });
+        skipped++;
+        continue;
+      }
+
+      const [user, priorCredMail, priorFormSent] = await Promise.all([
+        prisma.user.findUnique({
+          where: { id: row.userId },
+          select: {
+            id: true,
+            username: true,
+            fullName: true,
+            email: true,
+            role: true,
+            status: true,
+            isDefaultPassword: true,
+            mustChangePassword: true,
+            enrollments: {
+              select: { class: { select: { code: true } } },
+              orderBy: { createdAt: "asc" },
+            },
+          },
+        }),
+        hasExistingAccountCredentialEmail(row.userId),
+        prisma.googleFormSubmissionLog.findFirst({
+          where: { outcome: "CREATED", emailSent: true, createdUserId: row.userId },
+          select: { id: true },
+        }),
+      ]);
+
+      const userEmailNorm = normalizeOptionalEmail(user?.email);
+      if (
+        !user ||
+        user.role !== "STUDENT" ||
+        user.status !== "ACTIVE" ||
+        !user.isDefaultPassword ||
+        !user.mustChangePassword ||
+        priorCredMail === "SENT" ||
+        Boolean(priorFormSent) ||
+        userEmailNorm !== cleanEmail
+      ) {
+        const skipReason =
+          priorCredMail === "SENT" || priorFormSent
+            ? "Tài khoản đã được gửi thư thông tin trước đó (không gửi trùng)."
+            : user && (!user.isDefaultPassword || !user.mustChangePassword)
+            ? "Sinh viên đã tự đăng nhập và đổi mật khẩu (không gửi lại)."
+            : userEmailNorm && userEmailNorm !== cleanEmail
+            ? "Gmail tài khoản đã đổi sang địa chỉ khác; chờ Admin xác nhận gửi lại 1 lần."
+            : "Tài khoản không còn ở trạng thái cần gửi mật khẩu tạm.";
+        await finalizeEmailDedupSlot({
+          dedupKey: row.dedupKey,
+          eventType: row.eventType,
+          userId: row.userId,
+          toEmail: cleanEmail,
+          subject: row.subject,
+          status: "SKIPPED",
+          errorDetail: skipReason,
+        });
+        skipped++;
+        continue;
+      }
+
+      const tempPassword = generateRandomTempPassword(10);
+      const classSummary =
+        user.enrollments.map((e) => e.class.code).filter(Boolean).join(", ") ||
+        "Theo lớp đã đăng ký";
+      built = buildSupportEmailPair({
+        subject: "Thông tin tài khoản Learn on FBU của bạn",
+        greeting: `Chào bạn ${user.fullName},`,
+        paragraphs: [
+          "Tài khoản Learn on FBU của bạn đã được tạo và kích hoạt.",
+          "Dưới đây là thông tin đăng nhập của bạn:",
+        ],
+        details: [
+          { label: "Tên đăng nhập", value: user.username },
+          { label: "Mật khẩu tạm", value: tempPassword },
+          { label: "Lớp học phần", value: classSummary },
+        ],
+        linkLabel: "Link đăng nhập",
+        linkUrl: `${baseUrl}/login`,
+        afterParagraphs: [
+          "Sau khi đăng nhập bằng mật khẩu tạm, hệ thống sẽ yêu cầu bạn đổi sang mật khẩu mới tối thiểu 8 ký tự (gồm chữ hoa, chữ thường và số).",
+          "Vui lòng không chia sẻ mật khẩu cho người khác.",
+        ],
+        supportZaloPhone: support.zaloPhone,
+        senderEmail: support.senderEmail,
+      });
+      pendingCredentialUpdate = { userId: user.id, tempPassword };
+    } else if (row.eventType === "PASSWORD_RESET_TEMP") {
+      await finalizeEmailDedupSlot({
+        dedupKey: row.dedupKey,
+        eventType: row.eventType,
+        userId: row.userId,
+        toEmail: cleanEmail,
+        subject: row.subject,
+        status: "SKIPPED",
+        errorDetail:
+          "Không tự đặt lại mật khẩu trong hàng đợi nền. Sinh viên hãy bấm Quên mật khẩu nếu vẫn cần.",
+      });
+      skipped++;
+      continue;
+    } else if (row.eventType === "ACCOUNT_APPROVED" && row.userId) {
+      const user = await prisma.user.findUnique({
+        where: { id: row.userId },
+        select: {
+          id: true,
+          fullName: true,
+          username: true,
+          email: true,
+          status: true,
+        },
+      });
+      if (
+        !user ||
+        user.status !== "ACTIVE" ||
+        normalizeOptionalEmail(user.email) !== cleanEmail
+      ) {
+        await finalizeEmailDedupSlot({
+          dedupKey: row.dedupKey,
+          eventType: row.eventType,
+          userId: row.userId,
+          toEmail: cleanEmail,
+          subject: row.subject,
+          status: "SKIPPED",
+          errorDetail: "Tài khoản không còn hoạt động hoặc Gmail đã thay đổi.",
+        });
+        skipped++;
+        continue;
+      }
+      built = buildSupportEmailPair({
+        subject: "Tài khoản Learn on FBU của bạn đã được kích hoạt",
+        greeting: `Chào bạn ${user.fullName},`,
+        paragraphs: [
+          "Tài khoản Learn on FBU của bạn đã được kích hoạt.",
+          "Bạn có thể đăng nhập để làm bài tập và xem tài liệu học phần.",
+        ],
+        details: [{ label: "Tên đăng nhập", value: user.username }],
+        linkLabel: "Link vào học",
+        linkUrl: `${baseUrl}/student`,
+        supportZaloPhone: support.zaloPhone,
+        senderEmail: support.senderEmail,
+      });
+    } else if (row.eventType === "ENROLLMENT_APPROVED") {
+      const enrollmentId = row.dedupKey.split(":")[1];
+      const enr = enrollmentId
+        ? await prisma.classEnrollment.findUnique({
+            where: { id: enrollmentId },
+            select: {
+              approvalStatus: true,
+              class: { select: { code: true } },
+              student: {
+                select: {
+                  fullName: true,
+                  username: true,
+                  email: true,
+                  status: true,
+                },
+              },
+            },
+          })
+        : null;
+      if (
+        !enr ||
+        enr.approvalStatus !== "APPROVED" ||
+        enr.student.status !== "ACTIVE" ||
+        normalizeOptionalEmail(enr.student.email) !== cleanEmail
+      ) {
+        await finalizeEmailDedupSlot({
+          dedupKey: row.dedupKey,
+          eventType: row.eventType,
+          userId: row.userId,
+          toEmail: cleanEmail,
+          subject: row.subject,
+          status: "SKIPPED",
+          errorDetail: "Lượt duyệt vào lớp không còn cần gửi lại.",
+        });
+        skipped++;
+        continue;
+      }
+      built = buildSupportEmailPair({
+        subject: `Đã duyệt vào lớp ${enr.class.code} trên Learn on FBU`,
+        greeting: `Chào bạn ${enr.student.fullName},`,
+        paragraphs: [
+          `Yêu cầu vào lớp ${enr.class.code} của bạn đã được phê duyệt.`,
+          "Bạn có thể đăng nhập Learn on FBU để xem bài ôn tập và bắt đầu học ngay.",
+        ],
+        details: [
+          { label: "Tên đăng nhập", value: enr.student.username },
+          { label: "Lớp đã duyệt", value: enr.class.code },
+        ],
+        linkLabel: "Link vào lớp học",
+        linkUrl: `${baseUrl}/student/classes`,
+        supportZaloPhone: support.zaloPhone,
+        senderEmail: support.senderEmail,
+      });
+    } else if (
+      row.eventType === "ORDER_CONFIRMED" ||
+      row.eventType === "PAYMENT_PENDING_APPROVAL"
+    ) {
+      const orderId = row.dedupKey.split(":")[1];
+      const ord = orderId
+        ? await prisma.classMaterialOrder.findUnique({
+            where: { id: orderId },
+            select: {
+              orderCode: true,
+              buyerName: true,
+              buyerContact: true,
+              status: true,
+              approvalStatus: true,
+              amountVnd: true,
+              user: { select: { username: true, email: true } },
+              class: { select: { code: true } },
+              extraClass: { select: { code: true } },
+            },
+          })
+        : null;
+      const orderEmail =
+        normalizeOptionalEmail(ord?.user?.email) ||
+        extractEmailFromContact(ord?.buyerContact);
+      if (!ord || orderEmail !== cleanEmail) {
+        await finalizeEmailDedupSlot({
+          dedupKey: row.dedupKey,
+          eventType: row.eventType,
+          userId: row.userId,
+          toEmail: cleanEmail,
+          subject: row.subject,
+          status: "SKIPPED",
+          errorDetail: "Đơn hàng không còn tồn tại hoặc Gmail liên hệ đã thay đổi.",
+        });
+        skipped++;
+        continue;
+      }
+      const clsText = ord.extraClass?.code
+        ? `${ord.class.code}, ${ord.extraClass.code}`
+        : ord.class.code;
+      built =
+        row.eventType === "ORDER_CONFIRMED"
+          ? buildSupportEmailPair({
+              subject: `Xác nhận đơn ${ord.orderCode} trên Learn on FBU`,
+              greeting: `Chào bạn ${ord.buyerName || ord.user?.username || "bạn"},`,
+              paragraphs: [
+                `Đơn ${ord.orderCode} (${clsText}) trên Learn on FBU đã được xác nhận.`,
+              ],
+              details: [
+                { label: "Mã đơn", value: ord.orderCode },
+                { label: "Học phần", value: clsText },
+                ...(ord.user?.username
+                  ? [{ label: "Tên đăng nhập", value: ord.user.username }]
+                  : []),
+              ],
+              linkLabel: ord.user?.username ? "Link vào học" : "Trang chủ Learn on FBU",
+              linkUrl: ord.user?.username ? `${baseUrl}/student` : baseUrl,
+              supportZaloPhone: support.zaloPhone,
+              senderEmail: support.senderEmail,
+            })
+          : buildSupportEmailPair({
+              subject: `Đã nhận thanh toán đơn ${ord.orderCode} (chờ duyệt lớp)`,
+              greeting: `Chào bạn ${ord.buyerName || "bạn"},`,
+              paragraphs: [
+                `Learn on FBU đã ghi nhận thanh toán cho đơn ${ord.orderCode} (${clsText}).`,
+                "Lớp học phần sẽ được mở sau khi Admin hoặc giáo viên phê duyệt.",
+              ],
+              details: [
+                { label: "Mã đơn", value: ord.orderCode },
+                { label: "Học phần", value: clsText },
+              ],
+              linkLabel: "Trang chủ Learn on FBU",
+              linkUrl: baseUrl,
+              supportZaloPhone: support.zaloPhone,
+              senderEmail: support.senderEmail,
+            });
+    } else if (row.eventType === "NEW_EXAM" && isNotificationEmailEvent(row.eventType)) {
       const parts = row.dedupKey.split(":");
       const examId = parts[1];
       const userId = parts[2] || row.userId || "";
@@ -3713,7 +4067,7 @@ export async function processEmailQueueBatch(options?: {
         senderEmail: support.senderEmail,
         unsubscribeUrl,
       });
-    } else if (row.eventType === "EXPIRING_3_DAYS") {
+    } else if (row.eventType === "EXPIRING_3_DAYS" && isNotificationEmailEvent(row.eventType)) {
       const parts = row.dedupKey.split(":");
       const enrollmentId = parts[1];
       if (!enrollmentId) {
@@ -3779,6 +4133,18 @@ export async function processEmailQueueBatch(options?: {
         senderEmail: support.senderEmail,
         unsubscribeUrl,
       });
+    } else {
+      await finalizeEmailDedupSlot({
+        dedupKey: row.dedupKey,
+        eventType: row.eventType,
+        userId: row.userId,
+        toEmail: cleanEmail,
+        subject: row.subject,
+        status: "SKIPPED",
+        errorDetail: "Loại thư này không tự gửi lại nền; vui lòng kiểm tra hoặc gửi thủ công nếu cần.",
+      });
+      skipped++;
+      continue;
     }
 
     if (!built) {
@@ -3808,6 +4174,34 @@ export async function processEmailQueueBatch(options?: {
     });
 
     if (delivery.ok) {
+      if (pendingCredentialUpdate) {
+        const passwordHash = await hashPassword(
+          pendingCredentialUpdate.tempPassword
+        );
+        await prisma.user.update({
+          where: { id: pendingCredentialUpdate.userId },
+          data: {
+            passwordHash,
+            isDefaultPassword: true,
+            mustChangePassword: true,
+            tokenVersion: { increment: 1 },
+          },
+        });
+        await prisma.googleFormSubmissionLog
+          .updateMany({
+            where: {
+              outcome: "CREATED",
+              createdUserId: pendingCredentialUpdate.userId,
+            },
+            data: {
+              emailSent: true,
+              sheetStatus: "Đã gửi lại",
+              reason: `Hàng đợi ưu tiên gửi thành công tới ${cleanEmail}`,
+            },
+          })
+          .catch(() => null);
+      }
+
       await finalizeEmailDedupSlot({
         dedupKey: row.dedupKey,
         eventType: row.eventType,
@@ -3817,7 +4211,24 @@ export async function processEmailQueueBatch(options?: {
         status: "SENT",
       });
       sent++;
+      if (rowPriority === "HIGH") sentHigh++;
+      else sentLow++;
     } else if (delivery.isPermanentFailure) {
+      if (pendingCredentialUpdate) {
+        await prisma.googleFormSubmissionLog
+          .updateMany({
+            where: {
+              outcome: "CREATED",
+              createdUserId: pendingCredentialUpdate.userId,
+            },
+            data: {
+              emailSent: false,
+              sheetStatus:
+                "Lỗi vĩnh viễn Gmail: Địa chỉ sai/chưa tồn tại (dừng gửi — cần sửa Gmail)",
+            },
+          })
+          .catch(() => null);
+      }
       await finalizeEmailDedupSlot({
         dedupKey: row.dedupKey,
         eventType: row.eventType,
@@ -3857,6 +4268,8 @@ export async function processEmailQueueBatch(options?: {
   return {
     checked,
     sent,
+    sentHigh,
+    sentLow,
     failed,
     permanentFailed,
     skipped,

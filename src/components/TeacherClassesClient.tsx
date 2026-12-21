@@ -1758,7 +1758,7 @@ export function TeacherClassesClient(props: {
                             {order.userRole === "TEACHER" || order.userRole === "ADMIN"
                               ? "Cần chủ web xử lý thủ công"
                               : stMeta.label}
-                          </span>
+                          </span>{" "}
                           <span className="font-bold text-amber-700 whitespace-nowrap">
                             {formatMaterialPriceVnd(order.amountVnd)}
                           </span>
@@ -1789,19 +1789,19 @@ export function TeacherClassesClient(props: {
                               )}
                             {(order.userRole === "TEACHER" ||
                               order.userRole === "ADMIN") && (
-                              <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-800">
-                                Gắn TK {order.userRole === "ADMIN" ? "Admin" : "Giảng viên"} (chưa tạo ghi danh SV — cần chủ web xử lý thủ công)
+                              <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-800 leading-snug">
+                                {`Gắn TK ${order.userRole === "ADMIN" ? "Admin" : "Giảng viên"}: chưa tạo ghi danh SV — cần chủ web xử lý thủ công`}{" "}
                               </span>
                             )}
                             {(order.status === "CANCELLED" ||
                               order.approvalStatus === "REJECTED") && (
                               <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-800 whitespace-nowrap">
-                                Đơn này chưa mở lớp
+                                Đơn này chưa mở lớp{" "}
                               </span>
                             )}
                             {(order.siblingConfirmedOrderCodes?.length ?? 0) > 0 && (
-                              <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-900">
-                                Khác đơn đã xác nhận: {order.siblingConfirmedOrderCodes!.join(", ")} (2 đơn riêng)
+                              <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-900 leading-snug">
+                                {`Khác đơn đã xác nhận: ${order.siblingConfirmedOrderCodes!.join(", ")} (2 đơn riêng)`}{" "}
                               </span>
                             )}
                             {order.status === "CONFIRMED" &&

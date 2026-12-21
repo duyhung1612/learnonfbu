@@ -723,8 +723,8 @@ export function TeacherClassMaterialsSection({
                           </span>
                         )}
                       {hasStaffAttachment && (
-                        <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-800">
-                          Gắn TK GV/Admin — Chưa tạo ghi danh SV
+                        <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-800 leading-snug">
+                          {"Gắn TK GV/Admin — Chưa tạo ghi danh SV "}
                         </span>
                       )}
                     </div>

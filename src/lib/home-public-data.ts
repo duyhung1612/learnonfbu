@@ -38,7 +38,6 @@ export interface CachedHomePublicData {
 export const getCachedHomePublicData = unstable_cache(
   async (): Promise<CachedHomePublicData> => {
     const [
-      studentCount,
       teacherCount,
       examCount,
       submittedAttemptCount,
@@ -47,9 +46,6 @@ export const getCachedHomePublicData = unstable_cache(
       activeBatch,
       appSettingRow,
     ] = await Promise.all([
-      prisma.user.count({
-        where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
-      }),
       prisma.user.count({ where: { role: "TEACHER" } }),
       prisma.exam.count({ where: { deletedAt: null } }),
       prisma.attempt.count({
@@ -175,7 +171,7 @@ export const getCachedHomePublicData = unstable_cache(
       }));
 
     const liveStats: HomeLiveStats = {
-      studentCount,
+      studentCount: monthBoard.ranked.length,
       teacherCount,
       examCount,
       moduleCount: classesRaw.filter(
@@ -250,7 +246,7 @@ export const getCachedHomePublicData = unstable_cache(
       ),
     };
   },
-  ["home-public-data-v4"],
+  ["home-public-data-v5"],
   {
     revalidate: CACHE_TTL_SECONDS.homePublic,
     tags: [CACHE_TAGS.homePublic],

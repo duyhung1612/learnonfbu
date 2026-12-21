@@ -248,8 +248,8 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * Admin kích hoạt xử lý an toàn tối đa 5 thư thông báo đang chờ trong hàng đợi
- * (vẫn tuân thủ nghiêm ngặt giới hạn phút/giờ/24h của Gmail).
+ * Admin kích hoạt xử lý an toàn tối đa 5 thư chờ trong hàng đợi
+ * (luôn ưu tiên thư giao dịch trước thư thông báo, tuân thủ nghiêm ngặt giới hạn Gmail).
  */
 export async function POST(request: Request) {
   const guard = await guardApi(["ADMIN"]);
@@ -273,7 +273,7 @@ export async function POST(request: Request) {
     userId: guard.user.id,
     username: guard.user.username,
     action: "ADMIN_DRAIN_EMAIL_QUEUE",
-    detail: `Xử lý hàng đợi email: đã gửi ${result.sent}/${result.checked}, lỗi tạm ${result.failed}, lỗi vĩnh viễn ${result.permanentFailed}, bỏ qua ${result.skipped}${
+    detail: `Xử lý hàng đợi email: đã gửi ${result.sent}/${result.checked} (giao dịch: ${result.sentHigh}, thông báo: ${result.sentLow}), lỗi tạm ${result.failed}, lỗi vĩnh viễn ${result.permanentFailed}, bỏ qua ${result.skipped}${
       result.stoppedByBudget ? ` — Tạm dừng: ${result.budgetReason || "giới hạn Gmail"}` : ""
     }`,
     ...extractClientIpInfo(request),
@@ -285,6 +285,6 @@ export async function POST(request: Request) {
     message:
       result.stoppedByBudget && result.sent === 0
         ? result.budgetReason || "Đang tạm dừng để giữ an toàn giới hạn Gmail."
-        : `Đã xử lý ${result.checked} thư chờ: gửi thành công ${result.sent}, lỗi tạm ${result.failed}, lỗi vĩnh viễn ${result.permanentFailed}, bỏ qua ${result.skipped}.`,
+        : `Đã xử lý ${result.checked} thư chờ: gửi thành công ${result.sent} (giao dịch: ${result.sentHigh}, thông báo: ${result.sentLow}), lỗi tạm ${result.failed}, lỗi vĩnh viễn ${result.permanentFailed}, bỏ qua ${result.skipped}.`,
   });
 }

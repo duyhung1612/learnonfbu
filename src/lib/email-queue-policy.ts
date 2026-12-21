@@ -284,3 +284,38 @@ export function sanitizeEmailSubject(value: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+export const CREDENTIAL_HIGH_EVENT_TYPES = new Set<string>([
+  "ADMIN_ACCOUNT_CREATED",
+  "GOOGLE_FORM_RESEND_CREDENTIALS",
+  "GOOGLE_FORM_RECOVERY_402",
+]);
+
+/**
+ * Sắp xếp và lọc các bản ghi hàng đợi đến hạn gửi:
+ * - Luôn ưu tiên HIGH (tạo tài khoản, mật khẩu, duyệt lớp, đơn hàng) trước LOW (bài mới, nhắc hạn).
+ * - Trong cùng mức ưu tiên, xử lý cũ nhất trước (FIFO) để không bỏ sót sinh viên chờ lâu.
+ * - Bỏ qua các dòng chưa đến nextRetryAtMs hoặc đã vượt số lần thử lại tối đa.
+ */
+export function selectPrioritizedQueueRows<
+  T extends {
+    eventType: string;
+    errorDetail: string | null;
+    createdAt: Date;
+    status: string;
+  }
+>(rows: T[], nowMs: number): T[] {
+  const due = rows.filter((row) => {
+    const meta = parseQueuedErrorDetail(row.errorDetail);
+    if (meta.retryCount >= MAX_EMAIL_RETRIES) return false;
+    if (meta.nextRetryAtMs > nowMs) return false;
+    return true;
+  });
+
+  return due.sort((a, b) => {
+    const pa = getEmailPriority(a.eventType) === "HIGH" ? 0 : 1;
+    const pb = getEmailPriority(b.eventType) === "HIGH" ? 0 : 1;
+    if (pa !== pb) return pa - pb;
+    return a.createdAt.getTime() - b.createdAt.getTime();
+  });
+}

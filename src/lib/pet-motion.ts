@@ -272,6 +272,121 @@ export function scanPageAvoidRects(vw: number, vh: number): AvoidRect[] {
   return rects;
 }
 
+const INTERACTIVE_HIT_SELECTOR =
+  'button, a[href], input, select, textarea, label, summary, [role="button"], [role="tab"], [role="switch"], [role="menuitem"], [role="dialog"], th, td, h1, h2, h3, h4, [data-pet-avoid="true"], [data-pagination-bar="true"], [data-testid="cskh-floating-widget"]';
+
+function rectIntersectsRect(
+  a: { x: number; y: number; w: number; h: number },
+  b: { left: number; top: number; right: number; bottom: number }
+): boolean {
+  return (
+    a.x < b.right &&
+    a.x + a.w > b.left &&
+    a.y < b.bottom &&
+    a.y + a.h > b.top
+  );
+}
+
+function hasDirectTextIntersectingRect(
+  el: Element,
+  rect: { x: number; y: number; w: number; h: number }
+): boolean {
+  const doc = el.ownerDocument;
+  if (!doc || !el.childNodes || el.childNodes.length === 0) return false;
+  for (let i = 0; i < el.childNodes.length; i++) {
+    const node = el.childNodes[i];
+    if (node.nodeType !== 3 || !node.textContent || !node.textContent.trim()) {
+      continue;
+    }
+    try {
+      const range = doc.createRange();
+      range.selectNodeContents(node);
+      const clientRects = range.getClientRects();
+      for (let j = 0; j < clientRects.length; j++) {
+        const cr = clientRects[j];
+        if (cr.width > 0.5 && cr.height > 0.5 && rectIntersectsRect(rect, cr)) {
+          return true;
+        }
+      }
+    } catch {
+      // Bỏ qua nếu Range không khả dụng
+    }
+  }
+  return false;
+}
+
+/**
+ * Kiểm tra va chạm trực tiếp bằng elementsFromPoint (không giới hạn số node DOM,
+ * hoạt động chính xác với cả bảng cuộn lồng nhau, thẻ dữ liệu dài, nhãn form như "Ngày giờ kết thúc").
+ */
+export function doesRectHitPageContent(rect: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}): boolean {
+  if (
+    typeof document === "undefined" ||
+    typeof document.elementsFromPoint !== "function"
+  ) {
+    return false;
+  }
+  const vw = window.innerWidth || 0;
+  const vh = window.innerHeight || 0;
+  if (vw <= 0 || vh <= 0 || rect.w <= 0 || rect.h <= 0) return false;
+
+  const xs = [0.15, 0.5, 0.85].map((t) =>
+    Math.min(vw - 1, Math.max(0, Math.round(rect.x + rect.w * t)))
+  );
+  const ys = [0.15, 0.5, 0.85].map((t) =>
+    Math.min(vh - 1, Math.max(0, Math.round(rect.y + rect.h * t)))
+  );
+
+  const visited = new Set<Element>();
+  for (let xi = 0; xi < xs.length; xi++) {
+    for (let yi = 0; yi < ys.length; yi++) {
+      const stack = document.elementsFromPoint(xs[xi], ys[yi]);
+      for (let si = 0; si < stack.length; si++) {
+        const el = stack[si];
+        if (visited.has(el)) continue;
+        visited.add(el);
+
+        const tag = el.tagName;
+        if (tag === "HTML" || tag === "BODY" || tag === "MAIN") continue;
+        if (el.closest('[data-testid="global-floating-pet"]')) continue;
+        if (el.closest('[data-pet-control="true"]')) continue;
+        if (el.closest('[aria-hidden="true"]')) continue;
+
+        const htmlEl = el as HTMLElement;
+        const style = window.getComputedStyle(htmlEl);
+        if (
+          style.visibility === "hidden" ||
+          style.display === "none" ||
+          Number(style.opacity || "1") < 0.08
+        ) {
+          continue;
+        }
+        // Bỏ qua lớp phủ trang trí không tương tác (tuyết rơi, nền gradient)
+        if (style.pointerEvents === "none" && !el.matches(INTERACTIVE_HIT_SELECTOR)) {
+          if (hasDirectTextIntersectingRect(el, rect)) return true;
+          continue;
+        }
+
+        if (el.matches(INTERACTIVE_HIT_SELECTOR)) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 1 && r.height > 1 && rectIntersectsRect(rect, r)) {
+            return true;
+          }
+        }
+        if (hasDirectTextIntersectingRect(el, rect)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 function rectOverlapArea(
   ax: number,
   ay: number,

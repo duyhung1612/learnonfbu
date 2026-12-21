@@ -24,12 +24,12 @@ import {
 import {
   computePetRigPose,
   createInitialPetMotionState,
+  doesRectHitPageContent,
   findNearestClearPosition,
   getAllowedWalkBounds,
   getMobileBottomNavReservePx,
   pickSafeWaypoint,
   scanPageAvoidRects,
-  scorePositionPenalty,
   stepPetMotion,
   type AvoidRect,
   type PetBehaviorPhase,
@@ -397,6 +397,7 @@ export function GlobalFloatingPet({
   const [hidden, setHidden] = useState(false);
   const [autoRoam, setAutoRoam] = useState(false);
   const [isOverContent, setIsOverContent] = useState(false);
+  const [isGearOverContent, setIsGearOverContent] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isFormFocused, setIsFormFocused] = useState(false);
   const [isOverFocusedField, setIsOverFocusedField] = useState(false);
@@ -688,8 +689,12 @@ export function GlobalFloatingPet({
     posRef.current = safeStart;
     setPos(safeStart);
     setIsOverContent(
-      scorePositionPenalty(safeStart.x, safeStart.y, metrics.size, freshAvoid) >
-        0.14
+      doesRectHitPageContent({
+        x: safeStart.x,
+        y: safeStart.y,
+        w: metrics.size,
+        h: metrics.size,
+      })
     );
     motionStateRef.current = createInitialPetMotionState(
       safeStart.x,
@@ -812,32 +817,58 @@ export function GlobalFloatingPet({
     const refreshAvoid = () => {
       scrollRafId = null;
       const m = getViewportMetrics(allowBottomNav);
-      const fresh = scanPageAvoidRects(m.vw, m.vh);
-      avoidRectsRef.current = fresh;
-      lastAvoidScanRef.current = Date.now();
       const cur = posRef.current;
-      const onLeftSide = cur.x <= m.vw * 0.62;
       const isDenseNow = isDenseWorkbenchPath(pathname);
-      const pad = isDenseNow
-        ? onLeftSide
-          ? { right: 34, top: 10, bottom: 6, left: 6 }
-          : { left: 34, top: 10, bottom: 6, right: 6 }
-        : { top: 36, right: 12, bottom: 6, left: 12 };
-      const overlap = scorePositionPenalty(cur.x, cur.y, m.size, fresh, pad) > 0.04;
-      setIsOverContent(overlap);
+      const petHit = doesRectHitPageContent({
+        x: cur.x - 4,
+        y: cur.y - 4,
+        w: m.size + 8,
+        h: m.size + 8,
+      });
+      const gearSize = isDenseNow ? 20 : 28;
+      const gearX = isDenseNow ? 4 : Math.max(0, cur.x);
+      const gearY = isDenseNow
+        ? m.hasBottomNav
+          ? Math.max(0, m.vh - m.bottomInset - gearSize)
+          : Math.max(0, m.vh - gearSize - 4)
+        : Math.max(0, cur.y - gearSize - 4);
+      const gearHit = doesRectHitPageContent({
+        x: gearX,
+        y: gearY,
+        w: gearSize,
+        h: gearSize,
+      });
+      setIsOverContent(petHit);
+      setIsGearOverContent(gearHit);
     };
-    const onScroll = () => {
+    const onScrollOrMutate = () => {
       if (scrollRafId !== null) return;
       scrollRafId = window.requestAnimationFrame(refreshAvoid);
     };
     const initTimer = window.setTimeout(refreshAvoid, 120);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll, { passive: true });
+    const followTimer = window.setTimeout(refreshAvoid, 480);
+    const observer =
+      typeof MutationObserver !== "undefined" && document.body
+        ? new MutationObserver(onScrollOrMutate)
+        : null;
+    observer?.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: false,
+    });
+    // Dùng capture: true để bắt cả sự kiện cuộn bên trong bảng/khung overflow lồng nhau
+    window.addEventListener("scroll", onScrollOrMutate, {
+      passive: true,
+      capture: true,
+    });
+    window.addEventListener("resize", onScrollOrMutate, { passive: true });
     return () => {
       window.clearTimeout(initTimer);
+      window.clearTimeout(followTimer);
+      observer?.disconnect();
       if (scrollRafId !== null) window.cancelAnimationFrame(scrollRafId);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("scroll", onScrollOrMutate, true);
+      window.removeEventListener("resize", onScrollOrMutate);
     };
   }, [mounted, pathname, allowBottomNav]);
 
@@ -2018,6 +2049,11 @@ export function GlobalFloatingPet({
   const isDenseWorkbench = isDenseWorkbenchPath(pathname);
 
   const isInteractingWithPet = settingsOpen || controlsOpen || isDragging;
+  const dockGearToSafeCorner =
+    !isDragging &&
+    !controlsOpen &&
+    !settingsOpen &&
+    (isDenseWorkbench || isOverContent || isGearOverContent);
   const shouldCompactDock =
     !isInteractingWithPet &&
     (isOverFocusedField || isDenseWorkbench || isFormFocused);
@@ -2062,6 +2098,7 @@ export function GlobalFloatingPet({
       : "Đứng yên";
 
   return (
+    <>
     <div
       ref={containerRef}
       data-testid="global-floating-pet"
@@ -2078,26 +2115,27 @@ export function GlobalFloatingPet({
       data-pet-hiding="false"
       data-pet-compact={shouldCompactDock ? "true" : "false"}
       data-pet-overlap-pass={isOverContent && !isInteractingWithPet ? "true" : "false"}
+      data-pet-gear-docked={dockGearToSafeCorner ? "true" : "false"}
       onMouseEnter={() => {
-        setControlsOpen(true);
-        clearTimer(controlsTimerRef);
+        if (!isOverContent) {
+          setControlsOpen(true);
+          clearTimer(controlsTimerRef);
+        }
       }}
       onMouseLeave={() => {
         if (!settingsOpen) {
           setControlsOpen(false);
         }
       }}
-      className={`group no-print fixed top-0 left-0 z-[30] h-12 w-12 sm:h-14 sm:w-14 overflow-visible will-change-transform rounded-2xl transition-opacity duration-150 ${
+      className={`group no-print fixed top-0 left-0 z-[24] h-12 w-12 sm:h-14 sm:w-14 overflow-visible will-change-transform rounded-2xl transition-opacity duration-150 ${
         isModalOpen
           ? "pointer-events-none opacity-0"
-          : isOverFocusedField && !isInteractingWithPet
-          ? "pointer-events-none"
-          : isOverContent && !isInteractingWithPet
+          : (isOverFocusedField || isOverContent) && !isInteractingWithPet
           ? "pointer-events-none"
           : "opacity-100"
       }`}
     >
-      {/* Vùng chạm/kéo thú cưng riêng biệt — mờ nhẹ & cho bấm xuyên khi cuộn đè chữ/nút, vẫn giữ nguyên animation */}
+      {/* Vùng chạm/kéo thú cưng riêng biệt — mờ mạnh & cho bấm xuyên khi đè chữ/nút/bảng/nhãn, vẫn giữ nguyên animation */}
       <div
         role="button"
         tabIndex={0}
@@ -2120,7 +2158,7 @@ export function GlobalFloatingPet({
         }}
         className={`relative h-full w-full touch-none select-none overflow-visible rounded-2xl origin-bottom-left transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
           (isOverContent || isOverFocusedField) && !isInteractingWithPet
-            ? "pointer-events-none opacity-15 scale-[0.72]"
+            ? "pointer-events-none opacity-[0.06] scale-[0.68]"
             : shouldCompactDock
             ? "pointer-events-auto scale-[0.72] hover:scale-100"
             : isDenseWorkbench && !isInteractingWithPet
@@ -2315,23 +2353,13 @@ export function GlobalFloatingPet({
         </div>
       )}
 
-      {/* Thanh điều khiển gắn sát mép ngoài pet — luôn bấm được bánh răng để mở cài đặt/ẩn/đưa về góc, thu gọn khi cuộn qua nội dung */}
-      {!isDragging && (
+      {/* Thanh điều khiển gắn mép ngoài — chỉ hiện cạnh pet khi không bị neo ra góc an toàn */}
+      {!isDragging && !dockGearToSafeCorner && !isDenseWorkbench && !isOverContent && !isGearOverContent && (
         <div
           data-pet-control="true"
           className={`absolute z-40 flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/95 p-0.5 shadow-md backdrop-blur-xs pointer-events-auto transition-opacity duration-150 ${
-            isOverContent && !isInteractingWithPet
-              ? "opacity-45 hover:opacity-100 focus-within:opacity-100"
-              : "opacity-100"
-          } ${
-            (isDenseWorkbench || isOverContent) && !controlsOpen && !settingsOpen
-              ? controlsOnLeft
-                ? "right-full mr-0.5 bottom-0"
-                : "left-0 bottom-0"
-              : `${controlsOnLeft ? "right-0" : "left-0"} ${
-                  controlsTopAligned ? "top-full mt-1" : "bottom-full mb-1"
-                }`
-          }`}
+            controlsOnLeft ? "right-0" : "left-0"
+          } ${controlsTopAligned ? "top-full mt-1" : "bottom-full mb-1"}`}
         >
           <button
             type="button"
@@ -2345,17 +2373,13 @@ export function GlobalFloatingPet({
             }}
             title="Cài đặt thú cưng & Trò trốn tìm"
             aria-label="Cài đặt thú cưng"
-            className={`flex cursor-pointer items-center justify-center rounded-full transition ${
-              (isDenseWorkbench || isOverContent) && !controlsOpen && !settingsOpen
-                ? "h-6 w-6"
-                : "h-7 w-7"
-            } ${
+            className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition ${
               settingsOpen
                 ? "bg-indigo-600 text-white shadow-xs"
                 : "text-slate-700 hover:bg-indigo-50 hover:text-indigo-700"
             }`}
           >
-            <Settings className={(isDenseWorkbench || isOverContent) && !controlsOpen && !settingsOpen ? "h-3 w-3" : "h-3.5 w-3.5"} />
+            <Settings className="h-3.5 w-3.5" />
           </button>
           {(controlsOpen || settingsOpen) && (
             <>
@@ -2389,7 +2413,7 @@ export function GlobalFloatingPet({
       )}
 
       {/* Bảng cài đặt thú cưng & trò trốn tìm */}
-      {settingsOpen && !isDragging && (
+      {settingsOpen && !isDragging && !isDenseWorkbench && !isOverContent && !isGearOverContent && (
         <div
           data-pet-control="true"
           data-testid="floating-pet-settings-panel"
@@ -2511,5 +2535,194 @@ export function GlobalFloatingPet({
         </div>
       )}
     </div>
+
+    {/* Nút bánh răng thu nhỏ, neo sát mép an toàn ngoài cùng khi ở trang Admin/GV/bảng dày hoặc cuộn đè nội dung */}
+    {!isDragging && (dockGearToSafeCorner || isDenseWorkbench || isOverContent || isGearOverContent) && (
+      <div
+        data-pet-control="true"
+        data-pet-gear-docked="true"
+        className={`no-print fixed left-1 z-[32] flex flex-col items-start gap-1.5 ${
+          isModalOpen ? "pointer-events-none opacity-0" : "pointer-events-auto"
+        } ${
+          allowBottomNav
+            ? "bottom-[calc(4.4rem+env(safe-area-inset-bottom,0px))] lg:bottom-1"
+            : "bottom-1"
+        }`}
+      >
+        {settingsOpen && (
+          <div
+            data-pet-control="true"
+            data-testid="floating-pet-settings-panel"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            className="w-60 max-w-[calc(100vw-20px)] rounded-2xl border border-slate-200 bg-white p-3 text-left text-xs text-slate-800 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+              <div className="min-w-0">
+                <div className="truncate font-extrabold text-slate-900">
+                  {equippedPet.petName}
+                </div>
+                <div className="text-[10px] font-semibold text-slate-500">
+                  Cảm xúc: {emotionLabel} · Tìm thấy: {foundCount}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+                aria-label="Đóng cài đặt thú cưng"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="mt-2.5 space-y-2.5">
+              <div>
+                <div className="mb-1 flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-slate-700">
+                    Pet tự di chuyển ({flyingSpecies ? "Bay" : "Đi bộ"})
+                  </span>
+                  <span className={`font-bold ${autoRoam ? "text-emerald-700" : "text-slate-500"}`}>
+                    {autoRoam ? "Đang bật" : "Đứng yên"}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  <button
+                    type="button"
+                    data-testid="floating-pet-mode-roam"
+                    onClick={() => handleSetAutoRoamMode(true)}
+                    className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                      autoRoam
+                        ? "bg-emerald-600 text-white shadow-xs"
+                        : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    Đi dạo
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="floating-pet-mode-stay"
+                    onClick={() => handleSetAutoRoamMode(false)}
+                    className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                      !autoRoam
+                        ? "bg-blue-600 text-white shadow-xs"
+                        : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    Đứng yên
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="floating-pet-mode-hide"
+                    onClick={handleHidePet}
+                    className="rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
+                  >
+                    Ẩn pet
+                  </button>
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+                <span className="font-semibold text-slate-700">
+                  Trò chơi trốn tìm
+                </span>
+                <button
+                  type="button"
+                  data-testid="floating-pet-hideseek-toggle"
+                  onClick={handleToggleHideAndSeekSetting}
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold transition ${
+                    hideAndSeekEnabled
+                      ? "bg-emerald-600 text-white"
+                      : "bg-slate-200 text-slate-700"
+                  }`}
+                >
+                  {hideAndSeekEnabled ? "Đang bật" : "Đã tắt"}
+                </button>
+              </div>
+              <button
+                type="button"
+                data-testid="floating-pet-play-hideseek-btn"
+                disabled={!hideAndSeekEnabled || isTimedExamPage}
+                onClick={handleStartHideAndSeek}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>
+                  {isTimedExamPage
+                    ? "Tạm khóa khi đang thi"
+                    : "Chơi trốn tìm ngay"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={handleResetCorner}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Gọi pet về góc mặc định</span>
+              </button>
+            </div>
+          </div>
+        )}
+        <div
+          data-pet-control="true"
+          className={`flex items-center gap-0.5 rounded-full border border-slate-300/80 bg-white/90 p-0.5 shadow-sm backdrop-blur-xs transition-opacity duration-150 ${
+            isGearOverContent && !settingsOpen && !controlsOpen
+              ? "opacity-30 hover:opacity-100 focus-within:opacity-100"
+              : settingsOpen || controlsOpen
+              ? "opacity-100"
+              : "opacity-60 hover:opacity-100 focus-within:opacity-100"
+          }`}
+        >
+          <button
+            type="button"
+            data-pet-control="true"
+            data-testid="floating-pet-settings-btn"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              setSettingsOpen((prev) => !prev);
+            }}
+            title="Cài đặt thú cưng & Trò trốn tìm"
+            aria-label="Cài đặt thú cưng"
+            className={`flex h-5 w-5 cursor-pointer items-center justify-center rounded-full transition ${
+              settingsOpen
+                ? "bg-indigo-600 text-white shadow-xs"
+                : "text-slate-700 hover:bg-indigo-50 hover:text-indigo-700"
+            }`}
+          >
+            <Settings className="h-3 w-3" />
+          </button>
+          {settingsOpen && (
+            <>
+              <button
+                type="button"
+                data-pet-control="true"
+                data-testid="floating-pet-reset-btn"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={handleResetCorner}
+                title="Đưa thú cưng về góc mặc định"
+                aria-label="Đưa thú cưng về góc mặc định"
+                className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-slate-700 hover:bg-slate-100"
+              >
+                <RotateCcw className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                data-pet-control="true"
+                data-testid="floating-pet-hide-btn"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={handleHidePet}
+                title="Ẩn thú cưng"
+                aria-label="Ẩn thú cưng"
+                className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-slate-700 hover:bg-rose-50 hover:text-rose-700"
+              >
+                <EyeOff className="h-3 w-3" />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    )}
+    </>
   );
 }

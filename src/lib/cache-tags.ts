@@ -23,7 +23,7 @@ export const CACHE_TAGS = {
 export type CacheTagName = (typeof CACHE_TAGS)[keyof typeof CACHE_TAGS];
 
 export const CACHE_TTL_SECONDS = {
-  homePublic: 12 * 60 * 60, // 12 giờ
+  homePublic: 6 * 60 * 60, // 6 giờ (đồng bộ với Bảng Phong Thần)
   leaderboard: 6 * 60 * 60, // 6 giờ
   appSettings: 12 * 60 * 60, // 12 giờ
   publicClasses: 12 * 60 * 60, // 12 giờ
