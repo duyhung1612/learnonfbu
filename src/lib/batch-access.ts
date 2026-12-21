@@ -287,14 +287,6 @@ export async function upsertStudentClassEnrollmentTx(
     throw new OrderFulfillmentError(404, "Không tìm thấy lớp học phần trong đơn.");
   }
 
-  // Mở rộng sức chứa tự động cho lớp học phần bán theo đợt (~1.000+ SV/đợt)
-  if (cls._count.enrollments >= cls.maxCapacity) {
-    await tx.class.update({
-      where: { id: cls.id },
-      data: { maxCapacity: Math.max(2000, cls._count.enrollments + 500) },
-    });
-  }
-
   const existing = await tx.classEnrollment.findUnique({
     where: {
       classId_studentId: { classId: cls.id, studentId: params.studentId },
@@ -334,6 +326,17 @@ export async function upsertStudentClassEnrollmentTx(
       },
     });
     return { classCode: cls.code, created: false };
+  }
+
+  // Giới hạn tối đa 1.000 sinh viên/lớp (không tự nâng lên 2.000)
+  if (
+    targetApproval === "APPROVED" &&
+    cls._count.enrollments >= cls.maxCapacity
+  ) {
+    throw new OrderFulfillmentError(
+      409,
+      `Lớp ${cls.code} đã đủ sĩ số tối đa (${cls._count.enrollments}/${cls.maxCapacity} sinh viên).`
+    );
   }
 
   await tx.classEnrollment.create({

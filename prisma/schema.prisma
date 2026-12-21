@@ -278,7 +278,7 @@ model Class {
   name                    String
   code                    String   @unique
   teacherId               String?
-  maxCapacity             Int      @default(2000)
+  maxCapacity             Int      @default(1000)
   isOpen                  Boolean  @default(true)
   materialPurchaseEnabled Boolean  @default(true)
   materialPrice           Int?
