@@ -249,7 +249,7 @@ export function ChangePasswordForm(props: {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="VD: sinhvien@gmail.com"
+              placeholder="VD: nguyenvana@gmail.com"
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
             />
           </div>

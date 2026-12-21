@@ -157,7 +157,7 @@ export async function PATCH(
     const rawEmail = (parsed.data.email || "").trim();
     if (rawEmail && !isValidEmailFormat(rawEmail)) {
       return NextResponse.json(
-        { error: "Địa chỉ Gmail / Email không đúng định dạng (ví dụ: sinhvien@gmail.com)." },
+        { error: "Địa chỉ Gmail / Email không đúng định dạng (VD: nguyenvana@gmail.com)." },
         { status: 400 }
       );
     }

@@ -558,6 +558,7 @@ export function TeacherExamEditClient({
               disabled={!canEdit}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
+              placeholder="Mô tả ngắn cho học sinh…"
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-600"
             />
           </div>

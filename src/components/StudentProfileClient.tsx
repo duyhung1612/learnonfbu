@@ -1701,7 +1701,7 @@ export function StudentProfileClient(props: ProfileProps) {
                     }));
                   }
                 }}
-                placeholder="Nhập họ và tên"
+                placeholder="VD: Nguyễn Văn A"
                 className={`box-border w-full min-w-0 max-w-full rounded-xl border bg-white px-3.5 py-2.5 text-base sm:text-sm outline-none transition scroll-mb-40 ${
                   fieldErrors.fullName
                     ? "border-rose-500 ring-2 ring-rose-100"
@@ -1795,7 +1795,7 @@ export function StudentProfileClient(props: ProfileProps) {
                     }));
                   }
                 }}
-                placeholder="sinhvien@gmail.com"
+                placeholder="VD: nguyenvana@gmail.com"
                 className={`box-border w-full min-w-0 max-w-full rounded-xl border bg-white px-3.5 py-2.5 text-base sm:text-sm outline-none transition scroll-mb-36 ${
                   fieldErrors.email
                     ? "border-rose-500 ring-2 ring-rose-100"

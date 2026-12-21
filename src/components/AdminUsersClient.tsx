@@ -1958,7 +1958,7 @@ export function AdminUsersClient(props: {
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Ví dụ: Nguyễn Văn An"
+                  placeholder="VD: Nguyễn Văn A"
                   className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
@@ -1967,6 +1967,8 @@ export function AdminUsersClient(props: {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   {role === "TEACHER"
                     ? "Mã giảng viên / Tên đăng nhập *"
+                    : role === "ADMIN"
+                    ? "Mã Admin / Tên đăng nhập *"
                     : "Mã sinh viên / Tên đăng nhập *"}
                 </label>
                 <input
@@ -1974,7 +1976,13 @@ export function AdminUsersClient(props: {
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder={role === "TEACHER" ? "Ví dụ: GVNGUYENVANA" : "Ví dụ: 2454800001"}
+                  placeholder={
+                    role === "TEACHER"
+                      ? "VD: GV01"
+                      : role === "ADMIN"
+                      ? "VD: ADMIN01"
+                      : "VD: 23548xxxxx"
+                  }
                   className={`w-full min-h-[42px] rounded-xl border px-3 py-2 text-sm outline-none focus:ring-2 ${
                     activeConflicts.some((c) => c.field === "username")
                       ? "border-red-400 bg-red-50/40 focus:border-red-600 focus:ring-red-100"
@@ -1994,7 +2002,7 @@ export function AdminUsersClient(props: {
                     inputMode="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="Ví dụ: 0912345678"
+                    placeholder="VD: 0356458178 (có thể bỏ trống)"
                     className={`w-full min-h-[42px] rounded-xl border pl-8 pr-3 py-2 text-sm outline-none focus:ring-2 ${
                       activeConflicts.some((c) => c.field === "phone")
                         ? "border-red-400 bg-red-50/40 focus:border-red-600 focus:ring-red-100"
@@ -2014,7 +2022,7 @@ export function AdminUsersClient(props: {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Ví dụ: sinhvien@gmail.com"
+                    placeholder="VD: nguyenvana@gmail.com"
                     className={`w-full min-h-[42px] rounded-xl border pl-8 pr-3 py-2 text-sm outline-none focus:ring-2 ${
                       activeConflicts.some((c) => c.field === "email")
                         ? "border-red-400 bg-red-50/40 focus:border-red-600 focus:ring-red-100"
@@ -2163,7 +2171,7 @@ export function AdminUsersClient(props: {
                       type="text"
                       value={customClassCode}
                       onChange={(e) => setCustomClassCode(e.target.value)}
-                      placeholder="Nhập mã lớp mới nếu chưa có trong danh sách (VD: DTA204901)"
+                      placeholder="Nhập mã lớp mới (VD: TIN2-K48A)"
                       className="w-full min-h-[40px] rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600"
                     />
                   </div>
@@ -3699,14 +3707,18 @@ export function AdminUsersClient(props: {
                     maxLength={100}
                     value={editFullName}
                     onChange={(e) => setEditFullName(e.target.value)}
-                    placeholder="Nguyễn Văn An"
+                    placeholder="VD: Nguyễn Văn A"
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600"
                   />
                 </div>
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    MSV / Tên đăng nhập *
+                    {editRole === "TEACHER"
+                      ? "Mã giảng viên / Tên đăng nhập *"
+                      : editRole === "ADMIN"
+                      ? "Mã Admin / Tên đăng nhập *"
+                      : "MSV / Tên đăng nhập *"}
                   </label>
                   <input
                     type="text"
@@ -3715,7 +3727,13 @@ export function AdminUsersClient(props: {
                     maxLength={30}
                     value={editUsername}
                     onChange={(e) => setEditUsername(e.target.value)}
-                    placeholder="2354800001"
+                    placeholder={
+                      editRole === "TEACHER"
+                        ? "VD: GV01"
+                        : editRole === "ADMIN"
+                        ? "VD: ADMIN01"
+                        : "VD: 23548xxxxx"
+                    }
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 outline-none focus:border-blue-600"
                   />
                 </div>
@@ -3729,7 +3747,7 @@ export function AdminUsersClient(props: {
                     maxLength={120}
                     value={editEmail}
                     onChange={(e) => setEditEmail(e.target.value)}
-                    placeholder="sinhvien@gmail.com"
+                    placeholder="VD: nguyenvana@gmail.com"
                     className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600"
                   />
                   <p className="mt-1 text-[11px] leading-snug text-slate-500">
@@ -3746,7 +3764,7 @@ export function AdminUsersClient(props: {
                     maxLength={25}
                     value={editPhone}
                     onChange={(e) => setEditPhone(e.target.value)}
-                    placeholder="0356458178"
+                    placeholder="VD: 0356458178 (có thể bỏ trống)"
                     className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 outline-none focus:border-blue-600"
                   />
                   <p className="mt-1 text-[11px] leading-snug text-slate-500">

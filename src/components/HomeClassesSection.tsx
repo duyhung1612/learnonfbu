@@ -793,7 +793,7 @@ export function HomeClassesSection({
                 required
                 value={recoverOrderCode}
                 onChange={(e) => setRecoverOrderCode(e.target.value)}
-                placeholder="Mã đơn (VD mẫu: FBU3A9F12)"
+                placeholder="Mã đơn (VD: FBU1234A)"
                 className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-mono uppercase outline-none focus:border-blue-600"
               />
               <input
@@ -801,7 +801,7 @@ export function HomeClassesSection({
                 required
                 value={recoverContact}
                 onChange={(e) => setRecoverContact(e.target.value)}
-                placeholder="Email hoặc SĐT/Zalo đã điền"
+                placeholder="SĐT hoặc email đã đăng ký"
                 className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
               />
               <button
@@ -1496,7 +1496,7 @@ export function HomeClassesSection({
                               }));
                             }
                           }}
-                          placeholder="VD: Nguyễn Văn An"
+                          placeholder="VD: Nguyễn Văn A"
                           className={`w-full rounded-xl border bg-white px-3 py-2 text-xs outline-none ${
                             fieldErrors.buyerName
                               ? "border-red-500 focus:border-red-600"
@@ -1581,7 +1581,7 @@ export function HomeClassesSection({
                               }));
                             }
                           }}
-                          placeholder="VD: sinhvien@gmail.com"
+                          placeholder="VD: nguyenvana@gmail.com"
                           className={`w-full rounded-xl border bg-white px-3 py-2 text-xs outline-none ${
                             fieldErrors.buyerEmail
                               ? "border-red-500 focus:border-red-600"

@@ -170,7 +170,7 @@ export function ForgotPasswordTrigger({
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Ví dụ: 2454800001 hoặc GV001"
+                placeholder="MSV hoặc mã GV (VD: 23548xxxxx)"
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
               />
             </div>
@@ -188,7 +188,7 @@ export function ForgotPasswordTrigger({
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="Ví dụ: sinhvien@gmail.com"
+                placeholder="VD: nguyenvana@gmail.com"
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
               />
             </div>
@@ -206,7 +206,7 @@ export function ForgotPasswordTrigger({
                 maxLength={240}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="Ví dụ: Lớp DTA204901 - SĐT/Zalo ..."
+                placeholder="VD: Lớp TA1 - SĐT/Zalo ..."
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
               />
             </div>

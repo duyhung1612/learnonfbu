@@ -221,7 +221,7 @@ export function ForgotPasswordForm({
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Ví dụ: 2454800001 hoặc GV001"
+                  placeholder="MSV hoặc mã GV (VD: 23548xxxxx)"
                   className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-500 outline-none transition-colors duration-200 focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
@@ -240,7 +240,7 @@ export function ForgotPasswordForm({
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Ví dụ: sinhvien@gmail.com"
+                  placeholder="VD: nguyenvana@gmail.com"
                   className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none transition-colors duration-200 focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
@@ -258,7 +258,7 @@ export function ForgotPasswordForm({
                   maxLength={240}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="Ví dụ: Lớp DTA204901 - SĐT/Zalo ..."
+                  placeholder="VD: Lớp TA1 - SĐT/Zalo ..."
                   className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 outline-none transition-colors duration-200 focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
               </div>

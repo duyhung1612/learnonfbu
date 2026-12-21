@@ -1175,7 +1175,7 @@ export function OrderCheckoutPanel(props: {
               maxLength={100}
               value={claimName}
               onChange={(e) => setClaimName(e.target.value)}
-              placeholder="Ví dụ: Nguyễn Văn An"
+              placeholder="VD: Nguyễn Văn A"
               className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-emerald-600"
             />
           </div>
@@ -1189,7 +1189,7 @@ export function OrderCheckoutPanel(props: {
               maxLength={120}
               value={claimContact}
               onChange={(e) => setClaimContact(e.target.value)}
-              placeholder="sinhvien@gmail.com hoặc 0912345678"
+              placeholder="VD: nguyenvana@gmail.com hoặc 0912345678"
               className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-emerald-600"
             />
           </div>
@@ -1294,7 +1294,7 @@ export function OrderCheckoutPanel(props: {
                   maxLength={30}
                   value={claimUsername}
                   onChange={(e) => setClaimUsername(e.target.value)}
-                  placeholder="VD: 2354800606"
+                  placeholder="VD: 23548xxxxx"
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
                 />
               </div>
@@ -1794,7 +1794,7 @@ export function OrderCheckoutPanel(props: {
                     maxLength={100}
                     value={transferBuyerName}
                     onChange={(e) => setTransferBuyerName(e.target.value)}
-                    placeholder="Ví dụ: Nguyễn Văn An"
+                    placeholder="VD: Nguyễn Văn A"
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
                   />
                 </div>
@@ -1821,7 +1821,7 @@ export function OrderCheckoutPanel(props: {
                     maxLength={30}
                     value={transferStudentCode}
                     onChange={(e) => setTransferStudentCode(e.target.value)}
-                    placeholder="Ví dụ: 2354800660"
+                    placeholder="VD: 23548xxxxx"
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
                   />
                 </div>
@@ -1843,7 +1843,7 @@ export function OrderCheckoutPanel(props: {
                   maxLength={400}
                   value={transferNote}
                   onChange={(e) => setTransferNote(e.target.value)}
-                  placeholder="Ghi chú thêm cho giáo viên (tùy chọn)..."
+                  placeholder="VD: Nhóm 2, ca sáng"
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
                 />
               </div>

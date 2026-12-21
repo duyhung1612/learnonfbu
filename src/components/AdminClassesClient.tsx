@@ -250,7 +250,7 @@ export function AdminClassesClient(props: {
             required
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder="Mã lớp (VD: DTA204902)"
+            placeholder="Mã lớp (VD: TA1-K12)"
             className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
           />
           <input
@@ -258,7 +258,7 @@ export function AdminClassesClient(props: {
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Tên lớp (VD: Tiếng Anh K12)"
+            placeholder="Tên lớp (VD: Tiếng Anh 1 – Nhóm 2)"
             className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600 sm:col-span-2"
           />
           <input

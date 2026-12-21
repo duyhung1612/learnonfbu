@@ -4,7 +4,7 @@ export const STRONG_PASSWORD_MESSAGE =
 
 export const STUDENT_CODE_REGEX = /^(?=.*\d)[A-Za-z0-9_-]{6,20}$/;
 export const STUDENT_CODE_MESSAGE =
-  "Mã sinh viên (MSV) phải gồm 6–20 ký tự viết liền (chữ không dấu, chữ số, - hoặc _), không có khoảng trắng và phải chứa chữ số (VD: 2454800001).";
+  "Mã sinh viên (MSV) phải gồm 6–20 ký tự viết liền (chữ không dấu, chữ số, - hoặc _), không có khoảng trắng và phải chứa chữ số (VD: 23548xxxxx).";
 
 export function validateStudentCode(raw: string): {
   valid: boolean;
@@ -18,14 +18,14 @@ export function validateStudentCode(raw: string): {
     return {
       valid: false,
       error:
-        "Mã sinh viên (MSV) không được chứa khoảng trắng. Vui lòng viết liền không dấu (VD: 2454800001).",
+        "Mã sinh viên (MSV) không được chứa khoảng trắng. Vui lòng viết liền không dấu (VD: 23548xxxxx).",
     };
   }
   if (trimmed.length < 6 || trimmed.length > 20) {
     return {
       valid: false,
       error:
-        "Mã sinh viên (MSV) phải có từ 6 đến 20 ký tự (VD: 2454800001 hoặc SV2026001).",
+        "Mã sinh viên (MSV) phải có từ 6 đến 20 ký tự (VD: 23548xxxxx).",
     };
   }
   if (!/^[A-Za-z0-9_-]+$/.test(trimmed)) {
@@ -39,7 +39,7 @@ export function validateStudentCode(raw: string): {
     return {
       valid: false,
       error:
-        "Mã sinh viên (MSV) phải bao gồm chữ số (VD: 2454800001 hoặc SV2026001).",
+        "Mã sinh viên (MSV) phải bao gồm chữ số (VD: 23548xxxxx).",
     };
   }
   return { valid: true };

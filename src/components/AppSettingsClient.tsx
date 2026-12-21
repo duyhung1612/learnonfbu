@@ -913,7 +913,7 @@ export function AppSettingsClient({
                       supportMessengerUrl: e.target.value,
                     }))
                   }
-                  placeholder="https://www.facebook.com/nguyendhung.1612"
+                  placeholder="https://www.facebook.com/..."
                   className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
                 />
               </div>
@@ -931,7 +931,7 @@ export function AppSettingsClient({
                       supportZaloPhone: e.target.value,
                     }))
                   }
-                  placeholder="0356458178"
+                  placeholder="VD: 0356458178"
                   className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
                 />
               </div>
@@ -948,7 +948,7 @@ export function AppSettingsClient({
                 onChange={(e) =>
                   setSettings((s) => ({ ...s, supportBankInfo: e.target.value }))
                 }
-                placeholder="VD: Ngân hàng MB Bank - STK: ... - Chủ TK: Nguyễn Duy Hưng. Chuyển khoản xong gửi ảnh bill qua Zalo 0356458178 hoặc Messenger để được duyệt vào lớp."
+                placeholder="VD: MB Bank - STK của giáo viên - NGUYEN VAN A; chuyển khoản xong nhắn Zalo để duyệt vào lớp"
                 className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
               />
             </div>
@@ -1061,7 +1061,7 @@ export function AppSettingsClient({
                 type="email"
                 value={testEmailAddr}
                 onChange={(e) => setTestEmailAddr(e.target.value)}
-                placeholder="Nhập Gmail nhận thử (VD: nguyenduyhung16122005@gmail.com)"
+                placeholder="VD: nguyenvana@gmail.com"
                 className="min-w-[260px] flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/15"
               />
               <button

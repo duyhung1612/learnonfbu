@@ -283,7 +283,7 @@ export default async function TeacherSubmissionsPage({
                     type="text"
                     name="q"
                     defaultValue={q}
-                    placeholder="Ví dụ: 2454800001 hoặc Review Unit 1..."
+                    placeholder="VD: 23548xxxxx hoặc Review Unit 1..."
                     className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                   />
                 </div>

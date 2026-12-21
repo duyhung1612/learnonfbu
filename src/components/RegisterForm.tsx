@@ -276,7 +276,7 @@ export function RegisterForm({
     if (!mssvValidation.valid) {
       setError(
         mssvValidation.error ||
-          "Mã sinh viên (MSV) không đúng định dạng. Vui lòng nhập 6–20 ký tự viết liền không dấu có chữ số (VD mẫu: 2454800001)."
+          "Mã sinh viên (MSV) không đúng định dạng. Vui lòng nhập 6–20 ký tự viết liền không dấu có chữ số (VD: 23548xxxxx)."
       );
       setShakeTick((k) => k + 1);
       return;
@@ -507,7 +507,7 @@ export function RegisterForm({
                         required
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
-                        placeholder="Nguyễn Văn An"
+                        placeholder="VD: Nguyễn Văn A"
                         className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                       />
                     </RegisterFieldRow>
@@ -518,7 +518,7 @@ export function RegisterForm({
                       side="right"
                       htmlFor="reg-username"
                       label="Mã sinh viên (MSV) *"
-                      hint="Đây là tên tài khoản duy nhất dùng để đăng nhập. Nhập MSV 6–20 ký tự viết liền không dấu, không khoảng trắng và có chữ số (VD mẫu: 2454800001). Mỗi MSV chỉ được đăng ký 1 lần."
+                      hint="Đây là tên tài khoản duy nhất dùng để đăng nhập. Nhập MSV 6–20 ký tự viết liền không dấu, không khoảng trắng và có chữ số (VD: 23548xxxxx). Mỗi MSV chỉ được đăng ký 1 lần."
                       activeHintKey={activeHintKey}
                       onOpenHint={openFieldHint}
                       onCloseHint={closeFieldHint}
@@ -531,11 +531,11 @@ export function RegisterForm({
                         minLength={6}
                         maxLength={20}
                         pattern="(?=.*\d)[A-Za-z0-9_-]{6,20}"
-                        title="MSV gồm 6–20 ký tự viết liền không dấu, không khoảng trắng và có chữ số (VD mẫu: 2454800001)"
+                        title="MSV gồm 6–20 ký tự viết liền không dấu, không khoảng trắng và có chữ số (VD: 23548xxxxx)"
                         aria-invalid={!usernameCheck.valid}
                         value={username}
                         onChange={(e) => setUsername(e.target.value)}
-                        placeholder="VD mẫu: 2454800001"
+                        placeholder="VD: 23548xxxxx"
                         className={`w-full rounded-xl border bg-white px-3.5 py-2 text-sm font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-500 outline-none focus:ring-2 ${
                           !usernameCheck.valid
                             ? "border-red-400 focus:border-red-500 focus:ring-red-100"
@@ -567,7 +567,7 @@ export function RegisterForm({
                         required
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="sinhvien@gmail.com"
+                        placeholder="VD: nguyenvana@gmail.com"
                         className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                       />
                     </RegisterFieldRow>

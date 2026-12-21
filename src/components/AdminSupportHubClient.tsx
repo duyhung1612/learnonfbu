@@ -662,7 +662,7 @@ export function AdminSupportHubClient({
                                 },
                               }))
                             }
-                            placeholder="SĐT khách (VD 0912345678)"
+                            placeholder="SĐT khách (10 số)"
                             inputMode="tel"
                             className="w-44 rounded-lg border border-slate-300 px-2.5 py-1.5 text-[11px] outline-none focus:border-amber-500"
                           />

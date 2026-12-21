@@ -412,7 +412,7 @@ export function TeacherClassMaterialsSection({
               disabled={!canEdit}
               value={paymentNote}
               onChange={(e) => setPaymentNote(e.target.value)}
-              placeholder="VD: MB Bank 0123456789 - CK xong nhắn Zalo 0356458178 để duyệt vào lớp..."
+              placeholder="VD: MB Bank - STK của giáo viên - NGUYEN VAN A; chuyển khoản xong nhắn Zalo để duyệt vào lớp"
               className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
             />
           </div>

@@ -929,7 +929,7 @@ export function SupportFloatingWidget({
                       maxLength={100}
                       value={senderName}
                       onChange={(e) => setSenderName(e.target.value)}
-                      placeholder="VD: Nguyễn Văn An"
+                      placeholder="VD: Nguyễn Văn A"
                       className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600"
                     />
                   </div>
@@ -958,7 +958,7 @@ export function SupportFloatingWidget({
                     maxLength={30}
                     value={studentCode}
                     onChange={(e) => setStudentCode(e.target.value)}
-                    placeholder="VD mẫu: 2354800660"
+                    placeholder={isStaffPreview ? "Mã GV / MSV (nếu có)" : "VD: 23548xxxxx"}
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600"
                   />
                 </div>
@@ -984,7 +984,7 @@ export function SupportFloatingWidget({
                     maxLength={1000}
                     value={messageText}
                     onChange={(e) => setMessageText(e.target.value)}
-                    placeholder="Nhập nội dung cần mua lớp / nhận tài liệu / hỗ trợ..."
+                    placeholder="Mô tả ngắn vấn đề của bạn…"
                     className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm outline-none focus:border-blue-600"
                   />
                 </div>

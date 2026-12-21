@@ -1913,7 +1913,7 @@ export function TeacherClassesClient(props: {
                     setCreateErrors((prev) => ({ ...prev, code: undefined }));
                   }
                 }}
-                placeholder="Ví dụ: DTA204902"
+                placeholder="VD: TA1-K12"
                 className={`w-full rounded-xl border px-3 py-2 text-sm font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-500 outline-none transition-colors ${
                   createErrors.code
                     ? "border-red-500 bg-red-50/30 focus:border-red-600"
@@ -1941,7 +1941,7 @@ export function TeacherClassesClient(props: {
                     setCreateErrors((prev) => ({ ...prev, name: undefined }));
                   }
                 }}
-                placeholder="Ví dụ: Tiếng Anh Tổng Quát K12 – Nhóm 2"
+                placeholder="VD: Tiếng Anh 1 – Nhóm 2"
                 className={`w-full rounded-xl border px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 outline-none transition-colors ${
                   createErrors.name
                     ? "border-red-500 bg-red-50/30 focus:border-red-600"

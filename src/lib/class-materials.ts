@@ -194,7 +194,7 @@ export function validateBuyerEmailField(raw: string | null | undefined): string 
     return "Gmail tối đa 120 ký tự.";
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(clean)) {
-    return "Gmail chưa đúng định dạng email (VD: sinhvien@gmail.com).";
+    return "Gmail chưa đúng định dạng email (VD: nguyenvana@gmail.com).";
   }
   return null;
 }

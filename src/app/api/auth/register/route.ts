@@ -54,7 +54,7 @@ const registerSchema = z
       .string({ error: "Vui lòng nhập địa chỉ Gmail để dùng lấy lại mật khẩu khi quên." })
       .trim()
       .min(1, "Vui lòng nhập địa chỉ Gmail để dùng lấy lại mật khẩu khi quên.")
-      .email("Địa chỉ Gmail không hợp lệ. Vui lòng nhập đúng định dạng (ví dụ: sinhvien@gmail.com).")
+      .email("Địa chỉ Gmail không hợp lệ. Vui lòng nhập đúng định dạng (VD: nguyenvana@gmail.com).")
       .max(120, "Gmail tối đa 120 ký tự."),
     classId: z.string().optional().nullable(),
     studentOrder: z

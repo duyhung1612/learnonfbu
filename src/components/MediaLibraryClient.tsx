@@ -800,7 +800,11 @@ export function MediaLibraryClient(props: {
                           )
                         );
                       }}
-                      placeholder="Bước 4: Tự đặt 1 câu tiếng Anh (>= 8 ký tự)..."
+                      placeholder={
+                        item.language === "Tiếng Anh"
+                          ? "Bước 4: Tự đặt 1 câu tiếng Anh (>= 8 ký tự)..."
+                          : "Bước 4: Tự đặt 1 câu luyện tập (>= 8 ký tự)..."
+                      }
                       className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-emerald-600"
                     />
                     <button
@@ -810,7 +814,9 @@ export function MediaLibraryClient(props: {
                         const trimmed = item.myOwnSentence.trim();
                         if (trimmed.length > 0 && trimmed.length < 8) {
                           showToast(
-                            "Bước 4 cần viết một câu tiếng Anh hoàn chỉnh (tối thiểu 8 ký tự).",
+                            item.language === "Tiếng Anh"
+                              ? "Bước 4 cần viết một câu tiếng Anh hoàn chỉnh (tối thiểu 8 ký tự)."
+                              : "Bước 4 cần viết một câu luyện tập hoàn chỉnh (tối thiểu 8 ký tự).",
                             "warn"
                           );
                           return;
