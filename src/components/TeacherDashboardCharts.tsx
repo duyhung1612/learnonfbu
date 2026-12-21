@@ -1352,7 +1352,12 @@ export function TeacherDashboardCharts({
                     />
                     <YAxis
                       allowDecimals={false}
-                      width={orderMetric === "revenue" ? 48 : 34}
+                      width={orderMetric === "revenue" ? 52 : 36}
+                      domain={[
+                        0,
+                        (dataMax: number) =>
+                          dataMax > 0 ? Math.ceil(dataMax * 1.15) : 1,
+                      ]}
                       tick={{ fontSize: 11, fill: chartColors.tick }}
                       tickLine={false}
                       axisLine={false}

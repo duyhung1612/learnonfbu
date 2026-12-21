@@ -222,17 +222,17 @@ export function TeacherSubmissionsClient(props: {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                  <th className="py-2.5 pr-3 whitespace-nowrap">STT</th>
-                  <th className="py-2.5 pr-3 whitespace-nowrap">MSV</th>
-                  <th className="py-2.5 pr-3 whitespace-nowrap">Sinh viên</th>
-                  <th className="py-2.5 pr-3 whitespace-nowrap">Bài kiểm tra</th>
-                  <th className="py-2.5 pr-3 whitespace-nowrap">Điểm</th>
-                  <th className="py-2.5 pr-3 whitespace-nowrap">Đúng</th>
-                  <th className="py-2.5 pr-3 whitespace-nowrap">Thời gian</th>
-                  <th className="py-2.5 pr-3 whitespace-nowrap">Nộp lúc</th>
+                <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                  <th className="py-2.5 pr-2 whitespace-nowrap">STT</th>
+                  <th className="py-2.5 pr-2 whitespace-nowrap">MSV</th>
+                  <th className="py-2.5 pr-2 whitespace-nowrap">Sinh viên</th>
+                  <th className="py-2.5 pr-2 whitespace-nowrap">Bài kiểm tra</th>
+                  <th className="py-2.5 pr-2 whitespace-nowrap">Điểm</th>
+                  <th className="py-2.5 pr-2 whitespace-nowrap">Đúng</th>
+                  <th className="py-2.5 pr-2 whitespace-nowrap">Thời gian</th>
+                  <th className="py-2.5 pr-2 whitespace-nowrap">Nộp lúc</th>
                   <th className="py-2.5 text-right whitespace-nowrap">Thao tác</th>
                 </tr>
               </thead>
@@ -244,23 +244,23 @@ export function TeacherSubmissionsClient(props: {
                     delayStepMs={22}
                     className="hover:bg-slate-50/80"
                   >
-                    <td className="py-2.5 pr-3 text-xs font-semibold text-slate-500 whitespace-nowrap">
+                    <td className="py-2.5 pr-2 text-xs font-semibold text-slate-500 whitespace-nowrap">
                       {idx + 1}
                     </td>
-                    <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
+                    <td className="py-2.5 pr-2 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
                       {masked
                         ? maskStudentCode(a.student.username)
                         : a.student.username}
                     </td>
-                    <td className="py-2.5 pr-3 font-medium text-slate-800 whitespace-nowrap">
+                    <td className="py-2.5 pr-2 font-medium text-slate-800 whitespace-nowrap">
                       {masked
                         ? maskDisplayName(a.student.fullName)
                         : a.student.fullName}
                     </td>
-                    <td className="py-2.5 pr-3 min-w-[200px]">
+                    <td className="py-2.5 pr-2 min-w-[150px] max-w-[230px]">
                       <Link
                         href={`/teacher/exams/${a.exam.id}/results`}
-                        className="font-medium text-slate-900 hover:text-blue-700 hover:underline"
+                        className="font-medium text-slate-900 hover:text-blue-700 hover:underline leading-snug"
                       >
                         {a.exam.title}
                       </Link>
@@ -271,7 +271,7 @@ export function TeacherSubmissionsClient(props: {
                           : "Kiểm tra"}
                       </div>
                     </td>
-                    <td className="py-2.5 pr-3 font-bold text-blue-700 whitespace-nowrap">
+                    <td className="py-2.5 pr-2 font-bold text-blue-700 whitespace-nowrap">
                       {a.essayGradingStatus &&
                       a.essayGradingStatus !== "TEACHER_FINALIZED" ? (
                         <span className="inline-block whitespace-nowrap rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
@@ -283,7 +283,7 @@ export function TeacherSubmissionsClient(props: {
                         "—"
                       )}
                     </td>
-                    <td className="py-2.5 pr-3 text-xs text-slate-700 whitespace-nowrap">
+                    <td className="py-2.5 pr-2 text-xs text-slate-700 whitespace-nowrap">
                       {a.essayGradingStatus &&
                       a.essayGradingStatus !== "TEACHER_FINALIZED" ? (
                         <span className="font-medium text-amber-700">
@@ -297,7 +297,7 @@ export function TeacherSubmissionsClient(props: {
                         "—"
                       )}
                     </td>
-                    <td className="py-2.5 pr-3 text-xs text-slate-600 whitespace-nowrap">
+                    <td className="py-2.5 pr-2 text-xs text-slate-600 whitespace-nowrap">
                       <span className="inline-flex items-center gap-1">
                         {a.status === "AUTO_SUBMITTED" ? (
                           <Clock3 className="h-3.5 w-3.5 text-amber-600" />
@@ -307,7 +307,7 @@ export function TeacherSubmissionsClient(props: {
                         {a.durationFormatted}
                       </span>
                     </td>
-                    <td className="py-2.5 pr-3 text-xs text-slate-600 whitespace-nowrap">
+                    <td className="py-2.5 pr-2 text-xs text-slate-600 whitespace-nowrap">
                       {a.submittedAt
                         ? new Date(a.submittedAt).toLocaleString("vi-VN", {
                             timeZone: "Asia/Ho_Chi_Minh",
@@ -315,10 +315,10 @@ export function TeacherSubmissionsClient(props: {
                         : "—"}
                     </td>
                     <td className="py-2.5 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center justify-end gap-1.5">
+                      <div className="inline-flex flex-wrap items-center justify-end gap-1">
                         <Link
                           href={`/teacher/attempts/${a.id}`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                          className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
                         >
                           <span>Chi tiết</span>
                           <ExternalLink className="h-3 w-3 shrink-0" />
@@ -327,11 +327,13 @@ export function TeacherSubmissionsClient(props: {
                           <button
                             type="button"
                             disabled={busyAttemptId === a.id}
+                            title="Xóa vào thùng rác"
+                            aria-label="Xóa vào thùng rác"
                             onClick={() => setTrashTarget(toTrashInfo(a))}
-                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60"
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60"
                           >
                             <Trash2 className="h-3 w-3 shrink-0" />
-                            <span>Xóa vào thùng rác</span>
+                            <span>Thùng rác</span>
                           </button>
                         )}
                       </div>

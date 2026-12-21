@@ -874,8 +874,12 @@ export default async function TeacherDashboardPage() {
                 },
                 {
                   href: "/teacher/settings",
-                  title: "Cấu hình Top 3 & Premium",
-                  desc: "Điều chỉnh điểm thưởng, giao diện và chế độ nâng cao",
+                  title: isAdmin
+                    ? "Cấu hình Top 3 & Premium"
+                    : "Điểm cộng Top 3 & Lời cô",
+                  desc: isAdmin
+                    ? "Điều chỉnh điểm thưởng, giao diện và chế độ nâng cao"
+                    : "Điều chỉnh điểm cộng Top 1/2/3 Bảng Phong Thần và lời cô gửi các em",
                   icon: SlidersHorizontal,
                   tone: "border-slate-200 bg-slate-50/70 hover:border-slate-300",
                   iconBox: "bg-slate-200 text-slate-700",
