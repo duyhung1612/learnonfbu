@@ -2,7 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { AlertCircle, CheckCircle2, GraduationCap, Plus, Users, X } from "lucide-react";
-import { formatMaterialPriceVnd } from "@/lib/class-materials";
+import {
+  formatClassDisplayName,
+  formatMaterialPriceVnd,
+} from "@/lib/class-materials";
 import { maskDisplayName, maskStudentCode } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
@@ -261,7 +264,7 @@ export function AdminClassesClient(props: {
           <input
             type="number"
             min={1}
-            max={1000}
+            max={5000}
             required
             value={maxCapacity}
             onChange={(e) => setMaxCapacity(Number(e.target.value) || 1)}
@@ -335,7 +338,7 @@ export function AdminClassesClient(props: {
                     {c.code}
                   </td>
                   <td className="py-3 pr-3 align-middle font-medium text-slate-800 leading-snug">
-                    <span>{c.name}</span>
+                    <span>{formatClassDisplayName(c.name, c.code)}</span>
                     {c.isPublicOnHome === false && (
                       <span
                         title="Lớp chưa có bài kiểm tra đã xuất bản hoặc tài liệu hiển thị nên chưa xuất hiện trong danh sách công khai ở Trang chủ"
@@ -419,7 +422,7 @@ export function AdminClassesClient(props: {
                     )}
                   </div>
                   <div className="mt-1 text-sm font-bold text-slate-900 break-words">
-                    {c.name}
+                    {formatClassDisplayName(c.name, c.code)}
                   </div>
                 </div>
                 <div className="shrink-0 text-xs">
@@ -537,7 +540,7 @@ export function AdminClassesClient(props: {
                 <input
                   type="number"
                   min={1}
-                  max={1000}
+                  max={5000}
                   required
                   value={editMaxCapacity}
                   onChange={(e) =>

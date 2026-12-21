@@ -134,6 +134,7 @@ export async function GET(request: NextRequest) {
     take: pageSize,
     select: {
       id: true,
+      userId: true,
       eventType: true,
       toEmail: true,
       subject: true,
@@ -153,10 +154,68 @@ export async function GET(request: NextRequest) {
     },
   });
 
-  const bounceMap = await getPermanentBounceMap([
-    ...rows.map((r) => r.toEmail),
-    ...rows.map((r) => r.user?.email),
+  const rowUserIds = Array.from(
+    new Set(
+      rows
+        .map((r) => r.userId)
+        .filter((id): id is string => typeof id === "string" && id.length > 0)
+    )
+  );
+  const rowUsernames = Array.from(
+    new Set(
+      rows
+        .map((r) => r.user?.username)
+        .filter((u): u is string => typeof u === "string" && u.length > 0)
+    )
+  );
+
+  const [bounceMap, sentCredLogs, sentFormLogs] = await Promise.all([
+    getPermanentBounceMap([
+      ...rows.map((r) => r.toEmail),
+      ...rows.map((r) => r.user?.email),
+    ]),
+    rowUserIds.length > 0
+      ? prisma.emailNotificationLog.findMany({
+          where: {
+            userId: { in: rowUserIds },
+            status: "SENT",
+            eventType: {
+              in: [
+                "ADMIN_ACCOUNT_CREATED",
+                "GOOGLE_FORM_RESEND_CREDENTIALS",
+                "GOOGLE_FORM_RECOVERY_402",
+              ],
+            },
+          },
+          select: { userId: true },
+        })
+      : Promise.resolve([]),
+    rowUserIds.length > 0 || rowUsernames.length > 0
+      ? prisma.googleFormSubmissionLog.findMany({
+          where: {
+            outcome: "CREATED",
+            emailSent: true,
+            OR: [
+              ...(rowUserIds.length > 0 ? [{ createdUserId: { in: rowUserIds } }] : []),
+              ...(rowUsernames.length > 0 ? [{ username: { in: rowUsernames } }] : []),
+            ],
+          },
+          select: { createdUserId: true, username: true },
+        })
+      : Promise.resolve([]),
   ]);
+
+  const alreadySentUserIds = new Set(
+    [
+      ...sentCredLogs.map((l) => l.userId),
+      ...sentFormLogs.map((l) => l.createdUserId),
+    ].filter((id): id is string => typeof id === "string" && id.length > 0)
+  );
+  const alreadySentUsernames = new Set(
+    sentFormLogs
+      .map((l) => l.username?.toUpperCase())
+      .filter((u): u is string => Boolean(u))
+  );
 
   return NextResponse.json(
     {
@@ -212,6 +271,17 @@ export async function GET(request: NextRequest) {
           (row.status === "PERMANENT_FAILURE"
             ? row.createdAt.toISOString()
             : rowEmailBouncedAt?.toISOString() ?? null);
+        const isCredentialEvent = [
+          "ADMIN_ACCOUNT_CREATED",
+          "GOOGLE_FORM_RESEND_CREDENTIALS",
+          "GOOGLE_FORM_RECOVERY_402",
+        ].includes(row.eventType);
+        const alreadySentCredentials = Boolean(
+          isCredentialEvent &&
+            ((row.userId && alreadySentUserIds.has(row.userId)) ||
+              (row.user?.username &&
+                alreadySentUsernames.has(row.user.username.toUpperCase())))
+        );
 
         return {
           id: row.id,
@@ -222,6 +292,7 @@ export async function GET(request: NextRequest) {
           emailChangedSinceFailure,
           hasPermanentEmailFailure: targetStillBounced,
           permanentFailureAt,
+          alreadySentCredentials,
           subject: redactPotentialSecrets(row.subject),
           status: row.status,
           errorDetail: meta.cleanMessage || null,
@@ -237,11 +308,8 @@ export async function GET(request: NextRequest) {
           canResendGoogleFormCredentials:
             row.user?.role === "STUDENT" &&
             Boolean(row.user?.isDefaultPassword && row.user?.mustChangePassword) &&
-            [
-              "ADMIN_ACCOUNT_CREATED",
-              "GOOGLE_FORM_RESEND_CREDENTIALS",
-              "GOOGLE_FORM_RECOVERY_402",
-            ].includes(row.eventType) &&
+            isCredentialEvent &&
+            !alreadySentCredentials &&
             Boolean(userEmailNorm) &&
             !targetStillBounced &&
             UNSENT_STATUSES.includes(row.status),

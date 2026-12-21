@@ -32,6 +32,7 @@ interface EmailLogRow {
   emailChangedSinceFailure?: boolean;
   hasPermanentEmailFailure?: boolean;
   permanentFailureAt?: string | null;
+  alreadySentCredentials?: boolean;
   subject: string;
   status: string;
   errorDetail: string | null;
@@ -609,6 +610,10 @@ export function EmailDeliveryQueuePanel() {
                           )}
                           <span>Gửi lại</span>
                         </button>
+                      ) : row.alreadySentCredentials && row.status !== "SENT" ? (
+                        <span className="inline-flex rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-800">
+                          Đã gửi bù
+                        </span>
                       ) : row.hasPermanentEmailFailure && !row.emailChangedSinceFailure ? (
                         <span className="inline-flex rounded-md bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600">
                           Sửa Gmail trước

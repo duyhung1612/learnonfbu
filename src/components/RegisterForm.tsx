@@ -903,6 +903,10 @@ export function RegisterForm({
                     <span>{loading ? "Đang xử lý..." : "Đăng ký tài khoản"}</span>
                   </button>
                 </div>
+                <p className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-[11px] leading-relaxed text-amber-950">
+                  <strong>Lưu ý nhận Gmail:</strong> Sau khi gửi đăng ký, hãy kiểm tra cả <strong>Hộp thư chính</strong> và mục <strong>Spam/Thư rác</strong>. Nếu thư vào Spam, bấm &ldquo;Không phải thư rác&rdquo; và thêm{" "}
+                  <strong>{senderEmail || "địa chỉ Gmail hỗ trợ của Learn on FBU"}</strong> vào danh bạ để lần sau vào hộp thư chính.
+                </p>
               </form>
             )}
           </div>

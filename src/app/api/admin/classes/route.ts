@@ -17,7 +17,7 @@ const createClassSchema = z.object({
     .number()
     .int("Sĩ số tối đa phải là số nguyên.")
     .min(1)
-    .max(1000, "Sĩ số tối đa là 1000 sinh viên mỗi lớp.")
+    .max(5000, "Sĩ số tối đa là 5000 sinh viên mỗi lớp.")
     .optional()
     .default(1000),
   isOpen: z.boolean().optional().default(true),

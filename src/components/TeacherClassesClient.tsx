@@ -246,8 +246,8 @@ function validateClassFormFields(
     const parsedCap = Number(trimmedCap);
     if (!Number.isInteger(parsedCap) || parsedCap < 1) {
       errors.maxCapacity = "Sĩ số tối đa phải là số nguyên lớn hơn 0";
-      } else if (parsedCap > 1000) {
-      errors.maxCapacity = "Sĩ số tối đa tối đa là 1000";
+      } else if (parsedCap > 5000) {
+      errors.maxCapacity = "Sĩ số tối đa tối đa là 5000";
     } else if (
       options?.minCapacity !== undefined &&
       parsedCap < options.minCapacity

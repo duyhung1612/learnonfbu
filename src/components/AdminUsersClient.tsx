@@ -43,6 +43,7 @@ import {
   normalizeAdminMajorInput,
   type AdminCreateConflictItem,
 } from "@/lib/admin-user-shared";
+import { formatClassDisplayName } from "@/lib/class-materials";
 import { AnimatePresence, motion } from "framer-motion";
 import { AnimatedModal, PageFadeIn, StaggerRow } from "./MotionPrimitives";
 import { AnimatedSelect } from "./AnimatedSelect";
@@ -2068,7 +2069,7 @@ export function AdminUsersClient(props: {
                           className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-800"
                         >
                           <span>
-                            {cls.code} — {cls.name}
+                            {cls.code} — {formatClassDisplayName(cls.name, cls.code)}
                           </span>
                           <button
                             type="button"
@@ -2137,7 +2138,7 @@ export function AdminUsersClient(props: {
                               <div className="min-w-0 flex-1 leading-tight">
                                 <div className="truncate font-semibold">
                                   <span className="font-mono text-blue-800">{cls.code}</span>{" "}
-                                  — {cls.name}
+                                  — {formatClassDisplayName(cls.name, cls.code)}
                                 </div>
                                 {isClosedForStudent ? (
                                   <div className="text-[10px] text-rose-600 font-medium">
@@ -2740,7 +2741,7 @@ export function AdminUsersClient(props: {
                   { value: "", label: "Tất cả lớp" },
                   ...props.classes.map((cls) => ({
                     value: cls.id,
-                    label: `${cls.code} — ${cls.name}`,
+                    label: `${cls.code} — ${formatClassDisplayName(cls.name, cls.code)}`,
                   })),
                 ]}
               />
@@ -3894,7 +3895,7 @@ export function AdminUsersClient(props: {
                           >
                             <span className="truncate">
                               <strong className="font-mono">{cls.code}</strong> —{" "}
-                              {cls.name}
+                              {formatClassDisplayName(cls.name, cls.code)}
                             </span>
                             {checked && (
                               <Check className="h-3.5 w-3.5 shrink-0 text-blue-700" />
