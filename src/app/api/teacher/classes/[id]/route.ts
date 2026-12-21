@@ -37,7 +37,7 @@ const patchTeacherClassSchema = z.object({
           (n) => Number.isInteger(n) && n >= 1,
           "Sĩ số tối đa phải là số nguyên lớn hơn 0"
         )
-        .refine((n) => n <= 5000, "Sĩ số tối đa tối đa là 5000.")
+        .refine((n) => n <= 1000, "Sĩ số tối đa tối đa là 1000.")
     )
     .optional(),
   isOpen: z.boolean().optional(),

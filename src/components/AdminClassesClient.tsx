@@ -264,7 +264,7 @@ export function AdminClassesClient(props: {
           <input
             type="number"
             min={1}
-            max={5000}
+            max={1000}
             required
             value={maxCapacity}
             onChange={(e) => setMaxCapacity(Number(e.target.value) || 1)}
@@ -540,7 +540,7 @@ export function AdminClassesClient(props: {
                 <input
                   type="number"
                   min={1}
-                  max={5000}
+                  max={1000}
                   required
                   value={editMaxCapacity}
                   onChange={(e) =>

@@ -15,7 +15,7 @@ const patchClassSchema = z.object({
     .number()
     .int("Sĩ số tối đa phải là số nguyên.")
     .min(1)
-    .max(5000, "Sĩ số tối đa là 5000 sinh viên mỗi lớp.")
+    .max(1000, "Sĩ số tối đa là 1000 sinh viên mỗi lớp.")
     .optional(),
   isOpen: z.boolean().optional(),
   materialPurchaseEnabled: z.boolean().optional(),
