@@ -123,9 +123,9 @@ const nextConfig: NextConfig = {
         ],
       },
       // Giữ no-store cho toàn bộ API dữ liệu riêng tư, tệp bài kiểm tra (/api/files, /api/audio, /api/question-image), bill và auth.
-      // Chỉ loại trừ /api/public/exam-cover/ để route handler tự gắn cache công khai cho ảnh bìa bài đã xuất bản (và private, no-store cho DRAFT).
+      // Chỉ loại trừ /api/public/exam-cover/ và /api/public/leaderboard (không đọc cookie) để Vercel CDN tự cache công khai.
       {
-        source: "/api/((?!public/exam-cover/).*)",
+        source: "/api/((?!public/exam-cover/|public/leaderboard$).*)",
         headers: [
           {
             key: "Cache-Control",

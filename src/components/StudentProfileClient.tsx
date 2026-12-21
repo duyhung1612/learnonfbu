@@ -600,7 +600,6 @@ export function StudentProfileClient(props: ProfileProps) {
           : "Đã bật lại hiệu ứng chuyển động cho tài khoản này.",
         "ok"
       );
-      router.refresh();
     } catch {
       const errMsg = "Lỗi kết nối máy chủ.";
       setReduceMotion(!nextValue);
@@ -640,7 +639,6 @@ export function StudentProfileClient(props: ProfileProps) {
         : "Đã tắt thông báo tự động qua Gmail (email cấp lại mật khẩu vẫn hoạt động khi bạn yêu cầu).";
       setEmailNotifySaveState("saved");
       showToast(msgText, "ok");
-      router.refresh();
     } catch {
       const errMsg = "Lỗi kết nối máy chủ.";
       setEmailNotificationsEnabled(!nextValue);
@@ -682,7 +680,6 @@ export function StudentProfileClient(props: ProfileProps) {
           : "Đã ẩn tên của bạn khỏi Bảng Phong Thần công khai. Bạn vẫn xem được hạng và điểm của mình tại Hồ sơ & Tiến độ.",
         "ok"
       );
-      router.refresh();
     } catch {
       const errMsg = "Lỗi kết nối máy chủ.";
       setShowOnLeaderboard(!nextValue);
@@ -738,7 +735,6 @@ export function StudentProfileClient(props: ProfileProps) {
         "Đã xác nhận thông tin cá nhân của bạn! Bạn có thể quay về học tập bình thường.";
       setSaveFeedback({ type: "ok", text: okMsg });
       showToast(okMsg, "ok");
-      router.refresh();
     } catch {
       const errMsg = "Lỗi kết nối khi xác nhận thông tin.";
       setSaveFeedback({ type: "err", text: errMsg });
@@ -947,7 +943,6 @@ export function StudentProfileClient(props: ProfileProps) {
         "Đã đổi mật khẩu thành công! Phiên đăng nhập hiện tại vẫn được giữ an toàn.";
       setPasswordFeedback({ type: "ok", text: okMsg });
       showToast(okMsg, "ok");
-      router.refresh();
     } catch {
       const errMsg = "Lỗi kết nối khi đổi mật khẩu.";
       setPasswordFeedback({ type: "err", text: errMsg });
@@ -1040,7 +1035,6 @@ export function StudentProfileClient(props: ProfileProps) {
         setConfirmBuyItem(null);
       }
       showToast(data.message || "Đã cập nhật nhân vật!", "ok");
-      router.refresh();
     } catch {
       showToast("Lỗi kết nối cửa hàng nhân vật.", "err");
     } finally {

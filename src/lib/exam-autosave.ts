@@ -1,8 +1,9 @@
 import type { QuestionKind } from "@/lib/parsers/types";
 
-export const ANSWER_BATCH_DEBOUNCE_MS = 3_500;
-export const ANSWER_BATCH_MAX_WAIT_MS = 15_000;
-export const MAX_KEEPALIVE_BODY_BYTES = 58_000;
+export const ANSWER_BATCH_DEBOUNCE_MS = 5_000;
+export const ANSWER_BATCH_MAX_WAIT_MS = 25_000;
+export const ANSWER_BATCH_MAX_ITEMS = 15;
+export const MAX_KEEPALIVE_BODY_BYTES = 55_000;
 export const RETRY_BASE_DELAY_MS = 2_000;
 export const RETRY_MAX_DELAY_MS = 30_000;
 export const RETRY_AFTER_MAX_MS = 60_000;
@@ -33,6 +34,7 @@ export interface QueuedAnswerPatch {
   choiceId?: string;
   textAnswer?: string;
   matchingAnswers?: Record<string, string>;
+  lockPractice?: boolean;
   isDraft?: boolean;
   timeSpentSeconds: number;
 }
@@ -347,6 +349,7 @@ export class AutosaveBatchScheduler {
     choiceId?: string;
     textAnswer?: string;
     matchingAnswers?: Record<string, string>;
+    lockPractice?: boolean;
     isDraft?: boolean;
     timeSpentSeconds: number;
     clientUpdatedAt?: number;
@@ -361,10 +364,13 @@ export class AutosaveBatchScheduler {
 
     const candidate: AnswerSnapshot =
       input.questionType === "ESSAY"
-        ? { textAnswer: input.textAnswer ?? "" }
+        ? { textAnswer: input.textAnswer ?? "", locked: Boolean(input.lockPractice) }
         : input.questionType === "MATCHING"
-        ? { matchingAnswers: canonicalizeMatchingMap(input.matchingAnswers) }
-        : { choiceId: input.choiceId ?? null };
+        ? {
+            matchingAnswers: canonicalizeMatchingMap(input.matchingAnswers),
+            locked: Boolean(input.lockPractice),
+          }
+        : { choiceId: input.choiceId ?? null, locked: Boolean(input.lockPractice) };
 
     if (!hasAnswerChanged(input.questionType, candidate, baseline)) {
       this.pending.delete(input.questionId);
@@ -390,6 +396,9 @@ export class AutosaveBatchScheduler {
       ...(input.textAnswer !== undefined ? { textAnswer: input.textAnswer } : {}),
       ...(input.matchingAnswers !== undefined
         ? { matchingAnswers: canonicalizeMatchingMap(input.matchingAnswers) }
+        : {}),
+      ...(input.lockPractice !== undefined
+        ? { lockPractice: input.lockPractice }
         : {}),
       ...(input.isDraft !== undefined ? { isDraft: input.isDraft } : {}),
       timeSpentSeconds: input.timeSpentSeconds,

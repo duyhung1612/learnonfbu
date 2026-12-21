@@ -96,54 +96,66 @@ export async function GET(request: NextRequest) {
       ? { AND: [filterWhere, searchWhere] }
       : filterWhere || searchWhere || undefined;
 
-  const [
-    protection,
-    totalCount,
-    created24h,
-    emailFailed24h,
-    rejected24h,
-    review24h,
-    totalLogsAll,
-    totalEmailFailed,
-    totalReview,
-    totalRejected,
-  ] = await Promise.all([
+  const [protection, totalCount, statsRows] = await Promise.all([
     getGoogleFormProtectionState(),
     prisma.googleFormSubmissionLog.count({ where }),
-    prisma.googleFormSubmissionLog.count({
-      where: {
-        outcome: "CREATED",
-        emailSent: true,
-        createdAt: { gte: since24h },
-      },
-    }),
-    prisma.googleFormSubmissionLog.count({
-      where: {
-        ...UNSENT_EMAIL_WHERE,
-        createdAt: { gte: since24h },
-      },
-    }),
-    prisma.googleFormSubmissionLog.count({
-      where: {
-        outcome: { in: ["REJECTED", "RATE_LIMITED", "PAUSED"] },
-        createdAt: { gte: since24h },
-      },
-    }),
-    prisma.googleFormSubmissionLog.count({
-      where: {
-        outcome: { in: ["NEEDS_ADMIN_REVIEW", "PENDING_ADMIN"] },
-        createdAt: { gte: since24h },
-      },
-    }),
-    prisma.googleFormSubmissionLog.count(),
-    prisma.googleFormSubmissionLog.count({ where: UNSENT_EMAIL_WHERE }),
-    prisma.googleFormSubmissionLog.count({
-      where: { outcome: { in: ["NEEDS_ADMIN_REVIEW", "PENDING_ADMIN"] } },
-    }),
-    prisma.googleFormSubmissionLog.count({
-      where: { outcome: { in: ["REJECTED", "RATE_LIMITED", "PAUSED"] } },
-    }),
+    prisma.$queryRaw<
+      Array<{
+        created24h: number;
+        emailFailed24h: number;
+        rejected24h: number;
+        review24h: number;
+        totalLogsAll: number;
+        totalEmailFailed: number;
+        totalReview: number;
+        totalRejected: number;
+      }>
+    >(Prisma.sql`
+      SELECT
+        COUNT(*) FILTER (
+          WHERE "outcome" = 'CREATED'
+            AND "emailSent" = true
+            AND "createdAt" >= ${since24h}
+        )::int AS "created24h",
+        COUNT(*) FILTER (
+          WHERE "outcome" = 'CREATED'
+            AND "emailSent" = false
+            AND "sheetStatus" NOT LIKE 'Đã đăng nhập%'
+            AND "createdAt" >= ${since24h}
+        )::int AS "emailFailed24h",
+        COUNT(*) FILTER (
+          WHERE "outcome" IN ('REJECTED', 'RATE_LIMITED', 'PAUSED')
+            AND "createdAt" >= ${since24h}
+        )::int AS "rejected24h",
+        COUNT(*) FILTER (
+          WHERE "outcome" IN ('NEEDS_ADMIN_REVIEW', 'PENDING_ADMIN')
+            AND "createdAt" >= ${since24h}
+        )::int AS "review24h",
+        COUNT(*)::int AS "totalLogsAll",
+        COUNT(*) FILTER (
+          WHERE "outcome" = 'CREATED'
+            AND "emailSent" = false
+            AND "sheetStatus" NOT LIKE 'Đã đăng nhập%'
+        )::int AS "totalEmailFailed",
+        COUNT(*) FILTER (
+          WHERE "outcome" IN ('NEEDS_ADMIN_REVIEW', 'PENDING_ADMIN')
+        )::int AS "totalReview",
+        COUNT(*) FILTER (
+          WHERE "outcome" IN ('REJECTED', 'RATE_LIMITED', 'PAUSED')
+        )::int AS "totalRejected"
+      FROM "GoogleFormSubmissionLog"
+    `),
   ]);
+
+  const stats = statsRows[0];
+  const created24h = Number(stats?.created24h) || 0;
+  const emailFailed24h = Number(stats?.emailFailed24h) || 0;
+  const rejected24h = Number(stats?.rejected24h) || 0;
+  const review24h = Number(stats?.review24h) || 0;
+  const totalLogsAll = Number(stats?.totalLogsAll) || 0;
+  const totalEmailFailed = Number(stats?.totalEmailFailed) || 0;
+  const totalReview = Number(stats?.totalReview) || 0;
+  const totalRejected = Number(stats?.totalRejected) || 0;
 
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const safePage = Math.min(requestedPage, totalPages);

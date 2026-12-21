@@ -11,7 +11,7 @@ import { getTodayVietnamDateKey } from "@/lib/dashboard-analytics";
 import { shuffleArray } from "@/lib/grading";
 import {
   burstRateLimitResponse,
-  consumeDistributedRateLimit,
+  consumeLocalMemoryRateLimit,
 } from "@/lib/rate-limit";
 
 const reviewSubmitSchema = z.object({
@@ -166,7 +166,7 @@ export async function POST(request: Request) {
   const guard = await guardApi(["STUDENT"]);
   if (!guard.ok) return guard.response;
 
-  const burst = await consumeDistributedRateLimit({
+  const burst = consumeLocalMemoryRateLimit({
     key: `review_post:${guard.user.id}`,
     maxRequests: 60,
     windowMs: 60_000,

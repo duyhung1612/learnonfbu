@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { after, NextResponse } from "next/server";
 import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { DisplayMode, ExamStatus, RevealMode } from "@prisma/client";
@@ -356,11 +357,25 @@ export async function POST(request: Request) {
         sectionIdByType.set(sec.type, createdSec.id);
       }
 
+      // Tạo hàng loạt toàn bộ câu hỏi và lựa chọn trong 2 lệnh createMany thay vì vòng lặp N+1 (giảm từ ~1.000 xuống 2 query)
+      const questionRowsToCreate: Array<
+        ReturnType<typeof buildQuestionCreateData> & { id: string }
+      > = [];
+      const choiceRowsToCreate: Array<{
+        questionId: string;
+        label: string;
+        content: string;
+        isCorrect: boolean;
+        orderIndex: number;
+      }> = [];
+
       for (let i = 0; i < d.questions.length; i++) {
         const q = d.questions[i];
         const sectionId = sectionIdByType.get(q.questionType)!;
-        const createdQuestion = await tx.question.create({
-          data: buildQuestionCreateData({
+        const questionId = crypto.randomUUID();
+        questionRowsToCreate.push({
+          id: questionId,
+          ...buildQuestionCreateData({
             examId: createdExam.id,
             orderIndex: i + 1,
             sectionId,
@@ -374,16 +389,24 @@ export async function POST(request: Request) {
             q.questionType === "LISTENING") &&
           q.choices.length > 0
         ) {
-          await tx.choice.createMany({
-            data: q.choices.map((c, cIdx) => ({
-              questionId: createdQuestion.id,
+          for (let cIdx = 0; cIdx < q.choices.length; cIdx++) {
+            const c = q.choices[cIdx];
+            choiceRowsToCreate.push({
+              questionId,
               label: c.label,
               content: c.content.trim(),
               isCorrect: c.label === q.correctOption,
               orderIndex: cIdx,
-            })),
-          });
+            });
+          }
         }
+      }
+
+      if (questionRowsToCreate.length > 0) {
+        await tx.question.createMany({ data: questionRowsToCreate });
+      }
+      if (choiceRowsToCreate.length > 0) {
+        await tx.choice.createMany({ data: choiceRowsToCreate });
       }
 
       return tx.exam.findUniqueOrThrow({
@@ -396,7 +419,7 @@ export async function POST(request: Request) {
           _count: { select: { questions: true } },
         },
       });
-    });
+    }, { maxWait: 10_000, timeout: 20_000 });
 
   if (d.status !== "DRAFT") {
     revalidateCacheTagsNow(

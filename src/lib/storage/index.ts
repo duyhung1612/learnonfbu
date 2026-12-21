@@ -1,8 +1,10 @@
 import fs from "fs/promises";
 import path from "path";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 const LOCAL_UPLOAD_DIR = path.join(process.cwd(), ".uploads");
+
+let cachedSupabaseClient: { url: string; key: string; client: SupabaseClient } | null = null;
 
 function getSupabaseConfig() {
   const url = process.env.SUPABASE_URL?.trim();
@@ -12,6 +14,17 @@ function getSupabaseConfig() {
     return { url, key, bucket };
   }
   return null;
+}
+
+function getSupabaseClient(url: string, key: string): SupabaseClient {
+  if (cachedSupabaseClient && cachedSupabaseClient.url === url && cachedSupabaseClient.key === key) {
+    return cachedSupabaseClient.client;
+  }
+  const client = createClient(url, key, {
+    auth: { persistSession: false },
+  });
+  cachedSupabaseClient = { url, key, client };
+  return client;
 }
 
 export const STORAGE_PARTITIONS = [
@@ -138,9 +151,7 @@ async function saveUploadedObjectFile(params: {
   const sb = getSupabaseConfig();
 
   if (sb) {
-    const client = createClient(sb.url, sb.key, {
-      auth: { persistSession: false },
-    });
+    const client = getSupabaseClient(sb.url, sb.key);
     const { error } = await client.storage
       .from(sb.bucket)
       .upload(params.objectKey, params.buffer, {
@@ -215,9 +226,7 @@ export async function createSignedAudioUploadUrl(params: {
     throw new Error("Khóa lưu trữ tệp không hợp lệ.");
   }
 
-  const client = createClient(sb.url, sb.key, {
-    auth: { persistSession: false },
-  });
+  const client = getSupabaseClient(sb.url, sb.key);
   const { data, error } = await client.storage
     .from(sb.bucket)
     .createSignedUploadUrl(objectKey, { upsert: true });
@@ -300,9 +309,7 @@ export async function deleteUploadedStorageFile(fileKey: string): Promise<void> 
   if (parsed.scheme === "supabase") {
     const sb = getSupabaseConfig();
     if (!sb || parsed.bucket !== sb.bucket) return;
-    const client = createClient(sb.url, sb.key, {
-      auth: { persistSession: false },
-    });
+    const client = getSupabaseClient(sb.url, sb.key);
     await client.storage.from(sb.bucket).remove([parsed.objectKey]).catch(() => {});
     return;
   }
@@ -318,9 +325,7 @@ export async function listDraftStorageEntries(): Promise<
 > {
   const sb = getSupabaseConfig();
   if (sb) {
-    const client = createClient(sb.url, sb.key, {
-      auth: { persistSession: false },
-    });
+    const client = getSupabaseClient(sb.url, sb.key);
     const { data: folders, error } = await client.storage
       .from(sb.bucket)
       .list("exams", { limit: 200 });
@@ -390,9 +395,7 @@ export async function readUploadedSourceFile(fileKey: string): Promise<Buffer> {
       throw new Error("Bucket lưu trữ file không hợp lệ.");
     }
 
-    const client = createClient(sb.url, sb.key, {
-      auth: { persistSession: false },
-    });
+    const client = getSupabaseClient(sb.url, sb.key);
     const { data, error } = await client.storage.from(sb.bucket).download(parsed.objectKey);
     if (error || !data) {
       throw new Error(`Không thể tải file từ Cloud Storage: ${error?.message ?? "Không rõ lỗi"}`);
@@ -407,4 +410,24 @@ export async function readUploadedSourceFile(fileKey: string): Promise<Buffer> {
     throw new Error("Đường dẫn file không hợp lệ.");
   }
   return fs.readFile(resolved);
+}
+
+/**
+ * Tạo URL đọc ngắn hạn (chỉ dùng phía server để stream proxy Range trực tiếp từ Supabase Storage,
+ * không tải toàn bộ file audio nhiều MB vào RAM Node trên mỗi lần seek).
+ */
+export async function createSignedStorageReadUrl(
+  fileKey: string,
+  expiresInSeconds = 60
+): Promise<string | null> {
+  const parsed = parseAndValidateStorageKey(fileKey);
+  if (!parsed || parsed.scheme !== "supabase") return null;
+  const sb = getSupabaseConfig();
+  if (!sb || parsed.bucket !== sb.bucket) return null;
+  const client = getSupabaseClient(sb.url, sb.key);
+  const { data, error } = await client.storage
+    .from(sb.bucket)
+    .createSignedUrl(parsed.objectKey, expiresInSeconds);
+  if (error || !data?.signedUrl) return null;
+  return data.signedUrl;
 }

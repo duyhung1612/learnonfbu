@@ -330,7 +330,6 @@ export function AttemptDetailTrashActions({
       showToast("Đã xóa vĩnh viễn lượt làm bài.", "ok");
       setConfirmPermanent(false);
       router.push(`/teacher/exams/${examId}/results`);
-      router.refresh();
     } catch {
       showToast("Lỗi kết nối máy chủ khi xóa vĩnh viễn.", "err");
     } finally {

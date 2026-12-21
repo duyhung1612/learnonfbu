@@ -2,7 +2,6 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, Crown, Eye, Flag, Loader2, RotateCcw, Sparkles, XCircle } from "lucide-react";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
@@ -47,7 +46,6 @@ export function StudentReviewClient(props: {
   equippedPetKey?: string;
   equippedPetName?: string;
 }) {
-  const router = useRouter();
   const { showToast } = useToast();
   const isPremium = Boolean(props.isPremium);
   const [cards, setCards] = useState(props.initialCards);
@@ -398,7 +396,6 @@ export function StudentReviewClient(props: {
                   <button
                     type="button"
                     onClick={() => {
-                      router.refresh();
                       window.location.reload();
                     }}
                     className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-center text-xs font-semibold text-white hover:bg-emerald-800 sm:col-span-1"

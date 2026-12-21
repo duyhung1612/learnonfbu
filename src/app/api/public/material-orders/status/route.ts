@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getSessionUserLite } from "@/lib/auth/session";
 import { resolveBuyerNameByContact } from "@/lib/batch-queries";
 import { canUserManageClass } from "@/lib/class-service";
 import { extractClientIp } from "@/lib/client-ip";
@@ -9,12 +9,12 @@ import { maskContact, maskUsername } from "@/lib/mask-pii";
 import { verifyOrderStatusToken } from "@/lib/payments/vietqr-sepay";
 import {
   burstRateLimitResponse,
-  consumeDistributedRateLimit,
+  consumeLocalMemoryRateLimit,
 } from "@/lib/rate-limit";
 
 export async function GET(request: Request) {
   const clientIp = extractClientIp(request) || "unknown";
-  const burst = await consumeDistributedRateLimit({
+  const burst = consumeLocalMemoryRateLimit({
     key: `order_status_get:${clientIp}`,
     maxRequests: 60,
     windowMs: 60_000,
@@ -35,7 +35,7 @@ export async function GET(request: Request) {
   }
 
   const [sessionUser, order] = await Promise.all([
-    getCurrentUser().catch(() => null),
+    getSessionUserLite().catch(() => null),
     prisma.classMaterialOrder.findUnique({
       where: { orderCode },
       select: {

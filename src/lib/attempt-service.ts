@@ -1,3 +1,5 @@
+import crypto from "crypto";
+import { after } from "next/server";
 import {
   AttemptStatus,
   EssayGradingStatus,
@@ -49,6 +51,9 @@ export async function finalizeAttempt(
 ) {
   const txOutcome = await prisma.$transaction(
     async (tx) => {
+      // Khóa hàng Attempt trước khi đọc để ngăn 2 request đồng thời (nộp bài + tự chốt / tải trang) chạy trùng gây lỗi P2002
+      await tx.$queryRaw`SELECT "id" FROM "Attempt" WHERE "id" = ${attemptId} FOR UPDATE`;
+
       const attempt = await tx.attempt.findUnique({
         where: { id: attemptId },
         include: {
@@ -146,6 +151,15 @@ export async function finalizeAttempt(
       matchingAnswers: unknown;
     }> = [];
 
+    const answerUpsertRows: Array<{
+      questionId: string;
+      textAnswer: string | null;
+      isCorrect: boolean;
+      autoScoreRatio: number | null;
+      essayStatus: EssayGradingStatus | null;
+      timeSpentSeconds: number;
+    }> = [];
+
     for (const q of attempt.exam.questions) {
       const existingAns = answerByQuestionId.get(q.id);
       const qTimeSpent = reconciledTimings[q.id] ?? 0;
@@ -162,27 +176,20 @@ export async function finalizeAttempt(
           : "NEEDS_TEACHER_REVIEW";
         const isCorrect = matched;
 
-        if (existingAns) {
-          await tx.attemptAnswer.update({
-            where: { id: existingAns.id },
-            data: {
-              isCorrect,
-              autoScoreRatio,
-              essayStatus,
-              timeSpentSeconds: qTimeSpent,
-            },
-          });
-        } else {
-          await tx.attemptAnswer.create({
-            data: {
-              attemptId: attempt.id,
-              questionId: q.id,
-              textAnswer: "",
-              isCorrect: false,
-              autoScoreRatio: 0,
-              essayStatus: "NEEDS_TEACHER_REVIEW",
-              timeSpentSeconds: qTimeSpent,
-            },
+        if (
+          !existingAns ||
+          existingAns.isCorrect !== isCorrect ||
+          existingAns.autoScoreRatio !== autoScoreRatio ||
+          existingAns.essayStatus !== essayStatus ||
+          existingAns.timeSpentSeconds !== qTimeSpent
+        ) {
+          answerUpsertRows.push({
+            questionId: q.id,
+            textAnswer: existingAns ? existingAns.textAnswer : "",
+            isCorrect,
+            autoScoreRatio,
+            essayStatus,
+            timeSpentSeconds: qTimeSpent,
           });
         }
 
@@ -203,24 +210,19 @@ export async function finalizeAttempt(
           matchRes.totalPairs > 0 &&
           matchRes.matchedPairs === matchRes.totalPairs;
 
-        if (existingAns) {
-          await tx.attemptAnswer.update({
-            where: { id: existingAns.id },
-            data: {
-              isCorrect,
-              autoScoreRatio: matchRes.ratio,
-              timeSpentSeconds: qTimeSpent,
-            },
-          });
-        } else {
-          await tx.attemptAnswer.create({
-            data: {
-              attemptId: attempt.id,
-              questionId: q.id,
-              isCorrect: false,
-              autoScoreRatio: 0,
-              timeSpentSeconds: qTimeSpent,
-            },
+        if (
+          !existingAns ||
+          existingAns.isCorrect !== isCorrect ||
+          existingAns.autoScoreRatio !== matchRes.ratio ||
+          existingAns.timeSpentSeconds !== qTimeSpent
+        ) {
+          answerUpsertRows.push({
+            questionId: q.id,
+            textAnswer: null,
+            isCorrect,
+            autoScoreRatio: matchRes.ratio,
+            essayStatus: null,
+            timeSpentSeconds: qTimeSpent,
           });
         }
 
@@ -243,27 +245,34 @@ export async function finalizeAttempt(
             existingAns.isCorrect !== isCorrect ||
             existingAns.timeSpentSeconds !== qTimeSpent
           ) {
-            await tx.attemptAnswer.update({
-              where: { id: existingAns.id },
-              data: { isCorrect, timeSpentSeconds: qTimeSpent },
+            answerUpsertRows.push({
+              questionId: q.id,
+              textAnswer: null,
+              isCorrect,
+              autoScoreRatio: existingAns.autoScoreRatio,
+              essayStatus: null,
+              timeSpentSeconds: qTimeSpent,
             });
           }
         } else if (existingAns) {
           if (existingAns.timeSpentSeconds !== qTimeSpent) {
-            await tx.attemptAnswer.update({
-              where: { id: existingAns.id },
-              data: { timeSpentSeconds: qTimeSpent },
+            answerUpsertRows.push({
+              questionId: q.id,
+              textAnswer: null,
+              isCorrect: existingAns.isCorrect ?? false,
+              autoScoreRatio: existingAns.autoScoreRatio ?? 0,
+              essayStatus: null,
+              timeSpentSeconds: qTimeSpent,
             });
           }
         } else {
-          await tx.attemptAnswer.create({
-            data: {
-              attemptId: attempt.id,
-              questionId: q.id,
-              isCorrect: false,
-              autoScoreRatio: 0,
-              timeSpentSeconds: qTimeSpent,
-            },
+          answerUpsertRows.push({
+            questionId: q.id,
+            textAnswer: null,
+            isCorrect: false,
+            autoScoreRatio: 0,
+            essayStatus: null,
+            timeSpentSeconds: qTimeSpent,
           });
         }
         evaluatedAnswers.push({
@@ -275,6 +284,42 @@ export async function finalizeAttempt(
           matchingAnswers: null,
         });
       }
+    }
+
+    // Gom toàn bộ đáp án cần tạo/cập nhật vào 1 câu SQL UPSERT duy nhất (xóa N+1 & triệt tiêu lỗi P2002)
+    if (answerUpsertRows.length > 0) {
+      const valueTuples = answerUpsertRows.map((row) =>
+        Prisma.sql`(
+          ${crypto.randomUUID()},
+          ${attempt.id},
+          ${row.questionId},
+          ${row.textAnswer},
+          ${row.isCorrect}::boolean,
+          ${row.autoScoreRatio}::double precision,
+          ${row.essayStatus}::"EssayGradingStatus",
+          ${row.timeSpentSeconds}::integer,
+          ${clampedSubmitTime}::timestamptz
+        )`
+      );
+      await tx.$executeRaw(Prisma.sql`
+        INSERT INTO "AttemptAnswer" (
+          "id",
+          "attemptId",
+          "questionId",
+          "textAnswer",
+          "isCorrect",
+          "autoScoreRatio",
+          "essayStatus",
+          "timeSpentSeconds",
+          "answeredAt"
+        )
+        VALUES ${Prisma.join(valueTuples)}
+        ON CONFLICT ("attemptId", "questionId") DO UPDATE SET
+          "isCorrect" = EXCLUDED."isCorrect",
+          "autoScoreRatio" = COALESCE(EXCLUDED."autoScoreRatio", "AttemptAnswer"."autoScoreRatio"),
+          "essayStatus" = COALESCE(EXCLUDED."essayStatus", "AttemptAnswer"."essayStatus"),
+          "timeSpentSeconds" = EXCLUDED."timeSpentSeconds"
+      `);
     }
 
     const breakdown = computeAttemptBreakdown({
@@ -392,39 +437,50 @@ export async function finalizeAttempt(
       });
     }
 
-    // Thông báo qua Gmail nếu học sinh chỉ còn đúng 1 lượt làm bài hôm nay
-    const nowPost = new Date();
-    const dayBounds = getVietnamDayBoundsUtc(nowPost);
-    const [usedTodayCount, extraAttempts, appSettings] = await Promise.all([
-      prisma.attempt.count({
-        where: {
-          studentId: pc.studentId,
-          examId: pc.examId,
-          deletedAt: null,
-          startedAt: { gte: dayBounds.startUtc, lt: dayBounds.nextDayStartUtc },
-        },
-      }),
-      getStudentExtraAttemptsForExam(pc.studentId, pc.examId, prisma, nowPost),
-      getAppSettings().catch(() => null),
-    ]);
-    const effectiveIsPremium = Boolean(
-      appSettings?.premiumEnabled && pc.studentIsPremium
-    );
-    const dailyLimit = resolveStudentEffectiveMaxAttempts({
-      baseMaxAttempts: pc.baseMaxAttempts,
-      extraAttempts,
-      isPremium: effectiveIsPremium,
-    });
-    const remainingToday = Math.max(0, dailyLimit - usedTodayCount);
-    if (remainingToday === 1) {
-      await sendLowAttemptRemainingEmail({
-        attemptId: pc.attemptId,
-        studentId: pc.studentId,
-        examId: pc.examId,
-        examTitle: pc.examTitle,
-        remainingAttempts: 1,
-        dailyLimit,
-      }).catch(() => null);
+    // Thông báo qua Gmail chạy nền qua after() nếu học sinh chỉ còn đúng 1 lượt làm bài hôm nay (không giữ HTTP /submit chờ SMTP)
+    const runLowAttemptNotice = async () => {
+      try {
+        const nowPost = new Date();
+        const dayBounds = getVietnamDayBoundsUtc(nowPost);
+        const [usedTodayCount, extraAttempts, appSettings] = await Promise.all([
+          prisma.attempt.count({
+            where: {
+              studentId: pc.studentId,
+              examId: pc.examId,
+              deletedAt: null,
+              startedAt: { gte: dayBounds.startUtc, lt: dayBounds.nextDayStartUtc },
+            },
+          }),
+          getStudentExtraAttemptsForExam(pc.studentId, pc.examId, prisma, nowPost),
+          getAppSettings().catch(() => null),
+        ]);
+        const effectiveIsPremium = Boolean(
+          appSettings?.premiumEnabled && pc.studentIsPremium
+        );
+        const dailyLimit = resolveStudentEffectiveMaxAttempts({
+          baseMaxAttempts: pc.baseMaxAttempts,
+          extraAttempts,
+          isPremium: effectiveIsPremium,
+        });
+        const remainingToday = Math.max(0, dailyLimit - usedTodayCount);
+        if (remainingToday === 1) {
+          await sendLowAttemptRemainingEmail({
+            attemptId: pc.attemptId,
+            studentId: pc.studentId,
+            examId: pc.examId,
+            examTitle: pc.examTitle,
+            remainingAttempts: 1,
+            dailyLimit,
+          }).catch(() => null);
+        }
+      } catch {
+        // Không làm ảnh hưởng kết quả nộp bài
+      }
+    };
+    try {
+      after(runLowAttemptNotice);
+    } catch {
+      void runLowAttemptNotice();
     }
   }
 
@@ -646,6 +702,32 @@ export async function buildActiveAttemptRunnerData(
         displayLabel: displayLabels[cIdx] || c.label,
         content: c.content,
       })),
+      // Chỉ cấp khóa phản hồi tức thì cho chế độ Ôn tập (PRACTICE_IMMEDIATE) để học sinh nhận phản hồi 0ms và gom nhiều đáp án vào 1 lần gửi /answer.
+      // Tuyệt đối KHÔNG gửi xuống chế độ thi thật (EXAM_AFTER_SUBMIT / EXAM_AFTER_CLOSE).
+      ...(isPractice
+        ? {
+            practiceKey:
+              q.questionType === "ESSAY"
+                ? {
+                    sampleAnswer: q.essaySampleAnswer || "",
+                    acceptableAnswers: Array.isArray(q.essayAcceptableAnswers)
+                      ? (q.essayAcceptableAnswers as string[])
+                      : [],
+                    explanation: q.explanation || "",
+                  }
+                : q.questionType === "MATCHING"
+                ? {
+                    matchingPairs: pairs,
+                    explanation: q.explanation || "",
+                  }
+                : {
+                    correctChoiceId:
+                      orderedChoices.find((c) => c.isCorrect)?.id ?? null,
+                    fallbackCorrectLabel: q.correctOptionLabel || "",
+                    explanation: q.explanation || "",
+                  },
+          }
+        : {}),
       feedback: showMcqPracticeFeedback
         ? {
             isCorrect: Boolean(savedAns?.isCorrect),

@@ -444,7 +444,10 @@ export function LeaderboardClient(props: Props) {
         sp.set("page", String(safeNextPage));
         sp.set("pageSize", String(props.pageSize));
       }
-      const res = await fetch(`/api/leaderboard?${sp.toString()}`, {
+      const apiEndpoint = props.isGuest
+        ? "/api/public/leaderboard"
+        : "/api/leaderboard";
+      const res = await fetch(`${apiEndpoint}?${sp.toString()}`, {
         signal: controller.signal,
       });
       const data = await res.json();

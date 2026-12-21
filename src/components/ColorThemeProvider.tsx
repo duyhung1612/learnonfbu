@@ -203,7 +203,7 @@ export function ColorThemeProvider({
       }
       if (window.matchMedia?.("(prefers-color-scheme: dark)").matches) {
         applyThemeToDocument("DARK");
-        syncServerThemeCookie("DARK");
+        // Chỉ áp dụng cục bộ theo hệ điều hành khi chưa có lựa chọn thủ công, không tự bắn PATCH /api/theme trên mỗi lượt khách/bot vào trang
         syncTimer = window.setTimeout(() => setThemeState("DARK"), 0);
         return () => {
           if (syncTimer !== null) window.clearTimeout(syncTimer);

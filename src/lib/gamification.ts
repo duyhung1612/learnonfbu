@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { DiligenceSource, Prisma, PrismaClient } from "@prisma/client";
@@ -273,70 +274,99 @@ export async function syncAttemptReviewCards(
       userId: params.userId,
       questionId: { in: qIds },
     },
+    select: {
+      questionId: true,
+      repetition: true,
+      intervalDays: true,
+      isUnsure: true,
+    },
   });
   const existingByQ = new Map(existingList.map((c) => [c.questionId, c]));
 
-  const toCreate: Prisma.ReviewCardCreateManyInput[] = [];
-  const toUpdateOps: Array<Promise<unknown>> = [];
+  // Gom toàn bộ thẻ ôn tập (tạo mới + cập nhật) thành 1 câu SQL UPSERT duy nhất thay vì N lệnh UPDATE rời rạc
+  const valueTuples: Prisma.Sql[] = [];
+  const seenQIds = new Set<string>();
 
   for (const item of params.results) {
+    if (seenQIds.has(item.questionId)) continue;
+    seenQIds.add(item.questionId);
     const isUnsure = unsureSet.has(item.questionId);
     const existing = existingByQ.get(item.questionId);
-    if (!existing) {
-      toCreate.push({
-        userId: params.userId,
-        questionId: item.questionId,
-        examId: params.examId,
-        language: params.language,
-        repetition: item.isCorrect ? 1 : 0,
-        intervalDays: 1,
-        // Câu sai hoặc chưa chắc đưa thẳng vào hàng đợi ôn tập hôm nay ngay lập tức
-        nextReviewAt: !item.isCorrect || isUnsure ? now : tomorrow,
-        lastResultCorrect: item.isCorrect,
-        isUnsure,
-      });
-    } else {
-      const nextRep = item.isCorrect ? existing.repetition + 1 : 0;
-      const nextInterval = !item.isCorrect
-        ? 1
-        : nextRep === 1
-        ? 1
-        : nextRep === 2
-        ? 3
-        : nextRep === 3
-        ? 7
-        : nextRep === 4
-        ? 14
-        : Math.min(30, existing.intervalDays * 2);
-      const nextDate =
-        !item.isCorrect || isUnsure
-          ? now
-          : new Date(now.getTime() + nextInterval * 24 * 60 * 60 * 1000);
 
-      toUpdateOps.push(
-        db.reviewCard.update({
-          where: { id: existing.id },
-          data: {
-            language: params.language,
-            repetition: nextRep,
-            intervalDays: nextInterval,
-            nextReviewAt: nextDate,
-            lastResultCorrect: item.isCorrect,
-            isUnsure: isUnsure ? true : existing.isUnsure,
-          },
-        })
-      );
-    }
+    const nextRep = existing
+      ? item.isCorrect
+        ? existing.repetition + 1
+        : 0
+      : item.isCorrect
+      ? 1
+      : 0;
+    const nextInterval = !existing
+      ? 1
+      : !item.isCorrect
+      ? 1
+      : nextRep === 1
+      ? 1
+      : nextRep === 2
+      ? 3
+      : nextRep === 3
+      ? 7
+      : nextRep === 4
+      ? 14
+      : Math.min(30, existing.intervalDays * 2);
+    // Câu sai hoặc chưa chắc đưa thẳng vào hàng đợi ôn tập hôm nay ngay lập tức
+    const nextDate = !existing
+      ? !item.isCorrect || isUnsure
+        ? now
+        : tomorrow
+      : !item.isCorrect || isUnsure
+      ? now
+      : new Date(now.getTime() + nextInterval * 24 * 60 * 60 * 1000);
+    const nextIsUnsure = existing ? (isUnsure ? true : existing.isUnsure) : isUnsure;
+
+    valueTuples.push(
+      Prisma.sql`(
+        ${crypto.randomUUID()},
+        ${params.userId},
+        ${item.questionId},
+        ${params.examId},
+        ${params.language},
+        ${nextRep}::integer,
+        ${nextInterval}::integer,
+        ${nextDate}::timestamptz,
+        ${item.isCorrect}::boolean,
+        ${nextIsUnsure}::boolean,
+        ${now}::timestamptz,
+        ${now}::timestamptz
+      )`
+    );
   }
 
-  if (toCreate.length > 0) {
-    await db.reviewCard.createMany({
-      data: toCreate,
-      skipDuplicates: true,
-    });
-  }
-  if (toUpdateOps.length > 0) {
-    await Promise.all(toUpdateOps);
+  if (valueTuples.length > 0) {
+    await db.$executeRaw(Prisma.sql`
+      INSERT INTO "ReviewCard" (
+        "id",
+        "userId",
+        "questionId",
+        "examId",
+        "language",
+        "repetition",
+        "intervalDays",
+        "nextReviewAt",
+        "lastResultCorrect",
+        "isUnsure",
+        "createdAt",
+        "updatedAt"
+      )
+      VALUES ${Prisma.join(valueTuples)}
+      ON CONFLICT ("userId", "questionId") DO UPDATE SET
+        "language" = EXCLUDED."language",
+        "repetition" = EXCLUDED."repetition",
+        "intervalDays" = EXCLUDED."intervalDays",
+        "nextReviewAt" = EXCLUDED."nextReviewAt",
+        "lastResultCorrect" = EXCLUDED."lastResultCorrect",
+        "isUnsure" = ("ReviewCard"."isUnsure" OR EXCLUDED."isUnsure"),
+        "updatedAt" = EXCLUDED."updatedAt"
+    `);
   }
 }
 
@@ -1466,11 +1496,11 @@ export async function buildStudentProgressSummary(userId: string) {
     enrollments,
     attempts,
     diligence16Weeks,
-    reviewCards,
-    dueReviewCount,
+    reviewStatsRows,
     recentAnswers7dAgg,
     todayPointsAgg,
     totalDiligencePoints,
+    skillAccuracyRows,
   ] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
@@ -1502,16 +1532,37 @@ export async function buildStudentProgressSummary(userId: string) {
       },
       select: { dateKey: true, points: true },
     }),
-    prisma.reviewCard.findMany({
-      where: buildVisibleReviewCardWhere(userId, now),
-      select: {
-        id: true,
-        lastResultCorrect: true,
-        lastReviewedAt: true,
-        isUnsure: true,
-      },
-    }),
-    getReqDueReviewCount(userId),
+    prisma.$queryRaw<
+      Array<{
+        total: number;
+        due: number;
+        wrong: number;
+        unsure: number;
+        reviewed7d: number;
+        reviewed7dCorrect: number;
+      }>
+    >(Prisma.sql`
+      SELECT
+        COUNT(*)::int AS "total",
+        COUNT(*) FILTER (WHERE rc."nextReviewAt" <= ${now})::int AS "due",
+        COUNT(*) FILTER (WHERE rc."lastResultCorrect" = false)::int AS "wrong",
+        COUNT(*) FILTER (WHERE rc."isUnsure" = true)::int AS "unsure",
+        COUNT(*) FILTER (WHERE rc."lastReviewedAt" >= ${sevenDaysAgoDate})::int AS "reviewed7d",
+        COUNT(*) FILTER (
+          WHERE rc."lastReviewedAt" >= ${sevenDaysAgoDate}
+            AND rc."lastResultCorrect" = true
+        )::int AS "reviewed7dCorrect"
+      FROM "ReviewCard" rc
+      INNER JOIN "Exam" e ON e."id" = rc."examId"
+      WHERE rc."userId" = ${userId}
+        AND e."deletedAt" IS NULL
+        AND e."status" IN ('PUBLISHED', 'CLOSED')
+        AND (
+          e."revealMode" <> 'EXAM_AFTER_CLOSE'
+          OR e."closeAt" IS NULL
+          OR e."closeAt" <= ${now}
+        )
+    `).catch(() => []),
     prisma.$queryRaw<Array<{ total: number; correct: number }>>(Prisma.sql`
       SELECT
         COUNT(*)::int AS "total",
@@ -1528,40 +1579,59 @@ export async function buildStudentProgressSummary(userId: string) {
       _sum: { points: true },
     }),
     getReqUserDiligenceSum(userId),
+    prisma.$queryRaw<
+      Array<{ questionType: string; total: number; correct: number }>
+    >(Prisma.sql`
+      SELECT
+        q."questionType"::text AS "questionType",
+        COUNT(*)::int AS "total",
+        COUNT(*) FILTER (WHERE aa."isCorrect" = true)::int AS "correct"
+      FROM "AttemptAnswer" aa
+      INNER JOIN "Attempt" a ON a."id" = aa."attemptId"
+      INNER JOIN "Question" q ON q."id" = aa."questionId"
+      WHERE a."studentId" = ${userId}
+        AND a."deletedAt" IS NULL
+        AND a."status" <> 'IN_PROGRESS'
+        AND aa."isCorrect" IS NOT NULL
+      GROUP BY q."questionType"
+    `).catch(() => []),
   ]);
 
   const classIds = enrollments.map((e) => e.classId);
-  const assignedExamsCount = await prisma.exam.count({
-    where: {
-      deletedAt: null,
-      status: { in: ["PUBLISHED", "CLOSED"] },
-      OR: [
-        ...(classIds.length > 0
-          ? [{ allowedClasses: { some: { classId: { in: classIds } } } }]
-          : []),
-        { allowedStudents: { some: { studentId: userId } } },
-      ],
-    },
-  });
-
   const completedUniqueExamIds = new Set(attempts.map((a) => a.examId));
   const completedAssignedIds = Array.from(completedUniqueExamIds);
+
+  const assignedStatsRows = await prisma.$queryRaw<
+    Array<{ assignedCount: number; completedInAssignedCount: number }>
+  >(Prisma.sql`
+    SELECT
+      COUNT(*)::int AS "assignedCount",
+      ${
+        completedAssignedIds.length > 0
+          ? Prisma.sql`COUNT(*) FILTER (WHERE e."id" IN (${Prisma.join(completedAssignedIds)}))::int`
+          : Prisma.sql`0::int`
+      } AS "completedInAssignedCount"
+    FROM "Exam" e
+    WHERE e."deletedAt" IS NULL
+      AND e."status" IN ('PUBLISHED', 'CLOSED')
+      AND (
+        EXISTS (
+          SELECT 1 FROM "ExamStudent" es
+          WHERE es."examId" = e."id" AND es."studentId" = ${userId}
+        )
+        ${
+          classIds.length > 0
+            ? Prisma.sql`OR EXISTS (
+                SELECT 1 FROM "ExamClass" ec
+                WHERE ec."examId" = e."id" AND ec."classId" IN (${Prisma.join(classIds)})
+              )`
+            : Prisma.empty
+        }
+      )
+  `);
+  const assignedExamsCount = Number(assignedStatsRows[0]?.assignedCount) || 0;
   const completedInAssignedCount =
-    assignedExamsCount > 0 && completedAssignedIds.length > 0
-      ? await prisma.exam.count({
-          where: {
-            id: { in: completedAssignedIds },
-            deletedAt: null,
-            status: { in: ["PUBLISHED", "CLOSED"] },
-            OR: [
-              ...(classIds.length > 0
-                ? [{ allowedClasses: { some: { classId: { in: classIds } } } }]
-                : []),
-              { allowedStudents: { some: { studentId: userId } } },
-            ],
-          },
-        })
-      : 0;
+    Number(assignedStatsRows[0]?.completedInAssignedCount) || 0;
   const treePercent =
     assignedExamsCount > 0
       ? Math.min(
@@ -1609,17 +1679,20 @@ export async function buildStudentProgressSummary(userId: string) {
     });
   }
 
-  // Tỉ lệ nhớ 7 ngày
-  const recentReviewed7d = reviewCards.filter(
-    (c) => c.lastReviewedAt && c.lastReviewedAt >= sevenDaysAgoDate
-  );
+  // Tỉ lệ nhớ 7 ngày (đã gộp tổng hợp ngay trong PostgreSQL)
+  const rcAgg = reviewStatsRows[0];
+  const learnedItemsCount = Number(rcAgg?.total) || 0;
+  const dueReviewCount = Number(rcAgg?.due) || 0;
+  const wrongReviewCount = Number(rcAgg?.wrong) || 0;
+  const unsureReviewCount = Number(rcAgg?.unsure) || 0;
+  const recentReviewed7dTotal = Number(rcAgg?.reviewed7d) || 0;
+  const recentReviewed7dCorrect = Number(rcAgg?.reviewed7dCorrect) || 0;
+
   const ansAgg = recentAnswers7dAgg[0];
   const ansTotal7d = Number(ansAgg?.total) || 0;
   const ansCorrect7d = Number(ansAgg?.correct) || 0;
-  const retentionNumerator =
-    ansCorrect7d +
-    recentReviewed7d.filter((c) => c.lastResultCorrect === true).length;
-  const retentionTotal = ansTotal7d + recentReviewed7d.length;
+  const retentionNumerator = ansCorrect7d + recentReviewed7dCorrect;
+  const retentionTotal = ansTotal7d + recentReviewed7dTotal;
   const retentionRate7d =
     retentionTotal > 0 ? Math.round((retentionNumerator / retentionTotal) * 100) : null;
 
@@ -1647,28 +1720,7 @@ export async function buildStudentProgressSummary(userId: string) {
     spentVirtualCoins: user?.spentVirtualCoins ?? 0,
   });
 
-  const wrongReviewCount = reviewCards.filter(
-    (c) => c.lastResultCorrect === false
-  ).length;
-  const unsureReviewCount = reviewCards.filter((c) => c.isUnsure).length;
   const last14DaysSeries = heatmapDays.slice(-14);
-
-  const skillAccuracyRows = await prisma.$queryRaw<
-    Array<{ questionType: string; total: number; correct: number }>
-  >(Prisma.sql`
-    SELECT
-      q."questionType"::text AS "questionType",
-      COUNT(*)::int AS "total",
-      COUNT(*) FILTER (WHERE aa."isCorrect" = true)::int AS "correct"
-    FROM "AttemptAnswer" aa
-    INNER JOIN "Attempt" a ON a."id" = aa."attemptId"
-    INNER JOIN "Question" q ON q."id" = aa."questionId"
-    WHERE a."studentId" = ${userId}
-      AND a."deletedAt" IS NULL
-      AND a."status" <> 'IN_PROGRESS'
-      AND aa."isCorrect" IS NOT NULL
-    GROUP BY q."questionType"
-  `).catch(() => []);
 
   const SKILL_LABEL_MAP: Record<string, string> = {
     MULTIPLE_CHOICE: "Trắc nghiệm",
@@ -1705,7 +1757,7 @@ export async function buildStudentProgressSummary(userId: string) {
     completedExamsCount: completedUniqueExamIds.size,
     assignedExamsCount,
     completedAttemptsCount: attempts.length,
-    learnedItemsCount: reviewCards.length,
+    learnedItemsCount,
     dueReviewCount,
     wrongReviewCount,
     unsureReviewCount,

@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { guardApi } from "@/lib/auth/api-guard";
+import { guardApiLite } from "@/lib/auth/api-guard";
 import { prisma } from "@/lib/db/prisma";
 import { sanitizePresencePath } from "@/lib/presence";
 
 export async function POST(request: NextRequest) {
-  const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"], {
+  const guard = await guardApiLite(["ADMIN", "TEACHER", "STUDENT"], {
     allowForcePasswordChange: true,
   });
   if (!guard.ok) return guard.response;

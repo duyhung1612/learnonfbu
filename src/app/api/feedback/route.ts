@@ -12,7 +12,7 @@ import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import { isSafeDisplayPageUrl } from "@/lib/url-safety";
 import {
   burstRateLimitResponse,
-  consumeDistributedRateLimit,
+  consumeLocalMemoryRateLimit,
 } from "@/lib/rate-limit";
 
 const createFeedbackSchema = z.object({
@@ -159,7 +159,7 @@ export async function POST(request: Request) {
   const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
   if (!guard.ok) return guard.response;
 
-  const burst = await consumeDistributedRateLimit({
+  const burst = consumeLocalMemoryRateLimit({
     key: `feedback_post:${guard.user.id}`,
     maxRequests: 15,
     windowMs: 60_000,

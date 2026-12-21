@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getAppSettings } from "@/lib/app-settings";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, getSessionUserLite } from "@/lib/auth/session";
 import {
   COLOR_THEME_COOKIE,
   ColorThemeMode,
@@ -73,7 +73,7 @@ export async function PATCH(request: Request) {
   }
 
   const nextTheme: ColorThemeMode = parsed.data.colorTheme;
-  const user = await getCurrentUser().catch(() => null);
+  const user = await getSessionUserLite().catch(() => null);
 
   if (user) {
     await prisma.user

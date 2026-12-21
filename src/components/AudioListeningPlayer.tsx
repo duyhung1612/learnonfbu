@@ -128,6 +128,7 @@ export function AudioListeningPlayer(props: {
               audioKey: props.audioKey,
               questionId: props.questionId,
             }),
+            keepalive: true,
           }).catch(() => {});
           if (audioRef.current) {
             audioRef.current.removeAttribute("src");

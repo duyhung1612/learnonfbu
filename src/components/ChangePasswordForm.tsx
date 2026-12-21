@@ -42,7 +42,6 @@ export function ChangePasswordForm(props: {
         : "/student";
     window.setTimeout(() => {
       router.replace(home);
-      router.refresh();
     }, 900);
   }
 

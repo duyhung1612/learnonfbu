@@ -32,7 +32,11 @@ import {
   XCircle,
   ZoomIn,
 } from "lucide-react";
-import { formatDuration } from "@/lib/grading";
+import {
+  computeMatchingRatio,
+  formatDuration,
+  isEssayAutoMatch,
+} from "@/lib/grading";
 import { useScrollLock } from "@/lib/scroll-lock";
 import { stripDocumentHeaderFooterNoise } from "@/lib/question-text-sanitizer";
 import {
@@ -40,7 +44,11 @@ import {
   SECTION_LABELS,
   SECTION_ORDER,
 } from "@/lib/exam-sections";
-import { EssaySubtypeKind, QuestionKind } from "@/lib/parsers/types";
+import {
+  EssaySubtypeKind,
+  MatchingPairItem,
+  QuestionKind,
+} from "@/lib/parsers/types";
 import {
   SKILL_NAV_META,
   extractUnitFromExamTitle,
@@ -57,6 +65,7 @@ import { useToast } from "./ToastProvider";
 import { dispatchPetReaction } from "@/lib/pet-events";
 import {
   ANSWER_BATCH_DEBOUNCE_MS,
+  ANSWER_BATCH_MAX_ITEMS,
   ANSWER_BATCH_MAX_WAIT_MS,
   KEEPALIVE_DEDUPE_WINDOW_MS,
   MAX_KEEPALIVE_BODY_BYTES,
@@ -96,6 +105,15 @@ export interface RunnerSectionInfo {
   orderIndex: number;
 }
 
+export interface RunnerPracticeKey {
+  correctChoiceId?: string | null;
+  fallbackCorrectLabel?: string;
+  sampleAnswer?: string;
+  acceptableAnswers?: string[];
+  matchingPairs?: MatchingPairItem[];
+  explanation: string;
+}
+
 export interface RunnerQuestion {
   id: string;
   displayNumber: number;
@@ -122,6 +140,7 @@ export interface RunnerQuestion {
   answeredAt?: string | null;
   isUnsure?: boolean;
   choices: RunnerChoice[];
+  practiceKey?: RunnerPracticeKey;
   feedback: RunnerFeedback | null;
 }
 
@@ -682,18 +701,55 @@ export function StudentExamRunner({
     };
   }, []);
 
+  const offlineCacheRef = useRef<Record<
+    string,
+    {
+      choiceId?: string;
+      textAnswer?: string;
+      matchingAnswers?: Record<string, string>;
+      lockPractice?: boolean;
+      timeSpentSeconds?: number;
+    }
+  > | null>(null);
+  const offlineWriteTimerRef = useRef<number | null>(null);
+
+  const flushOfflineStorageNow = useCallback(() => {
+    if (offlineWriteTimerRef.current !== null) {
+      window.clearTimeout(offlineWriteTimerRef.current);
+      offlineWriteTimerRef.current = null;
+    }
+    const cache = offlineCacheRef.current;
+    if (!cache) return;
+    try {
+      if (Object.keys(cache).length === 0) {
+        localStorage.removeItem(storageKey);
+      } else {
+        localStorage.setItem(storageKey, JSON.stringify(cache));
+      }
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [storageKey]);
+
   const readOfflineMap = useCallback((): Record<
     string,
     {
       choiceId?: string;
       textAnswer?: string;
       matchingAnswers?: Record<string, string>;
+      lockPractice?: boolean;
       timeSpentSeconds?: number;
     }
   > => {
+    if (offlineCacheRef.current !== null) {
+      return { ...offlineCacheRef.current };
+    }
     try {
       const raw = localStorage.getItem(storageKey);
-      if (!raw) return {};
+      if (!raw) {
+        offlineCacheRef.current = {};
+        return {};
+      }
       const parsed = JSON.parse(raw) as Record<string, unknown>;
       const out: Record<
         string,
@@ -701,6 +757,7 @@ export function StudentExamRunner({
           choiceId?: string;
           textAnswer?: string;
           matchingAnswers?: Record<string, string>;
+          lockPractice?: boolean;
           timeSpentSeconds?: number;
         }
       > = {};
@@ -712,12 +769,15 @@ export function StudentExamRunner({
             choiceId?: string;
             textAnswer?: string;
             matchingAnswers?: Record<string, string>;
+            lockPractice?: boolean;
             timeSpentSeconds?: number;
           };
         }
       }
-      return out;
+      offlineCacheRef.current = out;
+      return { ...out };
     } catch {
+      offlineCacheRef.current = {};
       return {};
     }
   }, [storageKey]);
@@ -729,18 +789,25 @@ export function StudentExamRunner({
         choiceId?: string;
         textAnswer?: string;
         matchingAnswers?: Record<string, string>;
+        lockPractice?: boolean;
         timeSpentSeconds?: number;
-      }
+      },
+      immediate = false
     ) => {
-      try {
-        const map = readOfflineMap();
-        map[questionId] = { ...(map[questionId] || {}), ...patch };
-        localStorage.setItem(storageKey, JSON.stringify(map));
-      } catch {
-        // ignore storage quota errors
+      const map = readOfflineMap();
+      map[questionId] = { ...(map[questionId] || {}), ...patch };
+      offlineCacheRef.current = map;
+      if (immediate) {
+        flushOfflineStorageNow();
+        return;
+      }
+      if (offlineWriteTimerRef.current === null && typeof window !== "undefined") {
+        offlineWriteTimerRef.current = window.setTimeout(() => {
+          flushOfflineStorageNow();
+        }, 400);
       }
     },
-    [readOfflineMap, storageKey]
+    [flushOfflineStorageNow, readOfflineMap]
   );
 
   useEffect(() => {
@@ -777,20 +844,13 @@ export function StudentExamRunner({
 
   const clearOfflinePending = useCallback(
     (questionId: string) => {
-      try {
-        const map = readOfflineMap();
-        if (!(questionId in map)) return;
-        delete map[questionId];
-        if (Object.keys(map).length === 0) {
-          localStorage.removeItem(storageKey);
-        } else {
-          localStorage.setItem(storageKey, JSON.stringify(map));
-        }
-      } catch {
-        // ignore
-      }
+      const map = readOfflineMap();
+      if (!(questionId in map)) return;
+      delete map[questionId];
+      offlineCacheRef.current = map;
+      flushOfflineStorageNow();
     },
-    [readOfflineMap, storageKey]
+    [flushOfflineStorageNow, readOfflineMap]
   );
 
   const stopAllAutosave = useCallback(
@@ -805,8 +865,13 @@ export function StudentExamRunner({
         window.clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
       }
+      if (offlineWriteTimerRef.current !== null) {
+        window.clearTimeout(offlineWriteTimerRef.current);
+        offlineWriteTimerRef.current = null;
+      }
       batchFirstDirtyAtRef.current = null;
       pendingBatchRef.current.clear();
+      offlineCacheRef.current = {};
       try {
         localStorage.removeItem(storageKey);
       } catch {
@@ -1002,10 +1067,19 @@ export function StudentExamRunner({
           }
           const candidate: AnswerSnapshot =
             item.questionType === "ESSAY"
-              ? { textAnswer: item.textAnswer ?? "" }
+              ? {
+                  textAnswer: item.textAnswer ?? "",
+                  locked: Boolean(item.lockPractice),
+                }
               : item.questionType === "MATCHING"
-              ? { matchingAnswers: canonicalizeMatchingMap(item.matchingAnswers) }
-              : { choiceId: item.choiceId ?? null };
+              ? {
+                  matchingAnswers: canonicalizeMatchingMap(item.matchingAnswers),
+                  locked: Boolean(item.lockPractice),
+                }
+              : {
+                  choiceId: item.choiceId ?? null,
+                  locked: Boolean(item.lockPractice),
+                };
           if (!hasAnswerChanged(item.questionType, candidate, baseline)) {
             pendingBatchRef.current.delete(qId);
             clearOfflinePending(qId);
@@ -1039,11 +1113,46 @@ export function StudentExamRunner({
             ...(item.matchingAnswers
               ? { matchingAnswers: item.matchingAnswers }
               : {}),
-            ...(item.isDraft !== undefined ? { isDraft: item.isDraft } : {}),
+            ...(item.lockPractice ? { lockPractice: true } : {}),
+            ...(!item.lockPractice && item.isDraft !== undefined
+              ? { isDraft: item.isDraft }
+              : {}),
           };
         });
 
         const bodyStr = JSON.stringify({ answers: payloadItems });
+
+        // Khi đóng tab/chuyển trang với keepalive mà payload bài Tự luận vượt trần 55KB, tự tách thành nhiều gói nhỏ để không mất đáp án
+        if (options?.keepalive && bodyStr.length >= MAX_KEEPALIVE_BODY_BYTES) {
+          flushOfflineStorageNow();
+          let chunk: typeof payloadItems = [];
+          let chunkBytes = 16;
+          for (const pItem of payloadItems) {
+            const itemStr = JSON.stringify(pItem);
+            if (chunk.length > 0 && chunkBytes + itemStr.length + 2 >= MAX_KEEPALIVE_BODY_BYTES) {
+              void fetch(`/api/student/attempts/${initialAttempt.id}/answer`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ answers: chunk }),
+                keepalive: true,
+              }).catch(() => {});
+              chunk = [];
+              chunkBytes = 16;
+            }
+            chunk.push(pItem);
+            chunkBytes += itemStr.length + 2;
+          }
+          if (chunk.length > 0) {
+            void fetch(`/api/student/attempts/${initialAttempt.id}/answer`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ answers: chunk }),
+              keepalive: true,
+            }).catch(() => {});
+          }
+          return true;
+        }
+
         const useKeepalive =
           Boolean(options?.keepalive) && bodyStr.length < MAX_KEEPALIVE_BODY_BYTES;
 
@@ -1249,6 +1358,7 @@ export function StudentExamRunner({
       applyLatestServerAnswers,
       broadcastCrossTab,
       clearOfflinePending,
+      flushOfflineStorageNow,
       initialAttempt.id,
       router,
       stopAllAutosave,
@@ -1267,6 +1377,7 @@ export function StudentExamRunner({
         choiceId?: string;
         textAnswer?: string;
         matchingAnswers?: Record<string, string>;
+        lockPractice?: boolean;
         isDraft?: boolean;
       }
     ) => {
@@ -1281,10 +1392,19 @@ export function StudentExamRunner({
 
       const candidate: AnswerSnapshot =
         questionType === "ESSAY"
-          ? { textAnswer: patch.textAnswer ?? "" }
+          ? {
+              textAnswer: patch.textAnswer ?? "",
+              locked: Boolean(patch.lockPractice),
+            }
           : questionType === "MATCHING"
-          ? { matchingAnswers: canonicalizeMatchingMap(patch.matchingAnswers) }
-          : { choiceId: patch.choiceId ?? null };
+          ? {
+              matchingAnswers: canonicalizeMatchingMap(patch.matchingAnswers),
+              locked: Boolean(patch.lockPractice),
+            }
+          : {
+              choiceId: patch.choiceId ?? null,
+              locked: Boolean(patch.lockPractice),
+            };
 
       if (!hasAnswerChanged(questionType, candidate, baseline)) {
         pendingBatchRef.current.delete(questionId);
@@ -1310,6 +1430,9 @@ export function StudentExamRunner({
       latestRevisionByQRef.current[questionId] = nextRev;
 
       const prevQueued = pendingBatchRef.current.get(questionId);
+      const effectiveLockPractice = Boolean(
+        patch.lockPractice || prevQueued?.lockPractice
+      );
       pendingBatchRef.current.set(questionId, {
         ...(prevQueued || {}),
         questionId,
@@ -1320,19 +1443,28 @@ export function StudentExamRunner({
         ...(patch.matchingAnswers !== undefined
           ? { matchingAnswers: canonicalizeMatchingMap(patch.matchingAnswers) }
           : {}),
+        ...(effectiveLockPractice
+          ? { lockPractice: true, isDraft: false }
+          : {}),
         timeSpentSeconds,
       });
 
-      saveOfflinePending(questionId, {
-        ...(patch.choiceId !== undefined ? { choiceId: patch.choiceId } : {}),
-        ...(patch.textAnswer !== undefined
-          ? { textAnswer: patch.textAnswer }
-          : {}),
-        ...(patch.matchingAnswers !== undefined
-          ? { matchingAnswers: canonicalizeMatchingMap(patch.matchingAnswers) }
-          : {}),
-        timeSpentSeconds,
-      });
+      saveOfflinePending(
+        questionId,
+        {
+          ...(patch.choiceId !== undefined ? { choiceId: patch.choiceId } : {}),
+          ...(patch.textAnswer !== undefined
+            ? { textAnswer: patch.textAnswer }
+            : {}),
+          ...(patch.matchingAnswers !== undefined
+            ? { matchingAnswers: canonicalizeMatchingMap(patch.matchingAnswers) }
+            : {}),
+          ...(effectiveLockPractice ? { lockPractice: true } : {}),
+          timeSpentSeconds,
+        },
+        // Khóa đáp án hoặc chọn trắc nghiệm lưu localStorage ngay; gõ Tự luận debounce 400ms để không lag phím
+        questionType !== "ESSAY" || effectiveLockPractice
+      );
 
       const now = Date.now();
       if (batchFirstDirtyAtRef.current === null) {
@@ -1356,7 +1488,15 @@ export function StudentExamRunner({
       setSaveStatus("saving");
       if (batchTimerRef.current !== null) {
         window.clearTimeout(batchTimerRef.current);
+        batchTimerRef.current = null;
       }
+
+      // Gom đủ ANSWER_BATCH_MAX_ITEMS câu mới thì gửi luôn 1 lượt, tránh dồn hàng đợi quá lớn
+      if (pendingBatchRef.current.size >= ANSWER_BATCH_MAX_ITEMS) {
+        void flushPendingBatch({ silent: true });
+        return;
+      }
+
       const elapsedSinceFirst = now - batchFirstDirtyAtRef.current;
       const remainingMaxWait = Math.max(
         0,
@@ -1458,11 +1598,38 @@ export function StudentExamRunner({
           });
           retryAttemptRef.current += 1;
           retryAfterUntilRef.current = Date.now() + delayMs;
+          // Đưa lại vào hàng đợi batch để tự động thử lại sau backoff
+          pendingBatchRef.current.set(questionId, {
+            questionId,
+            questionType,
+            revision: nextRev,
+            clientUpdatedAt,
+            timeSpentSeconds,
+            ...(typeof payload.choiceId === "string" ? { choiceId: payload.choiceId } : {}),
+            ...(typeof payload.textAnswer === "string" ? { textAnswer: payload.textAnswer } : {}),
+            ...(payload.matchingAnswers
+              ? {
+                  matchingAnswers: canonicalizeMatchingMap(
+                    payload.matchingAnswers as Record<string, string>
+                  ),
+                }
+              : {}),
+            ...(payload.lockPractice ? { lockPractice: true } : {}),
+          });
+          if (retryTimerRef.current !== null) {
+            window.clearTimeout(retryTimerRef.current);
+          }
+          retryTimerRef.current = window.setTimeout(() => {
+            retryTimerRef.current = null;
+            if (!attemptFinishedRef.current && pendingBatchRef.current.size > 0) {
+              void flushPendingBatchRef.current?.({ silent: true });
+            }
+          }, delayMs);
           setSaveStatus("unsaved");
           setSaveError(
             res.status === 429
-              ? "Máy chủ đang bận tạm thời: đáp án đã giữ tạm trên máy, vui lòng đợi ít giây rồi thử lại."
-              : data.error || "Chưa lưu được đáp án. Đã giữ tạm trên máy."
+              ? "Máy chủ đang bận tạm thời: đáp án đã giữ tạm trên máy, hệ thống sẽ tự thử lại sau ít giây."
+              : data.error || "Chưa lưu được đáp án. Đã giữ tạm trên máy và sẽ tự thử lại."
           );
           return null;
         }
@@ -1525,9 +1692,40 @@ export function StudentExamRunner({
         setSaveStatus(pendingBatchRef.current.size > 0 ? "saving" : "saved");
         return data;
       } catch {
+        const delayMs = computeRetryDelayMs({
+          attempt: retryAttemptRef.current,
+        });
+        retryAttemptRef.current += 1;
+        retryAfterUntilRef.current = Date.now() + delayMs;
+        pendingBatchRef.current.set(questionId, {
+          questionId,
+          questionType,
+          revision: nextRev,
+          clientUpdatedAt,
+          timeSpentSeconds,
+          ...(typeof payload.choiceId === "string" ? { choiceId: payload.choiceId } : {}),
+          ...(typeof payload.textAnswer === "string" ? { textAnswer: payload.textAnswer } : {}),
+          ...(payload.matchingAnswers
+            ? {
+                matchingAnswers: canonicalizeMatchingMap(
+                  payload.matchingAnswers as Record<string, string>
+                ),
+              }
+            : {}),
+          ...(payload.lockPractice ? { lockPractice: true } : {}),
+        });
+        if (retryTimerRef.current !== null) {
+          window.clearTimeout(retryTimerRef.current);
+        }
+        retryTimerRef.current = window.setTimeout(() => {
+          retryTimerRef.current = null;
+          if (!attemptFinishedRef.current && pendingBatchRef.current.size > 0) {
+            void flushPendingBatchRef.current?.({ silent: true });
+          }
+        }, delayMs);
         setSaveStatus("unsaved");
         setSaveError(
-          "Chưa lưu được do mất kết nối mạng: đáp án đã được giữ tạm trên máy."
+          "Chưa lưu được do mất kết nối mạng: đáp án đã được giữ tạm trên máy và sẽ tự đồng bộ lại."
         );
         return null;
       } finally {
@@ -1550,6 +1748,7 @@ export function StudentExamRunner({
   );
 
   const buildPendingAnswersPayload = useCallback(() => {
+    flushOfflineStorageNow();
     const byQ = new Map<
       string,
       {
@@ -1557,6 +1756,7 @@ export function StudentExamRunner({
         choiceId?: string;
         textAnswer?: string;
         matchingAnswers?: Record<string, string>;
+        lockPractice?: boolean;
         isDraft?: boolean;
         timeSpentSeconds: number;
         clientUpdatedAt: number;
@@ -1577,7 +1777,9 @@ export function StudentExamRunner({
         ...(item.matchingAnswers
           ? { matchingAnswers: canonicalizeMatchingMap(item.matchingAnswers) }
           : {}),
-        ...(initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE"
+        ...(item.lockPractice
+          ? { lockPractice: true }
+          : initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE"
           ? { isDraft: true }
           : {}),
       });
@@ -1588,16 +1790,18 @@ export function StudentExamRunner({
       const baseline = lastSavedSnapshotRef.current[q.id];
       if (baseline?.locked || byQ.has(q.id)) continue;
       const offline = offlineMap[q.id];
+      const wantsLock = Boolean(offline?.lockPractice || q.feedback);
       const candidate: AnswerSnapshot =
         q.questionType === "ESSAY"
-          ? { textAnswer: offline?.textAnswer ?? q.textAnswer ?? "" }
+          ? { textAnswer: offline?.textAnswer ?? q.textAnswer ?? "", locked: wantsLock }
           : q.questionType === "MATCHING"
           ? {
               matchingAnswers: canonicalizeMatchingMap(
                 offline?.matchingAnswers ?? q.matchingAnswers
               ),
+              locked: wantsLock,
             }
-          : { choiceId: offline?.choiceId ?? q.selectedChoiceId ?? null };
+          : { choiceId: offline?.choiceId ?? q.selectedChoiceId ?? null, locked: wantsLock };
 
       if (!hasAnswerChanged(q.questionType, candidate, baseline)) continue;
       byQ.set(q.id, {
@@ -1612,14 +1816,16 @@ export function StudentExamRunner({
           : candidate.choiceId
           ? { choiceId: candidate.choiceId }
           : {}),
-        ...(initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE"
+        ...(wantsLock
+          ? { lockPractice: true }
+          : initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE"
           ? { isDraft: true }
           : {}),
       });
     }
 
     return Array.from(byQ.values());
-  }, [getServerNowMs, initialAttempt.exam.revealMode, readOfflineMap]);
+  }, [flushOfflineStorageNow, getServerNowMs, initialAttempt.exam.revealMode, readOfflineMap]);
 
   const syncPendingAnswers = useCallback(async () => {
     if (attemptFinishedRef.current) return;
@@ -1671,7 +1877,9 @@ export function StudentExamRunner({
             ...(payload.matchingAnswers
               ? { matchingAnswers: canonicalizeMatchingMap(payload.matchingAnswers) }
               : {}),
-            ...(initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE"
+            ...(payload.lockPractice
+              ? { lockPractice: true }
+              : initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE"
               ? { isDraft: true }
               : {}),
           });
@@ -1826,6 +2034,7 @@ export function StudentExamRunner({
   ]);
 
   useEffect(() => {
+    const pendingBatch = pendingBatchRef.current;
     return () => {
       if (batchTimerRef.current !== null) {
         window.clearTimeout(batchTimerRef.current);
@@ -1835,13 +2044,22 @@ export function StudentExamRunner({
         window.clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
       }
+      flushOfflineStorageNow();
+      // Khi chuyển trang nội bộ (SPA unmount / bấm Back), vẫn xả hết đáp án còn chờ bằng keepalive để không mất bài
+      if (!attemptFinishedRef.current && pendingBatch.size > 0) {
+        void flushPendingBatchRef.current?.({
+          keepalive: true,
+          silent: true,
+          forceIgnoreBackoff: true,
+        });
+      }
     };
-  }, []);
+  }, [flushOfflineStorageNow]);
 
   const submitExam = useCallback(
     async (isAuto: boolean) => {
       if (submitting || attemptFinishedRef.current) return;
-      const missingMatching = questions.some((q) => {
+      const missingMatching = questionsRef.current.some((q) => {
         if (q.questionType !== "MATCHING") return false;
         const mMap = q.matchingAnswers || {};
         return (q.matchingLeftItems || []).some((item) => !mMap[item.id]?.trim());
@@ -1938,7 +2156,6 @@ export function StudentExamRunner({
       buildPendingAnswersPayload,
       flushQuestionTiming,
       initialAttempt.id,
-      questions,
       router,
       stopAllAutosave,
       submitting,
@@ -2032,6 +2249,7 @@ export function StudentExamRunner({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reason }),
+        keepalive: true,
       })
         .then((r) => r.json())
         .then((data) => {
@@ -2216,6 +2434,36 @@ export function StudentExamRunner({
     );
 
     if (initialAttempt.exam.revealMode === "PRACTICE_IMMEDIATE") {
+      if (targetQ.practiceKey) {
+        const pk = targetQ.practiceKey;
+        const correctChoiceId = pk.correctChoiceId ?? null;
+        const matchedCorrect = targetQ.choices.find(
+          (c) => c.id === correctChoiceId
+        );
+        const isCorrect = Boolean(correctChoiceId && choiceId === correctChoiceId);
+        const instantFeedback: RunnerFeedback = {
+          isCorrect,
+          correctChoiceId,
+          correctDisplayLabel:
+            matchedCorrect?.displayLabel || pk.fallbackCorrectLabel || "",
+          explanation: pk.explanation || "",
+        };
+        setQuestions((prev) =>
+          prev.map((q) =>
+            q.id === questionId
+              ? { ...q, selectedChoiceId: choiceId, feedback: instantFeedback }
+              : q
+          )
+        );
+        triggerPetFeedback(isCorrect);
+        // Gom nhiều câu vào 1 lần gọi /answer (server vẫn chấm lại độc lập và lưu DB)
+        enqueueAnswerChange(questionId, targetQ.questionType, {
+          choiceId,
+          lockPractice: true,
+        });
+        return;
+      }
+
       const data = await persistAnswerPayload(
         questionId,
         targetQ.questionType,
@@ -2294,6 +2542,68 @@ export function StudentExamRunner({
       targetQ.feedback
     ) {
       return;
+    }
+
+    if (targetQ.practiceKey) {
+      const pk = targetQ.practiceKey;
+      if (targetQ.questionType === "ESSAY") {
+        const textVal = targetQ.textAnswer || "";
+        const isCorrect = isEssayAutoMatch(
+          textVal,
+          pk.sampleAnswer ?? null,
+          pk.acceptableAnswers ?? []
+        );
+        const instantFeedback: RunnerFeedback = {
+          isCorrect,
+          correctChoiceId: null,
+          correctDisplayLabel: pk.sampleAnswer || "Đáp án mẫu",
+          explanation: pk.explanation || "",
+        };
+        setQuestions((prev) =>
+          prev.map((q) =>
+            q.id === questionId ? { ...q, feedback: instantFeedback } : q
+          )
+        );
+        triggerPetFeedback(isCorrect);
+        enqueueAnswerChange(questionId, "ESSAY", {
+          textAnswer: textVal,
+          lockPractice: true,
+          isDraft: false,
+        });
+        return;
+      }
+
+      if (targetQ.questionType === "MATCHING") {
+        const pairs = pk.matchingPairs ?? [];
+        const cleanedMap = canonicalizeMatchingMap(targetQ.matchingAnswers);
+        if (Object.keys(cleanedMap).length < pairs.length) {
+          setSaveError(
+            "Vui lòng nối đủ tất cả các cặp trước khi kiểm tra & khóa đáp án Matching."
+          );
+          return;
+        }
+        const matchRes = computeMatchingRatio(cleanedMap, pairs);
+        const isCorrect =
+          matchRes.totalPairs > 0 && matchRes.matchedPairs === matchRes.totalPairs;
+        const instantFeedback: RunnerFeedback = {
+          isCorrect,
+          correctChoiceId: null,
+          correctDisplayLabel: `Đúng ${matchRes.matchedPairs}/${matchRes.totalPairs} cặp`,
+          explanation: pk.explanation || "",
+        };
+        setQuestions((prev) =>
+          prev.map((q) =>
+            q.id === questionId ? { ...q, feedback: instantFeedback } : q
+          )
+        );
+        triggerPetFeedback(isCorrect);
+        enqueueAnswerChange(questionId, "MATCHING", {
+          matchingAnswers: cleanedMap,
+          lockPractice: true,
+          isDraft: false,
+        });
+        return;
+      }
     }
 
     pendingBatchRef.current.delete(questionId);

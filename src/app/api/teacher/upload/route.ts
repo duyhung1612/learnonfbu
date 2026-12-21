@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { guardApi } from "@/lib/auth/api-guard";
 import { prisma } from "@/lib/db/prisma";
 import { getAppSettings, getStartOfTodayVietnamUtc } from "@/lib/app-settings";
@@ -11,7 +11,7 @@ import {
 } from "@/lib/parsers";
 import { saveUploadedSourceFile } from "@/lib/storage";
 import { validateZipBufferSafety } from "@/lib/parsers/zip-safety";
-import { sweepExpiredDraftFiles } from "@/lib/storage/cleanup";
+import { sweepExpiredDraftFilesThrottled } from "@/lib/storage/cleanup";
 import {
   burstRateLimitResponse,
   consumeDistributedRateLimit,
@@ -134,7 +134,9 @@ export async function POST(request: Request) {
       buffer,
       contentType: file.type || "application/octet-stream",
     });
-    void sweepExpiredDraftFiles().catch(() => {});
+    after(async () => {
+      await sweepExpiredDraftFilesThrottled().catch(() => {});
+    });
 
     // Giữ nguyên dấu gạch ngang (-) trong tên file, nhưng tự bỏ hậu tố "Learn on FBU" nếu tên file nguồn chứa tên web
     const baseTitle = file.name

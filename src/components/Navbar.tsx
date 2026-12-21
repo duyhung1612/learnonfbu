@@ -1,14 +1,8 @@
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { calculateAvatarShopCoins } from "@/lib/avatar-shop";
-import {
-  getReqUnreadFeedbackReplyCount,
-  getReqUserDiligenceSum,
-} from "@/lib/layout-request-cache";
-import {
-  getEffectiveStreak,
-  getReqDueReviewCount,
-} from "@/lib/gamification";
+import { getReqLayoutUserSummary } from "@/lib/layout-request-cache";
+import { getEffectiveStreak } from "@/lib/gamification";
 import { NavbarClient } from "./NavbarClient";
 
 export interface NavbarUser {
@@ -62,160 +56,73 @@ export async function Navbar({
     typeof user?.premiumBonusCoins === "number" &&
     typeof user?.adminBonusCoins === "number";
 
-  const unreadFeedbackPromise = user?.id
-    ? getReqUnreadFeedbackReplyCount(user.id)
-    : Promise.resolve(0);
+  if (user?.id && baseUser) {
+    // Tái sử dụng cùng 1 truy vấn SQL đã được React cache trong RootLayout (0 query thừa!)
+    const [summary, userStatsRow] = await Promise.all([
+      getReqLayoutUserSummary(user.id, user.role),
+      !hasCoinFieldsFromSession
+        ? prisma.user
+            .findUnique({
+              where: { id: user.id },
+              select: {
+                isPremium: true,
+                currentStreak: true,
+                lastStudyDate: true,
+                spentVirtualCoins: true,
+                premiumBonusCoins: true,
+                adminBonusCoins: true,
+              },
+            })
+            .catch(() => null)
+        : Promise.resolve({
+            isPremium: Boolean(user.isPremium),
+            currentStreak: user.currentStreak ?? 0,
+            lastStudyDate: user.lastStudyDate ?? null,
+            spentVirtualCoins: user.spentVirtualCoins ?? 0,
+            premiumBonusCoins: user.premiumBonusCoins ?? 0,
+            adminBonusCoins: user.adminBonusCoins ?? 0,
+          }),
+    ]);
 
-  // Chỉ truy vấn lại bảng User nếu caller không truyền dữ liệu Xu từ getCurrentUser()
-  const coinUserPromise =
-    user?.id && !hasCoinFieldsFromSession
-      ? prisma.user
-          .findUnique({
-            where: { id: user.id },
-            select: {
-              isPremium: true,
-              currentStreak: true,
-              lastStudyDate: true,
-              spentVirtualCoins: true,
-              premiumBonusCoins: true,
-              adminBonusCoins: true,
-            },
-          })
-          .catch(() => null)
-      : Promise.resolve(
-          user
-            ? {
-                isPremium: Boolean(user.isPremium),
-                currentStreak: user.currentStreak ?? 0,
-                lastStudyDate: user.lastStudyDate ?? null,
-                spentVirtualCoins: user.spentVirtualCoins ?? 0,
-                premiumBonusCoins: user.premiumBonusCoins ?? 0,
-                adminBonusCoins: user.adminBonusCoins ?? 0,
-              }
-            : null
-        );
-
-  const diligenceSumPromise = user?.id
-    ? getReqUserDiligenceSum(user.id)
-    : Promise.resolve(0);
-
-  if (user?.role === "STUDENT" && user.id && baseUser) {
-    const [count, userStatsRow, earnedStudyCoins, scoreAgg, unreadFeedbackCount] =
-      await Promise.all([
-        getReqDueReviewCount(user.id),
-        coinUserPromise,
-        diligenceSumPromise,
-        prisma.attempt
-          .aggregate({
-            where: {
-              studentId: user.id,
-              deletedAt: null,
-              status: { not: "IN_PROGRESS" },
-              score: { not: null },
-              OR: [
-                { essayGradingStatus: null },
-                { essayGradingStatus: "TEACHER_FINALIZED" },
-              ],
-            },
-            _avg: { score: true },
-          })
-          .catch(() => ({ _avg: { score: null } })),
-        unreadFeedbackPromise,
-      ]);
-    dueReviewCount = count;
-    unreadFeedbackReplyCount = unreadFeedbackCount;
+    unreadFeedbackReplyCount = summary.unreadFeedbackReplyCount;
     const coins = calculateAvatarShopCoins({
-      earnedFromStudyCoins: earnedStudyCoins,
+      earnedFromStudyCoins: summary.diligenceSum,
       premiumBonusCoins: userStatsRow?.premiumBonusCoins ?? 0,
       adminBonusCoins: userStatsRow?.adminBonusCoins ?? 0,
       spentVirtualCoins: userStatsRow?.spentVirtualCoins ?? 0,
     });
-    const rawAvg = scoreAgg._avg.score;
-    const averageScore =
-      typeof rawAvg === "number" && Number.isFinite(rawAvg)
-        ? Math.round(rawAvg * 100) / 100
-        : null;
-    effectiveUser = {
-      ...baseUser,
-      isPremium: Boolean(user.isPremium),
-      currentStreak: getEffectiveStreak(
-        userStatsRow?.currentStreak ?? user.currentStreak ?? 0,
-        userStatsRow?.lastStudyDate ?? user.lastStudyDate ?? null
-      ),
-      averageScore,
-      diligencePoints: coins.studyEarnedCoins,
-      availableCoins: coins.availableCoins,
-    };
-  } else if (user?.role === "ADMIN" && user.id && baseUser) {
-    // Gộp 3 câu đếm huy hiệu Góp ý & CSKH Admin thành 1 câu SQL duy nhất
-    const [inboxRows, unreadFeedbackCount, userStatsRow, earnedStudyCoins] =
-      await Promise.all([
-        prisma
-          .$queryRaw<Array<{ total: number }>>`
-            SELECT (
-              (SELECT COUNT(*)::int FROM "ClassMaterialOrder" WHERE "status" = 'PENDING') +
-              (SELECT COUNT(*)::int FROM "SupportMessage" WHERE "status" = 'NEW') +
-              (SELECT COUNT(*)::int FROM "FeedbackReport" WHERE "status" = 'NEW')
-            )::int AS "total"
-          `
-          .catch(() => [{ total: 0 }]),
-        unreadFeedbackPromise,
-        coinUserPromise,
-        diligenceSumPromise,
-      ]);
-    adminInboxCount = Number(inboxRows[0]?.total) || 0;
-    unreadFeedbackReplyCount = unreadFeedbackCount;
-    const coins = calculateAvatarShopCoins({
-      earnedFromStudyCoins: earnedStudyCoins,
-      premiumBonusCoins: userStatsRow?.premiumBonusCoins ?? 0,
-      adminBonusCoins: userStatsRow?.adminBonusCoins ?? 0,
-      spentVirtualCoins: userStatsRow?.spentVirtualCoins ?? 0,
-    });
-    effectiveUser = {
-      ...baseUser,
-      currentStreak: getEffectiveStreak(
-        userStatsRow?.currentStreak ?? user.currentStreak ?? 0,
-        userStatsRow?.lastStudyDate ?? user.lastStudyDate ?? null
-      ),
-      diligencePoints: coins.studyEarnedCoins,
-      availableCoins: coins.availableCoins,
-    };
-  } else if (user?.role === "TEACHER" && user.id && baseUser) {
-    const [orderCount, unreadFeedbackCount, userStatsRow, earnedStudyCoins] =
-      await Promise.all([
-        prisma.classMaterialOrder
-          .count({
-            where: {
-              status: { in: ["PENDING", "CONFIRMED"] },
-              approvalStatus: "PENDING",
-              OR: [
-                { class: { teacherId: user.id } },
-                { extraClass: { teacherId: user.id } },
-              ],
-            },
-          })
-          .catch(() => 0),
-        unreadFeedbackPromise,
-        coinUserPromise,
-        diligenceSumPromise,
-      ]);
-    teacherOrderCount = orderCount;
-    unreadFeedbackReplyCount = unreadFeedbackCount;
-    const coins = calculateAvatarShopCoins({
-      earnedFromStudyCoins: earnedStudyCoins,
-      premiumBonusCoins: userStatsRow?.premiumBonusCoins ?? 0,
-      adminBonusCoins: userStatsRow?.adminBonusCoins ?? 0,
-      spentVirtualCoins: userStatsRow?.spentVirtualCoins ?? 0,
-    });
-    effectiveUser = {
-      ...baseUser,
-      currentStreak: getEffectiveStreak(
-        userStatsRow?.currentStreak ?? user.currentStreak ?? 0,
-        userStatsRow?.lastStudyDate ?? user.lastStudyDate ?? null
-      ),
-      diligencePoints: coins.studyEarnedCoins,
-      availableCoins: coins.availableCoins,
-    };
+    const effectiveStreak = getEffectiveStreak(
+      userStatsRow?.currentStreak ?? user.currentStreak ?? 0,
+      userStatsRow?.lastStudyDate ?? user.lastStudyDate ?? null
+    );
+
+    if (user.role === "STUDENT") {
+      dueReviewCount = summary.dueReviewCount;
+      effectiveUser = {
+        ...baseUser,
+        isPremium: Boolean(user.isPremium),
+        currentStreak: effectiveStreak,
+        averageScore: summary.averageScore,
+        diligencePoints: coins.studyEarnedCoins,
+        availableCoins: coins.availableCoins,
+      };
+    } else if (user.role === "ADMIN") {
+      adminInboxCount = summary.adminInboxCount;
+      effectiveUser = {
+        ...baseUser,
+        currentStreak: effectiveStreak,
+        diligencePoints: coins.studyEarnedCoins,
+        availableCoins: coins.availableCoins,
+      };
+    } else if (user.role === "TEACHER") {
+      teacherOrderCount = summary.teacherOrderCount;
+      effectiveUser = {
+        ...baseUser,
+        currentStreak: effectiveStreak,
+        diligencePoints: coins.studyEarnedCoins,
+        availableCoins: coins.availableCoins,
+      };
+    }
   }
 
   return (

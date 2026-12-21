@@ -1,9 +1,9 @@
 import crypto from "crypto";
-import { EssayGradingStatus, Prisma } from "@prisma/client";
+import { AttemptStatus, EssayGradingStatus, Prisma, RevealMode } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { finalizeAttempt } from "@/lib/attempt-service";
-import { isEnrollmentExpired } from "@/lib/batch-queries";
+import { schedulePresenceTouch } from "@/lib/auth/session";
 import {
   areMatchingMapsEqual,
   canonicalizeMatchingMap,
@@ -114,65 +114,52 @@ export function dedupeBatchItems(items: AnswerInputItem[]): AnswerInputItem[] {
 }
 
 /**
- * Kiểm tra lại trạng thái IN_PROGRESS + hạn nộp ngay trong transaction trước khi ghi
- * và dùng điều kiện WHERE EXCLUDED."answeredAt" >= "AttemptAnswer"."answeredAt" để
+ * Ghi batch đáp án nguyên tử trong 1 câu SQL CTE duy nhất (không mở interactive $transaction / BEGIN / COMMIT / DEALLOCATE ALL):
+ * kiểm tra lại trạng thái IN_PROGRESS + hạn cứng + hạn đóng đề ngay lúc ghi,
+ * đồng thời dùng WHERE EXCLUDED."answeredAt" >= "AttemptAnswer"."answeredAt" để
  * không bao giờ ghi đè đáp án mới bằng request trễ từ tab/phiên cũ hơn.
  */
 async function upsertAnswersBatchIfInProgress(params: {
   attemptId: string;
+  hardExpiry: Date;
   rows: PreparedAnswerWrite[];
 }): Promise<{ ok: true; writtenIds: Set<string> } | { ok: false }> {
   if (params.rows.length === 0) {
     return { ok: true, writtenIds: new Set() };
   }
 
-  return prisma.$transaction(async (tx) => {
-    const fresh = await tx.attempt.findUnique({
-      where: { id: params.attemptId },
-      select: {
-        status: true,
-        startedAt: true,
-        expiresAt: true,
-        deletedAt: true,
-        exam: { select: { closeAt: true, deletedAt: true } },
-      },
-    });
-    const nowCheck = new Date();
-    const hardExpiry = fresh
-      ? getHardAttemptExpiry(fresh.startedAt, fresh.expiresAt)
-      : null;
-    const expired =
-      !fresh ||
-      Boolean(fresh.deletedAt) ||
-      fresh.status !== "IN_PROGRESS" ||
-      Boolean(fresh.exam.deletedAt) ||
-      (hardExpiry !== null &&
-        nowCheck >= new Date(hardExpiry.getTime() + 5000)) ||
-      Boolean(
-        fresh.exam.closeAt &&
-          nowCheck >= new Date(fresh.exam.closeAt.getTime() + 5000)
-      );
-    if (expired) {
-      return { ok: false as const };
-    }
+  const expiryGraceCutoff = new Date(params.hardExpiry.getTime() + 5000);
+  const valueTuples = params.rows.map((row) =>
+    Prisma.sql`(
+      ${crypto.randomUUID()},
+      ${params.attemptId},
+      ${row.questionId},
+      ${row.selectedChoiceId},
+      ${row.textAnswer},
+      ${row.matchingAnswers !== null ? JSON.stringify(row.matchingAnswers) : null}::jsonb,
+      ${row.isCorrect}::boolean,
+      ${row.autoScoreRatio}::double precision,
+      ${row.essayStatus}::"EssayGradingStatus",
+      ${row.timeSpentSeconds}::integer,
+      ${row.answeredAt}::timestamptz
+    )`
+  );
 
-    const valueTuples = params.rows.map((row) =>
-      Prisma.sql`(
-        ${crypto.randomUUID()},
-        ${params.attemptId},
-        ${row.questionId},
-        ${row.selectedChoiceId},
-        ${row.textAnswer},
-        ${row.matchingAnswers !== null ? JSON.stringify(row.matchingAnswers) : null}::jsonb,
-        ${row.isCorrect}::boolean,
-        ${row.autoScoreRatio}::double precision,
-        ${row.essayStatus}::"EssayGradingStatus",
-        ${row.timeSpentSeconds}::integer,
-        ${row.answeredAt}
-      )`
-    );
-
-    const updatedRows = await tx.$queryRaw<Array<{ questionId: string }>>`
+  const resultRows = await prisma.$queryRaw<
+    Array<{ isValid: boolean; writtenIds: string[] | null }>
+  >(Prisma.sql`
+    WITH valid_attempt AS (
+      SELECT a."id"
+      FROM "Attempt" a
+      JOIN "Exam" e ON e."id" = a."examId"
+      WHERE a."id" = ${params.attemptId}
+        AND a."deletedAt" IS NULL
+        AND a."status" = 'IN_PROGRESS'::"AttemptStatus"
+        AND e."deletedAt" IS NULL
+        AND NOW() < ${expiryGraceCutoff}::timestamptz
+        AND (e."closeAt" IS NULL OR NOW() < e."closeAt" + INTERVAL '5 seconds')
+    ),
+    upserted AS (
       INSERT INTO "AttemptAnswer" (
         "id",
         "attemptId",
@@ -186,7 +173,21 @@ async function upsertAnswersBatchIfInProgress(params: {
         "timeSpentSeconds",
         "answeredAt"
       )
-      VALUES ${Prisma.join(valueTuples)}
+      SELECT v.*
+      FROM (VALUES ${Prisma.join(valueTuples)}) AS v(
+        "id",
+        "attemptId",
+        "questionId",
+        "selectedChoiceId",
+        "textAnswer",
+        "matchingAnswers",
+        "isCorrect",
+        "autoScoreRatio",
+        "essayStatus",
+        "timeSpentSeconds",
+        "answeredAt"
+      )
+      WHERE EXISTS (SELECT 1 FROM valid_attempt)
       ON CONFLICT ("attemptId", "questionId") DO UPDATE SET
         "selectedChoiceId" = COALESCE(EXCLUDED."selectedChoiceId", "AttemptAnswer"."selectedChoiceId"),
         "textAnswer" = COALESCE(EXCLUDED."textAnswer", "AttemptAnswer"."textAnswer"),
@@ -198,13 +199,24 @@ async function upsertAnswersBatchIfInProgress(params: {
         "answeredAt" = GREATEST("AttemptAnswer"."answeredAt", EXCLUDED."answeredAt")
       WHERE EXCLUDED."answeredAt" >= "AttemptAnswer"."answeredAt"
       RETURNING "questionId"
-    `;
+    )
+    SELECT
+      EXISTS (SELECT 1 FROM valid_attempt) AS "isValid",
+      COALESCE(
+        (SELECT array_agg("questionId") FROM upserted),
+        ARRAY[]::text[]
+      ) AS "writtenIds"
+  `);
 
-    return {
-      ok: true as const,
-      writtenIds: new Set(updatedRows.map((r) => r.questionId)),
-    };
-  });
+  const first = resultRows[0];
+  if (!first || !first.isValid) {
+    return { ok: false as const };
+  }
+
+  return {
+    ok: true as const,
+    writtenIds: new Set(Array.isArray(first.writtenIds) ? first.writtenIds : []),
+  };
 }
 
 function clampClientUpdatedAt(
@@ -291,6 +303,23 @@ function buildExistingChoiceFeedback(params: {
   };
 }
 
+interface AttemptAccessRow {
+  id: string;
+  studentId: string;
+  examId: string;
+  status: AttemptStatus;
+  startedAt: Date;
+  expiresAt: Date;
+  deletedAt: Date | null;
+  choiceOrders: Prisma.JsonValue | null;
+  revealMode: RevealMode;
+  closeAt: Date | null;
+  examDeletedAt: Date | null;
+  inAllowedStudent: boolean;
+  hasActiveClassAccess: boolean;
+  hasAnyClassEnrollment: boolean;
+}
+
 /**
  * Xử lý validate, chống lưu trùng, chống ghi đè đáp án mới bằng request cũ và ghi atomic
  * cho cả route PATCH /answer lẫn payload pendingAnswers bên trong POST /submit.
@@ -308,32 +337,59 @@ export async function saveAttemptAnswers(params: {
   const questionIds = items.map((item) => item.questionId);
   const now = params.now ?? new Date();
 
-  const [attempt, questions, existingAnswers] = await Promise.all([
-    prisma.attempt.findUnique({
-      where: { id: params.attemptId },
-      select: {
-        id: true,
-        studentId: true,
-        examId: true,
-        status: true,
-        startedAt: true,
-        expiresAt: true,
-        deletedAt: true,
-        exam: {
-          select: {
-            id: true,
-            revealMode: true,
-            closeAt: true,
-            deletedAt: true,
-            allowedClasses: { select: { classId: true } },
-            allowedStudents: {
-              where: { studentId: params.studentId },
-              select: { studentId: true },
-            },
-          },
-        },
-      },
-    }),
+  // Gộp Attempt + Exam + ExamClass + ExamStudent + ClassEnrollment + SaleBatch + choiceOrders thành 1 câu SQL duy nhất
+  const [attemptRows, questions, existingAnswers] = await Promise.all([
+    prisma.$queryRaw<AttemptAccessRow[]>(Prisma.sql`
+      SELECT
+        a."id",
+        a."studentId",
+        a."examId",
+        a."status",
+        a."startedAt",
+        a."expiresAt",
+        a."deletedAt",
+        CASE WHEN e."revealMode" = 'PRACTICE_IMMEDIATE'::"RevealMode" THEN a."choiceOrders" ELSE NULL END AS "choiceOrders",
+        e."revealMode",
+        e."closeAt",
+        e."deletedAt" AS "examDeletedAt",
+        ${
+          params.skipAccessCheck
+            ? Prisma.sql`true`
+            : Prisma.sql`EXISTS (
+                SELECT 1 FROM "ExamStudent" es
+                WHERE es."examId" = a."examId" AND es."studentId" = ${params.studentId}
+              )`
+        } AS "inAllowedStudent",
+        ${
+          params.skipAccessCheck
+            ? Prisma.sql`true`
+            : Prisma.sql`EXISTS (
+                SELECT 1
+                FROM "ExamClass" ec
+                JOIN "ClassEnrollment" ce ON ce."classId" = ec."classId"
+                LEFT JOIN "SaleBatch" sb ON sb."id" = ce."batchId"
+                WHERE ec."examId" = a."examId"
+                  AND ce."studentId" = ${params.studentId}
+                  AND (ce."expiresAt" IS NULL OR ce."expiresAt" > ${now}::timestamptz)
+                  AND (sb."id" IS NULL OR sb."endsAt" > ${now}::timestamptz)
+              )`
+        } AS "hasActiveClassAccess",
+        ${
+          params.skipAccessCheck
+            ? Prisma.sql`false`
+            : Prisma.sql`EXISTS (
+                SELECT 1
+                FROM "ExamClass" ec
+                JOIN "ClassEnrollment" ce ON ce."classId" = ec."classId"
+                WHERE ec."examId" = a."examId"
+                  AND ce."studentId" = ${params.studentId}
+              )`
+        } AS "hasAnyClassEnrollment"
+      FROM "Attempt" a
+      JOIN "Exam" e ON e."id" = a."examId"
+      WHERE a."id" = ${params.attemptId}
+      LIMIT 1
+    `),
     prisma.question.findMany({
       where: { id: { in: questionIds } },
       select: {
@@ -370,74 +426,46 @@ export async function saveAttemptAnswers(params: {
     }),
   ]);
 
-  if (!attempt || attempt.deletedAt) {
+  const attemptRow = attemptRows[0];
+  if (!attemptRow || attemptRow.deletedAt) {
     return { kind: "not_found", error: "Không tìm thấy lượt làm bài." };
   }
 
-  if (attempt.studentId !== params.studentId) {
+  if (attemptRow.studentId !== params.studentId) {
     return {
       kind: "forbidden",
       error: "Bạn không có quyền sửa bài làm của người khác.",
     };
   }
 
-  if (attempt.exam.deletedAt) {
+  if (attemptRow.examDeletedAt) {
     return {
       kind: "forbidden",
       error: "Bài kiểm tra này đã được giảng viên chuyển vào thùng rác.",
     };
   }
 
-  const allowedClassIds = attempt.exam.allowedClasses.map((ec) => ec.classId);
-  const inAllowedStudent = attempt.exam.allowedStudents.length > 0;
-  const existingByQ = new Map(existingAnswers.map((a) => [a.questionId, a]));
-  const questionById = new Map(questions.map((q) => [q.id, q]));
-
-  const needsChoiceOrders =
-    attempt.exam.revealMode === "PRACTICE_IMMEDIATE" &&
-    items.some((item) => {
-      const q = questionById.get(item.questionId);
-      return q && q.questionType !== "ESSAY" && q.questionType !== "MATCHING";
-    });
-
-  const needsFallbackTiming = items.some((item) => {
-    const existing = existingByQ.get(item.questionId);
-    const hasDirect =
-      (item.timeSpentSeconds !== undefined && item.timeSpentSeconds > 0) ||
-      (existing?.timeSpentSeconds ?? 0) > 0;
-    return !hasDirect;
-  });
-
-  const [matchingEnrollments, choiceOrdersRow] = await Promise.all([
-    !params.skipAccessCheck && !inAllowedStudent && allowedClassIds.length > 0
-      ? prisma.classEnrollment.findMany({
-          where: {
-            studentId: params.studentId,
-            classId: { in: allowedClassIds },
-          },
-          select: {
-            classId: true,
-            expiresAt: true,
-            batch: { select: { endsAt: true, isActive: true } },
-          },
-        })
-      : Promise.resolve([]),
-    needsChoiceOrders
-      ? prisma.attempt.findUnique({
-          where: { id: params.attemptId },
-          select: { choiceOrders: true },
-        })
-      : Promise.resolve(null),
-  ]);
+  const attempt = {
+    id: attemptRow.id,
+    studentId: attemptRow.studentId,
+    examId: attemptRow.examId,
+    status: attemptRow.status,
+    startedAt: attemptRow.startedAt,
+    expiresAt: attemptRow.expiresAt,
+    deletedAt: attemptRow.deletedAt,
+    exam: {
+      id: attemptRow.examId,
+      revealMode: attemptRow.revealMode,
+      closeAt: attemptRow.closeAt,
+      deletedAt: attemptRow.examDeletedAt,
+    },
+  };
 
   if (!params.skipAccessCheck) {
-    const hasActiveClassAccess = matchingEnrollments.some(
-      (e) => !isEnrollmentExpired(e, now)
-    );
     const hasExpiredClassOnly =
-      matchingEnrollments.length > 0 && !hasActiveClassAccess;
+      attemptRow.hasAnyClassEnrollment && !attemptRow.hasActiveClassAccess;
 
-    if (!hasActiveClassAccess && !inAllowedStudent) {
+    if (!attemptRow.hasActiveClassAccess && !attemptRow.inAllowedStudent) {
       return {
         kind: "forbidden",
         error: hasExpiredClassOnly
@@ -447,6 +475,18 @@ export async function saveAttemptAnswers(params: {
       };
     }
   }
+
+  const existingByQ = new Map(existingAnswers.map((a) => [a.questionId, a]));
+  const questionById = new Map(questions.map((q) => [q.id, q]));
+
+  // Chỉ cần fallback aggregate MAX(answeredAt) nếu client KHÔNG gửi trường timeSpentSeconds
+  const needsFallbackTiming = items.some((item) => {
+    const existing = existingByQ.get(item.questionId);
+    const hasDirect =
+      item.timeSpentSeconds !== undefined ||
+      (existing?.timeSpentSeconds ?? 0) > 0;
+    return !hasDirect;
+  });
 
   if (attempt.status !== "IN_PROGRESS") {
     return {
@@ -469,10 +509,12 @@ export async function saveAttemptAnswers(params: {
   }
 
   const choiceOrderMap =
-    choiceOrdersRow?.choiceOrders &&
-    typeof choiceOrdersRow.choiceOrders === "object"
-      ? (choiceOrdersRow.choiceOrders as Record<string, string[]>)
+    attemptRow.choiceOrders && typeof attemptRow.choiceOrders === "object"
+      ? (attemptRow.choiceOrders as Record<string, string[]>)
       : {};
+
+  // Ghi nhận sinh viên đang Online chạy nền (giãn cách 4 phút) để không cần gọi riêng /api/presence/heartbeat khi làm bài
+  schedulePresenceTouch(params.studentId);
 
   const elapsedFromStartSeconds = Math.max(
     0,
@@ -650,7 +692,7 @@ export async function saveAttemptAnswers(params: {
       }
 
       row.timeSpentSeconds =
-        directTimeSpentSeconds > 0
+        item.timeSpentSeconds !== undefined || directTimeSpentSeconds > 0
           ? directTimeSpentSeconds
           : await ensureFallbackInterval();
       candidateRows.push(row);
@@ -790,7 +832,7 @@ export async function saveAttemptAnswers(params: {
       }
 
       row.timeSpentSeconds =
-        directTimeSpentSeconds > 0
+        item.timeSpentSeconds !== undefined || directTimeSpentSeconds > 0
           ? directTimeSpentSeconds
           : await ensureFallbackInterval();
       candidateRows.push(row);
@@ -888,7 +930,7 @@ export async function saveAttemptAnswers(params: {
     }
 
     row.timeSpentSeconds =
-      directTimeSpentSeconds > 0
+      item.timeSpentSeconds !== undefined || directTimeSpentSeconds > 0
         ? directTimeSpentSeconds
         : await ensureFallbackInterval();
     candidateRows.push(row);
@@ -900,6 +942,7 @@ export async function saveAttemptAnswers(params: {
   if (candidateRows.length > 0) {
     const upsertRes = await upsertAnswersBatchIfInProgress({
       attemptId: attempt.id,
+      hardExpiry: getHardAttemptExpiry(attempt.startedAt, attempt.expiresAt),
       rows: candidateRows,
     });
     if (!upsertRes.ok) {

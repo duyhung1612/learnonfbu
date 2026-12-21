@@ -179,7 +179,8 @@ function getSharedLimiter(maxRequests: number, windowMs: number): Ratelimit | nu
 
   const created = new Ratelimit({
     redis,
-    limiter: Ratelimit.slidingWindow(maxRequests, `${windowSec} s`),
+    // Dùng fixedWindow (1 lệnh Redis/lần thay vì 2-3 lệnh ở slidingWindow) để tiết kiệm hạn mức Upstash
+    limiter: Ratelimit.fixedWindow(maxRequests, `${windowSec} s`),
     prefix: "fbu_rl",
   });
   sharedLimiters.set(limiterKey, created);

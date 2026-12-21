@@ -473,6 +473,8 @@ model EmailNotificationLog {
 
   @@index([userId, createdAt])
   @@index([eventType, createdAt])
+  @@index([status, createdAt])
+  @@index([toEmail, status, createdAt])
 }
 
 model ClassDepartureLog {
@@ -693,6 +695,9 @@ model Attempt {
   @@index([deletedAt])
   @@index([examId, deletedAt])
   @@index([studentId, examId, deletedAt])
+  @@index([studentId, deletedAt, status])
+  @@index([studentId, deletedAt, startedAt])
+  @@index([deletedAt, startedAt])
   @@index([deletedAt, status, submittedAt])
 }
 
@@ -734,6 +739,8 @@ model AttemptAnswer {
 
   @@unique([attemptId, questionId])
   @@index([questionId])
+  @@index([attemptId, answeredAt])
+  @@index([attemptId, isCorrect])
 }
 
 model AccessLog {
@@ -1019,6 +1026,7 @@ model GoogleFormSubmissionLog {
   @@index([outcome, createdAt])
   @@index([createdAt])
   @@index([username])
+  @@index([sheetRow, createdAt])
 }
 
 enum AnnouncementPriority {

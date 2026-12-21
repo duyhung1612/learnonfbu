@@ -10,7 +10,7 @@ import {
 } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { useScrollLock } from "@/lib/scroll-lock";
@@ -331,7 +331,6 @@ export function NavbarClient({
   supportEnabled?: boolean;
 }) {
   const pathname = usePathname() || "";
-  const router = useRouter();
   const hideNavbar = shouldHidePrimaryNavbar(pathname);
   const showMobileCskhBtn = supportEnabled && isCskhVisibleOnPath(pathname);
   const { theme, colorThemeEnabled, cycleTheme } = useColorTheme();
@@ -984,8 +983,7 @@ export function NavbarClient({
           })
         );
       }
-      router.refresh();
-      // Hard navigation xóa hoàn toàn Next.js Router Cache và đưa thẳng về trang chủ
+      // Hard navigation xóa hoàn toàn Next.js Router Cache và đưa thẳng về trang chủ (không cần gọi thừa router.refresh() trước khi rời trang)
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.assign("/");
     } finally {

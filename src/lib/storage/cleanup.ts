@@ -43,3 +43,21 @@ export async function sweepExpiredDraftFiles(
 
   return { checkedCount: entries.length, deletedCount };
 }
+
+const DRAFT_SWEEP_COOLDOWN_MS = 30 * 60 * 1000;
+let lastDraftSweepAtMs = 0;
+
+/**
+ * Bản có chống gọi dồn (mỗi isolate tối đa 1 lần / 30 phút) để dùng trong after() của route upload,
+ * tránh lặp N+1 lời gọi Storage.list() khi giáo viên tải nhiều đề liên tiếp.
+ */
+export async function sweepExpiredDraftFilesThrottled(
+  maxAgeMs = 24 * 60 * 60 * 1000
+): Promise<{ checkedCount: number; deletedCount: number; skipped?: boolean }> {
+  const now = Date.now();
+  if (now - lastDraftSweepAtMs < DRAFT_SWEEP_COOLDOWN_MS) {
+    return { checkedCount: 0, deletedCount: 0, skipped: true };
+  }
+  lastDraftSweepAtMs = now;
+  return sweepExpiredDraftFiles(maxAgeMs);
+}

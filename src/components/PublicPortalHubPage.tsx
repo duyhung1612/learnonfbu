@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getAppSettings } from "@/lib/app-settings";
-import { getCachedHomePublicData } from "@/lib/home-public-data";
+import { getHomePublicDataWithLivePricing } from "@/lib/home-public-data";
 import {
   formatMaterialPriceVnd,
   getSectionTypeViLabel,
@@ -129,7 +129,7 @@ export async function PublicPortalHubPage({ kind }: { kind: PortalHubKind }) {
   }
 
   const [publicData, settings] = await Promise.all([
-    getCachedHomePublicData(),
+    getHomePublicDataWithLivePricing(),
     getAppSettings(),
   ]);
 

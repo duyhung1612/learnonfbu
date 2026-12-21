@@ -25,8 +25,10 @@ import type {
 } from "@/components/StudentExamCard";
 import type { QuestionKind } from "@/lib/parsers/types";
 import {
+  scopeSkillNavSummariesForCurrentExam,
   summarizeExamUnits,
   type StudentExamUnitInfo,
+  type StudentSkillNavExamSummary,
   type UnitAssignableQuestionInput,
 } from "@/lib/student-skill-nav";
 
@@ -489,6 +491,16 @@ export async function loadStudentClassesAndExams(params: {
       attempts: {
         where: { studentId, deletedAt: null },
         orderBy: { attemptNumber: "desc" },
+        select: {
+          id: true,
+          attemptNumber: true,
+          status: true,
+          startedAt: true,
+          expiresAt: true,
+          submittedAt: true,
+          score: true,
+          essayGradingStatus: true,
+        },
       },
     },
   });
@@ -683,4 +695,174 @@ export async function loadStudentClassesAndExams(params: {
   );
 
   return { classes, exams, enrollmentRequests };
+}
+
+/**
+ * Phiên bản siêu nhẹ của loadStudentClassesAndExams dành riêng cho thanh điều hướng kỹ năng/Unit
+ * trên các trang chi tiết đề, làm bài và kết quả.
+ * Không chạy 4 câu SQL peerStats, không đếm sĩ số lớp, không tải JSON questionOrder/choiceOrders
+ * và không gọi finalizeAttempt khi chỉ đọc điều hướng.
+ */
+export async function loadStudentCourseNavExams(params: {
+  studentId: string;
+  currentExamId: string;
+  isPremium?: boolean;
+}): Promise<{
+  courseExams: StudentSkillNavExamSummary[];
+  currentExamSummary: StudentSkillNavExamSummary | null;
+}> {
+  const { studentId, currentExamId } = params;
+  const now = new Date();
+
+  const [appSettings, enrollments, userRecord] = await Promise.all([
+    getAppSettings().catch(() => null),
+    prisma.classEnrollment.findMany({
+      where: { studentId, approvalStatus: "APPROVED" },
+      select: {
+        classId: true,
+        expiresAt: true,
+        batch: { select: { endsAt: true, isActive: true } },
+      },
+    }),
+    typeof params.isPremium === "boolean"
+      ? Promise.resolve(null)
+      : prisma.user.findUnique({
+          where: { id: studentId },
+          select: { isPremium: true },
+        }),
+  ]);
+
+  const rawIsPremium =
+    typeof params.isPremium === "boolean"
+      ? params.isPremium
+      : Boolean(userRecord?.isPremium);
+  const isPremium = Boolean(appSettings?.premiumEnabled && rawIsPremium);
+
+  const classIds = enrollments.map((e) => e.classId);
+  const activeClassIdSet = new Set(
+    enrollments.filter((e) => !isEnrollmentExpired(e, now)).map((e) => e.classId)
+  );
+
+  const rawExams = await prisma.exam.findMany({
+    where: {
+      deletedAt: null,
+      status: { in: ["PUBLISHED", "CLOSED"] },
+      OR: [
+        ...(classIds.length > 0
+          ? [{ allowedClasses: { some: { classId: { in: classIds } } } }]
+          : []),
+        { allowedStudents: { some: { studentId } } },
+        { id: currentExamId },
+      ],
+    },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      title: true,
+      shareCode: true,
+      durationMinutes: true,
+      maxAttempts: true,
+      revealMode: true,
+      openAt: true,
+      closeAt: true,
+      status: true,
+      allowedClasses: { select: { classId: true } },
+      allowedStudents: { where: { studentId }, select: { studentId: true } },
+      _count: { select: { questions: true } },
+      attempts: {
+        where: { studentId, deletedAt: null },
+        orderBy: { attemptNumber: "desc" },
+        select: {
+          id: true,
+          status: true,
+          startedAt: true,
+          expiresAt: true,
+        },
+      },
+    },
+  });
+
+  if (rawExams.length === 0) {
+    return { courseExams: [], currentExamSummary: null };
+  }
+
+  const examIds = rawExams.map((e) => e.id);
+  const sortedExamIds = Array.from(new Set(examIds)).sort();
+
+  const [extraAttemptsMap, examMetaById] = await Promise.all([
+    getStudentExtraAttemptsMap(studentId, examIds, prisma, now),
+    getCachedExamsSkillAndUnitMeta(sortedExamIds),
+  ]);
+
+  const summaries: StudentSkillNavExamSummary[] = rawExams.map((exam) => {
+    const normalizedAttempts = exam.attempts.map((att) =>
+      isAttemptHardExpired(att, now)
+        ? { ...att, status: "AUTO_SUBMITTED" as const }
+        : att
+    );
+    const extraAttempts = extraAttemptsMap.get(exam.id) ?? 0;
+    const daily = summarizeDailyAttempts({
+      attempts: normalizedAttempts,
+      baseMaxAttempts: exam.maxAttempts,
+      extraAttempts,
+      isPremium,
+      now,
+    });
+    const assignedClassIds = exam.allowedClasses.map((ac) => ac.classId);
+    const hasActiveClass = assignedClassIds.some((cid) =>
+      activeClassIdSet.has(cid)
+    );
+    const isDirect = exam.allowedStudents.length > 0;
+    const isBatchExpired =
+      !isDirect && !hasActiveClass && assignedClassIds.length > 0;
+
+    const submittedCount = normalizedAttempts.filter(
+      (a) => a.status !== "IN_PROGRESS"
+    ).length;
+    const active = normalizedAttempts.find((a) => a.status === "IN_PROGRESS");
+    const isUpcoming = Boolean(exam.openAt && now < exam.openAt);
+    const isClosedByTime = Boolean(exam.closeAt && now >= exam.closeAt);
+    const isClosed = exam.status === "CLOSED" || isClosedByTime;
+    const exhausted = daily.exhaustedToday;
+
+    let group: "OPEN" | "UPCOMING" | "COMPLETED" | "CLOSED" = "OPEN";
+    if (isBatchExpired) group = submittedCount > 0 ? "COMPLETED" : "CLOSED";
+    else if (isUpcoming && !isClosed) group = "UPCOMING";
+    else if (isClosed) group = submittedCount > 0 ? "COMPLETED" : "CLOSED";
+    else if (exhausted) group = "COMPLETED";
+    else group = "OPEN";
+
+    return {
+      id: exam.id,
+      title: exam.title,
+      shareCode: exam.shareCode,
+      group,
+      isBatchExpired,
+      questionCount: exam._count.questions,
+      questionCountsByType: examMetaById[exam.id]?.countsByType ?? {},
+      unitSummaries: examMetaById[exam.id]?.unitSummaries ?? [],
+      activeAttemptId: active?.id ?? null,
+      submittedCount,
+      maxAttempts: daily.dailyMaxAttempts,
+      dailyMaxAttempts: daily.dailyMaxAttempts,
+      attemptsUsedToday: daily.usedToday,
+      remainingAttemptsToday: daily.remainingToday,
+      durationMinutes: exam.durationMinutes,
+      revealMode: exam.revealMode,
+      assignedClassIds,
+      canStart:
+        !isBatchExpired &&
+        group === "OPEN" &&
+        exam._count.questions > 0 &&
+        (Boolean(active) || daily.remainingToday > 0),
+    };
+  });
+
+  const currentExamSummary =
+    summaries.find((e) => e.id === currentExamId) ?? null;
+  const courseExams = scopeSkillNavSummariesForCurrentExam(
+    summaries,
+    currentExamId
+  );
+  return { courseExams, currentExamSummary };
 }

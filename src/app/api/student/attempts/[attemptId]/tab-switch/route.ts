@@ -2,14 +2,14 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
-import { guardApi } from "@/lib/auth/api-guard";
+import { guardApiLite } from "@/lib/auth/api-guard";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { isAttemptHardExpired } from "@/lib/grading";
 import { computeAttemptAntiCheatFlags } from "@/lib/gamification";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import {
   burstRateLimitResponse,
-  consumeDistributedRateLimit,
+  consumeLocalMemoryRateLimit,
 } from "@/lib/rate-limit";
 
 const ALLOWED_TAB_SWITCH_REASONS = new Set([
@@ -38,11 +38,11 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ attemptId: string }> }
 ) {
-  const guard = await guardApi(["STUDENT"]);
+  const guard = await guardApiLite(["STUDENT"]);
   if (!guard.ok) return guard.response;
 
   const { attemptId } = await context.params;
-  const burst = await consumeDistributedRateLimit({
+  const burst = consumeLocalMemoryRateLimit({
     key: `tab_switch:${guard.user.id}:${attemptId}`,
     maxRequests: 60,
     windowMs: 60_000,

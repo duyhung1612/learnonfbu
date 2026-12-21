@@ -128,33 +128,21 @@ export interface SerializedActiveSaleBatch {
   isActive: boolean;
 }
 
-const fetchCachedActiveSaleBatch = unstable_cache(
-  async (): Promise<SerializedActiveSaleBatch> => {
-    const batch = await getActiveSaleBatch();
-    return {
-      id: batch.id,
-      code: batch.code,
-      name: batch.name,
-      startsAt: batch.startsAt.toISOString(),
-      endsAt: batch.endsAt.toISOString(),
-      singleModulePrice: batch.singleModulePrice,
-      bundle2ModulesPrice: batch.bundle2ModulesPrice,
-      extraAttemptsPrice: batch.extraAttemptsPrice,
-      extraAttemptsCount: batch.extraAttemptsCount,
-      isActive: batch.isActive,
-    };
-  },
-  ["active-sale-batch-v1"],
-  {
-    revalidate: CACHE_TTL_SECONDS.saleBatches,
-    tags: [CACHE_TAGS.saleBatches, CACHE_TAGS.homePublic],
-  }
-);
-
 /**
- * Dùng cho hiển thị công khai và trang Admin đọc danh sách giá đợt.
- * Thanh toán / cấp quyền trong transaction vẫn gọi trực tiếp getActiveSaleBatch(tx).
+ * Luôn đọc trực tiếp từ DB (1 dòng nhỏ <1ms) để giá và hạn đăng ký luôn đúng realtime.
  */
 export async function getCachedActiveSaleBatch(): Promise<SerializedActiveSaleBatch> {
-  return fetchCachedActiveSaleBatch();
+  const batch = await getActiveSaleBatch();
+  return {
+    id: batch.id,
+    code: batch.code,
+    name: batch.name,
+    startsAt: batch.startsAt.toISOString(),
+    endsAt: batch.endsAt.toISOString(),
+    singleModulePrice: batch.singleModulePrice,
+    bundle2ModulesPrice: batch.bundle2ModulesPrice,
+    extraAttemptsPrice: batch.extraAttemptsPrice,
+    extraAttemptsCount: batch.extraAttemptsCount,
+    isActive: batch.isActive,
+  };
 }

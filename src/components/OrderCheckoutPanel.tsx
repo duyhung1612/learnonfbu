@@ -305,10 +305,13 @@ export function OrderCheckoutPanel(props: {
 
   useEffect(() => {
     if (status !== "PENDING" || !props.order.statusToken) return;
-    // Chỉ kiểm tra trạng thái đơn khi tab đang hiển thị; giãn tần suất dần (5s -> 10s -> 30s) và tự dừng sau 30 phút.
+    const isFreeApprovalOrder = Boolean(
+      props.order.isFreeEnrollment || props.order.amountVnd === 0
+    );
+    // Chỉ kiểm tra trạng thái đơn khi tab đang hiển thị; đơn miễn phí chờ duyệt thủ công giãn 60s, đơn chuyển khoản giãn 8s -> 15s -> 30s và dừng sau 30 phút.
     const MAX_POLL_WINDOW_MS = 30 * 60 * 1000;
     const startedAt = Date.now();
-    let lastCheckedAt = 0;
+    let lastCheckedAt = startedAt;
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
 
@@ -322,8 +325,9 @@ export function OrderCheckoutPanel(props: {
     const getNextDelayMs = () => {
       const elapsed = Date.now() - startedAt;
       if (elapsed >= MAX_POLL_WINDOW_MS) return null;
-      if (elapsed < 2 * 60 * 1000) return 5_000;
-      if (elapsed < 10 * 60 * 1000) return 10_000;
+      if (isFreeApprovalOrder) return 60_000;
+      if (elapsed < 2 * 60 * 1000) return 8_000;
+      if (elapsed < 10 * 60 * 1000) return 15_000;
       return 30_000;
     };
 
@@ -357,7 +361,8 @@ export function OrderCheckoutPanel(props: {
         clearScheduled();
         return;
       }
-      if (Date.now() - lastCheckedAt >= 4_000) {
+      const minGap = isFreeApprovalOrder ? 30_000 : 8_000;
+      if (Date.now() - lastCheckedAt >= minGap) {
         lastCheckedAt = Date.now();
         void checkOrderStatusOnce(false).finally(() => {
           scheduleNext();
@@ -367,7 +372,8 @@ export function OrderCheckoutPanel(props: {
       }
     };
 
-    runImmediateIfDue();
+    // Đơn vừa được tạo hoặc vừa được khôi phục trạng thái nên bắt đầu bằng lịch hẹn kế tiếp, tránh bắn lặp ngay lập tức khi mount
+    scheduleNext();
     document.addEventListener("visibilitychange", runImmediateIfDue);
     window.addEventListener("online", runImmediateIfDue);
 

@@ -3,12 +3,16 @@
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 
-/** Chu kỳ gửi nhịp trực tuyến khi tab đang hiển thị (5 phút — giảm tải Vercel Function Invocations). */
-const HEARTBEAT_INTERVAL_MS = 300 * 1000;
-/** Khoảng cách tối thiểu giữa hai lần gửi nhịp khi chuyển tab/quay lại/đổi trang (4 phút). */
-const MIN_PING_GAP_MS = 240 * 1000;
-/** Khoảng cách tối thiểu khi vừa có mạng trở lại (2 phút). */
-const MIN_ONLINE_PING_GAP_MS = 120 * 1000;
+/** Chu kỳ gửi nhịp trực tuyến khi tab đang hiển thị (7 phút — SSR & lưu đáp án đã tự cập nhật Online nền). */
+const HEARTBEAT_INTERVAL_MS = 420 * 1000;
+/** Khoảng cách tối thiểu giữa hai lần gửi nhịp khi chuyển tab/quay lại (6 phút). */
+const MIN_PING_GAP_MS = 360 * 1000;
+/** Khoảng cách tối thiểu khi vừa có mạng trở lại (3 phút). */
+const MIN_ONLINE_PING_GAP_MS = 180 * 1000;
+
+function isActiveExamAttemptPath(path: string): boolean {
+  return /^\/student\/attempts\/[^/]+$/.test(path);
+}
 
 export function PresenceHeartbeat({
   userId,
@@ -39,6 +43,10 @@ export function PresenceHeartbeat({
 
     const sendHeartbeat = async (minGapMs: number) => {
       if (cancelled) return;
+      // Khi đang làm bài kiểm tra, batch lưu đáp án đã tự cập nhật trạng thái Online chạy nền
+      if (isActiveExamAttemptPath(pathnameRef.current)) {
+        return;
+      }
       if (
         typeof document !== "undefined" &&
         document.visibilityState !== "visible"
@@ -93,10 +101,12 @@ export function PresenceHeartbeat({
       }, HEARTBEAT_INTERVAL_MS);
     };
 
-    // Gửi nhịp ngay lần đầu cho mỗi tài khoản đăng nhập khi tab đang hiển thị
+    // RootLayout SSR (getCurrentUser -> schedulePresenceTouch) đã cập nhật lastActiveAt khi tải trang,
+    // nên không cần bắn trùng thêm 1 request /api/presence/heartbeat ngay lúc mount.
     if (lastUserIdRef.current !== userId) {
       lastUserIdRef.current = userId;
-      void sendHeartbeat(0);
+      lastSentAtRef.current = Date.now();
+      lastSentPathRef.current = pathnameRef.current;
     }
 
     startTimer();

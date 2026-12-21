@@ -17,6 +17,7 @@ export const CACHE_TAGS = {
   accessLogActions: "access-log-actions",
   announcements: "announcements",
   slogans: "slogans",
+  userSloganStats: "user-slogan-stats",
   examMeta: "exam-meta",
 } as const;
 
@@ -34,7 +35,8 @@ export const CACHE_TTL_SECONDS = {
   studentStatusCounts: 30 * 60, // 30 phút
   peerStats: 30 * 60, // 30 phút
   registerClasses: 5 * 60, // 5 phút
-  announcements: 5 * 60, // 5 phút (tự làm mới ngay khi Admin tạo/sửa/xóa)
-  slogans: 15 * 60, // 15 phút (tự làm mới ngay khi Admin sửa mẫu slogan)
+  announcements: 15 * 60, // 15 phút (tự làm mới ngay khi Admin tạo/sửa/xóa)
+  slogans: 60 * 60, // 1 giờ (tự làm mới ngay khi Admin sửa mẫu slogan)
+  userSloganStats: 30 * 60, // 30 phút cho thống kê slogan từng tài khoản (tách khỏi tag mẫu slogan)
   examMeta: 6 * 60 * 60, // 6 giờ (tự làm mới ngay khi GV tạo/sửa/xóa đề hoặc câu hỏi)
 } as const;

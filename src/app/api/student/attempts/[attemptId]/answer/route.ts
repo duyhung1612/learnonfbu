@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { guardApi } from "@/lib/auth/api-guard";
+import { guardApiLite } from "@/lib/auth/api-guard";
 import {
   batchAnswerSchema,
   saveAttemptAnswers,
@@ -15,7 +15,7 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ attemptId: string }> }
 ) {
-  const guard = await guardApi(["STUDENT"]);
+  const guard = await guardApiLite(["STUDENT"]);
   if (!guard.ok) return guard.response;
 
   // Sinh viên đã xác thực và ràng buộc theo attemptId riêng — dùng bộ đếm cục bộ 0ms để Redis hết hạn mức không làm chậm/lỗi khi làm bài

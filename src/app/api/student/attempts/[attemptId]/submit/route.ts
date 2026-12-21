@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
-import { guardApi } from "@/lib/auth/api-guard";
+import { guardApiLite } from "@/lib/auth/api-guard";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import {
   saveAttemptAnswers,
@@ -12,7 +12,7 @@ import { canStudentAccessExam } from "@/lib/exam-access";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import {
   burstRateLimitResponse,
-  consumeDistributedRateLimit,
+  consumeLocalMemoryRateLimit,
 } from "@/lib/rate-limit";
 
 const submitSchema = z
@@ -27,10 +27,10 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ attemptId: string }> }
 ) {
-  const guard = await guardApi(["STUDENT"]);
+  const guard = await guardApiLite(["STUDENT"]);
   if (!guard.ok) return guard.response;
 
-  const submitBurst = await consumeDistributedRateLimit({
+  const submitBurst = consumeLocalMemoryRateLimit({
     key: `exam_submit:${guard.user.id}`,
     maxRequests: 15,
     windowMs: 60_000,

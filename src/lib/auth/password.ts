@@ -7,7 +7,8 @@ export {
   STRONG_PASSWORD_REGEX,
 } from "./password-policy";
 
-const BCRYPT_ROUNDS = 12;
+// 10 vòng bcrypt giữ độ an toàn chuẩn OWASP đồng thời giảm 4 lần CPU so với 12 vòng (tương thích 100% hash 12 vòng cũ khi verify)
+const BCRYPT_ROUNDS = 10;
 
 /**
  * Chuẩn hóa họ tên tiếng Việt: bỏ khoảng trắng thừa, viết hoa chữ cái đầu mỗi từ,

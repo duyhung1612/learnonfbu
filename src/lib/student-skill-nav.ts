@@ -400,11 +400,10 @@ export function toSkillNavExamSummary(
  * Thu hẹp danh sách bài ôn tập về đúng lớp học phần của bài hiện tại
  * (ví dụ học sinh học cả TA1 và TA2 thì khi đang ở trong TA1 chỉ hiện các phần của TA1).
  */
-export function scopeExamsForCurrentExam(
-  allExams: NormalizedStudentExamItem[],
+export function scopeSkillNavSummariesForCurrentExam(
+  summaries: StudentSkillNavExamSummary[],
   currentExamId: string
 ): StudentSkillNavExamSummary[] {
-  const summaries = allExams.map(toSkillNavExamSummary);
   const current = summaries.find((e) => e.id === currentExamId);
   if (!current) {
     return summaries;
@@ -417,6 +416,16 @@ export function scopeExamsForCurrentExam(
     e.assignedClassIds.some((cid) => classIdSet.has(cid))
   );
   return scoped.length > 0 ? scoped : [current];
+}
+
+export function scopeExamsForCurrentExam(
+  allExams: NormalizedStudentExamItem[],
+  currentExamId: string
+): StudentSkillNavExamSummary[] {
+  return scopeSkillNavSummariesForCurrentExam(
+    allExams.map(toSkillNavExamSummary),
+    currentExamId
+  );
 }
 
 const GROUP_PRIORITY: Record<StudentSkillNavExamSummary["group"], number> = {

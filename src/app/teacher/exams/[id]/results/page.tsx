@@ -92,7 +92,22 @@ export default async function TeacherExamResultsPage({
       attempts: {
         where: { deletedAt: null, student: { isTestAccount: false } },
         orderBy: { startedAt: "desc" },
-        include: {
+        select: {
+          id: true,
+          studentId: true,
+          attemptNumber: true,
+          startedAt: true,
+          submittedAt: true,
+          expiresAt: true,
+          durationSeconds: true,
+          score: true,
+          sectionScores: true,
+          essayGradingStatus: true,
+          correctCount: true,
+          totalQuestions: true,
+          status: true,
+          tabSwitchCount: true,
+          antiCheatFlags: true,
           student: {
             select: {
               id: true,
@@ -356,14 +371,20 @@ export default async function TeacherExamResultsPage({
     }),
   });
 
-  const questionStats = exam.questions.map((q) => {
-    let correct = 0;
-    for (const att of submittedAttempts) {
-      const matched = att.answers.find((a) => a.questionId === q.id);
-      if (matched?.isCorrect) {
-        correct++;
+  const correctCountByQuestionId = new Map<string, number>();
+  for (const att of submittedAttempts) {
+    for (const ans of att.answers) {
+      if (ans.isCorrect) {
+        correctCountByQuestionId.set(
+          ans.questionId,
+          (correctCountByQuestionId.get(ans.questionId) ?? 0) + 1
+        );
       }
     }
+  }
+
+  const questionStats = exam.questions.map((q) => {
+    const correct = correctCountByQuestionId.get(q.id) ?? 0;
     const avgTimeSeconds = timingSummary.avgByQuestionId[q.id] ?? null;
     return {
       id: q.id,

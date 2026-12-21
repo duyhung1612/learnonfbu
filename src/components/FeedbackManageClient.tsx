@@ -176,27 +176,31 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
       const succeededIds: string[] = [];
       let latestUnreadCount: number | null = null;
 
-      for (const item of pending) {
-        const key = `${item.id}:${item.repliedAt || ""}`;
-        try {
-          const res = await fetch(
-            `/api/feedback/${encodeURIComponent(item.id)}/seen`,
-            {
-              method: "POST",
-              credentials: "same-origin",
-            }
-          );
-          if (res.ok) {
-            succeededIds.push(item.id);
-            const payload = await res.json().catch(() => null);
-            if (typeof payload?.unreadFeedbackReplyCount === "number") {
-              latestUnreadCount = payload.unreadFeedbackReplyCount;
-            }
-          } else {
-            markedSeenKeysRef.current.delete(key);
+      // Gom toàn bộ các phản hồi chưa đọc vào 1 request duy nhất thay vì gọi vòng lặp N lần
+      try {
+        const res = await fetch("/api/feedback/seen", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ ids: pending.map((item) => item.id) }),
+        });
+        if (res.ok) {
+          const payload = await res.json().catch(() => null);
+          const marked = Array.isArray(payload?.markedIds)
+            ? (payload.markedIds as string[])
+            : pending.map((item) => item.id);
+          succeededIds.push(...marked);
+          if (typeof payload?.unreadFeedbackReplyCount === "number") {
+            latestUnreadCount = payload.unreadFeedbackReplyCount;
           }
-        } catch {
-          markedSeenKeysRef.current.delete(key);
+        } else {
+          for (const item of pending) {
+            markedSeenKeysRef.current.delete(`${item.id}:${item.repliedAt || ""}`);
+          }
+        }
+      } catch {
+        for (const item of pending) {
+          markedSeenKeysRef.current.delete(`${item.id}:${item.repliedAt || ""}`);
         }
       }
 

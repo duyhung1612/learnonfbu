@@ -134,6 +134,125 @@ async function findSessionUserWithRetry(userId: string) {
   }
 }
 
+const PRESENCE_TOUCH_INTERVAL_MS = 4 * 60 * 1000;
+const globalPresenceTouchState = globalThis as unknown as {
+  __fbuPresenceTouchAt?: Map<string, number>;
+};
+
+function getPresenceTouchMap(): Map<string, number> {
+  if (!globalPresenceTouchState.__fbuPresenceTouchAt) {
+    globalPresenceTouchState.__fbuPresenceTouchAt = new Map<string, number>();
+  }
+  return globalPresenceTouchState.__fbuPresenceTouchAt;
+}
+
+/**
+ * Cập nhật `lastActiveAt` chạy nền (qua `after`) có giãn cách 4 phút trong bộ nhớ isolate
+ * để người dùng đang học/làm bài luôn giữ trạng thái Online mà không cần bắn riêng API heartbeat liên tục.
+ */
+export function schedulePresenceTouch(
+  userId: string,
+  knownLastActiveAt?: Date | null,
+  knownLastOfflineAt?: Date | null
+): void {
+  const now = Date.now();
+  const touchMap = getPresenceTouchMap();
+  const lastMemTouch = touchMap.get(userId) ?? 0;
+  if (now - lastMemTouch < PRESENCE_TOUCH_INTERVAL_MS && knownLastOfflineAt === null) {
+    return;
+  }
+  const dbActiveMs = knownLastActiveAt?.getTime() ?? 0;
+  if (
+    knownLastActiveAt &&
+    knownLastOfflineAt === null &&
+    now - dbActiveMs < PRESENCE_TOUCH_INTERVAL_MS
+  ) {
+    touchMap.set(userId, dbActiveMs);
+    return;
+  }
+
+  if (touchMap.size > 4000) {
+    touchMap.clear();
+  }
+  touchMap.set(userId, now);
+
+  const updatePresence = () =>
+    prisma.user
+      .update({
+        where: { id: userId },
+        data: { lastActiveAt: new Date(now), lastOfflineAt: null },
+        select: { id: true },
+      })
+      .catch(() => null);
+  try {
+    after(updatePresence);
+  } catch {
+    void updatePresence();
+  }
+}
+
+async function findSessionUserLiteWithRetry(userId: string) {
+  const query = () =>
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        username: true,
+        email: true,
+        phone: true,
+        role: true,
+        status: true,
+        mustChangePassword: true,
+        mustCompleteProfile: true,
+        tokenVersion: true,
+        lastActiveAt: true,
+        lastOfflineAt: true,
+      },
+    });
+
+  try {
+    return await query();
+  } catch (err) {
+    if (!isTransientDbError(err)) {
+      console.error("[Session] Lỗi truy vấn phiên rút gọn:", err);
+      throw err;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    return query();
+  }
+}
+
+export const getSessionUserLite = cache(async () => {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!token) return null;
+
+  const payload = await verifySessionToken(token);
+  if (!payload) return null;
+
+  const user = await findSessionUserLiteWithRetry(payload.userId);
+  if (!user) return null;
+  if (user.status !== "ACTIVE") return null;
+  if (user.tokenVersion !== payload.tokenVersion) return null;
+
+  return {
+    id: user.id,
+    username: user.username,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
+    status: user.status,
+    mustChangePassword: user.mustChangePassword,
+    mustCompleteProfile: user.mustCompleteProfile,
+    lastActiveAt: user.lastActiveAt,
+    lastOfflineAt: user.lastOfflineAt,
+  };
+});
+
+export type SessionUserLite = NonNullable<
+  Awaited<ReturnType<typeof getSessionUserLite>>
+>;
+
 export const getCurrentUser = cache(async () => {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
@@ -151,28 +270,8 @@ export const getCurrentUser = cache(async () => {
   if (user.status !== "ACTIVE") return null;
   if (user.tokenVersion !== payload.tokenVersion) return null;
 
-  if (user.role === "ADMIN") {
-    const lastActiveMs = user.lastActiveAt?.getTime() ?? 0;
-    if (
-      !user.lastActiveAt ||
-      user.lastOfflineAt !== null ||
-      Date.now() - lastActiveMs >= 5 * 60 * 1000
-    ) {
-      const updatePresence = () =>
-        prisma.user
-          .update({
-            where: { id: user.id },
-            data: { lastActiveAt: new Date(), lastOfflineAt: null },
-            select: { id: true },
-          })
-          .catch(() => null);
-      try {
-        after(updatePresence);
-      } catch {
-        void updatePresence();
-      }
-    }
-  }
+  // Tự ghi nhận hoạt động nền cho mọi vai trò khi mở trang, giảm mạnh số lần gọi /api/presence/heartbeat
+  schedulePresenceTouch(user.id, user.lastActiveAt, user.lastOfflineAt);
 
   const {
     tokenVersion: _tv,

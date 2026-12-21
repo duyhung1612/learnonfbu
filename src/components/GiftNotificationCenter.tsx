@@ -31,8 +31,12 @@ export interface ActiveGiftNotification {
   createdAt: string;
 }
 
-const POLL_INTERVAL_MS = 300_000; // 5 phút (giảm tải lời gọi nền cho Vercel)
-const MIN_FOCUS_REFETCH_GAP_MS = 180_000; // Tối thiểu 3 phút giữa các lần làm mới khi chuyển tab/focus
+const POLL_INTERVAL_MS = 600_000; // 10 phút (SSR đã cấp dữ liệu ban đầu; giảm mạnh Vercel Function Invocations & CPU)
+const MIN_FOCUS_REFETCH_GAP_MS = 300_000; // Tối thiểu 5 phút giữa các lần làm mới khi chuyển tab/focus
+
+function isActiveExamAttemptPath(path: string): boolean {
+  return /^\/student\/attempts\/[^/]+$/.test(path);
+}
 
 export function GiftNotificationCenter({
   userId,
@@ -55,6 +59,11 @@ export function GiftNotificationCenter({
   const prevUserIdRef = useRef<string | null>(userId);
   const lastFetchedAtRef = useRef<number>(0);
   const inFlightRef = useRef<boolean>(false);
+  const pathnameRef = useRef<string>(pathname);
+
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
 
   useEffect(() => {
     itemsRef.current = items;
@@ -118,6 +127,8 @@ export function GiftNotificationCenter({
 
   const fetchNotifications = useCallback(async (force = false) => {
     if (!userId) return;
+    // Không gọi nền /api/notifications khi đang trong phòng thi (UI cũng đang ẩn để tránh làm phiền & tốn CPU)
+    if (isActiveExamAttemptPath(pathnameRef.current)) return;
     if (typeof document !== "undefined" && document.visibilityState !== "visible") {
       return;
     }
@@ -300,7 +311,7 @@ export function GiftNotificationCenter({
   );
 
   // Không hiện thông báo nổi giữa lúc đang làm bài kiểm tra
-  const isExamAttemptRoute = /^\/student\/attempts\/[^/]+$/.test(pathname);
+  const isExamAttemptRoute = isActiveExamAttemptPath(pathname);
   if (!userId || items.length === 0 || isExamAttemptRoute) return null;
 
   return (

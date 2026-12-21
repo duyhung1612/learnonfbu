@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { Prisma } from "@prisma/client";
 import nodemailer from "nodemailer";
 import type Mail from "nodemailer/lib/mailer";
 import { prisma } from "@/lib/db/prisma";
@@ -422,8 +423,9 @@ async function deliverRawEmail(params: {
   html: string;
   text: string;
   unsubscribeUrl?: string | null;
+  sharedGmail?: ReturnType<typeof createGmailTransporter>;
 }): Promise<RawDeliveryResult> {
-  const gmail = createGmailTransporter({ pooled: false });
+  const gmail = params.sharedGmail ?? createGmailTransporter({ pooled: false });
   const resendKey = process.env.RESEND_API_KEY?.trim();
 
   if (gmail) {
@@ -565,34 +567,35 @@ export async function getGmailUsageBudget(): Promise<{
   const since24h = new Date(now - 24 * 60 * 60_000);
   const since7d = new Date(now - 7 * 24 * 60 * 60_000);
 
-  const [sent1m, sent1h, sent24h, pendingHighCount] = await Promise.all([
-    prisma.emailNotificationLog
-      .count({ where: { status: "SENT", createdAt: { gte: since1m } } })
-      .catch(() => 0),
-    prisma.emailNotificationLog
-      .count({ where: { status: "SENT", createdAt: { gte: since1h } } })
-      .catch(() => 0),
-    prisma.emailNotificationLog
-      .count({ where: { status: "SENT", createdAt: { gte: since24h } } })
-      .catch(() => 0),
-    prisma.emailNotificationLog
-      .count({
-        where: {
-          status: { in: ["QUEUED", "QUOTA_EXCEEDED", "SENDING"] },
-          eventType: {
-            notIn: [
-              "NEW_EXAM",
-              "ONE_ATTEMPT_LEFT",
-              "EXPIRING_3_DAYS",
-              "ADMIN_NOTICE",
-              "PASSWORD_RESET_TEMP",
-            ],
-          },
-          createdAt: { gte: since7d },
-        },
-      })
-      .catch(() => 0),
-  ]);
+  // Gộp 4 câu COUNT rời rạc trên EmailNotificationLog thành 1 câu SQL FILTER duy nhất
+  const rows = await prisma
+    .$queryRaw<
+      Array<{
+        sent1m: number;
+        sent1h: number;
+        sent24h: number;
+        pendingHighCount: number;
+      }>
+    >(Prisma.sql`
+      SELECT
+        COUNT(*) FILTER (WHERE "status" = 'SENT' AND "createdAt" >= ${since1m})::int AS "sent1m",
+        COUNT(*) FILTER (WHERE "status" = 'SENT' AND "createdAt" >= ${since1h})::int AS "sent1h",
+        COUNT(*) FILTER (WHERE "status" = 'SENT' AND "createdAt" >= ${since24h})::int AS "sent24h",
+        COUNT(*) FILTER (
+          WHERE "status" IN ('QUEUED', 'QUOTA_EXCEEDED', 'SENDING')
+            AND "eventType" NOT IN ('NEW_EXAM', 'ONE_ATTEMPT_LEFT', 'EXPIRING_3_DAYS', 'ADMIN_NOTICE', 'PASSWORD_RESET_TEMP')
+            AND "createdAt" >= ${since7d}
+        )::int AS "pendingHighCount"
+      FROM "EmailNotificationLog"
+      WHERE "createdAt" >= ${since7d}
+    `)
+    .catch(() => []);
+
+  const row = rows[0];
+  const sent1m = Number(row?.sent1m) || 0;
+  const sent1h = Number(row?.sent1h) || 0;
+  const sent24h = Number(row?.sent24h) || 0;
+  const pendingHighCount = Number(row?.pendingHighCount) || 0;
 
   const evaluated = evaluateGmailBudget({
     sent1m,
@@ -3651,6 +3654,14 @@ export async function processEmailQueueBatch(options?: {
 
   const baseUrl = getAppBaseUrl();
   const support = await getSupportContactLine();
+  // Tái sử dụng 1 kết nối SMTP pooled cho cả lô thay vì mở/đóng TLS cho từng email
+  const pooledGmail =
+    dueRows.length > 0 ? createGmailTransporter({ pooled: true }) : null;
+  let trackedSent1m = initialBudget.sent1m;
+  let trackedSent1h = initialBudget.sent1h;
+  let trackedSent24h = initialBudget.sent24h;
+  let trackedPendingHigh = initialBudget.pendingHighCount;
+
   let checked = 0;
   let sent = 0;
   let sentHigh = 0;
@@ -3661,10 +3672,16 @@ export async function processEmailQueueBatch(options?: {
   let stoppedByBudget = false;
   let budgetReason: string | undefined;
 
+  try {
   for (let i = 0; i < dueRows.length && checked < maxItems; i++) {
     const row = dueRows[i];
     const rowPriority = getEmailPriority(row.eventType);
-    const budget = await getGmailUsageBudget();
+    const budget = evaluateGmailBudget({
+      sent1m: trackedSent1m,
+      sent1h: trackedSent1h,
+      sent24h: trackedSent24h,
+      pendingHighCount: trackedPendingHigh,
+    });
 
     if (rowPriority === "HIGH" && !budget.allowHigh) {
       stoppedByBudget = true;
@@ -4157,6 +4174,7 @@ export async function processEmailQueueBatch(options?: {
       html: built.html,
       text: built.text,
       unsubscribeUrl,
+      sharedGmail: pooledGmail,
     });
 
     if (delivery.ok) {
@@ -4197,8 +4215,15 @@ export async function processEmailQueueBatch(options?: {
         status: "SENT",
       });
       sent++;
-      if (rowPriority === "HIGH") sentHigh++;
-      else sentLow++;
+      trackedSent1m++;
+      trackedSent1h++;
+      trackedSent24h++;
+      if (rowPriority === "HIGH") {
+        sentHigh++;
+        trackedPendingHigh = Math.max(0, trackedPendingHigh - 1);
+      } else {
+        sentLow++;
+      }
     } else if (delivery.isPermanentFailure) {
       if (pendingCredentialUpdate) {
         await prisma.googleFormSubmissionLog
@@ -4248,6 +4273,13 @@ export async function processEmailQueueBatch(options?: {
 
     if (checked < maxItems && i < dueRows.length - 1) {
       await sleep(delayMs);
+    }
+  }
+  } finally {
+    try {
+      pooledGmail?.transporter.close();
+    } catch {
+      // Ignore transporter close errors
     }
   }
 

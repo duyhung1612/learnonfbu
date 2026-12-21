@@ -90,14 +90,38 @@ const getCachedClasses = unstable_cache(
 );
 
 export default async function RegisterPage() {
-  const [user, classes, settings] = await Promise.all([
-    getCurrentUser(),
-    getCachedClasses(),
-    getAppSettings(),
-  ]);
+  const [user, cachedClasses, liveBatch, liveClassState, settings] =
+    await Promise.all([
+      getCurrentUser(),
+      getCachedClasses(),
+      getActiveSaleBatch(),
+      prisma.class
+        .findMany({
+          select: { id: true, isOpen: true, materialPrice: true },
+        })
+        .catch(() => null),
+      getAppSettings(),
+    ]);
   if (user) {
     redirect(getHomePathForRole(user.role));
   }
+
+  const liveMap = liveClassState
+    ? new Map(liveClassState.map((c) => [c.id, c]))
+    : null;
+  const classes = cachedClasses.map((cls) => {
+    const live = liveMap?.get(cls.id);
+    return {
+      ...cls,
+      isOpen: live ? live.isOpen : cls.isOpen,
+      materialPrice: live
+        ? resolveClassMaterialPrice(
+            live.materialPrice,
+            liveBatch.singleModulePrice
+          )
+        : cls.materialPrice,
+    };
+  });
 
   return (
     <RegisterForm

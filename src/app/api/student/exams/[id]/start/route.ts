@@ -26,7 +26,7 @@ import { MatchingPairItem } from "@/lib/parsers/types";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import {
   burstRateLimitResponse,
-  consumeDistributedRateLimit,
+  consumeLocalMemoryRateLimit,
 } from "@/lib/rate-limit";
 
 export async function POST(
@@ -36,7 +36,7 @@ export async function POST(
   const guard = await guardApi(["STUDENT"]);
   if (!guard.ok) return guard.response;
 
-  const burst = await consumeDistributedRateLimit({
+  const burst = consumeLocalMemoryRateLimit({
     key: `exam_start:${guard.user.id}`,
     maxRequests: 25,
     windowMs: 60_000,

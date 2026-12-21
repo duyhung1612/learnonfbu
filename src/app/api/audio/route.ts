@@ -4,6 +4,7 @@ import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageExam } from "@/lib/exam-access";
 import { isAttemptHardExpired } from "@/lib/grading";
 import {
+  createSignedStorageReadUrl,
   hasStorageObjectPrefix,
   parseAndValidateStorageKey,
   readUploadedSourceFile,
@@ -199,15 +200,67 @@ export async function GET(request: Request) {
   }
 
   try {
-    const buffer = await readUploadedSourceFile(fileKey);
-    const totalLength = buffer.length;
     const contentType = guessAudioContentType(fileName || fileKey, mimeType);
     const rangeHeader = request.headers.get("range");
-
     const cacheHeader =
       user.role === "STUDENT"
         ? "private, no-store, no-cache, must-revalidate"
         : "private, max-age=300";
+
+    // Với Supabase Storage, stream proxy trực tiếp qua Signed URL kèm Range header
+    // thay vì tải toàn bộ file audio vào RAM Node trên từng chunk 2MB
+    if (fileKey.startsWith("supabase://")) {
+      const signedUrl = await createSignedStorageReadUrl(fileKey, 60);
+      if (signedUrl) {
+        const upstreamHeaders: Record<string, string> = {};
+        if (rangeHeader && rangeHeader.startsWith("bytes=")) {
+          const [rawStart, rawEnd] = rangeHeader.replace("bytes=", "").split("-");
+          const start = rawStart ? Number.parseInt(rawStart, 10) : 0;
+          const MAX_STREAM_CHUNK_BYTES = 2 * 1024 * 1024;
+          if (!Number.isNaN(start) && start >= 0) {
+            const parsedEnd = rawEnd ? Number.parseInt(rawEnd, 10) : NaN;
+            const cappedEnd = Number.isNaN(parsedEnd)
+              ? start + MAX_STREAM_CHUNK_BYTES - 1
+              : Math.min(parsedEnd, start + MAX_STREAM_CHUNK_BYTES - 1);
+            if (cappedEnd >= start) {
+              upstreamHeaders.Range = `bytes=${start}-${cappedEnd}`;
+            }
+          }
+        }
+        const upstream = await fetch(signedUrl, {
+          headers: upstreamHeaders,
+          cache: "no-store",
+        });
+        if (upstream.status === 200 || upstream.status === 206) {
+          const resHeaders: Record<string, string> = {
+            "Content-Type": contentType,
+            "Content-Disposition": "inline",
+            "Accept-Ranges": "bytes",
+            "Cache-Control": cacheHeader,
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'",
+          };
+          const contentRange = upstream.headers.get("content-range");
+          const contentLength = upstream.headers.get("content-length");
+          if (contentRange) resHeaders["Content-Range"] = contentRange;
+          if (contentLength) resHeaders["Content-Length"] = contentLength;
+          return new NextResponse(upstream.body, {
+            status: upstream.status,
+            headers: resHeaders,
+          });
+        }
+        if (upstream.status === 416) {
+          const contentRange = upstream.headers.get("content-range");
+          return new NextResponse(null, {
+            status: 416,
+            headers: contentRange ? { "Content-Range": contentRange } : undefined,
+          });
+        }
+      }
+    }
+
+    const buffer = await readUploadedSourceFile(fileKey);
+    const totalLength = buffer.length;
 
     if (rangeHeader && rangeHeader.startsWith("bytes=")) {
       const [rawStart, rawEnd] = rangeHeader.replace("bytes=", "").split("-");

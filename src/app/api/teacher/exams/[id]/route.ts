@@ -1,6 +1,7 @@
+import crypto from "crypto";
 import { NextResponse, after } from "next/server";
 import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
-import { DisplayMode, ExamStatus, RevealMode } from "@prisma/client";
+import { DisplayMode, ExamSectionType, ExamStatus, RevealMode } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
@@ -486,11 +487,24 @@ export async function PATCH(
 
     if (d.questions) {
       await tx.question.deleteMany({ where: { examId: id } });
+      const questionRowsToCreate: Array<
+        ReturnType<typeof buildQuestionCreateData> & { id: string }
+      > = [];
+      const choiceRowsToCreate: Array<{
+        questionId: string;
+        label: string;
+        content: string;
+        isCorrect: boolean;
+        orderIndex: number;
+      }> = [];
+
       for (let i = 0; i < d.questions.length; i++) {
         const q = d.questions[i];
         const sectionId = sectionIdByType.get(q.questionType)!;
-        const createdQuestion = await tx.question.create({
-          data: buildQuestionCreateData({
+        const questionId = crypto.randomUUID();
+        questionRowsToCreate.push({
+          id: questionId,
+          ...buildQuestionCreateData({
             examId: id,
             orderIndex: i + 1,
             sectionId,
@@ -504,27 +518,35 @@ export async function PATCH(
             q.questionType === "LISTENING") &&
           q.choices.length > 0
         ) {
-          await tx.choice.createMany({
-            data: q.choices.map((c, cIdx) => ({
-              questionId: createdQuestion.id,
+          for (let cIdx = 0; cIdx < q.choices.length; cIdx++) {
+            const c = q.choices[cIdx];
+            choiceRowsToCreate.push({
+              questionId,
               label: c.label,
               content: c.content.trim(),
               isCorrect: c.label === q.correctOption,
               orderIndex: cIdx,
-            })),
-          });
+            });
+          }
         }
       }
+
+      if (questionRowsToCreate.length > 0) {
+        await tx.question.createMany({ data: questionRowsToCreate });
+      }
+      if (choiceRowsToCreate.length > 0) {
+        await tx.choice.createMany({ data: choiceRowsToCreate });
+      }
     } else if (d.sections && validatedSectionsResult?.ok) {
-      // Nếu chỉ chỉnh điểm các phần mà không thay đổi danh sách câu hỏi, gắn lại sectionId mới
-      for (const q of existing.questions) {
-        const nextSectionId = sectionIdByType.get(q.questionType);
-        if (nextSectionId && nextSectionId !== q.sectionId) {
-          await tx.question.update({
-            where: { id: q.id },
-            data: { sectionId: nextSectionId },
-          });
-        }
+      // Nếu chỉ chỉnh điểm các phần mà không thay đổi danh sách câu hỏi, cập nhật theo nhóm loại câu (tối đa 5 câu SQL thay vì N câu)
+      for (const [qType, nextSectionId] of sectionIdByType.entries()) {
+        await tx.question.updateMany({
+          where: {
+            examId: id,
+            questionType: qType as ExamSectionType,
+          },
+          data: { sectionId: nextSectionId },
+        });
       }
     }
 
@@ -569,7 +591,7 @@ export async function PATCH(
         ...(d.status !== undefined ? { status: d.status } : {}),
       },
     });
-  });
+  }, { maxWait: 10_000, timeout: 20_000 });
 
   if (d.questions) {
     const oldKeys = Array.from(

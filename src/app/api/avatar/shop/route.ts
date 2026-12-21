@@ -20,7 +20,7 @@ import {
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import {
   burstRateLimitResponse,
-  consumeDistributedRateLimit,
+  consumeLocalMemoryRateLimit,
 } from "@/lib/rate-limit";
 
 const shopActionSchema = z.discriminatedUnion("action", [
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
   const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
   if (!guard.ok) return guard.response;
 
-  const burst = await consumeDistributedRateLimit({
+  const burst = consumeLocalMemoryRateLimit({
     key: `avatar_shop:${guard.user.id}`,
     maxRequests: 45,
     windowMs: 60_000,

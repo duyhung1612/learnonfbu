@@ -8,7 +8,7 @@ import { validatePersonalSloganText } from "@/lib/slogans";
 import { loadUserSloganSettingsBundle } from "@/lib/slogans-server";
 import {
   burstRateLimitResponse,
-  consumeDistributedRateLimit,
+  consumeLocalMemoryRateLimit,
 } from "@/lib/rate-limit";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 
@@ -62,7 +62,7 @@ export async function PATCH(request: Request) {
   const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
   if (!guard.ok) return guard.response;
 
-  const burst = await consumeDistributedRateLimit({
+  const burst = consumeLocalMemoryRateLimit({
     key: `profile_slogan_patch:${guard.user.id}`,
     maxRequests: 30,
     windowMs: 60_000,

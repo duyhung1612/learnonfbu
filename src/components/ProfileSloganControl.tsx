@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import type { SloganPreferenceMode, SloganSpeedMode } from "@prisma/client";
 import {
   AlertCircle,
@@ -46,7 +45,6 @@ export function ProfileSloganControl({
   initialSettings: UserSloganSettingsBundle;
   embedded?: boolean;
 }) {
-  const router = useRouter();
   const { showToast } = useToast();
 
   const [bundle, setBundle] = useState<UserSloganSettingsBundle>(initialSettings);
@@ -116,7 +114,6 @@ export function ProfileSloganControl({
       speedSeconds: next.effectiveSpeedSeconds,
       messages: next.effectiveMessages,
     });
-    router.refresh();
   }
 
   const previewSpeedSeconds = useMemo(

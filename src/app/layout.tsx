@@ -35,7 +35,7 @@ import {
 import { PersonalizedSloganBar } from "@/components/PersonalizedSloganBar";
 import { getActiveAnnouncementsForUser } from "@/lib/announcements-server";
 import { loadPersonalizedSloganPayload } from "@/lib/slogans-server";
-import { getReqUnreadFeedbackReplyCount } from "@/lib/layout-request-cache";
+import { getReqLayoutUserSummary } from "@/lib/layout-request-cache";
 import {
   AVATAR_ITEM_BY_KEY,
   resolveEffectiveEquippedCharacter,
@@ -43,8 +43,6 @@ import {
 import { getAppSettings } from "@/lib/app-settings";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCachedSupportClassOptions } from "@/lib/cskh-server";
-import { prisma } from "@/lib/db/prisma";
-import { dedupeActiveNotifications } from "@/lib/feedback-notifications";
 import {
   COLOR_THEME_COOKIE,
   ColorThemeMode,
@@ -165,55 +163,22 @@ export default async function RootLayout({
   );
 
   const [
-    initialNotifications,
-    hasInProgressAttempt,
+    layoutSummary,
     announcementPayload,
     sloganPayload,
-    unreadFeedbackReplyCount,
   ] = await Promise.all([
     user
-      ? prisma.userNotification
-          .findMany({
-            where: {
-              userId: user.id,
-              dismissedAt: null,
-            },
-            orderBy: { createdAt: "desc" },
-            take: 20,
-            select: {
-              id: true,
-              type: true,
-              title: true,
-              message: true,
-              amountCoins: true,
-              note: true,
-              actionUrl: true,
-              refId: true,
-              createdAt: true,
-            },
-          })
-          .then((rows) =>
-            dedupeActiveNotifications(rows).map((row) => ({
-              ...row,
-              createdAt: row.createdAt.toISOString(),
-            }))
-          )
-          .catch(() => [] as ActiveGiftNotification[])
-      : Promise.resolve([] as ActiveGiftNotification[]),
-    user && user.role === "STUDENT"
-      ? prisma.attempt
-          .findFirst({
-            where: {
-              studentId: user.id,
-              status: "IN_PROGRESS",
-              deletedAt: null,
-              expiresAt: { gt: new Date() },
-            },
-            select: { id: true },
-          })
-          .then((row) => Boolean(row))
-          .catch(() => false)
-      : Promise.resolve(false),
+      ? getReqLayoutUserSummary(user.id, user.role)
+      : Promise.resolve({
+          notifications: [] as ActiveGiftNotification[],
+          unreadFeedbackReplyCount: 0,
+          diligenceSum: 0,
+          hasInProgressAttempt: false,
+          dueReviewCount: 0,
+          averageScore: null,
+          adminInboxCount: 0,
+          teacherOrderCount: 0,
+        }),
     user
       ? getActiveAnnouncementsForUser({
           userId: user.id,
@@ -244,10 +209,12 @@ export default async function RootLayout({
       speedSeconds: 34,
       messages: [],
     })),
-    user
-      ? getReqUnreadFeedbackReplyCount(user.id).catch(() => 0)
-      : Promise.resolve(0),
   ]);
+
+  const initialNotifications: ActiveGiftNotification[] =
+    layoutSummary.notifications;
+  const hasInProgressAttempt = layoutSummary.hasInProgressAttempt;
+  const unreadFeedbackReplyCount = layoutSummary.unreadFeedbackReplyCount;
 
   const colorThemeEnabled = settings.colorThemeEnabled !== false;
   const userDbTheme = user ? normalizeColorTheme(user.colorTheme) : null;

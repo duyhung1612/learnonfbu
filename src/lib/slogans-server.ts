@@ -93,17 +93,15 @@ export async function getAllSloganTemplatesForAdmin(): Promise<SloganTemplateDTO
 
 async function resolveWeakAreaLabelForStudent(userId: string): Promise<string | null> {
   try {
+    // Dùng trực tiếp bảng ReviewCard (có index [userId, lastResultCorrect]) thay vì quét toàn bộ AttemptAnswer 160k+ dòng
     const rows = await prisma.$queryRaw<
       Array<{ qType: ExamSectionType; wrongCount: number }>
     >(Prisma.sql`
       SELECT q."questionType" AS "qType", COUNT(*)::int AS "wrongCount"
-      FROM "AttemptAnswer" aa
-      JOIN "Attempt" a ON a."id" = aa."attemptId"
-      JOIN "Question" q ON q."id" = aa."questionId"
-      WHERE a."studentId" = ${userId}
-        AND a."deletedAt" IS NULL
-        AND a."status" <> 'IN_PROGRESS'
-        AND aa."isCorrect" = false
+      FROM "ReviewCard" rc
+      INNER JOIN "Question" q ON q."id" = rc."questionId"
+      WHERE rc."userId" = ${userId}
+        AND rc."lastResultCorrect" = false
       GROUP BY q."questionType"
       ORDER BY "wrongCount" DESC
       LIMIT 1
@@ -255,10 +253,10 @@ const fetchCachedUserSloganDynamicStats = unstable_cache(
       weakAreaLabel,
     };
   },
-  ["user-slogan-dynamic-stats-v1"],
+  ["user-slogan-dynamic-stats-v2"],
   {
-    revalidate: 5 * 60, // 5 phút để không quét AttemptAnswer 110k+ dòng trên mỗi lần chuyển trang
-    tags: [CACHE_TAGS.slogans],
+    revalidate: CACHE_TTL_SECONDS.userSloganStats,
+    tags: [CACHE_TAGS.userSloganStats],
   }
 );
 

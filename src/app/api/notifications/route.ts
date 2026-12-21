@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
-import { guardApi } from "@/lib/auth/api-guard";
+import { guardApiLite } from "@/lib/auth/api-guard";
 import {
   buildUnreadFeedbackReplyWhere,
   dedupeActiveNotifications,
@@ -8,7 +8,7 @@ import {
 import { getActiveAnnouncementsForUser } from "@/lib/announcements-server";
 
 export async function GET() {
-  const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"], {
+  const guard = await guardApiLite(["ADMIN", "TEACHER", "STUDENT"], {
     allowForcePasswordChange: true,
   });
   if (!guard.ok) return guard.response;

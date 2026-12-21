@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
+import { getCachedClassesLite } from "@/lib/shared-cached-queries";
 import { Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import {
@@ -419,17 +420,7 @@ export async function POST(request: Request) {
       }
     }
 
-    const dbClasses = await prisma.class.findMany({
-      select: {
-        id: true,
-        code: true,
-        name: true,
-        isOpen: true,
-        maxCapacity: true,
-        teacherId: true,
-      },
-      orderBy: { code: "asc" },
-    });
+    const dbClasses = await getCachedClassesLite();
 
     const classResolution = resolveImportClassTokens(
       data.rawClassesText,
@@ -1278,12 +1269,11 @@ export async function POST(request: Request) {
       throw txErr;
     }
 
+    // Sinh viên mới tạo chưa có điểm/lượt thi nên không cần xóa cache 6h của Bảng Phong Thần & Trang chủ
     revalidateCacheTagsNow(
       CACHE_TAGS.classes,
       CACHE_TAGS.registerClasses,
-      CACHE_TAGS.studentStatusCounts,
-      CACHE_TAGS.leaderboard,
-      CACHE_TAGS.homePublic
+      CACHE_TAGS.studentStatusCounts
     );
 
     const classCodes = resolvedClasses.map((c) => c.code);

@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
-import { guardApi } from "@/lib/auth/api-guard";
+import { guardApiLite } from "@/lib/auth/api-guard";
+import {
+  burstRateLimitResponse,
+  consumeLocalMemoryRateLimit,
+} from "@/lib/rate-limit";
 
 const MAX_AUDIO_PLAYS = 2;
 const MIN_ACTIVE_PLAY_WINDOW_MS = 2 * 60 * 1000; // Tối thiểu 2 phút
@@ -34,8 +38,20 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ attemptId: string }> }
 ) {
-  const guard = await guardApi(["STUDENT"]);
+  const guard = await guardApiLite(["STUDENT"]);
   if (!guard.ok) return guard.response;
+
+  const burst = consumeLocalMemoryRateLimit({
+    key: `audio_play:${guard.user.id}`,
+    maxRequests: 30,
+    windowMs: 60_000,
+  });
+  if (!burst.allowed) {
+    return burstRateLimitResponse(
+      "Bạn thao tác phát file nghe quá nhanh. Vui lòng đợi vài giây rồi thử lại.",
+      burst.retryAfterSeconds
+    );
+  }
 
   const { attemptId } = await context.params;
   const body = await request.json().catch(() => null);
@@ -167,7 +183,7 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ attemptId: string }> }
 ) {
-  const guard = await guardApi(["STUDENT"]);
+  const guard = await guardApiLite(["STUDENT"]);
   if (!guard.ok) return guard.response;
 
   const { attemptId } = await context.params;

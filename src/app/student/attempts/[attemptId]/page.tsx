@@ -7,15 +7,12 @@ import {
   finalizeAttempt,
 } from "@/lib/attempt-service";
 import { isAttemptHardExpired } from "@/lib/grading";
-import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
+import { loadStudentCourseNavExams } from "@/lib/student-exams-data";
 import {
   parseQuestionKindParam,
   parseUnitKeyParam,
-  scopeExamsForCurrentExam,
 } from "@/lib/student-skill-nav";
 import { StudentExamRunner } from "@/components/StudentExamRunner";
-import { AVATAR_ITEM_BY_KEY } from "@/lib/avatar-shop";
-import { resolveStudentEffectiveEquippedCharacter } from "@/lib/avatar-shop-server";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +40,7 @@ export default async function StudentAttemptPage({
     where: { id: attemptId },
     select: {
       id: true,
+      examId: true,
       studentId: true,
       status: true,
       startedAt: true,
@@ -66,41 +64,19 @@ export default async function StudentAttemptPage({
     redirect(`/student/attempts/${base.id}/result`);
   }
 
-  const [initialAttempt, catalogData, studentProfile] = await Promise.all([
+  const [initialAttempt, navData] = await Promise.all([
     buildActiveAttemptRunnerData(attemptId),
-    loadStudentClassesAndExams({
+    loadStudentCourseNavExams({
       studentId: user.id,
+      currentExamId: base.examId,
       isPremium: user.isPremium,
-    }),
-    prisma.user.findUnique({
-      where: { id: user.id },
-      select: {
-        equippedCharacter: true,
-        gender: true,
-        isPremium: true,
-        currentStreak: true,
-        longestStreak: true,
-      },
     }),
   ]);
   if (!initialAttempt) {
     redirect(`/student/attempts/${attemptId}/result`);
   }
 
-  const effectiveCharacter = await resolveStudentEffectiveEquippedCharacter({
-    userId: user.id,
-    equippedCharacter: studentProfile?.equippedCharacter,
-    gender: studentProfile?.gender ?? "MALE",
-    isPremium: Boolean(studentProfile?.isPremium),
-    currentStreak: studentProfile?.currentStreak ?? 0,
-    longestStreak: studentProfile?.longestStreak ?? 0,
-  });
-  const petItem = AVATAR_ITEM_BY_KEY.get(effectiveCharacter.pet);
-
-  const courseNavExams = scopeExamsForCurrentExam(
-    catalogData.exams,
-    initialAttempt.exam.id
-  );
+  const courseNavExams = navData.courseExams;
   const requestedSection = parseQuestionKindParam(resolvedSearch.section);
   const initialSection =
     requestedSection &&
@@ -121,8 +97,6 @@ export default async function StudentAttemptPage({
       courseExams={courseNavExams}
       initialSection={initialSection}
       initialUnit={initialUnit}
-      equippedPetKey={effectiveCharacter.pet}
-      equippedPetName={petItem?.name || "Thú cưng đồng hành"}
     />
   );
 }

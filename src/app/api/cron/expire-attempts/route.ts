@@ -85,7 +85,7 @@ export async function POST(request: Request) {
   const orphanSweep = await sweepExpiredDraftFiles(24 * 60 * 60 * 1000);
   const trashPurge = await purgeExpiredTrashedExams({ now });
   const expiryReminders = await sendBatchExpiringSoonEmails({ now });
-  const queueDrain = await processEmailQueueBatch({ maxItems: 10, delayMs: 2000 });
+  const queueDrain = await processEmailQueueBatch({ maxItems: 10, delayMs: 800 });
 
   recordAccessLogAsync({
     username: auth.actor,

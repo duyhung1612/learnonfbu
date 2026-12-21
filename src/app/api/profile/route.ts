@@ -24,7 +24,7 @@ import {
 import { getProfileCheckState } from "@/lib/app-settings";
 import {
   burstRateLimitResponse,
-  consumeDistributedRateLimit,
+  consumeLocalMemoryRateLimit,
 } from "@/lib/rate-limit";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
@@ -118,7 +118,7 @@ export async function PATCH(request: Request) {
   const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"]);
   if (!guard.ok) return guard.response;
 
-  const burst = await consumeDistributedRateLimit({
+  const burst = consumeLocalMemoryRateLimit({
     key: `profile_patch:${guard.user.id}`,
     maxRequests: 20,
     windowMs: 60_000,

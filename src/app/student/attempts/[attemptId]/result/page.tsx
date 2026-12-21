@@ -16,11 +16,8 @@ import {
 import { MatchingPairItem } from "@/lib/parsers/types";
 import { SECTION_LABELS } from "@/lib/exam-sections";
 import { StudentPinnedSkillBar } from "@/components/StudentPinnedSkillBar";
-import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
-import {
-  extractUnitFromExamTitle,
-  scopeExamsForCurrentExam,
-} from "@/lib/student-skill-nav";
+import { loadStudentCourseNavExams } from "@/lib/student-exams-data";
+import { extractUnitFromExamTitle } from "@/lib/student-skill-nav";
 import type { QuestionKind } from "@/lib/parsers/types";
 import { StudentResultStatsGrid } from "@/components/StudentResultAnimatedStats";
 import { PetReactionTrigger } from "@/components/PetReactionTrigger";
@@ -56,6 +53,7 @@ export default async function StudentResultPage({
     where: { id: attemptId },
     select: {
       id: true,
+      examId: true,
       studentId: true,
       status: true,
       expiresAt: true,
@@ -76,7 +74,7 @@ export default async function StudentResultPage({
     }
   }
 
-  const [full, catalogData] = await Promise.all([
+  const [full, navData] = await Promise.all([
     prisma.attempt.findUnique({
       where: { id: attemptId },
       include: {
@@ -92,21 +90,17 @@ export default async function StudentResultPage({
         answers: true,
       },
     }),
-    loadStudentClassesAndExams({
+    loadStudentCourseNavExams({
       studentId: user.id,
+      currentExamId: base.examId,
       isPremium: user.isPremium,
     }),
   ]);
 
   if (!full || full.deletedAt) notFound();
 
-  const courseNavExams = scopeExamsForCurrentExam(
-    catalogData.exams,
-    full.exam.id
-  );
-  const currentExamSummary = catalogData.exams.find(
-    (e) => e.id === full.exam.id
-  );
+  const courseNavExams = navData.courseExams;
+  const currentExamSummary = navData.currentExamSummary;
   const activeSkillKey =
     (full.exam.questions[0]?.questionType as QuestionKind | undefined) ?? null;
   const examCountsByType: Partial<Record<QuestionKind, number>> = {};

@@ -257,3 +257,64 @@ export const getCachedHomePublicData = unstable_cache(
     tags: [CACHE_TAGS.homePublic],
   }
 );
+
+/**
+ * Giữ cache 6h cho phần dữ liệu nặng (Top 3, số liệu tổng quan, học liệu, đề mẫu),
+ * nhưng luôn phủ giá bán, trạng thái mở lớp và hạn đợt đăng ký mới nhất trực tiếp từ DB (2 truy vấn siêu nhẹ <1ms).
+ */
+export async function getHomePublicDataWithLivePricing(): Promise<CachedHomePublicData> {
+  const [cached, liveBatch, liveClassPricingRows] = await Promise.all([
+    getCachedHomePublicData(),
+    getActiveSaleBatch(),
+    prisma.class
+      .findMany({
+        select: {
+          id: true,
+          isOpen: true,
+          materialPurchaseEnabled: true,
+          materialPrice: true,
+        },
+      })
+      .catch(() => null),
+  ]);
+
+  const liveClassMap = liveClassPricingRows
+    ? new Map(liveClassPricingRows.map((c) => [c.id, c]))
+    : null;
+
+  const classes: PublicClassShowcaseItem[] = [];
+  for (const cls of cached.classes) {
+    const live = liveClassMap?.get(cls.id);
+    if (live && !live.isOpen) {
+      continue;
+    }
+    classes.push({
+      ...cls,
+      isOpen: live ? live.isOpen : cls.isOpen,
+      materialPurchaseEnabled: live
+        ? live.materialPurchaseEnabled
+        : cls.materialPurchaseEnabled,
+      materialPrice: live
+        ? resolveClassMaterialPrice(
+            live.materialPrice,
+            liveBatch.singleModulePrice
+          )
+        : cls.materialPrice,
+    });
+  }
+
+  return {
+    ...cached,
+    classes,
+    activeBatch: {
+      id: liveBatch.id,
+      code: liveBatch.code,
+      name: liveBatch.name,
+      endsAt: liveBatch.endsAt.toISOString(),
+      singleModulePrice: liveBatch.singleModulePrice,
+      bundle2ModulesPrice: liveBatch.bundle2ModulesPrice,
+      extraAttemptsPrice: liveBatch.extraAttemptsPrice,
+      extraAttemptsCount: liveBatch.extraAttemptsCount,
+    },
+  };
+}

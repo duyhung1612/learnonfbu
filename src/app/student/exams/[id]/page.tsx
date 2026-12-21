@@ -15,6 +15,7 @@ import {
   UserCheck,
   Zap,
 } from "lucide-react";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
@@ -27,7 +28,6 @@ import {
 import { finalizeAttempt } from "@/lib/attempt-service";
 import { formatDuration } from "@/lib/grading";
 import { resolveExamCoverUrl } from "@/lib/exam-cover";
-import { withDisplayOrders } from "@/lib/student-order";
 import {
   getAntiCheatModeLabel,
   getExamPublishStatusLabel,
@@ -39,12 +39,11 @@ import {
 } from "@/lib/exam-sections";
 import { StudentExamStartButton } from "@/components/StudentExamStartButton";
 import { StudentPinnedSkillBar } from "@/components/StudentPinnedSkillBar";
-import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
+import { loadStudentCourseNavExams } from "@/lib/student-exams-data";
 import {
   extractUnitFromExamTitle,
   parseQuestionKindParam,
   parseUnitKeyParam,
-  scopeExamsForCurrentExam,
   SKILL_NAV_ORDER,
 } from "@/lib/student-skill-nav";
 import type { QuestionKind } from "@/lib/parsers/types";
@@ -93,7 +92,7 @@ export default async function StudentExamDetailPage({
     rawAttempts,
     myEnrollments,
     bonusAttempts,
-    catalogData,
+    navData,
   ] = await Promise.all([
     prisma.exam.findUnique({
       where: { id: exam.id },
@@ -122,49 +121,40 @@ export default async function StudentExamDetailPage({
     prisma.attempt.findMany({
       where: { studentId: user.id, examId: exam.id, deletedAt: null },
       orderBy: { attemptNumber: "desc" },
+      select: {
+        id: true,
+        attemptNumber: true,
+        status: true,
+        startedAt: true,
+        expiresAt: true,
+        submittedAt: true,
+        durationSeconds: true,
+        score: true,
+        correctCount: true,
+        totalQuestions: true,
+        essayGradingStatus: true,
+        tabSwitchCount: true,
+      },
     }),
     prisma.classEnrollment.findMany({
       where: { studentId: user.id },
       orderBy: { class: { code: "asc" } },
       select: {
         classId: true,
+        studentOrder: true,
         class: {
           select: {
             id: true,
             code: true,
             name: true,
-            teacher: { select: { fullName: true } },
-            enrollments: {
-              where: {
-                student: {
-                  role: "STUDENT",
-                  status: "ACTIVE",
-                  isTestAccount: false,
-                },
-              },
-              select: {
-                studentOrder: true,
-                student: {
-                  select: {
-                    id: true,
-                    fullName: true,
-                    username: true,
-                    avatarUrl: true,
-                  },
-                },
-              },
-              orderBy: [
-                { studentOrder: "asc" },
-                { student: { fullName: "asc" } },
-              ],
-            },
           },
         },
       },
     }),
     getStudentExtraAttemptsForExam(user.id, exam.id, prisma, now),
-    loadStudentClassesAndExams({
+    loadStudentCourseNavExams({
       studentId: user.id,
+      currentExamId: exam.id,
       isPremium: user.isPremium,
     }),
   ]);
@@ -250,164 +240,135 @@ export default async function StudentExamDetailPage({
     );
   }
 
-  // Xây dựng thống kê các bạn cùng lớp của sinh viên
+  // Tổng hợp thống kê chung của lớp trực tiếp trong PostgreSQL (1 câu SQL thay vì tải toàn bộ danh sách & bài làm của hàng trăm bạn cùng lớp)
   const examAssignedClassIds = new Set(
     (examMeta?.allowedClasses || []).map((c) => c.class.id)
   );
-  const directTargetIds = new Set(
-    (examMeta?.allowedStudents || []).map((s) => s.studentId)
+  const directTargetIds = Array.from(
+    new Set((examMeta?.allowedStudents || []).map((s) => s.studentId))
   );
 
-  const relevantEnrollments = myEnrollments.filter((enr) => {
-    if (examAssignedClassIds.size > 0) {
-      return examAssignedClassIds.has(enr.classId);
-    }
-    return enr.class.enrollments.some((m) =>
-      directTargetIds.has(m.student.id)
-    );
-  });
-
-  const relevantClassmateIds = Array.from(
-    new Set(
-      relevantEnrollments.flatMap((enr) =>
-        enr.class.enrollments
-          .filter(
-            (m) =>
-              examAssignedClassIds.size > 0 ||
-              directTargetIds.has(m.student.id)
-          )
-          .map((m) => m.student.id)
-      )
-    )
-  );
-
-  const peerAttempts =
-    relevantClassmateIds.length > 0
-      ? await prisma.attempt.findMany({
-          where: {
-            examId: exam.id,
-            studentId: { in: relevantClassmateIds },
-            deletedAt: null,
-          },
-          select: {
-            studentId: true,
-            status: true,
-            expiresAt: true,
-            score: true,
-            essayGradingStatus: true,
-            submittedAt: true,
-          },
-          orderBy: { submittedAt: "desc" },
-        })
+  const candidateEnrollments =
+    examAssignedClassIds.size > 0
+      ? myEnrollments.filter((enr) => examAssignedClassIds.has(enr.classId))
+      : directTargetIds.length > 0
+      ? myEnrollments
       : [];
 
-  const peerStatsByStudent = new Map<
-    string,
-    {
-      submittedCount: number;
-      hasInProgress: boolean;
-      hasExpiredInProgress: boolean;
-      hasPendingEssay: boolean;
-      bestScore: number | null;
-      latestSubmittedAt: string | null;
-    }
-  >();
+  const candidateClassIds = candidateEnrollments.map((enr) => enr.classId);
 
-  for (const att of peerAttempts) {
-    let cur = peerStatsByStudent.get(att.studentId);
-    if (!cur) {
-      cur = {
-        submittedCount: 0,
-        hasInProgress: false,
-        hasExpiredInProgress: false,
-        hasPendingEssay: false,
-        bestScore: null,
-        latestSubmittedAt: null,
-      };
-      peerStatsByStudent.set(att.studentId, cur);
-    }
+  const classAggregateRows =
+    candidateClassIds.length > 0
+      ? await prisma.$queryRaw<
+          Array<{
+            classId: string;
+            totalStudents: number;
+            completedStudents: number;
+            inProgressStudents: number;
+            avgClassScore: number | null;
+          }>
+        >(Prisma.sql`
+          WITH class_members AS (
+            SELECT ce."classId", ce."studentId"
+            FROM "ClassEnrollment" ce
+            INNER JOIN "User" u ON u."id" = ce."studentId"
+            WHERE ce."classId" IN (${Prisma.join(candidateClassIds)})
+              AND u."role" = 'STUDENT'
+              AND u."status" = 'ACTIVE'
+              AND u."isTestAccount" = false
+              ${
+                examAssignedClassIds.size === 0 && directTargetIds.length > 0
+                  ? Prisma.sql`AND ce."studentId" IN (${Prisma.join(directTargetIds)})`
+                  : Prisma.empty
+              }
+          ),
+          member_stats AS (
+            SELECT
+              cm."classId",
+              cm."studentId",
+              COUNT(a."id") FILTER (WHERE a."status" <> 'IN_PROGRESS')::int AS "submittedCount",
+              BOOL_OR(a."status" = 'IN_PROGRESS' AND a."expiresAt" > ${now}) AS "hasInProgress",
+              MAX(a."score") FILTER (
+                WHERE a."status" <> 'IN_PROGRESS'
+                  AND a."score" IS NOT NULL
+                  AND (a."essayGradingStatus" IS NULL OR a."essayGradingStatus" = 'TEACHER_FINALIZED')
+              ) AS "bestScore"
+            FROM class_members cm
+            LEFT JOIN "Attempt" a
+              ON a."studentId" = cm."studentId"
+             AND a."examId" = ${exam.id}
+             AND a."deletedAt" IS NULL
+            GROUP BY cm."classId", cm."studentId"
+          )
+          SELECT
+            "classId",
+            COUNT(*)::int AS "totalStudents",
+            COUNT(*) FILTER (WHERE "submittedCount" > 0)::int AS "completedStudents",
+            COUNT(*) FILTER (WHERE "submittedCount" = 0 AND COALESCE("hasInProgress", false))::int AS "inProgressStudents",
+            ROUND(AVG("bestScore")::numeric, 2)::double precision AS "avgClassScore"
+          FROM member_stats
+          GROUP BY "classId"
+        `)
+      : [];
+
+  const classAggMap = new Map(classAggregateRows.map((r) => [r.classId, r]));
+
+  // Thống kê của chính học sinh đang đăng nhập (tính trực tiếp từ attempts đã tải)
+  let selfBestScore: number | null = null;
+  let selfHasPendingEssay = false;
+  let selfLatestSubmittedAt: string | null = null;
+  let selfHasInProgress = false;
+  let selfHasExpiredInProgress = false;
+  for (const att of attempts) {
     if (att.status === "IN_PROGRESS") {
-      if (now < att.expiresAt) cur.hasInProgress = true;
-      else cur.hasExpiredInProgress = true;
+      if (now < att.expiresAt) selfHasInProgress = true;
+      else selfHasExpiredInProgress = true;
       continue;
     }
-
-    cur.submittedCount += 1;
-    if (!cur.latestSubmittedAt && att.submittedAt) {
-      cur.latestSubmittedAt = att.submittedAt.toISOString();
+    if (att.submittedAt) {
+      const iso = att.submittedAt.toISOString();
+      if (!selfLatestSubmittedAt || iso > selfLatestSubmittedAt) {
+        selfLatestSubmittedAt = iso;
+      }
     }
     const waitingEssay =
       Boolean(att.essayGradingStatus) &&
       att.essayGradingStatus !== "TEACHER_FINALIZED";
     if (waitingEssay) {
-      cur.hasPendingEssay = true;
+      selfHasPendingEssay = true;
     } else if (typeof att.score === "number") {
-      cur.bestScore =
-        cur.bestScore === null ? att.score : Math.max(cur.bestScore, att.score);
+      selfBestScore =
+        selfBestScore === null ? att.score : Math.max(selfBestScore, att.score);
     }
   }
 
-  const classGroups: ExamClassParticipationGroup[] = relevantEnrollments.map(
-    (enr) => {
-      const membersRaw = enr.class.enrollments.filter(
-        (m) =>
-          examAssignedClassIds.size > 0 || directTargetIds.has(m.student.id)
-      );
-      const canonicalOrderMap = new Map(
-        withDisplayOrders(
-          membersRaw.map((m) => ({
-            studentId: m.student.id,
-            username: m.student.username,
-            studentOrder: m.studentOrder,
-          }))
-        ).map((row) => [row.studentId, row.displayOrder])
-      );
-      // Bảo vệ quyền riêng tư: chỉ trả thống kê chung của lớp và kết quả của chính học sinh đang đăng nhập,
-      // tuyệt đối không gửi danh sách tên/MSV/avatar của bạn cùng lớp xuống trình duyệt.
-      const finalizedScores: number[] = [];
-      let completedStudents = 0;
-      let inProgressStudents = 0;
-      for (const m of membersRaw) {
-        const st = peerStatsByStudent.get(m.student.id);
-        if (st && st.submittedCount > 0) completedStudents += 1;
-        else if (st && st.hasInProgress) inProgressStudents += 1;
-        if (st && st.bestScore !== null) finalizedScores.push(st.bestScore);
-      }
-      const avgClassScore =
-        finalizedScores.length > 0
-          ? Number(
-              (
-                finalizedScores.reduce((acc, s) => acc + s, 0) /
-                finalizedScores.length
-              ).toFixed(2)
-            )
-          : null;
-
-      const selfMember = membersRaw.find((m) => m.student.id === user.id);
-      const members: ClassmateProgressRow[] = selfMember
-        ? (() => {
-            const st = peerStatsByStudent.get(selfMember.student.id);
-            return [
-              {
-                studentId: "self",
-                fullName: selfMember.student.fullName,
-                username: selfMember.student.username,
-                avatarUrl: null,
-                studentOrder: selfMember.studentOrder,
-                displayOrder:
-                  canonicalOrderMap.get(selfMember.student.id) ??
-                  selfMember.studentOrder ??
-                  null,
-                isCurrentUser: true,
-                submittedCount: st?.submittedCount ?? 0,
-                hasInProgress: st?.hasInProgress ?? false,
-                hasExpiredInProgress: st?.hasExpiredInProgress ?? false,
-                hasPendingEssay: st?.hasPendingEssay ?? false,
-                bestScore: st?.bestScore ?? null,
-                latestSubmittedAt: st?.latestSubmittedAt ?? null,
-              },
-            ];
-          })()
+  const classGroups: ExamClassParticipationGroup[] = candidateEnrollments
+    .filter((enr) => {
+      const agg = classAggMap.get(enr.classId);
+      return examAssignedClassIds.size > 0 || (agg && agg.totalStudents > 0);
+    })
+    .map((enr) => {
+      const agg = classAggMap.get(enr.classId);
+      const isDirectSelfIncluded =
+        examAssignedClassIds.size > 0 || directTargetIds.includes(user.id);
+      const members: ClassmateProgressRow[] = isDirectSelfIncluded
+        ? [
+            {
+              studentId: "self",
+              fullName: user.fullName,
+              username: user.username,
+              avatarUrl: null,
+              studentOrder: enr.studentOrder,
+              displayOrder: enr.studentOrder ?? null,
+              isCurrentUser: true,
+              submittedCount: submittedAttempts.length,
+              hasInProgress: selfHasInProgress,
+              hasExpiredInProgress: selfHasExpiredInProgress,
+              hasPendingEssay: selfHasPendingEssay,
+              bestScore: selfBestScore,
+              latestSubmittedAt: selfLatestSubmittedAt,
+            },
+          ]
         : [];
 
       return {
@@ -415,17 +376,20 @@ export default async function StudentExamDetailPage({
         classCode: enr.class.code,
         className: enr.class.name,
         teacherName: null,
-        totalStudents: membersRaw.length,
-        completedStudents,
-        inProgressStudents,
-        avgClassScore,
+        totalStudents: Number(agg?.totalStudents) || 0,
+        completedStudents: Number(agg?.completedStudents) || 0,
+        inProgressStudents: Number(agg?.inProgressStudents) || 0,
+        avgClassScore:
+          typeof agg?.avgClassScore === "number" &&
+          Number.isFinite(agg.avgClassScore)
+            ? agg.avgClassScore
+            : null,
         members,
       };
-    }
-  );
+    });
 
   const assignedClassList = examMeta?.allowedClasses.map((c) => c.class) || [];
-  const courseNavExams = scopeExamsForCurrentExam(catalogData.exams, exam.id);
+  const courseNavExams = navData.courseExams;
   const presentExamTypes = SKILL_NAV_ORDER.filter((t) =>
     questionTypesRaw.some((qt) => qt.questionType === t && qt._count._all > 0)
   );

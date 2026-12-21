@@ -1,16 +1,33 @@
 import { NextResponse } from "next/server";
 import { Role } from "@prisma/client";
-import { CurrentUser, getCurrentUser } from "./session";
+import {
+  CurrentUser,
+  SessionUserLite,
+  getCurrentUser,
+  getSessionUserLite,
+} from "./session";
 
 export type ApiGuardResult =
   | { ok: true; user: CurrentUser }
   | { ok: false; response: NextResponse };
 
-export async function guardApi(
+export type ApiGuardLiteResult =
+  | { ok: true; user: SessionUserLite }
+  | { ok: false; response: NextResponse };
+
+function validateGuardedUser<
+  T extends {
+    role: Role;
+    mustChangePassword: boolean;
+    mustCompleteProfile: boolean;
+    phone: string | null;
+    email: string | null;
+  },
+>(
+  user: T | null,
   allowedRoles?: Role[],
   options?: { allowForcePasswordChange?: boolean }
-): Promise<ApiGuardResult> {
-  const user = await getCurrentUser();
+): { ok: true; user: T } | { ok: false; response: NextResponse } {
   if (!user) {
     return {
       ok: false,
@@ -67,4 +84,24 @@ export async function guardApi(
   }
 
   return { ok: true, user };
+}
+
+export async function guardApi(
+  allowedRoles?: Role[],
+  options?: { allowForcePasswordChange?: boolean }
+): Promise<ApiGuardResult> {
+  const user = await getCurrentUser();
+  return validateGuardedUser(user, allowedRoles, options);
+}
+
+/**
+ * Phiên bản xác thực API siêu nhẹ (chỉ đọc các cột định danh tối thiểu, không kéo avatarUrl/JSON/appSettings)
+ * cho các endpoint tần suất cao như lưu đáp án, nộp bài, chuyển tab, thông báo, heartbeat.
+ */
+export async function guardApiLite(
+  allowedRoles?: Role[],
+  options?: { allowForcePasswordChange?: boolean }
+): Promise<ApiGuardLiteResult> {
+  const user = await getSessionUserLite();
+  return validateGuardedUser(user, allowedRoles, options);
 }

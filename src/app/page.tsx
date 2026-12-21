@@ -1,6 +1,6 @@
 import { getCurrentUser, getHomePathForRole } from "@/lib/auth/session";
 import { getAppSettings } from "@/lib/app-settings";
-import { getCachedHomePublicData } from "@/lib/home-public-data";
+import { getHomePublicDataWithLivePricing } from "@/lib/home-public-data";
 import {
   buildPageMetadata,
   DEFAULT_SITE_DESCRIPTION,
@@ -21,11 +21,11 @@ export const metadata = buildPageMetadata({
 
 async function loadHomePublicDataWithRetry() {
   try {
-    return await getCachedHomePublicData();
+    return await getHomePublicDataWithLivePricing();
   } catch (err) {
     console.warn("[HomePage] Lỗi tải dữ liệu trang chủ, thử lại lần 2:", err);
     await new Promise((resolve) => setTimeout(resolve, 150));
-    return getCachedHomePublicData();
+    return getHomePublicDataWithLivePricing();
   }
 }
 
