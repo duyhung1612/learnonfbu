@@ -589,7 +589,7 @@ export function GoogleFormProtectionPanel(props: {
                       <div className="font-medium text-slate-800 whitespace-nowrap">
                         {displayFullName}
                       </div>
-                      <div className="text-[11px] text-slate-500 break-all">
+                      <div className="text-[11px] text-slate-500 whitespace-nowrap">
                         {displayEmail}
                       </div>
                       {typoInfo && (
