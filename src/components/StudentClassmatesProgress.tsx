@@ -211,7 +211,7 @@ export function StudentClassmatesProgress({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm tên hoặc MSSV bạn..."
+            placeholder="Tìm tên hoặc MSV bạn..."
             className="w-full rounded-xl border border-slate-300 py-1.5 pl-8 pr-3 text-xs outline-none focus:border-blue-600"
           />
         </div>
@@ -301,7 +301,7 @@ export function StudentClassmatesProgress({
               <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
                 <th className="px-3.5 py-2.5 w-14">STT</th>
                 <th className="px-3.5 py-2.5">Sinh viên</th>
-                <th className="px-3.5 py-2.5">MSSV</th>
+                <th className="px-3.5 py-2.5">MSV</th>
                 <th className="px-3.5 py-2.5">Trạng thái</th>
                 <th className="px-3.5 py-2.5 text-right">Điểm cao nhất</th>
               </tr>

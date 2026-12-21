@@ -306,9 +306,28 @@ export function isGeneratedAccountCode(code: string | null | undefined): boolean
 }
 
 export function formatStudentOrAccountCodeLabel(
-  code: string | null | undefined
-): "Mã tài khoản" | "MSSV" {
-  return isGeneratedAccountCode(code) ? "Mã tài khoản" : "MSSV";
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  _code?: string | null | undefined
+): "MSV" {
+  return "MSV";
+}
+
+export function formatClassDisplayName(
+  name: string | null | undefined,
+  code?: string | null | undefined
+): string {
+  const raw = (name || "").trim();
+  if (!raw) return "";
+  if (
+    code?.trim().toUpperCase() === "KTC" &&
+    /^KTCH\s*\(/i.test(raw)
+  ) {
+    return raw.replace(/^KTCH\s*\(/i, "KTC H (");
+  }
+  if (/^KTCH\s*\(\s*ko\s+học\s+lớp\s+này\s*\)$/i.test(raw)) {
+    return raw.replace(/^KTCH\s*\(/i, "KTC H (");
+  }
+  return raw;
 }
 
 export function getSourceFormatLabel(

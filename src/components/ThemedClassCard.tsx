@@ -767,20 +767,6 @@ export function ThemedClassCard({
             }
           : undefined
       }
-      onKeyDown={
-        onInspectAction
-          ? (e) => {
-              if (e.target !== e.currentTarget) return;
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onInspectAction();
-              }
-            }
-          : undefined
-      }
-      tabIndex={onInspectAction ? 0 : undefined}
-      role={onInspectAction ? "button" : undefined}
-      aria-label={onInspectAction ? `Xem đề và thông tin lớp ${classCode} — ${className}` : undefined}
       className={themeClassNames}
     >
       {/* Dải nhấn màu đầu thẻ */}
@@ -941,7 +927,17 @@ export function ThemedClassCard({
             data-testid={`class-title-${classCode}`}
             className="fbu-ct-title mt-3 min-h-[2.65rem] font-display text-base font-bold leading-snug break-words sm:min-h-[2.9rem] sm:text-[17px]"
           >
-            {className}
+            {onInspectAction ? (
+              <button
+                type="button"
+                onClick={onInspectAction}
+                className="w-full cursor-pointer rounded-md text-left transition hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                {className}
+              </button>
+            ) : (
+              className
+            )}
           </h3>
 
           {/* Hàng số bài & ô họa tiết góc an toàn */}

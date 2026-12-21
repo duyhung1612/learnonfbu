@@ -960,7 +960,7 @@ export function AdminAnnouncementsClient({
                 </h2>
                 <p className="text-xs text-slate-500">
                   Tự động tạo từ dữ liệu thật của từng tài khoản; tôn trọng cài
-                  đặt tắt hiệu ứng chuyển động; không lộ Gmail, SĐT hay MSSV.
+                  đặt tắt hiệu ứng chuyển động; không lộ Gmail, SĐT hay MSV.
                 </p>
               </div>
               <button

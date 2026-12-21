@@ -67,7 +67,30 @@ export function maskStudentCode(code: string | null | undefined): string {
 }
 
 const STANDALONE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/i;
+const EMBEDDED_EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const STANDALONE_PHONE_RE = /^[\s+().-]*(?:\+?84|0)[\d\s().-]{7,13}\d[\s().-]*$/;
+
+/**
+ * Che ẩn danh an toàn cho vai khách (Bảng Phong Thần / Trang chủ):
+ * tuyệt đối không lộ Gmail, ký tự @, tên miền, SĐT hay dãy MSV dài.
+ */
+export function sanitizeGuestDisplayName(raw: string | null | undefined): string {
+  const val = (raw || "").trim();
+  if (!val) return "Sinh viên Learn on FBU";
+  if (STANDALONE_EMAIL_RE.test(val) || STANDALONE_PHONE_RE.test(val)) {
+    return "Sinh viên Learn on FBU";
+  }
+  const safe = val
+    .replace(EMBEDDED_EMAIL_RE, "Sinh viên")
+    .replace(/(?<!\d)(?:\+?84|0)(?:[\s.-]?\d){8,10}(?!\d)/g, "***")
+    .replace(/(?<!\d)\d{7,12}(?!\d)/g, "***")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!safe || safe.includes("@")) {
+    return "Sinh viên Learn on FBU";
+  }
+  return safe;
+}
 
 /**
  * Che bớt thông tin cá nhân nếu tên hiển thị bị nhập bằng Gmail, SĐT hoặc MSSV.

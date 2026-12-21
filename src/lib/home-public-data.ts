@@ -3,9 +3,11 @@ import { prisma } from "@/lib/db/prisma";
 import { CACHE_TAGS, CACHE_TTL_SECONDS } from "@/lib/cache-tags";
 import { getLeaderboardData } from "@/lib/gamification";
 import {
+  formatClassDisplayName,
   resolveClassMaterialPrice,
   type PublicClassShowcaseItem,
 } from "@/lib/class-materials";
+import { sanitizeGuestDisplayName } from "@/lib/mask-pii";
 import { getActiveSaleBatch, inferModuleTag } from "@/lib/batch-access";
 import { resolveExamCoverUrl } from "@/lib/exam-cover";
 import {
@@ -166,7 +168,7 @@ export const getCachedHomePublicData = unstable_cache(
       .slice(0, 3)
       .map((r, idx) => ({
         rank: (idx + 1) as 1 | 2 | 3,
-        fullName: r.fullName,
+        fullName: sanitizeGuestDisplayName(r.fullName),
         gender: r.gender,
         isPremium: r.isPremium,
         equippedCharacter: r.equippedCharacter,
@@ -185,7 +187,7 @@ export const getCachedHomePublicData = unstable_cache(
     const classes: PublicClassShowcaseItem[] = classesRaw.map((cls) => ({
       id: cls.id,
       code: cls.code,
-      name: cls.name,
+      name: formatClassDisplayName(cls.name, cls.code),
       isOpen: cls.isOpen,
       maxCapacity: cls.maxCapacity,
       studentCount: cls._count.enrollments,
@@ -248,7 +250,7 @@ export const getCachedHomePublicData = unstable_cache(
       ),
     };
   },
-  ["home-public-data-v3"],
+  ["home-public-data-v4"],
   {
     revalidate: CACHE_TTL_SECONDS.homePublic,
     tags: [CACHE_TAGS.homePublic],

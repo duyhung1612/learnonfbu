@@ -273,7 +273,7 @@ export function RegisterForm({
     if (!mssvValidation.valid) {
       setError(
         mssvValidation.error ||
-          "Mã sinh viên (MSSV) không đúng định dạng. Vui lòng nhập 6–20 ký tự viết liền không dấu có chữ số (VD mẫu: 2454800001)."
+          "Mã sinh viên (MSV) không đúng định dạng. Vui lòng nhập 6–20 ký tự viết liền không dấu có chữ số (VD mẫu: 2454800001)."
       );
       setShakeTick((k) => k + 1);
       return;
@@ -507,8 +507,8 @@ export function RegisterForm({
                       section={1}
                       side="right"
                       htmlFor="reg-username"
-                      label="Mã sinh viên (MSSV - tài khoản) *"
-                      hint="Đây là tên tài khoản dùng để đăng nhập. Nhập MSSV 6–20 ký tự viết liền không dấu, không khoảng trắng và có chữ số (VD mẫu: 2454800001). Mỗi MSSV chỉ được đăng ký 1 lần."
+                      label="Mã sinh viên (MSV) *"
+                      hint="Đây là tên tài khoản duy nhất dùng để đăng nhập. Nhập MSV 6–20 ký tự viết liền không dấu, không khoảng trắng và có chữ số (VD mẫu: 2454800001). Mỗi MSV chỉ được đăng ký 1 lần."
                       activeHintKey={activeHintKey}
                       onOpenHint={openFieldHint}
                       onCloseHint={closeFieldHint}
@@ -521,7 +521,7 @@ export function RegisterForm({
                         minLength={6}
                         maxLength={20}
                         pattern="(?=.*\d)[A-Za-z0-9_-]{6,20}"
-                        title="MSSV gồm 6–20 ký tự viết liền không dấu, không khoảng trắng và có chữ số (VD mẫu: 2454800001)"
+                        title="MSV gồm 6–20 ký tự viết liền không dấu, không khoảng trắng và có chữ số (VD mẫu: 2454800001)"
                         aria-invalid={!usernameCheck.valid}
                         value={username}
                         onChange={(e) => setUsername(e.target.value)}

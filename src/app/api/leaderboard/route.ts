@@ -14,6 +14,7 @@ import {
   LeaderboardSortBy,
 } from "@/lib/gamification";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
+import { sanitizeGuestDisplayName } from "@/lib/mask-pii";
 
 function parsePeriod(raw: string | null): LeaderboardPeriod {
   if (raw === "week" || raw === "all" || raw === "month") return raw;
@@ -69,8 +70,19 @@ export async function GET(request: Request) {
     pageSize,
   });
 
-  const sanitizeEntry = <T extends { username: string; classes: string[] }>(e: T): T =>
-    isGuest ? { ...e, username: "", classes: [] } : e;
+  const sanitizeEntry = <
+    T extends { fullName: string; username: string; classes: string[] }
+  >(
+    e: T
+  ): T =>
+    isGuest
+      ? {
+          ...e,
+          fullName: sanitizeGuestDisplayName(e.fullName),
+          username: "",
+          classes: [],
+        }
+      : e;
 
   return NextResponse.json(
     isGuest
@@ -81,7 +93,11 @@ export async function GET(request: Request) {
           mine: null,
           awards: payload.awards.map((aw) => ({
             ...aw,
-            user: { ...aw.user, username: "" },
+            user: {
+              ...aw.user,
+              fullName: sanitizeGuestDisplayName(aw.user.fullName),
+              username: "",
+            },
           })),
           canFinalizeMonth: false,
           classes: [],

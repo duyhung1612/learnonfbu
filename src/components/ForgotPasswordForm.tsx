@@ -60,7 +60,7 @@ export function ForgotPasswordForm({
 
     const cleanUsername = username.trim();
     if (cleanUsername.length < 2) {
-      setError("Vui lòng nhập mã đăng nhập (MSSV / Mã GV) của bạn.");
+      setError("Vui lòng nhập mã đăng nhập (MSV / Mã GV) của bạn.");
       setShakeTick((k) => k + 1);
       return;
     }
@@ -202,7 +202,7 @@ export function ForgotPasswordForm({
                   htmlFor="forgot-username"
                   className="mb-1.5 block text-sm font-semibold text-slate-800"
                 >
-                  Mã đăng nhập (MSSV / Mã GV) *
+                  Mã đăng nhập (MSV / Mã GV) *
                 </label>
                 <input
                   id="forgot-username"

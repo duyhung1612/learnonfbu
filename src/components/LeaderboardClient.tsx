@@ -573,7 +573,7 @@ export function LeaderboardClient(props: Props) {
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50/90 px-4 py-3 text-xs text-blue-950"
         >
           <span>
-            Bạn đang xem <strong>Bảng Phong Thần công khai</strong> (ẩn MSSV và lớp riêng). Bạn có thể chuyển kỳ, tiêu chí và trang; đăng nhập để lọc theo lớp và xem thứ hạng cá nhân.
+            Bạn đang xem <strong>Bảng Phong Thần công khai</strong> (ẩn email, MSV và lớp riêng). Bạn có thể chuyển kỳ, tiêu chí và trang; đăng nhập để lọc theo lớp và xem thứ hạng cá nhân.
           </span>
           <Link
             href="/login?next=/leaderboard"

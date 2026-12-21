@@ -4,7 +4,10 @@ import { prisma } from "@/lib/db/prisma";
 import { CACHE_TAGS, CACHE_TTL_SECONDS } from "@/lib/cache-tags";
 import { getAppSettings } from "@/lib/app-settings";
 import { getActiveSaleBatch } from "@/lib/batch-access";
-import { resolveClassMaterialPrice } from "@/lib/class-materials";
+import {
+  formatClassDisplayName,
+  resolveClassMaterialPrice,
+} from "@/lib/class-materials";
 import { getCurrentUser, getHomePathForRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { RegisterForm } from "@/components/RegisterForm";
@@ -63,7 +66,7 @@ const getCachedClasses = unstable_cache(
     return classes.map((c) => ({
       id: c.id,
       code: c.code,
-      name: c.name,
+      name: formatClassDisplayName(c.name, c.code),
       maxCapacity: c.maxCapacity,
       isOpen: c.isOpen,
       studentCount: c._count.enrollments,
@@ -73,7 +76,7 @@ const getCachedClasses = unstable_cache(
       ),
     }));
   },
-  ["register-class-options-v3"],
+  ["register-class-options-v4"],
   {
     revalidate: CACHE_TTL_SECONDS.registerClasses,
     tags: [

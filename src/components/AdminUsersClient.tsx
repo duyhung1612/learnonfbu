@@ -1027,7 +1027,7 @@ export function AdminUsersClient(props: {
       return;
     }
     if (cleanUsername.length < 2) {
-      setEditError("MSSV / Tên đăng nhập phải có ít nhất 2 ký tự.");
+      setEditError("MSV / Tên đăng nhập phải có ít nhất 2 ký tự.");
       return;
     }
     if (cleanPassword && cleanPassword.length < 8) {
@@ -1252,7 +1252,7 @@ export function AdminUsersClient(props: {
   function downloadImportedAccountsCsv() {
     if (!importResult?.createdAccounts.length) return;
     const lines = [
-      "\uFEFFHọ tên,Tên đăng nhập (MSSV),Gmail,Ngành học,Mật khẩu tạm (bắt buộc đổi),Lớp,Vai trò,Trạng thái gửi Gmail",
+      "\uFEFFHọ tên,MSV,Gmail,Ngành học,Mật khẩu tạm (bắt buộc đổi),Lớp,Vai trò,Trạng thái gửi Gmail",
       ...importResult.createdAccounts.map((a) =>
         [
           escapeCsvCell(a.fullName),
@@ -1397,7 +1397,7 @@ export function AdminUsersClient(props: {
               setOpenActionMenu(null);
               openEditUserModal(u);
             }}
-            title="Sửa thông tin tài khoản (họ tên, MSSV, Gmail, SĐT, ngành, lớp, vai trò...)"
+            title="Sửa thông tin tài khoản (họ tên, MSV, Gmail, SĐT, ngành, lớp, vai trò...)"
             className={`${primaryBtnCls} border border-blue-200 bg-blue-50/80 text-blue-700 hover:bg-blue-100`}
           >
             <Pencil className="h-3 w-3 shrink-0" />
@@ -1771,7 +1771,7 @@ export function AdminUsersClient(props: {
                     />
                   </th>
                   <th className="px-4 py-2.5 whitespace-nowrap">STT</th>
-                  <th className="px-4 py-2.5 whitespace-nowrap">MSSV</th>
+                  <th className="px-4 py-2.5 whitespace-nowrap">MSV</th>
                   <th className="px-4 py-2.5 whitespace-nowrap">Họ tên</th>
                   <th className="px-4 py-2.5 whitespace-nowrap">SĐT Zalo</th>
                   <th className="px-4 py-2.5 whitespace-nowrap">Lớp đăng ký</th>
@@ -2200,7 +2200,7 @@ export function AdminUsersClient(props: {
                     </ul>
                   </div>
                 ) : (
-                  <span>Đang kiểm tra trùng MSSV / Gmail / Số điện thoại...</span>
+                  <span>Đang kiểm tra trùng MSV / Gmail / Số điện thoại...</span>
                 )}
               </div>
             )}
@@ -2405,7 +2405,7 @@ export function AdminUsersClient(props: {
               <div className="flex flex-wrap gap-1.5">
                 {[
                   "Họ tên",
-                  "MSSV",
+                  "MSV",
                   "Gmail",
                   "Ngành học",
                   "Lớp tiếng Anh muốn chọn",
@@ -2454,7 +2454,7 @@ export function AdminUsersClient(props: {
             </div>
 
             <div className="border-t border-slate-200/80 pt-2.5 text-[11px] text-slate-600">
-              Hệ thống tự tạo tên đăng nhập = MSSV, sinh mật khẩu tạm và tự gửi qua Gmail.
+              Hệ thống tự tạo tên đăng nhập = MSV, sinh mật khẩu tạm và tự gửi qua Gmail.
             </div>
           </div>
 
@@ -2531,7 +2531,7 @@ export function AdminUsersClient(props: {
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-100 text-slate-600">
                       <tr>
-                        <th className="px-2.5 py-1.5 whitespace-nowrap">MSSV</th>
+                        <th className="px-2.5 py-1.5 whitespace-nowrap">MSV</th>
                         <th className="px-2.5 py-1.5 whitespace-nowrap">Họ tên</th>
                         <th className="px-2.5 py-1.5 whitespace-nowrap">Gmail</th>
                         <th className="px-2.5 py-1.5 whitespace-nowrap">Ngành học</th>
@@ -2662,7 +2662,7 @@ export function AdminUsersClient(props: {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Tìm tên, MSSV, Gmail, SĐT, ngành, lớp..."
+                placeholder="Tìm tên, MSV, Gmail, SĐT, ngành, lớp..."
                 className="min-h-[38px] w-full rounded-xl border border-slate-300 bg-white pl-9 pr-8 py-2 text-xs text-slate-900 outline-none focus:border-blue-600"
               />
               {search && (
@@ -2957,7 +2957,10 @@ export function AdminUsersClient(props: {
                         >
                           <div className="min-w-0 space-y-0.5 leading-tight">
                             {displayEmail ? (
-                              <span className="block w-full truncate text-xs text-slate-700">
+                              <span
+                                title={displayEmail}
+                                className="block w-full break-all text-xs leading-snug text-slate-700"
+                              >
                                 {displayEmail}
                               </span>
                             ) : (
@@ -3193,7 +3196,7 @@ export function AdminUsersClient(props: {
                           title={masked ? undefined : u.email || undefined}
                         >
                           <Mail className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                          <span className="min-w-0 flex-1 truncate text-slate-700">
+                          <span className="min-w-0 flex-1 break-all leading-snug text-slate-700">
                             {displayEmail}
                           </span>
                         </div>
@@ -3448,7 +3451,7 @@ export function AdminUsersClient(props: {
               onChange={(e) =>
                 setBatchRejectModal({ ...batchRejectModal, reason: e.target.value })
               }
-              placeholder="Ví dụ: Sai MSSV, không thuộc danh sách lớp..."
+              placeholder="Ví dụ: Sai MSV, không thuộc danh sách lớp..."
               className="mt-3 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100"
             />
             <div className="mt-4 flex justify-end gap-2">
@@ -3691,7 +3694,7 @@ export function AdminUsersClient(props: {
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    MSSV / Tên đăng nhập *
+                    MSV / Tên đăng nhập *
                   </label>
                   <input
                     type="text"

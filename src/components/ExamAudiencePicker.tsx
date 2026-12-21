@@ -130,7 +130,7 @@ export function ExamAudiencePicker(props: {
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Tìm MSSV hoặc họ tên học sinh..."
+                  placeholder="Tìm MSV hoặc họ tên học sinh..."
                   className="w-full rounded-lg border border-slate-300 bg-white pl-8 pr-8 py-1.5 text-xs outline-none focus:border-blue-600"
                 />
                 {remoteLoading && (
@@ -180,7 +180,7 @@ export function ExamAudiencePicker(props: {
                     })}
                     {props.lazyLoadStudents && remoteTruncated && (
                       <div className="bg-slate-50 px-3 py-1.5 text-center text-[11px] text-slate-500">
-                        Đang hiện 50 học sinh đầu tiên — hãy gõ thêm MSSV hoặc họ tên để lọc chính xác.
+                        Đang hiện 50 học sinh đầu tiên — hãy gõ thêm MSV hoặc họ tên để lọc chính xác.
                       </div>
                     )}
                   </>

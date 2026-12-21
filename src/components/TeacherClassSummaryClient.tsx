@@ -614,7 +614,7 @@ export function TeacherClassSummaryClient(props: Props) {
                 setStudentSearch(e.target.value);
                 setClientPage(1);
               }}
-              placeholder="Tìm MSSV, họ và tên hoặc mã lớp..."
+              placeholder="Tìm MSV, họ và tên hoặc mã lớp..."
               className="min-h-[38px] w-full rounded-xl border border-slate-300 bg-white pl-9 pr-8 py-2 text-xs text-slate-900 outline-none focus:border-blue-600"
             />
             {studentSearch && (
@@ -699,7 +699,7 @@ export function TeacherClassSummaryClient(props: Props) {
             <thead className="border-b border-slate-200 text-[11px] uppercase text-slate-500">
               <tr>
                 <th className="py-2 pr-2 whitespace-nowrap">Hạng (Điểm Chăm)</th>
-                <th className="py-2 pr-2 whitespace-nowrap">MSSV / Mã TK</th>
+                <th className="py-2 pr-2 whitespace-nowrap">MSV</th>
                 <th className="py-2 pr-2.5 whitespace-nowrap">Họ và tên</th>
                 <th className="py-2 pr-2 whitespace-nowrap">Lớp</th>
                 <th className="py-2 pr-2 whitespace-nowrap">Bài đã làm</th>

@@ -557,7 +557,7 @@ export function StudentExamCard({
             </div>
 
             {/* Tên đề lớn, đậm, rõ */}
-            <h3 className="min-h-[2.75rem] text-base font-extrabold leading-snug tracking-tight line-clamp-2 break-words sm:min-h-0 sm:line-clamp-none sm:text-xl">
+            <h3 className="min-h-[2.75rem] text-base font-extrabold leading-snug tracking-tight break-words [overflow-wrap:anywhere] sm:min-h-0 sm:text-xl">
               <Link
                 href={`/student/exams/${exam.id}`}
                 title={exam.title}
@@ -620,7 +620,7 @@ export function StudentExamCard({
                 className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-medium text-slate-600"
               >
                 {activeSkillsSummary && (
-                  <span className="line-clamp-1 sm:line-clamp-none">
+                  <span className="break-words [overflow-wrap:anywhere]">
                     {activeSkillsSummary}
                   </span>
                 )}

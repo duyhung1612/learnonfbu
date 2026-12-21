@@ -121,7 +121,7 @@ export default async function StudentHomePage({
                   </h1>
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600">
                     <span>
-                      MSSV:{" "}
+                      MSV:{" "}
                       <strong className="font-mono font-semibold text-slate-800">
                         {user.username}
                       </strong>
@@ -373,11 +373,11 @@ export default async function StudentHomePage({
                             className="h-11 w-14 shrink-0 rounded-lg border border-slate-200 bg-slate-100 object-cover sm:h-10 sm:w-16"
                           />
                           <div className="min-w-0 flex-1">
-                            <div className="line-clamp-2 break-normal [overflow-wrap:anywhere] font-bold leading-snug text-slate-900">
+                            <div className="break-words [overflow-wrap:anywhere] font-bold leading-snug text-slate-900">
                               {mt.isMiniTest ? "⚡ " : ""}
                               {mt.title}
                             </div>
-                            <div className="mt-0.5 truncate text-[11px] text-slate-500">
+                            <div className="mt-0.5 break-words text-[11px] text-slate-500">
                               {mt.questionCount} câu · {mt.durationMinutes} phút · Còn{" "}
                               <strong className="text-slate-700">
                                 {mt.remainingAttemptsToday ?? mt.maxAttempts}/

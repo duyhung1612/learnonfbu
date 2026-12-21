@@ -808,7 +808,7 @@ export function ProfileSloganControl({
                 </p>
               ) : (
                 <p className="break-words text-[11px] text-slate-500">
-                  Từ 5–120 ký tự. Không chứa Gmail, SĐT, MSSV, đường link/tên miền
+                  Từ 5–120 ký tự. Không chứa Gmail, SĐT, MSV, đường link/tên miền
                   hoặc nội dung xúc phạm. Chỉ hiển thị trên tài khoản của bạn.
                 </p>
               )}

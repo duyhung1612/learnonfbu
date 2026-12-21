@@ -16,6 +16,7 @@ import {
   XCircle,
 } from "lucide-react";
 import {
+  formatClassDisplayName,
   formatMaterialPriceVnd,
   MATERIAL_ORDER_STATUS_META,
 } from "@/lib/class-materials";
@@ -515,6 +516,7 @@ export function AdminSupportHubClient({
               {visibleOrders.map((order) => {
                 const stMeta = MATERIAL_ORDER_STATUS_META[order.status];
                 const busy = busyOrderId === order.id;
+                const hasStaffAttachment = Boolean(order.attachedStaffAccount);
 
                 return (
                   <div
@@ -531,9 +533,17 @@ export function AdminSupportHubClient({
                           {order.extraClassCode ? ` + ${order.extraClassCode}` : ""}
                         </span>
                         <span
-                          className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${stMeta.badgeCls}`}
+                          className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${
+                            hasStaffAttachment
+                              ? "border-rose-300 bg-rose-50 text-rose-800"
+                              : stMeta.badgeCls
+                          }`}
                         >
-                          {stMeta.label}
+                          {hasStaffAttachment
+                            ? order.paymentConfirmed && (order.amountVnd ?? 0) > 0
+                              ? "Đã thanh toán — Cần chủ web xử lý thủ công"
+                              : "Cần chủ web xử lý thủ công"
+                            : stMeta.label}
                         </span>
                         <span className="font-bold text-amber-700">
                           {formatMaterialPriceVnd(order.amountVnd)}
@@ -563,10 +573,15 @@ export function AdminSupportHubClient({
                             <span>Xem ảnh bill</span>
                           </button>
                         )}
-                        {order.enrolledAt && (
+                        {order.enrolledAt && !hasStaffAttachment && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
                             <UserCheck className="h-3 w-3" />
                             Đã duyệt vào lớp
+                          </span>
+                        )}
+                        {hasStaffAttachment && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 border border-violet-200 px-2 py-0.5 text-[10px] font-bold text-violet-800">
+                            Chưa tạo ghi danh SV
                           </span>
                         )}
                       </div>
@@ -580,7 +595,7 @@ export function AdminSupportHubClient({
 
                       {order.matchedStudent ? (
                         <div className="text-[11px] text-slate-600">
-                          Tài khoản khớp MSSV:{" "}
+                          Tài khoản khớp MSV:{" "}
                           <strong className="text-slate-900">
                             {masked
                               ? maskDisplayName(order.matchedStudent.fullName)
@@ -603,10 +618,10 @@ export function AdminSupportHubClient({
                             ? "· Đã ở trong lớp"
                             : "· Chưa vào lớp này"}
                         </div>
-                      ) : (
+                      ) : !hasStaffAttachment ? (
                         <div className="text-[11px] text-amber-700">
                           {order.studentCode
-                            ? `Chưa tìm thấy tài khoản sinh viên có MSSV ${
+                            ? `Chưa tìm thấy tài khoản sinh viên có MSV ${
                                 masked
                                   ? maskStudentCode(order.studentCode)
                                   : order.studentCode
@@ -615,11 +630,11 @@ export function AdminSupportHubClient({
                             ? "Đơn đã xác nhận thanh toán nhưng khách chưa có tài khoản. Bấm “Cấp tài khoản cho khách” để hệ thống tự tạo tài khoản từ SĐT/Gmail và gửi mật khẩu tạm."
                             : "Khách chưa có tài khoản (khi bấm duyệt, hệ thống tự tạo tài khoản từ SĐT/Gmail của khách và gửi mật khẩu tạm)."}
                         </div>
-                      )}
+                      ) : null}
 
                       {order.attachedStaffAccount && (
                         <div className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-800">
-                          Đơn đang gắn nhầm tài khoản{" "}
+                          Cần chủ web xử lý thủ công: đơn đang gắn nhầm tài khoản{" "}
                           {order.attachedStaffAccount.role === "TEACHER"
                             ? "giảng viên"
                             : "quản trị"}{" "}
@@ -630,10 +645,7 @@ export function AdminSupportHubClient({
                           {masked
                             ? maskStudentCode(order.attachedStaffAccount.username)
                             : order.attachedStaffAccount.username}
-                          ), không phải
-                          tài khoản khách mua. Bổ sung SĐT/Gmail thật của khách
-                          ở dưới, hệ thống sẽ gỡ tài khoản gắn nhầm rồi mới cấp
-                          tài khoản sinh viên mới.
+                          ), chưa tạo ghi danh sinh viên. Không tự sửa/hủy đơn; vui lòng đối chiếu SĐT/Gmail thật của khách để xử lý thủ công.
                         </div>
                       )}
 
@@ -690,8 +702,11 @@ export function AdminSupportHubClient({
                       )}
 
                       <div className="text-[11px] text-slate-400">
-                        Lớp: {order.className}
-                        {order.extraClassName ? ` + ${order.extraClassName}` : ""} ·{" "}
+                        Lớp: {formatClassDisplayName(order.className, order.classCode)}
+                        {order.extraClassName
+                          ? ` + ${formatClassDisplayName(order.extraClassName, order.extraClassCode)}`
+                          : ""}{" "}
+                        ·{" "}
                         {new Date(order.createdAt).toLocaleString("vi-VN", {
                           timeZone: "Asia/Ho_Chi_Minh",
                         })}

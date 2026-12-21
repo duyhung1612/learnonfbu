@@ -152,7 +152,7 @@ export function ForgotPasswordTrigger({
                 htmlFor="forgot-username"
                 className="mb-1 block text-xs font-semibold text-slate-800"
               >
-                Mã đăng nhập (MSSV / Mã GV) *
+                Mã đăng nhập (MSV / Mã GV) *
               </label>
               <input
                 id="forgot-username"

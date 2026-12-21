@@ -608,7 +608,7 @@ export function AdminClassesClient(props: {
                   type="text"
                   value={studentSearch}
                   onChange={(e) => setStudentSearch(e.target.value)}
-                  placeholder="Tìm tên hoặc MSSV..."
+                  placeholder="Tìm tên hoặc MSV..."
                   className="w-full sm:w-auto rounded-lg border border-slate-300 px-2.5 py-1 text-xs outline-none focus:border-blue-600"
                 />
               </div>
@@ -654,8 +654,8 @@ export function AdminClassesClient(props: {
               {props.allStudents.length > visibleStudentOptions.length && (
                 <p className="mt-1.5 text-[11px] text-slate-500">
                   {studentSearchTerm
-                    ? `Đang hiển thị ${visibleStudentOptions.length}/${matchingStudents.length} sinh viên khớp — gõ tên hoặc MSSV để tìm thêm trong ${props.allStudents.length.toLocaleString("vi-VN")} sinh viên.`
-                    : `Đang hiển thị ${visibleStudentOptions.length} mục (ưu tiên sinh viên đã chọn). Gõ tên hoặc MSSV để tìm thêm trong ${props.allStudents.length.toLocaleString("vi-VN")} sinh viên.`}
+                    ? `Đang hiển thị ${visibleStudentOptions.length}/${matchingStudents.length} sinh viên khớp — gõ tên hoặc MSV để tìm thêm trong ${props.allStudents.length.toLocaleString("vi-VN")} sinh viên.`
+                    : `Đang hiển thị ${visibleStudentOptions.length} mục (ưu tiên sinh viên đã chọn). Gõ tên hoặc MSV để tìm thêm trong ${props.allStudents.length.toLocaleString("vi-VN")} sinh viên.`}
                 </p>
               )}
             </div>

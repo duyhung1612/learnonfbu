@@ -617,6 +617,7 @@ export function TeacherClassMaterialsSection({
             {cls.materialOrders.map((order) => {
               const stMeta = MATERIAL_ORDER_STATUS_META[order.status];
               const busy = busyOrderId === order.id;
+              const hasStaffAttachment = Boolean(order.attachedStaffAccount);
               const isHighlighted =
                 Boolean(highlightOrderCode) &&
                 order.orderCode.toUpperCase() === highlightOrderCode?.toUpperCase();
@@ -636,9 +637,17 @@ export function TeacherClassMaterialsSection({
                         {order.orderCode}
                       </span>
                       <span
-                        className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${stMeta.badgeCls}`}
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                          hasStaffAttachment
+                            ? "border-rose-300 bg-rose-50 text-rose-800"
+                            : stMeta.badgeCls
+                        }`}
                       >
-                        {stMeta.label}
+                        {hasStaffAttachment
+                          ? order.paymentConfirmed && (order.amountVnd ?? 0) > 0
+                            ? "Đã TT — Cần chủ web xử lý thủ công"
+                            : "Cần chủ web xử lý thủ công"
+                          : stMeta.label}
                       </span>
                       {order.approvalStatus === "PENDING" &&
                         order.status !== "CANCELLED" && (
@@ -704,6 +713,7 @@ export function TeacherClassMaterialsSection({
                         </span>
                       )}
                       {order.enrolledAt &&
+                        !hasStaffAttachment &&
                         order.status === "CONFIRMED" &&
                         order.approvalStatus !== "PENDING" &&
                         order.approvalStatus !== "REJECTED" && (
@@ -712,6 +722,11 @@ export function TeacherClassMaterialsSection({
                             Đã vào lớp
                           </span>
                         )}
+                      {hasStaffAttachment && (
+                        <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-800">
+                          Gắn TK GV/Admin — Chưa tạo ghi danh SV
+                        </span>
+                      )}
                     </div>
                     <BuyerContactBadges
                       buyerName={order.buyerName}

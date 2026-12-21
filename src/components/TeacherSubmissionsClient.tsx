@@ -226,7 +226,7 @@ export function TeacherSubmissionsClient(props: {
               <thead>
                 <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
                   <th className="py-2.5 pr-3 whitespace-nowrap">STT</th>
-                  <th className="py-2.5 pr-3 whitespace-nowrap">MSSV</th>
+                  <th className="py-2.5 pr-3 whitespace-nowrap">MSV</th>
                   <th className="py-2.5 pr-3 whitespace-nowrap">Sinh viên</th>
                   <th className="py-2.5 pr-3 whitespace-nowrap">Bài kiểm tra</th>
                   <th className="py-2.5 pr-3 whitespace-nowrap">Điểm</th>
@@ -351,7 +351,7 @@ export function TeacherSubmissionsClient(props: {
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                <th className="py-2.5 pr-3 whitespace-nowrap">MSSV</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">MSV</th>
                 <th className="py-2.5 pr-3 whitespace-nowrap">Sinh viên</th>
                 <th className="py-2.5 pr-3 whitespace-nowrap">Bài kiểm tra</th>
                 <th className="py-2.5 pr-3 whitespace-nowrap">Điểm</th>

@@ -79,7 +79,7 @@ export async function GET(
   sheet.addRow(
     sanitizeExcelRow([
       "STT",
-      "MSSV / Tên đăng nhập",
+      "MSV",
       "Họ và tên",
       "Email",
       "Trạng thái TK",

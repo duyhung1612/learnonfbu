@@ -1471,7 +1471,7 @@ export function AdminDashboardCharts({
                             className="h-2.5 w-2.5 shrink-0 rounded-full"
                             style={{ backgroundColor: slice.color }}
                           />
-                          <span className="truncate">{slice.label}</span>
+                          <span className="break-words leading-snug">{slice.label}</span>
                         </span>
                         <span className="shrink-0 whitespace-nowrap tabular-nums">
                           <strong className="text-slate-900">

@@ -43,6 +43,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  formatClassDisplayName,
   formatMaterialPriceVnd,
   formatStudentOrAccountCodeLabel,
   MATERIAL_ORDER_STATUS_META,
@@ -1707,7 +1708,7 @@ export function TeacherClassesClient(props: {
                               {displayEmail && rawEmail ? (
                                 masked ? (
                                   <span
-                                    className="truncate font-semibold text-blue-800"
+                                    className="break-all font-semibold text-blue-800 leading-snug"
                                     title={displayEmail}
                                   >
                                     {displayEmail}
@@ -1716,7 +1717,7 @@ export function TeacherClassesClient(props: {
                                   <a
                                     href={`mailto:${rawEmail}`}
                                     title={displayEmail}
-                                    className="truncate font-semibold text-blue-800 hover:underline"
+                                    className="break-all font-semibold text-blue-800 leading-snug hover:underline"
                                   >
                                     {displayEmail}
                                   </a>
@@ -1748,9 +1749,15 @@ export function TeacherClassesClient(props: {
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span
-                            className={`rounded-full border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${stMeta.badgeCls}`}
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${
+                              order.userRole === "TEACHER" || order.userRole === "ADMIN"
+                                ? "border-rose-300 bg-rose-50 text-rose-800"
+                                : stMeta.badgeCls
+                            }`}
                           >
-                            {stMeta.label}
+                            {order.userRole === "TEACHER" || order.userRole === "ADMIN"
+                              ? "Cần chủ web xử lý thủ công"
+                              : stMeta.label}
                           </span>
                           <span className="font-bold text-amber-700 whitespace-nowrap">
                             {formatMaterialPriceVnd(order.amountVnd)}
@@ -1782,8 +1789,8 @@ export function TeacherClassesClient(props: {
                               )}
                             {(order.userRole === "TEACHER" ||
                               order.userRole === "ADMIN") && (
-                              <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-800 whitespace-nowrap">
-                                Tài khoản {order.userRole === "ADMIN" ? "Admin" : "Giảng viên"} (không tạo ghi danh SV)
+                              <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-800">
+                                Gắn TK {order.userRole === "ADMIN" ? "Admin" : "Giảng viên"} (chưa tạo ghi danh SV — cần chủ web xử lý thủ công)
                               </span>
                             )}
                             {(order.status === "CANCELLED" ||
@@ -2242,7 +2249,7 @@ export function TeacherClassesClient(props: {
                             <button
                               type="button"
                               onClick={() => openClassWorkspace(cls, "all")}
-                              aria-label={`Mở quản lý sinh viên và bài giao lớp ${cls.code} — ${cls.name}`}
+                              aria-label={`Mở quản lý sinh viên và bài giao lớp ${cls.code} — ${formatClassDisplayName(cls.name, cls.code)}`}
                               className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                             >
                               <span>{cls.code}</span>
@@ -2261,11 +2268,11 @@ export function TeacherClassesClient(props: {
                               onClick={() => openClassWorkspace(cls, "all")}
                               className="text-left font-medium text-slate-900 transition-colors hover:text-blue-700 group-hover:text-blue-700 focus-visible:outline-none focus-visible:underline"
                             >
-                              {cls.name}
+                              {formatClassDisplayName(cls.name, cls.code)}
                             </button>
                           ) : (
                             <div className="font-medium text-slate-900">
-                              {cls.name}
+                              {formatClassDisplayName(cls.name, cls.code)}
                             </div>
                           )}
                           <div className="text-[11px] text-slate-500">
@@ -2675,12 +2682,12 @@ export function TeacherClassesClient(props: {
                   <div>
                     <h3 className="text-lg font-bold text-slate-900">
                       {modalSectionMode === "exams"
-                        ? `Quản lý bài giao lớp ${managingClass.code} — ${managingClass.name}`
+                        ? `Quản lý bài giao lớp ${managingClass.code} — ${formatClassDisplayName(managingClass.name, managingClass.code)}`
                         : modalSectionMode === "students"
-                        ? `Học sinh lớp ${managingClass.code} — ${managingClass.name}`
+                        ? `Học sinh lớp ${managingClass.code} — ${formatClassDisplayName(managingClass.name, managingClass.code)}`
                         : modalSectionMode === "materials"
-                        ? `Tài liệu & Yêu cầu mua lớp ${managingClass.code} — ${managingClass.name}`
-                        : `Lớp ${managingClass.code} — ${managingClass.name}`}
+                        ? `Tài liệu & Yêu cầu mua lớp ${managingClass.code} — ${formatClassDisplayName(managingClass.name, managingClass.code)}`
+                        : `Lớp ${managingClass.code} — ${formatClassDisplayName(managingClass.name, managingClass.code)}`}
                     </h3>
                     <p className="text-xs text-slate-600">
                       Sĩ số:{" "}
@@ -2874,7 +2881,7 @@ export function TeacherClassesClient(props: {
                                   {masked ? maskDisplayName(st.fullName) : st.fullName}
                                 </div>
                                 <div className="font-mono text-[11px] text-slate-500">
-                                  MSSV: {masked ? maskStudentCode(st.username) : st.username}
+                                  MSV: {masked ? maskStudentCode(st.username) : st.username}
                                 </div>
                               </div>
                               <StudentApprovalTogglePill
@@ -2918,7 +2925,7 @@ export function TeacherClassesClient(props: {
                             type="text"
                             value={studentSearch}
                             onChange={(e) => setStudentSearch(e.target.value)}
-                            placeholder="Lọc theo MSSV hoặc họ tên..."
+                            placeholder="Lọc theo MSV hoặc họ tên..."
                             className="w-full rounded-xl border border-slate-300 bg-white pl-8 pr-3 py-2 text-xs outline-none focus:border-blue-600"
                           />
                         </div>
@@ -2989,8 +2996,13 @@ export function TeacherClassesClient(props: {
                       <table className="w-full text-left text-sm">
                         <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
                           <tr>
-                            <th className="px-3 py-2.5 whitespace-nowrap">STT</th>
-                            <th className="px-3 py-2.5 whitespace-nowrap">MSSV</th>
+                            <th
+                              className="px-3 py-2.5 whitespace-nowrap"
+                              title="STT do học sinh tự khai khi đăng ký (giữ nguyên số gốc, không tự đổi số)"
+                            >
+                              STT tự khai
+                            </th>
+                            <th className="px-3 py-2.5 whitespace-nowrap">MSV</th>
                             <th className="px-3 py-2.5 whitespace-nowrap">Họ và tên</th>
                             <th className="px-3 py-2.5 whitespace-nowrap">Trạng thái</th>
                             <th className="px-3 py-2.5 whitespace-nowrap">Chuyển sang lớp khác</th>

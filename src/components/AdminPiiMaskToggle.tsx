@@ -46,7 +46,7 @@ export function AdminPiiMaskToggle({
       type="button"
       onClick={toggleMasked}
       aria-pressed={masked}
-      title="Ẩn/hiện Gmail, SĐT, MSSV và IP để chụp ảnh báo cáo an toàn"
+      title="Ẩn/hiện Gmail, SĐT, MSV và IP để chụp ảnh báo cáo an toàn"
       className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-2 text-xs font-semibold transition-all active:scale-[0.97] ${
         masked
           ? "border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100"

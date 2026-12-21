@@ -317,7 +317,7 @@ export function EmailDeliveryQueuePanel() {
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Tìm Gmail, MSSV, tiêu đề, lỗi..."
+            placeholder="Tìm Gmail, MSV, tiêu đề, lỗi..."
             className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-8 pr-8 text-xs outline-none focus:border-blue-600"
           />
           {searchInput && (

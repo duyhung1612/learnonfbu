@@ -1337,7 +1337,7 @@ export function StudentProfileClient(props: ProfileProps) {
             {!isStudent && (
               <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
                 <ShieldCheck className="h-3.5 w-3.5 text-blue-600 shrink-0" />
-                <span>Mã TK:</span>
+                <span>Mã tài khoản:</span>
                 <strong className="font-mono font-bold text-slate-900">
                   {username}
                 </strong>
@@ -1626,7 +1626,7 @@ export function StudentProfileClient(props: ProfileProps) {
 
             <div className="min-w-0">
               <label className="mb-1 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-700">
-                <span>{isStudent ? "Mã sinh viên (MSSV)" : "Mã tài khoản"}</span>
+                <span>{isStudent ? "MSV" : "Mã tài khoản"}</span>
                 <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
                   <Lock className="h-2.5 w-2.5" />
                   Khóa cố định

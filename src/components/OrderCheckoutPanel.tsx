@@ -526,7 +526,7 @@ export function OrderCheckoutPanel(props: {
     }
     if (mode === "CUSTOM") {
       if (claimUsername.trim().length < 3) {
-        setClaimErr("Tên đăng nhập / MSSV cần ít nhất 3 ký tự.");
+        setClaimErr("MSV cần ít nhất 3 ký tự.");
         return;
       }
       if (!claimPassword) {
@@ -1212,7 +1212,7 @@ export function OrderCheckoutPanel(props: {
             <div>
               <div>Tự tạo hoặc Gắn tài khoản riêng</div>
               <div className="text-[11px] font-normal text-slate-500">
-                Tạo TK mới hoặc gắn đơn vào MSSV đã có
+                Tạo TK mới hoặc gắn đơn vào MSV đã có
               </div>
             </div>
           </button>
@@ -1274,7 +1274,7 @@ export function OrderCheckoutPanel(props: {
                 }`}
               >
                 <UserCheck className="h-3.5 w-3.5" />
-                <span>Đã có tài khoản — Gắn đơn vào MSSV</span>
+                <span>Đã có tài khoản — Gắn đơn vào MSV</span>
               </button>
             </div>
 
@@ -1285,7 +1285,7 @@ export function OrderCheckoutPanel(props: {
             >
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Tên đăng nhập / MSSV *
+                  MSV *
                 </label>
                 <input
                   type="text"
@@ -1400,8 +1400,8 @@ export function OrderCheckoutPanel(props: {
               )}
               <span className="text-[11px] text-slate-500">
                 {customFlow === "EXISTING"
-                  ? "Nhập đúng MSSV và mật khẩu đang dùng để gắn đơn này (kể cả nếu tài khoản đã ở trong lớp và cần gia hạn)."
-                  : "Hệ thống tự nhận diện nếu MSSV này đã có tài khoản trước đó."}
+                  ? "Nhập đúng MSV và mật khẩu đang dùng để gắn đơn này (kể cả nếu tài khoản đã ở trong lớp và cần gia hạn)."
+                  : "Hệ thống tự nhận diện nếu MSV này đã có tài khoản trước đó."}
               </span>
               <button
                 type="submit"

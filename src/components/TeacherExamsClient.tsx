@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -69,7 +69,9 @@ export function TeacherExamsClient(props: {
   const router = useRouter();
   const { showToast } = useToast();
   const [searchQuery, setSearchQuery] = useState(props.initialSearch);
-  const [prevInitialSearch, setPrevInitialSearch] = useState(props.initialSearch);
+  const inputFocusedRef = useRef(false);
+  const lastSubmittedRef = useRef(props.initialSearch.trim());
+  const lastSyncedPropRef = useRef(props.initialSearch);
   const [publishTarget, setPublishTarget] = useState<TeacherExamRowItem | null>(
     null
   );
@@ -82,10 +84,14 @@ export function TeacherExamsClient(props: {
   const modeFilter = props.initialMode;
   const langFilter = props.initialLangFilter;
 
-  if (prevInitialSearch !== props.initialSearch) {
-    setPrevInitialSearch(props.initialSearch);
+  useEffect(() => {
+    if (props.initialSearch === lastSyncedPropRef.current) return;
+    lastSyncedPropRef.current = props.initialSearch;
+    if (inputFocusedRef.current) return;
+    if (props.initialSearch.trim() === lastSubmittedRef.current) return;
+    lastSubmittedRef.current = props.initialSearch.trim();
     setSearchQuery(props.initialSearch);
-  }
+  }, [props.initialSearch]);
 
   function buildExamUrl(
     nextPage: number,
@@ -132,14 +138,18 @@ export function TeacherExamsClient(props: {
       tab?: "active" | "trash";
     }
   ) {
+    if (overrides?.q !== undefined) {
+      lastSubmittedRef.current = overrides.q.trim();
+    }
     router.push(buildExamUrl(nextPage, overrides));
   }
 
   useEffect(() => {
     const trimmed = searchQuery.trim();
-    if (trimmed === props.initialSearch.trim()) return;
+    if (trimmed === lastSubmittedRef.current) return;
     const timer = window.setTimeout(() => {
-      router.push(
+      lastSubmittedRef.current = trimmed;
+      router.replace(
         buildExamUrl(1, {
           q: trimmed,
           status: props.initialStatus,
@@ -147,12 +157,13 @@ export function TeacherExamsClient(props: {
           lang: props.initialLangFilter,
           closing72h: props.closing72hFilter,
           tab: props.activeTab,
-        })
+        }),
+        { scroll: false }
       );
     }, 350);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchQuery]);
+  }, [searchQuery, props.initialStatus, props.initialMode, props.initialLangFilter, props.closing72hFilter, props.activeTab]);
 
   const hasActiveFilter = !isTrashTab
     ? Boolean(
@@ -165,8 +176,11 @@ export function TeacherExamsClient(props: {
     : Boolean(searchQuery.trim());
 
   function handleResetFilters() {
+    lastSubmittedRef.current = "";
     setSearchQuery("");
-    router.push(isTrashTab ? "/teacher/exams?tab=trash" : "/teacher/exams");
+    router.replace(isTrashTab ? "/teacher/exams?tab=trash" : "/teacher/exams", {
+      scroll: false,
+    });
   }
 
   async function handleConfirmPublishExam() {
@@ -381,6 +395,12 @@ export function TeacherExamsClient(props: {
               <input
                 type="search"
                 value={searchQuery}
+                onFocus={() => {
+                  inputFocusedRef.current = true;
+                }}
+                onBlur={() => {
+                  inputFocusedRef.current = false;
+                }}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={
                   isTrashTab
@@ -533,14 +553,14 @@ export function TeacherExamsClient(props: {
             <table className="w-full min-w-[780px] lg:min-w-0 lg:table-fixed text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th className="w-[24%] py-3 pl-4 pr-2 sm:pl-5 lg:whitespace-normal xl:whitespace-nowrap">Tên bài</th>
+                  <th className="w-[28%] py-3 pl-4 pr-2 sm:pl-5 lg:whitespace-normal xl:whitespace-nowrap">Tên bài</th>
                   <th className="w-[8%] py-3 px-2 lg:whitespace-normal xl:whitespace-nowrap">Chế độ</th>
                   <th className="w-[10%] py-3 px-2 lg:whitespace-normal xl:whitespace-nowrap">Lớp giao</th>
                   <th className="w-[9%] py-3 px-2 lg:whitespace-normal xl:whitespace-nowrap">Câu / Phút</th>
-                  <th className="w-[9%] py-3 px-2 lg:whitespace-normal xl:whitespace-nowrap">Tổng điểm</th>
+                  <th className="w-[8%] py-3 px-2 lg:whitespace-normal xl:whitespace-nowrap">Tổng điểm</th>
                   <th className="w-[6%] py-3 px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Lượt làm</th>
-                  <th className="w-[10%] py-3 px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Trạng thái</th>
-                  <th className="w-[24%] py-3 pl-2 pr-4 text-center whitespace-nowrap sm:pr-5">Thao tác</th>
+                  <th className="w-[9%] py-3 px-2 text-center lg:whitespace-normal xl:whitespace-nowrap">Trạng thái</th>
+                  <th className="w-[22%] py-3 pl-2 pr-4 text-center whitespace-nowrap sm:pr-5">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -593,7 +613,7 @@ export function TeacherExamsClient(props: {
                               title={e.title}
                               label={e.title}
                               pendingLabel="Đang mở bài..."
-                              className="inline-flex max-w-full items-center gap-1.5 truncate whitespace-nowrap font-semibold text-slate-900 transition-colors hover:text-blue-700 hover:underline"
+                              className="inline-flex max-w-full items-start gap-1.5 break-words [overflow-wrap:anywhere] whitespace-normal font-semibold leading-snug text-slate-900 transition-colors hover:text-blue-700 hover:underline"
                             />
                             <div
                               title={`${e.subject} · Mã: ${e.shareCode}${
@@ -604,7 +624,7 @@ export function TeacherExamsClient(props: {
                                     )}`
                                   : ""
                               }`}
-                              className="mt-0.5 truncate whitespace-nowrap text-xs text-slate-500"
+                              className="mt-0.5 break-words [overflow-wrap:anywhere] whitespace-normal text-xs leading-snug text-slate-500"
                             >
                               {e.subject} · Mã:{" "}
                               <code className="font-mono">{e.shareCode}</code>
@@ -760,10 +780,10 @@ export function TeacherExamsClient(props: {
                         className="transition-colors duration-150 hover:bg-red-50/30"
                       >
                         <td className="py-3 pl-4 pr-2 sm:pl-5 overflow-hidden" title={e.title}>
-                          <div className="truncate font-semibold text-slate-900">
+                          <div className="break-words [overflow-wrap:anywhere] font-semibold leading-snug text-slate-900">
                             {e.title}
                           </div>
-                          <div className="mt-0.5 truncate text-xs text-slate-500">
+                          <div className="mt-0.5 break-words [overflow-wrap:anywhere] text-xs leading-snug text-slate-500">
                             {e.subject} · Mã: <code className="font-mono">{e.shareCode}</code>
                             {e.allowedClassCodes.length > 0 && (
                               <span> · Lớp: {e.allowedClassCodes.join(", ")}</span>

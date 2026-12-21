@@ -483,7 +483,7 @@ export function TeacherStudentsClient(props: {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm MSSV hoặc họ tên..."
+              placeholder="Tìm MSV hoặc họ tên..."
               className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
             />
           </div>
@@ -530,7 +530,7 @@ export function TeacherStudentsClient(props: {
               void fetchPage({ sort: v, page: 1 });
             }}
             options={[
-              { value: "ORDER", label: "Sắp xếp: STT danh sách" },
+              { value: "ORDER", label: "Sắp xếp: STT học sinh tự khai" },
               { value: "AVG_DESC", label: "Sắp xếp: Điểm TB cao → thấp" },
               { value: "AVG_ASC", label: "Sắp xếp: Điểm TB thấp → cao" },
               {
@@ -692,8 +692,13 @@ export function TeacherStudentsClient(props: {
                     />
                   </th>
                 )}
-                <th className="py-2 pr-3 whitespace-nowrap">STT</th>
-                <th className="py-2 pr-3 whitespace-nowrap">MSSV / Mã TK</th>
+                <th
+                  className="py-2 pr-3 whitespace-nowrap"
+                  title="STT do học sinh tự khai khi đăng ký (giữ nguyên số gốc, không tự đổi số)"
+                >
+                  STT tự khai
+                </th>
+                <th className="py-2 pr-3 whitespace-nowrap">MSV</th>
                 <th className="py-2 pr-3 whitespace-nowrap">Họ và tên</th>
                 {!isUnenrolledView && (
                   <th className="py-2 pr-3 whitespace-nowrap">Lớp</th>
@@ -1015,7 +1020,7 @@ export function TeacherStudentsClient(props: {
               onChange={(e) =>
                 setRejectModal({ ...rejectModal, reason: e.target.value })
               }
-              placeholder="Ví dụ: Sai MSSV, đăng ký nhầm lớp, không thuộc danh sách lớp..."
+              placeholder="Ví dụ: Sai MSV, đăng ký nhầm lớp, không thuộc danh sách lớp..."
               className="mt-3 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100"
             />
             <div className="mt-4 flex justify-end gap-2">

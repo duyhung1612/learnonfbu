@@ -77,7 +77,7 @@ export async function GET(request: Request) {
 
   ws.columns = [
     { header: "Hạng", key: "rank", width: 8 },
-    { header: "MSSV", key: "username", width: 14 },
+    { header: "MSV", key: "username", width: 14 },
     { header: "Họ và tên", key: "fullName", width: 26 },
     { header: "Lớp", key: "classes", width: 18 },
     { header: "Bài đã làm", key: "done", width: 14 },

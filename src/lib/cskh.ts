@@ -111,7 +111,7 @@ export function buildClassPurchaseChatTemplate(params: {
     parts.push(`- Họ tên: ${params.buyerName.trim()}`);
   }
   if (params.studentCode?.trim()) {
-    parts.push(`- MSSV: ${params.studentCode.trim().toUpperCase()}`);
+    parts.push(`- MSV: ${params.studentCode.trim().toUpperCase()}`);
   }
   if (params.paymentConfirmed) {
     parts.push("- Trạng thái: Em đã chuyển khoản, nhờ admin kiểm tra & duyệt giúp em ạ.");

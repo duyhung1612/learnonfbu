@@ -91,7 +91,7 @@ function resolveLogBadge(log: GoogleFormLogRow): { label: string; cls: string } 
       };
     case "PENDING_ADMIN":
       return {
-        label: "Chờ Admin duyệt (>2 MSSV)",
+        label: "Chờ Admin duyệt (>2 MSV)",
         cls: "bg-amber-100 text-amber-900",
       };
     case "REJECTED":
@@ -294,7 +294,7 @@ export function GoogleFormProtectionPanel(props: {
             </span>
           </div>
           <p className="text-xs leading-relaxed text-slate-600">
-            Kiểm tra MSSV (8–12 số), Gmail (@gmail.com / @st.fbu.edu.vn), ngành &amp; lớp miễn phí; chặn link/mã độc; khóa trùng từng dòng Sheet; hỗ trợ tìm số dòng, phân trang và gửi lại Gmail cho các dòng chưa nhận mật khẩu.
+            Kiểm tra MSV (8–12 số), Gmail (@gmail.com / @st.fbu.edu.vn), ngành &amp; lớp miễn phí; chặn link/mã độc; khóa trùng từng dòng Sheet; hỗ trợ tìm số dòng, phân trang và gửi lại Gmail cho các dòng chưa nhận mật khẩu.
           </p>
           {!enabled && (
             <div className="mt-2 inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900">
@@ -473,7 +473,7 @@ export function GoogleFormProtectionPanel(props: {
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Tìm dòng (VD: 602, 560-654), MSSV, Gmail..."
+            placeholder="Tìm dòng (VD: 602, 560-654), MSV, Gmail..."
             className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-8 pr-8 text-xs outline-none focus:border-blue-600"
           />
           {searchInput && (
@@ -494,7 +494,7 @@ export function GoogleFormProtectionPanel(props: {
           <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase text-slate-600">
             <tr>
               <th className="px-3 py-2.5 whitespace-nowrap">Thời gian</th>
-              <th className="px-3 py-2.5 whitespace-nowrap">Dòng / MSSV</th>
+              <th className="px-3 py-2.5 whitespace-nowrap">Dòng / MSV</th>
               <th className="px-3 py-2.5 whitespace-nowrap">Họ tên / Gmail</th>
               <th className="px-3 py-2.5 whitespace-nowrap">Kết quả</th>
               <th className="px-3 py-2.5">Chi tiết</th>

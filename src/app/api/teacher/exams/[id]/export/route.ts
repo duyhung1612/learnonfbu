@@ -262,7 +262,7 @@ export async function GET(
   sheet1.addRow([]);
   const header1 = sheet1.addRow([
     "STT",
-    "MSSV",
+    "MSV",
     "Họ và tên",
     "Lớp",
     "Trạng thái",
@@ -321,7 +321,7 @@ export async function GET(
 
   const sheet2 = wb.addWorksheet("ChiTietLuotLam");
   const header2 = sheet2.addRow([
-    "MSSV",
+    "MSV",
     "Họ và tên",
     "Lớp",
     "Lần thứ",

@@ -495,7 +495,7 @@ export function TeacherExamResultsClient(props: {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Tìm tên, MSSV, lớp..."
+                placeholder="Tìm tên, MSV, lớp..."
                 className="rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-xs outline-none focus:border-blue-600"
               />
             </div>
@@ -573,7 +573,7 @@ export function TeacherExamResultsClient(props: {
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
               <tr>
-                <th className="py-2.5 pr-4 whitespace-nowrap">MSSV</th>
+                <th className="py-2.5 pr-4 whitespace-nowrap">MSV</th>
                 <th className="py-2.5 pr-4 whitespace-nowrap">Họ tên</th>
                 <th className="py-2.5 pr-4 whitespace-nowrap">Lớp</th>
                 <th className="py-2.5 pr-4 whitespace-nowrap">Trạng thái</th>
@@ -751,7 +751,7 @@ export function TeacherExamResultsClient(props: {
                           {masked ? maskDisplayName(a.studentName) : a.studentName}
                         </span>
                         <span className="whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                          MSSV: {masked ? maskStudentCode(a.studentUsername) : a.studentUsername}
+                          MSV: {masked ? maskStudentCode(a.studentUsername) : a.studentUsername}
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-500">
@@ -949,7 +949,7 @@ export function TeacherExamResultsClient(props: {
                           {masked ? maskDisplayName(a.studentName) : a.studentName}
                         </span>
                         <span className="whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                          MSSV: {masked ? maskStudentCode(a.studentUsername) : a.studentUsername}
+                          MSV: {masked ? maskStudentCode(a.studentUsername) : a.studentUsername}
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-500">

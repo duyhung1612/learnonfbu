@@ -257,7 +257,7 @@ export function SupportFloatingWidget({
     }
     if (topic === "ACCOUNT_HELP") {
       setMessageText(
-        `Nhờ CSKH hỗ trợ duyệt tài khoản / xếp lớp giúp em.\n- MSSV: ${
+        `Nhờ CSKH hỗ trợ duyệt tài khoản / xếp lớp giúp em.\n- MSV: ${
           studentCode || "..."
         }\n- Lớp mong muốn: ${selectedClass?.code || "..."}`
       );
@@ -872,7 +872,7 @@ export function SupportFloatingWidget({
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Mã sinh viên (MSSV — điền để hệ thống duyệt tự động vào lớp)
+                    Mã sinh viên (MSV — điền để hỗ trợ tra cứu nhanh)
                   </label>
                   <input
                     type="text"

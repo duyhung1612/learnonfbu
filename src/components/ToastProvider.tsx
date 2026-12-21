@@ -125,9 +125,9 @@ function ToastCard({
       }}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      initial={{ opacity: 0, x: 100, scale: 0.96 }}
-      animate={{ opacity: 1, x: 0, scale: 1 }}
-      exit={{ opacity: 0, x: 140, scale: 0.96 }}
+      initial={{ opacity: 0, y: 24, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 20, scale: 0.96 }}
       transition={{
         duration: 0.26,
         ease: UX_SPRING,
@@ -197,7 +197,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed right-4 top-4 z-[120] flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2.5"
+        data-testid="toast-container"
+        className="pointer-events-none fixed bottom-24 left-1/2 z-[110] flex w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 flex-col gap-2.5 lg:bottom-5"
       >
         <AnimatePresence initial={false}>
           {toasts.map((toast) => (

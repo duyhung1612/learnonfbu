@@ -10,6 +10,7 @@ import {
   LeaderboardSortBy,
 } from "@/lib/gamification";
 import { LeaderboardClient } from "@/components/LeaderboardClient";
+import { sanitizeGuestDisplayName } from "@/lib/mask-pii";
 
 export const dynamic = "force-dynamic";
 
@@ -89,9 +90,20 @@ export default async function LeaderboardPage({
     pageSize: LEADERBOARD_TOP_LIMIT,
   });
 
-  // Với khách chưa đăng nhập: chỉ công khai tên hiển thị, avatar, điểm & chuỗi; tuyệt đối ẩn MSSV/username và danh sách lớp
-  const sanitizeEntry = <T extends { username: string; classes: string[] }>(e: T): T =>
-    isGuest ? { ...e, username: "", classes: [] } : e;
+  // Với khách chưa đăng nhập: chỉ công khai tên hiển thị an toàn (không email), avatar, điểm & chuỗi; tuyệt đối ẩn MSV/username và danh sách lớp
+  const sanitizeEntry = <
+    T extends { fullName: string; username: string; classes: string[] }
+  >(
+    e: T
+  ): T =>
+    isGuest
+      ? {
+          ...e,
+          fullName: sanitizeGuestDisplayName(e.fullName),
+          username: "",
+          classes: [],
+        }
+      : e;
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
@@ -106,7 +118,14 @@ export default async function LeaderboardPage({
           mine={isGuest ? null : payload.mine}
           awards={payload.awards.map((aw) =>
             isGuest
-              ? { ...aw, user: { ...aw.user, username: "" } }
+              ? {
+                  ...aw,
+                  user: {
+                    ...aw.user,
+                    fullName: sanitizeGuestDisplayName(aw.user.fullName),
+                    username: "",
+                  },
+                }
               : aw
           )}
           classes={classes}
