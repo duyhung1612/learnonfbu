@@ -26,7 +26,7 @@ import {
   computeAttemptAntiCheatFlags,
   syncAttemptReviewCards,
 } from "@/lib/gamification";
-import { getStudentExtraAttemptsForExam } from "@/lib/batch-access";
+import { getStudentExtraAttemptsForExam } from "@/lib/batch-queries";
 import {
   getVietnamDayBoundsUtc,
   resolveStudentEffectiveMaxAttempts,

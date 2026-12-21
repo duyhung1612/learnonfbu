@@ -3,6 +3,28 @@ import { buildContentSecurityPolicy } from "./src/lib/security-csp";
 
 const cspDirectives = buildContentSecurityPolicy();
 
+const PRISMA_UNUSED_TRACE_EXCLUDES = [
+  "./node_modules/@prisma/client/runtime/query_engine_bg.*",
+  "./node_modules/@prisma/client/runtime/query_compiler_bg.*",
+  "./node_modules/@prisma/client/runtime/binary.*",
+  "./node_modules/@prisma/client/runtime/client.*",
+  "./node_modules/@prisma/client/runtime/wasm-*",
+  "./node_modules/@prisma/client/runtime/edge*",
+  "./node_modules/@prisma/client/runtime/react-native*",
+  "./node_modules/@prisma/client/runtime/index-browser*",
+  "./node_modules/@prisma/client/runtime/library.mjs",
+  "./node_modules/@prisma/client/runtime/*.d.ts",
+  "./node_modules/@prisma/client/runtime/*.d.mts",
+  "./node_modules/@prisma/client/runtime/*.map",
+  "./node_modules/.prisma/client/query_engine_bg.*",
+  "./node_modules/.prisma/client/edge.*",
+  "./node_modules/.prisma/client/wasm.*",
+  "./node_modules/.prisma/client/wasm-*.mjs",
+  "./node_modules/.prisma/client/index-browser.*",
+  "./node_modules/.prisma/client/*.d.ts",
+  "./node_modules/.prisma/client/*.tmp*",
+];
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
@@ -21,6 +43,10 @@ const nextConfig: NextConfig = {
     },
   },
   serverExternalPackages: ["mammoth", "exceljs", "bcryptjs", "unpdf"],
+  outputFileTracingExcludes: {
+    "/*": PRISMA_UNUSED_TRACE_EXCLUDES,
+    "next-server": PRISMA_UNUSED_TRACE_EXCLUDES,
+  },
   turbopack: {
     rules: {
       "*.css": {
@@ -93,15 +119,6 @@ const nextConfig: NextConfig = {
           {
             key: "Cache-Control",
             value: "public, max-age=604800, stale-while-revalidate=2592000",
-          },
-        ],
-      },
-      {
-        source: "/:asset(file|globe|next|vercel|window).svg",
-        headers: [
-          {
-            key: "Cache-Control",
-            value: "public, max-age=2592000, immutable",
           },
         ],
       },

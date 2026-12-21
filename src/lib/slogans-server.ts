@@ -9,7 +9,7 @@ import {
 import { prisma } from "@/lib/db/prisma";
 import { getAppSettings } from "@/lib/app-settings";
 import { CACHE_TAGS, CACHE_TTL_SECONDS } from "@/lib/cache-tags";
-import { isEnrollmentExpired } from "@/lib/batch-access";
+import { isEnrollmentExpired } from "@/lib/batch-queries";
 import { getEffectiveStreak } from "@/lib/gamification";
 import { getSectionTypeViLabel } from "@/lib/class-materials";
 import {

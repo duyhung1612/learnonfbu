@@ -6,7 +6,7 @@ import { resolveExamCoverUrl } from "@/lib/exam-cover";
 import {
   getStudentExtraAttemptsMap,
   isEnrollmentExpired,
-} from "@/lib/batch-access";
+} from "@/lib/batch-queries";
 import { summarizeDailyAttempts } from "@/lib/daily-attempts";
 
 export async function GET() {

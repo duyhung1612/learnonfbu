@@ -3,7 +3,7 @@ import { EssayGradingStatus, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { finalizeAttempt } from "@/lib/attempt-service";
-import { isEnrollmentExpired } from "@/lib/batch-access";
+import { isEnrollmentExpired } from "@/lib/batch-queries";
 import {
   areMatchingMapsEqual,
   canonicalizeMatchingMap,

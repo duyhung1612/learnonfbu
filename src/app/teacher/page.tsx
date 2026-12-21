@@ -33,8 +33,8 @@ import {
   type TeacherDashboardAnalyticsData,
 } from "@/lib/teacher-dashboard-analytics";
 import { getCachedStudentStatusCounts } from "@/lib/shared-cached-queries";
-import { buildBuyerNameEmailLookup } from "@/lib/batch-access";
-import { extractEmailFromContact } from "@/lib/email";
+import { buildBuyerNameEmailLookup } from "@/lib/batch-queries";
+import { extractEmailFromContact } from "@/lib/email-utils";
 import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 import {

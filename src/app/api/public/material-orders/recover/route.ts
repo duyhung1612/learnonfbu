@@ -7,7 +7,7 @@ import {
   extractPhoneFromContact,
   parseBuyerContact,
 } from "@/lib/class-materials";
-import { extractEmailFromContact } from "@/lib/email";
+import { extractEmailFromContact } from "@/lib/email-utils";
 import { getMomoConfig } from "@/lib/payments/momo";
 import {
   buildVietQrImageUrl,

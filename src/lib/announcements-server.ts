@@ -2,7 +2,7 @@ import { unstable_cache } from "next/cache";
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { CACHE_TAGS, CACHE_TTL_SECONDS } from "@/lib/cache-tags";
-import { isEnrollmentExpired } from "@/lib/batch-access";
+import { isEnrollmentExpired } from "@/lib/batch-queries";
 import {
   isAnnouncementActiveAt,
   isAnnouncementUnreadForUser,

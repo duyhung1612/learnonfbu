@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
-import { DEFAULT_BATCH_PRICING, getActiveSaleBatch } from "@/lib/batch-access";
+import { DEFAULT_BATCH_PRICING, getActiveSaleBatch } from "@/lib/batch-queries";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import { formatVietnamDateTime, VIETNAM_TIMEZONE } from "@/lib/vn-time";
 

@@ -44,33 +44,19 @@ export type EmailDeliveryStatus =
   | "PERMANENT_FAILURE"
   | "QUOTA_EXCEEDED";
 
-export function getConfiguredSenderEmail(): string | null {
-  return normalizeOptionalEmail(process.env.GMAIL_USER?.trim());
-}
+import {
+  extractEmailFromContact,
+  getConfiguredSenderEmail,
+  isValidEmailFormat,
+  normalizeOptionalEmail,
+} from "@/lib/email-utils";
 
-export function isValidEmailFormat(email: string | null | undefined): boolean {
-  if (!email) return false;
-  const trimmed = email.trim();
-  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(trimmed);
-}
-
-export function normalizeOptionalEmail(
-  raw: string | null | undefined
-): string | null {
-  if (!raw) return null;
-  const trimmed = raw.trim().toLowerCase();
-  if (!trimmed) return null;
-  return isValidEmailFormat(trimmed) ? trimmed : null;
-}
-
-export function extractEmailFromContact(
-  contact: string | null | undefined
-): string | null {
-  if (!contact) return null;
-  const match = contact.trim().match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
-  if (!match) return null;
-  return normalizeOptionalEmail(match[0]);
-}
+export {
+  extractEmailFromContact,
+  getConfiguredSenderEmail,
+  isValidEmailFormat,
+  normalizeOptionalEmail,
+};
 
 export function isGmailQuotaExceededError(
   errorText: string | null | undefined

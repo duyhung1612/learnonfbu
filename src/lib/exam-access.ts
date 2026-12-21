@@ -1,6 +1,6 @@
 import { ExamStatus, Role } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { isEnrollmentExpired } from "@/lib/batch-access";
+import { isEnrollmentExpired } from "@/lib/batch-queries";
 
 export async function canTeacherManageExam(params: {
   userId: string;

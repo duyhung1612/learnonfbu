@@ -13,7 +13,7 @@ import {
 import {
   getStudentExtraAttemptsMap,
   isEnrollmentExpired,
-} from "@/lib/batch-access";
+} from "@/lib/batch-queries";
 import { summarizeDailyAttempts } from "@/lib/daily-attempts";
 import {
   resolveStudentTodoBucket,

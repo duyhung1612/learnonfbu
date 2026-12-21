@@ -7,7 +7,7 @@ import {
   normalizeVietnamPhoneInput,
   validateBuyerEmailField,
 } from "@/lib/class-materials";
-import { normalizeOptionalEmail } from "@/lib/email";
+import { normalizeOptionalEmail } from "@/lib/email-utils";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 
 const completeProfileSchema = z.object({

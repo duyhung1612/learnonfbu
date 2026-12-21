@@ -6,7 +6,7 @@ import {
   isValidVietnamPhone,
   normalizeVietnamPhoneInput,
 } from "@/lib/class-materials";
-import { isValidEmailFormat, normalizeOptionalEmail } from "@/lib/email";
+import { isValidEmailFormat, normalizeOptionalEmail } from "@/lib/email-utils";
 import {
   COMMON_EMAIL_DOMAIN_TYPOS,
   detectEmailDomainTypo,

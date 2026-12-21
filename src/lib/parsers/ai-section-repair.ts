@@ -11,7 +11,7 @@ import {
   extractAnswerKeySection,
   mapGeminiItemsToParsedQuestions,
   preprocessMessyLines,
-} from "./ai-normalizer";
+} from "./ai-text-helpers";
 import {
   AiImportReport,
   CHOICE_LABELS,

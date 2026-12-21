@@ -2,7 +2,7 @@ import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
 import { VISIBLE_STUDENT_WHERE } from "@/lib/class-service";
 import { CACHE_TAGS, CACHE_TTL_SECONDS } from "@/lib/cache-tags";
-import { getActiveSaleBatch } from "@/lib/batch-access";
+import { getActiveSaleBatch } from "@/lib/batch-queries";
 
 export interface CachedClassLite {
   id: string;

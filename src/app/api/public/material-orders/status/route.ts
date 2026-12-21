@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
-import { resolveBuyerNameByContact } from "@/lib/batch-access";
+import { resolveBuyerNameByContact } from "@/lib/batch-queries";
 import { canUserManageClass } from "@/lib/class-service";
 import { extractClientIp } from "@/lib/client-ip";
 import { parseBuyerContact } from "@/lib/class-materials";

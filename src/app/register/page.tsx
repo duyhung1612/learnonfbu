@@ -3,13 +3,13 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db/prisma";
 import { CACHE_TAGS, CACHE_TTL_SECONDS } from "@/lib/cache-tags";
 import { getAppSettings } from "@/lib/app-settings";
-import { getActiveSaleBatch } from "@/lib/batch-access";
+import { getActiveSaleBatch } from "@/lib/batch-queries";
 import {
   formatClassDisplayName,
   resolveClassMaterialPrice,
 } from "@/lib/class-materials";
 import { getCurrentUser, getHomePathForRole } from "@/lib/auth/session";
-import { getConfiguredSenderEmail } from "@/lib/email";
+import { getConfiguredSenderEmail } from "@/lib/email-utils";
 import { buildPageMetadata } from "@/lib/seo";
 import { RegisterForm } from "@/components/RegisterForm";
 

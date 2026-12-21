@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getAppSettings } from "@/lib/app-settings";
 import { getCurrentUser, getHomePathForRole } from "@/lib/auth/session";
-import { getConfiguredSenderEmail } from "@/lib/email";
+import { getConfiguredSenderEmail } from "@/lib/email-utils";
 import { buildPageMetadata } from "@/lib/seo";
 import { ForgotPasswordForm } from "@/components/ForgotPasswordForm";
 

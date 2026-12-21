@@ -1,6 +1,6 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import { normalizeUsername } from "@/lib/auth/password";
-import { normalizeOptionalEmail } from "@/lib/email";
+import { normalizeOptionalEmail } from "@/lib/email-utils";
 import {
   formatConflictMessage,
   normalizePhoneDigitsForMatch,

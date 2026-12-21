@@ -31,10 +31,10 @@ import {
 import {
   isLikelyPlainTextCsv,
   isZipMagicBytes,
-  MAX_FILE_SIZE_BYTES,
-} from "@/lib/parsers";
+} from "@/lib/parsers/file-signatures";
+import { MAX_FILE_SIZE_BYTES } from "@/lib/parsers/types";
 import { validateZipBufferSafety } from "@/lib/parsers/zip-safety";
-import { parseCsvRows } from "@/lib/parsers/xlsx";
+import { parseCsvRows } from "@/lib/parsers/csv";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 
 const MAX_IMPORT_USERS_ROWS = 1000;

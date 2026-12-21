@@ -8,7 +8,7 @@ import {
   type PublicClassShowcaseItem,
 } from "@/lib/class-materials";
 import { sanitizeGuestDisplayName } from "@/lib/mask-pii";
-import { getActiveSaleBatch, inferModuleTag } from "@/lib/batch-access";
+import { getActiveSaleBatch, inferModuleTag } from "@/lib/batch-queries";
 import { resolveExamCoverUrl } from "@/lib/exam-cover";
 import {
   sanitizeClassCardThemeConfig,

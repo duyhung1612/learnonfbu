@@ -100,7 +100,7 @@ async function generatePdfTemplate() {
   const arialPath = "C:\\Windows\\Fonts\\arial.ttf";
   try {
     const fontBytes = await fs.readFile(arialPath);
-    font = await pdfDoc.embedFont(fontBytes);
+    font = await pdfDoc.embedFont(fontBytes, { subset: true });
   } catch {
     font = await pdfDoc.embedFont(StandardFonts.Helvetica);
   }

@@ -7,8 +7,8 @@ import { buildPageMetadata } from "@/lib/seo";
 import {
   buildBuyerNameEmailLookup,
   PLACEHOLDER_BUYER_NAME,
-} from "@/lib/batch-access";
-import { extractEmailFromContact } from "@/lib/email";
+} from "@/lib/batch-queries";
+import { extractEmailFromContact } from "@/lib/email-utils";
 import { TeacherClassesClient } from "@/components/TeacherClassesClient";
 import { TeacherClassesHeader } from "@/components/TeacherClassesHeader";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";

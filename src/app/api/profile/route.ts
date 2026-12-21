@@ -27,7 +27,7 @@ import {
   consumeDistributedRateLimit,
 } from "@/lib/rate-limit";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
-import { normalizeOptionalEmail } from "@/lib/email";
+import { normalizeOptionalEmail } from "@/lib/email-utils";
 
 const SAFE_AVATAR_DATA_URI =
   /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;

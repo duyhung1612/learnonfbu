@@ -5,7 +5,7 @@ import {
   formatClassDisplayName,
   resolveClassMaterialPrice,
 } from "./class-materials";
-import { getActiveSaleBatch } from "./batch-access";
+import { getActiveSaleBatch } from "./batch-queries";
 import type { SupportClassOption } from "./cskh";
 
 const fetchCachedSupportClasses = unstable_cache(
