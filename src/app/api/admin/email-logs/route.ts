@@ -85,6 +85,7 @@ export async function GET(request: NextRequest) {
     queuedTotal,
     quota24h,
     failed24h,
+    failedTotal,
     permanentFailTotal,
     unsentTotal,
     quotaTotal,
@@ -103,6 +104,9 @@ export async function GET(request: NextRequest) {
         status: { in: ["FAILED", "SKIPPED", "PERMANENT_FAILURE"] },
         createdAt: { gte: since24h },
       },
+    }),
+    prisma.emailNotificationLog.count({
+      where: { status: { in: ["FAILED", "SKIPPED"] } },
     }),
     prisma.emailNotificationLog.count({
       where: { status: "PERMANENT_FAILURE" },
@@ -170,6 +174,7 @@ export async function GET(request: NextRequest) {
         queuedTotal,
         quota24h,
         failed24h,
+        failedTotal,
         permanentFailTotal,
         unsentTotal,
         quotaTotal,

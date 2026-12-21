@@ -129,6 +129,7 @@ export function EmailDeliveryQueuePanel() {
     queuedTotal: 0,
     quota24h: 0,
     failed24h: 0,
+    failedTotal: 0,
     permanentFailTotal: 0,
     unsentTotal: 0,
     quotaTotal: 0,
@@ -418,7 +419,7 @@ export function EmailDeliveryQueuePanel() {
             {stats.failed24h}
           </div>
           <div className="mt-0.5 text-[11px] text-slate-500">
-            Dừng gửi vĩnh viễn: {stats.permanentFailTotal}
+            Tổng lỗi cũ: {stats.failedTotal ?? 0} · Dừng vĩnh viễn: {stats.permanentFailTotal}
           </div>
         </button>
       </div>
@@ -542,7 +543,7 @@ export function EmailDeliveryQueuePanel() {
                             </span>
                           ) : null}
                         </div>
-                        <div className="text-[11px] text-slate-500 break-all">
+                        <div className="text-[11px] text-slate-500 whitespace-nowrap">
                           {displayEmail}
                         </div>
                       </div>

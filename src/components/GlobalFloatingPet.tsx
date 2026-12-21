@@ -2323,8 +2323,8 @@ export function GlobalFloatingPet({
         </div>
       </div>
 
-      {/* Bong bóng câu động viên tự căn trong màn hình (không bao giờ che nút cài đặt) */}
-      {speech && !isDragging && !settingsOpen && (
+      {/* Bong bóng câu động viên tự căn trong màn hình (ẩn tạm khi đè chữ/bảng ở trang quản trị dày để không che tiêu đề hay huy hiệu) */}
+      {speech && !isDragging && !settingsOpen && !(isOverContent && isDenseWorkbench) && (
         <div
           data-testid="floating-pet-bubble"
           role="status"

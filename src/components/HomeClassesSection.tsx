@@ -715,8 +715,13 @@ export function HomeClassesSection({
                   <div className="fbu-batch-tile-label text-[11px] font-semibold">
                     Thường
                   </div>
-                  <div className="text-xs font-extrabold leading-snug break-words sm:text-[13px]">
-                    {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
+                  <div className="text-xs font-extrabold leading-snug sm:text-[13px]">
+                    {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS}{" "}
+                    <span className="whitespace-nowrap">lượt/</span>
+                    <wbr />
+                    <span className="whitespace-nowrap">ngày/</span>
+                    <wbr />
+                    <span className="whitespace-nowrap">bài</span>
                   </div>
                 </div>
               </div>
@@ -729,8 +734,13 @@ export function HomeClassesSection({
                   <div className="fbu-batch-tile-label text-[11px] font-semibold">
                     Premium
                   </div>
-                  <div className="text-xs font-extrabold leading-snug break-words sm:text-[13px]">
-                    {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
+                  <div className="text-xs font-extrabold leading-snug sm:text-[13px]">
+                    {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS}{" "}
+                    <span className="whitespace-nowrap">lượt/</span>
+                    <wbr />
+                    <span className="whitespace-nowrap">ngày/</span>
+                    <wbr />
+                    <span className="whitespace-nowrap">bài</span>
                   </div>
                 </div>
               </div>
@@ -743,7 +753,7 @@ export function HomeClassesSection({
                   <div className="fbu-batch-tile-label text-[11px] font-semibold">
                     Riêng NCKH
                   </div>
-                  <div className="text-xs font-extrabold leading-snug break-words sm:text-[13px]">
+                  <div className="text-xs font-extrabold leading-snug whitespace-nowrap sm:text-[13px]">
                     20.000đ
                   </div>
                 </div>
