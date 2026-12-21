@@ -20,6 +20,10 @@ import {
   RotateCcw,
 } from "lucide-react";
 import {
+  formatDailyRemainingText,
+  formatVietnamResetShortDate,
+} from "@/lib/daily-attempts";
+import {
   getExamPublishStatusLabel,
   type StudentTodoBucket,
 } from "@/lib/exam-meta";
@@ -51,6 +55,8 @@ export interface StudentExamCardData {
   dailyMaxAttempts?: number;
   attemptsUsedToday?: number;
   remainingAttemptsToday?: number;
+  dailyResetAt?: string | null;
+  overLimitToday?: boolean;
   extraAttempts?: number;
   isPremiumAttemptBoost?: boolean;
   isBatchExpired?: boolean;
@@ -282,6 +288,12 @@ export function StudentExamCard({
   const usedToday = exam.attemptsUsedToday ?? 0;
   const remainingToday =
     exam.remainingAttemptsToday ?? Math.max(0, dailyMax - usedToday);
+  const resetShortDate = exam.dailyResetAt
+    ? formatVietnamResetShortDate(exam.dailyResetAt)
+    : "";
+  const resetHintText = resetShortDate
+    ? `Reset 00:00 ngày ${resetShortDate} (giờ VN)`
+    : "Reset 00:00 giờ VN";
 
   const isLocked =
     Boolean(exam.isBatchExpired) || publishMeta.isClosed || publishMeta.isUpcoming;
@@ -591,14 +603,15 @@ export function StudentExamCard({
 
               <span
                 className="fbu-et-stat-chip inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold sm:w-auto sm:justify-start sm:py-1"
-                title={`Hạn mức ${dailyMax} lượt/ngày/bài (reset 00:00 giờ VN, không cộng dồn). Tổng lượt đã nộp tất cả ngày: ${exam.submittedCount}.`}
+                title={`${formatDailyRemainingText(remainingToday, dailyMax)} (${resetHintText}, không cộng dồn). Tổng lượt đã nộp tất cả ngày: ${exam.submittedCount}.`}
               >
                 <RotateCcw className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
                 <span>
-                  Hôm nay{" "}
+                  Còn{" "}
                   <strong className="font-extrabold tabular-nums">
-                    {usedToday}/{dailyMax}
-                  </strong>
+                    {remainingToday}/{dailyMax}
+                  </strong>{" "}
+                  lượt
                 </span>
               </span>
 
@@ -747,17 +760,17 @@ export function StudentExamCard({
               data-testid="ticket-attempts-today"
               className="text-sm font-black text-white tabular-nums break-words"
             >
-              {usedToday}/{dailyMax} hôm nay
+              {formatDailyRemainingText(remainingToday, dailyMax)}
             </div>
             <div className="text-[11px] font-medium text-indigo-100">
               {isLocked
                 ? "Phiếu đang khóa"
                 : remainingToday === 0
-                ? "Hết lượt · reset 00:00"
-                : `Còn ${remainingToday} lượt · reset 00:00`}
+                ? `${resetHintText} · không cộng dồn`
+                : `${resetHintText} · không cộng dồn`}
               {exam.isPremiumAttemptBoost ? " · ★" : ""}
-              {exam.submittedCount > usedToday
-                ? ` (lịch sử: ${exam.submittedCount} lượt)`
+              {exam.submittedCount > 0
+                ? ` · Lịch sử: ${exam.submittedCount} lượt`
                 : ""}
             </div>
           </div>
@@ -786,6 +799,18 @@ export function StudentExamCard({
               )}
               <span>{primaryBtnLabel}</span>
             </Link>
+          ) : isExhaustedToday ? (
+            <button
+              type="button"
+              disabled
+              aria-disabled="true"
+              data-testid={`ticket-primary-btn-${exam.id}`}
+              title={`Đã hết lượt làm bài này hôm nay. ${resetHintText}.`}
+              className="inline-flex min-h-[40px] w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-xl border border-white/35 bg-white/15 px-3 py-2 text-xs font-bold text-white/85 opacity-80"
+            >
+              <Lock className="h-3.5 w-3.5 shrink-0" />
+              <span>Hết lượt hôm nay</span>
+            </button>
           ) : (
             <Link
               href={`/student/exams/${exam.id}`}
@@ -793,9 +818,7 @@ export function StudentExamCard({
               className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-white/45 bg-white/20 px-3 py-2 text-xs font-bold text-white transition hover:bg-white/30"
             >
               <Lock className="h-3.5 w-3.5 shrink-0" />
-              <span>
-                {isExhaustedToday ? "Hết lượt hôm nay" : "Xem chi tiết đề"}
-              </span>
+              <span>Xem chi tiết đề</span>
             </Link>
           )}
 

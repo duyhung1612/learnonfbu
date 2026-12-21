@@ -23,6 +23,8 @@ import { canStudentAccessExam } from "@/lib/exam-access";
 import { getStudentExtraAttemptsForExam } from "@/lib/batch-access";
 import {
   formatDailyExhaustedMessage,
+  formatDailyRemainingText,
+  formatVietnamResetLabel,
   summarizeDailyAttempts,
 } from "@/lib/daily-attempts";
 import { finalizeAttempt } from "@/lib/attempt-service";
@@ -236,7 +238,8 @@ export default async function StudentExamDetailPage({
   } else if (exhausted) {
     disabledReason = formatDailyExhaustedMessage(
       daily.usedToday,
-      daily.dailyMaxAttempts
+      daily.dailyMaxAttempts,
+      daily.nextDayStartUtc
     );
   }
 
@@ -438,12 +441,13 @@ export default async function StudentExamDetailPage({
     }
   }
 
+  const resetLabel = formatVietnamResetLabel(daily.nextDayStartUtc);
   const personalStatusLabel = activeAttempt
     ? "Đang làm dở"
     : exhausted
     ? "Hết lượt hôm nay · Mai làm tiếp"
     : daily.usedToday > 0
-    ? `Hôm nay: ${daily.usedToday}/${daily.dailyMaxAttempts} lượt`
+    ? formatDailyRemainingText(remainingAttempts, effectiveMaxAttempts)
     : submittedAttempts.length > 0
     ? `Đã làm ${submittedAttempts.length} lượt trước đó`
     : "Chưa làm";
@@ -574,6 +578,8 @@ export default async function StudentExamDetailPage({
                 dailyMaxAttempts={daily.dailyMaxAttempts}
                 attemptsUsedToday={daily.usedToday}
                 remainingAttemptsToday={daily.remainingToday}
+                resetAtIso={daily.nextDayStartUtc.toISOString()}
+                submittedCount={submittedAttempts.length}
                 isPremium={user.isPremium}
                 initialSection={activeSkillKey}
                 initialUnit={matchedInternalUnit ? matchedInternalUnit.unitKey : null}
@@ -651,7 +657,7 @@ export default async function StudentExamDetailPage({
                   )}
                 </div>
                 <div className="mt-1 text-base font-bold text-slate-900 sm:text-lg">
-                  {daily.usedToday} / {effectiveMaxAttempts} lượt
+                  {formatDailyRemainingText(remainingAttempts, effectiveMaxAttempts)}
                 </div>
                 <div
                   className={`mt-0.5 text-[11px] font-semibold sm:text-xs ${
@@ -662,12 +668,14 @@ export default async function StudentExamDetailPage({
                       : "text-emerald-700"
                   }`}
                 >
-                  {remainingAttempts === 0
-                    ? "Hết lượt hôm nay · Reset 00:00 ngày mai"
-                    : `Còn lại hôm nay: ${remainingAttempts} lượt`}
+                  {daily.overLimitToday
+                    ? `Đã làm ${daily.usedToday}/${effectiveMaxAttempts} hôm nay (vượt giới hạn mới)`
+                    : remainingAttempts === 0
+                    ? `Hết lượt · Reset lúc ${resetLabel}`
+                    : `Đã dùng ${daily.usedToday}/${effectiveMaxAttempts} lượt hôm nay`}
                 </div>
                 <div className="mt-0.5 text-[10px] text-slate-500 sm:text-[11px]">
-                  Tự reset 00:00 giờ VN mỗi ngày · Không cộng dồn
+                  Reset lúc {resetLabel} · Không cộng dồn
                 </div>
               </div>
 

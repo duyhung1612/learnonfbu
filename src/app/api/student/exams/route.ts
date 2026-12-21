@@ -138,6 +138,8 @@ export async function GET() {
         dailyMaxAttempts: daily.dailyMaxAttempts,
         attemptsUsedToday: daily.usedToday,
         remainingAttemptsToday: daily.remainingToday,
+        dailyResetAt: daily.nextDayStartUtc.toISOString(),
+        overLimitToday: daily.overLimitToday,
         baseMaxAttempts: exam.maxAttempts,
         extraAttempts,
         remainingAttempts: daily.remainingToday,

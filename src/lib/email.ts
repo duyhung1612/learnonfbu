@@ -5,6 +5,10 @@ import type Mail from "nodemailer/lib/mailer";
 import { prisma } from "@/lib/db/prisma";
 import { DEFAULT_SUPPORT_ZALO_PHONE } from "@/lib/app-settings";
 import {
+  PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
+  STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
+} from "@/lib/daily-attempts";
+import {
   generateRandomTempPassword,
   hashPassword,
 } from "@/lib/auth/password";
@@ -1407,7 +1411,7 @@ export async function sendNewExamPublishedEmails(
         greeting: `Chào bạn ${r.fullName},`,
         paragraphs: [
           `Học phần bạn đang theo học vừa có bài kiểm tra mới: "${params.examTitle}".`,
-          `Số lượt làm bài mặc định cho đề này là ${params.maxAttempts} lượt.`,
+          `Giới hạn làm bài mỗi ngày: tối đa ${STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài (Thường) hoặc ${PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài (Premium), tự reset lúc 00:00 giờ Việt Nam.`,
           "Bạn vui lòng đăng nhập Learn on FBU để xem và hoàn thành bài đúng thời gian.",
         ],
         details: [{ label: "Tên đăng nhập", value: r.username }],
@@ -4060,7 +4064,7 @@ export async function processEmailQueueBatch(options?: {
         greeting: `Chào bạn ${user.fullName},`,
         paragraphs: [
           `Học phần bạn đang theo học có bài kiểm tra mới: "${exam.title}".`,
-          `Số lượt làm bài mặc định cho đề này là ${exam.maxAttempts} lượt.`,
+          `Giới hạn làm bài mỗi ngày: tối đa ${STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài (Thường) hoặc ${PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài (Premium), tự reset lúc 00:00 giờ Việt Nam.`,
           "Bạn vui lòng đăng nhập Learn on FBU để xem và hoàn thành bài đúng thời gian.",
         ],
         details: [{ label: "Tên đăng nhập", value: user.username }],

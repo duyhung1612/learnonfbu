@@ -6,6 +6,7 @@ import { canStudentAccessExam } from "@/lib/exam-access";
 import { getStudentExtraAttemptsForExam } from "@/lib/batch-access";
 import {
   formatDailyExhaustedMessage,
+  formatVietnamResetLabel,
   getVietnamDayBoundsUtc,
   resolveStudentEffectiveMaxAttempts,
 } from "@/lib/daily-attempts";
@@ -97,37 +98,6 @@ export async function POST(
   }
 
   const dayBounds = getVietnamDayBoundsUtc(now);
-  const [usedToday, bonusAttempts] = await Promise.all([
-    prisma.attempt.count({
-      where: {
-        studentId: guard.user.id,
-        examId: exam.id,
-        deletedAt: null,
-        startedAt: { gte: dayBounds.startUtc, lt: dayBounds.nextDayStartUtc },
-      },
-    }),
-    getStudentExtraAttemptsForExam(guard.user.id, exam.id, prisma, now),
-  ]);
-  const dailyMaxAttempts = resolveStudentEffectiveMaxAttempts({
-    baseMaxAttempts: exam.maxAttempts,
-    extraAttempts: bonusAttempts,
-    isPremium: guard.user.isPremium,
-  });
-
-  if (usedToday >= dailyMaxAttempts) {
-    return NextResponse.json(
-      {
-        error: formatDailyExhaustedMessage(usedToday, dailyMaxAttempts),
-        exhausted: true,
-        dailyLimit: dailyMaxAttempts,
-        usedToday,
-        remainingToday: 0,
-        effectiveMaxAttempts: dailyMaxAttempts,
-      },
-      { status: 400 }
-    );
-  }
-
   const questions = await prisma.question.findMany({
     where: { examId: exam.id },
     orderBy: { orderIndex: "asc" },
@@ -252,7 +222,22 @@ export async function POST(
   let created: { id: string; attemptNumber: number };
   try {
     created = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${guard.user.id} FOR UPDATE`;
+      const [lockedUsers, appSettingRow] = await Promise.all([
+        tx.$queryRaw<Array<{ id: string; isPremium: boolean; role: string }>>`
+          SELECT id, "isPremium", role::text AS role
+          FROM "User"
+          WHERE id = ${guard.user.id}
+          FOR UPDATE
+        `,
+        tx.appSetting.findUnique({
+          where: { id: "default" },
+          select: { premiumEnabled: true },
+        }),
+      ]);
+      const lockedUser = lockedUsers[0];
+      const txIsPremium = Boolean(
+        appSettingRow?.premiumEnabled && lockedUser?.isPremium
+      );
 
       const concurrentInProgress = await tx.attempt.findFirst({
         where: {
@@ -288,7 +273,7 @@ export async function POST(
       const txDailyMax = resolveStudentEffectiveMaxAttempts({
         baseMaxAttempts: exam.maxAttempts,
         extraAttempts: txBonusAttempts,
-        isPremium: guard.user.isPremium,
+        isPremium: txIsPremium,
       });
       if (currentTodayCount >= txDailyMax) {
         throw new Error(
@@ -320,16 +305,22 @@ export async function POST(
   } catch (err) {
     if (err instanceof Error && err.message.startsWith("MAX_ATTEMPTS_REACHED")) {
       const parts = err.message.split(":");
-      const used = Number(parts[1] ?? dailyMaxAttempts);
-      const cap = Number(parts[2] ?? dailyMaxAttempts);
+      const used = Number(parts[1] ?? 0);
+      const cap = Number(parts[2] ?? 0);
       return NextResponse.json(
         {
-          error: formatDailyExhaustedMessage(used, cap),
+          error: formatDailyExhaustedMessage(
+            used,
+            cap,
+            dayBounds.nextDayStartUtc
+          ),
           exhausted: true,
           dailyLimit: cap,
           usedToday: used,
           remainingToday: 0,
           effectiveMaxAttempts: cap,
+          resetAt: dayBounds.nextDayStartUtc.toISOString(),
+          resetLabel: formatVietnamResetLabel(dayBounds.nextDayStartUtc),
         },
         { status: 400 }
       );

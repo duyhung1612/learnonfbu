@@ -1696,7 +1696,7 @@ export function StudentProfileClient(props: ProfileProps) {
                             {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày cho
                             mỗi bài
                           </strong>{" "}
-                          (gấp 4 lần thường, tự reset 00:00 giờ VN).
+                          (gấp 5 lần thường, tự reset 00:00 giờ VN).
                         </li>
                         <li>
                           • <strong>Tráo câu hỏi &amp; đáp án A/B/C/D</strong>,
@@ -3557,7 +3557,7 @@ export function StudentProfileClient(props: ProfileProps) {
               {props.progress.todayAttemptsUsed ?? 0} lượt
             </div>
             <div className="mt-0.5 text-[11px] leading-snug text-sky-800 break-words">
-              Hạn mức {props.progress.dailyLimitPerExam ?? (isPremium ? 20 : 5)} lượt/ngày/bài (reset 00:00 VN) ·{" "}
+              Hạn mức {props.progress.dailyLimitPerExam ?? (isPremium ? PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS : STANDARD_STUDENT_DAILY_MAX_ATTEMPTS)} lượt/ngày/bài (reset 00:00 VN) ·{" "}
               {props.progress.todayExamsAttemptedCount ?? 0} đề hôm nay
               {props.user.premiumSystemEnabled === false && !isPremium
                 ? " · Chế độ Premium toàn web đang tắt"

@@ -1,4 +1,5 @@
 import type { EssaySubtypeKind, QuestionKind } from "@/lib/parsers/types";
+import { STANDARD_STUDENT_DAILY_MAX_ATTEMPTS } from "@/lib/daily-attempts";
 import type { NormalizedStudentExamItem } from "@/lib/student-exams-data";
 
 export const SKILL_NAV_ORDER: QuestionKind[] = [
@@ -79,6 +80,8 @@ export interface StudentSkillNavExamSummary {
   dailyMaxAttempts?: number;
   attemptsUsedToday?: number;
   remainingAttemptsToday?: number;
+  dailyResetAt?: string | null;
+  overLimitToday?: boolean;
   durationMinutes: number;
   revealMode: "PRACTICE_IMMEDIATE" | "EXAM_AFTER_SUBMIT" | "EXAM_AFTER_CLOSE";
   assignedClassIds: string[];
@@ -383,6 +386,8 @@ export function toSkillNavExamSummary(
     remainingAttemptsToday:
       exam.remainingAttemptsToday ??
       Math.max(0, (exam.dailyMaxAttempts ?? exam.maxAttempts) - (exam.attemptsUsedToday ?? 0)),
+    dailyResetAt: exam.dailyResetAt ?? null,
+    overLimitToday: exam.overLimitToday ?? false,
     durationMinutes: exam.durationMinutes,
     revealMode: exam.revealMode,
     assignedClassIds: exam.assignedClassIds,
@@ -530,10 +535,10 @@ export function buildSkillNavGroups(
       unitSummaries: [],
       activeAttemptId: null,
       submittedCount: 0,
-      maxAttempts: 5,
-      dailyMaxAttempts: 5,
+      maxAttempts: STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
+      dailyMaxAttempts: STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
       attemptsUsedToday: 0,
-      remainingAttemptsToday: 5,
+      remainingAttemptsToday: STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
       durationMinutes: 120,
       revealMode: "EXAM_AFTER_SUBMIT",
       assignedClassIds: [],
@@ -597,10 +602,10 @@ export function buildUnitNavGroups(
           unitSummaries: options.currentAttemptUnits ?? [],
           activeAttemptId: null,
           submittedCount: 0,
-          maxAttempts: 5,
-          dailyMaxAttempts: 5,
+          maxAttempts: STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
+          dailyMaxAttempts: STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
           attemptsUsedToday: 0,
-          remainingAttemptsToday: 5,
+          remainingAttemptsToday: STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
           durationMinutes: 120,
           revealMode: "EXAM_AFTER_SUBMIT",
           assignedClassIds: [],

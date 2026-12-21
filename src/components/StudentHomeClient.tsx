@@ -269,12 +269,23 @@ export function StudentHomeClient({
                               {mt.remainingAttemptsToday ?? mt.maxAttempts}/
                               {mt.dailyMaxAttempts ?? mt.maxAttempts}
                             </strong>{" "}
-                            lượt
+                            lượt hôm nay
                           </div>
                         </div>
                       </div>
-                      <span className="inline-flex min-w-[68px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-blue-700 px-2.5 py-1.5 text-[11px] font-bold text-white">
-                        {mt.activeAttemptId ? "Làm tiếp" : "Làm ngay"}
+                      <span
+                        className={`inline-flex min-w-[68px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11px] font-bold ${
+                          !mt.activeAttemptId &&
+                          (mt.remainingAttemptsToday ?? mt.maxAttempts) === 0
+                            ? "bg-slate-200 text-slate-600"
+                            : "bg-blue-700 text-white"
+                        }`}
+                      >
+                        {mt.activeAttemptId
+                          ? "Làm tiếp"
+                          : (mt.remainingAttemptsToday ?? mt.maxAttempts) === 0
+                          ? "Hết lượt"
+                          : "Làm ngay"}
                       </span>
                     </Link>
                   ))}

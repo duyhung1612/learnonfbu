@@ -2026,7 +2026,7 @@ export function TeacherUploadWizard({
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Số lần làm tối đa (Mặc định 3 lượt — có thể chỉnh tay)
+                  Số lần làm tối đa (cấu hình đề — áp dụng: Thường 2/ngày · Premium 10/ngày)
                 </label>
                 <input
                   type="number"

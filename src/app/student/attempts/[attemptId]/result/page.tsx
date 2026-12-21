@@ -8,6 +8,10 @@ import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import {
+  formatDailyRemainingText,
+  formatVietnamResetLabel,
+} from "@/lib/daily-attempts";
+import {
   canRevealFullResult,
   computeAttemptBreakdown,
   computeMatchingRatio,
@@ -370,16 +374,20 @@ export default async function StudentResultPage({
                       }`}
                     >
                       {(currentExamSummary.remainingAttemptsToday ?? 0) === 0
-                        ? `Hết lượt hôm nay (${
-                            currentExamSummary.attemptsUsedToday ?? 0
-                          }/${
+                        ? `${formatDailyRemainingText(
+                            0,
                             currentExamSummary.dailyMaxAttempts ??
-                            currentExamSummary.maxAttempts
-                          }) · Reset 00:00 ngày mai, mai làm tiếp`
-                        : `Hôm nay còn ${currentExamSummary.remainingAttemptsToday}/${
+                              currentExamSummary.maxAttempts
+                          )} · Reset lúc ${
+                            currentExamSummary.dailyResetAt
+                              ? formatVietnamResetLabel(currentExamSummary.dailyResetAt)
+                              : "00:00 ngày mai (giờ Việt Nam)"
+                          }`
+                        : formatDailyRemainingText(
+                            currentExamSummary.remainingAttemptsToday ?? 0,
                             currentExamSummary.dailyMaxAttempts ??
-                            currentExamSummary.maxAttempts
-                          } lượt làm bài`}
+                              currentExamSummary.maxAttempts
+                          )}
                     </span>
                   </div>
                 )}

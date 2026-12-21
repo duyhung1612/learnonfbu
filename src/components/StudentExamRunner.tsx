@@ -3965,7 +3965,7 @@ export function StudentExamRunner({
                   }`}
                 >
                   {initialAttempt.dailyAttempts.remainingToday === 0
-                    ? `Lượt cuối hôm nay (${initialAttempt.dailyAttempts.usedToday}/${initialAttempt.dailyAttempts.dailyLimit})`
+                    ? `Còn 0/${initialAttempt.dailyAttempts.dailyLimit} lượt hôm nay (lượt cuối)`
                     : `Còn ${initialAttempt.dailyAttempts.remainingToday}/${initialAttempt.dailyAttempts.dailyLimit} lượt hôm nay`}
                 </span>
               )}

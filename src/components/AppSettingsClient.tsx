@@ -21,6 +21,10 @@ import {
   SunMoon,
 } from "lucide-react";
 import type { AppSettingValues } from "@/lib/app-settings";
+import {
+  PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
+  STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
+} from "@/lib/daily-attempts";
 import { AnimatedModal } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 import { GoogleFormProtectionPanel } from "./GoogleFormProtectionPanel";
@@ -730,10 +734,10 @@ export function AppSettingsClient({
                     <strong>10/10</strong> (không chặn điểm ở 8).
                   </li>
                   <li>
-                    Sinh viên thường tối thiểu{" "}
-                    <strong>5 lượt/ngày/bài</strong>; Sinh viên{" "}
-                    <strong>★ Premium</strong> tối thiểu{" "}
-                    <strong>20 lượt/ngày/bài</strong> (không hạ giới hạn đề đặt cao hơn, cộng lượt mua thêm còn hiệu lực, tự reset 00:00 giờ Việt Nam).
+                    Sinh viên thường tối đa{" "}
+                    <strong>{STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài</strong>; Sinh viên{" "}
+                    <strong>★ Premium</strong> tối đa{" "}
+                    <strong>{PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài</strong> (áp dụng riêng cho từng bài, tự reset 00:00 giờ Việt Nam, không cộng dồn).
                   </li>
                 </ul>
               </div>

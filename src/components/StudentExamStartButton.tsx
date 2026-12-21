@@ -3,7 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, CalendarClock, Loader2, PlayCircle } from "lucide-react";
+import { AlertCircle, CalendarClock, Loader2, Lock, PlayCircle } from "lucide-react";
+import {
+  PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
+  STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
+  formatDailyRemainingText,
+  formatVietnamResetLabel,
+} from "@/lib/daily-attempts";
 import type { QuestionKind } from "@/lib/parsers/types";
 
 export function StudentExamStartButton(props: {
@@ -16,6 +22,8 @@ export function StudentExamStartButton(props: {
   dailyMaxAttempts?: number;
   attemptsUsedToday?: number;
   remainingAttemptsToday?: number;
+  resetAtIso?: string | null;
+  submittedCount?: number;
   isPremium?: boolean;
   initialSection?: QuestionKind | null;
   initialUnit?: string | null;
@@ -23,14 +31,34 @@ export function StudentExamStartButton(props: {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [serverExhaustedState, setServerExhaustedState] = useState<{
+    dailyMax: number;
+    usedToday: number;
+    resetAtIso: string | null;
+    reason: string;
+  } | null>(null);
 
-  const dailyMax = props.dailyMaxAttempts ?? (props.isPremium ? 20 : 5);
-  const usedToday = props.attemptsUsedToday ?? 0;
-  const remainingToday =
-    props.remainingAttemptsToday ?? Math.max(0, dailyMax - usedToday);
+  const dailyMax =
+    serverExhaustedState?.dailyMax ??
+    props.dailyMaxAttempts ??
+    (props.isPremium
+      ? PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS
+      : STANDARD_STUDENT_DAILY_MAX_ATTEMPTS);
+  const usedToday = serverExhaustedState?.usedToday ?? props.attemptsUsedToday ?? 0;
+  const remainingToday = serverExhaustedState
+    ? 0
+    : props.remainingAttemptsToday ?? Math.max(0, dailyMax - usedToday);
+  const effectiveExhausted = Boolean(props.exhausted || serverExhaustedState);
+  const effectiveCanStart = props.canStart && !serverExhaustedState;
+  const effectiveResetAt = serverExhaustedState?.resetAtIso ?? props.resetAtIso ?? null;
+  const resetLabel = effectiveResetAt
+    ? formatVietnamResetLabel(effectiveResetAt)
+    : "00:00 ngày mai (giờ Việt Nam)";
+  const effectiveDisabledReason =
+    serverExhaustedState?.reason || props.disabledReason || "";
 
   async function handleStart() {
-    if (loading) return;
+    if (loading || !effectiveCanStart) return;
     setError("");
     setLoading(true);
     try {
@@ -39,7 +67,19 @@ export function StudentExamStartButton(props: {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Không thể bắt đầu làm bài.");
+        if (data?.exhausted) {
+          setServerExhaustedState({
+            dailyMax:
+              typeof data.dailyLimit === "number" ? data.dailyLimit : dailyMax,
+            usedToday:
+              typeof data.usedToday === "number" ? data.usedToday : usedToday,
+            resetAtIso:
+              typeof data.resetAt === "string" ? data.resetAt : effectiveResetAt,
+            reason: data.error || "Bạn đã hết lượt làm bài hôm nay.",
+          });
+        } else {
+          setError(data.error || "Không thể bắt đầu làm bài.");
+        }
         setLoading(false);
         return;
       }
@@ -67,10 +107,11 @@ export function StudentExamStartButton(props: {
         </div>
       )}
 
-      {props.canStart ? (
+      {effectiveCanStart ? (
         <div className="space-y-2.5">
           <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-blue-200/80 bg-white/80 px-3.5 py-2 text-xs font-semibold text-slate-700">
             <span
+              data-testid="exam-detail-daily-attempts-badge"
               className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                 remainingToday === 0
                   ? "bg-amber-100 text-amber-800"
@@ -80,8 +121,8 @@ export function StudentExamStartButton(props: {
               }`}
             >
               {props.hasActiveAttempt && remainingToday === 0
-                ? `Đang làm lượt cuối hôm nay (${usedToday}/${dailyMax})`
-                : `Hôm nay còn ${remainingToday}/${dailyMax} lượt làm bài`}
+                ? `${formatDailyRemainingText(remainingToday, dailyMax)} (đang làm lượt cuối)`
+                : formatDailyRemainingText(remainingToday, dailyMax)}
             </span>
             {props.isPremium && (
               <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
@@ -89,7 +130,7 @@ export function StudentExamStartButton(props: {
               </span>
             )}
             <span className="text-slate-500">
-              Tự reset vào 00:00 ngày mai (giờ Việt Nam), không cộng dồn
+              Reset lúc {resetLabel} · không cộng dồn
             </span>
           </div>
 
@@ -98,6 +139,7 @@ export function StudentExamStartButton(props: {
               type="button"
               onClick={handleStart}
               disabled={loading}
+              data-testid="exam-start-button"
               className="inline-flex w-full items-center justify-center gap-2.5 rounded-2xl bg-blue-700 px-10 py-4 text-lg font-extrabold text-white shadow-md transition-all duration-150 hover:bg-blue-800 active:scale-[0.98] disabled:opacity-60 sm:w-auto sm:min-w-[320px]"
             >
               {loading ? (
@@ -110,6 +152,8 @@ export function StudentExamStartButton(props: {
                   ? "Đang chuẩn bị đề..."
                   : props.hasActiveAttempt
                   ? "Tiếp tục làm bài đang dở"
+                  : (props.submittedCount ?? 0) > 0
+                  ? "Làm lại bài"
                   : "Bắt đầu làm bài ngay"}
               </span>
             </button>
@@ -123,30 +167,57 @@ export function StudentExamStartButton(props: {
         </div>
       ) : (
         <div className="space-y-3">
-          {props.exhausted && !props.expiredByBatch ? (
-            <div
-              data-testid="daily-attempts-exhausted-notice"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm font-semibold text-rose-900"
-            >
-              <div className="flex items-start gap-2.5">
-                <CalendarClock className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
-                <div>
-                  <p>
-                    {props.disabledReason ||
-                      `Bạn đã dùng hết ${usedToday}/${dailyMax} lượt làm bài hôm nay. Hẹn bạn mai làm tiếp nhé!`}
-                  </p>
-                </div>
+          {effectiveExhausted && !props.expiredByBatch ? (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  data-testid="exam-start-button-locked"
+                  className="inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-slate-200 px-8 py-3.5 text-base font-extrabold text-slate-500 sm:w-auto sm:min-w-[280px]"
+                >
+                  <Lock className="h-5 w-5 shrink-0" />
+                  <span>
+                    {(props.submittedCount ?? 0) > 0
+                      ? "Đã khóa làm lại (hết lượt hôm nay)"
+                      : "Đã hết lượt làm bài hôm nay"}
+                  </span>
+                </button>
+                <span
+                  data-testid="exam-detail-daily-attempts-badge"
+                  className="rounded-full bg-rose-100 px-3 py-1 text-xs font-bold text-rose-800"
+                >
+                  {formatDailyRemainingText(0, dailyMax)}
+                </span>
               </div>
-              <Link
-                href="/student"
-                className="shrink-0 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-800 hover:bg-rose-100"
+              <div
+                data-testid="daily-attempts-exhausted-notice"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm font-semibold text-rose-900"
               >
-                ← Quay lại danh sách
-              </Link>
-            </div>
+                <div className="flex items-start gap-2.5">
+                  <CalendarClock className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+                  <div className="space-y-0.5">
+                    <p>
+                      {effectiveDisabledReason ||
+                        `Bạn đã dùng hết ${usedToday}/${dailyMax} lượt làm bài hôm nay.`}
+                    </p>
+                    <p className="text-xs font-medium text-rose-800">
+                      Thời gian reset: <strong>{resetLabel}</strong> (không cộng dồn lượt chưa dùng). Bạn vẫn có thể làm các bài khác nếu còn lượt.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href="/student"
+                  className="shrink-0 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-800 hover:bg-rose-100"
+                >
+                  ← Quay lại danh sách
+                </Link>
+              </div>
+            </>
           ) : (
             <div className="rounded-xl border border-slate-200 bg-slate-100 px-4 py-3 text-sm font-medium text-slate-700">
-              {props.disabledReason || "Hiện chưa thể bắt đầu làm bài này."}
+              {effectiveDisabledReason || "Hiện chưa thể bắt đầu làm bài này."}
             </div>
           )}
         </div>

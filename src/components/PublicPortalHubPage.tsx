@@ -19,6 +19,10 @@ import {
 } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getAppSettings } from "@/lib/app-settings";
+import {
+  PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
+  STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
+} from "@/lib/daily-attempts";
 import { getHomePublicDataWithLivePricing } from "@/lib/home-public-data";
 import {
   formatMaterialPriceVnd,
@@ -103,7 +107,7 @@ const PORTAL_HUB_COPY: Record<
       },
       {
         title: "Miễn phí ôn luyện mỗi ngày",
-        desc: "Tài khoản Thường có 5 lượt/ngày/bài, Premium có 20 lượt/ngày/bài.",
+        desc: `Tài khoản Thường có ${STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài, Premium có ${PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài.`,
       },
     ],
   },

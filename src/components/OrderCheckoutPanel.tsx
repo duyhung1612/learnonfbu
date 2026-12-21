@@ -25,6 +25,10 @@ import {
   X,
 } from "lucide-react";
 import {
+  PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
+  STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
+} from "@/lib/daily-attempts";
+import {
   formatBuyerContact,
   formatMaterialPriceVnd,
   LEGACY_PENDING_CONTACT_TEXT,
@@ -823,8 +827,9 @@ export function OrderCheckoutPanel(props: {
             Mã đăng ký{" "}
             <strong className="font-mono">{props.order.orderCode}</strong> ·{" "}
             <strong className="text-emerald-700">Miễn phí</strong> · Đã mở quyền
-            học phần <strong>{props.order.classCode}</strong> (Thường 5
-            lượt/ngày/bài · Premium 20 lượt/ngày/bài).
+            học phần <strong>{props.order.classCode}</strong> (Thường{" "}
+            {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài · Premium{" "}
+            {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài).
           </p>
 
           {props.order.accountCreated && linkedUsername ? (
@@ -1116,7 +1121,7 @@ export function OrderCheckoutPanel(props: {
               ? " Đã cộng thêm +3 lượt làm bài vào đề kiểm tra này."
               : ` Đã mở quyền học phần ${props.order.classCode}${
                   props.order.extraClassCode ? ` & ${props.order.extraClassCode}` : ""
-                } (Thường 5 lượt/ngày/bài · Premium 20 lượt/ngày/bài).`}
+                } (Thường ${STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài · Premium ${PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài).`}
           </p>
           <p className="text-[11px] leading-relaxed text-emerald-900/90">
             Sau khi đăng ký, thông tin tài khoản sẽ được gửi qua Gmail. Nếu chưa

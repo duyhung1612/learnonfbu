@@ -3531,8 +3531,9 @@ export function TeacherClassesClient(props: {
                                             : "Tất cả cùng lúc"}
                                         </span>
                                         <span>
-                                          <strong>Số lượt tối đa:</strong>{" "}
-                                          {ex.maxAttempts} lượt
+                                          <strong>Giới hạn/ngày:</strong>{" "}
+                                          Thường 2 · Premium 10 (lưu đề:{" "}
+                                          {ex.maxAttempts})
                                         </span>
                                         <span>
                                           <strong>Mở đề:</strong>{" "}
