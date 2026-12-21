@@ -319,12 +319,15 @@ function hasDirectTextIntersectingRect(
  * Kiểm tra va chạm trực tiếp bằng elementsFromPoint (không giới hạn số node DOM,
  * hoạt động chính xác với cả bảng cuộn lồng nhau, thẻ dữ liệu dài, nhãn form như "Ngày giờ kết thúc").
  */
-export function doesRectHitPageContent(rect: {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}): boolean {
+export function doesRectHitPageContent(
+  rect: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  },
+  options?: { ignoreSelfSelector?: string }
+): boolean {
   if (
     typeof document === "undefined" ||
     typeof document.elementsFromPoint !== "function"
@@ -355,6 +358,12 @@ export function doesRectHitPageContent(rect: {
         if (tag === "HTML" || tag === "BODY" || tag === "MAIN") continue;
         if (el.closest('[data-testid="global-floating-pet"]')) continue;
         if (el.closest('[data-pet-control="true"]')) continue;
+        if (
+          options?.ignoreSelfSelector &&
+          el.closest(options.ignoreSelfSelector)
+        ) {
+          continue;
+        }
         if (el.closest('[aria-hidden="true"]')) continue;
 
         const htmlEl = el as HTMLElement;

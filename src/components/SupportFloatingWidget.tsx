@@ -31,6 +31,7 @@ import { AnimatedSelect } from "./AnimatedSelect";
 import { IS_TURNSTILE_CLIENT_ENABLED, TurnstileWidget } from "./TurnstileWidget";
 import { useToast } from "./ToastProvider";
 import { useMobileResultLite } from "@/lib/use-mobile-result-lite";
+import { doesRectHitPageContent } from "@/lib/pet-motion";
 import { shouldHidePrimaryNavbar } from "./NavbarClient";
 
 type SupportTopicValue = "CLASS_PURCHASE" | "ACCOUNT_HELP" | "GENERAL";
@@ -107,6 +108,7 @@ export function SupportFloatingWidget({
   const [dockOpen, setDockOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [cskhOverContent, setCskhOverContent] = useState(false);
   const dockContainerRef = useRef<HTMLDivElement>(null);
   const mobileOverlayRef = useRef<HTMLDivElement>(null);
   const prevPathnameRef = useRef(pathname);
@@ -197,6 +199,50 @@ export function SupportFloatingWidget({
       new CustomEvent("fbu-cskh-state", { detail: { open: dockOpen } })
     );
   }, [dockOpen]);
+
+  // Phát hiện khi nút CSKH nổi (desktop) đè lên nút/thẻ/cột điểm lúc cuộn giữa trang -> thu gọn & mờ nhẹ để không che nội dung, vẫn bấm mở được
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let rafId: number | null = null;
+    const checkOverlap = () => {
+      rafId = null;
+      if (dockOpen || window.innerWidth < 1024) {
+        setCskhOverContent(false);
+        return;
+      }
+      // Đo theo vùng kích thước đầy đủ cố định ở góc dưới phải để tránh nhấp nháy khi nút thu gọn/phóng to
+      const vw = window.innerWidth || 0;
+      const vh = window.innerHeight || 0;
+      const hit = doesRectHitPageContent(
+        {
+          x: Math.max(0, vw - 118),
+          y: Math.max(0, vh - 68),
+          w: 102,
+          h: 52,
+        },
+        { ignoreSelfSelector: '[data-testid="cskh-floating-widget"]' }
+      );
+      setCskhOverContent(hit);
+    };
+    const scheduleCheck = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(checkOverlap);
+    };
+    const t1 = window.setTimeout(checkOverlap, 150);
+    const t2 = window.setTimeout(checkOverlap, 550);
+    window.addEventListener("scroll", scheduleCheck, {
+      passive: true,
+      capture: true,
+    });
+    window.addEventListener("resize", scheduleCheck, { passive: true });
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", scheduleCheck, true);
+      window.removeEventListener("resize", scheduleCheck);
+    };
+  }, [dockOpen, pathname]);
 
   if (!config.enabled || !isCskhVisibleOnPath(pathname)) {
     return null;
@@ -528,10 +574,15 @@ export function SupportFloatingWidget({
       <div
         ref={dockContainerRef}
         data-testid="cskh-floating-widget"
-        className={`no-print pointer-events-none fixed z-40 max-w-[calc(100vw-24px)] flex-col gap-2.5 ${
+        data-cskh-overlap={cskhOverContent && !dockOpen ? "true" : "false"}
+        className={`no-print pointer-events-none fixed z-40 max-w-[calc(100vw-24px)] flex-col gap-2.5 transition-opacity duration-150 ${
           hasMobileBottomNav
-            ? "hidden lg:flex lg:right-5 lg:bottom-5 lg:items-end"
-            : "flex top-3.5 left-4 items-start lg:top-auto lg:left-auto lg:bottom-5 lg:right-5 lg:items-end"
+            ? cskhOverContent && !dockOpen
+              ? "hidden lg:flex lg:right-2 lg:bottom-2 lg:items-end"
+              : "hidden lg:flex lg:right-4 lg:bottom-4 lg:items-end"
+            : cskhOverContent && !dockOpen
+            ? "flex top-3.5 left-4 items-start lg:top-auto lg:left-auto lg:bottom-2 lg:right-2 lg:items-end"
+            : "flex top-3.5 left-4 items-start lg:top-auto lg:left-auto lg:bottom-4 lg:right-4 lg:items-end"
         }`}
       >
         <AnimatePresence>
@@ -564,26 +615,44 @@ export function SupportFloatingWidget({
             aria-expanded={dockOpen}
             aria-label={dockOpen ? "Đóng menu CSKH" : "Mở hỗ trợ CSKH: Messenger, Zalo, Nhắn tin"}
             title="Hỗ trợ CSKH · Mua lớp · Messenger & Zalo"
-            className={`relative inline-flex items-center gap-1.5 rounded-full text-xs font-extrabold text-white ${
+            className={`group relative inline-flex items-center gap-1.5 rounded-full text-xs font-extrabold text-white ${
               hasMobileBottomNav
-                ? "px-3.5 py-2.5"
+                ? cskhOverContent && !dockOpen
+                  ? "h-8 w-8 justify-center px-0 lg:hover:w-auto lg:hover:px-3.5 lg:hover:py-2"
+                  : "px-3.5 py-2.5"
+                : cskhOverContent && !dockOpen
+                ? "h-9 px-2.5 lg:h-8 lg:w-8 lg:justify-center lg:px-0 lg:hover:w-auto lg:hover:px-3.5"
                 : "h-9 px-2.5 lg:h-auto lg:gap-2 lg:px-3.5 lg:py-2.5"
+            } ${
+              cskhOverContent && !dockOpen
+                ? "lg:opacity-35 lg:hover:opacity-100 lg:focus-visible:opacity-100"
+                : "opacity-100"
             } ${
               isMobileResultLite ? "shadow-sm" : "shadow-xl transition-all duration-200 hover:scale-105 active:scale-95"
             } ${
               dockOpen
                 ? "bg-slate-800 hover:bg-slate-900"
                 : `${
-                    isMobileResultLite ? "" : "fbu-cskh-float "
+                    isMobileResultLite || cskhOverContent ? "" : "fbu-cskh-float "
                   }bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-600 hover:from-blue-800 hover:to-indigo-700`
             }`}
           >
             {dockOpen ? (
-              <X className={hasMobileBottomNav ? "h-5 w-5 shrink-0" : "h-4 w-4 shrink-0 lg:h-5 lg:w-5"} />
+              <X className={hasMobileBottomNav ? "h-4 w-4 shrink-0" : "h-4 w-4 shrink-0 lg:h-5 lg:w-5"} />
             ) : (
-              <Headset className={hasMobileBottomNav ? "h-5 w-5 shrink-0" : "h-4 w-4 shrink-0 lg:h-5 lg:w-5"} />
+              <Headset className={hasMobileBottomNav ? "h-4 w-4 shrink-0" : "h-4 w-4 shrink-0 lg:h-4 lg:w-4"} />
             )}
-            <span className={hasMobileBottomNav ? "hidden sm:inline" : "inline"}>
+            <span
+              className={
+                cskhOverContent && !dockOpen
+                  ? hasMobileBottomNav
+                    ? "hidden lg:group-hover:inline lg:group-focus-visible:inline"
+                    : "inline lg:hidden lg:group-hover:inline lg:group-focus-visible:inline"
+                  : hasMobileBottomNav
+                  ? "hidden sm:inline"
+                  : "inline"
+              }
+            >
               {dockOpen ? "Thu gọn" : "CSKH"}
             </span>
           </button>
