@@ -215,10 +215,10 @@ export function SupportFloatingWidget({
       const vh = window.innerHeight || 0;
       const hit = doesRectHitPageContent(
         {
-          x: Math.max(0, vw - 118),
-          y: Math.max(0, vh - 68),
-          w: 102,
-          h: 52,
+          x: Math.max(0, vw - 140),
+          y: Math.max(0, vh - 76),
+          w: 128,
+          h: 64,
         },
         { ignoreSelfSelector: '[data-testid="cskh-floating-widget"]' }
       );
@@ -230,6 +230,15 @@ export function SupportFloatingWidget({
     };
     const t1 = window.setTimeout(checkOverlap, 150);
     const t2 = window.setTimeout(checkOverlap, 550);
+    const observer =
+      typeof MutationObserver !== "undefined" && document.body
+        ? new MutationObserver(scheduleCheck)
+        : null;
+    observer?.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: false,
+    });
     window.addEventListener("scroll", scheduleCheck, {
       passive: true,
       capture: true,
@@ -238,6 +247,7 @@ export function SupportFloatingWidget({
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
+      observer?.disconnect();
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       window.removeEventListener("scroll", scheduleCheck, true);
       window.removeEventListener("resize", scheduleCheck);
@@ -578,10 +588,10 @@ export function SupportFloatingWidget({
         className={`no-print pointer-events-none fixed z-40 max-w-[calc(100vw-24px)] flex-col gap-2.5 transition-opacity duration-150 ${
           hasMobileBottomNav
             ? cskhOverContent && !dockOpen
-              ? "hidden lg:flex lg:right-2 lg:bottom-2 lg:items-end"
+              ? "hidden lg:flex lg:right-1.5 lg:bottom-1.5 lg:items-end"
               : "hidden lg:flex lg:right-4 lg:bottom-4 lg:items-end"
             : cskhOverContent && !dockOpen
-            ? "flex top-3.5 left-4 items-start lg:top-auto lg:left-auto lg:bottom-2 lg:right-2 lg:items-end"
+            ? "flex top-3.5 left-4 items-start lg:top-auto lg:left-auto lg:bottom-1.5 lg:right-1.5 lg:items-end"
             : "flex top-3.5 left-4 items-start lg:top-auto lg:left-auto lg:bottom-4 lg:right-4 lg:items-end"
         }`}
       >
@@ -625,7 +635,7 @@ export function SupportFloatingWidget({
                 : "h-9 px-2.5 lg:h-auto lg:gap-2 lg:px-3.5 lg:py-2.5"
             } ${
               cskhOverContent && !dockOpen
-                ? "lg:opacity-35 lg:hover:opacity-100 lg:focus-visible:opacity-100"
+                ? "lg:opacity-25 lg:hover:opacity-100 lg:focus-visible:opacity-100"
                 : "opacity-100"
             } ${
               isMobileResultLite ? "shadow-sm" : "shadow-xl transition-all duration-200 hover:scale-105 active:scale-95"

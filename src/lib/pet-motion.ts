@@ -338,8 +338,8 @@ export function doesRectHitPageContent(
   const vh = window.innerHeight || 0;
   if (vw <= 0 || vh <= 0 || rect.w <= 0 || rect.h <= 0) return false;
 
-  const xs = [0.15, 0.5, 0.85].map((t) =>
-    Math.min(vw - 1, Math.max(0, Math.round(rect.x + rect.w * t)))
+  const xs = (rect.w >= 80 ? [0.06, 0.28, 0.5, 0.72, 0.94] : [0.15, 0.5, 0.85]).map(
+    (t) => Math.min(vw - 1, Math.max(0, Math.round(rect.x + rect.w * t)))
   );
   const ys = [0.15, 0.5, 0.85].map((t) =>
     Math.min(vh - 1, Math.max(0, Math.round(rect.y + rect.h * t)))
