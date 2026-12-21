@@ -2078,7 +2078,7 @@ export function TeacherClassesClient(props: {
               type="text"
               value={classSearch}
               onChange={(e) => setClassSearch(e.target.value)}
-              placeholder="Tìm mã lớp, tên lớp học phần, giảng viên..."
+              placeholder="Tìm lớp / giảng viên…"
               className="min-h-[38px] w-full rounded-xl border border-slate-300 bg-white pl-9 pr-8 py-2 text-xs text-slate-900 outline-none focus:border-blue-600"
             />
             {classSearch && (

@@ -1230,7 +1230,7 @@ export function AdminAnnouncementsClient({
                   onChange={(e) =>
                     setAnnForm((f) => ({ ...f, ctaUrl: e.target.value }))
                   }
-                  placeholder="/student hoặc https://..."
+                  placeholder="/student hoặc https://learnonfbu.vercel.app/..."
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-600"
                 />
               </div>

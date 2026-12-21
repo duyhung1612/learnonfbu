@@ -459,7 +459,7 @@ export function TeacherClassMaterialsSection({
                 maxLength={160}
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="Tên tài liệu (VD: Giáo trình Unit 1–5 PDF)..."
+                placeholder="Tên tài liệu (VD: Unit 1–5 PDF)"
                 className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
               />
             </div>
@@ -481,7 +481,7 @@ export function TeacherClassMaterialsSection({
                 maxLength={60}
                 value={newFormatLabel}
                 onChange={(e) => setNewFormatLabel(e.target.value)}
-                placeholder="Định dạng / Quy mô (VD: PDF · 28 trang)"
+                placeholder="VD: PDF · 28 trang"
                 className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
               />
             </div>

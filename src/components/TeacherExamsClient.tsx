@@ -427,7 +427,7 @@ export function TeacherExamsClient(props: {
                 placeholder={
                   isTrashTab
                     ? "Tìm bài trong thùng rác..."
-                    : "Tìm tên bài, mã đề, lớp..."
+                    : "Tìm bài kiểm tra, mã đề, lớp…"
                 }
                 aria-label="Tìm kiếm bài kiểm tra"
                 className="h-[38px] w-full rounded-xl border border-slate-300 bg-white pl-9 pr-8 text-xs font-medium text-slate-900 placeholder:text-slate-400 outline-none transition-colors focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
