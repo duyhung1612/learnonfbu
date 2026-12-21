@@ -27,6 +27,7 @@ import type {
   TeacherStudentStatusFilter,
 } from "@/lib/teacher-students-query";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
+import { StudentNickname } from "./StudentNickname";
 import { InlineStudentOrderCell } from "./InlineStudentOrderCell";
 import { AnimatedModal, PageFadeIn, StaggerRow } from "./MotionPrimitives";
 import { AnimatedSelect } from "./AnimatedSelect";
@@ -797,8 +798,11 @@ export function TeacherStudentsClient(props: {
                         {displayCode}
                       </td>
                       <td className="py-2.5 pr-3 text-sm text-slate-800 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1.5">
+                        <span className="inline-flex flex-wrap items-center gap-1.5">
                           <span>{displayName}</span>
+                          {st.nickname && (
+                            <StudentNickname nickname={st.nickname} staffMode compact />
+                          )}
                           {st.showOnLeaderboard === false && (
                             <span
                               data-testid={`teacher-student-hidden-bpt-${st.id}`}

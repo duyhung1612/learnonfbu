@@ -59,6 +59,7 @@ import {
 } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
+import { StudentNickname } from "./StudentNickname";
 
 export interface AdminUserRow {
   id: string;
@@ -76,6 +77,7 @@ export interface AdminUserRow {
   adminBonusCoins?: number;
   isTestAccount?: boolean;
   showOnLeaderboard?: boolean;
+  nickname?: string | null;
   isOnline?: boolean;
   lastActiveAt?: string | null;
   lastActivePath?: string | null;
@@ -2925,6 +2927,14 @@ export function AdminUsersClient(props: {
                             >
                               {masked ? maskDisplayName(u.fullName) : u.fullName}
                             </span>
+                            {u.role === "STUDENT" && u.nickname && (
+                              <StudentNickname
+                                nickname={u.nickname}
+                                staffMode
+                                compact
+                                className="max-w-[140px]"
+                              />
+                            )}
                           </div>
                         </td>
 

@@ -19,6 +19,7 @@ import {
 import { maskDisplayName, maskPiiInText, maskStudentCode } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
+import { StudentNickname } from "./StudentNickname";
 import { StaggerRow } from "./MotionPrimitives";
 import { AnimatedSelect } from "./AnimatedSelect";
 import { useToast } from "./ToastProvider";
@@ -64,6 +65,7 @@ interface AssignedStudentRow {
   id: string;
   fullName: string;
   username: string;
+  nickname?: string | null;
   classNames: string[];
   attemptCount: number;
   latestAttemptId: string | null;
@@ -594,7 +596,12 @@ export function TeacherExamResultsClient(props: {
                     {masked ? maskStudentCode(s.username) : s.username}
                   </td>
                   <td className="py-3 pr-4 text-sm font-medium text-slate-900">
-                    {masked ? maskDisplayName(s.fullName) : s.fullName}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span>{masked ? maskDisplayName(s.fullName) : s.fullName}</span>
+                      {s.nickname && (
+                        <StudentNickname nickname={s.nickname} staffMode compact />
+                      )}
+                    </div>
                   </td>
                   <td className="py-3 pr-4 text-xs text-slate-600">
                     {s.classNames.join(", ")}

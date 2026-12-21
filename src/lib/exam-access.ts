@@ -54,6 +54,7 @@ export async function canStudentAccessExam(params: {
     revealMode: "PRACTICE_IMMEDIATE" | "EXAM_AFTER_SUBMIT" | "EXAM_AFTER_CLOSE";
     shuffleQuestions: boolean;
     shuffleChoices: boolean;
+    allowPremiumShuffle: boolean;
     antiCheatMode: string;
     blockCopyPaste: boolean;
     isMiniTest: boolean;
@@ -84,6 +85,7 @@ export async function canStudentAccessExam(params: {
         revealMode: true,
         shuffleQuestions: true,
         shuffleChoices: true,
+        allowPremiumShuffle: true,
         antiCheatMode: true,
         blockCopyPaste: true,
         isMiniTest: true,

@@ -82,6 +82,18 @@ import {
   AvatarItemPreview,
   StyledUserName,
 } from "./AvatarCharacter";
+import { StudentNickname } from "./StudentNickname";
+import {
+  checkNicknameCooldown,
+  NICKNAME_COLORS,
+  NICKNAME_ICONS,
+  NICKNAME_MAX_LENGTH,
+  sanitizeNicknameColor,
+  sanitizeNicknameIcon,
+  validateStudentNickname,
+  type NicknameColorKey,
+  type NicknameIconKey,
+} from "@/lib/nickname";
 import { PremiumBadge } from "./PremiumBadge";
 import { AnimatedModal, StaggerCard, UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { AnimatedSelect } from "./AnimatedSelect";
@@ -126,6 +138,13 @@ interface ProfileProps {
     reduceMotion?: boolean;
     emailNotificationsEnabled?: boolean;
     showOnLeaderboard?: boolean;
+    nickname?: string | null;
+    nicknameUpdatedAt?: string | null;
+    nicknameColor?: string | null;
+    nicknameSparkle?: boolean;
+    nicknameIcon?: string | null;
+    preferredShuffleQuestions?: boolean;
+    preferredShuffleChoices?: boolean;
     role: Role;
     isPremium?: boolean;
     premiumSystemEnabled?: boolean;
@@ -267,11 +286,28 @@ export function StudentProfileClient(props: ProfileProps) {
   const [email, setEmail] = useState(props.user.email || "");
   const [phone, setPhone] = useState(props.user.phone || "");
   const [major, setMajor] = useState<string>(initialMajor);
+  const [nickname, setNickname] = useState<string>(props.user.nickname || "");
+  const [nicknameUpdatedAt, setNicknameUpdatedAt] = useState<string | null>(
+    props.user.nicknameUpdatedAt ?? null
+  );
+  const [nicknameColor, setNicknameColor] = useState<NicknameColorKey>(
+    sanitizeNicknameColor(props.user.nicknameColor)
+  );
+  const [nicknameSparkle, setNicknameSparkle] = useState<boolean>(
+    Boolean(props.user.nicknameSparkle)
+  );
+  const [nicknameIcon, setNicknameIcon] = useState<NicknameIconKey>(
+    sanitizeNicknameIcon(props.user.nicknameIcon)
+  );
   const [savedPersonalSnapshot, setSavedPersonalSnapshot] = useState({
     fullName: props.user.fullName,
     email: props.user.email || "",
     phone: props.user.phone || "",
     major: initialMajor,
+    nickname: props.user.nickname || "",
+    nicknameColor: sanitizeNicknameColor(props.user.nicknameColor),
+    nicknameSparkle: Boolean(props.user.nicknameSparkle),
+    nicknameIcon: sanitizeNicknameIcon(props.user.nicknameIcon),
     avatarUrl: props.user.avatarUrl,
   });
   const [reduceMotion, setReduceMotion] = useState(
@@ -312,6 +348,7 @@ export function StudentProfileClient(props: ProfileProps) {
     email?: string;
     phone?: string;
     major?: string;
+    nickname?: string;
   }>({});
   const [passwordErrors, setPasswordErrors] = useState<{
     currentPassword?: string;
@@ -353,6 +390,10 @@ export function StudentProfileClient(props: ProfileProps) {
     email.trim().toLowerCase() !== savedPersonalSnapshot.email.trim().toLowerCase() ||
     phone.trim() !== savedPersonalSnapshot.phone.trim() ||
     major.trim() !== savedPersonalSnapshot.major.trim() ||
+    nickname.trim() !== savedPersonalSnapshot.nickname.trim() ||
+    nicknameColor !== savedPersonalSnapshot.nicknameColor ||
+    nicknameSparkle !== savedPersonalSnapshot.nicknameSparkle ||
+    nicknameIcon !== savedPersonalSnapshot.nicknameIcon ||
     hasUnsavedAvatarChange;
 
   const hasPasswordInput =
@@ -729,6 +770,11 @@ export function StudentProfileClient(props: ProfileProps) {
         "SĐT Zalo phải gồm đúng 10 chữ số, bắt đầu bằng 0 (VD: 0356458178).";
     }
 
+    const nickCheck = validateStudentNickname(nickname);
+    if (!nickCheck.ok) {
+      nextErrors.nickname = nickCheck.error || "Biệt danh chưa hợp lệ.";
+    }
+
     setFieldErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
       const firstErr =
@@ -748,6 +794,14 @@ export function StudentProfileClient(props: ProfileProps) {
           email: trimmedEmail,
           phone: phoneRes.value,
           major: major.trim() || null,
+          nickname: nickCheck.value,
+          ...(isPremium || !isStudent
+            ? {
+                nicknameColor,
+                nicknameSparkle,
+                nicknameIcon,
+              }
+            : {}),
           markProfileVerified: true,
           avatarUrl,
         }),
@@ -759,7 +813,8 @@ export function StudentProfileClient(props: ProfileProps) {
           data.field === "email" ||
           data.field === "phone" ||
           data.field === "fullName" ||
-          data.field === "major"
+          data.field === "major" ||
+          data.field === "nickname"
         ) {
           setFieldErrors({ [data.field]: errMsg });
         }
@@ -772,6 +827,20 @@ export function StudentProfileClient(props: ProfileProps) {
       const nextMail = data.user?.email || "";
       const nextPhoneVal = data.user?.phone || "";
       const nextMajorVal = data.user?.major || "";
+      const nextNickVal = data.user?.nickname || "";
+      const nextNickUpdatedAt =
+        data.user && "nicknameUpdatedAt" in data.user
+          ? (data.user.nicknameUpdatedAt as string | null)
+          : nicknameUpdatedAt;
+      const nextNickColor = sanitizeNicknameColor(
+        data.user?.nicknameColor ?? nicknameColor
+      );
+      const nextNickSparkle = Boolean(
+        data.user?.nicknameSparkle ?? nicknameSparkle
+      );
+      const nextNickIcon = sanitizeNicknameIcon(
+        data.user?.nicknameIcon ?? nicknameIcon
+      );
       const nextAvatarVal =
         data.user && "avatarUrl" in data.user
           ? (data.user.avatarUrl as string | null)
@@ -780,12 +849,21 @@ export function StudentProfileClient(props: ProfileProps) {
       setEmail(nextMail);
       setPhone(nextPhoneVal);
       setMajor(nextMajorVal);
+      setNickname(nextNickVal);
+      setNicknameUpdatedAt(nextNickUpdatedAt);
+      setNicknameColor(nextNickColor);
+      setNicknameSparkle(nextNickSparkle);
+      setNicknameIcon(nextNickIcon);
       setAvatarUrl(nextAvatarVal);
       setSavedPersonalSnapshot({
         fullName: nextName,
         email: nextMail,
         phone: nextPhoneVal,
         major: nextMajorVal,
+        nickname: nextNickVal,
+        nicknameColor: nextNickColor,
+        nicknameSparkle: nextNickSparkle,
+        nicknameIcon: nextNickIcon,
         avatarUrl: nextAvatarVal,
       });
       setFieldErrors({});
@@ -1429,6 +1507,15 @@ export function StudentProfileClient(props: ProfileProps) {
                 badgeSize="sm"
                 className="text-lg font-extrabold break-words sm:text-xl"
               />
+              {savedPersonalSnapshot.nickname && (
+                <StudentNickname
+                  nickname={savedPersonalSnapshot.nickname}
+                  nicknameColor={savedPersonalSnapshot.nicknameColor}
+                  nicknameSparkle={savedPersonalSnapshot.nicknameSparkle}
+                  nicknameIcon={savedPersonalSnapshot.nicknameIcon}
+                  isPremium={isPremium}
+                />
+              )}
               {isStudent && (
                 <button
                   type="button"
@@ -1618,9 +1705,14 @@ export function StudentProfileClient(props: ProfileProps) {
                           (gấp 4 lần thường, tự reset 00:00 giờ VN).
                         </li>
                         <li>
-                          • Khung vàng ({seasonalFrameLabel}), huy hiệu trên Bảng
-                          Phong Thần, tên ánh kim, vòng sáng avatar &amp; nền hồ
-                          sơ riêng.
+                          • <strong>Tráo câu hỏi &amp; đáp án A/B/C/D</strong>,
+                          về thứ tự gốc, lưu chế độ tráo yêu thích, ôn riêng câu
+                          sai &amp; vòng ôn nhanh 10/20/30 câu.
+                        </li>
+                        <li>
+                          • <strong>Biệt danh màu, lấp lánh &amp; biểu tượng</strong>{" "}
+                          (đổi 1 lần/ngày), khung vàng ({seasonalFrameLabel}),
+                          tên ánh kim, pet đội vương miện &amp; thống kê tiến bộ đẹp hơn.
                         </li>
                         <li>
                           • Tặng ngay{" "}
@@ -1956,6 +2048,144 @@ export function StudentProfileClient(props: ProfileProps) {
                 >
                   {fieldErrors.major}
                 </p>
+              )}
+            </div>
+
+            {/* Ô Biệt danh (tối đa 20 ký tự, có thể bỏ trống) + hiệu ứng riêng cho Premium */}
+            <div className="min-w-0 sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="profile-input-nickname"
+                  className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-slate-800"
+                >
+                  <span>Biệt danh (không bắt buộc)</span>
+                  <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-500 border border-slate-200 tabular-nums">
+                    {Array.from(nickname).length}/{NICKNAME_MAX_LENGTH} ký tự
+                  </span>
+                </label>
+                {nickname.trim() && (
+                  <StudentNickname
+                    nickname={nickname.trim()}
+                    nicknameColor={isPremium || !isStudent ? nicknameColor : "default"}
+                    nicknameSparkle={isPremium || !isStudent ? nicknameSparkle : false}
+                    nicknameIcon={isPremium || !isStudent ? nicknameIcon : ""}
+                    isPremium={isPremium || !isStudent}
+                  />
+                )}
+              </div>
+
+              <input
+                id="profile-input-nickname"
+                type="text"
+                maxLength={NICKNAME_MAX_LENGTH}
+                data-testid="profile-input-nickname"
+                aria-invalid={Boolean(fieldErrors.nickname)}
+                value={nickname}
+                onChange={(e) => {
+                  setNickname(e.target.value);
+                  if (fieldErrors.nickname) {
+                    setFieldErrors((prev) => ({ ...prev, nickname: undefined }));
+                  }
+                }}
+                placeholder="VD: Cá Voi Xanh (bỏ trống nếu không dùng)"
+                className={`box-border w-full min-w-0 max-w-full rounded-xl border bg-white px-3.5 py-2.5 text-base sm:text-sm outline-none transition ${
+                  fieldErrors.nickname
+                    ? "border-rose-500 ring-2 ring-rose-100"
+                    : "border-slate-300 focus:border-blue-600"
+                }`}
+              />
+
+              {(() => {
+                const cd = checkNicknameCooldown({
+                  nicknameUpdatedAt,
+                  isPremium,
+                });
+                return (
+                  <p className="text-[11px] leading-relaxed text-slate-500">
+                    Hiển thị trên Bảng Phong Thần, hồ sơ và khung nhân vật (nếu bạn ẩn tên trên Bảng Phong Thần thì cả họ tên lẫn biệt danh đều không hiện công khai). Không chứa SĐT, Gmail, link, từ tục hoặc tên giáo viên/Admin.{" "}
+                    {isStudent && (
+                      <strong className={cd.canChange ? "text-emerald-700" : "text-amber-800"}>
+                        {cd.canChange
+                          ? isPremium
+                            ? "Premium: đổi tối đa 1 lần/ngày."
+                            : "Sinh viên thường: đổi tối đa 1 lần/7 ngày."
+                          : cd.message}
+                      </strong>
+                    )}
+                  </p>
+                );
+              })()}
+
+              {fieldErrors.nickname && (
+                <p
+                  role="alert"
+                  data-testid="profile-error-nickname"
+                  className="break-words text-[11px] font-semibold text-rose-600"
+                >
+                  {fieldErrors.nickname}
+                </p>
+              )}
+
+              {(isPremium || !isStudent) && (
+                <div
+                  data-testid="profile-nickname-premium-styles"
+                  className="space-y-2 border-t border-amber-200/80 pt-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-900">
+                      <Crown className="h-3.5 w-3.5 text-amber-600" />
+                      Trang trí biệt danh Premium:
+                    </span>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={nicknameSparkle}
+                        onChange={(e) => setNicknameSparkle(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-amber-600"
+                      />
+                      <span>Hiệu ứng lấp lánh nhẹ</span>
+                    </label>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {NICKNAME_COLORS.map((c) => (
+                      <button
+                        key={c.key}
+                        type="button"
+                        onClick={() => setNicknameColor(c.key)}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                          nicknameColor === c.key
+                            ? "border-amber-500 bg-amber-50 text-amber-950 ring-1 ring-amber-400"
+                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span className={`h-2.5 w-2.5 rounded-full ${c.swatchClass}`} />
+                        <span>{c.label}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="mr-1 text-[11px] font-semibold text-slate-600">
+                      Biểu tượng:
+                    </span>
+                    {NICKNAME_ICONS.map((ic) => (
+                      <button
+                        key={ic.key || "none"}
+                        type="button"
+                        title={ic.label}
+                        onClick={() => setNicknameIcon(ic.key)}
+                        className={`inline-flex h-7 min-w-[28px] items-center justify-center rounded-lg border px-1.5 text-xs transition ${
+                          nicknameIcon === ic.key
+                            ? "border-amber-500 bg-amber-100 font-bold text-amber-950"
+                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        {ic.emoji || "Không"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
           </div>
@@ -2679,6 +2909,18 @@ export function StudentProfileClient(props: ProfileProps) {
                   }
                 />
               </div>
+              {savedPersonalSnapshot.nickname && (
+                <div className="mt-1.5 flex justify-center">
+                  <StudentNickname
+                    nickname={savedPersonalSnapshot.nickname}
+                    nicknameColor={savedPersonalSnapshot.nicknameColor}
+                    nicknameSparkle={savedPersonalSnapshot.nicknameSparkle}
+                    nicknameIcon={savedPersonalSnapshot.nicknameIcon}
+                    isPremium={isPremium}
+                    compact
+                  />
+                </div>
+              )}
               <div
                 className={`mt-0.5 text-xs ${
                   stageProfileBg.isDark ? "text-slate-300" : "text-slate-500"

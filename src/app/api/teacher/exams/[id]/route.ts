@@ -30,6 +30,7 @@ const updateExamSchema = z.object({
   revealMode: z.nativeEnum(RevealMode).optional(),
   shuffleQuestions: z.boolean().optional(),
   shuffleChoices: z.boolean().optional(),
+  allowPremiumShuffle: z.boolean().optional(),
   antiCheatMode: z.enum(["WARN_ONLY", "AUTO_SUBMIT_3", "OFF"]).optional(),
   blockCopyPaste: z.boolean().optional(),
   isMiniTest: z.boolean().optional(),
@@ -548,6 +549,9 @@ export async function PATCH(
           : {}),
         ...(d.shuffleChoices !== undefined
           ? { shuffleChoices: d.shuffleChoices }
+          : {}),
+        ...(d.allowPremiumShuffle !== undefined
+          ? { allowPremiumShuffle: d.allowPremiumShuffle }
           : {}),
         ...(d.antiCheatMode !== undefined
           ? { antiCheatMode: d.antiCheatMode }

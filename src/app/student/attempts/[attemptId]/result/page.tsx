@@ -495,6 +495,7 @@ export default async function StudentResultPage({
               examId={full.exam.id}
               attemptId={full.id}
               items={reviewItems}
+              isPremium={Boolean(user.isPremium)}
               initialIsMobile={initialIsMobile}
               isSummaryOnlyRecord={isSummaryOnlyRecord}
               summaryCorrectCount={expectedCorrectCount}

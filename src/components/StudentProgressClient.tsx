@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Award, BookOpenCheck, Coins, EyeOff, Flame, Layers, RotateCcw, Trophy } from "lucide-react";
+import { Award, BookOpenCheck, Coins, Crown, EyeOff, Flame, Layers, RotateCcw, Sparkles, Trophy } from "lucide-react";
 import { STREAK_MILESTONES } from "@/lib/gamification";
 import { UX_EASE } from "./MotionPrimitives";
 
@@ -19,6 +19,17 @@ interface ProgressProps {
   completedAttemptsCount: number;
   learnedItemsCount: number;
   dueReviewCount: number;
+  wrongReviewCount?: number;
+  unsureReviewCount?: number;
+  last14DaysSeries?: Array<{ dateKey: string; label: string; points: number }>;
+  skillAccuracy?: Array<{
+    type: string;
+    label: string;
+    total: number;
+    correct: number;
+    percent: number;
+  }>;
+  isPremium?: boolean;
   retentionRate7d: number | null;
   retentionSampleCount: number;
   treePercent: number;
@@ -114,7 +125,13 @@ export function StudentProgressClient(props: ProgressProps) {
   return (
     <div className="space-y-6">
       {/* Cây Tri Thức & Tiến độ % */}
-      <section className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-teal-50 p-4 sm:p-6 shadow-sm">
+      <section
+        className={`rounded-2xl border p-4 sm:p-6 shadow-sm ${
+          props.isPremium
+            ? "fbu-premium-card border-amber-400"
+            : "border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-teal-50"
+        }`}
+      >
         <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
           <div className="flex justify-center">
             <div className="fbu-char-float origin-bottom">
@@ -426,6 +443,137 @@ export function StudentProgressClient(props: ProgressProps) {
           </p>
         </section>
       </div>
+
+      {/* Thống kê tiến bộ nâng cao — CHỈ hiển thị cho sinh viên Premium */}
+      {props.isPremium && (
+        <section
+          data-testid="premium-progress-insights"
+          className="fbu-premium-card rounded-2xl border border-amber-300 p-5 shadow-sm space-y-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="fbu-premium-badge inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold">
+                <Crown className="h-3.5 w-3.5 shrink-0" />
+                Premium
+              </span>
+              <h2 className="text-base font-extrabold text-slate-900">
+                Phân tích tiến bộ chuyên sâu &amp; Ôn nhanh
+              </h2>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 font-bold text-rose-800">
+                Câu sai cần ôn: {props.wrongReviewCount ?? 0}
+              </span>
+              <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 font-bold text-amber-900">
+                Câu chưa chắc: {props.unsureReviewCount ?? 0}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            {/* Biểu đồ cột nhẹ CSS 14 ngày gần nhất */}
+            <div className="rounded-xl border border-amber-200/80 bg-white/95 p-4 space-y-3">
+              <div className="text-xs font-bold text-slate-800">
+                Điểm Chăm 14 ngày gần nhất
+              </div>
+              {(() => {
+                const series = props.last14DaysSeries ?? [];
+                const maxPt = Math.max(10, ...series.map((d) => d.points));
+                return (
+                  <div className="grid grid-cols-14 items-end gap-1 h-28 pt-2">
+                    {series.map((d) => {
+                      const pct = Math.max(
+                        d.points > 0 ? 10 : 4,
+                        Math.round((d.points / maxPt) * 100)
+                      );
+                      return (
+                        <div
+                          key={d.dateKey}
+                          className="flex h-full flex-col items-center justify-end gap-1"
+                          title={`${d.label}: ${d.points} Điểm Chăm`}
+                        >
+                          <div
+                            style={{ height: `${pct}%` }}
+                            className={`w-full rounded-t-md transition-all ${
+                              d.points > 0
+                                ? "bg-gradient-to-t from-amber-500 to-yellow-300"
+                                : "bg-slate-200"
+                            }`}
+                          />
+                          <span className="text-[9px] font-medium text-slate-400 tabular-nums">
+                            {d.label.slice(0, 2)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Độ chính xác theo từng kỹ năng */}
+            <div className="rounded-xl border border-amber-200/80 bg-white/95 p-4 space-y-2.5">
+              <div className="text-xs font-bold text-slate-800">
+                Độ chính xác theo kỹ năng
+              </div>
+              {(props.skillAccuracy ?? []).length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  Làm thêm bài tập để mở biểu đồ tỉ lệ đúng theo từng kỹ năng.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {(props.skillAccuracy ?? []).map((sk) => (
+                    <div key={sk.type} className="space-y-1 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-700">
+                          {sk.label}
+                        </span>
+                        <span className="font-bold tabular-nums text-slate-900">
+                          {sk.percent}% ({sk.correct}/{sk.total})
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          style={{ width: `${sk.percent}%` }}
+                          className={`h-full rounded-full ${
+                            sk.percent >= 80
+                              ? "bg-emerald-500"
+                              : sk.percent >= 50
+                              ? "bg-amber-500"
+                              : "bg-rose-500"
+                          }`}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-amber-200/70 pt-3">
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-900">
+              <Sparkles className="h-3.5 w-3.5 text-amber-600" />
+              Tạo vòng ôn nhanh ngay:
+            </span>
+            {([10, 20, 30] as const).map((sz) => (
+              <Link
+                key={sz}
+                href={`/student/review?quickRound=${sz}`}
+                className="inline-flex items-center rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold text-amber-900 transition hover:bg-amber-100"
+              >
+                {sz} câu
+              </Link>
+            ))}
+            <Link
+              href="/student/review?mode=wrong"
+              className="inline-flex items-center rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-rose-700"
+            >
+              Ôn riêng câu sai
+            </Link>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

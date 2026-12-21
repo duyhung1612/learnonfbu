@@ -212,13 +212,7 @@ export async function POST(request: Request) {
   revalidateCacheTagsNow(CACHE_TAGS.leaderboard, CACHE_TAGS.homePublic);
 
   const refreshed = await getLeaderboardData({ period, sortBy, classId });
-  const sanitizedAwards = refreshed.awards.map((aw) => ({
-    ...aw,
-    user: {
-      ...aw.user,
-      username: aw.user.id === guard.user.id ? aw.user.username : "",
-    },
-  }));
+  const sanitizedAwards = refreshed.awards;
   return NextResponse.json({
     awards: sanitizedAwards,
     message: `Đã chốt Top ${awards.length} Bảng Phong Thần Toàn trường (theo Điểm Chăm) và cấp Bằng khen online tháng ${data.monthKey}!`,

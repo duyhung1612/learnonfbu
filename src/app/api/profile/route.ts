@@ -29,6 +29,14 @@ import {
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
 import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { normalizeOptionalEmail } from "@/lib/email-utils";
+import {
+  checkNicknameCooldown,
+  NICKNAME_MAX_LENGTH,
+  sanitizeNicknameColor,
+  sanitizeNicknameIcon,
+  validateStudentNickname,
+} from "@/lib/nickname";
+import { getCachedStaffIdentifiers } from "@/lib/nickname-server";
 
 const SAFE_AVATAR_DATA_URI =
   /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
@@ -83,6 +91,10 @@ const updateProfileSchema = z.object({
   reduceMotion: z.boolean().optional(),
   emailNotificationsEnabled: z.boolean().optional(),
   showOnLeaderboard: z.boolean().optional(),
+  nickname: z.string().max(40, "Biệt danh quá dài.").optional().nullable(),
+  nicknameColor: z.string().max(30).optional().nullable(),
+  nicknameSparkle: z.boolean().optional(),
+  nicknameIcon: z.string().max(30).optional().nullable(),
   markProfileVerified: z.boolean().optional(),
   gender: z.nativeEnum(Gender).optional(),
   avatarUrl: z.string().max(450000).nullable().optional(),
@@ -279,6 +291,101 @@ export async function PATCH(request: Request) {
     d.showOnLeaderboard !== undefined &&
     nextShowOnLeaderboard !== dbUser.showOnLeaderboard;
 
+  // Biệt danh sinh viên & hiệu ứng riêng cho Premium
+  let nextNickname = dbUser.nickname;
+  let nextNicknameUpdatedAt = dbUser.nicknameUpdatedAt;
+  let nextNicknameColor = dbUser.nicknameColor;
+  let nextNicknameSparkle = dbUser.nicknameSparkle;
+  let nextNicknameIcon = dbUser.nicknameIcon;
+  let nicknameChanged = false;
+  let nicknameStyleChanged = false;
+  const effectiveIsPremium = guard.user.isPremium;
+
+  if (d.nickname !== undefined) {
+    const rawTrimmed = (d.nickname ?? "").trim();
+    if (Array.from(rawTrimmed).length > NICKNAME_MAX_LENGTH) {
+      return NextResponse.json(
+        {
+          error: `Biệt danh tối đa ${NICKNAME_MAX_LENGTH} ký tự.`,
+          field: "nickname",
+        },
+        { status: 400 }
+      );
+    }
+    const staffIdentifiers = rawTrimmed
+      ? await getCachedStaffIdentifiers().catch(() => [])
+      : [];
+    const nickRes = validateStudentNickname(d.nickname, { staffIdentifiers });
+    if (!nickRes.ok) {
+      return NextResponse.json(
+        { error: nickRes.error || "Biệt danh không hợp lệ.", field: "nickname" },
+        { status: 400 }
+      );
+    }
+    const candidateNick = nickRes.value;
+    const prevNick = dbUser.nickname?.trim() || null;
+    if (candidateNick !== prevNick) {
+      // Đổi sang biệt danh mới (hoặc đặt mới) thì kiểm tra hạn mức 7 ngày (thường) / 1 ngày (Premium).
+      // Xóa trống biệt danh được phép bất kỳ lúc nào nhưng KHÔNG reset bộ đếm hạn mức.
+      if (candidateNick !== null && guard.user.role === "STUDENT") {
+        const cooldown = checkNicknameCooldown({
+          nicknameUpdatedAt: dbUser.nicknameUpdatedAt,
+          isPremium: effectiveIsPremium,
+        });
+        if (!cooldown.canChange) {
+          return NextResponse.json(
+            {
+              error: cooldown.message || "Bạn đã đổi biệt danh gần đây.",
+              field: "nickname",
+              nextAllowedAt: cooldown.nextAllowedAt?.toISOString() ?? null,
+            },
+            { status: 429 }
+          );
+        }
+        nextNicknameUpdatedAt = new Date();
+      }
+      nextNickname = candidateNick;
+      nicknameChanged = true;
+    }
+  }
+
+  const wantsNicknameStyleChange =
+    d.nicknameColor !== undefined ||
+    d.nicknameSparkle !== undefined ||
+    d.nicknameIcon !== undefined;
+  if (wantsNicknameStyleChange) {
+    if (guard.user.role === "STUDENT" && !effectiveIsPremium) {
+      return NextResponse.json(
+        {
+          error:
+            "Màu chữ, hiệu ứng lấp lánh và biểu tượng cạnh biệt danh chỉ dành cho tài khoản Premium.",
+          field: "nickname",
+        },
+        { status: 403 }
+      );
+    }
+    if (d.nicknameColor !== undefined) {
+      const nextColor = sanitizeNicknameColor(d.nicknameColor);
+      if (nextColor !== (dbUser.nicknameColor || "default")) {
+        nicknameStyleChanged = true;
+      }
+      nextNicknameColor = nextColor === "default" ? null : nextColor;
+    }
+    if (d.nicknameSparkle !== undefined) {
+      if (d.nicknameSparkle !== dbUser.nicknameSparkle) {
+        nicknameStyleChanged = true;
+      }
+      nextNicknameSparkle = Boolean(d.nicknameSparkle);
+    }
+    if (d.nicknameIcon !== undefined) {
+      const nextIcon = sanitizeNicknameIcon(d.nicknameIcon);
+      if (nextIcon !== (dbUser.nicknameIcon || "")) {
+        nicknameStyleChanged = true;
+      }
+      nextNicknameIcon = nextIcon || null;
+    }
+  }
+
   let nextPasswordHash = dbUser.passwordHash;
   let nextIsDefaultPw = dbUser.isDefaultPassword;
   let nextMustChangePw = dbUser.mustChangePassword;
@@ -381,6 +488,11 @@ export async function PATCH(request: Request) {
         reduceMotion: nextReduceMotion,
         emailNotificationsEnabled: nextEmailNotificationsEnabled,
         showOnLeaderboard: nextShowOnLeaderboard,
+        nickname: nextNickname,
+        nicknameUpdatedAt: nextNicknameUpdatedAt,
+        nicknameColor: nextNicknameColor,
+        nicknameSparkle: nextNicknameSparkle,
+        nicknameIcon: nextNicknameIcon,
         ...(d.gender ? { gender: d.gender } : {}),
         avatarUrl: safeAvatar,
         passwordHash: nextPasswordHash,
@@ -400,6 +512,11 @@ export async function PATCH(request: Request) {
         reduceMotion: true,
         emailNotificationsEnabled: true,
         showOnLeaderboard: true,
+        nickname: true,
+        nicknameUpdatedAt: true,
+        nicknameColor: true,
+        nicknameSparkle: true,
+        nicknameIcon: true,
         role: true,
         gender: true,
         avatarUrl: true,
@@ -413,7 +530,12 @@ export async function PATCH(request: Request) {
       role: updated.role,
     });
 
-    if (leaderboardVisibilityChanged || (d.fullName !== undefined && cleanName !== dbUser.fullName)) {
+    if (
+      leaderboardVisibilityChanged ||
+      nicknameChanged ||
+      nicknameStyleChanged ||
+      (d.fullName !== undefined && cleanName !== dbUser.fullName)
+    ) {
       revalidateCacheTagsNow(CACHE_TAGS.leaderboard, CACHE_TAGS.homePublic);
     }
 
@@ -441,6 +563,9 @@ export async function PATCH(request: Request) {
         ...safeUpdated,
         profileVerifiedAt: safeUpdated.profileVerifiedAt
           ? safeUpdated.profileVerifiedAt.toISOString()
+          : null,
+        nicknameUpdatedAt: safeUpdated.nicknameUpdatedAt
+          ? safeUpdated.nicknameUpdatedAt.toISOString()
           : null,
       },
       message: "Đã cập nhật hồ sơ cá nhân thành công!",

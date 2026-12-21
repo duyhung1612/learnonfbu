@@ -42,6 +42,7 @@ interface EditExamProps {
     revealMode: "PRACTICE_IMMEDIATE" | "EXAM_AFTER_SUBMIT" | "EXAM_AFTER_CLOSE";
     shuffleQuestions: boolean;
     shuffleChoices: boolean;
+    allowPremiumShuffle?: boolean;
     antiCheatMode: "WARN_ONLY" | "AUTO_SUBMIT_3" | "OFF";
     blockCopyPaste: boolean;
     openAt: string;
@@ -100,6 +101,9 @@ export function TeacherExamEditClient({
   const [revealMode, setRevealMode] = useState(exam.revealMode);
   const [shuffleQuestions, setShuffleQuestions] = useState(exam.shuffleQuestions);
   const [shuffleChoices, setShuffleChoices] = useState(exam.shuffleChoices);
+  const [allowPremiumShuffle, setAllowPremiumShuffle] = useState(
+    Boolean(exam.allowPremiumShuffle)
+  );
   const [antiCheatMode, setAntiCheatMode] = useState(
     exam.antiCheatMode || "WARN_ONLY"
   );
@@ -363,6 +367,7 @@ export function TeacherExamEditClient({
         revealMode,
         shuffleQuestions,
         shuffleChoices,
+        allowPremiumShuffle,
         antiCheatMode,
         blockCopyPaste,
         openAt: openAt ? parseVietnamDatetimeLocalToIso(openAt) : null,
@@ -687,6 +692,21 @@ export function TeacherExamEditClient({
               className="h-4 w-4 accent-blue-700"
             />
             <span>Xáo trộn đáp án</span>
+          </label>
+          <label
+            className="inline-flex items-center gap-2 text-sm text-amber-900"
+            title="Với bài ôn tập, Premium luôn được tráo mặc định. Với bài kiểm tra chính thức, chỉ cho phép Premium tráo câu/đáp án khi bật tùy chọn này."
+          >
+            <input
+              type="checkbox"
+              disabled={!canEdit}
+              checked={allowPremiumShuffle}
+              onChange={(e) => setAllowPremiumShuffle(e.target.checked)}
+              className="h-4 w-4 accent-amber-600"
+            />
+            <span>
+              Cho phép <strong>Premium</strong> tự tráo câu &amp; đáp án (bài chính thức)
+            </span>
           </label>
           <label className="inline-flex items-center gap-2 text-sm text-slate-700">
             <input

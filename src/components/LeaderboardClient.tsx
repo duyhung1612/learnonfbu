@@ -25,6 +25,7 @@ import {
   type LeaderboardThemeConfig,
 } from "@/lib/leaderboard-theme";
 import { AvatarCharacter, StyledUserName } from "./AvatarCharacter";
+import { StudentNickname } from "./StudentNickname";
 import {
   LeaderboardStageWrapper,
   formatLeaderboardScoreParts,
@@ -45,6 +46,10 @@ export interface LeaderboardEntry {
   avatarUrl: string | null;
   isPremium?: boolean;
   showOnLeaderboard?: boolean;
+  nickname?: string | null;
+  nicknameColor?: string | null;
+  nicknameSparkle?: boolean;
+  nicknameIcon?: string | null;
   gender?: Gender;
   equippedCharacter?: Record<string, string> | null;
   classes: string[];
@@ -87,6 +92,10 @@ interface MonthlyAwardItem {
     avatarUrl: string | null;
     isPremium?: boolean;
     showOnLeaderboard?: boolean;
+    nickname?: string | null;
+    nicknameColor?: string | null;
+    nicknameSparkle?: boolean;
+    nicknameIcon?: string | null;
     gender?: Gender;
     equippedCharacter?: unknown;
   };
@@ -713,6 +722,19 @@ export function LeaderboardClient(props: Props) {
                       showPremiumBadge={Boolean(mine.isPremium)}
                       badgeSize="xs"
                     />
+                    {mine.nickname && (
+                      <div className="pt-0.5">
+                        <StudentNickname
+                          nickname={mine.nickname}
+                          nicknameColor={mine.nicknameColor}
+                          nicknameSparkle={mine.nicknameSparkle}
+                          nicknameIcon={mine.nicknameIcon}
+                          isPremium={mine.isPremium}
+                          staffMode={Boolean(props.isStaff)}
+                          compact
+                        />
+                      </div>
+                    )}
                     {mine.classes.length > 0 && (
                       <div className="truncate text-[11px] font-medium text-slate-500">
                         Lớp: {mine.classes.join(", ")}
@@ -819,6 +841,17 @@ export function LeaderboardClient(props: Props) {
                           showPremiumBadge={Boolean(aw.user.isPremium)}
                           badgeSize="xs"
                         />
+                        {aw.user.nickname && (
+                          <StudentNickname
+                            nickname={aw.user.nickname}
+                            nicknameColor={aw.user.nicknameColor}
+                            nicknameSparkle={aw.user.nicknameSparkle}
+                            nicknameIcon={aw.user.nicknameIcon}
+                            isPremium={aw.user.isPremium}
+                            staffMode={Boolean(props.isStaff)}
+                            compact
+                          />
+                        )}
                         {aw.user.username && (
                           <span className="font-mono text-[10px] font-medium text-slate-500">
                             {aw.user.username}
@@ -1133,6 +1166,19 @@ export function LeaderboardClient(props: Props) {
                           className="justify-center"
                         />
                       </div>
+                      {item.nickname && (
+                        <div className="flex justify-center pt-0.5">
+                          <StudentNickname
+                            nickname={item.nickname}
+                            nicknameColor={item.nicknameColor}
+                            nicknameSparkle={item.nicknameSparkle}
+                            nicknameIcon={item.nicknameIcon}
+                            isPremium={item.isPremium}
+                            staffMode={Boolean(props.isStaff)}
+                            compact
+                          />
+                        </div>
+                      )}
                       {(item.username || item.classes.length > 0 || (props.isStaff && item.showOnLeaderboard === false)) && (
                         <div className="flex flex-wrap items-center justify-center gap-1.5 truncate font-mono text-[11px] font-semibold text-slate-500">
                           {(item.username || item.classes.length > 0) && (
@@ -1452,6 +1498,17 @@ export function LeaderboardClient(props: Props) {
                           showPremiumBadge={Boolean(r.isPremium)}
                           badgeSize="xs"
                         />
+                        {r.nickname && (
+                          <StudentNickname
+                            nickname={r.nickname}
+                            nicknameColor={r.nicknameColor}
+                            nicknameSparkle={r.nicknameSparkle}
+                            nicknameIcon={r.nicknameIcon}
+                            isPremium={r.isPremium}
+                            staffMode={Boolean(props.isStaff)}
+                            compact
+                          />
+                        )}
                         {isMe && (
                           <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
                             Bạn
@@ -1657,6 +1714,17 @@ export function LeaderboardClient(props: Props) {
                               showPremiumBadge={Boolean(r.isPremium)}
                               badgeSize="xs"
                             />
+                            {r.nickname && (
+                              <StudentNickname
+                                nickname={r.nickname}
+                                nicknameColor={r.nicknameColor}
+                                nicknameSparkle={r.nicknameSparkle}
+                                nicknameIcon={r.nicknameIcon}
+                                isPremium={r.isPremium}
+                                staffMode={Boolean(props.isStaff)}
+                                compact
+                              />
+                            )}
                             {isMe && (
                               <span className="shrink-0 rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700">
                                 Bạn

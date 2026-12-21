@@ -2154,6 +2154,56 @@ body {
   box-shadow: inset 0 0 0 1.5px rgba(245, 158, 11, 0.72), inset 4px 0 0 #f59e0b;
 }
 
+/* === Biệt danh sinh viên Premium (nhẹ, không gây lag, có tôn trọng giảm chuyển động) === */
+.fbu-nick-gold {
+  color: #b45309;
+}
+[data-color-theme="DARK"] .fbu-nick-gold {
+  color: #fcd34d !important;
+}
+.fbu-nick-sky {
+  color: #0369a1;
+}
+[data-color-theme="DARK"] .fbu-nick-sky {
+  color: #7dd3fc !important;
+}
+.fbu-nick-emerald {
+  color: #047857;
+}
+[data-color-theme="DARK"] .fbu-nick-emerald {
+  color: #6ee7b7 !important;
+}
+.fbu-nick-rose {
+  color: #be123c;
+}
+[data-color-theme="DARK"] .fbu-nick-rose {
+  color: #fda4af !important;
+}
+.fbu-nick-violet {
+  color: #6d28d9;
+}
+[data-color-theme="DARK"] .fbu-nick-violet {
+  color: #c4b5fd !important;
+}
+.fbu-nick-sunset {
+  color: #c2410c;
+}
+[data-color-theme="DARK"] .fbu-nick-sunset {
+  color: #fdba74 !important;
+}
+@keyframes fbuNickSparkle {
+  0%, 100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.22);
+    text-shadow: 0 0 6px rgba(251, 191, 36, 0.55);
+  }
+}
+.fbu-nick-sparkle {
+  animation: fbuNickSparkle 2.8s ease-in-out infinite;
+}
+
 [data-color-theme="EYE_CARE"] .fbu-premium-leaderboard-row {
   background: linear-gradient(90deg, rgba(254, 243, 199, 0.75) 0%, rgba(255, 253, 248, 0.95) 68%, rgba(255, 252, 240, 0.98) 100%) !important;
   box-shadow: inset 0 0 0 1.5px rgba(217, 119, 6, 0.65), inset 4px 0 0 #d97706;
@@ -2183,6 +2233,7 @@ body {
   .fbu-premium-avatar-halo::before,
   .fbu-premium-starry-snow::before,
   .fbu-premium-leaderboard-card,
+  .fbu-nick-sparkle,
   .fbu-gold-shine::after,
   .fbu-floating-pet-idle,
   .fbu-floating-pet-jump,
@@ -2226,6 +2277,7 @@ body {
 [data-reduce-motion="true"] .fbu-premium-avatar-halo::before,
 [data-reduce-motion="true"] .fbu-premium-starry-snow::before,
 [data-reduce-motion="true"] .fbu-premium-leaderboard-card,
+[data-reduce-motion="true"] .fbu-nick-sparkle,
 [data-reduce-motion="true"] .fbu-gold-shine::after,
 [data-reduce-motion="true"] .fbu-floating-pet-idle,
 [data-reduce-motion="true"] .fbu-floating-pet-jump,

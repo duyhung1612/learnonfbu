@@ -267,6 +267,7 @@ export function TeacherUploadWizard({
   const revealModeTouchedRef = useRef(false);
   const [shuffleQuestions, setShuffleQuestions] = useState(false);
   const [shuffleChoices, setShuffleChoices] = useState(false);
+  const [allowPremiumShuffle, setAllowPremiumShuffle] = useState(false);
   const [antiCheatMode, setAntiCheatMode] = useState<
     "WARN_ONLY" | "AUTO_SUBMIT_3" | "OFF"
   >("WARN_ONLY");
@@ -350,6 +351,9 @@ export function TeacherUploadWizard({
         if (typeof saved.shuffleChoices === "boolean") {
           setShuffleChoices(saved.shuffleChoices);
         }
+        if (typeof saved.allowPremiumShuffle === "boolean") {
+          setAllowPremiumShuffle(saved.allowPremiumShuffle);
+        }
         if (
           saved.antiCheatMode === "WARN_ONLY" ||
           saved.antiCheatMode === "AUTO_SUBMIT_3" ||
@@ -423,6 +427,7 @@ export function TeacherUploadWizard({
           revealMode,
           shuffleQuestions,
           shuffleChoices,
+          allowPremiumShuffle,
           antiCheatMode,
           blockCopyPaste,
           openAt,
@@ -458,6 +463,7 @@ export function TeacherUploadWizard({
     revealMode,
     shuffleQuestions,
     shuffleChoices,
+    allowPremiumShuffle,
     antiCheatMode,
     blockCopyPaste,
     openAt,
@@ -894,6 +900,7 @@ export function TeacherUploadWizard({
         revealMode,
         shuffleQuestions,
         shuffleChoices,
+        allowPremiumShuffle,
         antiCheatMode,
         blockCopyPaste,
         openAt: openAt ? parseVietnamDatetimeLocalToIso(openAt) : null,
@@ -2120,6 +2127,20 @@ export function TeacherUploadWizard({
                   className="h-4 w-4 accent-blue-700"
                 />
                 <span>Xáo trộn thứ tự đáp án A/B/C/D</span>
+              </label>
+              <label
+                className="inline-flex items-center gap-2 text-sm text-amber-900"
+                title="Với bài ôn tập, sinh viên Premium luôn được tráo mặc định."
+              >
+                <input
+                  type="checkbox"
+                  checked={allowPremiumShuffle}
+                  onChange={(e) => setAllowPremiumShuffle(e.target.checked)}
+                  className="h-4 w-4 accent-amber-600"
+                />
+                <span>
+                  Cho phép <strong>Premium</strong> tự tráo câu &amp; đáp án (bài chính thức)
+                </span>
               </label>
               <label className="inline-flex items-center gap-2 text-sm text-slate-700">
                 <input

@@ -75,6 +75,7 @@ export default async function TeacherAttemptDetailPage({
         select: {
           fullName: true,
           username: true,
+          nickname: true,
           enrollments: { include: { class: { select: { code: true } } } },
         },
       },
@@ -227,6 +228,7 @@ export default async function TeacherAttemptDetailPage({
           <TeacherAttemptStudentHeading
             studentFullName={full.student.fullName}
             studentUsername={full.student.username}
+            studentNickname={full.student.nickname}
             examTitle={full.exam.title}
             attemptNumber={full.attemptNumber}
             classCodes={full.student.enrollments.map((e) => e.class.code)}

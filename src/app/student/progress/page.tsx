@@ -43,6 +43,7 @@ export default async function StudentProgressPage() {
 
         <StudentProgressClient
           {...summary}
+          isPremium={Boolean(user.isPremium)}
           myRank={ownEntry?.rank ?? null}
           myMonthDiligencePoints={ownEntry?.diligencePoints ?? 0}
           showOnLeaderboard={userPref?.showOnLeaderboard ?? true}

@@ -28,6 +28,10 @@ import {
 } from "@/lib/gamification";
 import { getStudentExtraAttemptsForExam } from "@/lib/batch-queries";
 import {
+  canPremiumShuffleExam,
+  parseStringArrayJson,
+} from "@/lib/premium-shuffle";
+import {
   getVietnamDayBoundsUtc,
   resolveStudentEffectiveMaxAttempts,
 } from "@/lib/daily-attempts";
@@ -324,6 +328,7 @@ export async function finalizeAttempt(
         questionId: ea.questionId,
         isCorrect: Boolean(ea.isCorrect),
       }));
+    const unsureQuestionIds = parseStringArrayJson(attempt.unsureQuestionIds);
 
     return {
       finalAttempt: finalAttempt ?? (updated.count > 0 ? attempt : null),
@@ -346,6 +351,7 @@ export async function finalizeAttempt(
                 targetStatus === "SUBMITTED" &&
                 effectiveScore >= 4,
               reviewItems,
+              unsureQuestionIds,
             }
           : null,
     };
@@ -382,6 +388,7 @@ export async function finalizeAttempt(
         examId: pc.examId,
         language: pc.language,
         results: pc.reviewItems,
+        unsureQuestionIds: pc.unsureQuestionIds,
       });
     }
 
@@ -430,7 +437,13 @@ export async function buildActiveAttemptRunnerData(
   const attempt = await prisma.attempt.findUnique({
     where: { id: attemptId },
     include: {
-      student: { select: { isPremium: true } },
+      student: {
+        select: {
+          isPremium: true,
+          preferredShuffleQuestions: true,
+          preferredShuffleChoices: true,
+        },
+      },
       exam: {
         include: {
           sections: { orderBy: { orderIndex: "asc" } },
@@ -471,6 +484,15 @@ export async function buildActiveAttemptRunnerData(
   const effectiveIsPremium = Boolean(
     appSettings?.premiumEnabled && attempt.student.isPremium
   );
+  const canPremiumShuffle = canPremiumShuffleExam({
+    isPremium: effectiveIsPremium,
+    revealMode: attempt.exam.revealMode,
+    allowPremiumShuffle: attempt.exam.allowPremiumShuffle,
+  });
+  const unsureQuestionIds = canPremiumShuffle
+    ? parseStringArrayJson(attempt.unsureQuestionIds)
+    : [];
+  const unsureSet = new Set(unsureQuestionIds);
   const dailyLimit = resolveStudentEffectiveMaxAttempts({
     baseMaxAttempts: attempt.exam.maxAttempts,
     extraAttempts,
@@ -618,6 +640,7 @@ export async function buildActiveAttemptRunnerData(
         : null,
       timeSpentSeconds: savedAns?.timeSpentSeconds ?? 0,
       answeredAt: savedAns?.answeredAt ? savedAns.answeredAt.toISOString() : null,
+      ...(canPremiumShuffle ? { isUnsure: unsureSet.has(q.id) } : {}),
       choices: orderedChoices.map((c, cIdx) => ({
         id: c.id,
         displayLabel: displayLabels[cIdx] || c.label,
@@ -669,6 +692,19 @@ export async function buildActiveAttemptRunnerData(
       remainingToday,
       isPremium: effectiveIsPremium,
     },
+    ...(canPremiumShuffle
+      ? {
+          premiumShuffle: {
+            enabled: true,
+            isPractice: attempt.exam.revealMode === "PRACTICE_IMMEDIATE",
+            shuffleQuestionsApplied: attempt.shuffleQuestionsApplied,
+            shuffleChoicesApplied: attempt.shuffleChoicesApplied,
+            preferredShuffleQuestions: attempt.student.preferredShuffleQuestions,
+            preferredShuffleChoices: attempt.student.preferredShuffleChoices,
+            unsureQuestionIds,
+          },
+        }
+      : {}),
     sections,
     exam: {
       id: attempt.exam.id,
@@ -680,6 +716,9 @@ export async function buildActiveAttemptRunnerData(
       revealMode: attempt.exam.revealMode,
       antiCheatMode: attempt.exam.antiCheatMode,
       blockCopyPaste: attempt.exam.blockCopyPaste,
+      ...(canPremiumShuffle
+        ? { allowPremiumShuffle: attempt.exam.allowPremiumShuffle }
+        : {}),
     },
     questions: runnerQuestions,
   };

@@ -47,6 +47,7 @@ export async function GET(
                       id: true,
                       fullName: true,
                       username: true,
+                      nickname: true,
                       status: true,
                     },
                   },
@@ -60,7 +61,7 @@ export async function GET(
         where: { student: { isTestAccount: false } },
         include: {
           student: {
-            select: { id: true, fullName: true, username: true, status: true },
+            select: { id: true, fullName: true, username: true, nickname: true, status: true },
           },
         },
       },
@@ -95,6 +96,7 @@ export async function GET(
               id: true,
               fullName: true,
               username: true,
+              nickname: true,
               enrollments: {
                 include: { class: { select: { id: true, code: true, name: true } } },
               },
@@ -130,6 +132,7 @@ export async function GET(
       id: string;
       fullName: string;
       username: string;
+      nickname?: string | null;
       classNames: string[];
     }
   >();
@@ -146,6 +149,7 @@ export async function GET(
           id: enr.student.id,
           fullName: enr.student.fullName,
           username: enr.student.username,
+          nickname: enr.student.nickname?.trim() || null,
           classNames: [ec.class.code],
         });
       }
@@ -158,6 +162,7 @@ export async function GET(
         id: es.student.id,
         fullName: es.student.fullName,
         username: es.student.username,
+        nickname: es.student.nickname?.trim() || null,
         classNames: ["Chỉ định riêng"],
       });
     }
@@ -168,6 +173,7 @@ export async function GET(
         id: att.student.id,
         fullName: att.student.fullName,
         username: att.student.username,
+        nickname: att.student.nickname?.trim() || null,
         classNames:
           att.student.enrollments.length > 0
             ? att.student.enrollments.map((e) => e.class.code)

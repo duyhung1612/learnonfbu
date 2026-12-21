@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
@@ -7,6 +8,7 @@ import {
   buildVisibleReviewCardWhere,
 } from "@/lib/gamification";
 import { getTodayVietnamDateKey } from "@/lib/dashboard-analytics";
+import { shuffleArray } from "@/lib/grading";
 import {
   burstRateLimitResponse,
   consumeDistributedRateLimit,
@@ -16,7 +18,10 @@ const reviewSubmitSchema = z.object({
   cardId: z.string().min(1),
   remembered: z.boolean(),
   selectedChoiceLabel: z.string().trim().optional(),
+  quickPractice: z.boolean().optional(),
 });
+
+const PREMIUM_REVIEW_MODES = new Set(["wrong", "unsure", "mixed"]);
 
 export async function GET(request: Request) {
   const guard = await guardApi(["STUDENT"]);
@@ -25,20 +30,54 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const language = searchParams.get("language")?.trim() || "";
   const includeAll = searchParams.get("all") === "true";
-  const now = new Date();
+  const rawMode = (searchParams.get("mode") || "due").trim().toLowerCase();
+  const examId = searchParams.get("examId")?.trim() || "";
+  const rawQuickRound = Number(searchParams.get("quickRound") || 0);
+  const isQuickRound =
+    rawQuickRound === 10 || rawQuickRound === 20 || rawQuickRound === 30;
+  const isPremiumMode = PREMIUM_REVIEW_MODES.has(rawMode) || isQuickRound;
 
+  // Bảo vệ quyền Premium ở máy chủ cho chế độ ôn câu sai / chưa chắc / vòng ôn nhanh 10-20-30
+  if (isPremiumMode && !guard.user.isPremium) {
+    return NextResponse.json(
+      { error: "Bạn không có quyền sử dụng tính năng này." },
+      { status: 403 }
+    );
+  }
+
+  const now = new Date();
   const visibleWhere = buildVisibleReviewCardWhere(guard.user.id, now);
   const dueWhere = { ...visibleWhere, nextReviewAt: { lte: now } };
 
-  const [cards, dueCount] = await Promise.all([
+  let modeWhere: Prisma.ReviewCardWhereInput = {};
+  if (rawMode === "wrong") {
+    modeWhere = { lastResultCorrect: false };
+  } else if (rawMode === "unsure") {
+    modeWhere = { isUnsure: true };
+  } else if (rawMode === "mixed") {
+    modeWhere = {
+      OR: [{ lastResultCorrect: false }, { isUnsure: true }],
+    };
+  } else if (isQuickRound) {
+    modeWhere = {
+      OR: [{ lastResultCorrect: false }, { isUnsure: true }],
+    };
+  } else if (!includeAll) {
+    modeWhere = { nextReviewAt: { lte: now } };
+  }
+
+  const takeLimit = isQuickRound ? 120 : 40;
+
+  const [cardsRaw, dueCount, wrongCount, unsureCount] = await Promise.all([
     prisma.reviewCard.findMany({
       where: {
         ...visibleWhere,
+        ...modeWhere,
         ...(language ? { language } : {}),
-        ...(includeAll ? {} : { nextReviewAt: { lte: now } }),
+        ...(examId ? { examId } : {}),
       },
-      orderBy: { nextReviewAt: "asc" },
-      take: 40,
+      orderBy: isPremiumMode ? { updatedAt: "desc" } : { nextReviewAt: "asc" },
+      take: takeLimit,
       include: {
         exam: { select: { title: true, language: true } },
         question: {
@@ -62,21 +101,65 @@ export async function GET(request: Request) {
     prisma.reviewCard.count({
       where: dueWhere,
     }),
+    guard.user.isPremium
+      ? prisma.reviewCard.count({
+          where: { ...visibleWhere, lastResultCorrect: false },
+        })
+      : Promise.resolve(0),
+    guard.user.isPremium
+      ? prisma.reviewCard.count({
+          where: { ...visibleWhere, isUnsure: true },
+        })
+      : Promise.resolve(0),
   ]);
 
-  const enrichedCards = cards.map((c) => ({
-    ...c,
+  const selectedCards = isQuickRound
+    ? shuffleArray(cardsRaw).slice(0, rawQuickRound)
+    : cardsRaw;
+
+  const enrichedCards = selectedCards.map((c) => ({
+    id: c.id,
+    language: c.language,
+    repetition: c.repetition,
+    intervalDays: c.intervalDays,
+    reviewCount: c.reviewCount,
+    lastResultCorrect: c.lastResultCorrect,
+    isUnsure: c.isUnsure,
+    examTitle: c.exam.title,
     question: {
-      ...c.question,
+      id: c.question.id,
+      questionType: c.question.questionType,
+      content: c.question.content,
       imageUrl: c.question.imageFileKey
         ? `/api/question-image?reviewCardId=${encodeURIComponent(
             c.id
           )}&questionId=${encodeURIComponent(c.question.id)}`
         : null,
+      explanation: c.question.explanation,
+      correctOptionLabel: c.question.correctOptionLabel,
+      essaySampleAnswer: c.question.essaySampleAnswer,
+      matchingPairs: Array.isArray(c.question.matchingPairs)
+        ? (c.question.matchingPairs as Array<{
+            id: string;
+            left: string;
+            right: string;
+          }>)
+        : [],
+      choices: c.question.choices.map((ch) => ({
+        label: ch.label,
+        content: ch.content,
+        isCorrect: ch.isCorrect,
+      })),
     },
   }));
 
-  return NextResponse.json({ cards: enrichedCards, dueCount });
+  return NextResponse.json({
+    cards: enrichedCards,
+    dueCount,
+    ...(guard.user.isPremium
+      ? { wrongCount, unsureCount, mode: rawMode, quickRound: isQuickRound ? rawQuickRound : null }
+      : {}),
+  });
 }
 
 export async function POST(request: Request) {
@@ -135,7 +218,12 @@ export async function POST(request: Request) {
     );
   }
   const isDue = card.nextReviewAt.getTime() <= now.getTime() + 60_000;
-  if (!isDue) {
+  const allowPremiumQuickPractice =
+    guard.user.isPremium &&
+    parsed.data.quickPractice === true &&
+    (card.lastResultCorrect === false || card.isUnsure);
+
+  if (!isDue && !allowPremiumQuickPractice) {
     return NextResponse.json(
       {
         error:
@@ -204,10 +292,12 @@ export async function POST(request: Request) {
         nextReviewAt,
         lastReviewedAt: now,
         lastResultCorrect: effectiveRemembered,
+        isUnsure: effectiveRemembered ? false : card.isUnsure,
         reviewCount: { increment: 1 },
       },
     });
 
+    // Vòng ôn nhanh ngoài lịch nhắc KHÔNG cộng Điểm Chăm để bảo đảm công bằng tuyệt đối
     const award =
       effectiveRemembered && isDue
         ? await awardDiligencePoints(tx, {

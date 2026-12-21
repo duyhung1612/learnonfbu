@@ -15,6 +15,7 @@ import type { PublicClassShowcaseItem } from "@/lib/class-materials";
 import type { ClassCardThemeConfig } from "@/lib/class-card-theme";
 import type { HomeActiveBatchSummary } from "@/lib/home-public-data";
 import { AvatarCharacter, StyledUserName } from "./AvatarCharacter";
+import { StudentNickname } from "./StudentNickname";
 import { PremiumBenefitsCard } from "./PremiumBenefitsCard";
 import {
   HomeClassesSection,
@@ -25,6 +26,10 @@ import {
 export interface HeroTopThreeItem {
   rank: 1 | 2 | 3;
   fullName: string;
+  nickname?: string | null;
+  nicknameColor?: string | null;
+  nicknameSparkle?: boolean;
+  nicknameIcon?: string | null;
   gender: Gender;
   isPremium?: boolean;
   equippedCharacter?: Record<string, string> | null;
@@ -297,8 +302,8 @@ function HeroTopThreePodium({
                     </div>
                   </div>
                   <div
-                    className="fbu-hero-podium-nameplate mb-2 flex min-h-[2.65rem] w-full items-center justify-center rounded-xl border border-white/85 bg-white/95 px-1 py-1 text-center text-[11px] font-bold leading-snug text-slate-900 shadow-2xs backdrop-blur-xs sm:min-h-[2.75rem] sm:px-1.5 sm:text-xs"
-                    title={slot.fullName}
+                    className="fbu-hero-podium-nameplate mb-2 flex min-h-[2.65rem] w-full flex-col items-center justify-center gap-0.5 rounded-xl border border-white/85 bg-white/95 px-1 py-1 text-center text-[11px] font-bold leading-snug text-slate-900 shadow-2xs backdrop-blur-xs sm:min-h-[2.75rem] sm:px-1.5 sm:text-xs"
+                    title={slot.nickname ? `${slot.fullName} · ${slot.nickname}` : slot.fullName}
                   >
                     <StyledUserName
                       name={slot.fullName}
@@ -308,6 +313,17 @@ function HeroTopThreePodium({
                       badgeSize="xs"
                       className="justify-center text-center break-words [text-wrap:balance]"
                     />
+                    {slot.nickname && (
+                      <StudentNickname
+                        nickname={slot.nickname}
+                        nicknameColor={slot.nicknameColor}
+                        nicknameSparkle={slot.nicknameSparkle}
+                        nicknameIcon={slot.nicknameIcon}
+                        isPremium={slot.isPremium}
+                        compact
+                        className="max-w-full"
+                      />
+                    )}
                   </div>
                   <div
                     className={`fbu-pedestal flex w-full items-center justify-center rounded-b-sm font-black ${

@@ -31,6 +31,8 @@ export function DeferredLayoutEffects(props: {
   initialPetName: string;
   initialIsPremiumPet: boolean;
   isPremiumAccount: boolean;
+  isPremiumUser?: boolean;
+  ownerNickname?: string | null;
   currentStreak: number;
   lastStudyDate: string | null;
   hasInProgressAttempt: boolean;
@@ -84,6 +86,8 @@ export function DeferredLayoutEffects(props: {
             initialPetName={props.initialPetName}
             initialIsPremiumPet={props.initialIsPremiumPet}
             isPremiumAccount={props.isPremiumAccount}
+            isPremiumUser={props.isPremiumUser}
+            ownerNickname={props.ownerNickname}
             currentStreak={props.currentStreak}
             lastStudyDate={props.lastStudyDate}
             hasInProgressAttempt={props.hasInProgressAttempt}

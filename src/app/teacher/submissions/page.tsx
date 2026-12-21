@@ -127,6 +127,7 @@ export default async function TeacherSubmissionsPage({
                 OR: [
                   { username: { contains: q, mode: "insensitive" as const } },
                   { fullName: { contains: q, mode: "insensitive" as const } },
+                  { nickname: { contains: q, mode: "insensitive" as const } },
                 ],
               },
             },
@@ -157,6 +158,7 @@ export default async function TeacherSubmissionsPage({
         id: true,
         username: true,
         fullName: true,
+        nickname: true,
       },
     },
     exam: {

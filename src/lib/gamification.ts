@@ -258,10 +258,12 @@ export async function syncAttemptReviewCards(
     examId: string;
     language: string;
     results: Array<{ questionId: string; isCorrect: boolean }>;
+    unsureQuestionIds?: string[];
   }
 ) {
   if (params.results.length === 0) return;
 
+  const unsureSet = new Set(params.unsureQuestionIds ?? []);
   const now = new Date();
   const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
   const qIds = params.results.map((r) => r.questionId);
@@ -278,6 +280,7 @@ export async function syncAttemptReviewCards(
   const toUpdateOps: Array<Promise<unknown>> = [];
 
   for (const item of params.results) {
+    const isUnsure = unsureSet.has(item.questionId);
     const existing = existingByQ.get(item.questionId);
     if (!existing) {
       toCreate.push({
@@ -287,9 +290,10 @@ export async function syncAttemptReviewCards(
         language: params.language,
         repetition: item.isCorrect ? 1 : 0,
         intervalDays: 1,
-        // Câu sai đưa thẳng vào hàng đợi ôn tập hôm nay ngay lập tức
-        nextReviewAt: item.isCorrect ? tomorrow : now,
+        // Câu sai hoặc chưa chắc đưa thẳng vào hàng đợi ôn tập hôm nay ngay lập tức
+        nextReviewAt: !item.isCorrect || isUnsure ? now : tomorrow,
         lastResultCorrect: item.isCorrect,
+        isUnsure,
       });
     } else {
       const nextRep = item.isCorrect ? existing.repetition + 1 : 0;
@@ -304,9 +308,10 @@ export async function syncAttemptReviewCards(
         : nextRep === 4
         ? 14
         : Math.min(30, existing.intervalDays * 2);
-      const nextDate = item.isCorrect
-        ? new Date(now.getTime() + nextInterval * 24 * 60 * 60 * 1000)
-        : now;
+      const nextDate =
+        !item.isCorrect || isUnsure
+          ? now
+          : new Date(now.getTime() + nextInterval * 24 * 60 * 60 * 1000);
 
       toUpdateOps.push(
         db.reviewCard.update({
@@ -317,6 +322,7 @@ export async function syncAttemptReviewCards(
             intervalDays: nextInterval,
             nextReviewAt: nextDate,
             lastResultCorrect: item.isCorrect,
+            isUnsure: isUnsure ? true : existing.isUnsure,
           },
         })
       );
@@ -587,6 +593,10 @@ const getCachedLeaderboardCore = unstable_cache(
         avatarUrl: true,
         isPremium: true,
         showOnLeaderboard: true,
+        nickname: true,
+        nicknameColor: true,
+        nicknameSparkle: true,
+        nicknameIcon: true,
         gender: true,
         equippedCharacter: true,
         currentStreak: true,
@@ -609,6 +619,10 @@ const getCachedLeaderboardCore = unstable_cache(
             avatarUrl: true,
             isPremium: true,
             showOnLeaderboard: true,
+            nickname: true,
+            nicknameColor: true,
+            nicknameSparkle: true,
+            nicknameIcon: true,
             gender: true,
             equippedCharacter: true,
           },
@@ -980,6 +994,10 @@ const getCachedLeaderboardCore = unstable_cache(
         avatarUrl: s.avatarUrl,
         isPremium: effectiveIsPremium,
         showOnLeaderboard: s.showOnLeaderboard,
+        nickname: s.nickname?.trim() || null,
+        nicknameColor: effectiveIsPremium ? s.nicknameColor || null : null,
+        nicknameSparkle: effectiveIsPremium ? Boolean(s.nicknameSparkle) : false,
+        nicknameIcon: effectiveIsPremium ? s.nicknameIcon || null : null,
         gender: displayGender,
         equippedCharacter: resolvedEquip as unknown as Record<string, string>,
         classes: s.enrollments.map((e) => e.class.code),
@@ -1155,6 +1173,19 @@ const getCachedLeaderboardCore = unstable_cache(
             ...aw.user,
             isPremium: Boolean(settings.premiumEnabled && aw.user.isPremium),
             showOnLeaderboard: aw.user.showOnLeaderboard,
+            nickname: aw.user.nickname?.trim() || null,
+            nicknameColor:
+              settings.premiumEnabled && aw.user.isPremium
+                ? aw.user.nicknameColor || null
+                : null,
+            nicknameSparkle:
+              settings.premiumEnabled && aw.user.isPremium
+                ? Boolean(aw.user.nicknameSparkle)
+                : false,
+            nicknameIcon:
+              settings.premiumEnabled && aw.user.isPremium
+                ? aw.user.nicknameIcon || null
+                : null,
             equippedCharacter:
               aw.user.equippedCharacter &&
               typeof aw.user.equippedCharacter === "object"
@@ -1186,7 +1217,7 @@ const getCachedLeaderboardCore = unstable_cache(
       }),
     };
   },
-  ["leaderboard-core-v5"],
+  ["leaderboard-core-v6"],
   {
     revalidate: CACHE_TTL_SECONDS.leaderboard,
     tags: [CACHE_TAGS.leaderboard],
@@ -1300,9 +1331,10 @@ export function buildLeaderboardViewerPayload<
   const isStaff = viewerRole === "TEACHER" || viewerRole === "ADMIN";
   const isGuest = viewerRole === "GUEST";
 
-  const maskStaffEntry = (entry: TData["ranked"][number]) => ({
+  // Giáo viên/Admin luôn thấy cả họ tên thật + MSV + biệt danh để quản lý, chống mạo danh
+  const mapStaffEntry = (entry: TData["ranked"][number]) => ({
     ...entry,
-    username: entry.userId === params.viewerUserId ? entry.username : "",
+    username: entry.username,
   });
 
   if (isStaff) {
@@ -1321,14 +1353,14 @@ export function buildLeaderboardViewerPayload<
     const offset = (safePage - 1) * effectivePageSize;
     const pageRanked = params.data.ranked
       .slice(offset, offset + effectivePageSize)
-      .map(maskStaffEntry);
-    const topThree = params.data.ranked.slice(0, 3).map(maskStaffEntry);
-    const mine = params.data.mine ? maskStaffEntry(params.data.mine) : null;
+      .map(mapStaffEntry);
+    const topThree = params.data.ranked.slice(0, 3).map(mapStaffEntry);
+    const mine = params.data.mine ? mapStaffEntry(params.data.mine) : null;
     const awards = params.data.awards.map((aw) => ({
       ...aw,
       user: {
         ...aw.user,
-        username: aw.user.id === params.viewerUserId ? aw.user.username : "",
+        username: aw.user.username,
       },
     }));
 
@@ -1361,6 +1393,11 @@ export function buildLeaderboardViewerPayload<
     return {
       ...entry,
       fullName: isSelf ? entry.fullName : sanitizeGuestDisplayName(entry.fullName),
+      nickname: entry.nickname
+        ? isSelf
+          ? entry.nickname
+          : sanitizeGuestDisplayName(entry.nickname)
+        : null,
       username: "",
       classes: isGuest ? [] : entry.classes,
       showOnLeaderboard: true,
@@ -1387,6 +1424,11 @@ export function buildLeaderboardViewerPayload<
         user: {
           ...aw.user,
           fullName: isSelf ? aw.user.fullName : sanitizeGuestDisplayName(aw.user.fullName),
+          nickname: aw.user.nickname
+            ? isSelf
+              ? aw.user.nickname
+              : sanitizeGuestDisplayName(aw.user.nickname)
+            : null,
           username: "",
           showOnLeaderboard: true,
         },
@@ -1462,7 +1504,12 @@ export async function buildStudentProgressSummary(userId: string) {
     }),
     prisma.reviewCard.findMany({
       where: buildVisibleReviewCardWhere(userId, now),
-      select: { id: true, lastResultCorrect: true, lastReviewedAt: true },
+      select: {
+        id: true,
+        lastResultCorrect: true,
+        lastReviewedAt: true,
+        isUnsure: true,
+      },
     }),
     getReqDueReviewCount(userId),
     prisma.$queryRaw<Array<{ total: number; correct: number }>>(Prisma.sql`
@@ -1600,6 +1647,49 @@ export async function buildStudentProgressSummary(userId: string) {
     spentVirtualCoins: user?.spentVirtualCoins ?? 0,
   });
 
+  const wrongReviewCount = reviewCards.filter(
+    (c) => c.lastResultCorrect === false
+  ).length;
+  const unsureReviewCount = reviewCards.filter((c) => c.isUnsure).length;
+  const last14DaysSeries = heatmapDays.slice(-14);
+
+  const skillAccuracyRows = await prisma.$queryRaw<
+    Array<{ questionType: string; total: number; correct: number }>
+  >(Prisma.sql`
+    SELECT
+      q."questionType"::text AS "questionType",
+      COUNT(*)::int AS "total",
+      COUNT(*) FILTER (WHERE aa."isCorrect" = true)::int AS "correct"
+    FROM "AttemptAnswer" aa
+    INNER JOIN "Attempt" a ON a."id" = aa."attemptId"
+    INNER JOIN "Question" q ON q."id" = aa."questionId"
+    WHERE a."studentId" = ${userId}
+      AND a."deletedAt" IS NULL
+      AND a."status" <> 'IN_PROGRESS'
+      AND aa."isCorrect" IS NOT NULL
+    GROUP BY q."questionType"
+  `).catch(() => []);
+
+  const SKILL_LABEL_MAP: Record<string, string> = {
+    MULTIPLE_CHOICE: "Trắc nghiệm",
+    READING: "Đọc hiểu",
+    LISTENING: "Nghe hiểu",
+    MATCHING: "Nối cặp",
+    ESSAY: "Tự luận",
+  };
+  const skillAccuracy = skillAccuracyRows
+    .map((r) => ({
+      type: r.questionType,
+      label: SKILL_LABEL_MAP[r.questionType] || r.questionType,
+      total: Number(r.total) || 0,
+      correct: Number(r.correct) || 0,
+      percent:
+        Number(r.total) > 0
+          ? Math.round(((Number(r.correct) || 0) / Number(r.total)) * 100)
+          : 0,
+    }))
+    .filter((s) => s.total > 0);
+
   return {
     currentStreak: getEffectiveStreak(
       user?.currentStreak ?? 0,
@@ -1617,6 +1707,10 @@ export async function buildStudentProgressSummary(userId: string) {
     completedAttemptsCount: attempts.length,
     learnedItemsCount: reviewCards.length,
     dueReviewCount,
+    wrongReviewCount,
+    unsureReviewCount,
+    last14DaysSeries,
+    skillAccuracy,
     retentionRate7d,
     retentionSampleCount: retentionTotal,
     treePercent,

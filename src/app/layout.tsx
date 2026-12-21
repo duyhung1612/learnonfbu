@@ -370,6 +370,8 @@ export default async function RootLayout({
                 isPremiumAccount={
                   Boolean(user?.isPremium) || user?.role !== "STUDENT"
                 }
+                isPremiumUser={Boolean(user?.isPremium)}
+                ownerNickname={user?.nickname?.trim() || null}
                 currentStreak={user?.currentStreak ?? 0}
                 lastStudyDate={user?.lastStudyDate ?? null}
                 hasInProgressAttempt={hasInProgressAttempt}

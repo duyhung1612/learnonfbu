@@ -327,6 +327,8 @@ export function GlobalFloatingPet({
   initialPetName,
   initialIsPremiumPet,
   isPremiumAccount,
+  isPremiumUser = false,
+  ownerNickname = null,
   currentStreak = 0,
   lastStudyDate = null,
   hasInProgressAttempt = false,
@@ -336,6 +338,8 @@ export function GlobalFloatingPet({
   initialPetName: string;
   initialIsPremiumPet: boolean;
   isPremiumAccount: boolean;
+  isPremiumUser?: boolean;
+  ownerNickname?: string | null;
   currentStreak?: number;
   lastStudyDate?: string | null;
   hasInProgressAttempt?: boolean;
@@ -1917,7 +1921,8 @@ export function GlobalFloatingPet({
     );
   }
 
-  const showPremiumDecor = equippedPet.isPremiumPet && isPremiumAccount;
+  const showPremiumDecor =
+    isPremiumUser || (equippedPet.isPremiumPet && isPremiumAccount);
 
   // Chế độ trốn tìm (núp góc, chỉ lộ tai/đầu hoặc đuôi + dấu chân lấp lánh + gợi ý khoảng cách)
   if (hidingSpot && !isTimedExamPage) {
@@ -2426,6 +2431,11 @@ export function GlobalFloatingPet({
               <div className="truncate font-extrabold text-slate-900">
                 {equippedPet.petName}
               </div>
+              {ownerNickname && (
+                <div className="truncate text-[10px] font-bold text-amber-700">
+                  Chủ nhân: {ownerNickname}
+                </div>
+              )}
               <div className="text-[10px] font-semibold text-slate-500">
                 Cảm xúc: {emotionLabel} · Tìm thấy: {foundCount}
               </div>

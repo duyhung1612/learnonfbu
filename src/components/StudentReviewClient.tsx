@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, Eye, Loader2, RotateCcw, XCircle } from "lucide-react";
+import { CheckCircle2, Crown, Eye, Flag, Loader2, RotateCcw, Sparkles, XCircle } from "lucide-react";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { AnimatedSelect } from "./AnimatedSelect";
@@ -18,6 +18,8 @@ export interface ReviewCardItem {
   repetition: number;
   intervalDays: number;
   reviewCount: number;
+  lastResultCorrect?: boolean | null;
+  isUnsure?: boolean;
   examTitle: string;
   question: {
     id: string;
@@ -36,17 +38,83 @@ export function StudentReviewClient(props: {
   initialCards: ReviewCardItem[];
   initialDueCount?: number;
   totalCardsCount: number;
+  isPremium?: boolean;
+  initialMode?: "due" | "wrong" | "unsure";
+  initialQuickRound?: 10 | 20 | 30 | null;
+  initialExamId?: string;
+  initialWrongCount?: number;
+  initialUnsureCount?: number;
   equippedPetKey?: string;
   equippedPetName?: string;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
+  const isPremium = Boolean(props.isPremium);
   const [cards, setCards] = useState(props.initialCards);
+  const [batchTotal, setBatchTotal] = useState(props.initialCards.length);
+  const [reviewMode, setReviewMode] = useState<"due" | "wrong" | "unsure">(
+    props.initialMode || "due"
+  );
+  const [quickRoundSize, setQuickRoundSize] = useState<10 | 20 | 30 | null>(
+    props.initialQuickRound ?? null
+  );
+  const [wrongCount, setWrongCount] = useState(props.initialWrongCount ?? 0);
+  const [unsureCount, setUnsureCount] = useState(props.initialUnsureCount ?? 0);
+  const [loadingMode, setLoadingMode] = useState(false);
   const [langFilter, setLangFilter] = useState("");
   const [revealed, setRevealed] = useState(false);
   const [pickedChoiceLabel, setPickedChoiceLabel] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const correctStreakRef = useRef(0);
+
+  async function loadPremiumBatch(options: {
+    mode: "due" | "wrong" | "unsure";
+    quickRound?: 10 | 20 | 30 | null;
+  }) {
+    if (loadingMode) return;
+    setLoadingMode(true);
+    try {
+      const sp = new URLSearchParams();
+      if (options.quickRound) {
+        sp.set("quickRound", String(options.quickRound));
+      } else if (options.mode !== "due") {
+        sp.set("mode", options.mode);
+      }
+      if (langFilter) sp.set("language", langFilter);
+      const res = await fetch(`/api/student/review?${sp.toString()}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.error || "Không thể tải danh sách thẻ ôn tập.", "err");
+        return;
+      }
+      const nextCards: ReviewCardItem[] = Array.isArray(data?.cards)
+        ? data.cards.map((c: ReviewCardItem & { exam?: { title?: string } }) => ({
+            ...c,
+            examTitle: c.examTitle || c.exam?.title || "Bài kiểm tra",
+          }))
+        : [];
+      setCards(nextCards);
+      setBatchTotal(nextCards.length);
+      setReviewMode(options.mode);
+      setQuickRoundSize(options.quickRound ?? null);
+      if (typeof data?.wrongCount === "number") setWrongCount(data.wrongCount);
+      if (typeof data?.unsureCount === "number") setUnsureCount(data.unsureCount);
+      setRevealed(false);
+      setPickedChoiceLabel(null);
+      if (options.quickRound) {
+        showToast(
+          nextCards.length > 0
+            ? `Đã tạo vòng ôn nhanh ${nextCards.length} câu từ câu sai & câu chưa chắc!`
+            : "Bạn hiện không có câu sai hoặc câu chưa chắc nào để tạo vòng ôn nhanh.",
+          nextCards.length > 0 ? "ok" : "warn"
+        );
+      }
+    } catch {
+      showToast("Lỗi kết nối khi tải thẻ ôn tập.", "err");
+    } finally {
+      setLoadingMode(false);
+    }
+  }
 
   function triggerPetMood(nextMood: PetAnimationState, speech: string | null) {
     if (nextMood === "happy") {
@@ -77,7 +145,7 @@ export function StudentReviewClient(props: {
   const visibleCards = langFilter
     ? cards.filter((c) => c.language === langFilter)
     : cards;
-  const completedInBatch = Math.max(0, props.initialCards.length - cards.length);
+  const completedInBatch = Math.max(0, batchTotal - cards.length);
   const totalDueRemaining = Math.max(
     cards.length,
     (props.initialDueCount ?? props.initialCards.length) - completedInBatch
@@ -104,6 +172,9 @@ export function StudentReviewClient(props: {
           cardId: current.id,
           remembered: effectiveRemembered,
           selectedChoiceLabel: pickedChoiceLabel || undefined,
+          ...(isPremium && (quickRoundSize !== null || reviewMode !== "due")
+            ? { quickPractice: true }
+            : {}),
         }),
       });
       const data = await res.json();
@@ -135,11 +206,112 @@ export function StudentReviewClient(props: {
 
   return (
     <div className="space-y-6">
+      {/* Thanh công cụ ôn nhanh & ôn riêng câu sai — CHỈ hiển thị cho sinh viên Premium */}
+      {isPremium && (
+        <section
+          data-testid="premium-review-toolbar"
+          className="fbu-premium-card rounded-2xl border border-amber-300 p-4 shadow-xs space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="fbu-premium-badge inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-extrabold">
+                <Crown className="h-3 w-3 shrink-0" />
+                Premium
+              </span>
+              <span className="font-bold text-slate-900">
+                Ôn riêng câu sai &amp; Vòng ôn nhanh
+              </span>
+            </div>
+            {loadingMode && (
+              <Loader2 className="h-4 w-4 animate-spin text-amber-700" />
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <button
+              type="button"
+              disabled={loadingMode}
+              onClick={() => void loadPremiumBatch({ mode: "due", quickRound: null })}
+              className={`rounded-xl px-3 py-1.5 font-bold transition ${
+                reviewMode === "due" && !quickRoundSize
+                  ? "bg-blue-700 text-white shadow-2xs"
+                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              Đến hạn ({props.initialDueCount ?? 0})
+            </button>
+            <button
+              type="button"
+              data-testid="btn-review-wrong-only"
+              disabled={loadingMode}
+              onClick={() => void loadPremiumBatch({ mode: "wrong", quickRound: null })}
+              className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 font-bold transition ${
+                reviewMode === "wrong" && !quickRoundSize
+                  ? "bg-rose-600 text-white shadow-2xs"
+                  : "border border-rose-200 bg-white text-rose-700 hover:bg-rose-50"
+              }`}
+            >
+              <XCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>Ôn riêng câu sai ({wrongCount})</span>
+            </button>
+            <button
+              type="button"
+              data-testid="btn-review-unsure-only"
+              disabled={loadingMode}
+              onClick={() => void loadPremiumBatch({ mode: "unsure", quickRound: null })}
+              className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 font-bold transition ${
+                reviewMode === "unsure" && !quickRoundSize
+                  ? "bg-amber-600 text-white shadow-2xs"
+                  : "border border-amber-300 bg-white text-amber-900 hover:bg-amber-50"
+              }`}
+            >
+              <Flag className="h-3.5 w-3.5 shrink-0" />
+              <span>Câu chưa chắc ({unsureCount})</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-amber-200/70 pt-2.5 text-xs">
+            <span className="inline-flex items-center gap-1 font-bold text-amber-900">
+              <Sparkles className="h-3.5 w-3.5 text-amber-600" />
+              Vòng ôn nhanh (từ câu sai &amp; chưa chắc):
+            </span>
+            {([10, 20, 30] as const).map((sz) => (
+              <button
+                key={sz}
+                type="button"
+                data-testid={`btn-quick-round-${sz}`}
+                disabled={loadingMode}
+                onClick={() => void loadPremiumBatch({ mode: "wrong", quickRound: sz })}
+                className={`rounded-lg px-2.5 py-1 font-extrabold transition ${
+                  quickRoundSize === sz
+                    ? "bg-amber-500 text-amber-950 shadow-2xs ring-1 ring-amber-600"
+                    : "border border-amber-300 bg-white text-amber-900 hover:bg-amber-100"
+                }`}
+              >
+                {sz} câu
+              </button>
+            ))}
+            <span className="text-[11px] text-slate-600">
+              (Không cộng thêm Điểm Chăm ngoài lịch nhắc để giữ công bằng)
+            </span>
+          </div>
+        </section>
+      )}
+
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1 text-xs sm:text-sm text-slate-700 leading-relaxed">
-          Đợt này: đã ôn{" "}
+          {quickRoundSize ? (
+            <>Vòng ôn nhanh {quickRoundSize} câu: </>
+          ) : reviewMode === "wrong" ? (
+            <>Ôn riêng câu sai: </>
+          ) : reviewMode === "unsure" ? (
+            <>Câu chưa chắc: </>
+          ) : (
+            <>Đợt này: </>
+          )}
+          đã ôn{" "}
           <strong className="text-emerald-700">
-            {completedInBatch}/{props.initialCards.length}
+            {completedInBatch}/{batchTotal}
           </strong>{" "}
           thẻ
           {langFilter ? (

@@ -18,10 +18,15 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Crown,
+  Flag,
   Layers,
   Loader2,
   PenLine,
+  RotateCcw,
+  Save,
   Send,
+  Shuffle,
   WifiOff,
   X,
   XCircle,
@@ -48,6 +53,7 @@ import { QuestionBugButton } from "./FeedbackModal";
 import { ThemeModeSwitcher } from "./ColorThemeProvider";
 import { StudentPinnedSkillBar } from "./StudentPinnedSkillBar";
 import { AnimatedSelect } from "./AnimatedSelect";
+import { useToast } from "./ToastProvider";
 import { dispatchPetReaction } from "@/lib/pet-events";
 import {
   ANSWER_BATCH_DEBOUNCE_MS,
@@ -114,8 +120,19 @@ export interface RunnerQuestion {
   imageUrl?: string | null;
   timeSpentSeconds?: number;
   answeredAt?: string | null;
+  isUnsure?: boolean;
   choices: RunnerChoice[];
   feedback: RunnerFeedback | null;
+}
+
+export interface RunnerPremiumShuffleState {
+  enabled: boolean;
+  isPractice: boolean;
+  shuffleQuestionsApplied: boolean;
+  shuffleChoicesApplied: boolean;
+  preferredShuffleQuestions: boolean;
+  preferredShuffleChoices: boolean;
+  unsureQuestionIds: string[];
 }
 
 export interface RunnerAttemptData {
@@ -132,6 +149,7 @@ export interface RunnerAttemptData {
     remainingToday: number;
     isPremium: boolean;
   };
+  premiumShuffle?: RunnerPremiumShuffleState;
   sections: RunnerSectionInfo[];
   exam: {
     id: string;
@@ -143,6 +161,7 @@ export interface RunnerAttemptData {
     revealMode: "PRACTICE_IMMEDIATE" | "EXAM_AFTER_SUBMIT" | "EXAM_AFTER_CLOSE";
     antiCheatMode?: string;
     blockCopyPaste?: boolean;
+    allowPremiumShuffle?: boolean;
   };
   questions: RunnerQuestion[];
 }
@@ -283,7 +302,36 @@ export function StudentExamRunner({
   equippedPetName?: string;
 }) {
   const router = useRouter();
+  const { showToast } = useToast();
   const runnerRootRef = useRef<HTMLDivElement>(null);
+  const [premiumShuffleEnabled, setPremiumShuffleEnabled] = useState(
+    Boolean(initialAttempt.premiumShuffle?.enabled)
+  );
+  const [shuffleQuestionsApplied, setShuffleQuestionsApplied] = useState(
+    Boolean(initialAttempt.premiumShuffle?.shuffleQuestionsApplied)
+  );
+  const [shuffleChoicesApplied, setShuffleChoicesApplied] = useState(
+    Boolean(initialAttempt.premiumShuffle?.shuffleChoicesApplied)
+  );
+  const [prefShuffleQuestions, setPrefShuffleQuestions] = useState(
+    Boolean(initialAttempt.premiumShuffle?.preferredShuffleQuestions)
+  );
+  const [prefShuffleChoices, setPrefShuffleChoices] = useState(
+    Boolean(initialAttempt.premiumShuffle?.preferredShuffleChoices)
+  );
+  const [unsureIds, setUnsureIds] = useState<string[]>(
+    () => initialAttempt.premiumShuffle?.unsureQuestionIds ?? []
+  );
+  const [shuffleBusyMode, setShuffleBusyMode] = useState<string | null>(null);
+  const [savingShufflePref, setSavingShufflePref] = useState(false);
+  const [shufflePrefStatus, setShufflePrefStatus] = useState<
+    "idle" | "saved" | "error"
+  >("idle");
+  const [unsureBusyId, setUnsureBusyId] = useState<string | null>(null);
+  const [shuffleNotice, setShuffleNotice] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
   const stickyHeaderRef = useRef<HTMLDivElement>(null);
   const correctStreakRef = useRef(0);
   const wrongStreakRef = useRef(0);
@@ -2424,7 +2472,7 @@ export function StudentExamRunner({
 
   useEffect(() => {
     const targetId = isOneByOne
-      ? initialAttempt.questions[currentIdx]?.id
+      ? questions[currentIdx]?.id
       : activeQuestionId;
     if (targetId) {
       syncPaletteButtonVisibility(targetId);
@@ -2432,7 +2480,7 @@ export function StudentExamRunner({
   }, [
     activeQuestionId,
     currentIdx,
-    initialAttempt.questions,
+    questions,
     isOneByOne,
     syncPaletteButtonVisibility,
   ]);
@@ -2789,6 +2837,211 @@ export function StudentExamRunner({
     [flushQuestionTiming, isOneByOne, questions, selectedSection]
   );
 
+  async function handlePremiumShuffle(
+    mode: "shuffle_questions" | "shuffle_choices" | "shuffle_both" | "restore"
+  ) {
+    if (!premiumShuffleEnabled || shuffleBusyMode || submitting) return;
+    setShuffleBusyMode(mode);
+    setShuffleNotice(null);
+    try {
+      // Đảm bảo đáp án đang gõ dở được lưu nền trước khi đổi vị trí
+      if (pendingBatchRef.current.size > 0) {
+        await flushPendingBatch({ silent: true });
+      }
+      const res = await fetch(
+        `/api/student/attempts/${initialAttempt.id}/shuffle`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 403) {
+        // Premium hết hạn hoặc giáo viên vừa tắt quyền tráo giữa giờ: giữ nguyên bài làm & đáp án đã chọn!
+        setPremiumShuffleEnabled(false);
+        const msg =
+          data?.error ||
+          "Không còn quyền tráo câu hỏi. Bài đang làm và các đáp án đã chọn vẫn được giữ nguyên.";
+        setShuffleNotice({ type: "err", text: msg });
+        showToast(msg, "warn");
+        return;
+      }
+      if (!res.ok) {
+        const msg = data?.error || "Không thể tráo câu hỏi lúc này.";
+        setShuffleNotice({ type: "err", text: msg });
+        showToast(msg, "err");
+        return;
+      }
+
+      const nextQOrder: string[] = Array.isArray(data?.questionOrder)
+        ? data.questionOrder
+        : [];
+      const nextChoiceOrders: Record<string, string[]> =
+        data?.choiceOrders && typeof data.choiceOrders === "object"
+          ? data.choiceOrders
+          : {};
+      const displayLabels = ["A", "B", "C", "D"];
+      const prevActiveId =
+        (isOneByOne ? questionsRef.current[currentIdx]?.id : activeQuestionId) ||
+        questionsRef.current[0]?.id ||
+        "";
+
+      setQuestions((prev) => {
+        const byId = new Map(prev.map((item) => [item.id, item]));
+        const orderedIds =
+          nextQOrder.length === prev.length
+            ? nextQOrder
+            : prev.map((item) => item.id);
+        const reordered = orderedIds
+          .map((qId) => byId.get(qId))
+          .filter((item): item is RunnerQuestion => Boolean(item));
+        const finalArr = reordered.length === prev.length ? reordered : prev;
+
+        const mapped = finalArr.map((q, idx) => {
+          const cOrder = nextChoiceOrders[q.id];
+          let nextChoices = q.choices;
+          if (Array.isArray(cOrder) && cOrder.length === q.choices.length) {
+            const cById = new Map(q.choices.map((c) => [c.id, c]));
+            const sorted = cOrder
+              .map((cid) => cById.get(cid))
+              .filter((c): c is RunnerChoice => Boolean(c));
+            if (sorted.length === q.choices.length) {
+              nextChoices = sorted.map((c, cIdx) => ({
+                ...c,
+                displayLabel: displayLabels[cIdx] || c.displayLabel,
+              }));
+            }
+          }
+          // Giữ nguyên selectedChoiceId, textAnswer, matchingAnswers, feedback, timeSpentSeconds đi theo đúng câu!
+          let nextFeedback = q.feedback;
+          if (q.feedback?.correctChoiceId && nextChoices !== q.choices) {
+            const newCorrectIdx = nextChoices.findIndex(
+              (c) => c.id === q.feedback!.correctChoiceId
+            );
+            if (newCorrectIdx >= 0) {
+              nextFeedback = {
+                ...q.feedback,
+                correctDisplayLabel:
+                  displayLabels[newCorrectIdx] || q.feedback.correctDisplayLabel,
+              };
+            }
+          }
+          return {
+            ...q,
+            displayNumber: idx + 1,
+            choices: nextChoices,
+            feedback: nextFeedback,
+          };
+        });
+
+        if (isOneByOne && prevActiveId) {
+          const nextIdx = mapped.findIndex((item) => item.id === prevActiveId);
+          if (nextIdx >= 0) setCurrentIdx(nextIdx);
+        }
+        return mapped;
+      });
+
+      setShuffleQuestionsApplied(Boolean(data?.shuffleQuestionsApplied));
+      setShuffleChoicesApplied(Boolean(data?.shuffleChoicesApplied));
+      const okMsg =
+        mode === "restore"
+          ? "Đã khôi phục về thứ tự gốc — đáp án & thời gian vẫn giữ nguyên."
+          : mode === "shuffle_choices"
+          ? "Đã tráo ngẫu nhiên đáp án A/B/C/D (chấm theo đáp án gốc)."
+          : mode === "shuffle_both"
+          ? "Đã tráo ngẫu nhiên cả câu hỏi và đáp án A/B/C/D."
+          : "Đã tráo ngẫu nhiên thứ tự câu hỏi — đáp án đi theo đúng câu.";
+      setShuffleNotice({ type: "ok", text: okMsg });
+      showToast(okMsg, "ok");
+    } catch {
+      const msg = "Lỗi kết nối khi tráo câu hỏi.";
+      setShuffleNotice({ type: "err", text: msg });
+      showToast(msg, "err");
+    } finally {
+      setShuffleBusyMode(null);
+    }
+  }
+
+  async function handleSaveShufflePreference() {
+    if (!premiumShuffleEnabled || savingShufflePref) return;
+    setSavingShufflePref(true);
+    setShufflePrefStatus("idle");
+    try {
+      const res = await fetch("/api/student/shuffle-preference", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          preferredShuffleQuestions: prefShuffleQuestions,
+          preferredShuffleChoices: prefShuffleChoices,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 403) {
+        setPremiumShuffleEnabled(false);
+        setShufflePrefStatus("error");
+        showToast(data?.error || "Bạn không còn quyền sử dụng tính năng này.", "warn");
+        return;
+      }
+      if (!res.ok) {
+        setShufflePrefStatus("error");
+        showToast(data?.error || "Không thể lưu chế độ tráo yêu thích.", "err");
+        return;
+      }
+      setShufflePrefStatus("saved");
+      showToast(
+        data?.message || "Đã lưu chế độ tráo yêu thích cho các lượt làm bài sau!",
+        "ok"
+      );
+    } catch {
+      setShufflePrefStatus("error");
+      showToast("Lỗi kết nối khi lưu chế độ tráo yêu thích.", "err");
+    } finally {
+      setSavingShufflePref(false);
+    }
+  }
+
+  async function handleToggleUnsure(questionId: string) {
+    if (!premiumShuffleEnabled || unsureBusyId) return;
+    const currentlyUnsure = unsureIds.includes(questionId);
+    const nextUnsure = !currentlyUnsure;
+    setUnsureIds((prev) =>
+      nextUnsure
+        ? Array.from(new Set([...prev, questionId]))
+        : prev.filter((id) => id !== questionId)
+    );
+    setUnsureBusyId(questionId);
+    try {
+      const res = await fetch(
+        `/api/student/attempts/${initialAttempt.id}/unsure`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ questionId, unsure: nextUnsure }),
+        }
+      );
+      if (res.status === 403) {
+        setPremiumShuffleEnabled(false);
+        setUnsureIds((prev) =>
+          currentlyUnsure ? Array.from(new Set([...prev, questionId])) : prev.filter((id) => id !== questionId)
+        );
+        return;
+      }
+      if (!res.ok) {
+        setUnsureIds((prev) =>
+          currentlyUnsure ? Array.from(new Set([...prev, questionId])) : prev.filter((id) => id !== questionId)
+        );
+        showToast("Không thể cập nhật đánh dấu câu chưa chắc.", "err");
+      }
+    } catch {
+      setUnsureIds((prev) =>
+        currentlyUnsure ? Array.from(new Set([...prev, questionId])) : prev.filter((id) => id !== questionId)
+      );
+    } finally {
+      setUnsureBusyId(null);
+    }
+  }
+
   function jumpToQuestion(
     q: RunnerQuestion,
     idx: number,
@@ -2936,6 +3189,22 @@ export function StudentExamRunner({
               <Clock className="h-3 w-3 text-slate-500" />
               Câu này: {formatDuration(qElapsedSeconds)}
             </span>
+            {premiumShuffleEnabled && (
+              <button
+                type="button"
+                data-testid={`unsure-btn-${q.id}`}
+                disabled={unsureBusyId === q.id}
+                onClick={() => void handleToggleUnsure(q.id)}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition ${
+                  unsureIds.includes(q.id)
+                    ? "border-amber-400 bg-amber-100 text-amber-900"
+                    : "border-slate-200 bg-white text-slate-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800"
+                }`}
+              >
+                <Flag className="h-3 w-3 shrink-0" />
+                <span>{unsureIds.includes(q.id) ? "Chưa chắc" : "Đánh dấu"}</span>
+              </button>
+            )}
             {savingQuestionId === q.id ? (
               <span className="text-xs text-slate-400">Đang lưu...</span>
             ) : answered ? (
@@ -3567,6 +3836,157 @@ export function StudentExamRunner({
 
         <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
           <div className="min-w-0 space-y-5">
+            {/* Thanh công cụ tráo câu hỏi & đáp án — CHỈ hiển thị cho sinh viên Premium được phép */}
+            {premiumShuffleEnabled && (
+              <section
+                data-testid="premium-shuffle-toolbar"
+                aria-label="Điều khiển tráo câu hỏi dành cho Premium"
+                className="fbu-premium-card rounded-2xl border border-amber-300 p-3.5 sm:p-4 shadow-xs space-y-2.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="fbu-premium-badge inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-extrabold">
+                      <Crown className="h-3 w-3 shrink-0" />
+                      Premium
+                    </span>
+                    <span
+                      data-testid="shuffle-questions-status"
+                      className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${
+                        shuffleQuestionsApplied
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                          : "border-slate-200 bg-white/90 text-slate-600"
+                      }`}
+                    >
+                      Câu hỏi: {shuffleQuestionsApplied ? "Đang tráo" : "Thứ tự gốc"}
+                    </span>
+                    <span
+                      data-testid="shuffle-choices-status"
+                      className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${
+                        shuffleChoicesApplied
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                          : "border-slate-200 bg-white/90 text-slate-600"
+                      }`}
+                    >
+                      A/B/C/D: {shuffleChoicesApplied ? "Đang tráo" : "Thứ tự gốc"}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-testid="btn-shuffle-questions"
+                      disabled={Boolean(shuffleBusyMode)}
+                      onClick={() => void handlePremiumShuffle("shuffle_questions")}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-amber-950 shadow-2xs transition hover:bg-amber-400 disabled:opacity-60"
+                    >
+                      {shuffleBusyMode === "shuffle_questions" ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                      ) : (
+                        <Shuffle className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span>Tráo câu hỏi</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="btn-shuffle-choices"
+                      disabled={Boolean(shuffleBusyMode)}
+                      onClick={() => void handlePremiumShuffle("shuffle_choices")}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400 bg-white px-3 py-1.5 text-xs font-bold text-amber-900 transition hover:bg-amber-50 disabled:opacity-60"
+                    >
+                      {shuffleBusyMode === "shuffle_choices" ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                      ) : (
+                        <Shuffle className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span>Tráo đáp án A/B/C/D</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="btn-restore-order"
+                      disabled={
+                        Boolean(shuffleBusyMode) ||
+                        (!shuffleQuestionsApplied && !shuffleChoicesApplied)
+                      }
+                      onClick={() => void handlePremiumShuffle("restore")}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-45"
+                    >
+                      {shuffleBusyMode === "restore" ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                      ) : (
+                        <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span>Về thứ tự gốc</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-200/70 pt-2 text-[11px] text-slate-700">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="font-bold text-amber-900">Mặc định yêu thích:</span>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={prefShuffleQuestions}
+                        onChange={(e) => {
+                          setPrefShuffleQuestions(e.target.checked);
+                          setShufflePrefStatus("idle");
+                        }}
+                        className="h-3.5 w-3.5 accent-amber-600"
+                      />
+                      <span>Tráo câu</span>
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={prefShuffleChoices}
+                        onChange={(e) => {
+                          setPrefShuffleChoices(e.target.checked);
+                          setShufflePrefStatus("idle");
+                        }}
+                        className="h-3.5 w-3.5 accent-amber-600"
+                      />
+                      <span>Tráo A/B/C/D</span>
+                    </label>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {shufflePrefStatus === "saved" && (
+                      <span className="font-bold text-emerald-700">Đã lưu</span>
+                    )}
+                    {shufflePrefStatus === "error" && (
+                      <span className="font-bold text-rose-700">Lưu thất bại</span>
+                    )}
+                    <button
+                      type="button"
+                      data-testid="btn-save-shuffle-pref"
+                      disabled={savingShufflePref}
+                      onClick={() => void handleSaveShufflePreference()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                    >
+                      {savingShufflePref ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Save className="h-3 w-3" />
+                      )}
+                      <span>Lưu chế độ tráo yêu thích</span>
+                    </button>
+                  </div>
+                </div>
+
+                {shuffleNotice && (
+                  <p
+                    role="status"
+                    className={`text-[11px] font-semibold ${
+                      shuffleNotice.type === "ok"
+                        ? "text-emerald-800"
+                        : "text-rose-700"
+                    }`}
+                  >
+                    {shuffleNotice.text}
+                  </p>
+                )}
+              </section>
+            )}
+
             {!isOneByOne &&
               (presentTypesInAttempt.length > 1 ||
                 currentAttemptUnits.length >= 2) && (() => {
@@ -3889,6 +4309,12 @@ export function StudentExamRunner({
                               <span className="relative z-10">
                                 {q.displayNumber}
                               </span>
+                              {premiumShuffleEnabled && unsureIds.includes(q.id) && (
+                                <span
+                                  aria-label="Đã đánh dấu chưa chắc"
+                                  className="absolute top-0.5 right-0.5 z-20 h-1.5 w-1.5 rounded-full bg-amber-500 ring-1 ring-white"
+                                />
+                              )}
                             </motion.button>
                           );
                         })}

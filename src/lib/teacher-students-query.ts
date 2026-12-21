@@ -30,6 +30,7 @@ export interface TeacherStudentPageRow {
   canManage: boolean;
   fullName: string;
   username: string;
+  nickname?: string | null;
   status: UserStatus;
   showOnLeaderboard: boolean;
   studentOrder: number | null;
@@ -224,7 +225,7 @@ export async function queryTeacherStudentsPage(params: {
       ? Prisma.sql`AND u."status" = ${status}::"UserStatus"`
       : Prisma.empty;
   const searchSql = q
-    ? Prisma.sql`AND (u."username" ILIKE ${likePattern} ESCAPE '\\' OR u."fullName" ILIKE ${likePattern} ESCAPE '\\')`
+    ? Prisma.sql`AND (u."username" ILIKE ${likePattern} ESCAPE '\\' OR u."fullName" ILIKE ${likePattern} ESCAPE '\\' OR COALESCE(u."nickname", '') ILIKE ${likePattern} ESCAPE '\\')`
     : Prisma.empty;
 
   if (isUnenrolledMode) {
@@ -247,11 +248,12 @@ export async function queryTeacherStudentsPage(params: {
             id: string;
             fullName: string;
             username: string;
+            nickname: string | null;
             status: UserStatus;
             showOnLeaderboard: boolean;
           }>
         >(Prisma.sql`
-          SELECT u."id", u."fullName", u."username", u."status", u."showOnLeaderboard"
+          SELECT u."id", u."fullName", u."username", u."nickname", u."status", u."showOnLeaderboard"
           FROM "User" u
           WHERE u."role" = 'STUDENT'
             AND u."isTestAccount" = false
@@ -277,11 +279,12 @@ export async function queryTeacherStudentsPage(params: {
                 id: string;
                 fullName: string;
                 username: string;
+                nickname: string | null;
                 status: UserStatus;
                 showOnLeaderboard: boolean;
               }>
             >(Prisma.sql`
-              SELECT u."id", u."fullName", u."username", u."status", u."showOnLeaderboard"
+              SELECT u."id", u."fullName", u."username", u."nickname", u."status", u."showOnLeaderboard"
               FROM "User" u
               WHERE u."role" = 'STUDENT'
                 AND u."isTestAccount" = false
@@ -310,6 +313,7 @@ export async function queryTeacherStudentsPage(params: {
         canManage: true,
         fullName: u.fullName,
         username: u.username,
+        nickname: u.nickname?.trim() || null,
         status: u.status,
         showOnLeaderboard: u.showOnLeaderboard,
         studentOrder: null,
@@ -343,6 +347,7 @@ export async function queryTeacherStudentsPage(params: {
         id: string;
         fullName: string;
         username: string;
+        nickname: string | null;
         status: UserStatus;
         showOnLeaderboard: boolean;
         attemptCount: number;
@@ -354,7 +359,7 @@ export async function queryTeacherStudentsPage(params: {
       }>
     >(Prisma.sql`
       WITH matched AS (
-        SELECT u."id", u."fullName", u."username", u."status", u."showOnLeaderboard"
+        SELECT u."id", u."fullName", u."username", u."nickname", u."status", u."showOnLeaderboard"
         FROM "User" u
         WHERE u."role" = 'STUDENT'
           AND u."isTestAccount" = false
@@ -397,6 +402,7 @@ export async function queryTeacherStudentsPage(params: {
         u."id",
         u."fullName",
         u."username",
+        u."nickname",
         u."status",
         u."showOnLeaderboard",
         COALESCE(s."attemptCount", 0)::int AS "attemptCount",
@@ -426,6 +432,7 @@ export async function queryTeacherStudentsPage(params: {
       canManage: true,
       fullName: r.fullName,
       username: r.username,
+      nickname: r.nickname?.trim() || null,
       status: r.status,
       showOnLeaderboard: r.showOnLeaderboard,
       studentOrder: null,
@@ -484,6 +491,7 @@ export async function queryTeacherStudentsPage(params: {
           teacherId: string | null;
           fullName: string;
           username: string;
+          nickname: string | null;
           status: UserStatus;
           showOnLeaderboard: boolean;
           studentOrder: number | null;
@@ -498,6 +506,7 @@ export async function queryTeacherStudentsPage(params: {
           c."teacherId" AS "teacherId",
           u."fullName",
           u."username",
+          u."nickname",
           u."status",
           u."showOnLeaderboard",
           e."studentOrder"
@@ -534,6 +543,7 @@ export async function queryTeacherStudentsPage(params: {
               c."teacherId" AS "teacherId",
               u."fullName",
               u."username",
+              u."nickname",
               u."status",
               u."showOnLeaderboard",
               e."studentOrder"
@@ -567,6 +577,7 @@ export async function queryTeacherStudentsPage(params: {
       canManage: isAdmin || r.teacherId === viewerId,
       fullName: r.fullName,
       username: r.username,
+      nickname: r.nickname?.trim() || null,
       status: r.status,
       showOnLeaderboard: r.showOnLeaderboard,
       studentOrder: r.studentOrder,
@@ -613,6 +624,7 @@ export async function queryTeacherStudentsPage(params: {
       teacherId: string | null;
       fullName: string;
       username: string;
+      nickname: string | null;
       status: UserStatus;
       showOnLeaderboard: boolean;
       studentOrder: number | null;
@@ -634,6 +646,7 @@ export async function queryTeacherStudentsPage(params: {
         c."teacherId" AS "teacherId",
         u."fullName",
         u."username",
+        u."nickname",
         u."status",
         u."showOnLeaderboard",
         e."studentOrder"
@@ -690,6 +703,7 @@ export async function queryTeacherStudentsPage(params: {
       m."teacherId",
       m."fullName",
       m."username",
+      m."nickname",
       m."status",
       m."showOnLeaderboard",
       m."studentOrder",
@@ -720,6 +734,7 @@ export async function queryTeacherStudentsPage(params: {
     canManage: isAdmin || r.teacherId === viewerId,
     fullName: r.fullName,
     username: r.username,
+    nickname: r.nickname?.trim() || null,
     status: r.status,
     showOnLeaderboard: r.showOnLeaderboard,
     studentOrder: r.studentOrder,

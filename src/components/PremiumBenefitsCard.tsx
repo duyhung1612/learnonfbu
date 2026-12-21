@@ -152,10 +152,10 @@ export function PremiumBenefitsCard({
           {isPublicHome ? (
             <ul className="mt-1.5 space-y-1 text-xs text-slate-500">
               <li>
-                • <strong className="text-amber-900">{PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài</strong> (gấp 4 lần thường).
+                • <strong className="text-amber-900">{PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài</strong> (gấp 4 lần thường), tự tráo câu &amp; đáp án A/B/C/D.
               </li>
               <li>
-                • Khung vàng Bảng Phong Thần &amp; tặng{" "}
+                • Ôn riêng câu sai (10/20/30 câu), biệt danh màu/hiệu ứng, pet đội vương miện, khung mùa &amp; tặng{" "}
                 <strong className="text-slate-900">
                   {PREMIUM_WELCOME_BONUS_COINS.toLocaleString("vi-VN")} Xu Chăm
                 </strong>
@@ -172,8 +172,10 @@ export function PremiumBenefitsCard({
                 (gấp 4 lần thường, tự reset 00:00 giờ VN).
               </li>
               <li>
-                • Thẻ khung vàng, huy hiệu Premium trên Bảng Phong Thần, tên ánh
-                kim, avatar vòng sáng &amp; nền hồ sơ riêng.
+                • <strong>Tráo câu hỏi &amp; đáp án A/B/C/D</strong>, lưu chế độ tráo yêu thích, về thứ tự gốc, ôn riêng câu sai &amp; tạo vòng ôn nhanh 10/20/30 câu.
+              </li>
+              <li>
+                • <strong>Biệt danh màu/lấp lánh/biểu tượng</strong> (đổi 1 lần/ngày), khung avatar theo mùa, hiệu ứng tên, pet đội vương miện &amp; thống kê tiến bộ nâng cao.
               </li>
               <li>
                 • <strong>Tặng ngay {PREMIUM_WELCOME_BONUS_COINS.toLocaleString("vi-VN")} Xu Chăm</strong> khi lên

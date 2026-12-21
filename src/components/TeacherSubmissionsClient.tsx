@@ -18,6 +18,7 @@ import {
 } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
+import { StudentNickname } from "./StudentNickname";
 import { StaggerRow } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 import {
@@ -44,6 +45,7 @@ export interface TeacherSubmissionRow {
     id: string;
     username: string;
     fullName: string;
+    nickname?: string | null;
   };
   exam: {
     id: string;
@@ -253,9 +255,20 @@ export function TeacherSubmissionsClient(props: {
                         : a.student.username}
                     </td>
                     <td className="py-2.5 pr-2 font-medium text-slate-800 whitespace-nowrap">
-                      {masked
-                        ? maskDisplayName(a.student.fullName)
-                        : a.student.fullName}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>
+                          {masked
+                            ? maskDisplayName(a.student.fullName)
+                            : a.student.fullName}
+                        </span>
+                        {a.student.nickname && (
+                          <StudentNickname
+                            nickname={a.student.nickname}
+                            staffMode
+                            compact
+                          />
+                        )}
+                      </div>
                     </td>
                     <td className="py-2.5 pr-2 min-w-[150px] max-w-[230px]">
                       <Link
@@ -376,9 +389,20 @@ export function TeacherSubmissionsClient(props: {
                       : a.student.username}
                   </td>
                   <td className="py-2.5 pr-3 font-medium text-slate-800 whitespace-nowrap">
-                    {masked
-                      ? maskDisplayName(a.student.fullName)
-                      : a.student.fullName}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span>
+                        {masked
+                          ? maskDisplayName(a.student.fullName)
+                          : a.student.fullName}
+                      </span>
+                      {a.student.nickname && (
+                        <StudentNickname
+                          nickname={a.student.nickname}
+                          staffMode
+                          compact
+                        />
+                      )}
+                    </div>
                   </td>
                   <td className="py-2.5 pr-3 min-w-[200px]">
                     <Link

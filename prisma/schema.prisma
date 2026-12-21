@@ -204,6 +204,13 @@ model User {
   reduceMotion              Boolean    @default(false)
   emailNotificationsEnabled Boolean    @default(true)
   showOnLeaderboard         Boolean    @default(true)
+  nickname                  String?
+  nicknameUpdatedAt         DateTime?
+  nicknameColor             String?
+  nicknameSparkle           Boolean    @default(false)
+  nicknameIcon              String?
+  preferredShuffleQuestions Boolean    @default(false)
+  preferredShuffleChoices   Boolean    @default(false)
   sloganEnabled             Boolean              @default(true)
   sloganMode                SloganPreferenceMode @default(DEFAULT)
   sloganTemplateId          String?
@@ -498,9 +505,10 @@ model Exam {
   maxAttempts      Int        @default(3)
   displayMode      DisplayMode @default(ALL_IN_ONE)
   revealMode       RevealMode @default(PRACTICE_IMMEDIATE)
-  shuffleQuestions Boolean    @default(false)
-  shuffleChoices   Boolean    @default(false)
-  antiCheatMode    String     @default("WARN_ONLY")
+  shuffleQuestions    Boolean    @default(false)
+  shuffleChoices      Boolean    @default(false)
+  allowPremiumShuffle Boolean    @default(false)
+  antiCheatMode       String     @default("WARN_ONLY")
   blockCopyPaste   Boolean    @default(true)
   isMiniTest       Boolean    @default(false)
   openAt           DateTime?
@@ -646,9 +654,14 @@ model Attempt {
   studentId          String
   examId             String
   attemptNumber      Int
-  questionOrder      Json?
-  choiceOrders       Json?
-  startedAt          DateTime            @default(now())
+  questionOrder           Json?
+  choiceOrders            Json?
+  originalQuestionOrder   Json?
+  originalChoiceOrders    Json?
+  shuffleQuestionsApplied Boolean             @default(false)
+  shuffleChoicesApplied   Boolean             @default(false)
+  unsureQuestionIds       Json?
+  startedAt               DateTime            @default(now())
   expiresAt          DateTime
   submittedAt        DateTime?
   durationSeconds    Int?
@@ -890,6 +903,7 @@ model ReviewCard {
   nextReviewAt      DateTime  @default(now())
   lastReviewedAt    DateTime?
   lastResultCorrect Boolean?
+  isUnsure          Boolean   @default(false)
   reviewCount       Int       @default(0)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
@@ -900,6 +914,8 @@ model ReviewCard {
 
   @@unique([userId, questionId])
   @@index([userId, nextReviewAt])
+  @@index([userId, isUnsure])
+  @@index([userId, lastResultCorrect])
   @@index([examId])
   @@index([questionId])
 }

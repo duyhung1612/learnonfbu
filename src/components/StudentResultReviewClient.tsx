@@ -1,13 +1,16 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Bug,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Crown,
   Image as ImageIcon,
   Loader2,
+  RotateCcw,
   X,
   XCircle,
 } from "lucide-react";
@@ -174,6 +177,7 @@ export function StudentResultReviewClient({
   examId,
   attemptId,
   items,
+  isPremium = false,
   initialIsMobile = false,
   isSummaryOnlyRecord = false,
   summaryCorrectCount = 0,
@@ -183,6 +187,7 @@ export function StudentResultReviewClient({
   examId: string;
   attemptId: string;
   items: ResultReviewItem[];
+  isPremium?: boolean;
   initialIsMobile?: boolean;
   isSummaryOnlyRecord?: boolean;
   summaryCorrectCount?: number;
@@ -347,11 +352,24 @@ export function StudentResultReviewClient({
       className="space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-bold text-slate-900">
-          {isSummaryOnlyRecord
-            ? "Danh sách câu hỏi & đáp án chuẩn"
-            : "Xem lại từng câu hỏi và giải thích"}
-        </h2>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="text-lg font-bold text-slate-900">
+            {isSummaryOnlyRecord
+              ? "Danh sách câu hỏi & đáp án chuẩn"
+              : "Xem lại từng câu hỏi và giải thích"}
+          </h2>
+          {isPremium && !isSummaryOnlyRecord && counts.wrong > 0 && (
+            <Link
+              href={`/student/review?mode=wrong&examId=${encodeURIComponent(examId)}`}
+              data-testid="result-premium-review-wrong-link"
+              className="fbu-premium-badge inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold transition hover:brightness-105"
+            >
+              <Crown className="h-3.5 w-3.5 shrink-0" />
+              <RotateCcw className="h-3 w-3 shrink-0" />
+              <span>Ôn lại riêng {counts.wrong} câu sai</span>
+            </Link>
+          )}
+        </div>
 
         {!isSummaryOnlyRecord && (
           <div

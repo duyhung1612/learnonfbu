@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
+import { shuffleArray } from "@/lib/grading";
 import {
   buildVisibleReviewCardWhere,
   getReqDueReviewCount,
@@ -21,45 +22,91 @@ export const metadata = buildPageMetadata({
   noIndex: true,
 });
 
-export default async function StudentReviewPage() {
-  const user = await requireRole(["STUDENT"]);
+export default async function StudentReviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ mode?: string; examId?: string; quickRound?: string }>;
+}) {
+  const [user, sp] = await Promise.all([
+    requireRole(["STUDENT"]),
+    searchParams,
+  ]);
   const now = new Date();
+  const isPremium = Boolean(user.isPremium);
+  const rawMode = (sp.mode || "due").trim().toLowerCase();
+  const examId = sp.examId?.trim() || "";
+  const rawQuickRound = Number(sp.quickRound || 0);
+  const isQuickRound =
+    isPremium && (rawQuickRound === 10 || rawQuickRound === 20 || rawQuickRound === 30);
+  const initialMode: "due" | "wrong" | "unsure" =
+    isPremium && rawMode === "wrong"
+      ? "wrong"
+      : isPremium && rawMode === "unsure"
+      ? "unsure"
+      : "due";
 
   const visibleWhere = buildVisibleReviewCardWhere(user.id, now);
   const dueWhere = { ...visibleWhere, nextReviewAt: { lte: now } };
+  const initialWhere = isQuickRound
+    ? { ...visibleWhere, OR: [{ lastResultCorrect: false }, { isUnsure: true }] }
+    : initialMode === "wrong"
+    ? { ...visibleWhere, lastResultCorrect: false, ...(examId ? { examId } : {}) }
+    : initialMode === "unsure"
+    ? { ...visibleWhere, isUnsure: true, ...(examId ? { examId } : {}) }
+    : dueWhere;
 
-  const [dueCards, dueCount, totalCount] = await Promise.all([
-    prisma.reviewCard.findMany({
-      where: dueWhere,
-      orderBy: { nextReviewAt: "asc" },
-      take: 40,
-      include: {
-        exam: { select: { title: true, language: true } },
-        question: {
-          include: { choices: { orderBy: { orderIndex: "asc" } } },
+  const [initialCardsRaw, dueCount, totalCount, wrongCount, unsureCount] =
+    await Promise.all([
+      prisma.reviewCard.findMany({
+        where: initialWhere,
+        orderBy:
+          initialMode === "due" && !isQuickRound
+            ? { nextReviewAt: "asc" }
+            : { updatedAt: "desc" },
+        take: isQuickRound ? 120 : 40,
+        include: {
+          exam: { select: { title: true, language: true } },
+          question: {
+            include: { choices: { orderBy: { orderIndex: "asc" } } },
+          },
         },
-      },
-    }),
-    getReqDueReviewCount(user.id),
-    prisma.reviewCard.count({ where: visibleWhere }),
-  ]);
+      }),
+      getReqDueReviewCount(user.id),
+      prisma.reviewCard.count({ where: visibleWhere }),
+      isPremium
+        ? prisma.reviewCard.count({
+            where: { ...visibleWhere, lastResultCorrect: false },
+          })
+        : Promise.resolve(0),
+      isPremium
+        ? prisma.reviewCard.count({
+            where: { ...visibleWhere, isUnsure: true },
+          })
+        : Promise.resolve(0),
+    ]);
 
   const effectiveCharacter = await resolveStudentEffectiveEquippedCharacter({
     userId: user.id,
     equippedCharacter: user.equippedCharacter,
     gender: user.gender ?? "MALE",
-    isPremium: Boolean(user.isPremium),
+    isPremium,
     currentStreak: user.currentStreak,
     longestStreak: user.longestStreak,
   });
   const petItem = AVATAR_ITEM_BY_KEY.get(effectiveCharacter.pet);
 
-  const initialCards: ReviewCardItem[] = dueCards.map((c) => ({
+  const selectedRaw = isQuickRound
+    ? shuffleArray(initialCardsRaw).slice(0, rawQuickRound)
+    : initialCardsRaw;
+
+  const initialCards: ReviewCardItem[] = selectedRaw.map((c) => ({
     id: c.id,
     language: c.language,
     repetition: c.repetition,
     intervalDays: c.intervalDays,
     reviewCount: c.reviewCount,
+    lastResultCorrect: c.lastResultCorrect,
+    isUnsure: c.isUnsure,
     examTitle: c.exam.title,
     question: {
       id: c.question.id,
@@ -104,6 +151,12 @@ export default async function StudentReviewPage() {
           initialCards={initialCards}
           initialDueCount={dueCount}
           totalCardsCount={totalCount}
+          isPremium={isPremium}
+          initialMode={initialMode}
+          initialQuickRound={isQuickRound ? (rawQuickRound as 10 | 20 | 30) : null}
+          initialExamId={examId}
+          initialWrongCount={wrongCount}
+          initialUnsureCount={unsureCount}
           equippedPetKey={effectiveCharacter.pet}
           equippedPetName={petItem?.name || "Thú cưng đồng hành"}
         />

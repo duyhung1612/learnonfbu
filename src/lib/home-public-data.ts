@@ -166,6 +166,10 @@ export const getCachedHomePublicData = unstable_cache(
       .map((r, idx) => ({
         rank: (idx + 1) as 1 | 2 | 3,
         fullName: sanitizeGuestDisplayName(r.fullName),
+        nickname: r.nickname ? sanitizeGuestDisplayName(r.nickname) : null,
+        nicknameColor: r.nicknameColor ?? null,
+        nicknameSparkle: Boolean(r.nicknameSparkle),
+        nicknameIcon: r.nicknameIcon ?? null,
         gender: r.gender,
         isPremium: r.isPremium,
         equippedCharacter: r.equippedCharacter,
@@ -247,7 +251,7 @@ export const getCachedHomePublicData = unstable_cache(
       ),
     };
   },
-  ["home-public-data-v6"],
+  ["home-public-data-v7"],
   {
     revalidate: CACHE_TTL_SECONDS.homePublic,
     tags: [CACHE_TAGS.homePublic],

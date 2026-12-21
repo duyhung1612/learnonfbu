@@ -17,6 +17,11 @@ import {
   shuffleArray,
 } from "@/lib/grading";
 import { SECTION_ORDER } from "@/lib/exam-sections";
+import {
+  buildOrderedQuestionIds,
+  buildShuffledChoiceOrders,
+  canPremiumShuffleExam,
+} from "@/lib/premium-shuffle";
 import { MatchingPairItem } from "@/lib/parsers/types";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import {
@@ -196,6 +201,44 @@ export async function POST(
     }
   }
 
+  // Lưu thứ tự gốc ban đầu (sau thiết lập trộn mặc định của giáo viên nếu có)
+  const originalQuestionOrder = [...orderedQuestionIds];
+  const originalChoiceOrders: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries(choiceOrders)) {
+    originalChoiceOrders[k] = [...v];
+  }
+
+  // Nếu là sinh viên Premium và đề cho phép tráo, tự áp dụng chế độ tráo yêu thích đã lưu
+  const allowPrefShuffle = canPremiumShuffleExam({
+    isPremium: guard.user.isPremium,
+    revealMode: exam.revealMode,
+    allowPremiumShuffle: exam.allowPremiumShuffle,
+  });
+  let applyPrefQuestions = false;
+  let applyPrefChoices = false;
+  if (allowPrefShuffle && guard.user.preferredShuffleQuestions) {
+    const qById = new Map(questions.map((q) => [q.id, q]));
+    const orderedObjs = orderedQuestionIds
+      .map((qId) => qById.get(qId))
+      .filter((q): q is NonNullable<typeof q> => Boolean(q));
+    const nextOrder = buildOrderedQuestionIds({
+      questions: orderedObjs,
+      shuffleQuestions: true,
+      ensureChangedFrom: orderedQuestionIds,
+    });
+    orderedQuestionIds.splice(0, orderedQuestionIds.length, ...nextOrder);
+    applyPrefQuestions = true;
+  }
+  if (allowPrefShuffle && guard.user.preferredShuffleChoices) {
+    const nextChoices = buildShuffledChoiceOrders({
+      questions,
+      existingChoiceOrders: choiceOrders,
+      ensureChanged: true,
+    });
+    Object.assign(choiceOrders, nextChoices);
+    applyPrefChoices = true;
+  }
+
   const effectiveDurationMinutes = Math.min(
     Math.max(1, exam.durationMinutes),
     MAX_ACTIVE_ATTEMPT_MINUTES
@@ -262,6 +305,10 @@ export async function POST(
           attemptNumber: nextAttemptNumber,
           questionOrder: orderedQuestionIds,
           choiceOrders,
+          originalQuestionOrder,
+          originalChoiceOrders,
+          shuffleQuestionsApplied: applyPrefQuestions,
+          shuffleChoicesApplied: applyPrefChoices,
           startedAt: now,
           expiresAt,
           totalQuestions: questions.length,

@@ -179,6 +179,7 @@ export default async function TeacherExamEditPage({
             revealMode: exam.revealMode,
             shuffleQuestions: exam.shuffleQuestions,
             shuffleChoices: exam.shuffleChoices,
+            allowPremiumShuffle: exam.allowPremiumShuffle,
             antiCheatMode:
               (exam.antiCheatMode as "WARN_ONLY" | "AUTO_SUBMIT_3" | "OFF") ||
               "WARN_ONLY",
