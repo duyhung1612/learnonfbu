@@ -12,16 +12,16 @@ import { useMobileResultLite } from "@/lib/use-mobile-result-lite";
 
 const emptySubscribe = () => () => {};
 
-const SNOWFLAKES = Array.from({ length: 12 }, (_, i) => {
+const SNOWFLAKES = Array.from({ length: 16 }, (_, i) => {
   const isLeftEdge = i % 2 === 0;
-  const edgeOffset = 1 + ((i * 3) % 6);
+  const edgeOffset = 1 + ((i * 2.3) % 7);
   return {
     id: i,
     left: isLeftEdge ? `${edgeOffset}%` : `${99 - edgeOffset}%`,
-    size: 10 + (i % 3) * 2,
-    duration: `${11 + (i % 4) * 2.5}s`,
-    delay: `${-((i * 1.9) % 10)}s`,
-    opacity: 0.24 + (i % 3) * 0.08,
+    size: 13 + (i % 3) * 2.5,
+    duration: `${10 + (i % 4) * 2.2}s`,
+    delay: `${-((i * 1.6) % 10)}s`,
+    opacity: 0.44 + (i % 3) * 0.08,
   };
 });
 

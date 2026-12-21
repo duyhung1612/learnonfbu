@@ -16,7 +16,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { formatMaterialPriceVnd } from "@/lib/class-materials";
+import { formatMaterialPriceVnd, isFreeMaterialPrice } from "@/lib/class-materials";
 import {
   buildClassPurchaseChatTemplate,
   buildTransferMemoSuggestion,
@@ -206,6 +206,8 @@ export function SupportFloatingWidget({
   const zalo = resolveZaloChatHref(config.zaloPhone);
   const selectedClass =
     classOptions.find((c) => c.id === selectedClassId) ?? null;
+  const isSelectedClassFree =
+    Boolean(selectedClass) && isFreeMaterialPrice(selectedClass?.materialPrice);
   const resolvedBankNote =
     selectedClass?.materialPaymentNote?.trim() || config.bankInfo?.trim() || "";
   const isStaffPreview =
@@ -290,7 +292,9 @@ export function SupportFloatingWidget({
           message: messageText,
           channel: "WEB",
           paymentConfirmed:
-            topic === "CLASS_PURCHASE" ? paymentConfirmed : false,
+            topic === "CLASS_PURCHASE" && !isSelectedClassFree
+              ? paymentConfirmed
+              : false,
           turnstileToken,
         }),
       });
@@ -698,17 +702,19 @@ export function SupportFloatingWidget({
                         {formatMaterialPriceVnd(createdTicket.amountVnd)}
                       </span>
                     </div>
-                    <div>
-                      Cú pháp chuyển khoản gợi ý:{" "}
-                      <strong className="font-mono text-blue-700">
-                        {buildTransferMemoSuggestion({
-                          orderCode: createdTicket.orderCode || createdTicket.ticketCode,
-                          studentCode: createdTicket.studentCode,
-                          classCode: createdTicket.classCode,
-                        })}
-                      </strong>
-                    </div>
-                    {createdTicket.paymentNote && (
+                    {!isFreeMaterialPrice(createdTicket.amountVnd) && (
+                      <div>
+                        Cú pháp chuyển khoản gợi ý:{" "}
+                        <strong className="font-mono text-blue-700">
+                          {buildTransferMemoSuggestion({
+                            orderCode: createdTicket.orderCode || createdTicket.ticketCode,
+                            studentCode: createdTicket.studentCode,
+                            classCode: createdTicket.classCode,
+                          })}
+                        </strong>
+                      </div>
+                    )}
+                    {!isFreeMaterialPrice(createdTicket.amountVnd) && createdTicket.paymentNote && (
                       <div className="border-t border-slate-100 pt-1.5 text-[11px] text-slate-600 whitespace-pre-line">
                         {createdTicket.paymentNote}
                       </div>
@@ -774,8 +780,15 @@ export function SupportFloatingWidget({
                     <AnimatedSelect
                       ariaLabel="Chọn lớp muốn mua hoặc đăng ký vào học"
                       size="sm"
+                      wrapLabel
                       value={selectedClassId}
-                      onChange={setSelectedClassId}
+                      onChange={(nextId) => {
+                        setSelectedClassId(nextId);
+                        const nextCls = classOptions.find((c) => c.id === nextId);
+                        if (nextCls && isFreeMaterialPrice(nextCls.materialPrice)) {
+                          setPaymentConfirmed(false);
+                        }
+                      }}
                       buttonClassName="border-amber-300"
                       options={classOptions.map((c) => ({
                         value: c.id,
@@ -787,14 +800,22 @@ export function SupportFloatingWidget({
                       <div className="rounded-lg border border-amber-200/80 bg-white p-2.5 text-xs space-y-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-slate-700">
-                            Học phí / Giá gói lớp {selectedClass.code}:
+                            Học phí / Giá lớp {selectedClass.code}:
                           </span>
-                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-2 py-0.5 text-xs font-extrabold text-white">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-extrabold text-white ${
+                              isSelectedClassFree ? "bg-emerald-600" : "bg-amber-500"
+                            }`}
+                          >
                             <ShoppingBag className="h-3 w-3" />
                             {formatMaterialPriceVnd(selectedClass.materialPrice)}
                           </span>
                         </div>
-                        {resolvedBankNote ? (
+                        {isSelectedClassFree ? (
+                          <div className="text-[11px] text-emerald-700 border-t border-slate-100 pt-1">
+                            Lớp miễn phí — không cần chuyển khoản. Yêu cầu sẽ ở trạng thái chờ Admin hoặc giáo viên duyệt.
+                          </div>
+                        ) : resolvedBankNote ? (
                           <div className="text-[11px] text-slate-600 whitespace-pre-line border-t border-slate-100 pt-1">
                             {resolvedBankNote}
                           </div>
@@ -858,7 +879,7 @@ export function SupportFloatingWidget({
                     maxLength={30}
                     value={studentCode}
                     onChange={(e) => setStudentCode(e.target.value)}
-                    placeholder="VD: 2354800660"
+                    placeholder="VD mẫu: 2354800660"
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600"
                   />
                 </div>
@@ -889,7 +910,7 @@ export function SupportFloatingWidget({
                   />
                 </div>
 
-                {topic === "CLASS_PURCHASE" && (
+                {topic === "CLASS_PURCHASE" && !isSelectedClassFree && (
                   <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs font-semibold text-emerald-900">
                     <input
                       type="checkbox"

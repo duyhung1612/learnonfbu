@@ -77,6 +77,7 @@ export const getCachedHomePublicData = unstable_cache(
             select: {
               enrollments: {
                 where: {
+                  approvalStatus: "APPROVED",
                   student: {
                     role: "STUDENT",
                     status: "ACTIVE",

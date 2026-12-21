@@ -30,7 +30,10 @@ const fetchCachedClassesLite = unstable_cache(
         _count: {
           select: {
             enrollments: {
-              where: { student: VISIBLE_STUDENT_WHERE },
+              where: {
+                approvalStatus: "APPROVED",
+                student: VISIBLE_STUDENT_WHERE,
+              },
             },
           },
         },

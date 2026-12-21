@@ -2317,61 +2317,77 @@ export function StudentProfileClient(props: ProfileProps) {
         }`}
       >
         <div
-          className={`flex flex-wrap items-center justify-between gap-3 border-b pb-4 ${
+          className={`flex flex-col gap-3 border-b pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between ${
             equippedProfileBg.isDark
               ? "border-white/15"
               : "border-indigo-100"
           }`}
         >
-          <div className="flex min-w-0 flex-1 items-start gap-3">
-            <div
-              aria-hidden="true"
-              className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
-                equippedProfileBg.isDark
-                  ? "border-white/20 bg-white/10 text-amber-300"
-                  : "border-indigo-200 bg-indigo-100 text-indigo-700"
-              }`}
-            >
-              <Sparkles className="h-5 w-5" />
-            </div>
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2
-                  className={`text-lg font-extrabold tracking-tight leading-snug ${
-                    equippedProfileBg.isDark ? "text-white" : "text-slate-900"
-                  }`}
-                >
-                  Tủ đồ nhân vật &amp; Cửa hàng Xu Chăm
-                </h2>
-                <span
-                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${
-                    equippedProfileBg.isDark
-                      ? "bg-white/15 text-white"
-                      : "bg-indigo-100 text-indigo-800"
-                  }`}
-                >
-                  {effectiveShopGender === "FEMALE" ? "Mẫu Nữ" : "Mẫu Nam"}
-                </span>
-              </div>
-              <p
-                className={`max-w-2xl text-xs leading-relaxed ${
-                  equippedProfileBg.isDark ? "text-slate-200" : "text-slate-600"
+          <div className="w-full min-w-0 space-y-2 sm:w-auto sm:flex-1 sm:space-y-1">
+            <div className="flex items-start gap-2.5 sm:gap-3">
+              <div
+                aria-hidden="true"
+                className={`mt-0.5 flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border ${
+                  equippedProfileBg.isDark
+                    ? "border-white/20 bg-white/10 text-amber-300"
+                    : "border-indigo-200 bg-indigo-100 text-indigo-700"
                 }`}
               >
-                {isStudent
-                  ? "Tự do phối phụ kiện, khung & hiệu ứng tên bằng 100% Xu Chăm từ học tập (không thu tiền) — hiển thị trực tiếp trên Bảng Phong Thần."
-                  : "Giảng viên và Quản trị viên được mở khóa miễn phí toàn bộ phụ kiện, khung và hiệu ứng tên để hiển thị trên hồ sơ cá nhân."}
-              </p>
+                <Sparkles className="h-4 w-4 sm:h-5 sm:w-5" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-col items-start gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
+                  <h2
+                    className={`line-clamp-2 text-base sm:text-lg font-extrabold tracking-tight leading-snug ${
+                      equippedProfileBg.isDark ? "text-white" : "text-slate-900"
+                    }`}
+                  >
+                    Tủ đồ nhân vật &amp; Cửa hàng Xu Chăm
+                  </h2>
+                  <span
+                    className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${
+                      equippedProfileBg.isDark
+                        ? "bg-white/15 text-white"
+                        : "bg-indigo-100 text-indigo-800"
+                    }`}
+                  >
+                    {effectiveShopGender === "FEMALE" ? "Mẫu Nữ" : "Mẫu Nam"}
+                  </span>
+                </div>
+                <p
+                  className={`hidden max-w-2xl text-xs leading-relaxed sm:block ${
+                    equippedProfileBg.isDark ? "text-slate-200" : "text-slate-600"
+                  }`}
+                >
+                  {isStudent
+                    ? "Tự do phối phụ kiện, khung & hiệu ứng tên bằng 100% Xu Chăm từ học tập (không thu tiền) — hiển thị trực tiếp trên Bảng Phong Thần."
+                    : "Giảng viên và Quản trị viên được mở khóa miễn phí toàn bộ phụ kiện, khung và hiệu ứng tên để hiển thị trên hồ sơ cá nhân."}
+                </p>
+              </div>
             </div>
+            <p
+              className={`w-full text-xs leading-relaxed sm:hidden ${
+                equippedProfileBg.isDark ? "text-slate-200" : "text-slate-600"
+              }`}
+            >
+              {isStudent
+                ? "Tự do phối phụ kiện, khung & hiệu ứng tên bằng 100% Xu Chăm từ học tập (không thu tiền) — hiển thị trực tiếp trên Bảng Phong Thần."
+                : "Giảng viên và Quản trị viên được mở khóa miễn phí toàn bộ phụ kiện, khung và hiệu ứng tên để hiển thị trên hồ sơ cá nhân."}
+            </p>
           </div>
 
-          <div className="flex items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 shadow-2xs">
-            <Coins className="h-5 w-5 text-amber-600" />
-            <div>
-              <div className="text-[11px] font-bold uppercase text-amber-800">
+          <div className="flex w-full items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-2 shadow-2xs sm:w-auto sm:justify-start sm:px-4 sm:py-2.5">
+            <div className="flex items-center gap-2">
+              <Coins className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-amber-600" />
+              <div className="text-[11px] font-bold uppercase text-amber-800 sm:hidden">
                 {isStaffFreeShop ? "Đặc quyền tài khoản" : "Xu Chăm hiện có"}
               </div>
-              <div className="text-lg font-extrabold text-amber-950 tabular-nums">
+            </div>
+            <div className="sm:space-y-0">
+              <div className="hidden text-[11px] font-bold uppercase text-amber-800 sm:block">
+                {isStaffFreeShop ? "Đặc quyền tài khoản" : "Xu Chăm hiện có"}
+              </div>
+              <div className="text-base sm:text-lg font-extrabold text-amber-950 tabular-nums whitespace-nowrap">
                 {isStaffFreeShop
                   ? "Mở khóa miễn phí"
                   : `${shop.availableCoins.toLocaleString("vi-VN")} Xu`}
@@ -2808,7 +2824,7 @@ export function StudentProfileClient(props: ProfileProps) {
                           />
 
                           <div className="min-w-0 flex-1 space-y-1">
-                            <div className="flex items-start justify-between gap-2">
+                            <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-2">
                               <h3 className="min-w-0 text-sm font-bold text-slate-900 leading-snug break-words">
                                 {item.name}
                               </h3>

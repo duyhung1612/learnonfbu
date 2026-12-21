@@ -75,8 +75,8 @@ export interface PetRigPose {
 }
 
 const TURN_DURATION_SEC = 0.28;
-const VIEWPORT_PAD_DESKTOP = 12;
-const VIEWPORT_PAD_MOBILE = 10;
+const VIEWPORT_PAD_DESKTOP = 14;
+const VIEWPORT_PAD_MOBILE = 12;
 const TOP_SAFE_Y = 76;
 
 function clamp(val: number, min: number, max: number): number {

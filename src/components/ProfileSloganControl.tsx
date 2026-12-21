@@ -374,7 +374,7 @@ export function ProfileSloganControl({
       }`}
     >
       <div
-        className={`flex w-full min-w-0 items-center justify-between gap-3 rounded-xl border transition-colors ${
+        className={`flex w-full min-w-0 flex-col gap-2 rounded-xl border transition-colors sm:flex-row sm:items-center sm:justify-between sm:gap-3 ${
           editorOpen
             ? "border-blue-300 bg-blue-50/70"
             : "border-blue-200/80 bg-blue-50/50 hover:border-blue-300 hover:bg-blue-50/70"
@@ -394,7 +394,7 @@ export function ProfileSloganControl({
               return next;
             });
           }}
-          className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-1.5 sm:gap-2.5 py-3 pl-3 sm:pl-3.5 pr-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 rounded-l-xl scroll-mb-40"
+          className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 px-3.5 pt-3 pb-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 rounded-t-xl sm:rounded-l-xl sm:rounded-tr-none sm:py-3 sm:pr-1 scroll-mb-40"
         >
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

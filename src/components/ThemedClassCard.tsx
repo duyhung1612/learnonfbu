@@ -704,7 +704,7 @@ export function ThemedClassCard({
       ? "fbu-ct-gradient"
       : "",
     "group relative flex h-full min-h-[240px] w-full flex-col justify-between overflow-hidden rounded-2xl border-2 text-left sm:min-h-[252px]",
-    variant === "class_resource" ? "cursor-pointer" : "",
+    onInspectAction ? "cursor-pointer" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -758,13 +758,29 @@ export function ThemedClassCard({
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
       onClick={
-        variant === "class_resource" && onInspectAction
+        onInspectAction
           ? (e) => {
-              if ((e.target as HTMLElement).closest("button")) return;
+              if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) {
+                return;
+              }
               onInspectAction();
             }
           : undefined
       }
+      onKeyDown={
+        onInspectAction
+          ? (e) => {
+              if (e.target !== e.currentTarget) return;
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onInspectAction();
+              }
+            }
+          : undefined
+      }
+      tabIndex={onInspectAction ? 0 : undefined}
+      role={onInspectAction ? "button" : undefined}
+      aria-label={onInspectAction ? `Xem đề và thông tin lớp ${classCode} — ${className}` : undefined}
       className={themeClassNames}
     >
       {/* Dải nhấn màu đầu thẻ */}
@@ -941,7 +957,9 @@ export function ThemedClassCard({
 
               {typeof materialCount === "number" && (
                 <span className="fbu-ct-muted text-xs font-semibold">
-                  {materialCount} tài liệu
+                  {materialCount === 0
+                    ? "Chưa có tài liệu"
+                    : `${materialCount} tài liệu`}
                 </span>
               )}
 

@@ -218,7 +218,7 @@ export default async function RootLayout({
       ? getActiveAnnouncementsForUser({
           userId: user.id,
           role: user.role,
-        })
+        }).catch(() => ({ items: [], unreadCount: 0, urgentUnreadIds: [] }))
       : Promise.resolve({ items: [], unreadCount: 0, urgentUnreadIds: [] }),
     loadPersonalizedSloganPayload(
       user
@@ -238,9 +238,14 @@ export default async function RootLayout({
             sloganSpeedMode: user.sloganSpeedMode,
           }
         : null
-    ),
+    ).catch(() => ({
+      enabled: false,
+      globalEnabled: true,
+      speedSeconds: 34,
+      messages: [],
+    })),
     user
-      ? getReqUnreadFeedbackReplyCount(user.id)
+      ? getReqUnreadFeedbackReplyCount(user.id).catch(() => 0)
       : Promise.resolve(0),
   ]);
 

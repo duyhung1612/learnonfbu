@@ -42,7 +42,6 @@ const PROTECTED_PAGE_PREFIXES = [
   "/admin",
   "/account",
   "/profile",
-  "/leaderboard",
   "/feedback",
   "/media",
 ];

@@ -109,6 +109,7 @@ interface Props {
   canFinalizeMonth?: boolean;
   canConfigure: boolean;
   isAdmin?: boolean;
+  isGuest?: boolean;
   currentUserId: string;
   page: number;
   totalPages: number;
@@ -359,6 +360,10 @@ export function LeaderboardClient(props: Props) {
     nextPage = 1,
     options?: { bypassCache?: boolean }
   ) {
+    if (props.isGuest) {
+      showToast("Đăng nhập để lọc chi tiết, xem theo lớp và thứ hạng cá nhân.", "warn");
+      return;
+    }
     const cacheKey = `${nextPeriod}|${nextSortBy}|${nextClassId}|${nextPage}|${props.pageSize}`;
     if (!options?.bypassCache) {
       // Seed initial SSR state into cache once if missing
@@ -562,6 +567,23 @@ export function LeaderboardClient(props: Props) {
 
   return (
     <div className="space-y-6">
+      {props.isGuest && (
+        <div
+          data-testid="leaderboard-guest-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50/90 px-4 py-3 text-xs text-blue-950"
+        >
+          <span>
+            Bạn đang xem <strong>Bảng Phong Thần công khai</strong> (ẩn MSSV và lớp riêng). Đăng nhập để xem thứ hạng cá nhân, lọc theo kỳ và lớp học phần.
+          </span>
+          <Link
+            href="/login?next=/leaderboard"
+            className="shrink-0 rounded-xl bg-blue-700 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-blue-800"
+          >
+            Đăng nhập
+          </Link>
+        </div>
+      )}
+
       {/* Banner vinh danh & Thẻ cá nhân nổi bật */}
       <div className="rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 via-yellow-50 to-sky-50 p-5 sm:p-6 shadow-sm">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -766,6 +788,10 @@ export function LeaderboardClient(props: Props) {
           <button
             type="button"
             onClick={() => {
+              if (props.isGuest) {
+                showToast("Đăng nhập để lọc theo kỳ và lớp học phần.", "warn");
+                return;
+              }
               setPeriod("month");
               void refreshBoard("month", sortBy, classId);
             }}
@@ -788,6 +814,10 @@ export function LeaderboardClient(props: Props) {
           <button
             type="button"
             onClick={() => {
+              if (props.isGuest) {
+                showToast("Đăng nhập để lọc theo kỳ và lớp học phần.", "warn");
+                return;
+              }
               setPeriod("week");
               void refreshBoard("week", sortBy, classId);
             }}
@@ -810,6 +840,10 @@ export function LeaderboardClient(props: Props) {
           <button
             type="button"
             onClick={() => {
+              if (props.isGuest) {
+                showToast("Đăng nhập để lọc theo kỳ và lớp học phần.", "warn");
+                return;
+              }
               setPeriod("all");
               void refreshBoard("all", sortBy, classId);
             }}
@@ -840,27 +874,33 @@ export function LeaderboardClient(props: Props) {
               { value: "avg", label: "Xếp theo Điểm TB (tốt nhất mỗi đề)" },
             ]}
             onChange={(nextSort) => {
+              if (props.isGuest) {
+                showToast("Đăng nhập để đổi tiêu chí xếp hạng và lọc theo lớp.", "warn");
+                return;
+              }
               setSortBy(nextSort);
               void refreshBoard(period, nextSort, classId);
             }}
             className="w-full sm:w-auto sm:min-w-[240px]"
           />
-          <AnimatedSelect<string>
-            ariaLabel="Lọc theo lớp"
-            value={classId}
-            options={[
-              { value: "", label: "Toàn trường (Tất cả lớp)" },
-              ...props.classes.map((c) => ({
-                value: c.id,
-                label: `Lớp ${c.code}`,
-              })),
-            ]}
-            onChange={(v) => {
-              setClassId(v);
-              void refreshBoard(period, sortBy, v);
-            }}
-            className="w-full sm:w-auto sm:min-w-[190px]"
-          />
+          {!props.isGuest && (
+            <AnimatedSelect<string>
+              ariaLabel="Lọc theo lớp"
+              value={classId}
+              options={[
+                { value: "", label: "Toàn trường (Tất cả lớp)" },
+                ...props.classes.map((c) => ({
+                  value: c.id,
+                  label: `Lớp ${c.code}`,
+                })),
+              ]}
+              onChange={(v) => {
+                setClassId(v);
+                void refreshBoard(period, sortBy, v);
+              }}
+              className="w-full sm:w-auto sm:min-w-[190px]"
+            />
+          )}
           {loading && <Loader2 className="h-4 w-4 animate-spin text-blue-700" />}
         </div>
       </div>

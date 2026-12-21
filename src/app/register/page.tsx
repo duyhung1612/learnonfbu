@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db/prisma";
 import { CACHE_TAGS, CACHE_TTL_SECONDS } from "@/lib/cache-tags";
 import { getAppSettings } from "@/lib/app-settings";
+import { getActiveSaleBatch } from "@/lib/batch-access";
+import { resolveClassMaterialPrice } from "@/lib/class-materials";
 import { getCurrentUser, getHomePathForRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { RegisterForm } from "@/components/RegisterForm";
@@ -19,33 +21,45 @@ export const metadata = buildPageMetadata({
 
 const getCachedClasses = unstable_cache(
   async () => {
-    const classes = await prisma.class.findMany({
-      orderBy: { code: "asc" },
-      select: {
-        id: true,
-        code: true,
-        name: true,
-        maxCapacity: true,
-        isOpen: true,
-        enrollments: {
-          where: {
-            studentOrder: { not: null },
-            student: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
-          },
-          select: { studentOrder: true },
-          orderBy: { studentOrder: "asc" },
+    const [classes, activeBatch] = await Promise.all([
+      prisma.class.findMany({
+        where: {
+          OR: [
+            { materials: { some: { isVisible: true } } },
+            {
+              examAssignments: {
+                some: {
+                  exam: {
+                    deletedAt: null,
+                    status: { in: ["PUBLISHED", "CLOSED"] },
+                  },
+                },
+              },
+            },
+          ],
         },
-        _count: {
-          select: {
-            enrollments: {
-              where: {
-                student: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
+        orderBy: { code: "asc" },
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          maxCapacity: true,
+          isOpen: true,
+          materialPrice: true,
+          _count: {
+            select: {
+              enrollments: {
+                where: {
+                  approvalStatus: "APPROVED",
+                  student: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
+                },
               },
             },
           },
         },
-      },
-    });
+      }),
+      getActiveSaleBatch(),
+    ]);
     return classes.map((c) => ({
       id: c.id,
       code: c.code,
@@ -53,15 +67,21 @@ const getCachedClasses = unstable_cache(
       maxCapacity: c.maxCapacity,
       isOpen: c.isOpen,
       studentCount: c._count.enrollments,
-      takenOrders: c.enrollments
-        .map((e) => e.studentOrder)
-        .filter((n): n is number => typeof n === "number"),
+      materialPrice: resolveClassMaterialPrice(
+        c.materialPrice,
+        activeBatch.singleModulePrice
+      ),
     }));
   },
-  ["register-class-options-v2"],
+  ["register-class-options-v3"],
   {
     revalidate: CACHE_TTL_SECONDS.registerClasses,
-    tags: [CACHE_TAGS.registerClasses],
+    tags: [
+      CACHE_TAGS.registerClasses,
+      CACHE_TAGS.publicClasses,
+      CACHE_TAGS.homePublic,
+      CACHE_TAGS.saleBatches,
+    ],
   }
 );
 

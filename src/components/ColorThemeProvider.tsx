@@ -105,59 +105,43 @@ export function ColorThemeProvider({
     []
   );
 
+  const transitionTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+      }
+    };
+  }, []);
+
   const runCircularReveal = useCallback(
-    (nextMode: ColorThemeMode, origin?: { x: number; y: number }) => {
+    (nextMode: ColorThemeMode, _origin?: { x: number; y: number }) => {
+      void _origin;
       if (typeof window === "undefined" || typeof document === "undefined") {
         setThemeState(nextMode);
         return;
       }
 
-      const applyDom = () => {
-        setThemeState(nextMode);
-        applyThemeToDocument(nextMode);
-      };
+      // Dùng chuyển màu CSS ngắn, nhẹ máy thay vì startViewTransition để tránh treo trình duyệt/khung xương
+      const root = document.documentElement;
+      const reduced =
+        root.getAttribute("data-reduce-motion") === "true" ||
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-      const doc = document as Document & {
-        startViewTransition?: (cb: () => void) => { ready: Promise<void> };
-      };
-
-      if (typeof doc.startViewTransition !== "function") {
-        applyDom();
-        return;
+      if (!reduced) {
+        root.classList.add("fbu-theme-switching");
+        if (transitionTimerRef.current !== null) {
+          window.clearTimeout(transitionTimerRef.current);
+        }
+        transitionTimerRef.current = window.setTimeout(() => {
+          root.classList.remove("fbu-theme-switching");
+          transitionTimerRef.current = null;
+        }, 280);
       }
 
-      const x =
-        typeof origin?.x === "number" ? origin.x : window.innerWidth - 64;
-      const y = typeof origin?.y === "number" ? origin.y : 32;
-      const endRadius = Math.hypot(
-        Math.max(x, window.innerWidth - x),
-        Math.max(y, window.innerHeight - y)
-      );
-
-      try {
-        const vt = doc.startViewTransition(() => {
-          applyDom();
-        });
-        vt.ready
-          .then(() => {
-            document.documentElement.animate(
-              {
-                clipPath: [
-                  `circle(0px at ${x}px ${y}px)`,
-                  `circle(${endRadius}px at ${x}px ${y}px)`,
-                ],
-              },
-              {
-                duration: 500,
-                easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-                pseudoElement: "::view-transition-new(root)",
-              }
-            );
-          })
-          .catch(() => {});
-      } catch {
-        applyDom();
-      }
+      setThemeState(nextMode);
+      applyThemeToDocument(nextMode);
     },
     []
   );

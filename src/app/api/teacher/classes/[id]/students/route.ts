@@ -159,7 +159,7 @@ export async function POST(
         };
       });
 
-      revalidateCacheTagsNow(CACHE_TAGS.classes, CACHE_TAGS.registerClasses);
+      revalidateCacheTagsNow(CACHE_TAGS.classes, CACHE_TAGS.registerClasses, CACHE_TAGS.homePublic);
       recordAccessLogAsync({
         userId: guard.user.id,
         username: guard.user.username,

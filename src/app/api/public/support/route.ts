@@ -11,7 +11,11 @@ import {
   getActiveSaleBatch,
   type DuplicateOrderConflict,
 } from "@/lib/batch-access";
-import { parseBuyerContact } from "@/lib/class-materials";
+import {
+  isFreeMaterialPrice,
+  parseBuyerContact,
+  resolveClassMaterialPrice,
+} from "@/lib/class-materials";
 import { extractClientIp, extractXffChain, recordAccessLogAsync } from "@/lib/access-log";
 import {
   burstRateLimitResponse,
@@ -150,11 +154,11 @@ export async function POST(request: Request) {
           targetClass.code.replace(/[^A-Za-z0-9]/g, "").slice(0, 6) || "FBU";
         const orderSuffix = crypto.randomBytes(3).toString("hex").toUpperCase();
         const orderCode = `TL-${safePrefix}-${orderSuffix}`;
-        const amountVnd =
-          typeof targetClass.materialPrice === "number" &&
-          targetClass.materialPrice > 0
-            ? targetClass.materialPrice
-            : activeBatch.singleModulePrice;
+        const amountVnd = resolveClassMaterialPrice(
+          targetClass.materialPrice,
+          activeBatch.singleModulePrice
+        );
+        const isFreeClass = isFreeMaterialPrice(amountVnd);
 
         createdOrder = await tx.classMaterialOrder.create({
           data: {
@@ -167,7 +171,7 @@ export async function POST(request: Request) {
             studentCode: normalizedStudentCode,
             note: `[${ticketCode}] ${d.message}`,
             amountVnd,
-            paymentConfirmed: Boolean(d.paymentConfirmed),
+            paymentConfirmed: isFreeClass ? false : Boolean(d.paymentConfirmed),
             status: "PENDING",
           },
           select: {
@@ -221,6 +225,16 @@ export async function POST(request: Request) {
     xffChain,
   });
 
+  const resolvedTargetPrice = targetClass
+    ? resolveClassMaterialPrice(
+        targetClass.materialPrice,
+        (await getActiveSaleBatch()).singleModulePrice
+      )
+    : null;
+  const resolvedAmountVnd =
+    result.createdOrder?.amountVnd ?? resolvedTargetPrice ?? null;
+  const isFreeResponse = isFreeMaterialPrice(resolvedAmountVnd);
+
   return NextResponse.json(
     {
       ok: true,
@@ -229,10 +243,11 @@ export async function POST(request: Request) {
         createdAt: result.ticket.createdAt.toISOString(),
         classCode: targetClass?.code ?? null,
         className: targetClass?.name ?? null,
-        amountVnd: result.createdOrder?.amountVnd ?? targetClass?.materialPrice ?? null,
+        amountVnd: resolvedAmountVnd,
         orderCode: result.createdOrder?.orderCode ?? null,
-        paymentNote:
-          targetClass?.materialPaymentNote || settings.supportBankInfo || null,
+        paymentNote: isFreeResponse
+          ? null
+          : targetClass?.materialPaymentNote || settings.supportBankInfo || null,
       },
       message: result.createdOrder
         ? `Đã gửi yêu cầu CSKH (${result.ticket.ticketCode}) & tạo đơn lớp ${targetClass?.code} (${result.createdOrder.orderCode}).`

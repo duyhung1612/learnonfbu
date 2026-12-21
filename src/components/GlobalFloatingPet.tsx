@@ -177,7 +177,7 @@ function getViewportMetrics(allowBottomNav = false) {
   const isMobile = vw < 640;
   const hasBottomNav = allowBottomNav && vw < 1024;
   const reserve = hasBottomNav ? getMobileBottomNavReservePx(vw, false) : 0;
-  const bottomInset = reserve > 0 ? reserve : isMobile ? 12 : 14;
+  const bottomInset = reserve > 0 ? reserve + 8 : isMobile ? 22 : 24;
   return {
     vw,
     vh,

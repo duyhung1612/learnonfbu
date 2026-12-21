@@ -36,7 +36,18 @@ export default async function HomePage() {
       return null;
     }),
     loadHomePublicDataWithRetry(),
-    getAppSettings(),
+    getAppSettings().catch((err) => {
+      console.error("[HomePage] Không thể đọc cấu hình hệ thống tạm thời:", err);
+      return {
+        colorThemeEnabled: true,
+        christmasThemeEnabled: true,
+        premiumEnabled: false,
+        classCardThemeGlobal: null,
+        supportMessengerUrl: "https://www.facebook.com/nguyendhung.1612",
+        supportZaloPhone: "0356458178",
+        supportBankInfo: "",
+      };
+    }),
   ]);
   const targetHref = user ? getHomePathForRole(user.role) : null;
 

@@ -47,6 +47,7 @@ import {
   resolveZaloChatHref,
 } from "@/lib/cskh";
 import { getRevealModeMeta } from "@/lib/exam-meta";
+import { extractUnitFromExamTitle } from "@/lib/student-skill-nav";
 import type { HomeActiveBatchSummary } from "@/lib/home-public-data";
 import {
   PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
@@ -572,6 +573,24 @@ export function HomeClassesSection({
     (c) => c.materials.length > 0 || c.examPreviews.length > 0
   );
 
+  // Sắp xếp đề theo thứ tự Unit tăng dần tự nhiên (Unit 1, Unit 2, ..., Unit 10)
+  const sortExamPreviewsAscending = (
+    items: PublicClassShowcaseItem["examPreviews"]
+  ) =>
+    [...items].sort((a, b) => {
+      const ua = extractUnitFromExamTitle(a.title);
+      const ub = extractUnitFromExamTitle(b.title);
+      if (ua && ub && ua.unitNumber !== ub.unitNumber) {
+        return ua.unitNumber - ub.unitNumber;
+      }
+      if (ua && !ub) return -1;
+      if (!ua && ub) return 1;
+      return a.title.localeCompare(b.title, "vi", {
+        numeric: true,
+        sensitivity: "base",
+      });
+    });
+
   return (
     <section
       id="classes-showcase"
@@ -757,7 +776,7 @@ export function HomeClassesSection({
                 required
                 value={recoverOrderCode}
                 onChange={(e) => setRecoverOrderCode(e.target.value)}
-                placeholder="Mã đơn (VD: FBU3A9F12)"
+                placeholder="Mã đơn (VD mẫu: FBU3A9F12)"
                 className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-mono uppercase outline-none focus:border-blue-600"
               />
               <input
@@ -786,18 +805,19 @@ export function HomeClassesSection({
 
         {readyClasses.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
-            Hiện chưa có lớp học phần nào mở bán tài liệu và bài ôn tập.
+            Hiện chưa có lớp học phần nào mở bài ôn tập công khai.
           </div>
         ) : (
-          <div className="grid grid-cols-1 items-stretch gap-4 sm:gap-5 md:grid-cols-2 lg:grid-cols-3">
+          <div className="flex flex-wrap justify-center gap-4 sm:gap-5">
             {readyClasses.map((cls) => {
-              const totalItems = cls.materials.length + cls.examPreviews.length;
+              const sortedPreviews = sortExamPreviewsAscending(cls.examPreviews);
+              const totalItems = cls.materials.length + sortedPreviews.length;
               const previewTitles: Array<{
                 id: string;
                 title: string;
                 coverImageUrl?: string;
               }> = [
-                ...cls.examPreviews.map((ex) => ({
+                ...sortedPreviews.map((ex) => ({
                   id: `e-${ex.id}`,
                   title: ex.title,
                   coverImageUrl: ex.coverImageUrl,
@@ -822,8 +842,11 @@ export function HomeClassesSection({
                 : "Chỉ xem";
 
               return (
-                <ThemedClassCard
+                <div
                   key={cls.id}
+                  className="flex w-full md:w-[calc(50%-0.625rem)] lg:w-[calc((100%-2.5rem)/3)]"
+                >
+                <ThemedClassCard
                   cardTestId={`home-class-card-${cls.code}`}
                   primaryButtonTestId={
                     canRegister ? `module-buy-btn-${cls.code}` : undefined
@@ -833,7 +856,7 @@ export function HomeClassesSection({
                   isOpen={cls.isOpen}
                   priceLabel={cardPriceLabel}
                   isFree={Boolean(canRegister && isFreeCard)}
-                  examCount={cls.examPreviews.length}
+                  examCount={sortedPreviews.length}
                   materialCount={cls.materials.length}
                   studentCount={cls.studentCount}
                   maxCapacity={cls.maxCapacity}
@@ -851,6 +874,7 @@ export function HomeClassesSection({
                   }
                   onInspectAction={() => openClassInspect(cls)}
                 />
+                </div>
               );
             })}
           </div>
@@ -1018,7 +1042,7 @@ export function HomeClassesSection({
                       </div>
                     ) : (
                       <div className="space-y-2.5">
-                        {selectedClass.examPreviews.map((ex) => {
+                        {sortExamPreviewsAscending(selectedClass.examPreviews).map((ex) => {
                           const revealMeta = getRevealModeMeta(ex.revealMode);
                           return (
                             <div
@@ -1486,10 +1510,11 @@ export function HomeClassesSection({
                     (selectedClass.materials.length > 0 ||
                       selectedClass.examPreviews.length > 0) ? (
                       <span>
-                        Gói tài liệu lớp{" "}
+                        {selectedClass.materials.length > 0 ? "Gói tài liệu lớp " : "Đăng ký lớp "}
                         <strong className="text-slate-900">
                           {selectedClass.code}
                         </strong>
+                        {selectedClass.materials.length === 0 ? " (chưa có tài liệu riêng)" : ""}
                         :{" "}
                         <strong
                           className={
@@ -1505,10 +1530,10 @@ export function HomeClassesSection({
                         <strong className="text-slate-900">
                           {selectedClass.code}
                         </strong>{" "}
-                        chưa có bài ôn tập/tài liệu công khai — tạm chưa mở bán.
+                        chưa có bài ôn tập/tài liệu công khai — tạm chưa mở đăng ký.
                       </span>
                     ) : (
-                      <span>Tài liệu chỉ dành cho học viên đã tham gia lớp.</span>
+                      <span>Nội dung chỉ dành cho sinh viên đã tham gia lớp.</span>
                     )}
                   </div>
 
@@ -1537,7 +1562,9 @@ export function HomeClassesSection({
                         <span>
                           {isSelectedClassFree
                             ? "Đăng ký vào lớp"
-                            : "Đăng ký vào lớp & Mua tài liệu"}
+                            : selectedClass.materials.length > 0
+                            ? "Đăng ký vào lớp & Mua tài liệu"
+                            : "Đăng ký vào lớp & Mở đề"}
                         </span>
                       </button>
                     )}

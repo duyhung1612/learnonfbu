@@ -63,7 +63,7 @@ function consumeEmergencyMemoryFallback(params: {
 let cachedRedis: Redis | null | undefined;
 const sharedLimiters = new Map<string, Ratelimit>();
 
-const REDIS_TIMEOUT_MS = 350; // Upstash REST hnd1 thường phản hồi <50ms; không chờ quá lâu khi lỗi/hết hạn mức
+const REDIS_TIMEOUT_MS = 200; // Upstash REST hnd1 thường phản hồi <50ms; giảm chờ tối đa 200ms để không làm chậm yêu cầu khi lỗi/hết hạn mức
 const REDIS_QUOTA_COOLDOWN_MS = 60 * 60 * 1000; // 60 phút khi hết hạn mức tháng Upstash
 const REDIS_TRANSIENT_COOLDOWN_MS = 2 * 60 * 1000; // 2 phút khi lỗi mạng/timeout tạm thời
 

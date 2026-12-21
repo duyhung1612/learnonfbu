@@ -69,6 +69,7 @@ export function AnimatedSelect<T extends string = string>(props: {
   menuClassName?: string;
   minMenuWidth?: number;
   align?: "left" | "right";
+  wrapLabel?: boolean;
 }) {
   const {
     ariaLabel,
@@ -87,6 +88,7 @@ export function AnimatedSelect<T extends string = string>(props: {
     menuClassName = "",
     minMenuWidth,
     align = "left",
+    wrapLabel = false,
   } = props;
 
   const isControlled = value !== undefined;
@@ -455,7 +457,9 @@ export function AnimatedSelect<T extends string = string>(props: {
               }`
         } ${buttonClassName}`}
       >
-        <span className="truncate min-w-0">{displayLabel}</span>
+        <span className={wrapLabel ? "min-w-0 break-words whitespace-normal leading-snug" : "truncate min-w-0"}>
+          {displayLabel}
+        </span>
         <ChevronDown
           aria-hidden="true"
           className={`${sizeSpec.icon} shrink-0 text-slate-500 transition-transform duration-200 ${

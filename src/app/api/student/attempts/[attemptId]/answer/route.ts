@@ -15,7 +15,7 @@ import {
 import { MatchingPairItem } from "@/lib/parsers/types";
 import {
   burstRateLimitResponse,
-  consumeDistributedRateLimit,
+  consumeLocalMemoryRateLimit,
 } from "@/lib/rate-limit";
 
 const singleAnswerSchema = z.object({
@@ -101,51 +101,7 @@ async function upsertAnswersBatchIfInProgress(params: {
       return false;
     }
 
-    if (params.rows.length === 1) {
-      const row = params.rows[0];
-      const updateData: Prisma.AttemptAnswerUncheckedUpdateInput = {
-        timeSpentSeconds: row.timeSpentSeconds,
-        answeredAt: params.now,
-        ...(row.selectedChoiceId !== null
-          ? { selectedChoiceId: row.selectedChoiceId }
-          : {}),
-        ...(row.textAnswer !== null ? { textAnswer: row.textAnswer } : {}),
-        ...(row.matchingAnswers !== null
-          ? { matchingAnswers: row.matchingAnswers as Prisma.InputJsonValue }
-          : {}),
-        ...(row.isCorrect !== null ? { isCorrect: row.isCorrect } : {}),
-        ...(row.autoScoreRatio !== null
-          ? { autoScoreRatio: row.autoScoreRatio }
-          : {}),
-        ...(row.essayStatus !== null ? { essayStatus: row.essayStatus } : {}),
-      };
-      const createData: Prisma.AttemptAnswerUncheckedCreateInput = {
-        attemptId: params.attemptId,
-        questionId: row.questionId,
-        selectedChoiceId: row.selectedChoiceId,
-        textAnswer: row.textAnswer,
-        ...(row.matchingAnswers !== null
-          ? { matchingAnswers: row.matchingAnswers as Prisma.InputJsonValue }
-          : {}),
-        isCorrect: row.isCorrect,
-        autoScoreRatio: row.autoScoreRatio,
-        essayStatus: row.essayStatus,
-        timeSpentSeconds: row.timeSpentSeconds,
-        answeredAt: params.now,
-      };
-      await tx.attemptAnswer.upsert({
-        where: {
-          attemptId_questionId: {
-            attemptId: params.attemptId,
-            questionId: row.questionId,
-          },
-        },
-        update: updateData,
-        create: createData,
-      });
-      return true;
-    }
-
+    // Luôn dùng INSERT ... ON CONFLICT nguyên tử kể cả khi chỉ có 1 câu để tránh lỗi duplicate key khi auto-save gửi song song
     const valueTuples = params.rows.map((row) =>
       Prisma.sql`(
         ${crypto.randomUUID()},
@@ -220,7 +176,8 @@ export async function PATCH(
   const guard = await guardApi(["STUDENT"]);
   if (!guard.ok) return guard.response;
 
-  const answerBurst = await consumeDistributedRateLimit({
+  // Sinh viên đã xác thực và ràng buộc theo attemptId riêng — dùng bộ đếm cục bộ 0ms để Redis hết hạn mức không làm chậm/lỗi khi làm bài
+  const answerBurst = consumeLocalMemoryRateLimit({
     key: `exam_answer:${guard.user.id}`,
     maxRequests: 60,
     windowMs: 60_000,

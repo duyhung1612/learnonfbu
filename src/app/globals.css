@@ -4092,10 +4092,10 @@ body {
   margin-right: var(--fbu-scrollbar-comp, 0px);
 }
 
-/* Chậm hiện khung xương shimmer 180ms để chuyển trang nhanh không nháy ô xám, vẫn giữ nguyên chiều cao tránh nhảy bố cục */
+/* Hiện khung xương ngay lập tức để tránh vùng trắng trơn khi chuyển trang */
 @keyframes fbuSkeletonFadeIn {
   from {
-    opacity: 0;
+    opacity: 0.72;
   }
   to {
     opacity: 1;
@@ -4103,14 +4103,36 @@ body {
 }
 
 .fbu-skeleton-reveal {
-  opacity: 0;
-  animation: fbuSkeletonFadeIn 0.2s ease-out 0.18s both;
+  opacity: 1;
+  animation: fbuSkeletonFadeIn 0.16s ease-out both;
+}
+
+/* Chuyển màu mượt ngắn khi đổi Sáng / Tối / Bảo vệ mắt (chỉ gắn tạm 280ms, nhẹ máy) */
+html.fbu-theme-switching,
+html.fbu-theme-switching body,
+html.fbu-theme-switching header,
+html.fbu-theme-switching footer,
+html.fbu-theme-switching main,
+html.fbu-theme-switching section,
+html.fbu-theme-switching article,
+html.fbu-theme-switching nav,
+html.fbu-theme-switching aside,
+html.fbu-theme-switching .fbu-ct-card,
+html.fbu-theme-switching .fbu-popover {
+  transition:
+    background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .fbu-skeleton-reveal {
     opacity: 1;
     animation: none;
+  }
+  html.fbu-theme-switching,
+  html.fbu-theme-switching * {
+    transition: none !important;
   }
 }
 

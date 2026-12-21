@@ -44,14 +44,26 @@ export function PageLoadingSkeleton({
 
       {mode === "public" ? (
         <main className={`fbu-skeleton-reveal mx-auto w-full ${maxWidthClass} px-4 py-6 sm:px-6 sm:py-8 space-y-6`}>
-          <div className="h-44 sm:h-52 fbu-shimmer rounded-3xl border border-slate-200/70" />
+          <div className="grid gap-6 rounded-3xl border border-slate-200/70 bg-white/80 p-5 sm:p-8 lg:grid-cols-[1.08fr_0.92fr]">
+            <div className="space-y-4">
+              <div className="h-9 w-56 max-w-full fbu-shimmer rounded-xl" />
+              <div className="h-4 w-full max-w-lg fbu-shimmer rounded-lg" />
+              <div className="h-4 w-3/4 max-w-md fbu-shimmer rounded-lg" />
+              <div className="grid grid-cols-2 gap-2.5 pt-2 sm:grid-cols-4">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="h-14 fbu-shimmer rounded-xl" />
+                ))}
+              </div>
+            </div>
+            <div className="h-52 sm:h-60 fbu-shimmer rounded-2xl border border-slate-200/70" />
+          </div>
           <div className="space-y-3">
-            <div className="h-6 w-52 max-w-full fbu-shimmer rounded-lg" />
-            <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-              {[1, 2, 3].map((i) => (
+            <div className="h-6 w-60 max-w-full fbu-shimmer rounded-lg" />
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {[1, 2, 3, 4, 5, 6].map((i) => (
                 <div
                   key={i}
-                  className="h-36 fbu-shimmer rounded-2xl border border-slate-200/70"
+                  className="h-52 fbu-shimmer rounded-2xl border border-slate-200/70"
                 />
               ))}
             </div>

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth/session";
+import { getCurrentUser } from "@/lib/auth/session";
 import { getCachedClassesLite } from "@/lib/shared-cached-queries";
 import {
   buildLeaderboardViewerPayload,
@@ -28,25 +28,30 @@ export default async function LeaderboardPage({
   }>;
 }) {
   const [user, resolvedParams] = await Promise.all([
-    requireUser(),
+    getCurrentUser().catch(() => null),
     searchParams,
   ]);
-  if (user.role === "ADMIN") {
+  if (user?.role === "ADMIN") {
     redirect("/admin");
   }
 
+  const isGuest = !user;
+
   const explicitPeriod: LeaderboardPeriod | null =
-    resolvedParams.period === "week" ||
-    resolvedParams.period === "all" ||
-    resolvedParams.period === "month"
+    !isGuest &&
+    (resolvedParams.period === "week" ||
+      resolvedParams.period === "all" ||
+      resolvedParams.period === "month")
       ? resolvedParams.period
       : null;
   const sortBy: LeaderboardSortBy =
-    resolvedParams.sortBy === "avg" ? "avg" : "diligence";
-  const classId = resolvedParams.classId?.trim() || undefined;
+    !isGuest && resolvedParams.sortBy === "avg" ? "avg" : "diligence";
+  const classId = !isGuest ? resolvedParams.classId?.trim() || undefined : undefined;
   const rawPage = Number(resolvedParams.page);
   const page =
-    Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+    !isGuest && Number.isFinite(rawPage) && rawPage >= 1
+      ? Math.floor(rawPage)
+      : 1;
 
   const initialPeriod: LeaderboardPeriod = explicitPeriod || "month";
 
@@ -55,9 +60,9 @@ export default async function LeaderboardPage({
       period: initialPeriod,
       sortBy,
       classId,
-      currentUserId: user.id,
+      currentUserId: user?.id,
     }),
-    getCachedClassesLite(),
+    isGuest ? Promise.resolve([]) : getCachedClassesLite(),
   ]);
   const classes = cachedClasses.map((c) => ({
     id: c.id,
@@ -75,15 +80,19 @@ export default async function LeaderboardPage({
           period: "all",
           sortBy,
           classId,
-          currentUserId: user.id,
+          currentUserId: user?.id,
         });
 
   const payload = buildLeaderboardViewerPayload({
     data,
-    viewerUserId: user.id,
+    viewerUserId: user?.id ?? "",
     page,
     pageSize: LEADERBOARD_TOP_LIMIT,
   });
+
+  // Với khách chưa đăng nhập: chỉ công khai tên hiển thị, avatar, điểm & chuỗi; tuyệt đối ẩn MSSV/username và danh sách lớp
+  const sanitizeEntry = <T extends { username: string; classes: string[] }>(e: T): T =>
+    isGuest ? { ...e, username: "", classes: [] } : e;
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
@@ -93,10 +102,14 @@ export default async function LeaderboardPage({
           initialSortBy={payload.sortBy}
           initialClassId={classId || ""}
           monthKey={payload.monthKey}
-          topThree={payload.topThree}
-          ranked={payload.ranked}
-          mine={payload.mine}
-          awards={payload.awards}
+          topThree={payload.topThree.map(sanitizeEntry)}
+          ranked={payload.ranked.map(sanitizeEntry)}
+          mine={isGuest ? null : payload.mine}
+          awards={payload.awards.map((aw) =>
+            isGuest
+              ? { ...aw, user: { ...aw.user, username: "" } }
+              : aw
+          )}
           classes={classes}
           settings={{
             top1BonusPoints: payload.settings.top1BonusPoints,
@@ -105,10 +118,11 @@ export default async function LeaderboardPage({
             leaderboardTheme: payload.settings.leaderboardTheme,
           }}
           isOfficiallyFinalized={payload.isOfficiallyFinalized}
-          canFinalizeMonth={payload.canFinalizeMonth}
-          canConfigure={user.role === "TEACHER"}
+          canFinalizeMonth={!isGuest && payload.canFinalizeMonth}
+          canConfigure={user?.role === "TEACHER"}
           isAdmin={false}
-          currentUserId={user.id}
+          isGuest={isGuest}
+          currentUserId={user?.id ?? ""}
           page={payload.page}
           totalPages={payload.totalPages}
           totalCount={payload.totalCount}

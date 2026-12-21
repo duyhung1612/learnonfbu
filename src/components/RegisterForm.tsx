@@ -44,7 +44,7 @@ interface ClassOption {
   maxCapacity: number;
   isOpen: boolean;
   studentCount: number;
-  takenOrders: number[];
+  materialPrice?: number | null;
 }
 
 interface FieldHintEntry {
@@ -208,7 +208,6 @@ export function RegisterForm({
   const [email, setEmail] = useState("");
   const [gender, setGender] = useState<"MALE" | "FEMALE">("MALE");
   const [classId, setClassId] = useState("");
-  const [studentOrder, setStudentOrder] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -250,12 +249,10 @@ export function RegisterForm({
   }
 
   const selectedClass = classes.find((c) => c.id === classId) || null;
-  const parsedOrder = studentOrder.trim() ? Number(studentOrder) : null;
-  const isTakenConflict =
+  const selectedClassIsPaid =
     Boolean(selectedClass) &&
-    parsedOrder !== null &&
-    Number.isInteger(parsedOrder) &&
-    selectedClass!.takenOrders.includes(parsedOrder);
+    typeof selectedClass?.materialPrice === "number" &&
+    selectedClass.materialPrice > 0;
   const usernameCheck = username.trim()
     ? validateStudentCode(username)
     : { valid: true as const, error: undefined };
@@ -276,7 +273,7 @@ export function RegisterForm({
     if (!mssvValidation.valid) {
       setError(
         mssvValidation.error ||
-          "Mã sinh viên (MSSV) không đúng định dạng. Vui lòng nhập 6–20 ký tự viết liền không dấu có chữ số (VD: 2454800001)."
+          "Mã sinh viên (MSSV) không đúng định dạng. Vui lòng nhập 6–20 ký tự viết liền không dấu có chữ số (VD mẫu: 2454800001)."
       );
       setShakeTick((k) => k + 1);
       return;
@@ -295,28 +292,6 @@ export function RegisterForm({
       setError("Vui lòng chọn lớp học phần trước khi đăng ký.");
       setShakeTick((k) => k + 1);
       return;
-    }
-
-    if (selectedClass) {
-      if (
-        parsedOrder === null ||
-        !Number.isInteger(parsedOrder) ||
-        parsedOrder < 1 ||
-        parsedOrder > selectedClass.maxCapacity
-      ) {
-        setError(
-          `Vui lòng nhập số thứ tự (STT) hợp lệ từ 1 đến ${selectedClass.maxCapacity}.`
-        );
-        setShakeTick((k) => k + 1);
-        return;
-      }
-      if (isTakenConflict) {
-        setError(
-          `Số thứ tự (STT) ${parsedOrder} trong lớp ${selectedClass.code} đã có sinh viên khác đăng ký.`
-        );
-        setShakeTick((k) => k + 1);
-        return;
-      }
     }
 
     if (!STRONG_PASSWORD_REGEX.test(password)) {
@@ -348,7 +323,7 @@ export function RegisterForm({
           email: cleanEmail,
           gender,
           classId: classId || null,
-          studentOrder: selectedClass ? parsedOrder : null,
+          studentOrder: null,
           password,
           confirmPassword,
           turnstileToken,
@@ -367,7 +342,6 @@ export function RegisterForm({
       setFullName("");
       setUsername("");
       setEmail("");
-      setStudentOrder("");
       setPassword("");
       setConfirmPassword("");
       setTurnstileReset((k) => k + 1);
@@ -426,7 +400,7 @@ export function RegisterForm({
                 </span>
                 <div>
                   <h1 className="text-lg font-bold leading-snug text-slate-900">
-                    Đăng ký tài khoản học sinh
+                    Đăng ký tài khoản sinh viên
                   </h1>
                   <p className="text-xs text-slate-500">
                     Hoàn tất các thông tin bên dưới để gửi yêu cầu tạo tài khoản
@@ -534,7 +508,7 @@ export function RegisterForm({
                       side="right"
                       htmlFor="reg-username"
                       label="Mã sinh viên (MSSV - tài khoản) *"
-                      hint="Đây là tên tài khoản dùng để đăng nhập. Nhập MSSV 6–20 ký tự viết liền không dấu, không khoảng trắng và có chữ số (VD: 2454800001). Mỗi MSSV chỉ được đăng ký 1 lần."
+                      hint="Đây là tên tài khoản dùng để đăng nhập. Nhập MSSV 6–20 ký tự viết liền không dấu, không khoảng trắng và có chữ số (VD mẫu: 2454800001). Mỗi MSSV chỉ được đăng ký 1 lần."
                       activeHintKey={activeHintKey}
                       onOpenHint={openFieldHint}
                       onCloseHint={closeFieldHint}
@@ -547,11 +521,11 @@ export function RegisterForm({
                         minLength={6}
                         maxLength={20}
                         pattern="(?=.*\d)[A-Za-z0-9_-]{6,20}"
-                        title="MSSV gồm 6–20 ký tự viết liền không dấu, không khoảng trắng và có chữ số (VD: 2454800001)"
+                        title="MSSV gồm 6–20 ký tự viết liền không dấu, không khoảng trắng và có chữ số (VD mẫu: 2454800001)"
                         aria-invalid={!usernameCheck.valid}
                         value={username}
                         onChange={(e) => setUsername(e.target.value)}
-                        placeholder="2454800001"
+                        placeholder="VD mẫu: 2454800001"
                         className={`w-full rounded-xl border bg-white px-3.5 py-2 text-sm font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-500 outline-none focus:ring-2 ${
                           !usernameCheck.valid
                             ? "border-red-400 focus:border-red-500 focus:ring-red-100"
@@ -635,23 +609,23 @@ export function RegisterForm({
                       <GraduationCap className="h-3.5 w-3.5 text-blue-700" />
                       <span>2. Lớp học phần &amp; Danh sách lớp</span>
                     </div>
-                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12">
+                    <div className="grid grid-cols-1 gap-3.5">
                       <RegisterFieldRow
                         fieldKey="classId"
                         section={2}
                         htmlFor="reg-classId"
                         label="Lớp học phần *"
-                        hint="Chọn đúng lớp bạn đang theo học. Khi chọn lớp xong sẽ hiện thêm ô nhập số thứ tự (STT) của lớp đó."
+                        hint="Chọn đúng lớp bạn muốn đăng ký theo học. Các lớp có phí sẽ ghi rõ mức giá ngay cạnh tên lớp; mọi yêu cầu đăng ký qua web đều cần Admin hoặc giáo viên duyệt."
                         activeHintKey={activeHintKey}
                         onOpenHint={openFieldHint}
                         onCloseHint={closeFieldHint}
                         onToggleHint={toggleFieldHint}
-                        className={selectedClass ? "sm:col-span-8" : "sm:col-span-12"}
                       >
                         <AnimatedSelect
                           id="reg-classId"
                           ariaLabel="Lớp học phần"
                           size="md"
+                          wrapLabel
                           value={classId}
                           onChange={setClassId}
                           placeholder="-- Chọn lớp học phần --"
@@ -660,62 +634,40 @@ export function RegisterForm({
                             ...classes.map((c) => {
                               const isFull = c.studentCount >= c.maxCapacity;
                               const disabled = !c.isOpen || isFull;
+                              const isPaid =
+                                typeof c.materialPrice === "number" &&
+                                c.materialPrice > 0;
+                              const priceTag = isPaid
+                                ? ` · Có phí ${Math.round(c.materialPrice!).toLocaleString("vi-VN")}đ`
+                                : " · Miễn phí";
                               const statusSuffix = !c.isOpen
                                 ? " (Đã đóng)"
                                 : isFull
-                                ? ` (Lớp đã đủ sĩ số ${c.studentCount}/${c.maxCapacity})`
+                                ? ` (Đã đủ sĩ số ${c.studentCount}/${c.maxCapacity})`
                                 : ` (${c.studentCount}/${c.maxCapacity})`;
                               return {
                                 value: c.id,
-                                label: `${c.code} — ${c.name}${statusSuffix}`,
+                                label: `${c.code} — ${c.name}${priceTag}${statusSuffix}`,
                                 disabled,
                               };
                             }),
                           ]}
                         />
                       </RegisterFieldRow>
-
-                      {selectedClass && (
-                        <RegisterFieldRow
-                          fieldKey="studentOrder"
-                          section={2}
-                          htmlFor="reg-studentOrder"
-                          label="Số thứ tự (STT) *"
-                          hint={`Nhập đúng số thứ tự của bạn theo danh sách lớp ${selectedClass.code} (từ 1 đến ${selectedClass.maxCapacity}). Hệ thống báo ngay nếu STT đã có bạn khác đăng ký.`}
-                          activeHintKey={activeHintKey}
-                          onOpenHint={openFieldHint}
-                          onCloseHint={closeFieldHint}
-                          onToggleHint={toggleFieldHint}
-                          className="sm:col-span-4"
-                        >
-                          <input
-                            id="reg-studentOrder"
-                            type="number"
-                            min={1}
-                            max={selectedClass.maxCapacity}
-                            required
-                            value={studentOrder}
-                            onChange={(e) => setStudentOrder(e.target.value)}
-                            placeholder={`1 – ${selectedClass.maxCapacity}`}
-                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
-                          />
-                        </RegisterFieldRow>
-                      )}
                     </div>
 
-                    {selectedClass && selectedClass.takenOrders.length > 0 && (
-                      <p className="text-xs leading-relaxed text-slate-600">
-                        {"STT đã có người đăng ký: "}
-                        <span className="font-mono font-semibold text-slate-800">
-                          {selectedClass.takenOrders.join(", ")}
+                    {selectedClassIsPaid && selectedClass && (
+                      <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                        <span>
+                          <strong>Cảnh báo lớp có phí:</strong> Lớp{" "}
+                          <strong>{selectedClass.code} — {selectedClass.name}</strong> có mức phí{" "}
+                          <strong>
+                            {Math.round(selectedClass.materialPrice!).toLocaleString("vi-VN")}đ
+                          </strong>
+                          . Vui lòng xác nhận học phí trước khi gửi yêu cầu hoặc nhắn Zalo CSKH để được hướng dẫn.
                         </span>
-                        {"."}
-                      </p>
-                    )}
-                    {isTakenConflict && selectedClass && (
-                      <p className="text-xs font-semibold text-red-600">
-                        STT {parsedOrder} trong lớp {selectedClass.code} đã có sinh viên khác đăng ký.
-                      </p>
+                      </div>
                     )}
                     <NarrowSectionHint
                       hint={activeHint}
@@ -1024,14 +976,16 @@ export function RegisterForm({
               </>,
               selectedClass ? (
                 <>
-                  Nhập đúng số thứ tự (STT) theo danh sách lớp{" "}
-                  <strong>{selectedClass.code}</strong> (từ 1 đến{" "}
-                  {selectedClass.maxCapacity}).
+                  Chọn đúng lớp học phần{" "}
+                  <strong>{selectedClass.code}</strong>
+                  {selectedClassIsPaid
+                    ? ` (lớp có phí ${Math.round(selectedClass.materialPrice!).toLocaleString("vi-VN")}đ)`
+                    : " (miễn phí)"}
+                  . Yêu cầu vào lớp trực tiếp trên web cần Admin hoặc giáo viên duyệt.
                 </>
               ) : (
                 <>
-                  Chọn đúng <strong>lớp học phần</strong> và nhập đúng{" "}
-                  <strong>số thứ tự (STT)</strong> theo danh sách lớp.
+                  Chọn đúng <strong>lớp học phần</strong> bạn muốn đăng ký theo học. Các lớp có phí sẽ ghi rõ mức giá ngay cạnh tên lớp.
                 </>
               ),
               <>

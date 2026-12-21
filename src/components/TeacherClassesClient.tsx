@@ -1324,8 +1324,11 @@ export function TeacherClassesClient(props: {
   for (const cls of classes) {
     if (!canManage(cls)) continue;
     for (const order of cls.materialOrders ?? []) {
-      // Loại bỏ hoàn toàn đơn miễn phí tự bấm qua web đã hủy khỏi danh sách mới nhất
-      if ((order.amountVnd ?? 0) === 0 && order.status === "CANCELLED") {
+      // Loại bỏ hoàn toàn đơn miễn phí tự bấm qua web đã hủy/từ chối khỏi danh sách mới nhất
+      if (
+        (order.amountVnd ?? 0) === 0 &&
+        (order.status === "CANCELLED" || order.approvalStatus === "REJECTED")
+      ) {
         continue;
       }
       const existing = manageableOrderMap.get(order.id);
@@ -1499,15 +1502,18 @@ export function TeacherClassesClient(props: {
           transition={{ duration: 0.2, ease: "easeOut" }}
           className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm space-y-3"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            data-pet-avoid="true"
+            className="flex flex-wrap items-center justify-between gap-3"
+          >
             <div className="flex items-center gap-2">
               <ShoppingBag className="h-5 w-5 text-amber-600" />
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  Học sinh vừa mua &amp; đăng ký lớp mới nhất ({allManageableOrders.length})
+                  Sinh viên vừa mua &amp; đăng ký lớp mới nhất ({allManageableOrders.length})
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Hiển thị trực tiếp ai vừa đặt mua lớp nào, ảnh bill đính kèm và duyệt 1 chạm — không cần tìm từng lớp.
+                  Hiển thị trực tiếp ai vừa đăng ký lớp nào, nguồn đăng ký, ảnh bill đính kèm và duyệt 1 chạm — không cần tìm từng lớp.
                 </p>
               </div>
             </div>
@@ -1557,7 +1563,7 @@ export function TeacherClassesClient(props: {
             <div>
               <div className="hidden lg:grid lg:grid-cols-[minmax(150px,1.05fr)_minmax(175px,1.2fr)_minmax(240px,1.8fr)_minmax(200px,1.35fr)_minmax(150px,auto)] gap-3 px-3.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                 <span>Mã đơn &amp; Lớp</span>
-                <span>Học sinh</span>
+                <span>Sinh viên</span>
                 <span>Liên hệ</span>
                 <span>Trạng thái &amp; Học phí</span>
                 <span className="text-right">Thao tác</span>
@@ -1791,7 +1797,10 @@ export function TeacherClassesClient(props: {
                       </div>
 
                       {/* Col 5: Thao tác */}
-                      <div className="flex flex-wrap items-center gap-1.5 md:col-span-2 lg:col-span-1 lg:justify-end">
+                      <div
+                        data-pet-avoid="true"
+                        className="flex flex-wrap items-center gap-1.5 md:col-span-2 lg:col-span-1 lg:justify-end"
+                      >
                         {order.hasBill && order.billUrl && (
                           <button
                             type="button"
