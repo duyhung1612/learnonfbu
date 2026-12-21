@@ -62,6 +62,22 @@ export const getCachedHomePublicData = unstable_cache(
         sortBy: "diligence",
       }),
       prisma.class.findMany({
+        where: {
+          isOpen: true,
+          OR: [
+            { materials: { some: { isVisible: true } } },
+            {
+              examAssignments: {
+                some: {
+                  exam: {
+                    deletedAt: null,
+                    status: { in: ["PUBLISHED", "CLOSED"] },
+                  },
+                },
+              },
+            },
+          ],
+        },
         orderBy: { code: "asc" },
         select: {
           id: true,
@@ -232,7 +248,7 @@ export const getCachedHomePublicData = unstable_cache(
       ),
     };
   },
-  ["home-public-data-v2"],
+  ["home-public-data-v3"],
   {
     revalidate: CACHE_TTL_SECONDS.homePublic,
     tags: [CACHE_TAGS.homePublic],

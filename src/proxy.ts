@@ -149,7 +149,11 @@ export async function proxy(request: NextRequest) {
       pathname === "/api/admin/send-notice-email" &&
       Boolean(request.headers.get("x-admin-notice-secret")?.trim());
 
-    if (!isPublicApiPath(pathname) && !hasAdminNoticeSecretHeader) {
+    const isPublicReadOnlyApi =
+      (request.method === "GET" || request.method === "HEAD") &&
+      pathname === "/api/leaderboard";
+
+    if (!isPublicApiPath(pathname) && !isPublicReadOnlyApi && !hasAdminNoticeSecretHeader) {
       const session = token ? await verifySessionToken(token) : null;
       if (!session) {
         return NextResponse.json(
