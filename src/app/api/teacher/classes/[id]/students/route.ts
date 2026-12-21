@@ -64,7 +64,7 @@ export async function POST(
       const { studentId, username, studentOrder } = parsed.data;
       if (!studentId && !username) {
         return NextResponse.json(
-          { error: "Vui lòng chọn học sinh hoặc nhập MSSV cần thêm vào lớp." },
+          { error: "Vui lòng chọn học sinh hoặc nhập MSV cần thêm vào lớp." },
           { status: 400 }
         );
       }

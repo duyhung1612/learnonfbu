@@ -19,6 +19,7 @@ import {
 import {
   detectEmailDomainTypo,
   formatGoogleFormErrorVi,
+  replaceMssvLabel,
 } from "@/lib/google-form-helpers";
 import {
   maskDisplayName,
@@ -45,6 +46,12 @@ interface GoogleFormLogRow {
   emailSent: boolean;
   ipAddress: string | null;
   createdAt: string;
+  currentUserEmail?: string | null;
+  effectiveEmail?: string | null;
+  emailChangedSinceFailure?: boolean;
+  hasPermanentEmailFailure?: boolean;
+  permanentFailureAt?: string | null;
+  canResend?: boolean;
 }
 
 type LogFilterKey = "all" | "email_failed" | "errors" | "review" | "created";
@@ -61,6 +68,12 @@ function resolveLogBadge(log: GoogleFormLogRow): { label: string; cls: string } 
       return {
         label: "Đã tạo · Đã tự đổi MK",
         cls: "bg-sky-100 text-sky-800",
+      };
+    }
+    if (log.hasPermanentEmailFailure) {
+      return {
+        label: "Gmail sai/chưa tồn tại (dừng gửi)",
+        cls: "bg-slate-200 text-slate-900 border border-slate-300",
       };
     }
     if ((log.sheetStatus || "").includes("chờ hạn mức")) {
@@ -541,14 +554,19 @@ export function GoogleFormProtectionPanel(props: {
                   ? maskPiiInText(friendlyDetail)
                   : friendlyDetail;
                 const canResend =
-                  log.outcome === "CREATED" &&
-                  !log.emailSent &&
-                  !(log.sheetStatus || "").startsWith("Đã đăng nhập") &&
-                  Boolean(log.username);
+                  typeof log.canResend === "boolean"
+                    ? log.canResend
+                    : log.outcome === "CREATED" &&
+                      !log.emailSent &&
+                      !log.hasPermanentEmailFailure &&
+                      !(log.sheetStatus || "").startsWith("Đã đăng nhập") &&
+                      Boolean(log.username);
                 const needsReviewLink =
                   log.outcome === "NEEDS_ADMIN_REVIEW" ||
                   log.outcome === "PENDING_ADMIN" ||
-                  log.outcome === "REJECTED";
+                  log.outcome === "REJECTED" ||
+                  Boolean(log.hasPermanentEmailFailure);
+                const rawTooltip = replaceMssvLabel(log.reason || log.sheetStatus);
 
                 return (
                   <tr key={log.id} className="hover:bg-slate-50">
@@ -589,10 +607,23 @@ export function GoogleFormProtectionPanel(props: {
                       >
                         {badge.label}
                       </span>
+                      {log.hasPermanentEmailFailure && log.permanentFailureAt && (
+                        <div className="mt-0.5 text-[10px] text-slate-500">
+                          Phát hiện:{" "}
+                          {new Date(log.permanentFailureAt).toLocaleString("vi-VN", {
+                            timeZone: "Asia/Ho_Chi_Minh",
+                          })}
+                        </div>
+                      )}
+                      {log.emailChangedSinceFailure && log.effectiveEmail && (
+                        <div className="mt-0.5 text-[10px] font-semibold text-emerald-700">
+                          Đã đổi sang Gmail mới
+                        </div>
+                      )}
                     </td>
                     <td
                       className="px-3 py-2.5 text-slate-700 min-w-[200px]"
-                      title={masked ? undefined : log.reason || log.sheetStatus}
+                      title={masked ? undefined : rawTooltip}
                     >
                       <div className="break-words leading-relaxed">
                         {displayDetail}
@@ -613,6 +644,19 @@ export function GoogleFormProtectionPanel(props: {
                           )}
                           <span>Gửi lại email</span>
                         </button>
+                      ) : log.hasPermanentEmailFailure && log.username ? (
+                        <div className="flex flex-col items-center gap-1">
+                          <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                            Đã khóa gửi lại
+                          </span>
+                          <Link
+                            href={`/admin/users?q=${encodeURIComponent(log.username)}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-900 hover:bg-amber-100"
+                          >
+                            <span>Sửa Gmail</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </Link>
+                        </div>
                       ) : needsReviewLink && (log.username || log.email) ? (
                         <Link
                           href={`/admin/users?q=${encodeURIComponent(
@@ -674,10 +718,13 @@ export function GoogleFormProtectionPanel(props: {
               ? maskPiiInText(friendlyDetail)
               : friendlyDetail;
             const canResend =
-              log.outcome === "CREATED" &&
-              !log.emailSent &&
-              !(log.sheetStatus || "").startsWith("Đã đăng nhập") &&
-              Boolean(log.username);
+              typeof log.canResend === "boolean"
+                ? log.canResend
+                : log.outcome === "CREATED" &&
+                  !log.emailSent &&
+                  !log.hasPermanentEmailFailure &&
+                  !(log.sheetStatus || "").startsWith("Đã đăng nhập") &&
+                  Boolean(log.username);
 
             return (
               <div
@@ -718,7 +765,15 @@ export function GoogleFormProtectionPanel(props: {
                 <div className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-slate-700 break-words">
                   {displayDetail}
                 </div>
-                {canResend && (
+                {log.hasPermanentEmailFailure && log.permanentFailureAt && (
+                  <div className="text-[11px] font-semibold text-slate-600">
+                    Phát hiện lỗi vĩnh viễn:{" "}
+                    {new Date(log.permanentFailureAt).toLocaleString("vi-VN", {
+                      timeZone: "Asia/Ho_Chi_Minh",
+                    })}
+                  </div>
+                )}
+                {canResend ? (
                   <div className="pt-1">
                     <button
                       type="button"
@@ -734,7 +789,20 @@ export function GoogleFormProtectionPanel(props: {
                       <span>Gửi lại email</span>
                     </button>
                   </div>
-                )}
+                ) : log.hasPermanentEmailFailure && log.username ? (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <span className="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600">
+                      Đã khóa gửi lại (sửa Gmail trước)
+                    </span>
+                    <Link
+                      href={`/admin/users?q=${encodeURIComponent(log.username)}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900"
+                    >
+                      <span>Sửa Gmail</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </Link>
+                  </div>
+                ) : null}
               </div>
             );
           })

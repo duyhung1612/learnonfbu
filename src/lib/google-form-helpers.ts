@@ -25,6 +25,11 @@ export function detectEmailDomainTypo(
   return { typoDomain: domain, suggestedDomain };
 }
 
+export function replaceMssvLabel(text: string | null | undefined): string {
+  if (!text) return "";
+  return text.replace(/\bMSSV\b/g, "MSV");
+}
+
 export function formatGoogleFormErrorVi(
   reason?: string | null,
   sheetStatus?: string | null
@@ -35,6 +40,15 @@ export function formatGoogleFormErrorVi(
   const lower = raw.toLowerCase();
   const notes: string[] = [];
 
+  if (
+    /550[- ]5\.1\.(?:1|10)|550[- ]5\.2\.1|554[- ]5\.1\.2|553[- ]5\.1\.3|501[- ]5\.1\.3|user unknown|unknown user|no such user|does not exist|recipient address rejected|recipient not found|mailbox unavailable|mailbox not found|bad destination mailbox|invalid recipient|domain not found|address rejected|permanent_failure|lỗi vĩnh viễn|chưa tồn tại|không tồn tại|dừng gửi/i.test(
+      raw
+    )
+  ) {
+    notes.push(
+      "Gmail sai hoặc chưa tồn tại (lỗi vĩnh viễn) — đã dừng gửi tự động và thủ công. Vui lòng sửa sang Gmail mới rồi mới gửi lại."
+    );
+  }
   if (
     /550[- ]5\.4\.5|daily (?:user )?sending limit|sending limit exceeded|quota_exceeded|quota exceeded|chờ hạn mức/i.test(
       raw
@@ -57,8 +71,8 @@ export function formatGoogleFormErrorVi(
   }
 
   if (notes.length > 0) {
-    return notes.join(" ").replace(/\bMSSV\b/g, "MSV");
+    return replaceMssvLabel(notes.join(" "));
   }
 
-  return raw.replace(/\bMSSV\b/g, "MSV");
+  return replaceMssvLabel(raw);
 }

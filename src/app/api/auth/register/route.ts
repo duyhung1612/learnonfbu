@@ -45,7 +45,7 @@ const registerSchema = z
             code: z.ZodIssueCode.custom,
             message:
               res.error ||
-              "Mã sinh viên (MSSV) không đúng định dạng (6–20 ký tự viết liền không dấu, có chữ số).",
+              "Mã sinh viên (MSV) không đúng định dạng (6–20 ký tự viết liền không dấu, có chữ số).",
           });
         }
       }),

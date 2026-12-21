@@ -889,6 +889,10 @@ export function StudentProfileClient(props: ProfileProps) {
           {
             allowPremiumItems:
               nextIsPremium || !isStudent || Boolean(data.staffFreeUnlock),
+            unlockedKeys:
+              !isStudent || Boolean(data.staffFreeUnlock)
+                ? undefined
+                : data.unlockedKeys,
           }
         );
         const nextPetItem =
@@ -924,20 +928,55 @@ export function StudentProfileClient(props: ProfileProps) {
       (props.user.isPremium || shop.isPremium)
   );
   const unlockedKeySet = new Set(shop.unlockedKeys);
+  const purchaseSourceMap = shop.purchaseSources || {};
+  const verifiedUnlockedKeys = isStaffFreeShop
+    ? undefined
+    : fullCatalog
+        .filter((item) => {
+          if (
+            item.isDefault ||
+            (item.priceCoins === 0 && !item.milestone && !item.premiumOnly)
+          ) {
+            return true;
+          }
+          if (item.milestone) {
+            return (
+              Boolean(shop.milestones?.[item.milestone]?.achieved) ||
+              Boolean(purchaseSourceMap[item.key])
+            );
+          }
+          return unlockedKeySet.has(item.key);
+        })
+        .map((item) => item.key);
+  const verifiedUnlockedSet = verifiedUnlockedKeys
+    ? new Set(verifiedUnlockedKeys)
+    : null;
   const effectiveShopGender = shop.gender === "FEMALE" ? "FEMALE" : "MALE";
   const activeEquippedCharacter = resolveEffectiveEquippedCharacter(
     shop.equippedCharacter,
     effectiveShopGender,
     {
       allowPremiumItems: isPremium || isStaffFreeShop,
-      unlockedKeys: isStaffFreeShop ? undefined : shop.unlockedKeys,
+      unlockedKeys: verifiedUnlockedKeys,
     }
   );
 
-  const isItemUnlocked = (item: AvatarShopItem) =>
-    isStaffFreeShop ||
-    (item.priceCoins === 0 && !item.milestone && !item.premiumOnly) ||
-    unlockedKeySet.has(item.key);
+  const isItemUnlocked = (item: AvatarShopItem) => {
+    if (isStaffFreeShop) return true;
+    if (
+      item.isDefault ||
+      (item.priceCoins === 0 && !item.milestone && !item.premiumOnly)
+    ) {
+      return true;
+    }
+    if (item.milestone) {
+      return (
+        Boolean(shop.milestones?.[item.milestone]?.achieved) ||
+        Boolean(purchaseSourceMap[item.key])
+      );
+    }
+    return verifiedUnlockedSet ? verifiedUnlockedSet.has(item.key) : unlockedKeySet.has(item.key);
+  };
 
   const isItemMyCollection = (item: AvatarShopItem) => isItemUnlocked(item);
 

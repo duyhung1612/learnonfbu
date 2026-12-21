@@ -486,8 +486,8 @@ export function parseGoogleFormRegisterPayload(
   if (!rawMssv) {
     errors.push(
       nameCheck.value
-        ? `Thiếu MSSV cho "${nameCheck.value}".`
-        : "Thiếu MSSV sinh viên."
+        ? `Thiếu MSV cho "${nameCheck.value}".`
+        : "Thiếu MSV sinh viên."
     );
   } else {
     username = rawMssv;
@@ -497,7 +497,7 @@ export function parseGoogleFormRegisterPayload(
       !GOOGLE_FORM_MSSV_RE.test(username)
     ) {
       errors.push(
-        `MSSV "${username.slice(0, 30)}" không đúng định dạng sinh viên FBU (phải gồm 8–12 chữ số).`
+        `MSV "${username.slice(0, 30)}" không đúng định dạng sinh viên FBU (phải gồm 8–12 chữ số).`
       );
     }
   }

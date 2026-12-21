@@ -9,6 +9,7 @@ import {
 import {
   checkCredentialEmailRateLimit,
   checkGlobalEmailBurstPacing,
+  hasPermanentBounce,
   normalizeOptionalEmail,
   sendGoogleFormResendCredentialsEmail,
 } from "@/lib/email";
@@ -72,7 +73,7 @@ export async function POST(request: Request) {
       {
         ok: false,
         status: "ERROR",
-        sheetStatus: "Lỗi: Thiếu hoặc sai MSSV",
+        sheetStatus: "Lỗi: Thiếu hoặc sai MSV",
         error: parsed.error.issues[0]?.message || "Dữ liệu không hợp lệ.",
       },
       { status: 400 }
@@ -179,8 +180,24 @@ export async function POST(request: Request) {
       {
         ok: false,
         status: "INVALID_EMAIL",
-        sheetStatus: "Lỗi: Tài khoản chưa có Gmail hợp lệ",
+        permanentEmailError: true,
+        sheetStatus: "Lỗi vĩnh viễn Gmail: Tài khoản chưa có Gmail hợp lệ (dừng gửi)",
         error: "Không có địa chỉ Gmail hợp lệ để gửi.",
+      },
+      { status: 400 }
+    );
+  }
+
+  if (await hasPermanentBounce(targetEmail)) {
+    const bounceStatus =
+      "Lỗi vĩnh viễn Gmail: Địa chỉ sai/chưa tồn tại (dừng gửi — cần sửa Gmail)";
+    return NextResponse.json(
+      {
+        ok: false,
+        status: "PERMANENT_FAILURE",
+        permanentEmailError: true,
+        sheetStatus: bounceStatus,
+        error: bounceStatus,
       },
       { status: 400 }
     );
@@ -270,7 +287,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const globalPacing = await checkGlobalEmailBurstPacing({ maxPerMinute: 12 });
+  const globalPacing = await checkGlobalEmailBurstPacing({ maxPerMinute: 8 });
   if (!globalPacing.allowed) {
     return NextResponse.json(
       {
@@ -321,6 +338,37 @@ export async function POST(request: Request) {
   }
 
   if (!delivery.ok) {
+    if (delivery.status === "PERMANENT_FAILURE") {
+      const permStatus =
+        "Lỗi vĩnh viễn Gmail: Địa chỉ sai/chưa tồn tại (dừng gửi — cần sửa Gmail)";
+      await prisma.googleFormSubmissionLog
+        .updateMany({
+          where: {
+            outcome: "CREATED",
+            OR: [{ createdUserId: user.id }, { username: user.username }],
+          },
+          data: {
+            emailSent: false,
+            sheetStatus: permStatus,
+            reason:
+              delivery.error?.slice(0, 500) ||
+              "Gmail sai hoặc chưa tồn tại (đã dừng gửi).",
+          },
+        })
+        .catch(() => null);
+
+      return NextResponse.json(
+        {
+          ok: false,
+          status: "PERMANENT_FAILURE",
+          permanentEmailError: true,
+          sheetStatus: permStatus,
+          error: permStatus,
+        },
+        { status: 400 }
+      );
+    }
+
     if (delivery.isQuotaExceeded) {
       await prisma.googleFormSubmissionLog
         .updateMany({

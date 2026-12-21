@@ -39,7 +39,7 @@ export default async function TeacherClassSummaryPage({
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50 overflow-x-hidden">
-      <main className="mx-auto w-full min-w-0 max-w-[1560px] flex-1 px-4 pt-8 pb-24 sm:px-6 sm:pb-8 space-y-6">
+      <main className="mx-auto w-full min-w-0 max-w-[1560px] flex-1 px-4 pt-8 pb-28 sm:px-6 sm:pb-24 space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
             Tổng hợp lớp · Tiến độ &amp; Điểm Chăm

@@ -6,6 +6,8 @@ import { getAppSettings } from "./app-settings";
 import { CACHE_TAGS, CACHE_TTL_SECONDS } from "./cache-tags";
 import { getReqUserDiligenceSum } from "./layout-request-cache";
 import {
+  AVATAR_ITEM_BY_KEY,
+  AVATAR_MILESTONE_META,
   calculateAvatarShopCoins,
   resolveDisplayGender,
   resolveEffectiveEquippedCharacter,
@@ -618,7 +620,7 @@ const getCachedLeaderboardCore = unstable_cache(
     status: "ACTIVE" as const,
     isTestAccount: false,
   };
-  const [logs, attempts, allMonthlyAwards] =
+  const [logs, attempts, allMonthlyAwards, milestonePurchases] =
     studentIds.length > 0
       ? await Promise.all([
           prisma.diligenceLog.findMany({
@@ -666,8 +668,21 @@ const getCachedLeaderboardCore = unstable_cache(
               rank: true,
             },
           }),
+          prisma.userAvatarPurchase.findMany({
+            where: {
+              userId: { in: studentIds },
+            },
+            select: { userId: true, itemId: true },
+          }),
         ])
-      : [[], [], []];
+      : [[], [], [], []];
+
+  const milestonePurchasesByUser = new Map<string, Set<string>>();
+  for (const mp of milestonePurchases) {
+    const set = milestonePurchasesByUser.get(mp.userId) ?? new Set<string>();
+    set.add(mp.itemId);
+    milestonePurchasesByUser.set(mp.userId, set);
+  }
 
   const monthlyWinsByUser = new Map<
     string,
@@ -907,11 +922,6 @@ const getCachedLeaderboardCore = unstable_cache(
       );
 
       const effectiveIsPremium = Boolean(settings.premiumEnabled && s.isPremium);
-      const resolvedEquip = resolveEffectiveEquippedCharacter(
-        s.equippedCharacter,
-        displayGender,
-        { allowPremiumItems: effectiveIsPremium }
-      );
       const allTimeDiligence = allTimeDiligenceByUser.get(s.id) ?? 0;
       const allTimeSt = allTimeAttemptStatsByUser.get(s.id) ?? {
         completed: 0,
@@ -920,6 +930,45 @@ const getCachedLeaderboardCore = unstable_cache(
       };
       const monthlyWins = monthlyWinsByUser.get(s.id) ?? [];
       const resolvedLongestStreak = Math.max(s.longestStreak, effectiveStreak);
+      const milestonePurchasedSet = milestonePurchasesByUser.get(s.id);
+      const unlockedCheckKeys: string[] = [];
+      if (s.equippedCharacter && typeof s.equippedCharacter === "object") {
+        for (const k of Object.values(s.equippedCharacter as Record<string, unknown>)) {
+          if (typeof k !== "string") continue;
+          const meta = AVATAR_ITEM_BY_KEY.get(k);
+          if (!meta?.milestone) {
+            unlockedCheckKeys.push(k);
+            continue;
+          }
+          if (milestonePurchasedSet?.has(k)) {
+            unlockedCheckKeys.push(k);
+            continue;
+          }
+          const m = meta.milestone;
+          const target = AVATAR_MILESTONE_META[m].target;
+          const curVal =
+            m === "EXAMS_COMPLETED_20"
+              ? allTimeSt.completed
+              : m === "EXAMS_ABOVE_8_10"
+              ? allTimeSt.above8
+              : m === "EXAMS_ABOVE_9_5"
+              ? allTimeSt.above9
+              : m === "STREAK_14_DAYS"
+              ? resolvedLongestStreak
+              : allTimeDiligence;
+          if (curVal >= target) {
+            unlockedCheckKeys.push(k);
+          }
+        }
+      }
+      const resolvedEquip = resolveEffectiveEquippedCharacter(
+        s.equippedCharacter,
+        displayGender,
+        {
+          allowPremiumItems: effectiveIsPremium,
+          unlockedKeys: unlockedCheckKeys,
+        }
+      );
 
       return {
         userId: s.id,
@@ -1111,6 +1160,19 @@ const getCachedLeaderboardCore = unstable_cache(
                       allowPremiumItems: Boolean(
                         settings.premiumEnabled && aw.user.isPremium
                       ),
+                      unlockedKeys: (() => {
+                        const r = rankedByUserId.get(aw.userId);
+                        if (r) return Object.values(r.equippedCharacter);
+                        const mp = milestonePurchasesByUser.get(aw.userId);
+                        return Object.values(
+                          aw.user.equippedCharacter as Record<string, unknown>
+                        ).filter((val): val is string => {
+                          if (typeof val !== "string") return false;
+                          const meta = AVATAR_ITEM_BY_KEY.get(val);
+                          if (!meta?.milestone) return true;
+                          return Boolean(mp?.has(val));
+                        });
+                      })(),
                     }
                   ) as unknown as Record<string, string>)
                 : aw.user.equippedCharacter,

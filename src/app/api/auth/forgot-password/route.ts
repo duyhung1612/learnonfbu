@@ -223,6 +223,26 @@ export async function POST(request: Request) {
           });
         }
 
+        if (mailRes.status === "PERMANENT_FAILURE") {
+          logDetail = `PERMANENT_FAILURE: Gmail không tồn tại hoặc không nhận thư, ĐÃ DỪNG GỬI và CHƯA đổi mật khẩu (${user.fullName})${
+            note ? ` — Ghi chú: ${note}` : ""
+          }`;
+          await recordAccessLog({
+            userId: user.id,
+            username: user.username,
+            action: "PASSWORD_RESET_REQUEST",
+            detail: logDetail,
+            ipAddress: ip,
+            xffChain,
+          });
+          return NextResponse.json(
+            {
+              error: `Địa chỉ Gmail này không tồn tại hoặc không nhận được thư (mật khẩu cũ vẫn giữ nguyên). Vui lòng liên hệ Zalo hỗ trợ ${zaloPhone} để cập nhật Gmail mới.`,
+            },
+            { status: 400 }
+          );
+        }
+
         if (mailRes.isQuotaExceeded) {
           logDetail = `QUOTA_EXCEEDED: Gmail chạm giới hạn gửi trong ngày, CHƯA đổi mật khẩu và CHƯA gửi thư (${user.fullName})${
             note ? ` — Ghi chú: ${note}` : ""

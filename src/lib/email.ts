@@ -612,12 +612,14 @@ export async function getGmailUsageBudget(): Promise<{
   };
 }
 
-async function hasPermanentBounce(email: string): Promise<boolean> {
+export async function hasPermanentBounce(email: string): Promise<boolean> {
+  const clean = normalizeOptionalEmail(email);
+  if (!clean) return false;
   const since = new Date(Date.now() - PERMANENT_BOUNCE_SUPPRESS_MS);
   const row = await prisma.emailNotificationLog
     .findFirst({
       where: {
-        toEmail: email,
+        toEmail: clean,
         status: "PERMANENT_FAILURE",
         createdAt: { gte: since },
       },
@@ -625,6 +627,39 @@ async function hasPermanentBounce(email: string): Promise<boolean> {
     })
     .catch(() => null);
   return Boolean(row);
+}
+
+export async function getPermanentBounceMap(
+  emails: Array<string | null | undefined>
+): Promise<Map<string, Date>> {
+  const unique = Array.from(
+    new Set(
+      emails
+        .map((e) => normalizeOptionalEmail(e))
+        .filter((e): e is string => Boolean(e))
+    )
+  );
+  const map = new Map<string, Date>();
+  if (unique.length === 0) return map;
+  const since = new Date(Date.now() - PERMANENT_BOUNCE_SUPPRESS_MS);
+  const rows = await prisma.emailNotificationLog
+    .findMany({
+      where: {
+        toEmail: { in: unique },
+        status: "PERMANENT_FAILURE",
+        createdAt: { gte: since },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { toEmail: true, createdAt: true },
+    })
+    .catch(() => []);
+  for (const r of rows) {
+    const key = r.toEmail.trim().toLowerCase();
+    if (!map.has(key)) {
+      map.set(key, r.createdAt);
+    }
+  }
+  return map;
 }
 
 /**
@@ -826,7 +861,7 @@ async function claimEmailDedupSlot(params: {
   const existing = await prisma.emailNotificationLog
     .findUnique({
       where: { dedupKey: params.dedupKey },
-      select: { status: true, createdAt: true },
+      select: { status: true, createdAt: true, toEmail: true },
     })
     .catch(() => null);
 
@@ -836,7 +871,9 @@ async function claimEmailDedupSlot(params: {
   if (existing.status === "SENT") {
     return "ALREADY_SENT";
   }
-  if (existing.status === "PERMANENT_FAILURE") {
+  const sameRecipient =
+    existing.toEmail.trim().toLowerCase() === params.toEmail.trim().toLowerCase();
+  if (existing.status === "PERMANENT_FAILURE" && sameRecipient) {
     return "PERMANENT_FAILURE";
   }
   if (existing.status === "SENDING" && existing.createdAt > staleBefore) {
@@ -849,6 +886,10 @@ async function claimEmailDedupSlot(params: {
         dedupKey: params.dedupKey,
         OR: [
           { status: { in: ["QUEUED", "FAILED", "QUOTA_EXCEEDED", "SKIPPED"] } },
+          {
+            status: "PERMANENT_FAILURE",
+            toEmail: { not: params.toEmail },
+          },
           { status: "SENDING", createdAt: { lte: staleBefore } },
         ],
       },
@@ -871,12 +912,17 @@ async function claimEmailDedupSlot(params: {
   const latest = await prisma.emailNotificationLog
     .findUnique({
       where: { dedupKey: params.dedupKey },
-      select: { status: true },
+      select: { status: true, toEmail: true },
     })
     .catch(() => null);
 
   if (latest?.status === "SENT") return "ALREADY_SENT";
-  if (latest?.status === "PERMANENT_FAILURE") return "PERMANENT_FAILURE";
+  if (
+    latest?.status === "PERMANENT_FAILURE" &&
+    latest.toEmail.trim().toLowerCase() === params.toEmail.trim().toLowerCase()
+  ) {
+    return "PERMANENT_FAILURE";
+  }
   return "IN_PROGRESS";
 }
 

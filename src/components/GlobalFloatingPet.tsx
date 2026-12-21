@@ -808,32 +808,36 @@ export function GlobalFloatingPet({
       motionStateRef.current.y = clamped0.y;
       setPos(clamped0);
     }
-    let scrollTimer: number | undefined;
+    let scrollRafId: number | null = null;
     const refreshAvoid = () => {
+      scrollRafId = null;
       const m = getViewportMetrics(allowBottomNav);
       const fresh = scanPageAvoidRects(m.vw, m.vh);
       avoidRectsRef.current = fresh;
       lastAvoidScanRef.current = Date.now();
       const cur = posRef.current;
+      const onLeftSide = cur.x <= m.vw * 0.62;
       const isDenseNow = isDenseWorkbenchPath(pathname);
       const pad = isDenseNow
-        ? { right: 32, top: 8, bottom: 4, left: 4 }
-        : { top: 34, right: 6, bottom: 4, left: 6 };
-      const overlap = scorePositionPenalty(cur.x, cur.y, m.size, fresh, pad) > 0.06;
+        ? onLeftSide
+          ? { right: 34, top: 10, bottom: 6, left: 6 }
+          : { left: 34, top: 10, bottom: 6, right: 6 }
+        : { top: 36, right: 12, bottom: 6, left: 12 };
+      const overlap = scorePositionPenalty(cur.x, cur.y, m.size, fresh, pad) > 0.04;
       setIsOverContent(overlap);
     };
     const onScroll = () => {
-      if (scrollTimer !== undefined) window.clearTimeout(scrollTimer);
-      scrollTimer = window.setTimeout(refreshAvoid, 80);
+      if (scrollRafId !== null) return;
+      scrollRafId = window.requestAnimationFrame(refreshAvoid);
     };
-    const initTimer = window.setTimeout(refreshAvoid, 180);
+    const initTimer = window.setTimeout(refreshAvoid, 120);
     window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", refreshAvoid, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
     return () => {
       window.clearTimeout(initTimer);
-      if (scrollTimer !== undefined) window.clearTimeout(scrollTimer);
+      if (scrollRafId !== null) window.cancelAnimationFrame(scrollRafId);
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", refreshAvoid);
+      window.removeEventListener("resize", onScroll);
     };
   }, [mounted, pathname, allowBottomNav]);
 
@@ -1153,27 +1157,15 @@ export function GlobalFloatingPet({
       }, 60);
     };
 
-    let scrollCheckTimer: number | null = null;
+    let focusScrollRaf: number | null = null;
     const onScrollOrResize = () => {
-      if (scrollCheckTimer !== null) return;
-      scrollCheckTimer = window.setTimeout(() => {
-        scrollCheckTimer = null;
+      if (focusScrollRaf !== null) return;
+      focusScrollRaf = window.requestAnimationFrame(() => {
+        focusScrollRaf = null;
         if (isEditableField(document.activeElement)) {
           checkOverlapWithEl(document.activeElement);
         }
-        const m = getViewportMetrics(allowBottomNav);
-        const fresh = scanPageAvoidRects(m.vw, m.vh);
-        avoidRectsRef.current = fresh;
-        lastAvoidScanRef.current = Date.now();
-        const isDenseNow = isDenseWorkbenchPath(pathname);
-        const pad = isDenseNow
-          ? { right: 32, top: 8, bottom: 4, left: 4 }
-          : { top: 34, right: 6, bottom: 4, left: 6 };
-        setIsOverContent(
-          scorePositionPenalty(posRef.current.x, posRef.current.y, m.size, fresh, pad) >
-            0.06
-        );
-      }, 90);
+      });
     };
 
     window.addEventListener("fbu-modal-state-change", onModalChange);
@@ -1183,7 +1175,7 @@ export function GlobalFloatingPet({
     window.addEventListener("resize", onScrollOrResize, { passive: true });
 
     return () => {
-      if (scrollCheckTimer !== null) window.clearTimeout(scrollCheckTimer);
+      if (focusScrollRaf !== null) window.cancelAnimationFrame(focusScrollRaf);
       window.removeEventListener("fbu-modal-state-change", onModalChange);
       document.removeEventListener("focusin", onFocusIn, true);
       document.removeEventListener("focusout", onFocusOut, true);
@@ -2085,6 +2077,7 @@ export function GlobalFloatingPet({
       data-pet-sleeping={isAsleep ? "true" : "false"}
       data-pet-hiding="false"
       data-pet-compact={shouldCompactDock ? "true" : "false"}
+      data-pet-overlap-pass={isOverContent && !isInteractingWithPet ? "true" : "false"}
       onMouseEnter={() => {
         setControlsOpen(true);
         clearTimer(controlsTimerRef);
@@ -2094,19 +2087,17 @@ export function GlobalFloatingPet({
           setControlsOpen(false);
         }
       }}
-      className={`group no-print fixed top-0 left-0 z-[30] h-12 w-12 sm:h-14 sm:w-14 overflow-visible will-change-transform rounded-2xl transition-opacity duration-200 ${
+      className={`group no-print fixed top-0 left-0 z-[30] h-12 w-12 sm:h-14 sm:w-14 overflow-visible will-change-transform rounded-2xl transition-opacity duration-150 ${
         isModalOpen
           ? "pointer-events-none opacity-0"
           : isOverFocusedField && !isInteractingWithPet
-          ? "pointer-events-none opacity-20"
+          ? "pointer-events-none"
           : isOverContent && !isInteractingWithPet
-          ? isDenseWorkbench
-            ? "pointer-events-none opacity-25 hover:pointer-events-auto hover:opacity-100"
-            : "opacity-35 hover:opacity-100"
+          ? "pointer-events-none"
           : "opacity-100"
       }`}
     >
-      {/* Vùng chạm/kéo thú cưng riêng biệt — tách khỏi các nút điều khiển anh em để không lồng interactive element */}
+      {/* Vùng chạm/kéo thú cưng riêng biệt — mờ nhẹ & cho bấm xuyên khi cuộn đè chữ/nút, vẫn giữ nguyên animation */}
       <div
         role="button"
         tabIndex={0}
@@ -2127,12 +2118,14 @@ export function GlobalFloatingPet({
             triggerTapReaction("keyboard");
           }
         }}
-        className={`relative h-full w-full touch-none select-none overflow-visible rounded-2xl origin-bottom-left transition-transform duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-          shouldCompactDock
-            ? "scale-[0.72] hover:scale-100"
+        className={`relative h-full w-full touch-none select-none overflow-visible rounded-2xl origin-bottom-left transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+          (isOverContent || isOverFocusedField) && !isInteractingWithPet
+            ? "pointer-events-none opacity-15 scale-[0.72]"
+            : shouldCompactDock
+            ? "pointer-events-auto scale-[0.72] hover:scale-100"
             : isDenseWorkbench && !isInteractingWithPet
-            ? "scale-[0.84] hover:scale-100"
-            : "scale-100"
+            ? "pointer-events-auto scale-[0.84] hover:scale-100"
+            : "pointer-events-auto scale-100"
         } ${
           isDragging
             ? "cursor-grabbing drop-shadow-[0_14px_24px_rgba(15,23,42,0.34)]"
@@ -2322,17 +2315,19 @@ export function GlobalFloatingPet({
         </div>
       )}
 
-      {/* Thanh điều khiển gắn sát cạnh pet — nút Cài đặt thú cưng gọn gàng, trên trang quản trị đặt ngang để không chèn lên chữ phía trên */}
+      {/* Thanh điều khiển gắn sát mép ngoài pet — luôn bấm được bánh răng để mở cài đặt/ẩn/đưa về góc, thu gọn khi cuộn qua nội dung */}
       {!isDragging && (
         <div
           data-pet-control="true"
-          className={`absolute z-40 flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/95 p-0.5 shadow-md backdrop-blur-xs pointer-events-auto transition-opacity duration-200 ${
-            isOverContent && !isInteractingWithPet ? "opacity-55 hover:opacity-100" : "opacity-100"
+          className={`absolute z-40 flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/95 p-0.5 shadow-md backdrop-blur-xs pointer-events-auto transition-opacity duration-150 ${
+            isOverContent && !isInteractingWithPet
+              ? "opacity-45 hover:opacity-100 focus-within:opacity-100"
+              : "opacity-100"
           } ${
-            isDenseWorkbench && !controlsOpen && !settingsOpen
+            (isDenseWorkbench || isOverContent) && !controlsOpen && !settingsOpen
               ? controlsOnLeft
-                ? "right-full mr-1 bottom-0.5"
-                : "left-9 sm:left-11 bottom-0.5"
+                ? "right-full mr-0.5 bottom-0"
+                : "left-0 bottom-0"
               : `${controlsOnLeft ? "right-0" : "left-0"} ${
                   controlsTopAligned ? "top-full mt-1" : "bottom-full mb-1"
                 }`
@@ -2351,7 +2346,7 @@ export function GlobalFloatingPet({
             title="Cài đặt thú cưng & Trò trốn tìm"
             aria-label="Cài đặt thú cưng"
             className={`flex cursor-pointer items-center justify-center rounded-full transition ${
-              isDenseWorkbench && !controlsOpen && !settingsOpen
+              (isDenseWorkbench || isOverContent) && !controlsOpen && !settingsOpen
                 ? "h-6 w-6"
                 : "h-7 w-7"
             } ${
@@ -2360,7 +2355,7 @@ export function GlobalFloatingPet({
                 : "text-slate-700 hover:bg-indigo-50 hover:text-indigo-700"
             }`}
           >
-            <Settings className={isDenseWorkbench && !controlsOpen && !settingsOpen ? "h-3 w-3" : "h-3.5 w-3.5"} />
+            <Settings className={(isDenseWorkbench || isOverContent) && !controlsOpen && !settingsOpen ? "h-3 w-3" : "h-3.5 w-3.5"} />
           </button>
           {(controlsOpen || settingsOpen) && (
             <>

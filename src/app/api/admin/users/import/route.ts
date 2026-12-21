@@ -206,13 +206,13 @@ export async function POST(request: Request) {
 
     const missing: string[] = [];
     if (colName === -1) missing.push("Họ tên");
-    if (colMssv === -1) missing.push("MSSV");
+    if (colMssv === -1) missing.push("MSV");
     if (missing.length > 0) {
       return NextResponse.json(
         {
           error: `Thiếu cột bắt buộc: ${missing.join(
             ", "
-          )}. File cần có các cột: Họ tên, MSSV, Gmail, Ngành học, Lớp tiếng Anh muốn chọn, Vai trò.`,
+          )}. File cần có các cột: Họ tên, MSV, Gmail, Ngành học, Lớp tiếng Anh muốn chọn, Vai trò.`,
         },
         { status: 400 }
       );
@@ -299,24 +299,24 @@ export async function POST(request: Request) {
       let username = "";
       if (!rawUsername) {
         rowErrors.push(
-          fullName ? `Thiếu MSSV cho "${fullName}".` : "Thiếu MSSV / Tên đăng nhập."
+          fullName ? `Thiếu MSV cho "${fullName}".` : "Thiếu MSV."
         );
       } else {
         username = normalizeUsername(rawUsername);
         if (!IMPORT_USERNAME_RE.test(username)) {
           rowErrors.push(
-            `MSSV / tên đăng nhập "${username}" không hợp lệ (chỉ gồm A-Z, 0-9, '.', '-' hoặc '_', dài 2–30 ký tự).`
+            `MSV "${username}" không hợp lệ (chỉ gồm A-Z, 0-9, '.', '-' hoặc '_', dài 2–30 ký tự).`
           );
         } else {
           const dupDbUser = existingUsernameMap.get(username);
           const dupFileRow = createdInFileUsernames.get(username);
           if (dupDbUser) {
             rowErrors.push(
-              `Trùng MSSV "${username}" (đã tồn tại tài khoản ${dupDbUser.fullName}).`
+              `Trùng MSV "${username}" (đã tồn tại tài khoản ${dupDbUser.fullName}).`
             );
           } else if (dupFileRow !== undefined) {
             rowErrors.push(
-              `Trùng MSSV "${username}" với dòng ${dupFileRow} trong cùng file.`
+              `Trùng MSV "${username}" với dòng ${dupFileRow} trong cùng file.`
             );
           }
         }
@@ -500,7 +500,7 @@ export async function POST(request: Request) {
         ) {
           errors.push({
             row: rowNum,
-            reason: `MSSV "${username}" hoặc Gmail "${cleanEmail || ""}" bị trùng khi lưu dữ liệu.`,
+            reason: `MSV "${username}" hoặc Gmail "${cleanEmail || ""}" bị trùng khi lưu dữ liệu.`,
           });
           continue;
         }

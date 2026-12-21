@@ -268,7 +268,7 @@ export default async function AdminFeedbackManagePage({
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 space-y-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-8 pb-28 sm:px-6 sm:pb-24 space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
             Trung tâm Góp ý, CSKH &amp; Đơn mua lớp

@@ -106,7 +106,7 @@ export const SLOGAN_AUDIENCE_OPTIONS: Array<{
 ];
 
 export const SLOGAN_PLACEHOLDERS: Array<{ token: string; desc: string }> = [
-  { token: "{ten}", desc: "Tên gọi ngắn (không kèm MSSV/email/SĐT)" },
+  { token: "{ten}", desc: "Tên gọi ngắn (không kèm MSV/email/SĐT)" },
   { token: "{hoc_phan}", desc: "Tên học phần / lớp đang học (tự luân phiên)" },
   { token: "{chuoi}", desc: "Số ngày học liên tiếp thực tế (chỉ hiện khi > 0)" },
   { token: "{tien_do}", desc: "Số bài đã xong/tổng giao (vd: 3/5)" },
@@ -490,7 +490,7 @@ export function validatePersonalSloganText(
     if (t.length >= 4 && lower.includes(t)) {
       return {
         ok: false,
-        error: "Slogan cá nhân không được chứa MSSV, email, số điện thoại hoặc mã tài khoản của bạn.",
+        error: "Slogan cá nhân không được chứa MSV, email hoặc số điện thoại của bạn.",
       };
     }
   }
@@ -501,7 +501,7 @@ export function validatePersonalSloganText(
   ) {
     return {
       ok: false,
-      error: "Slogan cá nhân không được chứa MSSV hoặc dãy số định danh dài.",
+      error: "Slogan cá nhân không được chứa MSV hoặc dãy số định danh dài.",
     };
   }
   if (containsOffensiveContent(clean)) {

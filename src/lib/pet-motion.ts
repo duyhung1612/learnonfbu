@@ -215,7 +215,7 @@ export function scanPageAvoidRects(vw: number, vh: number): AvoidRect[] {
   // Quét đủ vùng dải dưới màn hình bao gồm cả nút bánh răng phía trên/cạnh thú cưng
   const scanTopY = Math.max(
     TOP_SAFE_Y,
-    vh - (bottomReserve > 0 ? bottomReserve + 220 : 240)
+    vh - (bottomReserve > 0 ? bottomReserve + 260 : 280)
   );
 
   const pushIfVisible = (
@@ -254,19 +254,19 @@ export function scanPageAvoidRects(vw: number, vh: number): AvoidRect[] {
   };
 
   const interactiveEls = document.querySelectorAll(
-    'button, a[href], input, select, textarea, [role="button"], [role="menu"], [role="menuitem"], [role="dialog"], .fbu-popover, [data-pet-avoid="true"], [data-pagination-bar="true"], [data-testid="cskh-floating-widget"]'
+    'button, a[href], input, select, textarea, summary, [role="button"], [role="tab"], [role="switch"], [role="menu"], [role="menuitem"], [role="dialog"], .fbu-popover, [data-pet-avoid="true"], [data-pagination-bar="true"], [data-testid="cskh-floating-widget"]'
   );
-  for (let i = 0; i < interactiveEls.length && rects.length < 300; i++) {
+  for (let i = 0; i < interactiveEls.length && rects.length < 360; i++) {
     pushIfVisible(interactiveEls[i], "button", 4.8, 8);
   }
 
   const textEls = document.querySelectorAll(
-    'table, td, th, h1, h2, h3, h4, p, li, label, pre, code, footer, span.rounded-full, span.rounded-md, span.rounded-lg'
+    'table, td, th, h1, h2, h3, h4, p, li, label, strong, small, pre, code, figcaption, footer, span.rounded-full, span.rounded-md, span.rounded-lg, div.inline-flex'
   );
-  for (let i = 0; i < textEls.length && rects.length < 520; i++) {
+  for (let i = 0; i < textEls.length && rects.length < 660; i++) {
     const el = textEls[i];
     if (el.tagName !== "TABLE" && (!el.textContent || !el.textContent.trim())) continue;
-    pushIfVisible(el, "text", el.tagName === "TABLE" ? 4.4 : 3.4, 6);
+    pushIfVisible(el, "text", el.tagName === "TABLE" ? 4.4 : 3.5, 6);
   }
 
   return rects;

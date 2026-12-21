@@ -157,7 +157,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Mã sinh viên (MSSV) được khóa cố định, bạn không thể tự thay đổi.",
+            "Mã sinh viên (MSV) được khóa cố định, bạn không thể tự thay đổi.",
         },
         { status: 403 }
       );

@@ -9,6 +9,7 @@ import {
 import {
   checkCredentialEmailRateLimit,
   checkGlobalEmailBurstPacing,
+  hasPermanentBounce,
   normalizeOptionalEmail,
   sendGoogleFormResendCredentialsEmail,
 } from "@/lib/email";
@@ -82,14 +83,26 @@ export async function POST(request: Request) {
     );
   }
 
-  const targetEmail =
-    normalizeOptionalEmail(user.email) ||
-    normalizeOptionalEmail(parsed.data.email);
+  const targetEmail = normalizeOptionalEmail(user.email);
   if (!targetEmail) {
     return NextResponse.json(
       {
         error:
-          "Sinh viên chưa có Gmail hợp lệ hoặc tên miền Gmail bị sai chính tả. Hãy sửa Gmail trong mục Tài khoản trước khi gửi lại.",
+          "Sinh viên chưa có Gmail hợp lệ hoặc tên miền Gmail sai định dạng. Hãy sửa Gmail trong mục Tài khoản trước khi gửi lại.",
+        status: "INVALID_EMAIL",
+        permanentEmailError: true,
+      },
+      { status: 400 }
+    );
+  }
+
+  if (await hasPermanentBounce(targetEmail)) {
+    const bounceMsg = `Gmail "${targetEmail}" đã báo lỗi vĩnh viễn (không tồn tại / không nhận thư). Hệ thống đã dừng mọi lần gửi tự động và thủ công vào địa chỉ này. Hãy sửa sang Gmail khác trong mục Tài khoản rồi mới gửi lại.`;
+    return NextResponse.json(
+      {
+        error: bounceMsg,
+        status: "PERMANENT_FAILURE",
+        permanentEmailError: true,
       },
       { status: 400 }
     );
@@ -212,7 +225,10 @@ export async function POST(request: Request) {
   }
 
   if (!delivery.ok) {
-    const friendlyErr = formatGoogleFormErrorVi(delivery.error);
+    const isPermanent = delivery.status === "PERMANENT_FAILURE";
+    const friendlyErr = isPermanent
+      ? `Gmail sai hoặc chưa tồn tại (lỗi vĩnh viễn) — đã dừng gửi vào ${targetEmail}. Vui lòng sửa sang Gmail mới trong mục Tài khoản.`
+      : formatGoogleFormErrorVi(delivery.error);
     await prisma.googleFormSubmissionLog
       .updateMany({
         where: {
@@ -221,7 +237,9 @@ export async function POST(request: Request) {
         },
         data: {
           emailSent: false,
-          sheetStatus: delivery.isQuotaExceeded
+          sheetStatus: isPermanent
+            ? `Lỗi vĩnh viễn Gmail: Địa chỉ sai/chưa tồn tại (dừng gửi — cần sửa Gmail)`
+            : delivery.isQuotaExceeded
             ? "Đã tạo (chưa gửi được Gmail: Đang chờ mở lại hạn mức)"
             : `Đã tạo (chưa gửi được Gmail: ${friendlyErr.slice(0, 140)})`,
           reason: friendlyErr.slice(0, 500),
@@ -233,9 +251,10 @@ export async function POST(request: Request) {
       {
         error: friendlyErr,
         isQuotaExceeded: delivery.isQuotaExceeded,
+        permanentEmailError: isPermanent,
         status: delivery.status,
       },
-      { status: delivery.isQuotaExceeded ? 429 : 500 }
+      { status: isPermanent ? 400 : delivery.isQuotaExceeded ? 429 : 500 }
     );
   }
 

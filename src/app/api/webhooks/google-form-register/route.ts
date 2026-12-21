@@ -1007,7 +1007,7 @@ export async function POST(request: Request) {
             : "Đã tồn tại";
 
         const existsParts = [
-          `Tài khoản với MSSV "${existingByUsername.username}" đã tồn tại (${existingByUsername.fullName})`,
+          `Tài khoản với MSV "${existingByUsername.username}" đã tồn tại (${existingByUsername.fullName})`,
         ];
         if (addedClassCodes.length > 0) {
           existsParts.push(`đã duyệt bổ sung lớp: ${addedClassCodes.join(", ")}`);
@@ -1061,9 +1061,9 @@ export async function POST(request: Request) {
       }
 
       const reviewReason = existingEmailNorm
-        ? `MSSV "${existingByUsername.username}" đã có tài khoản gắn Gmail khác (${existingByUsername.email}). Không đổi Gmail và không gửi lại mật khẩu.`
-        : `MSSV "${existingByUsername.username}" đã có tài khoản trên hệ thống nhưng chưa gắn Gmail. Cần Admin kiểm tra trực tiếp.`;
-      const reviewSheetStatus = "Cần Admin kiểm tra (MSSV đã có tài khoản với Gmail khác)";
+        ? `MSV "${existingByUsername.username}" đã có tài khoản gắn Gmail khác (${existingByUsername.email}). Không đổi Gmail và không gửi lại mật khẩu.`
+        : `MSV "${existingByUsername.username}" đã có tài khoản trên hệ thống nhưng chưa gắn Gmail. Cần Admin kiểm tra trực tiếp.`;
+      const reviewSheetStatus = "Cần Admin kiểm tra (MSV đã có tài khoản với Gmail khác)";
 
       await recordSubmissionLog({
         idempotencyKey: data.idempotencyKey,
@@ -1246,7 +1246,7 @@ export async function POST(request: Request) {
           const outcome = sameMail ? "EXISTS" : "NEEDS_ADMIN_REVIEW";
           const sheetStatus = sameMail
             ? "Đã tồn tại"
-            : "Cần Admin kiểm tra (MSSV đã có tài khoản với Gmail khác)";
+            : "Cần Admin kiểm tra (MSV đã có tài khoản với Gmail khác)";
           await recordSubmissionLog({
             idempotencyKey: data.idempotencyKey,
             sheetRow: data.sheetRow,
@@ -1267,7 +1267,7 @@ export async function POST(request: Request) {
               ok: sameMail,
               status: outcome,
               sheetStatus,
-              message: `Tài khoản với MSSV "${racedUser.username}" đã tồn tại, không tạo lại.`,
+              message: `Tài khoản với MSV "${racedUser.username}" đã tồn tại, không tạo lại.`,
               username: racedUser.username,
             },
             { status: 409 }
@@ -1289,8 +1289,8 @@ export async function POST(request: Request) {
 
     if (exceedsEmailLimit) {
       const pendingSheetStatus =
-        "Chờ Admin duyệt (Gmail đã dùng cho quá 2 MSSV)";
-      const pendingMsg = `Gmail ${data.email} đã gắn với ${distinctAccountsWithSameEmail} MSSV trước đó. Tài khoản ${data.username} đã được đưa về hàng Chờ duyệt để Admin kiểm tra và KHÔNG tự gửi mật khẩu.`;
+        "Chờ Admin duyệt (Gmail đã dùng cho quá 2 MSV)";
+      const pendingMsg = `Gmail ${data.email} đã gắn với ${distinctAccountsWithSameEmail} MSV trước đó. Tài khoản ${data.username} đã được đưa về hàng Chờ duyệt để Admin kiểm tra và KHÔNG tự gửi mật khẩu.`;
 
       await recordSubmissionLog({
         idempotencyKey: data.idempotencyKey,
@@ -1405,13 +1405,18 @@ export async function POST(request: Request) {
         isGmailQuotaExceededError(emailRes.error);
     }
 
+    const isPermanentEmailFailure = emailStatus === "PERMANENT_FAILURE";
     const friendlyEmailError = emailDelivered
       ? null
+      : isPermanentEmailFailure
+      ? `Gmail sai hoặc chưa tồn tại (lỗi vĩnh viễn) — đã dừng gửi vào ${data.email}.`
       : formatGoogleFormErrorVi(emailErrorText, emailStatus);
     const sheetStatus = emailDelivered
       ? recoveryMode
         ? "Đã tạo lại - đã gửi Gmail"
         : "Đã tạo"
+      : isPermanentEmailFailure
+      ? "Lỗi vĩnh viễn Gmail: Địa chỉ sai/chưa tồn tại (dừng gửi — cần sửa Gmail)"
       : isQueuedForPacing
       ? "Đã tạo (chờ xếp hàng gửi Gmail)"
       : isQuotaExceeded
@@ -1491,6 +1496,7 @@ export async function POST(request: Request) {
         },
         emailSent: emailDelivered,
         emailStatus,
+        ...(isPermanentEmailFailure ? { permanentEmailError: true } : {}),
       },
       { status: 201 }
     );

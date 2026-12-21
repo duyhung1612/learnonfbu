@@ -6,7 +6,7 @@
  * - Đăng ký Google Form hợp lệ -> TỰ ĐỘNG duyệt tài khoản, vào đúng lớp đã chọn
  *   và gửi Gmail thông tin tài khoản/mật khẩu tạm (kèm lưu ý Spam/Thư rác).
  * - Chỉ đưa vào "Cần Admin kiểm tra" / "Chờ Admin duyệt" khi có lỗi/trùng/mâu thuẫn
- *   thật sự (trùng MSSV khác Gmail, Gmail sai, lớp không tồn tại, >2 MSSV chung Gmail).
+ *   thật sự (trùng MSV khác Gmail, Gmail sai, lớp không tồn tại, >2 MSV chung Gmail).
  * - Đăng ký trực tiếp qua web vẫn phải chờ Admin/giáo viên duyệt.
  *
  * Dán toàn bộ nội dung file này vào:
@@ -174,6 +174,27 @@ function backfillPendingRows() {
         errorCount++;
         SpreadsheetApp.flush();
         Utilities.sleep(200);
+      } else if (
+        data &&
+        (data.status === "PERMANENT_FAILURE" ||
+          data.status === "INVALID_EMAIL" ||
+          data.permanentEmailError === true)
+      ) {
+        errorCount++;
+        var permMsg =
+          statusText ||
+          "Lỗi vĩnh viễn Gmail: Địa chỉ sai/chưa tồn tại (dừng gửi — cần sửa Gmail)";
+        if (permMsg.indexOf("Lỗi vĩnh viễn") !== 0) {
+          permMsg = "Lỗi vĩnh viễn Gmail: " + permMsg;
+        }
+        writeStatusCell_(sheet, item.rowNum, cols.statusCol, permMsg);
+        details.push({
+          row: item.rowNum,
+          mssv: item.mssv,
+          email: item.email,
+          outcome: "PERMANENT_FAILURE",
+          message: permMsg
+        });
       } else {
         skippedCount++;
       }
@@ -252,7 +273,7 @@ function checkConfigStatus() {
     "",
     "3. Nhận diện cột trên Sheet \"" + sheet.getName() + "\":",
     "• Họ tên: " + (cols.colName > 0 ? "Cột " + cols.colName : "CHƯA THẤY"),
-    "• MSSV: " + (cols.colMssv > 0 ? "Cột " + cols.colMssv : "CHƯA THẤY"),
+    "• MSV: " + (cols.colMssv > 0 ? "Cột " + cols.colMssv : "CHƯA THẤY"),
     "• Gmail: " + (cols.colEmail > 0 ? "Cột " + cols.colEmail : "CHƯA THẤY"),
     "• SĐT Zalo: " + (cols.colPhone > 0 ? "Cột " + cols.colPhone : "Không thấy (tùy chọn)"),
     "• Ngành học: " + (cols.colMajor > 0 ? "Cột " + cols.colMajor : "Không thấy (tùy chọn)"),
@@ -283,11 +304,34 @@ function formatVietnamTimestamp_() {
   return Utilities.formatDate(new Date(), "Asia/Ho_Chi_Minh", "HH:mm dd/MM/yyyy");
 }
 
+function isPermanentGmailStatus_(statusText) {
+  var s = String(statusText || "").trim();
+  if (!s) return false;
+  var lower = s.toLowerCase();
+  return (
+    s.indexOf("Lỗi vĩnh viễn") === 0 ||
+    lower.indexOf("lỗi vĩnh viễn") !== -1 ||
+    lower.indexOf("gmail sai/chưa tồn tại") !== -1 ||
+    lower.indexOf("gmail sai hoặc chưa tồn tại") !== -1 ||
+    lower.indexOf("không tồn tại") !== -1 ||
+    lower.indexOf("chưa tồn tại") !== -1 ||
+    lower.indexOf("dừng gửi") !== -1 ||
+    lower.indexOf("550 5.1.1") !== -1 ||
+    lower.indexOf("550-5.1.1") !== -1 ||
+    lower.indexOf("550 5.1.10") !== -1 ||
+    lower.indexOf("sai định dạng") !== -1
+  );
+}
+
 function isRowNeedsEmailResend_(statusText) {
   var s = String(statusText || "").trim();
   if (!s) return false;
   var lower = s.toLowerCase();
-  if (s.indexOf("Đã gửi lại") === 0 || s.indexOf("Đã đăng nhập") === 0) {
+  if (
+    s.indexOf("Đã gửi lại") === 0 ||
+    s.indexOf("Đã đăng nhập") === 0 ||
+    isPermanentGmailStatus_(s)
+  ) {
     return false;
   }
   return (
@@ -509,6 +553,27 @@ function resendFailedEmailsBatchCore_(batchLimit, config, options) {
           statusText || "Đã đăng nhập & đổi mật khẩu (không gửi lại)"
         );
         details.push({ row: item.rowNum, mssv: item.mssv, email: item.email, outcome: "ALREADY_ACTIVE" });
+      } else if (
+        data &&
+        (data.status === "PERMANENT_FAILURE" ||
+          data.status === "INVALID_EMAIL" ||
+          data.permanentEmailError === true)
+      ) {
+        errorCount++;
+        var permMsg =
+          statusText ||
+          "Lỗi vĩnh viễn Gmail: Địa chỉ sai/chưa tồn tại (dừng gửi — cần sửa Gmail)";
+        if (permMsg.indexOf("Lỗi vĩnh viễn") !== 0) {
+          permMsg = "Lỗi vĩnh viễn Gmail: " + permMsg;
+        }
+        writeStatusCell_(sheet, item.rowNum, cols.statusCol, permMsg);
+        details.push({
+          row: item.rowNum,
+          mssv: item.mssv,
+          email: item.email,
+          outcome: "PERMANENT_FAILURE",
+          message: permMsg
+        });
       } else {
         errorCount++;
         var errMsg =
@@ -758,7 +823,7 @@ function ensureColumns_(sheet) {
 function formatMissingColumnsMessage_(cols) {
   var missing = [];
   if (cols.colName === -1) missing.push("Họ tên");
-  if (cols.colMssv === -1) missing.push("MSSV");
+  if (cols.colMssv === -1) missing.push("MSV");
   if (cols.colEmail === -1) missing.push("Gmail / Email");
   if (cols.colClass === -1) missing.push("Lớp tiếng Anh muốn chọn");
   return (
@@ -781,7 +846,7 @@ function isRetryableHttpCode_(code) {
 
 function isRowHttp402RecoveryCandidate_(statusText) {
   var s = String(statusText || "").trim();
-  if (!s) return false;
+  if (!s || isPermanentGmailStatus_(s)) return false;
   return (
     s === "Lỗi: Lỗi HTTP 402" ||
     s.indexOf("Chờ hạn mức Gmail (khôi phục 402)") === 0 ||
@@ -792,7 +857,7 @@ function isRowHttp402RecoveryCandidate_(statusText) {
 
 function isRowQueuedForRetry_(statusText) {
   var s = String(statusText || "").trim();
-  if (!s) return false;
+  if (!s || isPermanentGmailStatus_(s)) return false;
   return (
     s.indexOf("Chờ thử lại") === 0 ||
     s.indexOf("Chờ xếp hàng gửi Gmail") === 0 ||
@@ -1105,11 +1170,26 @@ function processGroupedRowsCore_(config, options) {
 
       if (data && data.status === "NEEDS_ADMIN_REVIEW") {
         var reviewStatus =
-          data.sheetStatus || "Cần Admin kiểm tra (MSSV đã có tài khoản với Gmail khác)";
+          data.sheetStatus || "Cần Admin kiểm tra (MSV đã có tài khoản với Gmail khác)";
         writeGroupStatuses_(sheet, cols.statusCol, group, reviewStatus, "EXISTS");
         existsCount++;
         SpreadsheetApp.flush();
         details.push({ rows: rowNums, mssv: primary.mssv, outcome: "NEEDS_ADMIN_REVIEW" });
+        Utilities.sleep(300);
+        continue;
+      }
+
+      if (data && (data.permanentEmailError === true || data.status === "PERMANENT_FAILURE")) {
+        errorCount++;
+        var permGroupMsg =
+          (data && data.sheetStatus) ||
+          "Lỗi vĩnh viễn Gmail: Địa chỉ sai/chưa tồn tại (dừng gửi — cần sửa Gmail)";
+        if (String(permGroupMsg).indexOf("Lỗi vĩnh viễn") !== 0) {
+          permGroupMsg = "Lỗi vĩnh viễn Gmail: " + permGroupMsg;
+        }
+        writeGroupStatuses_(sheet, cols.statusCol, group, permGroupMsg, "ERROR");
+        SpreadsheetApp.flush();
+        details.push({ rows: rowNums, mssv: primary.mssv, outcome: "PERMANENT_FAILURE", message: permGroupMsg });
         Utilities.sleep(300);
         continue;
       }
@@ -1143,7 +1223,28 @@ function processGroupedRowsCore_(config, options) {
         );
         if (data && data.status !== "RECOVERED_SENT") {
           createdCount++;
-        } else {
+        } else if (
+        data &&
+        (data.status === "PERMANENT_FAILURE" ||
+          data.status === "INVALID_EMAIL" ||
+          data.permanentEmailError === true)
+      ) {
+        errorCount++;
+        var permMsg =
+          statusText ||
+          "Lỗi vĩnh viễn Gmail: Địa chỉ sai/chưa tồn tại (dừng gửi — cần sửa Gmail)";
+        if (permMsg.indexOf("Lỗi vĩnh viễn") !== 0) {
+          permMsg = "Lỗi vĩnh viễn Gmail: " + permMsg;
+        }
+        writeStatusCell_(sheet, item.rowNum, cols.statusCol, permMsg);
+        details.push({
+          row: item.rowNum,
+          mssv: item.mssv,
+          email: item.email,
+          outcome: "PERMANENT_FAILURE",
+          message: permMsg
+        });
+      } else {
           existsCount++;
         }
         if (data && data.emailSent) {
@@ -1407,7 +1508,8 @@ function isRowAlreadyDone_(statusText) {
     s.indexOf("Đã tồn tại") === 0 ||
     s.indexOf("Cần Admin kiểm tra") === 0 ||
     s.indexOf("Chờ Admin duyệt") === 0 ||
-    s.indexOf("Đã từ chối") === 0
+    s.indexOf("Đã từ chối") === 0 ||
+    isPermanentGmailStatus_(s)
   );
 }
 
@@ -1455,7 +1557,7 @@ function processSingleRow_(sheet, rowNum, cols, config, forceRetry) {
 
   var missingColsError = [];
   if (cols.colName === -1) missingColsError.push("Thiếu cột Họ tên");
-  if (cols.colMssv === -1) missingColsError.push("Thiếu cột MSSV");
+  if (cols.colMssv === -1) missingColsError.push("Thiếu cột MSV");
   if (cols.colEmail === -1) missingColsError.push("Thiếu cột Gmail");
   if (cols.colClass === -1) missingColsError.push("Thiếu cột Lớp tiếng Anh");
   if (missingColsError.length > 0) {
@@ -1507,9 +1609,20 @@ function processSingleRow_(sheet, rowNum, cols, config, forceRetry) {
     if (code === 202 || (data && data.status === "PENDING_ADMIN")) {
       var pendingStatus =
         (data && data.sheetStatus) ||
-        "Chờ Admin duyệt (Gmail đã dùng cho quá 2 MSSV)";
+        "Chờ Admin duyệt (Gmail đã dùng cho quá 2 MSV)";
       writeStatusCell_(sheet, rowNum, cols.statusCol, pendingStatus);
       return { outcome: "PENDING_ADMIN", sheetStatus: pendingStatus };
+    }
+
+    if (data && (data.permanentEmailError === true || data.status === "PERMANENT_FAILURE")) {
+      var permSingleStatus =
+        data.sheetStatus ||
+        "Lỗi vĩnh viễn Gmail: Địa chỉ sai/chưa tồn tại (dừng gửi — cần sửa Gmail)";
+      if (String(permSingleStatus).indexOf("Lỗi vĩnh viễn") !== 0) {
+        permSingleStatus = "Lỗi vĩnh viễn Gmail: " + permSingleStatus;
+      }
+      writeStatusCell_(sheet, rowNum, cols.statusCol, permSingleStatus);
+      return { outcome: "ERROR", sheetStatus: permSingleStatus };
     }
 
     if (code === 429 && data && data.status === "QUOTA_EXCEEDED") {
@@ -1533,7 +1646,7 @@ function processSingleRow_(sheet, rowNum, cols, config, forceRetry) {
 
     if (data && data.status === "NEEDS_ADMIN_REVIEW") {
       var reviewStatus =
-        data.sheetStatus || "Cần Admin kiểm tra (MSSV đã có tài khoản với Gmail khác)";
+        data.sheetStatus || "Cần Admin kiểm tra (MSV đã có tài khoản với Gmail khác)";
       writeStatusCell_(sheet, rowNum, cols.statusCol, reviewStatus);
       return { outcome: "NEEDS_ADMIN_REVIEW", sheetStatus: reviewStatus };
     }

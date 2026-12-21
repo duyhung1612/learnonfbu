@@ -25,7 +25,7 @@ export default async function AdminSettingsPage() {
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-7 sm:px-6 space-y-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-7 pb-28 sm:px-6 sm:pb-24 space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5">
             <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[26px]">

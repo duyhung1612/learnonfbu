@@ -59,11 +59,11 @@ const claimAccountSchema = z.discriminatedUnion("mode", [
     username: z
       .string()
       .trim()
-      .min(3, "Tên đăng nhập / MSSV phải có ít nhất 3 ký tự.")
-      .max(30, "Tên đăng nhập / MSSV tối đa 30 ký tự.")
+      .min(3, "MSV phải có ít nhất 3 ký tự.")
+      .max(30, "MSV tối đa 30 ký tự.")
       .regex(
         /^[A-Za-z0-9_-]+$/,
-        "Tên đăng nhập / MSSV chỉ được chứa chữ không dấu, số, dấu - hoặc _."
+        "MSV chỉ được chứa chữ không dấu, số, dấu - hoặc _."
       ),
     password: z
       .string()

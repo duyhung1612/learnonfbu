@@ -9,10 +9,8 @@ import {
   ReviewCardItem,
   StudentReviewClient,
 } from "@/components/StudentReviewClient";
-import {
-  AVATAR_ITEM_BY_KEY,
-  resolveEffectiveEquippedCharacter,
-} from "@/lib/avatar-shop";
+import { AVATAR_ITEM_BY_KEY } from "@/lib/avatar-shop";
+import { resolveStudentEffectiveEquippedCharacter } from "@/lib/avatar-shop-server";
 
 export const dynamic = "force-dynamic";
 
@@ -46,11 +44,14 @@ export default async function StudentReviewPage() {
     prisma.reviewCard.count({ where: visibleWhere }),
   ]);
 
-  const effectiveCharacter = resolveEffectiveEquippedCharacter(
-    user.equippedCharacter,
-    user.gender ?? "MALE",
-    { allowPremiumItems: Boolean(user.isPremium) }
-  );
+  const effectiveCharacter = await resolveStudentEffectiveEquippedCharacter({
+    userId: user.id,
+    equippedCharacter: user.equippedCharacter,
+    gender: user.gender ?? "MALE",
+    isPremium: Boolean(user.isPremium),
+    currentStreak: user.currentStreak,
+    longestStreak: user.longestStreak,
+  });
   const petItem = AVATAR_ITEM_BY_KEY.get(effectiveCharacter.pet);
 
   const initialCards: ReviewCardItem[] = dueCards.map((c) => ({

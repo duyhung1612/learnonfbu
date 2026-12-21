@@ -3,6 +3,10 @@ import { Prisma } from "@prisma/client";
 import { guardApi } from "@/lib/auth/api-guard";
 import { prisma } from "@/lib/db/prisma";
 import { getGoogleFormProtectionState } from "@/lib/app-settings";
+import {
+  getPermanentBounceMap,
+  normalizeOptionalEmail,
+} from "@/lib/email";
 
 const UNSENT_EMAIL_WHERE: Prisma.GoogleFormSubmissionLogWhereInput = {
   outcome: "CREATED",
@@ -161,10 +165,44 @@ export async function GET(request: NextRequest) {
       sheetStatus: true,
       reason: true,
       emailSent: true,
+      createdUserId: true,
       ipAddress: true,
       createdAt: true,
     },
   });
+
+  const userIds = Array.from(
+    new Set(logs.map((l) => l.createdUserId).filter((id): id is string => Boolean(id)))
+  );
+  const usernames = Array.from(
+    new Set(logs.map((l) => l.username).filter((u): u is string => Boolean(u)))
+  );
+  const matchedUsers =
+    userIds.length > 0 || usernames.length > 0
+      ? await prisma.user.findMany({
+          where: {
+            OR: [
+              ...(userIds.length > 0 ? [{ id: { in: userIds } }] : []),
+              ...(usernames.length > 0 ? [{ username: { in: usernames } }] : []),
+            ],
+          },
+          select: {
+            id: true,
+            username: true,
+            email: true,
+            isDefaultPassword: true,
+            mustChangePassword: true,
+          },
+        })
+      : [];
+  const userById = new Map(matchedUsers.map((u) => [u.id, u]));
+  const userByUsername = new Map(
+    matchedUsers.map((u) => [u.username.toUpperCase(), u])
+  );
+  const bounceMap = await getPermanentBounceMap([
+    ...logs.map((l) => l.email),
+    ...matchedUsers.map((u) => u.email),
+  ]);
 
   return NextResponse.json(
     {
@@ -188,10 +226,57 @@ export async function GET(request: NextRequest) {
         totalCount,
         totalPages,
       },
-      logs: logs.map((l) => ({
-        ...l,
-        createdAt: l.createdAt.toISOString(),
-      })),
+      logs: logs.map((l) => {
+        const linkedUser =
+          (l.createdUserId ? userById.get(l.createdUserId) : undefined) ||
+          (l.username ? userByUsername.get(l.username.toUpperCase()) : undefined);
+        const logEmailNorm = normalizeOptionalEmail(l.email);
+        const curUserEmailNorm = normalizeOptionalEmail(linkedUser?.email);
+        const effectiveEmailNorm = curUserEmailNorm || logEmailNorm;
+        const logBounceAt = logEmailNorm ? bounceMap.get(logEmailNorm) : undefined;
+        const curBounceAt = curUserEmailNorm
+          ? bounceMap.get(curUserEmailNorm)
+          : undefined;
+        const sheetIsPermanent =
+          (l.sheetStatus || "").startsWith("Lỗi vĩnh viễn") ||
+          /gmail sai\/chưa tồn tại|không tồn tại|chưa tồn tại|dừng gửi/i.test(
+            l.sheetStatus || ""
+          );
+        const emailChangedSinceFailure = Boolean(
+          curUserEmailNorm && logEmailNorm && curUserEmailNorm !== logEmailNorm
+        );
+        const hasPermanentEmailFailure = Boolean(
+          curBounceAt ||
+            (!emailChangedSinceFailure && (logBounceAt || sheetIsPermanent))
+        );
+        const permanentFailureAt =
+          curBounceAt?.toISOString() ??
+          (!emailChangedSinceFailure ? logBounceAt?.toISOString() : undefined) ??
+          null;
+        const isAlreadyActive =
+          (l.sheetStatus || "").startsWith("Đã đăng nhập") ||
+          Boolean(
+            linkedUser &&
+              (!linkedUser.isDefaultPassword || !linkedUser.mustChangePassword)
+          );
+
+        return {
+          ...l,
+          createdAt: l.createdAt.toISOString(),
+          currentUserEmail: linkedUser?.email ?? null,
+          effectiveEmail: effectiveEmailNorm,
+          emailChangedSinceFailure,
+          hasPermanentEmailFailure,
+          permanentFailureAt,
+          canResend:
+            l.outcome === "CREATED" &&
+            !l.emailSent &&
+            !isAlreadyActive &&
+            Boolean(l.username) &&
+            Boolean(effectiveEmailNorm) &&
+            !hasPermanentEmailFailure,
+        };
+      }),
     },
     { headers: { "Cache-Control": "no-store" } }
   );

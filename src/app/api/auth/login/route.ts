@@ -22,7 +22,7 @@ const DUMMY_BCRYPT_HASH =
   "$2b$12$C6UzMDM.H6dfI/f/IKxGhu2cJvF9JYf7aP3u76R7R7Q5O9E3jJ8Ke";
 
 const loginSchema = z.object({
-  username: z.string().trim().min(1, "Vui lòng nhập MSSV hoặc tên đăng nhập."),
+  username: z.string().trim().min(1, "Vui lòng nhập MSV hoặc mã đăng nhập."),
   password: z.string().min(1, "Vui lòng nhập mật khẩu."),
   turnstileToken: z.string().optional().nullable(),
 });

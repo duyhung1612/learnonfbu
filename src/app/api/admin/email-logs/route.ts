@@ -5,6 +5,8 @@ import { prisma } from "@/lib/db/prisma";
 import {
   getConfiguredSenderEmail,
   getGmailUsageBudget,
+  getPermanentBounceMap,
+  normalizeOptionalEmail,
   processEmailQueueBatch,
 } from "@/lib/email";
 import {
@@ -138,6 +140,7 @@ export async function GET(request: NextRequest) {
         select: {
           username: true,
           fullName: true,
+          email: true,
           role: true,
           isDefaultPassword: true,
           mustChangePassword: true,
@@ -145,6 +148,11 @@ export async function GET(request: NextRequest) {
       },
     },
   });
+
+  const bounceMap = await getPermanentBounceMap([
+    ...rows.map((r) => r.toEmail),
+    ...rows.map((r) => r.user?.email),
+  ]);
 
   return NextResponse.json(
     {
@@ -175,11 +183,40 @@ export async function GET(request: NextRequest) {
       },
       logs: rows.map((row) => {
         const meta = parseQueuedErrorDetail(row.errorDetail);
+        const rowEmailNorm = normalizeOptionalEmail(row.toEmail);
+        const userEmailNorm = normalizeOptionalEmail(row.user?.email);
+        const emailChangedSinceFailure = Boolean(
+          row.status === "PERMANENT_FAILURE" &&
+            userEmailNorm &&
+            rowEmailNorm &&
+            userEmailNorm !== rowEmailNorm
+        );
+        const curEmailBouncedAt = userEmailNorm
+          ? bounceMap.get(userEmailNorm)
+          : undefined;
+        const rowEmailBouncedAt = rowEmailNorm
+          ? bounceMap.get(rowEmailNorm)
+          : undefined;
+        const targetStillBounced = Boolean(
+          curEmailBouncedAt ||
+            (!emailChangedSinceFailure &&
+              (row.status === "PERMANENT_FAILURE" || rowEmailBouncedAt))
+        );
+        const permanentFailureAt =
+          curEmailBouncedAt?.toISOString() ??
+          (row.status === "PERMANENT_FAILURE"
+            ? row.createdAt.toISOString()
+            : rowEmailBouncedAt?.toISOString() ?? null);
+
         return {
           id: row.id,
           eventType: row.eventType,
           priority: getEmailPriority(row.eventType),
           toEmail: row.toEmail,
+          currentUserEmail: row.user?.email ?? null,
+          emailChangedSinceFailure,
+          hasPermanentEmailFailure: targetStillBounced,
+          permanentFailureAt,
           subject: redactPotentialSecrets(row.subject),
           status: row.status,
           errorDetail: meta.cleanMessage || null,
@@ -200,7 +237,8 @@ export async function GET(request: NextRequest) {
               "GOOGLE_FORM_RESEND_CREDENTIALS",
               "GOOGLE_FORM_RECOVERY_402",
             ].includes(row.eventType) &&
-            row.status !== "PERMANENT_FAILURE" &&
+            Boolean(userEmailNorm) &&
+            !targetStillBounced &&
             UNSENT_STATUSES.includes(row.status),
         };
       }),

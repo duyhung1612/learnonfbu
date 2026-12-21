@@ -1,13 +1,14 @@
 import { getAppSettings } from "@/lib/app-settings";
 import { prisma } from "@/lib/db/prisma";
 import {
+  AVATAR_ITEM_BY_KEY,
   AVATAR_MILESTONE_META,
   AVATAR_SHOP_CATALOG,
   calculateAvatarShopCoins,
   getActiveSeasons,
   MilestoneKey,
   MilestoneProgress,
-  normalizeEquippedCharacter,
+  resolveEffectiveEquippedCharacter,
 } from "@/lib/avatar-shop";
 
 export async function computeUserMilestones(params: {
@@ -146,6 +147,15 @@ export async function buildAvatarShopState(userId: string) {
         ])
       );
 
+  const effectiveEquipped = resolveEffectiveEquippedCharacter(
+    user.equippedCharacter,
+    user.gender,
+    {
+      allowPremiumItems: effectiveIsPremium || isStaff,
+      unlockedKeys: isStaff ? undefined : unlockedKeys,
+    }
+  );
+
   return {
     studyEarnedCoins: coinSummary.studyEarnedCoins,
     premiumBonusCoins: coinSummary.premiumBonusCoins,
@@ -156,14 +166,84 @@ export async function buildAvatarShopState(userId: string) {
     staffFreeUnlock: isStaff,
     isPremium: effectiveIsPremium,
     gender: user.gender,
-    equippedCharacter: normalizeEquippedCharacter(
-      user.equippedCharacter,
-      user.gender
-    ),
+    equippedCharacter: effectiveEquipped,
     unlockedKeys,
     purchaseSources,
     activeSeasons,
     milestones,
     catalog: AVATAR_SHOP_CATALOG,
   };
+}
+
+/**
+ * Kiểm tra quyền sở hữu thật (mua/cấp trong UserAvatarPurchase hoặc đạt mốc)
+ * cho các trang hiển thị nhanh (Trang chủ HS, Ôn tập, Phòng thi) mà không xóa DB.
+ */
+export async function resolveStudentEffectiveEquippedCharacter(params: {
+  userId: string;
+  equippedCharacter: unknown;
+  gender: "MALE" | "FEMALE" | "UNSPECIFIED";
+  isPremium: boolean;
+  currentStreak: number;
+  longestStreak: number;
+}) {
+  const safeGender = params.gender === "FEMALE" ? "FEMALE" : "MALE";
+  const candidate = resolveEffectiveEquippedCharacter(
+    params.equippedCharacter,
+    safeGender,
+    { allowPremiumItems: params.isPremium }
+  );
+  const milestoneKeys = Array.from(
+    new Set(
+      Object.values(candidate).filter((k) => {
+        const meta = AVATAR_ITEM_BY_KEY.get(k);
+        return Boolean(meta?.milestone);
+      })
+    )
+  );
+  if (milestoneKeys.length === 0) {
+    return candidate;
+  }
+
+  const [purchases, earnedAgg] = await Promise.all([
+    prisma.userAvatarPurchase.findMany({
+      where: { userId: params.userId, itemId: { in: milestoneKeys } },
+      select: { itemId: true },
+    }),
+    prisma.diligenceLog.aggregate({
+      where: { userId: params.userId },
+      _sum: { points: true },
+    }),
+  ]);
+  const ownedSet = new Set(purchases.map((p) => p.itemId));
+  const needsMilestoneCheck = milestoneKeys.some((k) => !ownedSet.has(k));
+  const milestones = needsMilestoneCheck
+    ? await computeUserMilestones({
+        userId: params.userId,
+        currentStreak: params.currentStreak,
+        longestStreak: params.longestStreak,
+        totalEarnedCoins: earnedAgg._sum.points ?? 0,
+      })
+    : null;
+
+  const unlockedForCandidates: string[] = [];
+  for (const key of Object.values(candidate)) {
+    const meta = AVATAR_ITEM_BY_KEY.get(key);
+    if (!meta?.milestone) {
+      unlockedForCandidates.push(key);
+      continue;
+    }
+    if (ownedSet.has(key) || (milestones && milestones[meta.milestone]?.achieved)) {
+      unlockedForCandidates.push(key);
+    }
+  }
+
+  return resolveEffectiveEquippedCharacter(
+    params.equippedCharacter,
+    safeGender,
+    {
+      allowPremiumItems: params.isPremium,
+      unlockedKeys: unlockedForCandidates,
+    }
+  );
 }

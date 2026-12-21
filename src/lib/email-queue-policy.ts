@@ -157,7 +157,7 @@ export function classifyEmailError(errorText: string | null | undefined): EmailE
     return "QUOTA";
   }
   if (
-    /550[- ]5\.1\.1|554[- ]5\.1\.2|501[- ]5\.1\.3|user unknown|no such user|does not exist|recipient address rejected|mailbox unavailable|bad destination mailbox|invalid recipient|domain not found|unrouteable address|address rejected/i.test(
+    /550[- ]5\.1\.(?:1|10)|550[- ]5\.2\.1|554[- ]5\.1\.2|553[- ]5\.1\.3|501[- ]5\.1\.3|user unknown|unknown user|no such user|does not exist|recipient address rejected|recipient not found|mailbox unavailable|mailbox not found|no mailbox here|bad destination mailbox|bad recipient|invalid recipient|invalid address|domain not found|unrouteable address|address rejected|account (?:has been )?disabled/i.test(
       errorText
     )
   ) {

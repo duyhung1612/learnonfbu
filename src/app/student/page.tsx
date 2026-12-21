@@ -17,7 +17,7 @@ import {
 import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
 import { StudentHomeClient } from "@/components/StudentHomeClient";
 import { AvatarCharacter, StyledUserName } from "@/components/AvatarCharacter";
-import { resolveEffectiveEquippedCharacter } from "@/lib/avatar-shop";
+import { resolveStudentEffectiveEquippedCharacter } from "@/lib/avatar-shop-server";
 
 export const dynamic = "force-dynamic";
 
@@ -61,11 +61,14 @@ export default async function StudentHomePage({
     todayKey
   );
 
-  const equippedChar = resolveEffectiveEquippedCharacter(
-    user.equippedCharacter,
-    user.gender,
-    { allowPremiumItems: user.isPremium }
-  );
+  const equippedChar = await resolveStudentEffectiveEquippedCharacter({
+    userId: user.id,
+    equippedCharacter: user.equippedCharacter,
+    gender: user.gender,
+    isPremium: user.isPremium,
+    currentStreak: user.currentStreak,
+    longestStreak: user.longestStreak,
+  });
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50">

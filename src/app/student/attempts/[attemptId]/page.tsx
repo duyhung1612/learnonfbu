@@ -14,10 +14,8 @@ import {
   scopeExamsForCurrentExam,
 } from "@/lib/student-skill-nav";
 import { StudentExamRunner } from "@/components/StudentExamRunner";
-import {
-  AVATAR_ITEM_BY_KEY,
-  resolveEffectiveEquippedCharacter,
-} from "@/lib/avatar-shop";
+import { AVATAR_ITEM_BY_KEY } from "@/lib/avatar-shop";
+import { resolveStudentEffectiveEquippedCharacter } from "@/lib/avatar-shop-server";
 
 export const dynamic = "force-dynamic";
 
@@ -76,18 +74,27 @@ export default async function StudentAttemptPage({
     }),
     prisma.user.findUnique({
       where: { id: user.id },
-      select: { equippedCharacter: true, gender: true, isPremium: true },
+      select: {
+        equippedCharacter: true,
+        gender: true,
+        isPremium: true,
+        currentStreak: true,
+        longestStreak: true,
+      },
     }),
   ]);
   if (!initialAttempt) {
     redirect(`/student/attempts/${attemptId}/result`);
   }
 
-  const effectiveCharacter = resolveEffectiveEquippedCharacter(
-    studentProfile?.equippedCharacter,
-    studentProfile?.gender ?? "MALE",
-    { allowPremiumItems: Boolean(studentProfile?.isPremium) }
-  );
+  const effectiveCharacter = await resolveStudentEffectiveEquippedCharacter({
+    userId: user.id,
+    equippedCharacter: studentProfile?.equippedCharacter,
+    gender: studentProfile?.gender ?? "MALE",
+    isPremium: Boolean(studentProfile?.isPremium),
+    currentStreak: studentProfile?.currentStreak ?? 0,
+    longestStreak: studentProfile?.longestStreak ?? 0,
+  });
   const petItem = AVATAR_ITEM_BY_KEY.get(effectiveCharacter.pet);
 
   const courseNavExams = scopeExamsForCurrentExam(

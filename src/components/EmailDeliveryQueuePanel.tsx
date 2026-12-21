@@ -28,6 +28,10 @@ interface EmailLogRow {
   eventType: string;
   priority: "HIGH" | "LOW";
   toEmail: string;
+  currentUserEmail?: string | null;
+  emailChangedSinceFailure?: boolean;
+  hasPermanentEmailFailure?: boolean;
+  permanentFailureAt?: string | null;
   subject: string;
   status: string;
   errorDetail: string | null;
@@ -83,8 +87,8 @@ function resolveStatusBadge(status: string): { label: string; cls: string } {
       };
     case "PERMANENT_FAILURE":
       return {
-        label: "Lỗi vĩnh viễn (dừng gửi)",
-        cls: "bg-slate-200 text-slate-800 border border-slate-300",
+        label: "Gmail sai/chưa tồn tại (dừng gửi)",
+        cls: "bg-slate-200 text-slate-900 border border-slate-300",
       };
     case "SKIPPED":
       return {
@@ -559,7 +563,20 @@ export function EmailDeliveryQueuePanel() {
                       >
                         {badge.label}
                       </span>
-                      {row.retryCount > 0 && row.status !== "SENT" && (
+                      {row.status === "PERMANENT_FAILURE" && row.permanentFailureAt && (
+                        <div className="mt-0.5 text-[10px] text-slate-500">
+                          Phát hiện:{" "}
+                          {new Date(row.permanentFailureAt).toLocaleString("vi-VN", {
+                            timeZone: "Asia/Ho_Chi_Minh",
+                          })}
+                        </div>
+                      )}
+                      {row.emailChangedSinceFailure && row.currentUserEmail && (
+                        <div className="mt-0.5 text-[10px] font-semibold text-emerald-700">
+                          Đã cập nhật Gmail mới
+                        </div>
+                      )}
+                      {row.retryCount > 0 && row.status !== "SENT" && row.status !== "PERMANENT_FAILURE" && (
                         <div className="mt-0.5 text-[10px] text-slate-500">
                           Đã thử: {row.retryCount} lần
                           {row.nextRetryAt
@@ -586,6 +603,10 @@ export function EmailDeliveryQueuePanel() {
                           )}
                           <span>Gửi lại</span>
                         </button>
+                      ) : row.hasPermanentEmailFailure && !row.emailChangedSinceFailure ? (
+                        <span className="inline-flex rounded-md bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600">
+                          Sửa Gmail trước
+                        </span>
                       ) : (
                         <span className="text-[11px] text-slate-400">—</span>
                       )}

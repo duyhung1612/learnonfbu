@@ -37,8 +37,8 @@ const createUserSchema = z.object({
   username: z
     .string()
     .trim()
-    .min(2, "MSSV / Tên đăng nhập phải có ít nhất 2 ký tự.")
-    .max(30, "MSSV / Tên đăng nhập tối đa 30 ký tự."),
+    .min(2, "MSV / Mã tài khoản phải có ít nhất 2 ký tự.")
+    .max(30, "MSV / Mã tài khoản tối đa 30 ký tự."),
   phone: z.string().trim().max(25, "Số điện thoại quá dài.").optional().nullable(),
   email: z.string().trim().max(120, "Gmail tối đa 120 ký tự.").optional().nullable(),
   major: z.string().trim().max(100, "Ngành học tối đa 100 ký tự.").optional().nullable(),
@@ -138,7 +138,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "MSSV / Tên đăng nhập chỉ gồm 2–30 ký tự chữ không dấu, chữ số, dấu chấm (.), gạch dưới (_) hoặc gạch ngang (-).",
+            "MSV / Mã tài khoản chỉ gồm 2–30 ký tự chữ không dấu, chữ số, dấu chấm (.), gạch dưới (_) hoặc gạch ngang (-).",
         },
         { status: 400 }
       );
