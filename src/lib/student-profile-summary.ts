@@ -255,7 +255,7 @@ export async function loadPersonalProfileViewData(params: {
       : null;
 
   const effectiveIsPremium = isStudent
-    ? Boolean(dbUser.isPremium)
+    ? Boolean(appSettings.premiumEnabled && dbUser.isPremium)
     : false;
   const dailyLimitPerExam = resolveStudentDailyMaxAttempts(effectiveIsPremium);
   const todayDistinctExamsCount = todayAttemptsGrouped.length;

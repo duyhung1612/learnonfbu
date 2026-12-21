@@ -302,7 +302,7 @@ export default async function TeacherClassesPage({
       registrationSource: string | null;
     } | null;
   }): {
-    sourceKind: "PAYMENT" | "GOOGLE_FORM" | "ADMIN" | "WEB_PENDING" | "WEB_REVIEW";
+    sourceKind: "PAYMENT" | "GOOGLE_FORM" | "ADMIN" | "WEB_PENDING" | "WEB_LEGACY";
     sourceLabel: string;
   } => {
     if ((o.amountVnd ?? 0) > 0) {
@@ -326,9 +326,47 @@ export default async function TeacherClassesPage({
       return { sourceKind: "WEB_PENDING", sourceLabel: "Web chờ duyệt" };
     }
     return {
-      sourceKind: "WEB_REVIEW",
-      sourceLabel: "Web (chờ kiểm tra nguồn)",
+      sourceKind: "WEB_LEGACY",
+      sourceLabel: "Web (trước mốc rà soát)",
     };
+  };
+
+  // Bản đồ các đơn đã xác nhận theo (lớp + người mua) để phân biệt rõ khi cùng 1 sinh viên có đơn hủy và đơn đã xác nhận
+  const confirmedSiblingMap = new Map<string, Array<{ id: string; orderCode: string }>>();
+  for (const cls of managedClasses) {
+    for (const o of [...cls.materialOrders, ...cls.bundleExtraOrders]) {
+      if (o.status !== "CONFIRMED") continue;
+      const emailKey = extractEmailFromContact(o.buyerContact)?.toLowerCase() || "";
+      const codeKey = o.studentCode?.trim().toUpperCase() || "";
+      const keys = [
+        ...(codeKey ? [`${cls.id}:code:${codeKey}`] : []),
+        ...(emailKey ? [`${cls.id}:mail:${emailKey}`] : []),
+      ];
+      for (const k of keys) {
+        const list = confirmedSiblingMap.get(k) ?? [];
+        if (!list.some((item) => item.id === o.id)) {
+          list.push({ id: o.id, orderCode: o.orderCode });
+          confirmedSiblingMap.set(k, list);
+        }
+      }
+    }
+  }
+  const findSiblingConfirmedCodes = (
+    classId: string,
+    o: { id: string; studentCode: string | null; buyerContact: string }
+  ): string[] => {
+    const emailKey = extractEmailFromContact(o.buyerContact)?.toLowerCase() || "";
+    const codeKey = o.studentCode?.trim().toUpperCase() || "";
+    const out = new Set<string>();
+    for (const k of [
+      ...(codeKey ? [`${classId}:code:${codeKey}`] : []),
+      ...(emailKey ? [`${classId}:mail:${emailKey}`] : []),
+    ]) {
+      for (const item of confirmedSiblingMap.get(k) ?? []) {
+        if (item.id !== o.id) out.add(item.orderCode);
+      }
+    }
+    return Array.from(out);
   };
 
   const formattedClasses = classes.map((cls) => {
@@ -422,6 +460,11 @@ export default async function TeacherClassesPage({
               status: o.status,
               approvalStatus: o.approvalStatus,
               rejectionReason: o.rejectionReason ?? null,
+              userRole: o.user?.role ?? null,
+              siblingConfirmedOrderCodes:
+                o.status === "CANCELLED" || o.approvalStatus === "REJECTED"
+                  ? findSiblingConfirmedCodes(cls.id, o)
+                  : [],
               ...resolveOrderSourceMeta(o),
               createdAt: o.createdAt.toISOString(),
             })),
@@ -454,6 +497,11 @@ export default async function TeacherClassesPage({
                 status: o.status,
                 approvalStatus: o.approvalStatus,
                 rejectionReason: o.rejectionReason ?? null,
+                userRole: o.user?.role ?? null,
+                siblingConfirmedOrderCodes:
+                  o.status === "CANCELLED" || o.approvalStatus === "REJECTED"
+                    ? findSiblingConfirmedCodes(cls.id, o)
+                    : [],
                 ...resolveOrderSourceMeta(o),
                 createdAt: o.createdAt.toISOString(),
               })),
@@ -505,7 +553,15 @@ export default async function TeacherClassesPage({
     <div className="flex-1 flex flex-col bg-slate-50 overflow-x-hidden">
       <main className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-4 pt-8 pb-28 sm:px-6 sm:pb-14 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <TeacherClassesHeader />
+          <div className="space-y-1">
+            <TeacherClassesHeader />
+            {user.role !== "ADMIN" && formattedClasses.length > managedClasses.length && (
+              <p className="text-xs font-medium text-slate-600">
+                Bạn phụ trách trực tiếp <strong>{managedClasses.length}</strong> lớp (khớp trang Danh sách học sinh) ·{" "}
+                <strong>{formattedClasses.length - managedClasses.length}</strong> lớp còn lại hiển thị chế độ chỉ xem.
+              </p>
+            )}
+          </div>
           <Link
             href="/teacher/classes/summary"
             className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-amber-700"

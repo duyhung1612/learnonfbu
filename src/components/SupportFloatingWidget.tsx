@@ -408,7 +408,7 @@ export function SupportFloatingWidget({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: mobileAuthTopLeft || hasMobileBottomNav ? -8 : 10, scale: 0.96 }}
       transition={{ duration: 0.2, ease: UX_EASE }}
-      className={`pointer-events-auto flex flex-col gap-2 ${
+      className={`pointer-events-auto flex max-h-[calc(100dvh-110px)] flex-col gap-2 overflow-y-auto p-1 ${
         mobileAuthTopLeft ? "items-start" : "items-end"
       }`}
     >

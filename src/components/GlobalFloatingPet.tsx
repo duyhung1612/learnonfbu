@@ -787,9 +787,27 @@ export function GlobalFloatingPet({
     };
   }, [hasCustomPos, allowBottomNav]);
 
-  // Theo dõi thay đổi kích thước/cuộn trang (debounce gọn) để làm mới vùng nút & chữ cần né mà không gây giật
+  // Theo dõi thay đổi kích thước/cuộn trang & đổi đường dẫn (đặc biệt trang giáo viên/admin) để giữ pet luôn gọn trong màn hình
   useEffect(() => {
     if (!mounted) return;
+    const m0 = getViewportMetrics(allowBottomNav);
+    const clamped0 = clampPosition(
+      posRef.current.x,
+      posRef.current.y,
+      m0.size,
+      m0.vw,
+      m0.vh,
+      m0.bottomInset
+    );
+    if (
+      Math.abs(clamped0.x - posRef.current.x) > 1 ||
+      Math.abs(clamped0.y - posRef.current.y) > 1
+    ) {
+      posRef.current = clamped0;
+      motionStateRef.current.x = clamped0.x;
+      motionStateRef.current.y = clamped0.y;
+      setPos(clamped0);
+    }
     let scrollTimer: number | undefined;
     const refreshAvoid = () => {
       const m = getViewportMetrics(allowBottomNav);

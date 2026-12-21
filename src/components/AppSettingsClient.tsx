@@ -433,7 +433,14 @@ export function AppSettingsClient({
               role="tab"
               aria-selected={active}
               data-testid={`admin-settings-tab-${id}`}
-              onClick={() => setActiveTab(id)}
+              onClick={() => {
+                setActiveTab(id);
+                if (typeof window !== "undefined") {
+                  const nextHash =
+                    id === "general" ? "#general" : id === "themes" ? "#themes" : "#integrations";
+                  window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${nextHash}`);
+                }
+              }}
               className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-all ${
                 active
                   ? "bg-blue-700 text-white shadow-sm"

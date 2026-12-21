@@ -970,6 +970,8 @@ export function StudentProfileClient(props: ProfileProps) {
     setOnlyPremiumItems(false);
   };
   const handleTogglePreview = (item: AvatarShopItem) => {
+    const isRemoving = previewOverrides[item.slot] === item.key;
+    const isSameAsEquipped = activeEquippedCharacter[item.slot] === item.key;
     setPreviewOverrides((prev) => {
       if (prev[item.slot] === item.key) {
         const next = { ...prev };
@@ -986,6 +988,9 @@ export function StudentProfileClient(props: ProfileProps) {
       }
       return { ...prev, [item.slot]: item.key };
     });
+    if (!isRemoving && !isSameAsEquipped) {
+      showToast(`Đang mặc thử "${item.name}" — xem thay đổi ở khung nhân vật!`, "ok");
+    }
   };
   const selectedSeasonMeta =
     seasonFilter !== "ALL" ? AVATAR_SEASON_META[seasonFilter] : null;
@@ -1114,7 +1119,7 @@ export function StudentProfileClient(props: ProfileProps) {
   };
 
   return (
-    <div className="w-full min-w-0 max-w-full space-y-6 pb-6 lg:pb-2">
+    <div className="w-full min-w-0 max-w-full space-y-6 pb-24 lg:pb-20">
       {/* 1. THẺ TRANG CÁ NHÂN LẬT 2 MẶT (Thông tin cá nhân <-> Đổi mật khẩu, lật 3D 2 pha qua AnimatePresence mode="wait" để không bao giờ chồng/lồng thẻ) */}
       <div
         id="personal-info-section"
@@ -2657,12 +2662,28 @@ export function StudentProfileClient(props: ProfileProps) {
                   </button>
                 </div>
 
-                <span className="text-[11px] text-slate-500 sm:whitespace-nowrap">
-                  Đang hiển thị{" "}
-                  <strong className="tabular-nums text-slate-700">
-                    {filteredItems.length}
-                  </strong>{" "}
-                  phụ kiện
+                <span className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 sm:whitespace-nowrap">
+                  <span>
+                    Đang hiển thị{" "}
+                    <strong className="tabular-nums text-slate-700">
+                      {filteredItems.length}
+                    </strong>{" "}
+                    phụ kiện
+                  </span>
+                  {hasPreview && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        shopSectionRef.current?.scrollIntoView({
+                          behavior: reduceMotion ? "auto" : "smooth",
+                          block: "start",
+                        })
+                      }
+                      className="rounded-lg border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-900 hover:bg-amber-100 lg:hidden"
+                    >
+                      👀 Xem nhân vật ↑
+                    </button>
+                  )}
                 </span>
               </div>
             </div>
@@ -3060,8 +3081,11 @@ export function StudentProfileClient(props: ProfileProps) {
               {props.progress.todayAttemptsUsed ?? 0} lượt
             </div>
             <div className="mt-0.5 text-[11px] leading-snug text-sky-800 break-words">
-              Hạn mức {props.progress.dailyLimitPerExam ?? (isPremium ? 20 : 5)} lượt/ngày/bài ·{" "}
+              Hạn mức {props.progress.dailyLimitPerExam ?? (isPremium ? 20 : 5)} lượt/ngày/bài (reset 00:00 VN) ·{" "}
               {props.progress.todayExamsAttemptedCount ?? 0} đề hôm nay
+              {props.user.premiumSystemEnabled === false && !isPremium
+                ? " · Chế độ Premium toàn web đang tắt"
+                : ""}
             </div>
           </div>
 
@@ -3078,7 +3102,7 @@ export function StudentProfileClient(props: ProfileProps) {
                 : "Chưa có"}
             </div>
             <div className="mt-0.5 text-[11px] leading-snug text-indigo-800 break-words">
-              Trên {props.progress.scoredAttemptsCount ?? 0} lượt đã chốt điểm
+              TB tất cả {props.progress.scoredAttemptsCount ?? 0} lượt đã chốt điểm (Phong Thần tính điểm cao nhất mỗi đề)
             </div>
           </div>
 
@@ -3306,7 +3330,8 @@ export function StudentProfileClient(props: ProfileProps) {
                       Hạng {aw.rank} · Tháng {aw.monthKey}
                     </div>
                     <div className="text-slate-700">
-                      {aw.diligencePoints} Điểm Chăm (+{aw.bonusPoints}đ cộng học phần)
+                      Mốc chốt/tạm tính tháng {aw.monthKey}:{" "}
+                      <strong>{aw.diligencePoints.toLocaleString("vi-VN")}</strong> Điểm Chăm (+{aw.bonusPoints}đ cộng học phần)
                     </div>
                   </div>
                 ))}

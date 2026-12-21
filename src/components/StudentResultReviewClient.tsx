@@ -175,11 +175,19 @@ export function StudentResultReviewClient({
   attemptId,
   items,
   initialIsMobile = false,
+  isSummaryOnlyRecord = false,
+  summaryCorrectCount = 0,
+  summaryTotalQuestions = 0,
+  summaryPercent = 0,
 }: {
   examId: string;
   attemptId: string;
   items: ResultReviewItem[];
   initialIsMobile?: boolean;
+  isSummaryOnlyRecord?: boolean;
+  summaryCorrectCount?: number;
+  summaryTotalQuestions?: number;
+  summaryPercent?: number;
 }) {
   const isMobileLite = useIsMobileLite(initialIsMobile);
   const { showToast } = useToast();
@@ -205,6 +213,9 @@ export function StudentResultReviewClient({
   });
 
   const counts = useMemo(() => {
+    if (isSummaryOnlyRecord) {
+      return { all: items.length, correct: summaryCorrectCount, wrong: Math.max(0, summaryTotalQuestions - summaryCorrectCount) };
+    }
     let correct = 0;
     let wrong = 0;
     for (const item of items) {
@@ -212,13 +223,14 @@ export function StudentResultReviewClient({
       else wrong += 1;
     }
     return { all: items.length, correct, wrong };
-  }, [items]);
+  }, [isSummaryOnlyRecord, items, summaryCorrectCount, summaryTotalQuestions]);
 
   const filteredItems = useMemo(() => {
+    if (isSummaryOnlyRecord) return items;
     if (filter === "WRONG") return items.filter((item) => !item.isCorrect);
     if (filter === "CORRECT") return items.filter((item) => item.isCorrect);
     return items;
-  }, [items, filter]);
+  }, [isSummaryOnlyRecord, items, filter]);
 
   const totalPages = Math.max(
     1,
@@ -336,38 +348,56 @@ export function StudentResultReviewClient({
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-bold text-slate-900">
-          Xem lại từng câu hỏi và giải thích
+          {isSummaryOnlyRecord
+            ? "Danh sách câu hỏi & đáp án chuẩn"
+            : "Xem lại từng câu hỏi và giải thích"}
         </h2>
 
-        <div
-          role="tablist"
-          aria-label="Lọc câu hỏi đã làm"
-          className="grid w-full grid-cols-3 gap-1.5 sm:w-auto sm:flex sm:flex-wrap sm:items-center"
-        >
-          {(
-            [
-              { key: "ALL" as const, label: `Tất cả (${counts.all})` },
-              { key: "WRONG" as const, label: `Câu sai (${counts.wrong})` },
-              { key: "CORRECT" as const, label: `Câu đúng (${counts.correct})` },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={filter === tab.key}
-              onClick={() => handleSelectFilter(tab.key)}
-              className={`inline-flex min-h-[34px] items-center justify-center rounded-full border px-2 py-1 text-center text-xs font-bold sm:px-3 ${
-                filter === tab.key
-                  ? "border-blue-700 bg-blue-700 text-white"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        {!isSummaryOnlyRecord && (
+          <div
+            role="tablist"
+            aria-label="Lọc câu hỏi đã làm"
+            className="grid w-full grid-cols-3 gap-1.5 sm:w-auto sm:flex sm:flex-wrap sm:items-center"
+          >
+            {(
+              [
+                { key: "ALL" as const, label: `Tất cả (${counts.all})` },
+                { key: "WRONG" as const, label: `Câu sai (${counts.wrong})` },
+                { key: "CORRECT" as const, label: `Câu đúng (${counts.correct})` },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={filter === tab.key}
+                onClick={() => handleSelectFilter(tab.key)}
+                className={`inline-flex min-h-[34px] items-center justify-center rounded-full border px-2 py-1 text-center text-xs font-bold sm:px-3 ${
+                  filter === tab.key
+                    ? "border-blue-700 bg-blue-700 text-white"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
+
+      {isSummaryOnlyRecord && (
+        <div
+          role="status"
+          data-testid="result-summary-only-notice"
+          className="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs leading-relaxed text-amber-950"
+        >
+          <strong>Lưu ý dữ liệu lượt làm này:</strong> Hệ thống đã ghi nhận kết quả tổng{" "}
+          <strong>
+            {summaryCorrectCount}/{summaryTotalQuestions} câu đúng ({summaryPercent}%)
+          </strong>
+          , nhưng lượt này không lưu chi tiết phương án bạn đã bấm ở từng câu nên không tách tab Đúng/Sai từng câu (chỉ hiển thị đề và đáp án chuẩn để tham khảo).
+        </div>
+      )}
 
       <ReviewPaginationNav
         page={safePage}
@@ -526,7 +556,11 @@ export function StudentResultReviewClient({
             <article
               key={q.id}
               className={`fbu-result-card rounded-2xl border bg-white p-5 shadow-sm ${
-                q.isCorrect ? "border-emerald-300" : "border-red-300"
+                isSummaryOnlyRecord
+                  ? "border-slate-200"
+                  : q.isCorrect
+                  ? "border-emerald-300"
+                  : "border-red-300"
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -539,25 +573,31 @@ export function StudentResultReviewClient({
                     : ""}
                   : {stripDocumentHeaderFooterNoise(q.content)}
                 </span>
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
-                    q.isCorrect
-                      ? "bg-emerald-100 text-emerald-800"
-                      : "bg-red-100 text-red-800"
-                  }`}
-                >
-                  {q.isCorrect ? (
-                    <>
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      <span>Đúng</span>
-                    </>
-                  ) : (
-                    <>
-                      <XCircle className="h-3.5 w-3.5" />
-                      <span>Sai</span>
-                    </>
-                  )}
-                </span>
+                {isSummaryOnlyRecord ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+                    Chỉ lưu điểm tổng
+                  </span>
+                ) : (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
+                      q.isCorrect
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-red-100 text-red-800"
+                    }`}
+                  >
+                    {q.isCorrect ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Đúng</span>
+                      </>
+                    ) : (
+                      <>
+                        <XCircle className="h-3.5 w-3.5" />
+                        <span>Sai</span>
+                      </>
+                    )}
+                  </span>
+                )}
               </div>
 
               {q.questionType === "READING" && q.readingPassage && (
@@ -646,7 +686,7 @@ export function StudentResultReviewClient({
                 })}
               </div>
 
-              {!q.hasSelectedChoice && (
+              {!isSummaryOnlyRecord && !q.hasSelectedChoice && (
                 <div className="mt-2 text-xs font-semibold text-red-700">
                   Bạn chưa chọn đáp án cho câu này. Đáp án đúng là{" "}
                   {q.correctLabel}.

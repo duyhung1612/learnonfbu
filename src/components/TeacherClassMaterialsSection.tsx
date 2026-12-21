@@ -67,7 +67,9 @@ export interface TeacherClassMaterialOrderItem {
   status: MaterialOrderStatus;
   approvalStatus?: "PENDING" | "APPROVED" | "REJECTED";
   rejectionReason?: string | null;
-  sourceKind?: "PAYMENT" | "GOOGLE_FORM" | "ADMIN" | "WEB_PENDING" | "WEB_REVIEW";
+  userRole?: string | null;
+  siblingConfirmedOrderCodes?: string[];
+  sourceKind?: "PAYMENT" | "GOOGLE_FORM" | "ADMIN" | "WEB_PENDING" | "WEB_LEGACY";
   sourceLabel?: string;
   attachedStaffAccount?: {
     username: string;

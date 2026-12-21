@@ -3,12 +3,12 @@
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 
-/** Chu kỳ gửi nhịp trực tuyến khi tab đang hiển thị (3 phút — khớp ngưỡng Online 5 phút). */
-const HEARTBEAT_INTERVAL_MS = 180 * 1000;
-/** Khoảng cách tối thiểu giữa hai lần gửi nhịp khi chuyển tab/quay lại/đổi trang (2 phút). */
-const MIN_PING_GAP_MS = 120 * 1000;
-/** Khoảng cách tối thiểu khi vừa có mạng trở lại (60 giây). */
-const MIN_ONLINE_PING_GAP_MS = 60 * 1000;
+/** Chu kỳ gửi nhịp trực tuyến khi tab đang hiển thị (5 phút — giảm tải Vercel Function Invocations). */
+const HEARTBEAT_INTERVAL_MS = 300 * 1000;
+/** Khoảng cách tối thiểu giữa hai lần gửi nhịp khi chuyển tab/quay lại/đổi trang (4 phút). */
+const MIN_PING_GAP_MS = 240 * 1000;
+/** Khoảng cách tối thiểu khi vừa có mạng trở lại (2 phút). */
+const MIN_ONLINE_PING_GAP_MS = 120 * 1000;
 
 export function PresenceHeartbeat({
   userId,

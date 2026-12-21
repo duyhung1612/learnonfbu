@@ -698,8 +698,8 @@ export function TeacherClassSummaryClient(props: Props) {
           <table className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 text-[11px] uppercase text-slate-500">
               <tr>
-                <th className="py-2 pr-2 whitespace-nowrap">Hạng</th>
-                <th className="py-2 pr-2 whitespace-nowrap">MSSV</th>
+                <th className="py-2 pr-2 whitespace-nowrap">Hạng (Điểm Chăm)</th>
+                <th className="py-2 pr-2 whitespace-nowrap">MSSV / Mã TK</th>
                 <th className="py-2 pr-2.5 whitespace-nowrap">Họ và tên</th>
                 <th className="py-2 pr-2 whitespace-nowrap">Lớp</th>
                 <th className="py-2 pr-2 whitespace-nowrap">Bài đã làm</th>

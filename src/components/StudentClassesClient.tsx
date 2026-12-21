@@ -353,8 +353,17 @@ export function StudentClassesClient({
                 </span>
               </span>
               {activeClass.studentOrder !== null && (
-                <span className="inline-flex items-center rounded-lg border border-indigo-200/80 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 tabular-nums">
-                  STT của bạn: #{activeClass.studentOrder}
+                <span
+                  title={
+                    activeClass.studentOrder > activeClass.totalActiveStudents
+                      ? `Đây là mã vị trí đã đăng ký (#${activeClass.studentOrder}/${activeClass.maxCapacity}), không phải thứ hạng trong ${activeClass.totalActiveStudents} sinh viên đang hoạt động.`
+                      : `Số thứ tự của bạn trong lớp ${activeClass.code}`
+                  }
+                  className="inline-flex items-center rounded-lg border border-indigo-200/80 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 tabular-nums"
+                >
+                  {activeClass.studentOrder > activeClass.totalActiveStudents
+                    ? `Vị trí đăng ký: #${activeClass.studentOrder} (trên sức chứa ${activeClass.maxCapacity})`
+                    : `STT của bạn: #${activeClass.studentOrder}`}
                 </span>
               )}
               <span className="inline-flex items-center rounded-lg border border-blue-200/80 bg-blue-50/70 px-2.5 py-1 text-xs font-semibold text-blue-800">

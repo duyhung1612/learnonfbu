@@ -413,7 +413,12 @@ export function TeacherStudentsClient(props: {
 
   const classOptions = useMemo(() => {
     const opts: Array<{ value: string; label: string }> = [
-      { value: "ALL", label: `Tất cả lớp (${props.classes.length})` },
+      {
+        value: "ALL",
+        label: props.isAdmin
+          ? `Tất cả lớp (${props.classes.length})`
+          : `Lớp bạn phụ trách (${props.classes.length})`,
+      },
       ...props.classes.map((cls) => ({
         value: cls.id,
         label: `${cls.code} — ${cls.name} (${cls.studentCount} HS)`,
@@ -688,7 +693,7 @@ export function TeacherStudentsClient(props: {
                   </th>
                 )}
                 <th className="py-2 pr-3 whitespace-nowrap">STT</th>
-                <th className="py-2 pr-3 whitespace-nowrap">MSSV</th>
+                <th className="py-2 pr-3 whitespace-nowrap">MSSV / Mã TK</th>
                 <th className="py-2 pr-3 whitespace-nowrap">Họ và tên</th>
                 {!isUnenrolledView && (
                   <th className="py-2 pr-3 whitespace-nowrap">Lớp</th>

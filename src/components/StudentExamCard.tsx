@@ -547,7 +547,7 @@ export function StudentExamCard({
                 )}
 
                 {classLineText && (
-                  <span className="line-clamp-1 break-all text-xs font-semibold text-slate-600 sm:line-clamp-none">
+                  <span className="break-normal [overflow-wrap:normal] text-xs font-semibold text-slate-600">
                     {classLineText}
                   </span>
                 )}
@@ -589,13 +589,16 @@ export function StudentExamCard({
                 </span>
               </span>
 
-              <span className="fbu-et-stat-chip inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold sm:w-auto sm:justify-start sm:py-1">
+              <span
+                className="fbu-et-stat-chip inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold sm:w-auto sm:justify-start sm:py-1"
+                title={`Hạn mức ${dailyMax} lượt/ngày/bài (reset 00:00 giờ VN, không cộng dồn). Tổng lượt đã nộp tất cả ngày: ${exam.submittedCount}.`}
+              >
                 <RotateCcw className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
                 <span>
+                  Hôm nay{" "}
                   <strong className="font-extrabold tabular-nums">
                     {usedToday}/{dailyMax}
-                  </strong>{" "}
-                  lượt
+                  </strong>
                 </span>
               </span>
 
@@ -744,15 +747,18 @@ export function StudentExamCard({
               data-testid="ticket-attempts-today"
               className="text-sm font-black text-white tabular-nums break-words"
             >
-              {usedToday}/{dailyMax} lượt
+              {usedToday}/{dailyMax} hôm nay
             </div>
             <div className="text-[11px] font-medium text-indigo-100">
               {isLocked
                 ? "Phiếu đang khóa"
                 : remainingToday === 0
-                ? "Hết lượt hôm nay"
-                : `Còn ${remainingToday} lượt`}
+                ? "Hết lượt · reset 00:00"
+                : `Còn ${remainingToday} lượt · reset 00:00`}
               {exam.isPremiumAttemptBoost ? " · ★" : ""}
+              {exam.submittedCount > usedToday
+                ? ` (lịch sử: ${exam.submittedCount} lượt)`
+                : ""}
             </div>
           </div>
         </div>

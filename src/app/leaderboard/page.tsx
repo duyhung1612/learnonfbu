@@ -38,18 +38,17 @@ export default async function LeaderboardPage({
   const isGuest = !user;
 
   const explicitPeriod: LeaderboardPeriod | null =
-    !isGuest &&
-    (resolvedParams.period === "week" ||
-      resolvedParams.period === "all" ||
-      resolvedParams.period === "month")
+    resolvedParams.period === "week" ||
+    resolvedParams.period === "all" ||
+    resolvedParams.period === "month"
       ? resolvedParams.period
       : null;
   const sortBy: LeaderboardSortBy =
-    !isGuest && resolvedParams.sortBy === "avg" ? "avg" : "diligence";
+    resolvedParams.sortBy === "avg" ? "avg" : "diligence";
   const classId = !isGuest ? resolvedParams.classId?.trim() || undefined : undefined;
   const rawPage = Number(resolvedParams.page);
   const page =
-    !isGuest && Number.isFinite(rawPage) && rawPage >= 1
+    Number.isFinite(rawPage) && rawPage >= 1
       ? Math.floor(rawPage)
       : 1;
 

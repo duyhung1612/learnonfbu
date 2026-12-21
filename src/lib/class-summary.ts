@@ -286,6 +286,9 @@ export async function buildTeacherClassSummary(params: {
       return true;
     })
     .sort((a, b) => {
+      if (b.breakdown.total !== a.breakdown.total) {
+        return b.breakdown.total - a.breakdown.total;
+      }
       const aHas = a.examAvgScore !== null ? 1 : 0;
       const bHas = b.examAvgScore !== null ? 1 : 0;
       if (bHas !== aHas) return bHas - aHas;
@@ -297,9 +300,6 @@ export async function buildTeacherClassSummary(params: {
       }
       if (b.accuracyPercent !== a.accuracyPercent) {
         return b.accuracyPercent - a.accuracyPercent;
-      }
-      if (b.breakdown.total !== a.breakdown.total) {
-        return b.breakdown.total - a.breakdown.total;
       }
       if (b.currentStreak !== a.currentStreak) {
         return b.currentStreak - a.currentStreak;

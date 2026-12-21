@@ -172,6 +172,21 @@ export default async function StudentResultPage({
   const answerMap = new Map(full.answers.map((a) => [a.questionId, a]));
   const displayLabels = ["A", "B", "C", "D"];
 
+  // Phát hiện bản ghi chỉ lưu điểm tổng (không lưu chi tiết đáp án từng câu hoặc toàn bộ AttemptAnswer rỗng dù correctCount > 0)
+  const expectedCorrectCount = full.correctCount ?? breakdown.correctCount;
+  const recordedAnswerHits = full.answers.filter(
+    (a) =>
+      a.isCorrect === true ||
+      Boolean(a.selectedChoiceId) ||
+      Boolean(a.textAnswer && a.textAnswer.trim()) ||
+      Boolean(a.matchingAnswers && Object.keys(a.matchingAnswers as object).length > 0)
+  ).length;
+  const isSummaryOnlyRecord =
+    expectedCorrectCount > 0 &&
+    (full.answers.length === 0 ||
+      (full.answers.filter((a) => a.isCorrect === true).length === 0 &&
+        recordedAnswerHits < Math.min(expectedCorrectCount, 5)));
+
   const percent =
     full.totalQuestions > 0 && full.correctCount !== null
       ? Math.round((full.correctCount / full.totalQuestions) * 100)
@@ -481,6 +496,10 @@ export default async function StudentResultPage({
               attemptId={full.id}
               items={reviewItems}
               initialIsMobile={initialIsMobile}
+              isSummaryOnlyRecord={isSummaryOnlyRecord}
+              summaryCorrectCount={expectedCorrectCount}
+              summaryTotalQuestions={full.totalQuestions}
+              summaryPercent={percent}
             />
           ) : null}
         </div>

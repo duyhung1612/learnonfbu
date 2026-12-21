@@ -34,6 +34,12 @@ export function StudentHistoryTable({
     (safePage - 1) * HISTORY_PAGE_SIZE,
     safePage * HISTORY_PAGE_SIZE
   );
+  const attemptNumbersByExam = new Map<string, Set<number>>();
+  for (const row of attempts) {
+    const set = attemptNumbersByExam.get(row.examTitle) ?? new Set<number>();
+    set.add(row.attemptNumber);
+    attemptNumbersByExam.set(row.examTitle, set);
+  }
 
   return (
     <PageFadeIn>
@@ -88,6 +94,12 @@ export function StudentHistoryTable({
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
                     <span className="font-semibold text-slate-700">
                       Lần {a.attemptNumber}
+                      {a.attemptNumber > 1 &&
+                      !attemptNumbersByExam.get(a.examTitle)?.has(1) ? (
+                        <span className="ml-1 font-normal text-slate-400">
+                          (lần trước đã ẩn/xóa)
+                        </span>
+                      ) : null}
                     </span>
                     <span>
                       {new Date(a.startedAt).toLocaleString("vi-VN", {
@@ -133,17 +145,19 @@ export function StudentHistoryTable({
         </div>
 
         {/* Bảng đầy đủ trên Tablet/Laptop (>= md) */}
-        <div className="hidden md:block overflow-x-auto">
+        <div className="hidden md:block overflow-x-auto pb-1">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
             <tr>
-              <th className="py-2.5 pr-4 whitespace-nowrap">Bài kiểm tra</th>
-              <th className="py-2.5 pr-4 whitespace-nowrap">Lần làm</th>
-              <th className="py-2.5 pr-4 whitespace-nowrap">Thời gian bắt đầu</th>
-              <th className="py-2.5 pr-4 whitespace-nowrap">Thời gian làm</th>
-              <th className="py-2.5 pr-4 whitespace-nowrap">Đúng</th>
-              <th className="py-2.5 pr-4 whitespace-nowrap">Điểm</th>
-              <th className="py-2.5 text-right whitespace-nowrap">Xem lại</th>
+              <th className="py-2.5 pr-3 whitespace-nowrap">Bài kiểm tra</th>
+              <th className="py-2.5 pr-3 whitespace-nowrap">Lần làm</th>
+              <th className="py-2.5 pr-3 whitespace-nowrap">Thời gian bắt đầu</th>
+              <th className="py-2.5 pr-3 whitespace-nowrap">Thời gian làm</th>
+              <th className="py-2.5 pr-3 whitespace-nowrap">Đúng</th>
+              <th className="py-2.5 pr-3 whitespace-nowrap">Điểm</th>
+              <th className="sticky right-0 z-10 bg-white py-2.5 pl-3 text-right whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)]">
+                Xem lại
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -160,24 +174,35 @@ export function StudentHistoryTable({
                   <StaggerRow
                     key={a.id}
                     index={idx}
-                    className="transition-colors duration-150 hover:bg-slate-50/90"
+                    className="group transition-colors duration-150 hover:bg-slate-50/90"
                   >
-                    <td className="py-3 pr-4 min-w-[200px]">
+                    <td className="py-3 pr-3 min-w-[190px]">
                       <div className="font-semibold text-slate-900">
                         {a.examTitle}
                       </div>
                       <div className="text-xs text-slate-500">{a.examSubject}</div>
                     </td>
-                    <td className="py-3 pr-4 text-xs whitespace-nowrap">Lần {a.attemptNumber}</td>
-                    <td className="py-3 pr-4 text-xs text-slate-600 whitespace-nowrap">
+                    <td className="py-3 pr-3 text-xs whitespace-nowrap">
+                      <span>Lần {a.attemptNumber}</span>
+                      {a.attemptNumber > 1 &&
+                      !attemptNumbersByExam.get(a.examTitle)?.has(1) ? (
+                        <span
+                          title="Lượt làm đầu tiên đã bị ẩn/xóa vào thùng rác nên hiển thị bắt đầu từ lần tiếp theo."
+                          className="block text-[10px] text-slate-400"
+                        >
+                          (lần 1 đã ẩn/xóa)
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="py-3 pr-3 text-xs text-slate-600 whitespace-nowrap">
                       {new Date(a.startedAt).toLocaleString("vi-VN", {
                         timeZone: "Asia/Ho_Chi_Minh",
                       })}
                     </td>
-                    <td className="py-3 pr-4 font-mono text-xs whitespace-nowrap">
+                    <td className="py-3 pr-3 font-mono text-xs whitespace-nowrap">
                       {a.durationFormatted}
                     </td>
-                    <td className="py-3 pr-4 text-xs whitespace-nowrap">
+                    <td className="py-3 pr-3 text-xs whitespace-nowrap">
                       {a.waitingEssayReview ? (
                         <span className="font-medium text-amber-700">
                           Chưa chốt TL
@@ -188,7 +213,7 @@ export function StudentHistoryTable({
                         "—"
                       )}
                     </td>
-                    <td className="py-3 pr-4 font-bold whitespace-nowrap">
+                    <td className="py-3 pr-3 font-bold whitespace-nowrap">
                       {a.waitingEssayReview ? (
                         <span className="inline-block whitespace-nowrap rounded-full border border-amber-200 bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
                           Chưa chốt tự luận
@@ -208,7 +233,7 @@ export function StudentHistoryTable({
                         "—"
                       )}
                     </td>
-                    <td className="py-3 text-right whitespace-nowrap">
+                    <td className="sticky right-0 z-10 bg-white py-3 pl-3 text-right whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)] group-hover:bg-slate-50/95">
                       {a.status === "IN_PROGRESS" ? (
                         <Link
                           href={`/student/attempts/${a.id}`}

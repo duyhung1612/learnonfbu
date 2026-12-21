@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import { getCurrentUser } from "@/lib/auth/session";
 import { guardApi } from "@/lib/auth/api-guard";
 import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { getCachedClassesLite } from "@/lib/shared-cached-queries";
@@ -25,13 +26,17 @@ function parseSortBy(raw: string | null): LeaderboardSortBy {
 }
 
 export async function GET(request: Request) {
-  const guard = await guardApi(["TEACHER", "STUDENT"]);
-  if (!guard.ok) return guard.response;
+  const user = await getCurrentUser().catch(() => null);
+  const isGuest = !user;
+
+  if (user && user.role !== "TEACHER" && user.role !== "STUDENT") {
+    return NextResponse.json({ error: "Không có quyền truy cập." }, { status: 403 });
+  }
 
   const { searchParams } = new URL(request.url);
   const period = parsePeriod(searchParams.get("period"));
   const sortBy = parseSortBy(searchParams.get("sortBy"));
-  const classId = searchParams.get("classId")?.trim() || undefined;
+  const classId = isGuest ? undefined : searchParams.get("classId")?.trim() || undefined;
   const rawLimit = Number(
     searchParams.get("limit") ?? searchParams.get("pageSize")
   );
@@ -47,9 +52,9 @@ export async function GET(request: Request) {
       period,
       sortBy,
       classId,
-      currentUserId: guard.user.id,
+      currentUserId: user?.id,
     }),
-    getCachedClassesLite(),
+    isGuest ? Promise.resolve([]) : getCachedClassesLite(),
   ]);
   const classes = cachedClasses.map((c) => ({
     id: c.id,
@@ -59,17 +64,39 @@ export async function GET(request: Request) {
 
   const payload = buildLeaderboardViewerPayload({
     data,
-    viewerUserId: guard.user.id,
+    viewerUserId: user?.id ?? "",
     page,
     pageSize,
   });
 
+  const sanitizeEntry = <T extends { username: string; classes: string[] }>(e: T): T =>
+    isGuest ? { ...e, username: "", classes: [] } : e;
+
   return NextResponse.json(
+    isGuest
+      ? {
+          ...payload,
+          topThree: payload.topThree.map(sanitizeEntry),
+          ranked: payload.ranked.map(sanitizeEntry),
+          mine: null,
+          awards: payload.awards.map((aw) => ({
+            ...aw,
+            user: { ...aw.user, username: "" },
+          })),
+          canFinalizeMonth: false,
+          classes: [],
+        }
+      : {
+          ...payload,
+          classes,
+        },
     {
-      ...payload,
-      classes,
-    },
-    { headers: { "Cache-Control": "private, no-store" } }
+      headers: {
+        "Cache-Control": isGuest
+          ? "public, s-maxage=300, stale-while-revalidate=600"
+          : "private, no-store",
+      },
+    }
   );
 }
 

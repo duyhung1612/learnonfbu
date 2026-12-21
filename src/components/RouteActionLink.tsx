@@ -2,7 +2,6 @@
 
 import type { MouseEvent, ReactNode } from "react";
 import Link, { useLinkStatus } from "next/link";
-import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 
 function RouteActionInner({
@@ -48,14 +47,11 @@ export function RouteActionLink({
   pendingLabel?: string;
   stopPropagation?: boolean;
 }) {
-  const router = useRouter();
   return (
     <Link
       href={href}
-      prefetch={true}
+      prefetch={false}
       title={title}
-      onMouseEnter={() => router.prefetch(href)}
-      onFocus={() => router.prefetch(href)}
       onClick={(e: MouseEvent<HTMLAnchorElement>) => {
         if (stopPropagation) e.stopPropagation();
       }}

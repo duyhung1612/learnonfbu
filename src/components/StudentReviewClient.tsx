@@ -83,6 +83,7 @@ export function StudentReviewClient(props: {
     (props.initialDueCount ?? props.initialCards.length) - completedInBatch
   );
   const hasMoreBatches = cards.length === 0 && totalDueRemaining > 0;
+  const isEmptyForSelectedLanguage = Boolean(langFilter) && visibleCards.length === 0;
   const current = visibleCards[0] || null;
 
   const pickedChoiceObj =
@@ -134,27 +135,39 @@ export function StudentReviewClient(props: {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="text-xs sm:text-sm text-slate-700">
-          Còn{" "}
-          <strong className="text-blue-700">{visibleCards.length}</strong> thẻ
-          trong đợt này
-          {!langFilter && totalDueRemaining > visibleCards.length
-            ? ` (tổng ${totalDueRemaining} thẻ đến hạn hôm nay)`
-            : ""}
-          {" · "}tổng kho cá nhân: {props.totalCardsCount} thẻ
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 flex-1 text-xs sm:text-sm text-slate-700 leading-relaxed">
+          Đợt này: đã ôn{" "}
+          <strong className="text-emerald-700">
+            {completedInBatch}/{props.initialCards.length}
+          </strong>{" "}
+          thẻ
+          {langFilter ? (
+            <>
+              {" "}· còn <strong className="text-blue-700">{visibleCards.length}</strong> thẻ{" "}
+              <strong>{langFilter}</strong> trong đợt
+            </>
+          ) : (
+            <>
+              {" "}· tổng cần ôn hôm nay:{" "}
+              <strong className="text-blue-700">{totalDueRemaining}</strong> thẻ
+            </>
+          )}
+          {" · "}tổng kho cá nhân (mọi ngôn ngữ):{" "}
+          <strong>{props.totalCardsCount}</strong> thẻ
         </div>
 
         <AnimatedSelect
           ariaLabel="Lọc theo ngôn ngữ"
           size="sm"
+          align="right"
           value={langFilter}
           onChange={(v) => {
             setLangFilter(v);
             setRevealed(false);
             setPickedChoiceLabel(null);
           }}
-          className="w-full sm:w-auto sm:min-w-[165px]"
+          className="w-full shrink-0 sm:w-auto sm:min-w-[175px]"
           options={[
             { value: "", label: "Tất cả ngôn ngữ" },
             ...SUPPORTED_LANGUAGES.map((l) => ({ value: l, label: l })),
@@ -165,50 +178,81 @@ export function StudentReviewClient(props: {
       <AnimatePresence mode="wait">
         {!current ? (
           <motion.div
-            key="review-empty"
+            key={isEmptyForSelectedLanguage ? `review-empty-${langFilter}` : "review-empty"}
             initial={{ opacity: 0, scale: 0.97 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.97 }}
             transition={{ duration: 0.22, ease: UX_EASE }}
-            className="rounded-2xl border border-emerald-200 bg-white p-5 sm:p-10 text-center shadow-sm space-y-3"
+            className={`rounded-2xl border bg-white p-5 sm:p-10 text-center shadow-sm space-y-3 ${
+              isEmptyForSelectedLanguage ? "border-slate-200" : "border-emerald-200"
+            }`}
           >
-          <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
-          <h2 className="text-lg font-bold text-slate-900">
-            Tuyệt vời! Bạn đã hoàn thành hết thẻ cần ôn hôm nay
-          </h2>
-          <p className="mx-auto max-w-lg text-xs leading-relaxed text-slate-600">
-            Mỗi câu hỏi sau khi bạn làm bài hoặc luyện Mini Test sẽ tự động được xếp lịch ôn lại theo khoảng thời gian tối ưu (1 ngày → 3 ngày → 7 ngày → 14 ngày) để chống quên.
-          </p>
-          <div className="grid w-full grid-cols-2 gap-2 pt-2 sm:flex sm:w-auto sm:flex-wrap sm:justify-center sm:gap-3">
-            {hasMoreBatches && (
-              <button
-                type="button"
-                onClick={() => {
-                  router.refresh();
-                  window.location.reload();
-                }}
-                className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-center text-xs font-semibold text-white hover:bg-emerald-800 sm:col-span-1"
-              >
-                <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-                <span>
-                  Tải tiếp {Math.min(40, totalDueRemaining)} thẻ đến hạn (còn{" "}
-                  {totalDueRemaining} thẻ)
-                </span>
-              </button>
-            )}
-            <Link
-              href="/student"
-              className="inline-flex items-center justify-center rounded-xl bg-blue-700 px-3 py-2 text-center text-xs font-semibold text-white hover:bg-blue-800 sm:px-4"
-            >
-              Về danh sách bài
-            </Link>
-              <Link
-                href="/student/progress"
-                className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-center text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:px-4"
-              >
-                Xem Cây Tri Thức →
-              </Link>
-            </div>
+          {isEmptyForSelectedLanguage ? (
+            <>
+              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-500 text-lg font-bold">
+                0
+              </div>
+              <h2 className="text-lg font-bold text-slate-900">
+                Chưa có thẻ ôn tập nào cho ngôn ngữ {langFilter}
+              </h2>
+              <p className="mx-auto max-w-lg text-xs leading-relaxed text-slate-600">
+                Kho hiện có <strong>{props.totalCardsCount} thẻ</strong> (chủ yếu ở ngôn ngữ bạn đã làm bài). Hãy chọn &quot;Tất cả ngôn ngữ&quot; hoặc làm bài kiểm tra {langFilter} để tạo thẻ ôn mới.
+              </p>
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLangFilter("");
+                    setRevealed(false);
+                    setPickedChoiceLabel(null);
+                  }}
+                  className="inline-flex items-center justify-center rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+                >
+                  Xem tất cả ngôn ngữ
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
+              <h2 className="text-lg font-bold text-slate-900">
+                Tuyệt vời! Bạn đã hoàn thành hết thẻ cần ôn hôm nay
+              </h2>
+              <p className="mx-auto max-w-lg text-xs leading-relaxed text-slate-600">
+                Mỗi câu hỏi sau khi bạn làm bài hoặc luyện Mini Test sẽ tự động được xếp lịch ôn lại theo khoảng thời gian tối ưu (1 ngày → 3 ngày → 7 ngày → 14 ngày) để chống quên.
+              </p>
+              <div className="grid w-full grid-cols-2 gap-2 pt-2 sm:flex sm:w-auto sm:flex-wrap sm:justify-center sm:gap-3">
+                {hasMoreBatches && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      router.refresh();
+                      window.location.reload();
+                    }}
+                    className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-center text-xs font-semibold text-white hover:bg-emerald-800 sm:col-span-1"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      Tải tiếp {Math.min(40, totalDueRemaining)} thẻ đến hạn (còn{" "}
+                      {totalDueRemaining} thẻ)
+                    </span>
+                  </button>
+                )}
+                <Link
+                  href="/student"
+                  className="inline-flex items-center justify-center rounded-xl bg-blue-700 px-3 py-2 text-center text-xs font-semibold text-white hover:bg-blue-800 sm:px-4"
+                >
+                  Về danh sách bài
+                </Link>
+                <Link
+                  href="/student/progress"
+                  className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-center text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:px-4"
+                >
+                  Xem Cây Tri Thức →
+                </Link>
+              </div>
+            </>
+          )}
           </motion.div>
         ) : (
           <motion.div

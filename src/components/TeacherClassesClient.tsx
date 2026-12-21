@@ -1308,13 +1308,7 @@ export function TeacherClassesClient(props: {
     (ex) => !assignedExamIdSet.has(ex.id)
   );
 
-  useEffect(() => {
-    if (!managingClass) return;
-    for (const ex of managingClass.exams.slice(0, 15)) {
-      if (ex.canEdit) router.prefetch(`/teacher/exams/${ex.id}/edit`);
-      if (ex.canOpen) router.prefetch(`/teacher/exams/${ex.id}/results`);
-    }
-  }, [managingClass, router]);
+  // Không prefetch hàng loạt 30 route edit/results mỗi lần mở modal lớp (giảm tải lớn Vercel Function Invocations & CPU)
 
   // Gộp theo order.id để đơn combo 2 học phần chỉ hiện đúng 1 dòng & 1 nút Duyệt 1 chạm
   const manageableOrderMap = new Map<
@@ -1766,6 +1760,11 @@ export function TeacherClassesClient(props: {
                           order.status === "CONFIRMED" &&
                           order.approvalStatus !== "PENDING" &&
                           order.approvalStatus !== "REJECTED") ||
+                          order.status === "CANCELLED" ||
+                          order.approvalStatus === "REJECTED" ||
+                          (order.siblingConfirmedOrderCodes?.length ?? 0) > 0 ||
+                          order.userRole === "TEACHER" ||
+                          order.userRole === "ADMIN" ||
                           isOrderPendingApproval(order) ||
                           (order.paymentConfirmed &&
                             (order.amountVnd ?? 0) > 0)) && (
@@ -1773,12 +1772,31 @@ export function TeacherClassesClient(props: {
                             {order.enrolledAt &&
                               order.status === "CONFIRMED" &&
                               order.approvalStatus !== "PENDING" &&
-                              order.approvalStatus !== "REJECTED" && (
+                              order.approvalStatus !== "REJECTED" &&
+                              order.userRole !== "TEACHER" &&
+                              order.userRole !== "ADMIN" && (
                                 <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 whitespace-nowrap">
                                   <UserCheck className="h-3 w-3" />
                                   Đã vào lớp
                                 </span>
                               )}
+                            {(order.userRole === "TEACHER" ||
+                              order.userRole === "ADMIN") && (
+                              <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-800 whitespace-nowrap">
+                                Tài khoản {order.userRole === "ADMIN" ? "Admin" : "Giảng viên"} (không tạo ghi danh SV)
+                              </span>
+                            )}
+                            {(order.status === "CANCELLED" ||
+                              order.approvalStatus === "REJECTED") && (
+                              <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-800 whitespace-nowrap">
+                                Đơn này chưa mở lớp
+                              </span>
+                            )}
+                            {(order.siblingConfirmedOrderCodes?.length ?? 0) > 0 && (
+                              <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-900">
+                                Khác đơn đã xác nhận: {order.siblingConfirmedOrderCodes!.join(", ")} (2 đơn riêng)
+                              </span>
+                            )}
                             {order.status === "CONFIRMED" &&
                               order.approvalStatus === "PENDING" && (
                                 <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900 whitespace-nowrap">

@@ -31,8 +31,8 @@ export interface ActiveGiftNotification {
   createdAt: string;
 }
 
-const POLL_INTERVAL_MS = 180_000; // 3 phút (giảm 96.7% request nền so với 6 giây)
-const MIN_FOCUS_REFETCH_GAP_MS = 60_000; // Tối thiểu 60 giây giữa các lần làm mới khi chuyển tab/focus
+const POLL_INTERVAL_MS = 300_000; // 5 phút (giảm tải lời gọi nền cho Vercel)
+const MIN_FOCUS_REFETCH_GAP_MS = 180_000; // Tối thiểu 3 phút giữa các lần làm mới khi chuyển tab/focus
 
 export function GiftNotificationCenter({
   userId,

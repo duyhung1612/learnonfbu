@@ -249,7 +249,7 @@ export function StudentProgressClient(props: ProgressProps) {
             {props.totalDiligencePoints.toLocaleString("vi-VN")}đ
           </div>
           <div className="text-[11px] text-slate-500">
-            Đã học {props.learnedItemsCount.toLocaleString("vi-VN")} câu / thẻ
+            Kho thẻ ôn đã tạo: {props.learnedItemsCount.toLocaleString("vi-VN")} thẻ (gồm thẻ đến hạn)
           </div>
         </div>
       </div>

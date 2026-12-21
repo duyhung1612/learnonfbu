@@ -179,29 +179,43 @@ export async function getProfileCheckState(): Promise<{
   }
 }
 
+const fetchCachedProfileCheckCampaignStats = unstable_cache(
+  async (safeVersion: number) => {
+    const [totalActiveStudents, verifiedActiveStudents] = await Promise.all([
+      prisma.user.count({
+        where: { role: "STUDENT", status: "ACTIVE" },
+      }),
+      prisma.user.count({
+        where: {
+          role: "STUDENT",
+          status: "ACTIVE",
+          profileVerifiedVersion: { gte: safeVersion },
+        },
+      }),
+    ]);
+    return {
+      totalActiveStudents,
+      verifiedActiveStudents,
+      pendingActiveStudents: Math.max(
+        0,
+        totalActiveStudents - verifiedActiveStudents
+      ),
+    };
+  },
+  ["profile-check-campaign-stats-v1"],
+  {
+    revalidate: 60,
+    tags: [CACHE_TAGS.studentStatusCounts],
+  }
+);
+
 export async function getProfileCheckCampaignStats(version: number): Promise<{
   totalActiveStudents: number;
   verifiedActiveStudents: number;
   pendingActiveStudents: number;
 }> {
   const safeVersion = Math.max(1, Math.floor(version || 1));
-  const [totalActiveStudents, verifiedActiveStudents] = await Promise.all([
-    prisma.user.count({
-      where: { role: "STUDENT", status: "ACTIVE" },
-    }),
-    prisma.user.count({
-      where: {
-        role: "STUDENT",
-        status: "ACTIVE",
-        profileVerifiedVersion: { gte: safeVersion },
-      },
-    }),
-  ]);
-  return {
-    totalActiveStudents,
-    verifiedActiveStudents,
-    pendingActiveStudents: Math.max(0, totalActiveStudents - verifiedActiveStudents),
-  };
+  return fetchCachedProfileCheckCampaignStats(safeVersion);
 }
 
 /**

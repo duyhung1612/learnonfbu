@@ -1069,8 +1069,7 @@ export function NavbarClient({
                   <Link
                     key={item.href}
                     href={item.href}
-                    prefetch={true}
-                    onMouseEnter={() => router.prefetch(item.href)}
+                    prefetch={false}
                     onClick={() => {
                       if (pathname !== item.href) {
                         setPendingNav({ href: item.href, fromPath: pathname });
@@ -1397,10 +1396,9 @@ export function NavbarClient({
                               <Link
                                 key={item.href}
                                 href={item.href}
-                                prefetch={true}
+                                prefetch={false}
                                 role="menuitem"
                                 data-testid={`account-overflow-link-${item.icon}`}
-                                onMouseEnter={() => router.prefetch(item.href)}
                                 onClick={() => {
                                   setOpenForPath(null);
                                   if (pathname !== item.href) {
@@ -1991,9 +1989,8 @@ export function NavbarClient({
                         <div className="space-y-0.5">
                           <Link
                             href="/student/profile"
-                            prefetch={true}
+                            prefetch={false}
                             role="menuitem"
-                            onPointerDown={() => router.prefetch("/student/profile")}
                             onClick={() => setMobileAccountForPath(null)}
                             className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
                               pathname === "/student/profile"
@@ -2008,9 +2005,8 @@ export function NavbarClient({
                           </Link>
                           <Link
                             href="/student/history"
-                            prefetch={true}
+                            prefetch={false}
                             role="menuitem"
-                            onPointerDown={() => router.prefetch("/student/history")}
                             onClick={() => setMobileAccountForPath(null)}
                             className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
                               pathname === "/student/history"
@@ -2025,9 +2021,8 @@ export function NavbarClient({
                           </Link>
                           <Link
                             href="/leaderboard"
-                            prefetch={true}
+                            prefetch={false}
                             role="menuitem"
-                            onPointerDown={() => router.prefetch("/leaderboard")}
                             onClick={() => setMobileAccountForPath(null)}
                             className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
                               pathname === "/leaderboard"
@@ -2050,9 +2045,8 @@ export function NavbarClient({
                         <div className="space-y-0.5">
                           <Link
                             href="/feedback"
-                            prefetch={true}
+                            prefetch={false}
                             role="menuitem"
-                            onPointerDown={() => router.prefetch("/feedback")}
                             onClick={() => setMobileAccountForPath(null)}
                             className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
                               liveUnreadFeedbackCount > 0
@@ -2080,9 +2074,8 @@ export function NavbarClient({
                           </Link>
                           <Link
                             href="/study-method"
-                            prefetch={true}
+                            prefetch={false}
                             role="menuitem"
-                            onPointerDown={() => router.prefetch("/study-method")}
                             onClick={() => setMobileAccountForPath(null)}
                             className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
                               pathname === "/study-method"
@@ -2097,9 +2090,8 @@ export function NavbarClient({
                           </Link>
                           <Link
                             href="/media"
-                            prefetch={true}
+                            prefetch={false}
                             role="menuitem"
-                            onPointerDown={() => router.prefetch("/media")}
                             onClick={() => setMobileAccountForPath(null)}
                             className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
                               pathname === "/media"
@@ -2166,8 +2158,7 @@ export function NavbarClient({
                           <Link
                             key={item.key}
                             href={item.href}
-                            prefetch={true}
-                            onPointerDown={() => router.prefetch(item.href!.split("#")[0])}
+                            prefetch={false}
                             onClick={() => {
                               setMobileAccountForPath(null);
                             }}
@@ -2326,9 +2317,8 @@ export function NavbarClient({
             <Link
               key={tab.key}
               href={tab.href}
-              prefetch={true}
+              prefetch={false}
               data-testid={`mobile-bottom-tab-${tab.key}`}
-              onPointerDown={() => router.prefetch(tab.href!)}
               onClick={() => {
                 setMobileAccountForPath(null);
                 setOpenForPath(null);

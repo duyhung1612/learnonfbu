@@ -1158,14 +1158,14 @@ export function AvatarCharacter(props: {
     props.interactivePet ?? props.size !== "xs";
   const petOverlaySizeClass =
     props.size === "xs"
-      ? "h-6 w-6"
+      ? "h-5 w-5"
       : props.size === "sm"
-      ? "h-8 w-8"
+      ? "h-6 w-6"
       : props.size === "md"
-      ? "h-12 w-12"
+      ? "h-9 w-9"
       : props.size === "lg"
-      ? "h-16 w-16"
-      : "h-20 w-20";
+      ? "h-11 w-11"
+      : "h-14 w-14";
 
   return (
     <div
@@ -1255,7 +1255,11 @@ export function AvatarCharacter(props: {
       </svg>
 
       {eq.pet !== "pet_none" && hasSpritePet && (
-        <div className="pointer-events-auto absolute bottom-0 right-0 z-10">
+        <div
+          className={`${
+            effectiveInteractivePet ? "pointer-events-auto" : "pointer-events-none"
+          } absolute bottom-0 -right-2 z-10`}
+        >
           <PetSprite
             petKey={eq.pet}
             state={props.petState || "idle"}

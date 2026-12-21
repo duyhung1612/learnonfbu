@@ -360,8 +360,8 @@ export function LeaderboardClient(props: Props) {
     nextPage = 1,
     options?: { bypassCache?: boolean }
   ) {
-    if (props.isGuest) {
-      showToast("Đăng nhập để lọc chi tiết, xem theo lớp và thứ hạng cá nhân.", "warn");
+    if (props.isGuest && nextClassId) {
+      showToast("Đăng nhập để lọc riêng theo từng lớp học phần.", "warn");
       return;
     }
     const cacheKey = `${nextPeriod}|${nextSortBy}|${nextClassId}|${nextPage}|${props.pageSize}`;
@@ -573,7 +573,7 @@ export function LeaderboardClient(props: Props) {
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50/90 px-4 py-3 text-xs text-blue-950"
         >
           <span>
-            Bạn đang xem <strong>Bảng Phong Thần công khai</strong> (ẩn MSSV và lớp riêng). Đăng nhập để xem thứ hạng cá nhân, lọc theo kỳ và lớp học phần.
+            Bạn đang xem <strong>Bảng Phong Thần công khai</strong> (ẩn MSSV và lớp riêng). Bạn có thể chuyển kỳ, tiêu chí và trang; đăng nhập để lọc theo lớp và xem thứ hạng cá nhân.
           </span>
           <Link
             href="/login?next=/leaderboard"
@@ -788,12 +788,8 @@ export function LeaderboardClient(props: Props) {
           <button
             type="button"
             onClick={() => {
-              if (props.isGuest) {
-                showToast("Đăng nhập để lọc theo kỳ và lớp học phần.", "warn");
-                return;
-              }
               setPeriod("month");
-              void refreshBoard("month", sortBy, classId);
+              void refreshBoard("month", sortBy, props.isGuest ? "" : classId);
             }}
             className={`relative isolate flex min-h-[38px] w-full items-center justify-center rounded-xl px-2 py-1.5 text-center text-xs font-bold transition sm:w-auto sm:px-3.5 sm:py-2 ${
               period === "month"
@@ -814,12 +810,8 @@ export function LeaderboardClient(props: Props) {
           <button
             type="button"
             onClick={() => {
-              if (props.isGuest) {
-                showToast("Đăng nhập để lọc theo kỳ và lớp học phần.", "warn");
-                return;
-              }
               setPeriod("week");
-              void refreshBoard("week", sortBy, classId);
+              void refreshBoard("week", sortBy, props.isGuest ? "" : classId);
             }}
             className={`relative isolate flex min-h-[38px] w-full items-center justify-center rounded-xl px-2 py-1.5 text-center text-xs font-bold transition sm:w-auto sm:px-3.5 sm:py-2 ${
               period === "week"
@@ -840,12 +832,8 @@ export function LeaderboardClient(props: Props) {
           <button
             type="button"
             onClick={() => {
-              if (props.isGuest) {
-                showToast("Đăng nhập để lọc theo kỳ và lớp học phần.", "warn");
-                return;
-              }
               setPeriod("all");
-              void refreshBoard("all", sortBy, classId);
+              void refreshBoard("all", sortBy, props.isGuest ? "" : classId);
             }}
             className={`relative isolate flex min-h-[38px] w-full items-center justify-center rounded-xl px-2 py-1.5 text-center text-xs font-bold transition sm:w-auto sm:px-3.5 sm:py-2 ${
               period === "all"
@@ -874,12 +862,8 @@ export function LeaderboardClient(props: Props) {
               { value: "avg", label: "Xếp theo Điểm TB (tốt nhất mỗi đề)" },
             ]}
             onChange={(nextSort) => {
-              if (props.isGuest) {
-                showToast("Đăng nhập để đổi tiêu chí xếp hạng và lọc theo lớp.", "warn");
-                return;
-              }
               setSortBy(nextSort);
-              void refreshBoard(period, nextSort, classId);
+              void refreshBoard(period, nextSort, props.isGuest ? "" : classId);
             }}
             className="w-full sm:w-auto sm:min-w-[240px]"
           />
